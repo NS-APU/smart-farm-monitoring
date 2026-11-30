@@ -755,6 +755,13 @@ D-08（変わった分だけ取り込む。#174・#199）と、認証情報の�
 | [0019](../adr/0019-notification-rules.md) | 通知の規則を、恒久の仕様にする（#146 の決定） | 承認 | 各 ADR の「関連」を参照 |
 | [0020](../adr/0020-authentication-rules.md) | 認証の規則（ログインの制限・パスワード）を、恒久の仕様にする（#147 の決定） | 承認 | 各 ADR の「関連」を参照 |
 | [0021](../adr/0021-nonfunctional-ops-doc-rules.md) | 非機能・運用・文書の規則を、恒久の仕様にする（#148 の決定） | 承認 | 各 ADR の「関連」を参照 |
+| [0022](../adr/0022-file-server-http-connection-provisional.md) | ファイルサーバーの接続（HTTP）の暫定設計（#172） | 承認 | 各 ADR の「関連」を参照 |
+| [0023](../adr/0023-http-file-source-per-equipment-file.md) | HTTP のファイルサーバーの取得を、設備ごとのファイルパスで行う（#119） | 承認 | 各 ADR の「関連」を参照 |
+| [0024](../adr/0024-agri-platform-federation-ngsi-ld.md) | 農業情報基盤との連携を、NGSI-LD（Orion-LD）の upsert で行う（#176） | 承認 | 各 ADR の「関連」を参照 |
+| [0025](../adr/0025-demo-http-file-feed.md) | デモの取り込みを、HTTP のファイル配信（Lambda の Function URL）に置き換える（#344） | 承認 | 各 ADR の「関連」を参照 |
+| [0026](../adr/0026-per-equipment-file-server-connection.md) | ファイルサーバーの接続を、設備ごとに持つ（#367） | 承認 | 各 ADR の「関連」を参照 |
+| [0027](../adr/0027-self-hosted-file-server.md) | ファイルサーバーを、こちらで用意する（S3 + Lambda の Function URL。ロボットが PUT で置き、取り込みが GET・HEAD で読む）（#298） | 承認 | 各 ADR の「関連」を参照 |
+| [0028](../adr/0028-dashboard-improvement.md) | ダッシュボードを改善する（「現在」の基準・収穫量の表示・カードと内訳・推奨アクションの帯・データの情報）（#600・#602 の決定） | 承認 | 各 ADR の「関連」を参照 |
 
 承認済みのADRは書き換えず、変更する場合は新しいADRを追加する（[documentation-guidelines.md](../../00_project/documentation-guidelines.md)）。
 
