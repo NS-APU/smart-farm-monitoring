@@ -220,8 +220,13 @@ describe.each(['sync', 'deferred'] as const)(
         ACTOR,
       );
 
+      // 稼働時間は、「現在」（短期）を持つ観点の入力ではないため、短期の期間の判定を持たない（長期の期間だけ。ADR-0028 の D-1）
       expect(saved.usage).toEqual([
-        { itemKey: 'operatingHours', used: false, autoPriorityPeriods: ALL_PERIODS },
+        {
+          itemKey: 'operatingHours',
+          used: false,
+          autoPriorityPeriods: ALL_PERIODS.filter(({ horizon }) => horizon !== 'SHORT'),
+        },
         { itemKey: 'standbyHours', used: true, autoPriorityPeriods: [] },
       ]);
     });

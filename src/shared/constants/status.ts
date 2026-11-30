@@ -6,6 +6,14 @@
 export const EVALUATION_STATUSES = ['NORMAL', 'CAUTION', 'ERROR', 'UNKNOWN'] as const;
 export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
 
+/**
+ * 「不明」の理由の種類（ADR-0028 の D-1）。画面が、データの入力・取り込みへの案内を、データ不足のときだけ示すために、評価の結果に持たせる。
+ * - DATA_SHORTAGE: データ不足（未入力・未取得・古い）。入力・取り込みで解消する
+ * - BELOW_MIN_COUNT: 待てば解消する（本日の収穫数が最低件数に達していない・累積が 0 で比が算出できない）
+ */
+export const UNKNOWN_REASONS = ['DATA_SHORTAGE', 'BELOW_MIN_COUNT'] as const;
+export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
+
 /** 観測値から判定できる区分（「不明」を除く）。ステータスコードのカテゴリも同じ3区分。 */
 export const JUDGED_STATUSES = ['NORMAL', 'CAUTION', 'ERROR'] as const;
 export type JudgedStatus = (typeof JUDGED_STATUSES)[number];

@@ -18,7 +18,9 @@ import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engin
 import { aggregateMeasures } from '../../../../src/backend/domain/evaluation/measures.ts';
 import {
   evaluateScope,
+  basisObservedAtOf,
   evaluationWindows,
+  windowStart,
   type EvaluationDraft,
   type ScopeEvaluationInput,
 } from '../../../../src/backend/domain/evaluation/scope-evaluator.ts';
@@ -46,13 +48,21 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
   for (const viewpointId of input.viewpointIds) {
     const definition = getViewpointDefinition(viewpointId);
     const criteria = input.criteriaOf(viewpointId);
-    for (const window of evaluationWindows(definition.hasShortHorizon)) {
-      const from = new Date(nowMs - window.hours * MS_PER_HOUR);
+    for (const window of evaluationWindows(definition.shortWindow?.kind ?? null)) {
+      const from = windowStart(window, input.now, input.shortBasis ?? {});
       const { within, prior } = around(from.getTime(), nowMs);
       const measures = aggregateMeasures({
         observations: within,
         priorObservations: prior,
         horizon: window.horizon,
+        ...(window.shortWindow === 'LATEST'
+          ? {
+              latest: {
+                snapshotItemKeys: definition.requiredInputs.filter(isCumulativeItem),
+                autoOnly: input.shortBasis?.staleLimitMinutes !== undefined,
+              },
+            }
+          : {}),
         from,
         to: input.now,
         statusCodes: input.statusCodes,
@@ -63,11 +73,19 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
         viewpointId,
         horizon: window.horizon,
         periodDays: window.periodDays,
-        evaluation: evaluateHorizon({ definition, measures, criteria }),
+        evaluation: evaluateHorizon({
+          definition,
+          measures,
+          criteria,
+          ...(window.horizon === 'SHORT' && definition.shortWindow?.minimumSample !== undefined
+            ? { minimumSample: definition.shortWindow.minimumSample }
+            : {}),
+        }),
         evaluatedFrom: from,
         evaluatedTo: input.now,
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
+        basisObservedAt: basisObservedAtOf(definition, measures),
       });
     }
   }
@@ -195,6 +213,17 @@ describe('評価の単位の評価（evaluateScope）の高速化は、結果を
       );
     },
   );
+
+  it('「現在」の最新の値に古さの上限（自動取り込みの対象の設備）があっても、一致する（累積の値は、自動だけ）', () => {
+    for (const seed of [21, 22, 23]) {
+      const input: ScopeEvaluationInput = {
+        ...inputOf(seed, { count: 1500, baselineCount: 60, viewpointIds: VIEWPOINT_IDS }),
+        shortBasis: { staleLimitMinutes: 6 * 60 },
+      };
+
+      expect(evaluateScope(input)).toEqual(referenceEvaluateScope(input));
+    }
+  });
 
   it('観測値がない・期間外だけ・基準がない場合でも、一致する', () => {
     const empty = inputOf(11, { count: 0, baselineCount: 0, viewpointIds: VIEWPOINT_IDS });

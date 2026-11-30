@@ -848,7 +848,8 @@ describe('UC-09 環境センサーデータの自動取り込み', () => {
         co2: 890,
       }),
     );
-    context.clock.set(new Date('2026-10-09T01:45:00Z'));
+    // 計測（01:15）から 10 分後。「現在」の、最新の値の古さの上限（環境センサーの既定 15 分）の内
+    context.clock.set(new Date('2026-10-09T01:25:00Z'));
 
     await context.container.ingestionService.runSource('environment-sensor');
 

@@ -8,6 +8,7 @@ import {
   IsoDateTimeSchema,
   JudgedStatusSchema,
   PeriodDaysSchema,
+  UnknownReasonSchema,
   ViewpointIdSchema,
 } from './common.ts';
 import { ViewpointCriteriaSchema } from './criteria.ts';
@@ -40,6 +41,16 @@ export const EvaluationResultSchema = z.object({
   evaluatedFrom: IsoDateTimeSchema,
   evaluatedTo: IsoDateTimeSchema,
   evaluatedAt: IsoDateTimeSchema,
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。以前に保存した結果には、項目がない（省略。理由が分からない「不明」は、
+   * データ不足として扱う）。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /**
+   * 「現在」のうち、最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、取得時刻を示す）。
+   * 本日で評価する観点（収穫精度）・「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
+   */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type EvaluationResult = z.infer<typeof EvaluationResultSchema>;
 

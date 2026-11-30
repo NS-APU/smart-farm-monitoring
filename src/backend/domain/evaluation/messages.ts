@@ -8,6 +8,7 @@ import {
   STATUS_LABELS,
   UNKNOWN_ACTION,
   type EvaluationStatus,
+  type UnknownReason,
 } from '@smart-farm/shared/constants/status';
 import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { ViewpointDefinition } from './definition.ts';
@@ -21,6 +22,8 @@ export interface DiagnosticMessageInput {
   readonly status: EvaluationStatus;
   /** 「不明」の理由（「不明」以外では使わない）。 */
   readonly reason: string;
+  /** 「不明」の理由の種類。待てば解消する理由（最低件数など）では、「データ不足」とは言わない。省略は、データ不足。 */
+  readonly unknownReason?: UnknownReason;
   /** 判定の根拠（指標ごとの値と判定）。 */
   readonly details: readonly string[];
   readonly isCustomCriteria: boolean;
@@ -30,7 +33,11 @@ export function buildDiagnosticMessage(input: DiagnosticMessageInput): string {
   const name = findViewpointMeta(input.viewpointId)?.name ?? input.viewpointId;
   const note = input.isCustomCriteria ? ` ${CUSTOM_CRITERIA_NOTE}。` : '';
   if (input.status === 'UNKNOWN') {
-    return `${name}: データ不足のため評価できません。${input.reason}${note}`;
+    const lead =
+      input.unknownReason === 'BELOW_MIN_COUNT'
+        ? '現時点では評価できません'
+        : 'データ不足のため評価できません';
+    return `${name}: ${lead}。${input.reason}${note}`;
   }
   return `${name}: ${STATUS_LABELS[input.status]}。${input.details.join('、')}${note}`;
 }

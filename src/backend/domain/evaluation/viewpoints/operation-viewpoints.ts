@@ -12,8 +12,7 @@ import { optionalValue, passThrough, pickAll } from './helpers.ts';
 
 export const dataUtilization = defineViewpoint({
   id: 'dataUtilization',
-  // 取得できたデータの割合は、一定の期間で見る指標のため、短期評価を持たない（Q-009 の暫定）
-  hasShortHorizon: false,
+  // 取得できたデータの割合は、一定の期間で見る指標のため、短期評価（shortWindow）を持たない
   judgedIndicators: ['dataCoveragePercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
@@ -61,8 +60,7 @@ function overallSatisfaction(picked: Readonly<Record<string, number>>): number {
 
 export const satisfaction = defineViewpoint({
   id: 'satisfaction',
-  // 満足度は、一定の期間のアンケート的な入力のため、短期評価を持たない（Q-009 の暫定）
-  hasShortHorizon: false,
+  // 満足度は、一定の期間のアンケート的な入力のため、短期評価（shortWindow）を持たない
   judgedIndicators: [OVERALL_SATISFACTION_METRIC_ID],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,

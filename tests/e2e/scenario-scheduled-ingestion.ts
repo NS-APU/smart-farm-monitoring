@@ -69,18 +69,19 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     await goToMenu(page, '取り込み');
     await expect(sourceCard(page, 'robot').getByLabel('取得間隔')).toHaveCount(0);
 
-    // UC-08・UC-09: ファイルサーバーにファイルが置かれ、定期の取り込み（JB-01）で、取り込まれる
+    // UC-08・UC-09: ファイルサーバーにファイルが置かれ、定期の取り込み（JB-01）で、取り込まれる。
+    // 計測は 3 分前（「現在」の最新の値は、古さの上限〔環境センサーの取得間隔 5 分 × 3 = 15 分〕の内の値だけを使う）
     await placeFile(
       request,
       'robot',
       'robot-1.json',
-      robotJson({ hoursAgo: 1, fields: { harvestCount: 10 } }),
+      robotJson({ hoursAgo: 0.05, fields: { harvestCount: 10 } }),
     );
     await placeFile(
       request,
       'environment-sensor',
       'sensor-1.json',
-      sensorJson({ hoursAgo: 1, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({ hoursAgo: 0.05, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
     );
     await runJob(request, 'JB-01');
     expect(await logCount(request, 'robot')).toBe(1);
@@ -108,14 +109,22 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     await b.page.reload();
     await expect(staleWarning(b.page)).toBeVisible();
 
-    // UC-09・UC-10: 新しいセンサーのデータ（異常な温度）が置かれ、センサーの取得間隔（5分）が来ると、取り込まれる
+    // UC-09・UC-10: 新しいセンサーのデータ（異常な温度）が置かれ、センサーの取得間隔（5分）が来ると、取り込まれる。
+    // 計測日時は、固定した時刻（ファイルの日時の基準）の 50 分後。取り込み（置いてから 6 分後。時計は 52 分）では、すでに過去で、
+    // 最後の画面の確認（時計は 62 分）でも、「現在」の最新の値の古さの上限（15 分）の内
     const unreadBefore = Number(await unreadBadge(b.page).textContent());
     const robotLogsBefore = await logCount(request, 'robot');
     await placeFile(
       request,
       'environment-sensor',
       'sensor-1.json',
-      sensorJson({ hoursAgo: 0.5, temperature: 40, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({
+        hoursAgo: -50 / 60,
+        temperature: 40,
+        humidity: 60,
+        illuminance: 30000,
+        co2: 900,
+      }),
     );
     await advanceMinutes(request, 6);
     await runJob(request, 'JB-01');
