@@ -81,12 +81,13 @@ describe('評価（JB-02）', () => {
 
     const summary = await context.container.evaluationService.evaluateAll('DEV');
 
-    // ハウス: 短期6 + 長期 10×5、ロボット: 短期5 + 長期 7×5、センサー: 短期1 + 長期 1×5
-    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 56 + 40 + 6 });
+    // 「現在」（短期）を持つのは、重点 3 観点だけ（ADR-0028 の D-1）。
+    // ハウス: 短期3（収穫精度・収穫速度・環境適応性）+ 長期 10×5、ロボット: 短期2 + 長期 7×5、センサー: 短期1 + 長期 1×5
+    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 53 + 37 + 6 });
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
-      56,
+      53,
     );
-    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(40);
+    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(37);
     expect(await context.container.repositories.evaluations.listLatest(SENSOR_ID)).toHaveLength(6);
   });
 
@@ -301,8 +302,10 @@ describe('評価（JB-02）', () => {
       clock: context.clock,
       settings: {
         defaultIngestionIntervalMinutes: 15,
+        staleAfterIntervals: DEFAULT_APP_SETTINGS.staleAfterIntervals,
         notification: DEFAULT_APP_SETTINGS.notification,
       },
+      ingestionSettings: context.container.ingestionSettings,
       logger: NULL_LOGGER,
     });
 

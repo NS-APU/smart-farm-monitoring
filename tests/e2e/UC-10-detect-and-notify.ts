@@ -634,11 +634,12 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
     request,
   }) => {
     await prepareApp(request);
+    // 「現在」の最新の値は、古さの上限（環境センサーの既定の取得間隔 5 分 × 3 = 15 分）の内の値だけを使う。計測は、12 分前・6 分前
     await placeFile(
       request,
       'environment-sensor',
       'sensor.json',
-      sensorJson({ hoursAgo: 2, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({ hoursAgo: 0.2, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
     );
     await apiOk(request, 'POST', '/ingestion/environment-sensor/run');
     expect(await environmentNotifications(request)).toHaveLength(0);
@@ -648,7 +649,7 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
       request,
       'environment-sensor',
       'sensor.json',
-      sensorJson({ hoursAgo: 1, temperature: 28, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({ hoursAgo: 0.1, temperature: 28, humidity: 60, illuminance: 30000, co2: 900 }),
     );
     await apiOk(request, 'POST', '/ingestion/environment-sensor/run');
 

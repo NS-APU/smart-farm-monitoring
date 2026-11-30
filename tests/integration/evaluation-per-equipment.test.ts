@@ -58,7 +58,7 @@ type Context = Awaited<ReturnType<typeof setupMultiple>>;
 const minutesBefore = (minutes: number): string =>
   new Date(TEST_NOW.getTime() - minutes * MINUTE_MS).toISOString();
 
-/** メンテナンス性（短期は最新のステータス・故障回数・復旧時間）の入力を、ロボットごとに作る。 */
+/** メンテナンス性（最新のステータス・故障回数・復旧時間。「期間の評価」だけを持つ）の入力を、ロボットごとに作る。 */
 function maintainabilityInputs(
   equipmentId: typeof ROBOT_ID,
   statusCode: string,
@@ -85,6 +85,20 @@ function maintainabilityInputs(
       source: 'MANUAL',
       observedAt: minutesBefore(120),
     }),
+  ];
+}
+
+/**
+ * 収穫速度（「現在」は、最新の累積値の比と、最新のステータスコード。ADR-0028 の D-1）の入力を、ロボットごとに作る。
+ * 累積値（収穫稼働時間・走行停止時間・収穫数。比は正常）と、ステータスコードは、同じ記録（同じ計測日時）。
+ */
+function harvestSpeedInputs(equipmentId: typeof ROBOT_ID, statusCode: string, minutes: number) {
+  const observedAt = minutesBefore(minutes);
+  return [
+    observation({ equipmentId, itemKey: 'harvestOperatingHours', value: 1, observedAt }),
+    observation({ equipmentId, itemKey: 'travelStoppedHours', value: 0.04, observedAt }),
+    observation({ equipmentId, itemKey: 'harvestCount', value: 100, observedAt }),
+    observation({ equipmentId, itemKey: 'statusCode', value: statusCode, observedAt }),
   ];
 }
 
@@ -115,15 +129,15 @@ describe('複数台のロボット: ハウスは、最も悪いロボットの�
   it('ロボット B が 12:00 に転倒、A が 12:01 に稼働中 → ハウスの短期は「異常」（最新の A だけで、B の転倒を見逃さない）', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 61),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 60),
+      ...harvestSpeedInputs(ROBOT_B_ID, 'FALLEN', 61),
+      ...harvestSpeedInputs(ROBOT_ID, 'RUNNING', 60),
     ]);
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latest(context, ROBOT_ID, 'maintainability'))?.status).toBe('NORMAL');
-    expect((await latest(context, ROBOT_B_ID, 'maintainability'))?.status).toBe('ERROR');
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    expect((await latest(context, ROBOT_ID, 'harvestSpeed'))?.status).toBe('NORMAL');
+    expect((await latest(context, ROBOT_B_ID, 'harvestSpeed'))?.status).toBe('ERROR');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('ERROR');
     expect(house?.statusDetail).toMatchObject({ code: 'FALLEN', category: 'ERROR' });
     // どの設備が悪いかを、診断メッセージに示す
@@ -157,13 +171,13 @@ describe('複数台のロボット: ハウスは、最も悪いロボットの�
   it('悪いロボットがなければ、診断メッセージの設備名は、正常の判定でも先頭のロボット（複数台のときだけ付く）', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'RUNNING', 61),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 60),
+      ...harvestSpeedInputs(ROBOT_B_ID, 'RUNNING', 61),
+      ...harvestSpeedInputs(ROBOT_ID, 'RUNNING', 60),
     ]);
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('NORMAL');
     expect(house?.diagnosticMessage).toContain(`（${ROBOT_A_NAME}）`);
   });
@@ -171,13 +185,13 @@ describe('複数台のロボット: ハウスは、最も悪いロボットの�
   it('1 台がデータなし（不明）でも、判定できた台の悪化を、ハウスの結果にする', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany(
-      maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 61),
+      harvestSpeedInputs(ROBOT_B_ID, 'FALLEN', 61),
     );
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latest(context, ROBOT_ID, 'maintainability'))?.status).toBe('UNKNOWN');
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    expect((await latest(context, ROBOT_ID, 'harvestSpeed'))?.status).toBe('UNKNOWN');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('ERROR');
     expect(house?.diagnosticMessage).toContain(`（${ROBOT_B_NAME}）`);
   });
@@ -187,7 +201,7 @@ describe('複数台のロボット: ハウスは、最も悪いロボットの�
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('UNKNOWN');
     expect(house?.diagnosticMessage).not.toContain('（テストロボット');
   });
@@ -302,7 +316,7 @@ describe('基本構成（ハウス 1・ロボット 1・センサー 1）では�
       ...(await evaluations.listLatest(ROBOT_ID)),
       ...(await evaluations.listLatest(SENSOR_ID)),
     ];
-    // ロボットの 7 観点と環境適応性は、ハウスの結果が、設備の結果と同じ（短期 + 長期 5 期間）
+    // ロボットの 7 観点と環境適応性は、ハウスの結果が、設備の結果と同じ（「現在」を持つ観点は、短期 + 長期 5 期間）
     expect(memberResults.length).toBeGreaterThan(0);
     for (const member of memberResults) {
       const house = facilityResults.find(
@@ -318,8 +332,8 @@ describe('基本構成（ハウス 1・ロボット 1・センサー 1）では�
         },
       );
     }
-    // 運用面の観点（データ活用度合い・満足度）は、ハウスだけ
-    expect(facilityResults.length).toBe(56);
+    // 運用面の観点（データ活用度合い・満足度）は、ハウスだけ（「現在」は重点 3 観点だけ: 短期 3 + 長期 10 観点 × 5 期間）
+    expect(facilityResults.length).toBe(53);
   });
 });
 
@@ -327,8 +341,8 @@ describe('評価の実行順と、一部の設備だけの評価', () => {
   it('一部の設備だけを評価するとき、ハウスは、評価しない設備の保存済みの最新の結果も使う', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 61),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 60),
+      ...harvestSpeedInputs(ROBOT_B_ID, 'FALLEN', 61),
+      ...harvestSpeedInputs(ROBOT_ID, 'RUNNING', 60),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
     // ロボット A のデータだけが更新される（B は評価しない）
@@ -347,7 +361,7 @@ describe('評価の実行順と、一部の設備だけの評価', () => {
     ]);
 
     expect(summary.equipmentEvaluated).toBe(2);
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('ERROR');
     expect(house?.diagnosticMessage).toContain(`（${ROBOT_B_NAME}）`);
   });
@@ -357,10 +371,10 @@ describe('評価の実行順と、一部の設備だけの評価', () => {
 
     await context.container.evaluationService.evaluateAffected('INGESTION', [FACILITY_ID]);
 
-    const house = await latest(context, FACILITY_ID, 'maintainability');
+    const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('UNKNOWN');
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
-      56,
+      53,
     );
   });
 

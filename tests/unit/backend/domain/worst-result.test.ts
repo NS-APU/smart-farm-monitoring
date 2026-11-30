@@ -152,3 +152,51 @@ describe('ハウスの結果: 配下の設備の最も悪い結果（D-19）', (
     expect(aggregate([member('A', [])])).toEqual([]);
   });
 });
+
+describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () => {
+  const unknown = (
+    equipmentId: string,
+    unknownReason: EvaluationResult['unknownReason'],
+  ): EvaluationResult => result(equipmentId, 'UNKNOWN', { unknownReason });
+
+  it('配下がすべて「不明」で、データ不足が 1 つでもあれば、データ不足（その設備の結果を採る）', () => {
+    const [house] = aggregate([
+      member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
+      member('B', [unknown('B', 'DATA_SHORTAGE')]),
+    ]);
+
+    expect(house?.status).toBe('UNKNOWN');
+    expect(house?.unknownReason).toBe('DATA_SHORTAGE');
+    expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（B）');
+  });
+
+  it('配下がすべて「不明」で、データ不足がなければ、待てば解消する（最低件数）', () => {
+    const [house] = aggregate([
+      member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
+      member('B', [unknown('B', 'BELOW_MIN_COUNT')]),
+    ]);
+
+    expect(house?.unknownReason).toBe('BELOW_MIN_COUNT');
+    expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（A）');
+  });
+
+  it('理由を持たない古い保存済みの「不明」は、データ不足として扱う（古いメッセージは「データ不足のため」）', () => {
+    const [house] = aggregate([
+      member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
+      member('B', [unknown('B', undefined)]),
+    ]);
+
+    expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（B）');
+  });
+
+  it('最低件数に達していない設備は、「不明」として、最も悪い結果の選択から除く（判定できた設備を採る）', () => {
+    const [house] = aggregate([
+      member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
+      member('B', [result('B', 'ERROR')]),
+    ]);
+
+    expect(house?.status).toBe('ERROR');
+    expect(house?.unknownReason ?? null).toBeNull();
+    expect(house?.diagnosticMessage).toContain('（B）');
+  });
+});

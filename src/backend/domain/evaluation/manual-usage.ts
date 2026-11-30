@@ -6,6 +6,8 @@
  *
  * - 判定は、評価の期間ごと（短期 24 時間・長期の各期間）。期間によって、結果が違いうる
  *   （例: 24 時間は自動なし→手動を使う、7 日は自動あり→手動を使わない）
+ * - 短期の期間は、「現在」の窓（観点ごと。本日・最新の値）の近似として、24 時間の窓のまま判定する（ADR-0028 の D-1。画面の文言に、近似であることを示す）。
+ *   対象は、「現在」を持つ重点 3 観点の項目だけ（ほかの観点の項目は、短期の期間の判定を持たない）
  * - 入力の観測値は、評価が読む範囲（最長の期間）の、設備の全取得元の観測値（自動の有無を判定するため）。評価が読む観測値だけで判定でき、
  *   追加の読み取りは要らない
  * - 状態値（温度など）・ステータスコード・手動専用の件数の項目は、自動があっても、手動入力が使われる
@@ -17,6 +19,15 @@ import type { Observation } from '@smart-farm/shared/schemas/observation';
 import { MS_PER_HOUR } from '@smart-farm/shared/time';
 import { autoCumulativeKeysIn, isManualOverriddenByAuto, usableObservedMs } from './measures.ts';
 import { evaluationWindows } from './scope-evaluator.ts';
+import { VIEWPOINT_DEFINITIONS } from './viewpoints/registry.ts';
+import { viewpointSourceItemKeys } from './viewpoints/source-items.ts';
+
+/** 「現在」（短期の評価）を持つ観点の、入力の項目。短期の期間の判定は、これらの項目だけが対象。 */
+const SHORT_HORIZON_ITEM_KEYS: ReadonlySet<string> = new Set(
+  VIEWPOINT_DEFINITIONS.filter((definition) => definition.hasShortHorizon).flatMap(
+    (definition) => viewpointSourceItemKeys(definition) ?? [],
+  ),
+);
 
 /**
  * 評価に使われるか・使われない理由。
@@ -84,9 +95,9 @@ export interface EvaluationPeriod {
   readonly to: Date;
 }
 
-/** 評価の期間の一覧（短期、長期の各期間の順）。短期の評価を持たない観点でも、短期を含める。 */
+/** 評価の期間の一覧（短期、長期の各期間の順）。短期は、24 時間の窓の近似（項目ごとの対象は、`judgeManualUsageInEvaluationPeriods`）。 */
 export function evaluationPeriods(now: Date): EvaluationPeriod[] {
-  return evaluationWindows(true).map(({ horizon, periodDays, hours }) => ({
+  return evaluationWindows('LATEST').map(({ horizon, periodDays, hours }) => ({
     horizon,
     periodDays,
     from: new Date(now.getTime() - hours * MS_PER_HOUR),
@@ -109,7 +120,10 @@ export interface ManualUsageAcrossPeriods {
   readonly usedInAnyPeriod: boolean;
 }
 
-/** すべての評価の期間（短期・長期）で、手動入力のそれぞれが、評価に使われるかを返す（入力の順）。 */
+/**
+ * すべての評価の期間（短期・長期）で、手動入力のそれぞれが、評価に使われるかを返す（入力の順）。
+ * 短期の期間は、「現在」を持つ観点の項目だけを判定する。
+ */
 export function judgeManualUsageInEvaluationPeriods(
   observations: readonly Observation[],
   now: Date,
@@ -123,6 +137,9 @@ export function judgeManualUsageInEvaluationPeriods(
       to,
       ...filter,
     })) {
+      if (horizon === 'SHORT' && !SHORT_HORIZON_ITEM_KEYS.has(observation.itemKey)) {
+        continue;
+      }
       const entry: ManualUsageInPeriod = { horizon, periodDays, used, reason };
       const entries = byObservation.get(observation);
       if (entries === undefined) {

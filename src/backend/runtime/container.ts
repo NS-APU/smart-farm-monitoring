@@ -522,6 +522,7 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     settings: settings.federation,
     logger,
   });
+  const ingestionSettings = createIngestionSettings(repositories.settings);
   const evaluationService = createEvaluationService({
     repositories,
     criteria,
@@ -529,9 +530,9 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     federation,
     clock,
     settings,
+    ingestionSettings,
     logger,
   });
-  const ingestionSettings = createIngestionSettings(repositories.settings);
   // HTTP のファイルサーバーのファイルソース（設備ごとのファイルパスで、接続テスト・一覧・取得。Issue #172・#119）
   const allowPrivateAddresses = config.httpFileSourceAllowPrivate;
   const equipmentConnections = createEquipmentConnections(repositories.settings);

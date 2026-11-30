@@ -17,6 +17,12 @@ export const JST_OFFSET_MINUTES = 9 * MINUTES_PER_HOUR;
 /** 日本時間の UTC からの差（ISO 8601 の表記）。 */
 export const JST_OFFSET_ISO = '+09:00';
 
+/** 日本時間の暦日の 0 時（その日の開始。UTC の瞬間）。日単位の集計の区切りに使う（DB・API は UTC のまま）。 */
+export function startOfJstDay(instant: Date): Date {
+  const offsetMs = JST_OFFSET_MINUTES * MS_PER_MINUTE;
+  return new Date(Math.floor((instant.getTime() + offsetMs) / MS_PER_DAY) * MS_PER_DAY - offsetMs);
+}
+
 /**
  * ISO 8601（UTC）の2つの日時の前後を比べる（負: left が前／0: 同時刻／正: left が後）。
  * 表記の長さが同じなら、文字列の比較（高速）。違う場合（ミリ秒の有無。`...:00Z` と `...:00.000Z`）は、

@@ -326,3 +326,49 @@ describe('手動入力が評価に使われるかの判定（評価のすべて�
     expect(result?.usedInAnyPeriod).toBe(true);
   });
 });
+
+describe('「現在」（短期）の判定の対象は、「現在」を持つ重点 3 観点の項目だけ（ADR-0028 の D-1。24 時間の窓の近似）', () => {
+  it('重点 3 観点の項目（収穫数・環境センサーの項目・ステータスコードなど）は、短期の期間でも判定する', () => {
+    const harvest = cumulative('MANUAL', 450, '02:00');
+    const temperature = observation({
+      equipmentId: SENSOR_ID,
+      itemKey: 'temperatureCelsius',
+      value: 20,
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+    const status = observation({
+      itemKey: 'statusCode',
+      value: 'RUNNING',
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+
+    const results = judgeManualUsageInEvaluationPeriods([harvest, temperature, status], NOW);
+
+    expect(results).toHaveLength(3);
+    for (const result of results) {
+      expect(result.periods[0]).toMatchObject({ horizon: 'SHORT', periodDays: null, used: true });
+    }
+  });
+
+  it('「現在」を持たない観点だけの項目（操作時間・故障回数・緊急停止回数など）は、短期の期間の判定を持たない（長期の期間だけ）', () => {
+    const operation = observation({
+      itemKey: 'operationMinutes',
+      value: 9,
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+
+    const [result] = judgeManualUsageInEvaluationPeriods([operation], NOW);
+
+    expect(result?.periods.map(({ horizon, periodDays }) => [horizon, periodDays])).toEqual([
+      ['LONG', 1],
+      ['LONG', 7],
+      ['LONG', 30],
+      ['LONG', 60],
+      ['LONG', 90],
+    ]);
+    expect(result?.usedInAnyPeriod).toBe(true);
+  });
+});
