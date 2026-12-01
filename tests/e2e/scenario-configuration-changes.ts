@@ -30,7 +30,7 @@ import { itemListQuery, dashboardPeriod } from './support/pages.ts';
 import { runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
-const speedCard = (page: Page) => page.getByTestId('card-harvestSpeed');
+const speedCard = (page: Page) => page.getByTestId('period-harvestSpeed');
 /** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定。Issue #363）。 */
 const observationRows = (page: Page) => page.getByTestId('observation-row');
 const measurementRows = (page: Page) => page.getByTestId('measurement-row');

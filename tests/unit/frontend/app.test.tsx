@@ -606,13 +606,13 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(screen.getByTestId('summary-period-CAUTION').textContent).toContain('1');
     expect(screen.getByTestId('summary-period-ERROR').textContent).toContain('0');
     expect(screen.getByTestId('summary-period-UNKNOWN').textContent).toContain('1');
-    const speed = screen.getByRole('heading', { name: '収穫速度' }).closest('li');
-    if (speed === null) {
-      throw new Error('テストの前提: カードがある');
-    }
+    // 収穫速度は、重点 3 観点で、「現在」のカードもある。ここでは「期間の評価」のカードを調べる
+    const speed = screen.getByTestId('period-harvestSpeed');
     expect(within(speed).getByText('注意')).toBeDefined();
-    expect(within(speed).getByText('72.0秒/果実')).toBeDefined();
-    expect(within(speed).getByText('2.0%')).toBeDefined();
+    // 値（数値）と単位は、別の要素（数値を大きく、単位を小さく示すため）
+    expect(
+      Array.from(speed.querySelectorAll('.metric-reading')).map((value) => value.textContent),
+    ).toEqual(['72.0秒/果実', '2.0%']);
     // ステータスコードは、カテゴリ名ではなく名称で表示する
     expect(within(speed).getByText('収穫中')).toBeDefined();
     expect(within(speed).getByText('カスタムの判断基準')).toBeDefined();
@@ -623,16 +623,16 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     }
     // 欠損は「—」で表示する（0 にしない）
     expect(within(safety).getByText('—')).toBeDefined();
-    // 判定の対象期間は、全観点で同じなので、上部に 1 回だけ示し、カードには示さない（Issue #355）
-    expect(screen.getByTestId('evaluated-period-common').textContent).toContain(
-      '2026/10/02 12:00 〜 2026/10/09 12:00',
-    );
+    // 判定の対象期間は、「期間の評価」の見出しに示し、カードには示さない（#604）
+    expect(
+      within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+    ).toBe('期間の評価（直近7日。満足度は直近30日）');
     expect(within(safety).queryByText(/判定の対象期間/)).toBeNull();
     expect(within(safety).queryByText('カスタムの判断基準')).toBeNull();
-    // 詳細は、ドロワーで開く（カードの題名と、観点別の状態の表の、どちらからも。期間を選んでいないので、期間は付けない）
+    // 詳細は、ドロワーで開く（カードの題名から。期間を選んでいないので、期間は付けない）
     expect(
       screen.getAllByRole('link', { name: '安全性' }).map((link) => link.getAttribute('href')),
-    ).toEqual(['/?viewpoint=safety', '/?viewpoint=safety']);
+    ).toEqual(['/?viewpoint=safety']);
   });
 
   it('評価がまだの観点は、判定の対象期間を表示しない。ステータスは色・アイコン・文字で示す', async () => {

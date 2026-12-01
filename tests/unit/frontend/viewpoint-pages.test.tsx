@@ -83,9 +83,13 @@ beforeEach(() => {
 const dashboardCalls = (calls: readonly FakeRequest[]) =>
   calls.filter((call) => call.path === '/dashboard');
 
+/** 「期間の評価」のカード（重点 3 観点は、「現在」のカードにも、同じ名前の見出しがある）。 */
 function cardOf(name: string): HTMLElement {
-  const element = screen.getByRole('heading', { name }).closest('li');
-  if (element === null) {
+  const element = screen
+    .getAllByRole('heading', { name })
+    .map((heading) => heading.closest('li'))
+    .find((item) => item?.classList.contains('viewpoint-card'));
+  if (element === undefined || element === null) {
     throw new Error('テストの前提: カードがある');
   }
   return element;
@@ -295,54 +299,24 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
     expect(screen.queryByText(/最終の評価/)).toBeNull();
   });
 
-  it('判定の対象期間は、分までを示す（秒は示さない）。満足度を除く観点で同じなら、上部に 1 回だけ示し、カードごとには示さない（評価前の観点は、除いて比べる）', async () => {
+  it('判定の対象期間は、「期間の評価」の見出しに示す（期間を選んでいないとき: 既定の期間と、満足度の期間）。カードごとには示さない（#604）', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    const common = screen.getByTestId('evaluated-period-common').textContent;
-    expect(common).toContain('判定の対象期間: 2026/10/02 12:00 〜 2026/10/09 12:00');
-    expect(common).not.toContain('12:00:00');
+    expect(
+      within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+    ).toBe('期間の評価（直近7日。満足度は直近30日）');
     expect(document.querySelectorAll('.viewpoint-card .evaluated-period')).toHaveLength(0);
+    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
   });
 
-  it('満足度の期間が、共通の期間（満足度を除く観点で同じ）と違うとき（例: 既定の 30 日）は、満足度のカードにだけ、分までを示す', async () => {
-    renderPath('/', {
+  it('期間を選んだとき: 見出しは、選んだ期間だけ（満足度も、選んだ期間で評価するため、「満足度は」を付けない）。カードごとには示さない', async () => {
+    renderPath('/?periodDays=30', {
       dashboard: () =>
         jsonResponse(
           dashboard({
-            viewpoints: [
-              card(),
-              card({ viewpointId: 'harvestSpeed', name: '収穫速度' }),
-              card({
-                viewpointId: 'satisfaction',
-                name: '満足度',
-                evaluatedFrom: '2026-09-09T03:00:00.000Z',
-                evaluatedTo: '2026-10-09T03:00:00.000Z',
-              }),
-            ],
-          }),
-        ),
-    });
-
-    await screen.findByRole('heading', { name: '安全性' });
-
-    expect(screen.getByTestId('evaluated-period-common').textContent).toContain(
-      '判定の対象期間: 2026/10/02 12:00 〜 2026/10/09 12:00',
-    );
-    expect(within(cardOf('安全性')).queryByText(/判定の対象期間/)).toBeNull();
-    expect(within(cardOf('収穫速度')).queryByText(/判定の対象期間/)).toBeNull();
-    const satisfactionPeriod = within(cardOf('満足度')).getByText(/判定の対象期間/);
-    expect(satisfactionPeriod.textContent).toBe(
-      '判定の対象期間: 2026/09/09 12:00 〜 2026/10/09 12:00',
-    );
-  });
-
-  it('満足度の期間が、共通の期間と同じ（期間を選んだとき）なら、満足度のカードにも示さない', async () => {
-    renderPath('/', {
-      dashboard: () =>
-        jsonResponse(
-          dashboard({
+            periodDays: 30,
             viewpoints: [
               card(),
               card({ viewpointId: 'satisfaction', name: '満足度', status: 'NORMAL' }),
@@ -353,55 +327,13 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(screen.getByTestId('evaluated-period-common')).toBeDefined();
+    expect(
+      within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+    ).toBe('期間の評価（直近30日）');
     expect(document.querySelectorAll('.viewpoint-card .evaluated-period')).toHaveLength(0);
   });
 
-  it('満足度が「不明」でも、期間があり、共通の期間と違うなら、満足度のカードにだけ示す。期間がなければ示さない', async () => {
-    const unknownSatisfaction = {
-      viewpointId: 'satisfaction',
-      name: '満足度',
-      status: 'UNKNOWN',
-      statuses: { short: null, long: 'UNKNOWN' },
-      metrics: {},
-      metricStatuses: {},
-    } as const;
-    const { unmount } = renderPath('/', {
-      dashboard: () =>
-        jsonResponse(
-          dashboard({
-            viewpoints: [
-              card(),
-              card({
-                ...unknownSatisfaction,
-                evaluatedFrom: '2026-09-09T03:00:00.000Z',
-                evaluatedTo: '2026-10-09T03:00:00.000Z',
-              }),
-            ],
-          }),
-        ),
-    });
-    await screen.findByRole('heading', { name: '安全性' });
-    expect(within(cardOf('満足度')).getByText(/判定の対象期間: 2026\/09\/09 12:00/)).toBeDefined();
-    expect(within(cardOf('安全性')).queryByText(/判定の対象期間/)).toBeNull();
-    unmount();
-
-    renderPath('/', {
-      dashboard: () =>
-        jsonResponse(
-          dashboard({
-            viewpoints: [
-              card(),
-              card({ ...unknownSatisfaction, evaluatedFrom: null, evaluatedTo: null }),
-            ],
-          }),
-        ),
-    });
-    await screen.findByRole('heading', { name: '安全性' });
-    expect(within(cardOf('満足度')).queryByText(/判定の対象期間/)).toBeNull();
-  });
-
-  it('満足度を除く観点の間で、期間が違うときは、上部にまとめず、期間のある観点のカードごとに示す', async () => {
+  it('評価前の観点（期間がない）や、観点どうしで期間が違うときも、カードごとには示さない。見出しは、選んだ期間（または既定）のまま', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -413,6 +345,17 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
                 name: '収穫速度',
                 evaluatedFrom: '2026-10-08T03:00:00.000Z',
               }),
+              card({
+                viewpointId: 'satisfaction',
+                name: '満足度',
+                status: 'UNKNOWN',
+                statuses: { short: null, long: 'UNKNOWN' },
+                metrics: {},
+                metricStatuses: {},
+                evaluatedFrom: null,
+                evaluatedTo: null,
+                evaluatedAt: null,
+              }),
             ],
           }),
         ),
@@ -420,16 +363,13 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
+    expect(screen.queryByText(/判定の対象期間/)).toBeNull();
     expect(
-      within(cardOf('安全性')).getByText(/判定の対象期間: 2026\/10\/02 12:00 〜/),
-    ).toBeDefined();
-    expect(
-      within(cardOf('収穫速度')).getByText(/判定の対象期間: 2026\/10\/08 12:00 〜/),
-    ).toBeDefined();
+      within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+    ).toBe('期間の評価（直近7日。満足度は直近30日）');
   });
 
-  it('カードの詳細へのリンクは、題名の 1 つだけ（「詳細を見る」の二重のリンクはない）。観点別の状態の表のリンクは、別', async () => {
+  it('カードの詳細へのリンクは、題名の 1 つだけ（「詳細を見る」の二重のリンクはない）', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -444,24 +384,8 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
         .contains(links[0] ?? null),
     ).toBe(true);
     expect(screen.queryByText(/詳細を見る/)).toBeNull();
-    // 題名のリンクと、観点別の状態の表のリンクだけ
-    expect(screen.getAllByRole('link', { name: '安全性' })).toHaveLength(2);
-  });
-
-  it('期間のある観点がなければ（すべて評価前）、判定の対象期間は、示さない', async () => {
-    renderPath('/', {
-      dashboard: () =>
-        jsonResponse(
-          dashboard({
-            viewpoints: [card({ status: 'UNKNOWN', evaluatedFrom: null, evaluatedTo: null })],
-          }),
-        ),
-    });
-
-    await screen.findByRole('heading', { name: '安全性' });
-
-    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
-    expect(screen.queryByText(/判定の対象期間/)).toBeNull();
+    // 観点別の状態の表は廃止したため、題名のリンクだけ
+    expect(screen.getAllByRole('link', { name: '安全性' })).toHaveLength(1);
   });
 
   it('期間を選んでいないとき、満足度のカードの詳細へのリンクは、期間を付けない（満足度の既定の 30 日で開く）', async () => {
@@ -469,14 +393,15 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 
     await screen.findByRole('heading', { name: '満足度' });
 
+    // 不明のカードには、データ入力・取り込みへの案内のリンクもある。観点の詳細へのリンクは、題名の 1 つ
     expect(
       within(cardOf('満足度'))
-        .getAllByRole('link')
+        .getAllByRole('link', { name: '満足度' })
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/?viewpoint=satisfaction']);
   });
 
-  it('カード・観点別の状態の表のリンクは、観点の詳細のドロワーを開く（ダッシュボードの URL に観点を付ける）。期間は、選んでいるときだけ引き継ぐ', async () => {
+  it('カードのリンクは、観点の詳細のドロワーを開く（ダッシュボードの URL に観点を付ける）。期間は、選んでいるときだけ引き継ぐ', async () => {
     renderPath('/?periodDays=60');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -486,15 +411,9 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/?viewpoint=safety&periodDays=60']);
-    expect(
-      within(screen.getByTestId('status-row-safety')).getByRole('link').getAttribute('href'),
-    ).toBe('/?viewpoint=safety&periodDays=60');
     expect(within(cardOf('満足度')).getAllByRole('link')[0]?.getAttribute('href')).toBe(
       '/?viewpoint=satisfaction&periodDays=60',
     );
-    expect(
-      within(screen.getByTestId('status-row-satisfaction')).getByRole('link').getAttribute('href'),
-    ).toBe('/?viewpoint=satisfaction&periodDays=60');
   });
 
   it('メトリクスごとの判定を、アイコンと文字で示す（色だけに頼らない）。ステータスコードの名称も同様', async () => {
@@ -516,7 +435,8 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
     await screen.findByRole('heading', { name: '安全性' });
     const element = cardOf('安全性');
 
-    const emergency = within(element).getByText('0.030回/時間').closest('dd');
+    const emergency = within(element).getByText('0.030').closest('dd');
+    expect(emergency?.textContent).toContain('0.030回/時間');
     expect(emergency?.className).toContain('metric-caution');
     expect(emergency?.textContent).toContain('注意');
     const nearMiss = within(element).getByText('—').closest('dd');
@@ -554,7 +474,7 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 });
 
 describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
-  it('見出しは、状態ごとの観点の数（タイル）・観点別の状態（表）・観点ごとの診断と推奨アクション（カード）で、見分けがつく', async () => {
+  it('見出しは、状態ごとの観点の数（タイル）・現在（重点 3 観点のカード）・期間の評価（10 観点のカード。対象期間つき）で、見分けがつく', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -564,64 +484,53 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     ).toEqual([
       'データの情報',
       '状態ごとの観点の数',
-      '観点別の状態',
-      '観点ごとの診断と推奨アクション',
+      '現在',
+      '期間の評価（直近7日。満足度は直近30日）',
     ]);
   });
 
-  it('正常・注意・異常・不明の件数の下に、観点別の状態を、1 行に 1 観点の表（観点名・状態）で示す', async () => {
+  it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、件数のタイルの後ろに「現在」「期間の評価」のカードが並ぶ（#604）', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    const table = screen.getByTestId('viewpoint-status-table');
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((header) => header.textContent),
-    ).toEqual(['観点', '現在', '期間の評価']);
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('安全性'),
-      expect.stringContaining('収穫速度'),
-      expect.stringContaining('満足度'),
-    ]);
-    // 「期間の評価」の状態（「現在」は、短期の評価がない観点では、「―」）
+    expect(screen.queryByTestId('viewpoint-status-table')).toBeNull();
+    expect(document.querySelectorAll('table.status-table')).toHaveLength(0);
+    // 「期間の評価」の状態
     expect(
       ['safety', 'harvestSpeed', 'satisfaction'].map(
-        (id) => screen.getByTestId(`status-period-${id}`).textContent,
+        (id) =>
+          screen.getByTestId(`period-${id}`).querySelector('.card-head .status-badge')?.textContent,
       ),
     ).toEqual(['正常', '注意', '不明']);
-    expect(
-      ['safety', 'harvestSpeed', 'satisfaction'].map(
-        (id) => screen.getByTestId(`status-current-${id}`).textContent,
-      ),
-    ).toEqual(['―現在の評価はありません', '―現在の評価はありません', '―現在の評価はありません']);
-    // 件数のタイルの後ろ、カードの前に並ぶ
+    // 件数のタイルの後ろに、「現在」のカード、「期間の評価」のカードの順に並ぶ
     const tiles = screen.getByTestId('summary-period-NORMAL');
-    const firstCard = screen.getByTestId('card-safety');
-    expect(tiles.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const current = screen.getByTestId('current-harvestSpeed');
+    const firstPeriod = screen.getByTestId('period-safety');
+    expect(tiles.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
-      table.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      current.compareDocumentPosition(firstPeriod) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  it('カードは、「現在」（短期の評価）と「期間の評価」を、別々の区画で示す。値・状態・診断・推奨アクション・評価の時刻は、区画ごとの 1 回の評価の結果。悪い方の合成の注記は、ない（#591）', async () => {
+  it('カードは、「現在」（短期の評価。重点 3 観点）と「期間の評価」を、別々のカードで示す。値・状態・診断・推奨アクション・評価の時刻は、カードごとの 1 回の評価の結果。悪い方の合成の注記は、ない（#591・#604）', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
           dashboard({
             viewpoints: [
               card({
+                viewpointId: 'harvestSpeed',
+                name: '収穫速度',
                 status: 'ERROR',
                 statuses: { short: 'ERROR', long: 'NORMAL' },
-                diagnosticMessage: '安全性: 正常（期間）',
+                diagnosticMessage: '収穫速度: 正常（期間）',
                 recommendedAction: '期間の推奨アクション',
                 current: currentResult({
                   status: 'ERROR',
                   metrics: { emergencyStopPerHour: 3, nearMissPerHour: null },
                   metricStatuses: { emergencyStopPerHour: 'ERROR' },
-                  diagnosticMessage: '安全性: 異常（現在）',
+                  diagnosticMessage: '収穫速度: 異常（現在）',
                   recommendedAction: '現在の推奨アクション',
                   evaluatedAt: '2026-10-09T03:04:00.000Z',
                 }),
@@ -637,34 +546,31 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
         ),
     });
 
-    await screen.findByRole('heading', { name: '安全性' });
+    await screen.findByRole('heading', { name: '耐久性' });
 
-    const current = screen.getByTestId('current-safety');
-    const period = screen.getByTestId('period-safety');
-    expect(within(current).getByRole('heading', { level: 4 }).textContent).toContain('現在');
-    expect(within(current).getByRole('heading', { level: 4 }).textContent).not.toContain(
-      '直近24時間',
-    );
-    expect(within(current).getByRole('heading', { level: 4 }).textContent).toContain('異常');
-    expect(current.textContent).toContain('安全性: 異常（現在）');
+    const current = screen.getByTestId('current-harvestSpeed');
+    const period = screen.getByTestId('period-harvestSpeed');
+    expect(current.querySelector('.card-head .status-badge')?.textContent).toContain('異常');
+    expect(current.querySelector('.card-basis')?.textContent).not.toContain('直近24時間');
+    expect(current.textContent).toContain('収穫速度: 異常（現在）');
     expect(current.textContent).toContain('現在の推奨アクション');
     expect(current.textContent).toContain('3.000回/時間');
-    expect(screen.getByTestId('current-safety-evaluated-at').textContent).toBe(
+    expect(screen.getByTestId('current-harvestSpeed-evaluated-at').textContent).toBe(
       '評価: 2026/10/09 12:04',
     );
-    expect(within(period).getByRole('heading', { level: 4 }).textContent).toContain('期間の評価');
-    expect(within(period).getByRole('heading', { level: 4 }).textContent).toContain('正常');
-    expect(period.textContent).toContain('安全性: 正常（期間）');
-    expect(period.textContent).toContain('期間の推奨アクション');
+    // 「期間の評価」は正常のため、数値だけ（診断・推奨アクションは、観点の詳細で読める）
+    expect(period.querySelector('.card-head .status-badge')?.textContent).toContain('正常');
+    expect(period.textContent).not.toContain('収穫速度: 正常（期間）');
+    expect(period.textContent).not.toContain('期間の推奨アクション');
     expect(period.textContent).not.toContain('現在の推奨アクション');
-    expect(screen.getByTestId('period-safety-evaluated-at').textContent).toBe(
+    expect(screen.getByTestId('period-harvestSpeed-evaluated-at').textContent).toBe(
       '評価: 2026/10/09 12:00',
     );
-    // 短期の評価を持たない観点は、「現在」の区画がない（「期間の評価」だけ）
+    // 短期の評価を持たない観点は、「現在」のカードがない（「期間の評価」だけ）
     expect(screen.queryByTestId('current-durability')).toBeNull();
     expect(screen.getByTestId('period-durability')).toBeDefined();
     // 以前の「悪い方」の合成の注記は、ない
-    expect(screen.queryByTestId('short-worse-safety')).toBeNull();
+    expect(screen.queryByTestId('short-worse-harvestSpeed')).toBeNull();
   });
 
   it('状態ごとの観点の数は、「現在」と「期間の評価」を、別々に示す（短期を持たない観点は、「現在」の数に含めない）', async () => {
@@ -1992,7 +1898,9 @@ describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     expect(
-      within(cardOf('収穫速度')).getByRole('link', { name: RECORD }).getAttribute('href'),
+      within(screen.getByTestId('period-harvestSpeed'))
+        .getByRole('link', { name: RECORD })
+        .getAttribute('href'),
     ).toBe('/data-entry?equipmentId=HOUSE-01');
     expect(within(cardOf('耐久性')).getByRole('link', { name: RECORD }).getAttribute('href')).toBe(
       '/data-entry?equipmentId=HOUSE-01',
@@ -2281,7 +2189,7 @@ describe('観点の詳細: データ入力・取り込みへの案内は、デ�
 });
 
 describe('ダッシュボード: 「現在」の見出し（Issue #608）', () => {
-  it('カードの「現在」の見出しは、観点ごとの基準を示す（収穫精度は本日、収穫速度は最新の値の記録時刻）。基準のない観点は、「現在」だけ。「直近24時間」は出さない', async () => {
+  it('「現在」のカードの小見出しは、観点ごとの基準だけを示す（収穫精度は本日、収穫速度は最新の値の記録時刻）。重点 3 観点以外は、「現在」のカードを作らない。「直近24時間」は出さない（#604）', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -2303,13 +2211,12 @@ describe('ダッシュボード: 「現在」の見出し（Issue #608）', () =
         ),
     });
 
-    await screen.findByRole('heading', { name: '収穫精度' });
+    await screen.findByTestId('current-harvestAccuracy');
 
-    const title = (testId: string) =>
-      within(screen.getByTestId(testId)).getByRole('heading', { level: 4 }).textContent;
-    expect(title('current-harvestAccuracy')).toContain('現在 ─ 本日（0 時〜）');
-    expect(title('current-harvestSpeed')).toContain('現在 ─ 最新の値（12:05 の記録）');
-    expect(title('current-safety')).toBe('現在正常');
+    const basis = (testId: string) => screen.getByTestId(`${testId}-basis`).textContent;
+    expect(basis('current-harvestAccuracy')).toBe('本日（0 時〜）');
+    expect(basis('current-harvestSpeed')).toBe('最新の値（12:05 の記録）');
+    expect(screen.queryByTestId('current-safety')).toBeNull();
     expect(document.body.textContent).not.toContain('直近24時間');
   });
 });

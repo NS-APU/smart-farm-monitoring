@@ -83,21 +83,24 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     expect(await summaryCount(page, 'CAUTION')).toBe(2);
     expect(await summaryCount(page, 'ERROR')).toBe(3);
     expect(await summaryCount(page, 'UNKNOWN')).toBe(3);
-    // 診断メッセージ・推奨アクション・判定の対象期間（2026/10/02 12:00 〜 2026/10/09 12:00）
+    // 診断メッセージ・推奨アクションは、異常・注意のカードにだけ示す（正常は数値だけ。不明は理由の 1 行だけ。#604）
     const accuracy = dashboardPeriod(page, 'harvestAccuracy');
-    await expect(accuracy.locator('.diagnostic')).toContainText('収穫精度: 正常');
-    await expect(accuracy.locator('.action')).toContainText(
-      '推奨アクション: 現在の状態を維持し、引き続き推移を確認してください',
+    await expect(accuracy.locator('.diagnostic')).toHaveCount(0);
+    await expect(accuracy.locator('.action')).toHaveCount(0);
+    const environment = dashboardPeriod(page, 'environmentalAdaptability');
+    await expect(environment.locator('.diagnostic')).toContainText('環境適応性: 異常');
+    await expect(environment.locator('.action')).toContainText('推奨アクション: ');
+    const operability = dashboardPeriod(page, 'operability');
+    await expect(operability.locator('.diagnostic')).toContainText(
+      'データ不足のため評価できません',
     );
-    // 判定の対象期間は、分まで。満足度を除く観点で同じなので、上部に 1 回だけ示し、カードには示さない
-    // （満足度は、既定の期間が 30 日で違うため、満足度のカードにだけ示す）
-    await expect(page.getByTestId('evaluated-period-common')).toHaveText(
-      '判定の対象期間: 2026/10/02 12:00 〜 2026/10/09 12:00',
+    await expect(operability.locator('.action')).toHaveCount(0);
+    // 判定の対象期間は、「期間の評価」の見出しに示し（満足度は、既定の期間が 30 日で違うため、その旨も）、カードごとには示さない（#604）
+    await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
+      '期間の評価（直近7日。満足度は直近30日）',
     );
-    await expect(accuracy.locator('.evaluated-period')).toHaveCount(0);
-    await expect(dashboardPeriod(page, 'satisfaction').locator('.evaluated-period')).toHaveText(
-      '判定の対象期間: 2026/09/09 12:00 〜 2026/10/09 12:00',
-    );
+    await expect(page.locator('.viewpoint-card .evaluated-period')).toHaveCount(0);
+    await expect(page.getByTestId('evaluated-period-common')).toHaveCount(0);
     // 詳細へのリンクは、題名の 1 つだけ
     await expect(card(page, 'harvestAccuracy').locator('h3').getByRole('link')).toHaveCount(1);
     // 対象のハウスと、最終の評価日時
@@ -189,7 +192,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await shot(page, testInfo, 'dashboard-metrics');
   });
 
-  test('観点のカード・観点別の状態の表を選ぶと、観点の詳細が、右からのドロワーに開く（選んだ期間を引き継ぐ）。満足度は、満足度の詳細が開く（詳しい確認は、scenario-viewpoint-drawer.ts）', async ({
+  test('観点のカード（「期間の評価」・「現在」）を選ぶと、観点の詳細が、右からのドロワーに開く（選んだ期間を引き継ぐ）。満足度は、満足度の詳細が開く（詳しい確認は、scenario-viewpoint-drawer.ts）', async ({
     page,
     request,
   }) => {
@@ -215,10 +218,10 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     ).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 観点別の状態の表の行からも、同じ詳細が開く
-    await page.getByTestId('status-row-safety').getByRole('link').click();
-    await expect(page).toHaveURL(/\/\?viewpoint=safety&periodDays=30$/);
-    await expect(page.getByRole('dialog', { name: '安全性の詳細' })).toBeVisible();
+    // 「現在」のカードの題名からも、同じ詳細が開く
+    await dashboardCurrent(page, 'harvestSpeed').getByRole('link', { name: '収穫速度' }).click();
+    await expect(page).toHaveURL(/\/\?viewpoint=harvestSpeed&periodDays=30$/);
+    await expect(page.getByRole('dialog', { name: '収穫速度の詳細' })).toBeVisible();
   });
 });
 
@@ -346,7 +349,7 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
 
       await openDashboard(page);
 
-      // 枠の色は、カード（「現在」「期間の評価」のうち悪い方）。状態は、区画ごと（この値では、どちらも同じ）
+      // 枠の色は、そのカードの評価の状態（この値では、「現在」「期間の評価」とも同じ）
       await expect(card(page, 'environmentalAdaptability')).toHaveClass(
         new RegExp(`status-border-${item.border}`),
       );
@@ -364,7 +367,7 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     });
   }
 
-  test('不明（評価に必要なデータがない）のとき、データ不足の旨と、取得・入力を確認する推奨アクションを表示する', async ({
+  test('不明（評価に必要なデータがない）のとき、データ不足の旨（理由 1 行）と、データ入力・取り込みへの案内を表示する（推奨アクションは、観点の詳細で読む）', async ({
     page,
     request,
   }, testInfo) => {
@@ -377,12 +380,18 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     await expect(accuracy.locator('.status-badge')).toContainText('不明');
     await expect(accuracy.locator('.status-badge [data-icon="status-unknown"]')).toBeVisible();
     await expect(accuracy.locator('.diagnostic')).toContainText('データ不足のため評価できません');
-    await expect(accuracy.locator('.action')).toContainText('データの取得・入力を確認してください');
+    await expect(accuracy.locator('.action')).toHaveCount(0);
+    await expect(
+      accuracy.locator('.card-guide').getByRole('link', { name: 'データ入力へ' }),
+    ).toBeVisible();
+    await expect(
+      accuracy.locator('.card-guide').getByRole('link', { name: '取り込みへ' }),
+    ).toBeVisible();
     expect(await summaryCount(page, 'UNKNOWN')).toBe(10);
     await shot(page, testInfo, 'dashboard-all-unknown');
   });
 
-  test('「現在」（短期）が異常・「期間の評価」（長期）が注意のとき、区画ごとに、それぞれの状態を示す（悪い方への合成はしない。枠の色だけ、悪い方）', async ({
+  test('「現在」（短期）が異常・「期間の評価」（長期）が注意のとき、カードごとに、それぞれの状態と枠の色を示す（悪い方への合成はしない）', async ({
     page,
     request,
   }) => {
@@ -401,7 +410,10 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     await expect(
       dashboardPeriod(page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    await expect(card(page, 'environmentalAdaptability')).toHaveClass(/status-border-error/);
+    await expect(dashboardCurrent(page, 'environmentalAdaptability')).toHaveClass(
+      /status-border-error/,
+    );
+    await expect(card(page, 'environmentalAdaptability')).toHaveClass(/status-border-caution/);
     // 観点の詳細で、短期（異常）と長期（注意）が、それぞれ別に示される
     await gotoAuthenticated(page, '/viewpoints/environmentalAdaptability');
     await expect(page.getByTestId('diagnosis-current').locator('.status-badge')).toContainText(
@@ -452,7 +464,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     await expect(page.getByLabel('期間')).toHaveValue('30');
   });
 
-  test('カードは、「現在」（短期の評価）と「期間の評価」を別々の区画で示す。現在が異常・期間が注意のとき、それぞれの状態を示し、悪い方の合成の注記は出さない。短期評価のない観点は、「現在」の区画がない（#591）', async ({
+  test('「現在」のカードと「期間の評価」のカードを別々に示す。現在が異常・期間が注意のとき、それぞれの状態を示し、悪い方の合成の注記は出さない。短期評価のない観点は、「現在」のカードがない（#591・#604）', async ({
     page,
     request,
   }) => {
@@ -477,16 +489,12 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     await expect(period.getByTestId('period-environmentalAdaptability-evaluated-at')).toBeVisible();
     // 以前の、悪い方の合成の注記は、ない
     await expect(page.getByTestId('short-worse-environmentalAdaptability')).toHaveCount(0);
-    // 観点別の状態の表も、「現在」と「期間の評価」を別々に示す
-    const row = page.getByTestId('status-row-environmentalAdaptability');
-    await expect(row.getByTestId('status-current-environmentalAdaptability')).toContainText('異常');
-    await expect(row.getByTestId('status-period-environmentalAdaptability')).toContainText('注意');
-    // 短期評価を持たない観点には、「現在」の区画がない
+    // 「現在」のカードは、重点 3 観点だけ。短期評価を持たない観点には、「現在」のカードがない
     await expect(page.getByTestId('current-durability')).toHaveCount(0);
     await expect(page.getByTestId('period-durability')).toBeVisible();
-    await expect(page.getByTestId('status-current-durability')).toContainText(
-      '現在の評価はありません',
-    );
+    // 枠の色は、カードごとの評価の状態（現在は異常、期間は注意）
+    await expect(current).toHaveClass(/status-border-error/);
+    await expect(period).toHaveClass(/status-border-caution/);
   });
 
   test.describe('期間（直近 24 時間・直近7日・30日・60日・90日）で、評価の対象期間とステータスが変わる', () => {
@@ -519,7 +527,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     ] as const;
 
     for (const period of periods) {
-      test(`${period.label}: 判定の対象期間は ${period.from} から、ステータスは${period.status}`, async ({
+      test(`${period.label}: 見出しは「期間の評価（${period.label}）」、判定の対象期間は ${period.from} から、ステータスは${period.status}`, async ({
         page,
         request,
       }, testInfo) => {
@@ -531,15 +539,21 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
 
         const environment = dashboardPeriod(page, 'environmentalAdaptability');
         await expect(page).toHaveURL(new RegExp(`periodDays=${String(period.days)}$`));
-        // 期間を選ぶと、全観点で判定の対象期間が同じになるため、上部に 1 回だけ示す（カードには示さない）
-        await expect(page.getByTestId('evaluated-period-common')).toContainText(
-          `判定の対象期間: ${period.from} 〜 2026/10/09 12:00`,
+        // 期間を選ぶと、「期間の評価」の見出しが、選んだ期間になる（カードには示さない）
+        await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
+          `期間の評価（${period.label}）`,
         );
         await expect(environment.locator('.evaluated-period')).toHaveCount(0);
         await expect(environment.locator('.status-badge')).toContainText(period.status);
         await expect(
           environment.locator('dl.metrics > div').filter({ hasText: '温度' }).locator('dd'),
         ).toHaveText(period.value);
+        // 判定の対象期間の開始は、観点の詳細（ドロワー）で確認する
+        await environment.locator('h3').getByRole('link').click();
+        await expect(page.getByTestId('diagnosis-period')).toContainText(
+          `判定の対象期間: ${period.from}`,
+        );
+        await page.keyboard.press('Escape');
         await shot(page, testInfo, `dashboard-period-${String(period.days)}`);
       });
     }
@@ -1046,8 +1060,8 @@ test.describe('手動の更新（Issue #355）', () => {
   });
 });
 
-test.describe('観点別の状態の表（Issue #356）', () => {
-  test('正常・注意・異常・不明の件数の下に、10 観点の状態を、観点名と状態の表で示す（カードのステータスと同じ）。見出しは、3 つとも違う', async ({
+test.describe('区画の見出しと、観点のカードの構成（Issue #356・#604）', () => {
+  test('見出しは、状態ごとの観点の数・現在・期間の評価（対象期間つき）で、見分けがつく。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -1058,30 +1072,65 @@ test.describe('観点別の状態の表（Issue #356）', () => {
     await expect(page.locator('main h2')).toHaveText([
       'データの情報',
       '状態ごとの観点の数',
-      '観点別の状態',
-      '観点ごとの診断と推奨アクション',
+      '現在',
+      '期間の評価（直近7日。満足度は直近30日）',
     ]);
-    const rows = page.getByTestId('viewpoint-status-table').locator('tbody tr');
-    await expect(rows).toHaveCount(10);
-    await expect(rows.locator('th')).toHaveText(VIEWPOINT_ORDER.map(([, name]) => name));
+    await expect(page.getByTestId('viewpoint-status-table')).toHaveCount(0);
+    await expect(page.locator('.viewpoint-card')).toHaveCount(10);
     for (const [viewpointId] of VIEWPOINT_ORDER) {
-      await expect(page.getByTestId(`status-period-${viewpointId}`)).toContainText(
-        MIXED_EXPECTED[viewpointId],
-      );
       await expect(dashboardPeriod(page, viewpointId).locator('.status-badge')).toContainText(
         MIXED_EXPECTED[viewpointId],
       );
     }
-    // 件数のタイルの下、カードの上に並ぶ
+    // 件数のタイルの下に、「現在」のカード（重点 3 観点）、「期間の評価」のカード（10 観点）の順に並ぶ
+    await expect(page.locator('.current-card h3')).toHaveText([
+      '収穫精度',
+      '収穫速度',
+      '環境適応性',
+    ]);
     const tiles = await page.getByTestId('summary-period-NORMAL').boundingBox();
-    const table = await page.getByTestId('viewpoint-status-table').boundingBox();
+    const current = await page.locator('.current-card').first().boundingBox();
     const firstCard = await page.locator('.viewpoint-card').first().boundingBox();
-    expect(table?.y ?? 0).toBeGreaterThan((tiles?.y ?? 0) + (tiles?.height ?? 0) - 1);
-    expect(firstCard?.y ?? 0).toBeGreaterThan((table?.y ?? 0) + (table?.height ?? 0) - 1);
-    await shot(page, testInfo, 'dashboard-status-table');
+    expect(current?.y ?? 0).toBeGreaterThan((tiles?.y ?? 0) + (tiles?.height ?? 0) - 1);
+    expect(firstCard?.y ?? 0).toBeGreaterThan((current?.y ?? 0) + (current?.height ?? 0) - 1);
+    // 「重点」のラベルは、「期間の評価」の重点 3 観点のカードだけ
+    await expect(page.locator('.key-label')).toHaveCount(3);
+    await expect(page.locator('.viewpoint-card', { hasText: '重点' }).locator('h3')).toHaveText([
+      '収穫精度',
+      '収穫速度',
+      '環境適応性',
+    ]);
+    await shot(page, testInfo, 'dashboard-cards');
   });
 
-  test('スマートフォン幅（375px）でも、表は、ページの幅に収まり、横スクロールが出ない', async ({
+  test('広い幅では、「現在」は 3 列、「期間の評価」は 4 列前後（1 枚の最小幅 約 220px）。キーボードの順は、DOM の順', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openDashboard(page);
+
+    const currentTops = await page
+      .locator('.current-card')
+      .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().top)));
+    expect(new Set(currentTops).size).toBe(1);
+    const periodBoxes = await page.locator('.viewpoint-card').evaluateAll((cards) =>
+      cards.map((card) => {
+        const rect = card.getBoundingClientRect();
+        return { top: Math.round(rect.top), width: rect.width };
+      }),
+    );
+    const firstRow = periodBoxes.filter((box) => box.top === periodBoxes[0]?.top);
+    expect(firstRow.length).toBeGreaterThanOrEqual(3);
+    expect(firstRow.length).toBeLessThanOrEqual(5);
+    for (const box of periodBoxes) {
+      expect(box.width).toBeGreaterThanOrEqual(215);
+    }
+  });
+
+  test('スマートフォン幅（375px）では、カードは 1 列で、ページの幅に収まり、横スクロールが出ない', async ({
     page,
     request,
   }, testInfo) => {
@@ -1090,11 +1139,21 @@ test.describe('観点別の状態の表（Issue #356）', () => {
     await page.setViewportSize({ width: 375, height: 800 });
     await openDashboard(page);
 
-    const table = await page.getByTestId('viewpoint-status-table').boundingBox();
-    expect(table?.x ?? -1).toBeGreaterThanOrEqual(0);
-    expect((table?.x ?? 0) + (table?.width ?? 0)).toBeLessThanOrEqual(375);
+    for (const selector of ['.current-card', '.viewpoint-card']) {
+      const boxes = await page.locator(selector).evaluateAll((cards) =>
+        cards.map((card) => {
+          const rect = card.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, top: Math.round(rect.top) };
+        }),
+      );
+      for (const box of boxes) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(375);
+      }
+      expect(new Set(boxes.map((box) => box.top)).size).toBe(boxes.length);
+    }
     await expectNoHorizontalScroll(page);
-    await shot(page, testInfo, 'dashboard-status-table-375');
+    await shot(page, testInfo, 'dashboard-cards-375');
   });
 });
 
@@ -1217,7 +1276,7 @@ test.describe('ヘルプヒントと凡例（SC-02-7。Issue #154）', () => {
 });
 
 test.describe('見出しの帯と開閉、「データの情報」の帯（#603。ADR-0028 の D-2）', () => {
-  const bandIds = ['data-info', 'summary', 'status-table', 'viewpoints'] as const;
+  const bandIds = ['data-info', 'summary', 'current', 'period'] as const;
 
   test('既定は、「データの情報」だけ閉じ、ほかの区画は開いている。見出し行（最終のデータ取得・最終の評価）は、閉じていても見える', async ({
     page,
@@ -1241,8 +1300,8 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     await expect(line).toContainText('最終の評価: 2026/10/09 12:00');
     // 日時は、分まで（秒は示さない）
     await expect(line).not.toContainText('12:00:00');
-    // 判定の対象期間は、#604 で期間の評価の見出しへ移すまで、帯の外に示す（閉じていても見える）
-    await expect(page.getByTestId('evaluated-period-common')).toBeVisible();
+    // 判定の対象期間は、「期間の評価」の見出しに示す（帯の下の 1 行は、ない）
+    await expect(page.getByTestId('evaluated-period-common')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-bands-default');
   });
 
@@ -1254,35 +1313,37 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     await seed(request, mixedScenario());
     await openDashboard(page);
     const dataInfo = page.getByTestId('band-data-info');
-    const table = page.getByTestId('band-status-table');
+    const current = page.getByTestId('band-current');
 
     // クリックで開く
     await dataInfo.locator('summary').click();
     await expect(dataInfo).toHaveAttribute('open', '');
     await expect(page.getByTestId('band-data-info-body')).toBeVisible();
     // キーボード: Enter で閉じ、Space で開く
-    await table.locator('summary').focus();
+    await current.locator('summary').focus();
     await page.keyboard.press('Enter');
-    await expect(table).not.toHaveAttribute('open', '');
-    await expect(page.getByTestId('viewpoint-status-table')).toBeHidden();
+    await expect(current).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('current-harvestSpeed')).toBeHidden();
     await page.keyboard.press('Space');
-    await expect(table).toHaveAttribute('open', '');
+    await expect(current).toHaveAttribute('open', '');
     await page.keyboard.press('Enter');
-    await expect(table).not.toHaveAttribute('open', '');
+    await expect(current).not.toHaveAttribute('open', '');
 
     // 手動の更新・期間の切り替えでも、保つ
     await page.getByRole('button', { name: '更新' }).click();
     await page.getByLabel('期間').selectOption({ label: '直近30日' });
     await expect(page).toHaveURL(/periodDays=30$/);
-    await expect(page.getByTestId('evaluated-period-common')).toContainText('2026/09/09 12:00');
+    await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
+      '期間の評価（直近30日）',
+    );
     await expect(dataInfo).toHaveAttribute('open', '');
-    await expect(table).not.toHaveAttribute('open', '');
+    await expect(current).not.toHaveAttribute('open', '');
     await expect(page.getByTestId('band-summary')).toHaveAttribute('open', '');
 
     // 再読み込みで、既定に戻る（ブラウザには記憶しない）
     await page.reload();
     await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
-    await expect(page.getByTestId('band-status-table')).toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-current')).toHaveAttribute('open', '');
   });
 
   test('警告は、「データの情報」の帯の外で、帯が閉じていても表示される', async ({

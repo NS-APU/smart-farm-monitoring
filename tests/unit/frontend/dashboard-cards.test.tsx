@@ -1,0 +1,687 @@
+/**
+ * ダッシュボード（SC-02）の「現在」「期間の評価」セクションと、観点のカード（Issue #604。ADR-0028 の D-1・D-2）の単体テスト。
+ * - 「現在」セクション: 重点 3 観点（収穫精度 → 収穫速度 → 環境適応性）の大きなカード。「期間の評価」セクション: 10 観点すべての小さなカード（表示順）
+ * - カードの枠の色は、そのカードの評価の状態（以前の「悪い方」の合成は、やめた）。バッジの文字・アイコンも示す
+ * - 異常・注意のカードだけが、診断メッセージ・推奨アクション・「対応の結果を記録する」を持つ。正常は数値だけ。不明は理由 1 行（データ不足のときだけ案内）
+ * - 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない）
+ * - 観点別の状態の表は、廃止した
+ * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
+ */
+
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EvaluationStatus } from '@smart-farm/shared/constants/status';
+import { VIEWPOINTS, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import type { ViewpointCard } from '@smart-farm/shared/schemas/evaluation';
+import { card, currentResult, dashboard, jsonResponse } from '../../support/frontend.ts';
+import { renderApp } from '../../support/management-frontend.ts';
+
+const EVALUATED_AT = '2026-10-09T03:00:00.000Z';
+const evaluatedMs = Date.parse(EVALUATED_AT);
+
+/** 重点 3 観点（「現在」のカードを持つ観点。表示順）。 */
+const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = [
+  'harvestAccuracy',
+  'harvestSpeed',
+  'environmentalAdaptability',
+];
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.pushState(null, '', '/');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(evaluatedMs + 60 * 1000));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** 10 観点のカード（表示順）。観点ごとに、上書きを渡せる（指定しない観点は、正常。重点 3 観点は、「現在」も正常）。 */
+function tenCards(
+  overrides: Partial<Record<ViewpointId, Partial<ViewpointCard>>> = {},
+): ViewpointCard[] {
+  return VIEWPOINTS.map((viewpoint) => {
+    const own = overrides[viewpoint.id] ?? {};
+    const isKey = KEY_VIEWPOINT_IDS.includes(viewpoint.id);
+    return card({
+      viewpointId: viewpoint.id,
+      name: viewpoint.name,
+      diagnosticMessage: `${viewpoint.name}: 期間の診断`,
+      recommendedAction: `${viewpoint.name}の期間の推奨アクション`,
+      current: isKey
+        ? currentResult({
+            diagnosticMessage: `${viewpoint.name}: 現在の診断`,
+            recommendedAction: `${viewpoint.name}の現在の推奨アクション`,
+          })
+        : null,
+      ...own,
+    });
+  });
+}
+
+/** 期間の評価の状態を指定したカードの上書き（`statuses.long` と、悪い方の `status` を、そろえる）。 */
+function periodStatus(status: EvaluationStatus): Partial<ViewpointCard> {
+  return { status, statuses: { short: null, long: status } };
+}
+
+/** 存在を前提とする要素を取り出す（なければ、テストを失敗させる）。 */
+function must<T>(value: T | null): T {
+  if (value === null) {
+    throw new Error('テストの前提: 要素がある');
+  }
+  return value;
+}
+
+const route = (body: ReturnType<typeof dashboard>) => ({
+  'GET /dashboard': () => jsonResponse(body),
+});
+
+async function currentCard(id: string): Promise<HTMLElement> {
+  return await screen.findByTestId(`current-${id}`);
+}
+
+async function periodCard(id: string): Promise<HTMLElement> {
+  return await screen.findByTestId(`period-${id}`);
+}
+
+describe('「現在」セクション（重点 3 観点の大きなカード）', () => {
+  it('見出しの帯「現在」に、重点 3 観点のカードが、収穫精度 → 収穫速度 → 環境適応性の順に並ぶ（ほかの観点のカードはない）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+
+    const band = await screen.findByTestId('band-current');
+    expect(within(band).getByRole('heading', { level: 2, name: '現在' })).toBeDefined();
+    const cards = Array.from(band.querySelectorAll('li.current-card'));
+    expect(cards.map((element) => element.getAttribute('data-testid'))).toEqual(
+      KEY_VIEWPOINT_IDS.map((id) => `current-${id}`),
+    );
+    expect(band.querySelectorAll('.viewpoint-card')).toHaveLength(0);
+    // 大きなカードの列（広い幅で 3 列）は、「期間の評価」の列と別のクラス
+    expect(band.querySelector('ul.current-cards')).not.toBeNull();
+  });
+
+  it('カードの上から、見出し行（アイコン・観点名のリンク・状態のバッジ）→ 基準の小見出し → 主要な指標の順に並び、「重点」のラベルはない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    const element = await currentCard('harvestAccuracy');
+
+    const head = element.querySelector('.card-head');
+    expect(head).not.toBeNull();
+    expect(within(head as HTMLElement).getByRole('heading', { level: 3 }).textContent).toBe(
+      '収穫精度',
+    );
+    expect(within(element).getAllByRole('link')).toHaveLength(1);
+    expect(within(head as HTMLElement).getByText('正常')).toBeDefined();
+    expect(head?.querySelector('.key-label')).toBeNull();
+    const basis = within(element).getByTestId('current-harvestAccuracy-basis');
+    expect(basis.textContent).toBe('本日（0 時〜）');
+    const metrics = element.querySelector('dl.metrics');
+    expect(metrics).not.toBeNull();
+    // 並び順: 見出し行 → 基準の小見出し → 指標
+    expect(head?.compareDocumentPosition(basis)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(basis.compareDocumentPosition(must(metrics))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('基準の小見出しは、収穫精度が「本日（0 時〜）」、収穫速度・環境適応性が「最新の値（HH:mm の記録）」（日本時間）。見出し行の外に、「現在 ─」の接頭は付けない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({ basisObservedAt: '2026-10-09T03:05:00.000Z' }),
+            },
+            environmentalAdaptability: { current: currentResult({ basisObservedAt: null }) },
+          }),
+        }),
+      ),
+    );
+    await currentCard('harvestSpeed');
+
+    expect(screen.getByTestId('current-harvestAccuracy-basis').textContent).toBe('本日（0 時〜）');
+    expect(screen.getByTestId('current-harvestSpeed-basis').textContent).toBe(
+      '最新の値（12:05 の記録）',
+    );
+    expect(screen.getByTestId('current-environmentalAdaptability-basis').textContent).toBe(
+      '最新の値',
+    );
+  });
+
+  it('主要な指標は、値（数値）と単位を別の要素にし（値を大きく、単位・ラベルを小さく）、判定の印をアイコンと文字で値の横に示す。ステータスコードは名前と印', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                metrics: { averageSecondsPerFruit: 72, travelStoppedRatePercent: 2 },
+                metricStatuses: { averageSecondsPerFruit: 'CAUTION' },
+                statusDetail: { code: 'FALLEN', name: '転倒（姿勢異常）', category: 'ERROR' },
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    const value = element.querySelector('dd .metric-number');
+    expect(value?.textContent).toBe('72.0');
+    expect(value?.nextElementSibling?.className).toContain('metric-unit');
+    expect(value?.nextElementSibling?.textContent).toBe('秒/果実');
+    const dd = value?.closest('dd');
+    expect(dd?.className).toContain('metric-caution');
+    expect(dd?.textContent).toContain('注意');
+    const status = within(element).getByText('転倒（姿勢異常）').closest('dd');
+    expect(status?.className).toContain('metric-error');
+    expect(status?.textContent).toContain('異常');
+  });
+
+  it('評価の時刻（分まで）と、カスタムの判断基準の注記を、小さな行で示す', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                evaluatedAt: '2026-10-09T03:04:00.000Z',
+                isCustomCriteria: true,
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    expect(within(element).getByTestId('current-harvestSpeed-evaluated-at').textContent).toBe(
+      '評価: 2026/10/09 12:04',
+    );
+    expect(element.querySelector('.custom-criteria')?.textContent).toBe('カスタムの判断基準');
+    const plain = await currentCard('harvestAccuracy');
+    expect(plain.querySelector('.custom-criteria')).toBeNull();
+  });
+
+  it('「現在」の評価がまだない重点観点（current が null）も、カードを示す。状態は不明で、「まだ評価されていません」を 1 行示す', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: null } }) })));
+    const element = await currentCard('harvestSpeed');
+
+    expect(within(element).getByText('不明')).toBeDefined();
+    expect(element.className).toContain('status-border-unknown');
+    expect(within(element).getByText('まだ評価されていません')).toBeDefined();
+    // 評価がないため、診断・推奨アクション・記録のリンクは、ない
+    expect(element.querySelector('.action')).toBeNull();
+    expect(within(element).queryByText('対応の結果を記録する')).toBeNull();
+  });
+
+  it('カードが 1 枚もない重点観点（API が返さない観点）のカードは、作らない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards().filter((item) => item.viewpointId !== 'harvestSpeed'),
+        }),
+      ),
+    );
+    await currentCard('harvestAccuracy');
+
+    expect(screen.queryByTestId('current-harvestSpeed')).toBeNull();
+    expect(screen.getByTestId('current-environmentalAdaptability')).toBeDefined();
+  });
+});
+
+describe('「期間の評価」セクション（10 観点の小さなカード）', () => {
+  it('見出しの帯「期間の評価」に、10 観点のカードが、表示順に並ぶ', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+
+    const band = await screen.findByTestId('band-period');
+    const cards = Array.from(band.querySelectorAll('li.viewpoint-card'));
+    expect(cards.map((element) => element.getAttribute('data-testid'))).toEqual(
+      VIEWPOINTS.map((viewpoint) => `period-${viewpoint.id}`),
+    );
+    expect(band.querySelectorAll('li.current-card')).toHaveLength(0);
+    expect(band.querySelector('ul.viewpoint-cards')).not.toBeNull();
+  });
+
+  it('「重点」のラベルは、「期間の評価」の重点 3 観点のカードだけに付く（文字で示す）。「現在」のカード・ほかの観点にはない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-period');
+
+    const labelled = Array.from(document.querySelectorAll('.key-label')).map((label) =>
+      label.closest('li')?.getAttribute('data-testid'),
+    );
+    expect(labelled).toEqual(KEY_VIEWPOINT_IDS.map((id) => `period-${id}`));
+    for (const label of document.querySelectorAll('.key-label')) {
+      expect(label.textContent).toBe('重点');
+    }
+    expect(within(await periodCard('safety')).queryByText('重点')).toBeNull();
+    expect(within(await currentCard('harvestSpeed')).queryByText('重点')).toBeNull();
+  });
+
+  it('基準の小見出しは、「期間の評価」のカードには、ない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-period');
+
+    expect(screen.queryByTestId('period-harvestSpeed-basis')).toBeNull();
+    expect(document.querySelectorAll('.viewpoint-card .card-basis')).toHaveLength(0);
+  });
+
+  it('カードの上から、見出し行（アイコン・観点名のリンク・状態のバッジ）→ 主要な指標 → 評価の時刻（分まで）。観点名のリンクは、詳細のドロワーを開く 1 つだけ', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    const element = await periodCard('safety');
+
+    const links = within(element).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('href')).toBe('/?viewpoint=safety');
+    expect(
+      within(element)
+        .getByRole('heading', { level: 3 })
+        .contains(links[0] ?? null),
+    ).toBe(true);
+    expect(element.querySelector('.card-head .status-badge')?.textContent).toContain('正常');
+    expect(element.querySelector('dl.metrics')).not.toBeNull();
+    expect(within(element).getByTestId('period-safety-evaluated-at').textContent).toBe(
+      '評価: 2026/10/09 12:00',
+    );
+  });
+
+  it('カードごとに、判定の対象期間は示さない（見出しに示す）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-period');
+
+    expect(document.querySelectorAll('.evaluated-period')).toHaveLength(0);
+    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
+    expect(screen.queryByText(/判定の対象期間/)).toBeNull();
+  });
+});
+
+describe('判定の対象期間は、「期間の評価」の見出しに示す', () => {
+  it('期間を選んでいないとき: 既定の期間（直近7日）と、満足度の期間（直近30日）を示す', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+
+    const band = await screen.findByTestId('band-period');
+    expect(within(band).getByRole('heading', { level: 2 }).textContent).toBe(
+      '期間の評価（直近7日。満足度は直近30日）',
+    );
+  });
+
+  it('期間を選んだとき: 選んだ期間だけを示す（満足度も、選んだ期間で評価するため、「満足度は」を付けない）', async () => {
+    renderApp('/?periodDays=60', route(dashboard({ viewpoints: tenCards(), periodDays: 60 })));
+
+    const band = await screen.findByTestId('band-period');
+    expect(within(band).getByRole('heading', { level: 2 }).textContent).toBe(
+      '期間の評価（直近60日）',
+    );
+  });
+
+  it('期間に「直近 24 時間」（内部の値は 1 日）を選んだときは、「直近 24 時間」と示す。満足度が選んだ期間と同じ 30 日でも、同じ形（選んだ期間だけ）', async () => {
+    const day = renderApp('/?periodDays=1', route(dashboard({ viewpoints: tenCards() })));
+    expect(
+      within(await screen.findByTestId('band-period')).getByRole('heading', { level: 2 })
+        .textContent,
+    ).toBe('期間の評価（直近 24 時間）');
+    day.unmount();
+
+    renderApp('/?periodDays=30', route(dashboard({ viewpoints: tenCards() })));
+    expect(
+      within(await screen.findByTestId('band-period')).getByRole('heading', { level: 2 })
+        .textContent,
+    ).toBe('期間の評価（直近30日）');
+  });
+
+  it('期間を切り替えると、見出しが変わる', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-period');
+
+    fireEvent.change(screen.getByLabelText('期間'), { target: { value: '90' } });
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+      ).toBe('期間の評価（直近90日）');
+    });
+  });
+});
+
+describe('カードの内容（状態ごと）', () => {
+  it('異常のカード: 診断メッセージ・推奨アクション・「対応の結果を記録する」（データ入力へ、対象のハウスを指定）を示す。「現在」と「期間の評価」で、それぞれの評価の文を示す', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              ...periodStatus('CAUTION'),
+              current: currentResult({
+                status: 'ERROR',
+                diagnosticMessage: '収穫速度: 異常（現在の原因）',
+                recommendedAction: '現在の対応を行う',
+              }),
+              diagnosticMessage: '収穫速度: 注意（期間の原因）',
+              recommendedAction: '期間の対応を行う',
+            },
+          }),
+        }),
+      ),
+    );
+
+    const current = await currentCard('harvestSpeed');
+    expect(current.querySelector('.diagnostic')?.textContent).toBe('収穫速度: 異常（現在の原因）');
+    expect(current.querySelector('.action')?.textContent).toBe('推奨アクション: 現在の対応を行う');
+    expect(
+      within(current).getByRole('link', { name: '対応の結果を記録する' }).getAttribute('href'),
+    ).toBe('/data-entry?equipmentId=HOUSE-01');
+
+    const period = await periodCard('harvestSpeed');
+    expect(period.querySelector('.diagnostic')?.textContent).toBe('収穫速度: 注意（期間の原因）');
+    expect(period.querySelector('.action')?.textContent).toBe('推奨アクション: 期間の対応を行う');
+    expect(
+      within(period).getByRole('link', { name: '対応の結果を記録する' }).getAttribute('href'),
+    ).toBe('/data-entry?equipmentId=HOUSE-01');
+  });
+
+  it('記録のリンクは、そのカードの評価の状態で決まる（現在が異常・期間が正常なら、「現在」のカードにだけ付く）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              status: 'ERROR',
+              statuses: { short: 'ERROR', long: 'NORMAL' },
+              current: currentResult({ status: 'ERROR' }),
+            },
+          }),
+        }),
+      ),
+    );
+
+    const current = await currentCard('harvestSpeed');
+    const period = await periodCard('harvestSpeed');
+    expect(within(current).queryByRole('link', { name: '対応の結果を記録する' })).not.toBeNull();
+    expect(within(period).queryByRole('link', { name: '対応の結果を記録する' })).toBeNull();
+    expect(period.querySelector('.diagnostic')).toBeNull();
+    expect(period.querySelector('.action')).toBeNull();
+  });
+
+  it('注意のカードも、診断メッセージ・推奨アクション・記録のリンクを示す', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ safety: periodStatus('CAUTION') }) })));
+    const element = await periodCard('safety');
+
+    expect(element.querySelector('.diagnostic')?.textContent).toBe('安全性: 期間の診断');
+    expect(element.querySelector('.action')?.textContent).toBe(
+      '推奨アクション: 安全性の期間の推奨アクション',
+    );
+    expect(within(element).getByRole('link', { name: '対応の結果を記録する' })).toBeDefined();
+  });
+
+  it('正常のカードは、数値だけ（診断メッセージ・推奨アクション・記録のリンク・案内は、ない）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-period');
+
+    for (const element of document.querySelectorAll('li.viewpoint-card, li.current-card')) {
+      expect(
+        element.querySelector('.diagnostic'),
+        element.getAttribute('data-testid') ?? '',
+      ).toBeNull();
+      expect(element.querySelector('.action')).toBeNull();
+      expect(within(element as HTMLElement).queryByText('対応の結果を記録する')).toBeNull();
+      expect(element.querySelector('.card-guide')).toBeNull();
+      expect(element.querySelector('dl.metrics')).not.toBeNull();
+    }
+  });
+
+  it('不明のカード（データ不足）: 理由を 1 行示し、データ入力・取り込みへの案内（データ入力と取り込みのリンク）を示す。推奨アクション・記録のリンクはない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            durability: {
+              ...periodStatus('UNKNOWN'),
+              metrics: {},
+              metricStatuses: {},
+              diagnosticMessage: '耐久性: 評価に必要なデータが足りません',
+              unknownReason: 'DATA_SHORTAGE',
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await periodCard('durability');
+
+    expect(element.className).toContain('status-border-unknown');
+    expect(element.querySelector('.diagnostic')?.textContent).toBe(
+      '耐久性: 評価に必要なデータが足りません',
+    );
+    expect(element.querySelector('.action')).toBeNull();
+    expect(within(element).queryByText('対応の結果を記録する')).toBeNull();
+    const guide = element.querySelector('.card-guide');
+    expect(guide?.textContent).toContain('データ入力・取り込みを確認する');
+    expect(within(element).getByRole('link', { name: 'データ入力へ' }).getAttribute('href')).toBe(
+      '/data-entry',
+    );
+    expect(within(element).getByRole('link', { name: '取り込みへ' }).getAttribute('href')).toBe(
+      '/settings/ingestion',
+    );
+  });
+
+  it('不明のカードで、理由がないとき（以前に保存した結果）も、データ不足として、案内を示す', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            durability: { ...periodStatus('UNKNOWN'), metrics: {}, metricStatuses: {} },
+          }),
+        }),
+      ),
+    );
+
+    expect((await periodCard('durability')).querySelector('.card-guide')).not.toBeNull();
+  });
+
+  it('不明のカード（件数不足 BELOW_MIN_COUNT）: 理由の 1 行だけで、案内は示さない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: {
+              current: currentResult({
+                status: 'UNKNOWN',
+                metrics: {},
+                metricStatuses: {},
+                diagnosticMessage: '収穫精度: 本日の収穫数が最低件数に達していません',
+                unknownReason: 'BELOW_MIN_COUNT',
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestAccuracy');
+
+    expect(element.querySelector('.diagnostic')?.textContent).toBe(
+      '収穫精度: 本日の収穫数が最低件数に達していません',
+    );
+    expect(element.querySelector('.card-guide')).toBeNull();
+    expect(within(element).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+  });
+
+  it('評価前の観点（期間の評価がまだ。評価の時刻なし）は、不明で、診断メッセージを理由として示し、評価の時刻は示さない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            satisfaction: {
+              ...periodStatus('UNKNOWN'),
+              metrics: {},
+              metricStatuses: {},
+              diagnosticMessage: '評価がまだ行われていません',
+              evaluatedFrom: null,
+              evaluatedTo: null,
+              evaluatedAt: null,
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await periodCard('satisfaction');
+
+    expect(element.querySelector('.diagnostic')?.textContent).toBe('評価がまだ行われていません');
+    expect(within(element).queryByTestId('period-satisfaction-evaluated-at')).toBeNull();
+    expect(element.querySelector('.card-guide')).not.toBeNull();
+  });
+});
+
+describe('カードの枠の色は、そのカードの評価の状態', () => {
+  it('「現在」と「期間の評価」のカードは、それぞれの評価の状態の枠のクラスを持つ（悪い方の合成は、使わない）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            // 悪い方（status）は異常だが、期間の評価は正常、現在は注意
+            harvestSpeed: {
+              status: 'ERROR',
+              statuses: { short: 'CAUTION', long: 'NORMAL' },
+              current: currentResult({ status: 'CAUTION' }),
+            },
+            safety: periodStatus('ERROR'),
+            durability: periodStatus('UNKNOWN'),
+            maintainability: periodStatus('CAUTION'),
+          }),
+        }),
+      ),
+    );
+
+    expect((await currentCard('harvestSpeed')).className).toContain('status-border-caution');
+    expect((await periodCard('harvestSpeed')).className).toContain('status-border-normal');
+    expect((await periodCard('harvestSpeed')).className).not.toContain('status-border-error');
+    expect((await periodCard('safety')).className).toContain('status-border-error');
+    expect((await periodCard('durability')).className).toContain('status-border-unknown');
+    expect((await periodCard('maintainability')).className).toContain('status-border-caution');
+    expect((await currentCard('harvestAccuracy')).className).toContain('status-border-normal');
+  });
+
+  it('色だけに頼らない: どのカードも、状態のバッジ（文字とアイコン）を持つ', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ safety: periodStatus('ERROR') }) })));
+    await screen.findByTestId('band-period');
+
+    for (const element of document.querySelectorAll('li.viewpoint-card, li.current-card')) {
+      const badge = element.querySelector('.card-head .status-badge');
+      expect(badge, element.getAttribute('data-testid') ?? '').not.toBeNull();
+      expect(badge?.textContent.trim().length).toBeGreaterThan(0);
+      expect(badge?.querySelector('svg')).not.toBeNull();
+    }
+  });
+});
+
+describe('区画の構成と見出しの帯', () => {
+  it('観点別の状態の帯・表は、ない。判定の対象期間の 1 行（帯の下）もない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-current');
+
+    expect(screen.queryByTestId('band-status-table')).toBeNull();
+    expect(screen.queryByTestId('viewpoint-status-table')).toBeNull();
+    expect(screen.queryByTestId('band-viewpoints')).toBeNull();
+    expect(screen.queryByText('観点別の状態')).toBeNull();
+    expect(document.querySelectorAll('table.status-table')).toHaveLength(0);
+    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
+  });
+
+  it('見出し（h2）は、データの情報 → 状態ごとの観点の数 → 現在 → 期間の評価（対象期間つき）の順', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-current');
+
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      'データの情報',
+      '状態ごとの観点の数',
+      '現在',
+      '期間の評価（直近7日。満足度は直近30日）',
+    ]);
+  });
+
+  it('区画の並びは、操作 → データの情報 → 状態の見かた → 状態ごとの観点の数 → 現在 → 期間の評価', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-current');
+
+    const ids = [
+      'dashboard-controls',
+      'band-data-info',
+      'status-legend',
+      'band-summary',
+      'band-current',
+      'band-period',
+    ];
+    const elements = ids.map((id) => screen.getByTestId(id));
+    for (const [index, element] of elements.entries()) {
+      const next = elements[index + 1];
+      if (next !== undefined) {
+        expect(
+          element.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `${ids[index] ?? ''} の後ろに ${ids[index + 1] ?? ''}`,
+        ).toBeTruthy();
+      }
+    }
+  });
+
+  it('「現在」「期間の評価」の帯は、既定で開いていて、見出しを押して開閉できる（カードは、帯の中にある）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    const current = await screen.findByTestId<HTMLDetailsElement>('band-current');
+    const period = await screen.findByTestId<HTMLDetailsElement>('band-period');
+    expect(current.open).toBe(true);
+    expect(period.open).toBe(true);
+    expect(within(current).getByTestId('current-harvestSpeed')).toBeDefined();
+    expect(within(period).getByTestId('period-safety')).toBeDefined();
+
+    const summary = current.querySelector('summary');
+    expect(summary).not.toBeNull();
+    fireEvent.click(must(summary));
+    await waitFor(() => {
+      expect(current.open).toBe(false);
+    });
+    expect(period.open).toBe(true);
+  });
+
+  it('開閉の状態は、画面の更新（約 10 秒の再取得）でも保つ', async () => {
+    let calls = 0;
+    renderApp('/', {
+      'GET /dashboard': () => {
+        calls += 1;
+        return jsonResponse(dashboard({ viewpoints: tenCards() }));
+      },
+    });
+    const period = await screen.findByTestId<HTMLDetailsElement>('band-period');
+    fireEvent.click(must(period.querySelector('summary')));
+    await waitFor(() => {
+      expect(period.open).toBe(false);
+    });
+
+    const before = calls;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(calls).toBeGreaterThan(before);
+    });
+
+    expect((await screen.findByTestId<HTMLDetailsElement>('band-period')).open).toBe(false);
+    expect((await screen.findByTestId<HTMLDetailsElement>('band-current')).open).toBe(true);
+  });
+
+  it('キーボードの順は、DOM の順（「現在」のカード → 「期間の評価」のカード。観点名のリンクの順）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    await screen.findByTestId('band-current');
+
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href?.startsWith('/?viewpoint=') === true);
+    expect(hrefs.slice(0, 3)).toEqual(KEY_VIEWPOINT_IDS.map((id) => `/?viewpoint=${id}`));
+    expect(hrefs.slice(3)).toEqual(VIEWPOINTS.map((viewpoint) => `/?viewpoint=${viewpoint.id}`));
+  });
+});

@@ -656,7 +656,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await expect(page.getByTestId('period-harvestSpeed').locator('.status-badge')).toContainText(
       '注意',
     );
-    await expect(page.getByTestId('card-harvestSpeed')).toContainText('充電待ち');
+    await expect(page.getByTestId('period-harvestSpeed')).toContainText('充電待ち');
   });
 });
 

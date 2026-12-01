@@ -154,7 +154,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
 
     // 4. 評価が更新される（ハウスの収穫速度: 36秒/果実・走行停止率 2% → 正常）
     expect(await dashboardStatus(page, 'harvestSpeed')).toBe('正常');
-    await expect(page.getByTestId('card-harvestSpeed')).toContainText('36.0秒/果実');
+    await expect(page.getByTestId('period-harvestSpeed')).toContainText('36.0秒/果実');
   });
 
   test('ロボットのファイルは、設備ごとのファイルのパスで、登録されたロボットと、そのロボットが属するハウスに対応づけて保存される（複数のハウス・ロボット）', async ({
@@ -566,7 +566,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     expect(logs.items[0]?.attempts).toBe(3);
     // 他の機能への影響がない
     await page.goto('/');
-    await expect(page.getByTestId('card-harvestSpeed')).toBeVisible();
+    await expect(page.getByTestId('period-harvestSpeed')).toBeVisible();
     await page.goto('/data-entry');
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await page.goto('/notifications');

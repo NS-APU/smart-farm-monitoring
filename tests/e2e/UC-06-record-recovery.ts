@@ -365,7 +365,7 @@ test.describe('復旧に要した時間（MTTR = 復旧に要した時間 ÷ 故
 
       await expectRelatedStatus(page, 'maintainability', item.status);
       await page.goto('/');
-      await expect(page.getByTestId('card-maintainability')).toContainText(item.mttr);
+      await expect(page.getByTestId('period-maintainability')).toContainText(item.mttr);
     });
   }
 });

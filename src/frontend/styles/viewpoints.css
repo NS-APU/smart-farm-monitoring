@@ -368,13 +368,21 @@
 /* ダッシュボードのカード */
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   margin-bottom: 8px;
 }
 
 .card-head h3 {
-  margin: 0 auto 0 0;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 状態のバッジは、見出し行の右端（狭いカードでは、折り返して左から） */
+.card-head .status-badge {
+  margin-left: auto;
 }
 
 .metric-value {
@@ -605,11 +613,6 @@
 
 .data-info-notes dd {
   margin: 2px 0 0;
-}
-
-/* 帯の下の、判定の対象期間（#604 で、期間の評価の見出しへ移すまでの暫定） */
-.common-period {
-  margin-bottom: var(--space);
 }
 
 /* 値の表（折りたたみ。SC-03-2） */

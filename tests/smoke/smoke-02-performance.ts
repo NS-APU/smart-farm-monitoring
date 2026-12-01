@@ -106,7 +106,7 @@ test('NFR-3.5 推移の表示・NFR-3.3 自動更新: 観点の詳細で、期�
   await m('UC-02', '観点「環境適応性」の詳細を開く', '観点の詳細（SC-03）', 'screen', {
     act: () =>
       page
-        .getByTestId('card-environmentalAdaptability')
+        .getByTestId('period-environmentalAdaptability')
         .getByRole('heading')
         .getByRole('link')
         .click(),

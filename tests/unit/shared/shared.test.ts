@@ -9,11 +9,13 @@ import {
 } from '@smart-farm/shared/constants/items';
 import {
   formatMetricValue,
+  formatMetricValueParts,
   getMetricMeta,
   MISSING_VALUE_TEXT,
 } from '@smart-farm/shared/constants/metrics';
 import { DEFAULT_PERIOD_DAYS, PERIOD_DAYS_OPTIONS } from '@smart-farm/shared/constants/status';
 import {
+  KEY_VIEWPOINT_IDS,
   VIEWPOINTS,
   VIEWPOINT_IDS,
   defaultPeriodDays,
@@ -73,6 +75,16 @@ describe('観点の定義', () => {
   it('観点の識別子から観点を引く。存在しなければ undefined', () => {
     expect(findViewpointMeta('safety')?.name).toBe('安全性');
     expect(findViewpointMeta('nothing')).toBeUndefined();
+  });
+});
+
+describe('重点 3 観点（ダッシュボードの「現在」のカード）', () => {
+  it('収穫精度・収穫速度・環境適応性の 3 つで、表示順に並ぶ', () => {
+    expect(KEY_VIEWPOINT_IDS).toEqual([
+      'harvestAccuracy',
+      'harvestSpeed',
+      'environmentalAdaptability',
+    ]);
   });
 });
 
@@ -155,6 +167,29 @@ describe('メトリクスの表示', () => {
   it('欠損は「—」で表示する', () => {
     expect(formatMetricValue('mttrHours', null)).toBe(MISSING_VALUE_TEXT);
     expect(formatMetricValue('mttrHours', undefined)).toBe(MISSING_VALUE_TEXT);
+  });
+
+  it('数値と単位に分けて整形できる（画面が、数値を大きく、単位を小さく示すため）。つなぐと、整形した文字列と同じ。欠損は、単位なしの「—」', () => {
+    expect(formatMetricValueParts('marketableFruitRatePercent', 90)).toEqual({
+      number: '90.0',
+      unit: '%',
+    });
+    expect(formatMetricValueParts('economicProductivity', 1.234)).toEqual({
+      number: '1.23',
+      unit: '',
+    });
+    expect(formatMetricValueParts('mttrHours', null)).toEqual({
+      number: MISSING_VALUE_TEXT,
+      unit: '',
+    });
+    for (const [metricId, value] of [
+      ['harvestCount', 12],
+      ['marketableFruitRatePercent', 90],
+      ['mttrHours', undefined],
+    ] as const) {
+      const { number, unit } = formatMetricValueParts(metricId, value);
+      expect(`${number}${unit}`).toBe(formatMetricValue(metricId, value));
+    }
   });
 
   it('定義にない識別子は、識別子をそのままラベルにする', () => {

@@ -119,7 +119,7 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
       .getByTestId('entry-result')
       .getByRole('link', { name: 'ダッシュボードで確認' })
       .click();
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
 
     // 2. 各観点の満足度を、レーダーチャートで表示する（満足度の詳細は、ダッシュボードの上の右からのドロワーに開く。Issue #357）
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);
@@ -421,16 +421,14 @@ test.describe('満足度の既定の期間は 30 日（D-18）: ダッシュボ�
 
     const satisfaction = page.getByTestId('period-satisfaction');
     await expect(satisfaction.locator('.status-badge')).toContainText('正常');
-    // 判定の対象期間は、分まで。満足度の期間が、共通の期間（満足度を除く観点で同じ）と違うので、満足度のカードにだけ示す
-    await expect(satisfaction.locator('.evaluated-period').first()).toContainText(
-      '2026/09/09 12:00 〜 2026/10/09 12:00',
+    // 判定の対象期間は、「期間の評価」の見出しに示す（満足度の期間が、ほかと違うので、その旨も）。カードごとには示さない
+    await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
+      '期間の評価（直近7日。満足度は直近30日）',
     );
+    await expect(satisfaction.locator('.evaluated-period')).toHaveCount(0);
     await expect(page.getByTestId('period-safety').locator('.evaluated-period')).toHaveCount(0);
-    await expect(page.getByTestId('evaluated-period-common')).toContainText(
-      '2026/10/02 12:00 〜 2026/10/09 12:00',
-    );
 
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
 
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);
     await expect(overallScore(page)).toHaveText('5.0');
@@ -456,7 +454,7 @@ test.describe('満足度の既定の期間は 30 日（D-18）: ダッシュボ�
     await expect(page.getByTestId('period-satisfaction').locator('.status-badge')).toContainText(
       '不明',
     );
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction&periodDays=7$/);
     await expect(overallBadge(page)).toContainText('不明');
   });

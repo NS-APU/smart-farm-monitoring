@@ -155,11 +155,24 @@ export function getMetricMeta(metricId: string): MetricMeta {
 /** 欠損は「—」（ダッシュ）で表示する（functional-specification.md 1.2）。 */
 export const MISSING_VALUE_TEXT = '—';
 
-export function formatMetricValue(metricId: string, value: number | null | undefined): string {
+/** 整形した値を、数値と単位に分けたもの（欠損は、単位なしの「—」）。画面が、数値を大きく、単位を小さく示すために使う。 */
+export interface MetricValueParts {
+  readonly number: string;
+  readonly unit: string;
+}
+
+export function formatMetricValueParts(
+  metricId: string,
+  value: number | null | undefined,
+): MetricValueParts {
   if (value === null || value === undefined) {
-    return MISSING_VALUE_TEXT;
+    return { number: MISSING_VALUE_TEXT, unit: '' };
   }
   const meta = getMetricMeta(metricId);
-  const text = value.toFixed(meta.fractionDigits);
-  return meta.unit === '' ? text : `${text}${meta.unit}`;
+  return { number: value.toFixed(meta.fractionDigits), unit: meta.unit };
+}
+
+export function formatMetricValue(metricId: string, value: number | null | undefined): string {
+  const { number, unit } = formatMetricValueParts(metricId, value);
+  return `${number}${unit}`;
 }

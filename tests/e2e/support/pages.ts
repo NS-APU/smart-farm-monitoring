@@ -17,17 +17,17 @@ export function rowBy(testId: string, attribute: string): (page: Page, value: st
   return (page, value) => page.locator(`[data-testid="${testId}"][${attribute}="${value}"]`);
 }
 
-/** ダッシュボードの観点のカード。 */
+/** ダッシュボードの観点のカード（「期間の評価」セクションのカード。10 観点すべてにある。#604）。 */
 export function dashboardCard(page: Page, viewpointId: string): Locator {
-  return page.getByTestId(`card-${viewpointId}`);
+  return page.getByTestId(`period-${viewpointId}`);
 }
 
-/** ダッシュボードのカードの「期間の評価」の区画（長期の評価。状態・指標・診断・推奨アクション・評価の時刻）。 */
+/** ダッシュボードの「期間の評価」のカード（長期の評価。状態・指標・診断・推奨アクション・評価の時刻）。`dashboardCard` と同じ。 */
 export function dashboardPeriod(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`period-${viewpointId}`);
 }
 
-/** ダッシュボードのカードの「現在」の区画（短期の評価。短期を持たない観点には、ない）。 */
+/** ダッシュボードの「現在」のカード（短期の評価。重点 3 観点だけにある）。 */
 export function dashboardCurrent(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`current-${viewpointId}`);
 }

@@ -1187,7 +1187,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
 
     // UC-01: ダッシュボードで、観点の状態を確認する（環境適応性は異常）
     await goToMenu(page, 'ダッシュボード');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('異常');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('異常');
     await shot(page, testInfo, 'uc12-scenario-dashboard');
 
     // UC-10・UC-05: 異常の通知（ヘッダーの未読の件数）から、通知の一覧を開く

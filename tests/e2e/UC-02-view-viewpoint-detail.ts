@@ -78,7 +78,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
 
     // 1. 評価観点を選ぶ（環境適応性: 異常）
     await page
-      .getByTestId('card-environmentalAdaptability')
+      .getByTestId('period-environmentalAdaptability')
       .locator('h3')
       .getByRole('link')
       .click();

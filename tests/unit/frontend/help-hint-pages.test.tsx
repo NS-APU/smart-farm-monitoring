@@ -41,7 +41,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
 
   it('走行停止率・MTBF・ステータスなどの指標名の横に、説明を開くボタンがある。押すと、設計の定義にもとづく説明が出る', async () => {
     renderApp('/', routes);
-    await screen.findByTestId('card-harvestSpeed');
+    await screen.findByTestId('period-harvestSpeed');
 
     const stopped = hint('走行停止率の説明');
     expect(stopped.getAttribute('aria-expanded')).toBe('false');
@@ -55,7 +55,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
 
   it('指標名（dt）のテキストは、これまでどおり（説明のボタンは、名前に影響しない）', async () => {
     renderApp('/', routes);
-    const speed = await screen.findByTestId('card-harvestSpeed');
+    const speed = await screen.findByTestId('period-harvestSpeed');
 
     const names = Array.from(speed.querySelectorAll('dt')).map(
       (term) => term.firstChild?.textContent,
@@ -79,7 +79,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
           }),
         ),
     });
-    const environment = await screen.findByTestId('card-environmentalAdaptability');
+    const environment = await screen.findByTestId('period-environmentalAdaptability');
 
     expect(within(environment).queryByRole('button')).toBeNull();
   });
@@ -88,7 +88,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
 describe('ダッシュボード（SC-02-7）: 状態の凡例', () => {
   it('「状態の見かた」を開くと、正常・注意・異常・不明の意味を示す。はじめは閉じている', async () => {
     renderApp('/', { 'GET /dashboard': () => jsonResponse(dashboard()) });
-    await screen.findByTestId('card-safety');
+    await screen.findByTestId('period-safety');
     const toggle = screen.getByRole('button', { name: '状態の見かた' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByTestId('status-legend-body')).toBeNull();

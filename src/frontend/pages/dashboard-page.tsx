@@ -1,18 +1,17 @@
 /**
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
- * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603。ADR-0028 の D-2）。
+ * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、ステータスごとの観点の数、観点別の状態の一覧（表）、観点のカード（ステータス・主要メトリクスと判定・診断メッセージ・推奨アクション）。
+ * 状態の見かた（凡例）、ステータスごとの観点の数、「現在」セクション（重点 3 観点の大きなカード）、「期間の評価」セクション（10 観点の小さなカード）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
- * 判定の対象期間（満足度を除く観点で同じなら、1 回。満足度の期間が、これと違うときだけ、満足度のカードに示す。日時は、分まで。Issue #160）は、
- * 「期間の評価」セクションの見出しへ移すまで（#604）、帯の下に 1 行で示す。
+ * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
+ * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
+ * 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない。満足度の既定の期間が、ほかと違うことも、見出しで示す）。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
  * （Issue #158）。警告は、帯の外で、帯が閉じていても常に表示する。最終の評価・最終のデータ取得の説明は、「データの情報」の帯の中に置く。
  * 約10秒間隔で最新の評価結果を読み直す（タブの表示中のみ）。視点（短期・長期）の切り替えはない。
- * カードは、「現在」（観点ごとの基準〔本日・最新の値〕の評価。短期を持つ観点だけ）と「期間」（選んだ期間の評価）の 2 区画で示す。
- * 値・状態・診断・推奨アクションは、区画ごとに、1 回の評価の結果だけから示し、混ぜない。評価の時刻も、区画ごとに示す。
- * 状態の数・一覧の状態も、「現在」と「期間」を、別々に示す（FR-5.6。#591）。Issue #355・#356。
- * 期間は、URL のクエリで保持する。カード・表の行を選ぶと、観点の詳細（SC-03。満足度は SC-04）を、右からのドロワーで開く
+ * 状態の数も、「現在」と「期間」を、別々に示す（FR-5.6。#591）。Issue #355・#356。
+ * 期間は、URL のクエリで保持する。カードの観点名を選ぶと、観点の詳細（SC-03。満足度は SC-04）を、右からのドロワーで開く
  * （URL は `/?viewpoint=観点`。ダッシュボードは、描画したまま保つ。Issue #357）。
  */
 
@@ -21,18 +20,26 @@ import {
   EVALUATION_STALE_MINUTES,
   isEvaluationStale,
 } from '@smart-farm/shared/constants/evaluation-schedule';
-import { formatMetricValue } from '@smart-farm/shared/constants/metrics';
-import { STATUS_INDICATOR_ID } from '@smart-farm/shared/constants/metrics';
+import { formatMetricValueParts, STATUS_INDICATOR_ID } from '@smart-farm/shared/constants/metrics';
 import { MS_PER_SECOND } from '@smart-farm/shared/time';
-import { defaultPeriodDays, findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import {
+  defaultPeriodDays,
+  findViewpointMeta,
+  KEY_VIEWPOINT_IDS,
+  SATISFACTION_DEFAULT_PERIOD_DAYS,
+} from '@smart-farm/shared/constants/viewpoints';
+import {
+  DEFAULT_PERIOD_DAYS,
   EVALUATION_STATUSES,
+  isDataShortage,
   STATUS_LABELS,
   type EvaluationStatus,
   type Horizon,
   type PeriodDays,
+  type UnknownReason,
 } from '@smart-farm/shared/constants/status';
 import type {
+  CurrentResult,
   DashboardResponse,
   MetricValues,
   StatusDetail,
@@ -42,7 +49,7 @@ import { getDashboard } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { CollapsiblePanel } from '../components/collapsible-panel.tsx';
-import { currentTitle } from '../components/current-title.ts';
+import { currentBasis } from '../components/current-title.ts';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
 import {
@@ -67,12 +74,6 @@ import { Link, navigate, useLocation } from '../router/router.tsx';
 /** ダッシュボードの評価の視点。視点の切り替えはなく、長期（選んだ期間）で示す。 */
 const DASHBOARD_HORIZON: Horizon = 'LONG';
 
-/** 判定の対象期間。 */
-interface EvaluatedPeriod {
-  readonly from: string;
-  readonly to: string;
-}
-
 /**
  * 観点の詳細へのパス。満足度は、専用の詳細（SC-04）へ。満足度は、期間を選んでいなければ、期間を付けない
  * （満足度の既定の 30 日で開く）。
@@ -90,38 +91,19 @@ export function viewpointPath(
     : `${PATHS.satisfaction}?${new URLSearchParams({ periodDays: String(selectedPeriodDays) }).toString()}`;
 }
 
-function periodOf(card: ViewpointCard): EvaluatedPeriod | null {
-  return card.evaluatedFrom === null || card.evaluatedTo === null
-    ? null
-    : { from: card.evaluatedFrom, to: card.evaluatedTo };
-}
-
 /**
- * 満足度を除く観点で、判定の対象期間が同じなら、その期間（ダッシュボードの上部に 1 回だけ示す）。評価前の観点（期間がない）は、除いて比べる。
- * 満足度は、既定の期間が 30 日で、ほかと違うため、比べる対象にしない（違うときだけ、満足度のカードに示す。Issue #160）。
- * 期間が違う観点がある、または、期間のある観点がなければ、null（カードごとに示す）。
+ * 「期間の評価」の見出し（判定の対象期間つき。カードごとには示さない）。期間を選んでいないときは、既定の期間と、満足度の期間（既定が違うため）。
+ * 期間を選んだときは、満足度も、選んだ期間で評価するため、選んだ期間だけ。
  */
-export function commonEvaluatedPeriod(cards: readonly ViewpointCard[]): EvaluatedPeriod | null {
-  const periods = cards.flatMap((card) => {
-    const period = card.viewpointId === 'satisfaction' ? null : periodOf(card);
-    return period === null ? [] : [period];
-  });
-  const first = periods[0];
-  if (first === undefined) {
-    return null;
+export function periodSectionTitle(selectedPeriodDays: PeriodDays | undefined): string {
+  const { dashboard } = MESSAGES;
+  if (selectedPeriodDays !== undefined) {
+    return dashboard.periodTitleWithPeriod(dashboard.periodDays[selectedPeriodDays]);
   }
-  return periods.every((period) => period.from === first.from && period.to === first.to)
-    ? first
-    : null;
-}
-
-/** カードに、判定の対象期間を示すか。共通の期間（上部に示す）と同じなら、示さない。共通の期間がなければ、期間のあるカードごとに示す。 */
-export function showsCardPeriod(card: ViewpointCard, common: EvaluatedPeriod | null): boolean {
-  const period = periodOf(card);
-  if (period === null) {
-    return false;
-  }
-  return common?.from !== period.from || common.to !== period.to;
+  return dashboard.periodTitleWithSatisfaction(
+    dashboard.periodDays[DEFAULT_PERIOD_DAYS],
+    dashboard.periodDays[SATISFACTION_DEFAULT_PERIOD_DAYS],
+  );
 }
 
 function MetricMark(props: { readonly status: EvaluationStatus | undefined }): ReactNode {
@@ -136,7 +118,10 @@ function MetricMark(props: { readonly status: EvaluationStatus | undefined }): R
   );
 }
 
-/** 主要メトリクスと、判定に使ったステータスコード。どちらもなければ、示さない。 */
+/**
+ * 主要メトリクスと、判定に使ったステータスコード。どちらもなければ、示さない。値を大きく、単位とラベルを小さく示す
+ * （数値と単位は、別の要素。#604）。
+ */
 function MetricList(props: {
   readonly metrics: MetricValues;
   readonly metricStatuses: Readonly<Record<string, EvaluationStatus>>;
@@ -148,19 +133,25 @@ function MetricList(props: {
   }
   return (
     <dl className="metrics">
-      {metrics.map(([metricId, value]) => (
-        <div key={metricId}>
-          <dt>
-            <MetricLabel metricId={metricId} />
-          </dt>
-          <dd
-            className={`metric-value metric-${props.metricStatuses[metricId]?.toLowerCase() ?? 'none'}`}
-          >
-            <MetricMark status={props.metricStatuses[metricId]} />
-            {formatMetricValue(metricId, value)}
-          </dd>
-        </div>
-      ))}
+      {metrics.map(([metricId, value]) => {
+        const { number, unit } = formatMetricValueParts(metricId, value);
+        return (
+          <div key={metricId}>
+            <dt>
+              <MetricLabel metricId={metricId} />
+            </dt>
+            <dd
+              className={`metric-value metric-${props.metricStatuses[metricId]?.toLowerCase() ?? 'none'}`}
+            >
+              <MetricMark status={props.metricStatuses[metricId]} />
+              <span className="metric-reading">
+                <span className="metric-number">{number}</span>
+                {unit === '' ? null : <span className="metric-unit">{unit}</span>}
+              </span>
+            </dd>
+          </div>
+        );
+      })}
       {props.statusDetail === null ? null : (
         <div>
           <dt>
@@ -168,7 +159,7 @@ function MetricList(props: {
           </dt>
           <dd className={`metric-value metric-${props.statusDetail.category.toLowerCase()}`}>
             <MetricMark status={props.statusDetail.category} />
-            {props.statusDetail.name}
+            <span className="metric-name">{props.statusDetail.name}</span>
           </dd>
         </div>
       )}
@@ -176,109 +167,155 @@ function MetricList(props: {
   );
 }
 
-/**
- * カードの 1 区画（「現在」または「期間」）。値・状態・診断・推奨アクションは、1 回の評価の結果だけから示し、評価の時刻を添える。
- * 別の評価の結果とは、混ぜない（FR-5.6。#591）。
- */
-function ResultSection(props: {
-  readonly testId: string;
-  readonly title: string;
+/** カードが示す、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果。別の評価の結果とは、混ぜない（FR-5.6。#591）。 */
+interface CardEvaluation {
   readonly status: EvaluationStatus;
   readonly metrics: MetricValues;
   readonly metricStatuses: Readonly<Record<string, EvaluationStatus>>;
   readonly statusDetail: StatusDetail | null;
   readonly diagnosticMessage: string;
   readonly recommendedAction: string;
+  /** 評価の時刻。評価前の観点は null。 */
   readonly evaluatedAt: string | null;
   readonly isCustomCriteria: boolean;
-  readonly children?: ReactNode;
-}): ReactNode {
+  /** 「不明」の理由。理由がない（以前に保存した結果）は、データ不足として扱う。 */
+  readonly unknownReason: UnknownReason | null | undefined;
+}
+
+function periodEvaluationOf(card: ViewpointCard): CardEvaluation {
+  return {
+    status: card.statuses.long,
+    metrics: card.metrics,
+    metricStatuses: card.metricStatuses,
+    statusDetail: card.statusDetail,
+    diagnosticMessage: card.diagnosticMessage,
+    recommendedAction: card.recommendedAction,
+    evaluatedAt: card.evaluatedAt,
+    isCustomCriteria: card.isCustomCriteria,
+    unknownReason: card.unknownReason,
+  };
+}
+
+function currentEvaluationOf(current: CurrentResult): CardEvaluation {
+  return {
+    status: current.status,
+    metrics: current.metrics,
+    metricStatuses: current.metricStatuses,
+    statusDetail: current.statusDetail,
+    diagnosticMessage: current.diagnosticMessage,
+    recommendedAction: current.recommendedAction,
+    evaluatedAt: current.evaluatedAt,
+    isCustomCriteria: current.isCustomCriteria,
+    unknownReason: current.unknownReason,
+  };
+}
+
+/** 不明（データ不足）のカードの案内。データの入力・取り込みを確認する導線（観点の詳細の案内と、同じ行き先）。 */
+function UnknownCardGuide(): ReactNode {
   return (
-    <section className="card-section" data-testid={props.testId}>
-      <h4 className="card-section-head">
-        <span>{props.title}</span>
-        <StatusBadge status={props.status} />
-      </h4>
-      <MetricList
-        metrics={props.metrics}
-        metricStatuses={props.metricStatuses}
-        statusDetail={props.statusDetail}
-      />
-      <p className="diagnostic">{props.diagnosticMessage}</p>
-      <p className="action">
-        <strong>{MESSAGES.dashboard.recommendedAction}: </strong>
-        {props.recommendedAction}
-      </p>
-      {props.children}
-      {props.evaluatedAt === null ? null : (
-        <p className="evaluated-at" data-testid={`${props.testId}-evaluated-at`}>
-          {MESSAGES.dashboard.cardEvaluatedAt}: {formatDateTimeMinutesJst(props.evaluatedAt)}
-        </p>
-      )}
-      {props.isCustomCriteria ? (
-        <p className="custom-criteria">{MESSAGES.dashboard.customCriteria}</p>
-      ) : null}
-    </section>
+    <p className="card-guide">
+      <span>{MESSAGES.dashboard.unknownGuide}</span>
+      <Link to={PATHS.dataEntry}>{MESSAGES.dashboard.goDataEntry}</Link>
+      <Link to={PATHS.settingsIngestion}>{MESSAGES.dashboard.goIngestion}</Link>
+    </p>
   );
 }
 
+/**
+ * 観点のカード。「現在」（`scope="current"`。重点 3 観点。大きなカード）と「期間の評価」（`scope="period"`。10 観点。小さなカード）で、同じ形。
+ * 上から、見出し行（アイコン・観点名〔詳細へのリンクは、この 1 つだけ〕・「重点」ラベル・状態のバッジ）→ 基準の小見出し（「現在」だけ）→ 主要な指標 →
+ * 異常・注意のときだけ、診断メッセージ・推奨アクション・「対応の結果を記録する」→ 評価の時刻・カスタムの判断基準の注記。
+ * 枠の色は、このカードの評価の状態。正常は数値だけ。不明は、理由 1 行と、データ不足のときだけ案内。
+ * `evaluation` が null は、「現在」の評価がまだない重点観点（不明として示す）。
+ */
 function ViewpointCardView(props: {
+  readonly scope: 'current' | 'period';
   readonly card: ViewpointCard;
   readonly path: string;
   /** 対象のハウス（「対応の結果を記録する」の対象の設備）。 */
   readonly equipmentId: string;
-  /** 「期間」に、判定の対象期間を示すか（共通の期間と同じなら、ダッシュボードの上部に示すため、示さない）。 */
-  readonly showPeriod: boolean;
+  readonly evaluation: CardEvaluation | null;
+  /** 「期間の評価」の、重点 3 観点のカードに、「重点」のラベルを付けるか（「現在」のカードとの対応を、文字で示す）。 */
+  readonly showKeyLabel: boolean;
 }): ReactNode {
-  const { card, path, equipmentId } = props;
-  // 枠の色は、「現在」「期間」のうち悪い方（目を引くため。通知と同じ基準）。状態の表示は、区画ごと
+  const { scope, card, evaluation } = props;
+  const testId = `${scope}-${card.viewpointId}`;
+  const status = evaluation?.status ?? 'UNKNOWN';
   return (
     <li
-      className={`viewpoint-card status-border-${card.status.toLowerCase()}`}
-      data-testid={`card-${card.viewpointId}`}
+      className={`result-card ${scope === 'current' ? 'current-card' : 'viewpoint-card'} status-border-${status.toLowerCase()}`}
+      data-testid={testId}
     >
       <div className="card-head">
         <ViewpointIcon viewpointId={card.viewpointId} />
         {/* 詳細へのリンクは、題名の 1 つだけ（見出しの一覧から、観点名で移動できる。Issue #160） */}
         <h3>
-          <Link to={path}>{card.name}</Link>
+          <Link to={props.path}>{card.name}</Link>
         </h3>
-      </div>
-      {card.current === null ? null : (
-        <ResultSection
-          testId={`current-${card.viewpointId}`}
-          title={currentTitle(card.viewpointId, card.current.basisObservedAt)}
-          status={card.current.status}
-          metrics={card.current.metrics}
-          metricStatuses={card.current.metricStatuses}
-          statusDetail={card.current.statusDetail}
-          diagnosticMessage={card.current.diagnosticMessage}
-          recommendedAction={card.current.recommendedAction}
-          evaluatedAt={card.current.evaluatedAt}
-          isCustomCriteria={card.current.isCustomCriteria}
-        />
-      )}
-      <ResultSection
-        testId={`period-${card.viewpointId}`}
-        title={MESSAGES.dashboard.periodTitle}
-        status={card.statuses.long}
-        metrics={card.metrics}
-        metricStatuses={card.metricStatuses}
-        statusDetail={card.statusDetail}
-        diagnosticMessage={card.diagnosticMessage}
-        recommendedAction={card.recommendedAction}
-        evaluatedAt={card.evaluatedAt}
-        isCustomCriteria={card.isCustomCriteria}
-      >
-        {props.showPeriod && card.evaluatedFrom !== null ? (
-          <p className="evaluated-period">
-            {MESSAGES.dashboard.evaluatedPeriod}: {formatDateTimeMinutesJst(card.evaluatedFrom)} 〜{' '}
-            {formatDateTimeMinutesJst(card.evaluatedTo)}
-          </p>
+        {props.showKeyLabel ? (
+          <span className="key-label">{MESSAGES.dashboard.keyViewpoint}</span>
         ) : null}
-      </ResultSection>
-      <RecordResponseLink status={card.status} equipmentId={equipmentId} />
+        <StatusBadge status={status} />
+      </div>
+      {scope === 'current' ? (
+        <p className="card-basis" data-testid={`${testId}-basis`}>
+          {currentBasis(card.viewpointId, card.current?.basisObservedAt)}
+        </p>
+      ) : null}
+      {evaluation === null ? (
+        <>
+          <p className="diagnostic">{MESSAGES.dashboard.currentNotEvaluated}</p>
+          <UnknownCardGuide />
+        </>
+      ) : (
+        <EvaluationBody evaluation={evaluation} testId={testId} equipmentId={props.equipmentId} />
+      )}
     </li>
+  );
+}
+
+/** カードの本体: 主要な指標、状態に応じた診断・案内、評価の時刻。 */
+function EvaluationBody(props: {
+  readonly evaluation: CardEvaluation;
+  readonly testId: string;
+  readonly equipmentId: string;
+}): ReactNode {
+  const { evaluation, testId } = props;
+  const { status } = evaluation;
+  return (
+    <>
+      <MetricList
+        metrics={evaluation.metrics}
+        metricStatuses={evaluation.metricStatuses}
+        statusDetail={evaluation.statusDetail}
+      />
+      {/* 診断メッセージ（原因）・推奨アクションは、異常・注意のカードにだけ。正常は数値だけ（正常のときの文は、観点の詳細で読める） */}
+      {status === 'ERROR' || status === 'CAUTION' ? (
+        <>
+          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
+          <p className="action">
+            <strong>{MESSAGES.dashboard.recommendedAction}: </strong>
+            {evaluation.recommendedAction}
+          </p>
+          <RecordResponseLink status={status} equipmentId={props.equipmentId} />
+        </>
+      ) : null}
+      {/* 不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1） */}
+      {status === 'UNKNOWN' ? (
+        <>
+          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
+          {isDataShortage(evaluation.unknownReason) ? <UnknownCardGuide /> : null}
+        </>
+      ) : null}
+      {evaluation.evaluatedAt === null ? null : (
+        <p className="evaluated-at" data-testid={`${testId}-evaluated-at`}>
+          {MESSAGES.dashboard.cardEvaluatedAt}: {formatDateTimeMinutesJst(evaluation.evaluatedAt)}
+        </p>
+      )}
+      {evaluation.isCustomCriteria ? (
+        <p className="custom-criteria">{MESSAGES.dashboard.customCriteria}</p>
+      ) : null}
+    </>
   );
 }
 
@@ -326,7 +363,7 @@ function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode 
 }
 
 /** 見出しの帯の識別子。開閉の状態は、`DashboardPage` が持つ（読み込み中に、区画が作り直されても、保つため）。 */
-type BandId = 'data-info' | 'summary' | 'status-table' | 'viewpoints';
+type BandId = 'data-info' | 'summary' | 'current' | 'period';
 
 type BandOpenState = Readonly<Record<BandId, boolean>>;
 
@@ -334,8 +371,8 @@ type BandOpenState = Readonly<Record<BandId, boolean>>;
 const DEFAULT_BAND_OPEN: BandOpenState = {
   'data-info': false,
   summary: true,
-  'status-table': true,
-  viewpoints: true,
+  current: true,
+  period: true,
 };
 
 /** 帯の開閉の状態と、変更の通知。 */
@@ -647,7 +684,6 @@ function DashboardContent(props: {
   readonly bandControl: BandControl;
 }): ReactNode {
   const { data, bandControl } = props;
-  const commonPeriod = commonEvaluatedPeriod(data.viewpoints);
   // 評価が更新されていないとき（最終の評価から 15 分以上）は、その日時。画面の更新（10 秒ごと）のたびに、判定し直す。
   // 現在は、端末の時計（サーバーとの時計のずれは、考慮しない）
   const staleEvaluatedAt = isEvaluationStale(data.evaluatedAt, new Date())
@@ -657,6 +693,10 @@ function DashboardContent(props: {
     card,
     path: viewpointDrawerPath(card.viewpointId, props.selectedPeriodDays),
   }));
+  // 「現在」セクション: 重点 3 観点（表示順）。「現在」の評価がまだない観点も、不明のカードで示す
+  const keyCards = KEY_VIEWPOINT_IDS.flatMap((viewpointId) =>
+    cards.filter(({ card }) => card.viewpointId === viewpointId),
+  );
   return (
     <>
       {staleEvaluatedAt === null ? null : (
@@ -705,12 +745,6 @@ function DashboardContent(props: {
       ) : null}
 
       <DataInfoBand data={data} control={bandControl} />
-      {commonPeriod === null ? null : (
-        <p className="page-meta common-period" data-testid="evaluated-period-common">
-          {MESSAGES.dashboard.evaluatedPeriod}: {formatDateTimeMinutesJst(commonPeriod.from)} 〜{' '}
-          {formatDateTimeMinutesJst(commonPeriod.to)}
-        </p>
-      )}
 
       <StatusLegend />
 
@@ -727,50 +761,37 @@ function DashboardContent(props: {
         />
       </SectionBand>
 
-      <SectionBand id="status-table" title={MESSAGES.dashboard.statusTable} control={bandControl}>
-        <table className="status-table" data-testid="viewpoint-status-table">
-          <thead>
-            <tr>
-              <th scope="col">{MESSAGES.dashboard.statusTableViewpoint}</th>
-              <th scope="col">{MESSAGES.dashboard.statusTableCurrent}</th>
-              <th scope="col">{MESSAGES.dashboard.statusTablePeriod}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cards.map(({ card, path }) => (
-              <tr key={card.viewpointId} data-testid={`status-row-${card.viewpointId}`}>
-                <th scope="row">
-                  <ViewpointIcon viewpointId={card.viewpointId} size={18} />
-                  <Link to={path}>{card.name}</Link>
-                </th>
-                <td data-testid={`status-current-${card.viewpointId}`}>
-                  {card.current === null ? (
-                    <>
-                      <span aria-hidden="true">―</span>
-                      <span className="visually-hidden">{MESSAGES.dashboard.noCurrent}</span>
-                    </>
-                  ) : (
-                    <StatusBadge status={card.current.status} />
-                  )}
-                </td>
-                <td data-testid={`status-period-${card.viewpointId}`}>
-                  <StatusBadge status={card.statuses.long} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <SectionBand id="current" title={MESSAGES.dashboard.currentTitle} control={bandControl}>
+        <ul className="current-cards">
+          {keyCards.map(({ card, path }) => (
+            <ViewpointCardView
+              key={card.viewpointId}
+              scope="current"
+              card={card}
+              path={path}
+              equipmentId={data.equipmentId}
+              evaluation={card.current === null ? null : currentEvaluationOf(card.current)}
+              showKeyLabel={false}
+            />
+          ))}
+        </ul>
       </SectionBand>
 
-      <SectionBand id="viewpoints" title={MESSAGES.dashboard.viewpointList} control={bandControl}>
+      <SectionBand
+        id="period"
+        title={periodSectionTitle(props.selectedPeriodDays)}
+        control={bandControl}
+      >
         <ul className="viewpoint-cards">
           {cards.map(({ card, path }) => (
             <ViewpointCardView
               key={card.viewpointId}
+              scope="period"
               card={card}
               path={path}
               equipmentId={data.equipmentId}
-              showPeriod={showsCardPeriod(card, commonPeriod)}
+              evaluation={periodEvaluationOf(card)}
+              showKeyLabel={KEY_VIEWPOINT_IDS.includes(card.viewpointId)}
             />
           ))}
         </ul>
