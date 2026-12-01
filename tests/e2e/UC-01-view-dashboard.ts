@@ -7,7 +7,7 @@
  *               3. 農作業者が、対象のハウス・ロボット・センサーを選んで状態を確認する
  *   代替フロー  データがまだ取り込まれていない・古い場合は、その旨を表示する
  *
- * 値の同値分割: ステータス（正常・注意・異常・不明）、視点（短期・長期）、期間（当日・7・30・60・90日）、
+ * 値の同値分割: ステータス（正常・注意・異常・不明）、視点（短期・長期）、期間（直近 24 時間・7・30・60・90日）、
  * 設備の種別（ハウス・ロボット・センサー）、データの状態（なし・古い・新しい・欠損・不正・遅延）、境界値（古いの基準 45分）。
  */
 
@@ -41,6 +41,15 @@ import {
   setClock,
   shot,
 } from './support/viewpoint-scenarios.ts';
+
+/** 「データの情報」の帯（既定は閉）を開く。すでに開いていれば、何もしない。 */
+async function openDataInfoBand(page: Page): Promise<void> {
+  const band = page.getByTestId('band-data-info');
+  if ((await band.getAttribute('open')) === null) {
+    await band.locator('summary').first().click();
+  }
+  await expect(band).toHaveAttribute('open', '');
+}
 
 async function summaryCount(page: Page, status: string): Promise<number> {
   return Number(
@@ -93,9 +102,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await expect(card(page, 'harvestAccuracy').locator('h3').getByRole('link')).toHaveCount(1);
     // 対象のハウスと、最終の評価日時
     await expect(page.getByLabel('対象のハウス')).toHaveValue(HOUSE_ID);
-    await expect(page.getByTestId('dashboard-meta')).toContainText(
-      '最終の評価: 2026/10/09 12:00:00',
-    );
+    await expect(page.getByTestId('dashboard-meta')).toContainText('最終の評価: 2026/10/09 12:00');
     await shot(page, testInfo, 'dashboard-mixed');
   });
 
@@ -482,11 +489,11 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     );
   });
 
-  test.describe('期間（当日・直近7日・30日・60日・90日）で、評価の対象期間とステータスが変わる', () => {
+  test.describe('期間（直近 24 時間・直近7日・30日・60日・90日）で、評価の対象期間とステータスが変わる', () => {
     // 温度: 直近7日=20℃（正常）、7〜30日前=30℃、30〜60日前=44℃、60〜90日前=5℃（6時間ごと）
-    // 期間ごとの平均: 当日 20（正常）、7日 20（正常）、30日 約27.6（注意）、60日 約35.8（異常）、90日 約25.6（注意）
+    // 期間ごとの平均: 直近 24 時間 20（正常）、7日 20（正常）、30日 約27.6（注意）、60日 約35.8（異常）、90日 約25.6（注意）
     const periods = [
-      { days: 1, label: '当日', status: '正常', from: '2026/10/08 12:00', value: /20\.0℃/ },
+      { days: 1, label: '直近 24 時間', status: '正常', from: '2026/10/08 12:00', value: /20\.0℃/ },
       { days: 7, label: '直近7日', status: '正常', from: '2026/10/02 12:00', value: /20\.0℃/ },
       {
         days: 30,
@@ -717,9 +724,7 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     const after = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
     await setClock(request, after(14));
     await openDashboard(page, '', after(14));
-    await expect(page.getByTestId('dashboard-meta')).toContainText(
-      '最終の評価: 2026/10/09 12:00:00',
-    );
+    await expect(page.getByTestId('dashboard-meta')).toContainText('最終の評価: 2026/10/09 12:00');
     await expect(page.getByTestId('evaluation-stale')).toHaveCount(0);
 
     // 15 分後: 警告（最終の評価の日時を示す）
@@ -735,13 +740,11 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     // 評価が動く（定期の評価 JB-02）と、最終の評価が更新され、警告は消える
     await runEvaluation(request);
     await page.getByRole('button', { name: '更新' }).click();
-    await expect(page.getByTestId('dashboard-meta')).toContainText(
-      '最終の評価: 2026/10/09 12:15:00',
-    );
+    await expect(page.getByTestId('dashboard-meta')).toContainText('最終の評価: 2026/10/09 12:15');
     await expect(warning).toHaveCount(0);
   });
 
-  test('「最終の評価」「最終のデータ取得」の横のヘルプヒントが、反映の遅れ（最大 5 分）と、画面の更新・取得間隔の違いを説明する', async ({
+  test('「データの情報」の帯を開くと、「最終の評価」「最終のデータ取得」の説明（反映の遅れ・画面の更新と取得間隔の違い）を、本文で示す', async ({
     page,
     request,
   }) => {
@@ -751,12 +754,17 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     await seed(request, mixedScenario());
     await openDashboard(page);
 
-    await page.getByRole('button', { name: '最終の評価の説明' }).click();
-    await expect(page.getByTestId('help-hint-panel')).toContainText('最大 5 分');
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: '最終のデータ取得の説明' }).click();
-    await expect(page.getByTestId('help-hint-panel')).toContainText('10 秒ごとに更新');
-    await expect(page.getByTestId('help-hint-panel')).toContainText('取得間隔ごと');
+    // 説明は、「データの情報」の帯の中（既定は閉）にある。閉じている間は見えず、開くと見える。「?」のボタンは、ない
+    const evaluated = page.getByTestId('data-info-note-evaluated');
+    const received = page.getByTestId('data-info-note-received');
+    await expect(evaluated).toBeHidden();
+    await expect(received).toBeHidden();
+    await openDataInfoBand(page);
+    await expect(evaluated).toBeVisible();
+    await expect(evaluated).toContainText('最大 5 分');
+    await expect(received).toContainText('10 秒ごとに更新');
+    await expect(received).toContainText('取得間隔ごと');
+    await expect(page.getByTestId('band-data-info').getByRole('button')).toHaveCount(0);
   });
 });
 
@@ -1048,6 +1056,7 @@ test.describe('観点別の状態の表（Issue #356）', () => {
     await openDashboard(page);
 
     await expect(page.locator('main h2')).toHaveText([
+      'データの情報',
       '状態ごとの観点の数',
       '観点別の状態',
       '観点ごとの診断と推奨アクション',
@@ -1204,5 +1213,115 @@ test.describe('ヘルプヒントと凡例（SC-02-7。Issue #154）', () => {
     expect(rect.right).toBeLessThanOrEqual(375);
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'dashboard-help-hint-375');
+  });
+});
+
+test.describe('見出しの帯と開閉、「データの情報」の帯（#603。ADR-0028 の D-2）', () => {
+  const bandIds = ['data-info', 'summary', 'status-table', 'viewpoints'] as const;
+
+  test('既定は、「データの情報」だけ閉じ、ほかの区画は開いている。見出し行（最終のデータ取得・最終の評価）は、閉じていても見える', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    for (const id of bandIds) {
+      const band = page.getByTestId(`band-${id}`);
+      await expect(band.locator('summary')).toBeVisible();
+      if (id === 'data-info') {
+        await expect(band).not.toHaveAttribute('open', '');
+      } else {
+        await expect(band).toHaveAttribute('open', '');
+      }
+    }
+    const line = page.getByTestId('dashboard-meta');
+    await expect(line).toBeVisible();
+    await expect(line).toContainText('最終の評価: 2026/10/09 12:00');
+    // 日時は、分まで（秒は示さない）
+    await expect(line).not.toContainText('12:00:00');
+    // 判定の対象期間は、#604 で期間の評価の見出しへ移すまで、帯の外に示す（閉じていても見える）
+    await expect(page.getByTestId('evaluated-period-common')).toBeVisible();
+    await shot(page, testInfo, 'dashboard-bands-default');
+  });
+
+  test('見出しをクリック・キーボード（Enter・Space）で開閉でき、画面の更新（手動）・期間の切り替えでも、開閉の状態を保つ。再読み込みで、既定に戻る', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+    const dataInfo = page.getByTestId('band-data-info');
+    const table = page.getByTestId('band-status-table');
+
+    // クリックで開く
+    await dataInfo.locator('summary').click();
+    await expect(dataInfo).toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-data-info-body')).toBeVisible();
+    // キーボード: Enter で閉じ、Space で開く
+    await table.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(table).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('viewpoint-status-table')).toBeHidden();
+    await page.keyboard.press('Space');
+    await expect(table).toHaveAttribute('open', '');
+    await page.keyboard.press('Enter');
+    await expect(table).not.toHaveAttribute('open', '');
+
+    // 手動の更新・期間の切り替えでも、保つ
+    await page.getByRole('button', { name: '更新' }).click();
+    await page.getByLabel('期間').selectOption({ label: '直近30日' });
+    await expect(page).toHaveURL(/periodDays=30$/);
+    await expect(page.getByTestId('evaluated-period-common')).toContainText('2026/09/09 12:00');
+    await expect(dataInfo).toHaveAttribute('open', '');
+    await expect(table).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-summary')).toHaveAttribute('open', '');
+
+    // 再読み込みで、既定に戻る（ブラウザには記憶しない）
+    await page.reload();
+    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-status-table')).toHaveAttribute('open', '');
+  });
+
+  test('警告は、「データの情報」の帯の外で、帯が閉じていても表示される', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    // 評価が止まって 15 分たつ（評価が更新されていない警告）
+    const later = new Date(NOW.getTime() + 15 * 60_000);
+    await setClock(request, later);
+    await openDashboard(page, '', later);
+
+    const warning = page.getByTestId('evaluation-stale');
+    await expect(warning).toBeVisible();
+    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
+    expect(await page.getByTestId('band-data-info').locator('[role="alert"]').count()).toBe(0);
+    const warningBox = await warning.boundingBox();
+    const bandBox = await page.getByTestId('band-data-info').boundingBox();
+    expect((warningBox?.y ?? 0) + (warningBox?.height ?? 0)).toBeLessThanOrEqual(bandBox?.y ?? 0);
+    await shot(page, testInfo, 'dashboard-bands-warning');
+  });
+
+  test('スマートフォン幅（375px）でも、帯の見出し行が、ページの幅に収まり、横スクロールが出ない（開いたときも）', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await page.setViewportSize({ width: 375, height: 800 });
+    await openDashboard(page);
+    await openDataInfoBand(page);
+
+    for (const id of bandIds) {
+      const box = await page.getByTestId(`band-${id}`).boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'dashboard-bands-375');
   });
 });

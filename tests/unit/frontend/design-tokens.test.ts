@@ -349,3 +349,38 @@ describe('テーマの手動の切り替え（Issue #352）: ダークの値は�
     expect(css.slice(darkSelectedStart, lightSelectedStart)).toMatch(/color-scheme: dark;/);
   });
 });
+
+describe('見出しの帯（ダッシュボードの区画。#603）の色', () => {
+  const viewpointsCss = readFileSync(
+    resolve(import.meta.dirname, '../../../src/frontend/styles/viewpoints.css'),
+    'utf8',
+  );
+  const rule = /\.section-band > summary \{([^}]*)\}/.exec(viewpointsCss)?.[1] ?? '';
+
+  it('淡い背景（控えめな面）・濃い文字（本文）・枠（操作部品の枠）の、既存のトークンだけを使う。新しい色の値を直接書かない', () => {
+    expect(rule).toMatch(/background:\s*var\(--color-surface-muted\)/);
+    expect(rule).toMatch(/(^|[\s;])color:\s*var\(--color-text\)/);
+    expect(rule).toMatch(/border:\s*1px solid var\(--color-border-control\)/);
+    expect(rule).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+  });
+
+  describe.each(THEMES)('%s', (_name, tokens) => {
+    it('文字は、帯の背景に対して 4.5:1 以上、枠は、帯の背景・ページの背景に対して 3:1 以上のコントラスト', () => {
+      const back = pick(tokens, 'color-surface-muted');
+      expect(contrast(pick(tokens, 'color-text'), back), '文字 / 帯').toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(pick(tokens, 'color-border-control'), back),
+        '枠 / 帯',
+      ).toBeGreaterThanOrEqual(3);
+      // 見出し行の「（古い）」は、状態の色（注意の文字色）で示す
+      expect(
+        contrast(pick(tokens, 'status-caution-text'), back),
+        '注意の文字 / 帯',
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(pick(tokens, 'color-border-control'), pick(tokens, 'color-bg')),
+        '枠 / ページの背景',
+      ).toBeGreaterThanOrEqual(3);
+    });
+  });
+});

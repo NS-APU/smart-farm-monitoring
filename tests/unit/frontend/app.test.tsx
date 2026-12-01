@@ -493,7 +493,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     expect(screen.getByRole('link', { name: /未読の通知: 2件/ }).getAttribute('href')).toBe(
       '/notifications',
     );
-    expect(await screen.findByText('2026/10/09 11:55:00')).toBeDefined();
+    expect(await screen.findByText('2026/10/09 11:55')).toBeDefined();
     const menu = screen.getByRole('navigation', { name: 'メニュー' });
     expect(
       within(menu)
@@ -666,7 +666,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
       [...screen.getByLabelText<HTMLSelectElement>('期間').options].map(
         (option) => option.textContent,
       ),
-    ).toEqual(['当日', '直近7日', '直近30日', '直近60日', '直近90日']);
+    ).toEqual(['直近 24 時間', '直近7日', '直近30日', '直近60日', '直近90日']);
   });
 
   it('データが古い場合は、警告を表示し、取得日時の欄にも「古い」と示す', async () => {
@@ -748,13 +748,17 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
       },
     });
 
-    expect(await screen.findByText(/自動取り込みが有効でない/)).toBeDefined();
+    // 同じ文言は、「データの情報」の帯の中の説明にもある。案内の枠で確かめる
+    expect((await screen.findByTestId('freshness-manual')).textContent).toContain(
+      '自動取り込みが有効でない',
+    );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/データがまだ取り込まれていません/)).toBeNull();
     expect(screen.queryByText('（古い）')).toBeNull();
     expect(screen.queryByText('未取得')).toBeNull();
     const header = await screen.findByText(/^最終の手動入力:/);
-    expect(header.closest('.data-status')?.textContent).toContain('2026/10/09 11:30:00');
+    expect(header.closest('.data-status')?.textContent).toContain('2026/10/09 11:30');
+    expect(header.closest('.data-status')?.textContent).not.toContain('11:30:00');
     expect(screen.queryByText(/^最終のデータ取得:/)).toBeNull();
     const links = screen.getAllByRole('link', { name: 'データ入力へ' });
     expect(links.at(-1)?.getAttribute('href')).toBe('/data-entry');

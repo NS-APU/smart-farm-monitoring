@@ -7,7 +7,7 @@
  *               3. システムが、短期・中長期の視点でフィードバックを提示する
  *   代替フロー  短期評価を持たない観点では、短期のフィードバックは表示しない
  *
- * 値の同値分割: 視点（短期・当日・7・30・60・90日）、データの状態（全区間にある・途中に欠損・1区間のみ・なし）、
+ * 値の同値分割: 視点（短期・直近 24 時間・7・30・60・90日）、データの状態（全区間にある・途中に欠損・1区間のみ・なし）、
  * 区間の境界（日本時間 0:00）、観点（状態値の平均・割合の指標）、ステータスの変化（変化なし・1回・複数回）。
  */
 
@@ -176,7 +176,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
   });
 });
 
-test.describe('期間（短期・当日・直近7・30・60・90日）の選択', () => {
+test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）の選択', () => {
   test('短期は、直近24時間の1時間ごとのグラフで、横軸は日本時間の時刻', async ({
     page,
     request,
@@ -210,7 +210,10 @@ test.describe('期間（短期・当日・直近7・30・60・90日）の選択'
     await shot(page, testInfo, 'trend-short-hourly');
   });
 
-  test('当日（1日）も、1時間ごとのグラフで、期間の平均値を表示する', async ({ page, request }) => {
+  test('直近 24 時間（1日）も、1時間ごとのグラフで、期間の平均値を表示する', async ({
+    page,
+    request,
+  }) => {
     await prepare(request);
     await seed(request, environmentData({ temperature: 22 }, 5));
 
@@ -290,7 +293,7 @@ test.describe('期間（短期・当日・直近7・30・60・90日）の選択'
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(trend(page)).toContainText('推移の期間: 2026/09/10 00:00:00');
 
-    await page.getByLabel('期間').selectOption({ label: '当日' });
+    await page.getByLabel('期間').selectOption({ label: '直近 24 時間' });
     await expect(page).toHaveURL(/periodDays=1$/);
     await expect(trend(page)).toContainText('（1時間ごと）');
   });

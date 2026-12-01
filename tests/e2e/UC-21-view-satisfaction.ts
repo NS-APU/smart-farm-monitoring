@@ -9,7 +9,7 @@
  *   事前条件    満足度が入力されている（UC-06・UC-07。満足度以外の各観点に対する 1〜5 スター）
  *
  * 値の同値分割: 総合満足度（9観点の平均。小数第1位）の判定（4.0以上 正常／3.0以上4.0未満 注意／3.0未満 異常。境界: 4.0・3.0・3.9・2.9）、
- * 入力の状態（すべて入力・一部が未入力・まったく未入力）、スター（1〜5 の境界）、期間（当日・7・30・60・90日。期間外の入力は使わない）、
+ * 入力の状態（すべて入力・一部が未入力・まったく未入力）、スター（1〜5 の境界）、期間（直近 24 時間・7・30・60・90日。期間外の入力は使わない）、
  * 入力の回数（1回・複数回の平均）、利用者（入力する人・見る人。別のブラウザ）。
  * 関連するユースケース: UC-07（満足度の入力）、UC-01（ダッシュボードのカードから）、UC-19（判断基準の変更）、UC-10（満足度の通知）。
  */
@@ -370,7 +370,7 @@ test.describe('スター（1〜5）の境界と、入力の回数・期間', () 
     await expect(overallBadge(page)).toContainText('注意');
   });
 
-  test('期間（当日・7日・30日…）を選ぶと、その期間の入力だけで集計する（期間外の入力は使わない）', async ({
+  test('期間（直近 24 時間・7日・30日…）を選ぶと、その期間の入力だけで集計する（期間外の入力は使わない）', async ({
     page,
     request,
   }) => {
@@ -392,7 +392,7 @@ test.describe('スター（1〜5）の境界と、入力の回数・期間', () 
     await expect(page).not.toHaveURL(/periodDays/);
     await expect(overallScore(page)).toHaveText('4.0');
 
-    await page.getByLabel('期間').selectOption({ label: '当日' });
+    await page.getByLabel('期間').selectOption({ label: '直近 24 時間' });
     await expect(page).toHaveURL(/periodDays=1/);
     await expect(overallScore(page)).toHaveText('3.0');
     await page.getByLabel('期間').selectOption({ label: '直近7日' });

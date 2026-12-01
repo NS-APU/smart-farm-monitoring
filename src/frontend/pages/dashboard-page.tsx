@@ -1,10 +1,13 @@
 /**
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
- * 操作: 対象のハウス・期間の選択・手動の更新。表示: 最終のデータ取得日時・最終の評価日時・判定の対象期間（満足度を除く観点で同じなら、ここに 1 回。
- * 満足度の期間が、これと違うときだけ、満足度のカードに示す。日時は、分まで。Issue #160）、
- * ステータスごとの観点の数、観点別の状態の一覧（表）、観点のカード（ステータス・主要メトリクスと判定・診断メッセージ・推奨アクション）。
+ * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603。ADR-0028 の D-2）。
+ * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
+ * 状態の見かた（凡例）、ステータスごとの観点の数、観点別の状態の一覧（表）、観点のカード（ステータス・主要メトリクスと判定・診断メッセージ・推奨アクション）。
+ * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
+ * 判定の対象期間（満足度を除く観点で同じなら、1 回。満足度の期間が、これと違うときだけ、満足度のカードに示す。日時は、分まで。Issue #160）は、
+ * 「期間の評価」セクションの見出しへ移すまで（#604）、帯の下に 1 行で示す。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
- * （Issue #158）。最終の評価・最終のデータ取得の横に、ヘルプヒントを置く。
+ * （Issue #158）。警告は、帯の外で、帯が閉じていても常に表示する。最終の評価・最終のデータ取得の説明は、「データの情報」の帯の中に置く。
  * 約10秒間隔で最新の評価結果を読み直す（タブの表示中のみ）。視点（短期・長期）の切り替えはない。
  * カードは、「現在」（観点ごとの基準〔本日・最新の値〕の評価。短期を持つ観点だけ）と「期間」（選んだ期間の評価）の 2 区画で示す。
  * 値・状態・診断・推奨アクションは、区画ごとに、1 回の評価の結果だけから示し、混ぜない。評価の時刻も、区画ごとに示す。
@@ -38,6 +41,7 @@ import type {
 import { getDashboard } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
+import { CollapsiblePanel } from '../components/collapsible-panel.tsx';
 import { currentTitle } from '../components/current-title.ts';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
@@ -46,7 +50,6 @@ import {
   periodQueryString,
   readPeriodQuery,
 } from '../components/horizon-controls.tsx';
-import { HelpHint } from '../components/help-hint.tsx';
 import { Icon, STATUS_ICON, ViewpointIcon } from '../components/icon.tsx';
 import { StatusLegend } from '../components/legend.tsx';
 import { MetricLabel } from '../components/metric-label.tsx';
@@ -279,7 +282,7 @@ function ViewpointCardView(props: {
   );
 }
 
-/** 最終のデータ取得日時（ヘッダーから、ダッシュボードの中へ移した。Issue #355）。手動のみの運用は、最終の手動入力。 */
+/** 最終のデータ取得日時（ヘッダーから、ダッシュボードの中へ移した。Issue #355）。手動のみの運用は、最終の手動入力。日時は、分まで（Issue #160）。 */
 function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode {
   const { data } = props;
   // 手動のみの運用（自動取り込みが有効でない）は、「最終のデータ取得」の代わりに、「最終の手動入力」を示す（Issue #202）
@@ -287,10 +290,10 @@ function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode 
   const text = isManual
     ? data.lastManualInputAt === null
       ? MESSAGES.layout.noManualInput
-      : formatDateTimeJst(data.lastManualInputAt)
+      : formatDateTimeMinutesJst(data.lastManualInputAt)
     : data.dataFreshness === 'NONE'
       ? MESSAGES.layout.notReceived
-      : formatDateTimeJst(data.lastReceivedAt);
+      : formatDateTimeMinutesJst(data.lastReceivedAt);
   return (
     <span
       className={`data-status data-${data.dataFreshness.toLowerCase()}`}
@@ -303,18 +306,108 @@ function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode 
   );
 }
 
-/** 最終のデータ取得（手動のみの運用は、最終の手動入力）の横のヘルプヒント。画面の更新（10 秒）と、取得間隔の違いを説明する（SC-11-9）。 */
-function DataStatusHint(props: { readonly data: DashboardResponse }): ReactNode {
-  return props.data.dataFreshness === 'MANUAL' ? (
-    <HelpHint
-      name={MESSAGES.dashboard.lastManualInputHintName}
-      help={MESSAGES.dashboard.lastManualInputHint}
-    />
-  ) : (
-    <HelpHint
-      name={MESSAGES.dashboard.lastReceivedHintName}
-      help={MESSAGES.dashboard.lastReceivedHint(POLLING_INTERVAL_MS / MS_PER_SECOND)}
-    />
+/** 最終のデータ取得（手動のみの運用は、最終の手動入力）の説明。画面の更新（10 秒）と、取得間隔の違いを説明する（SC-11-9）。 */
+function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode {
+  const isManual = props.data.dataFreshness === 'MANUAL';
+  return (
+    <div data-testid="data-info-note-received">
+      <dt>
+        {isManual
+          ? MESSAGES.dashboard.lastManualInputHintName
+          : MESSAGES.dashboard.lastReceivedHintName}
+      </dt>
+      <dd>
+        {isManual
+          ? MESSAGES.dashboard.lastManualInputHint
+          : MESSAGES.dashboard.lastReceivedHint(POLLING_INTERVAL_MS / MS_PER_SECOND)}
+      </dd>
+    </div>
+  );
+}
+
+/** 見出しの帯の識別子。開閉の状態は、`DashboardPage` が持つ（読み込み中に、区画が作り直されても、保つため）。 */
+type BandId = 'data-info' | 'summary' | 'status-table' | 'viewpoints';
+
+type BandOpenState = Readonly<Record<BandId, boolean>>;
+
+/** 開閉の既定。「データの情報」だけ閉じ、ほかの区画は開く。 */
+const DEFAULT_BAND_OPEN: BandOpenState = {
+  'data-info': false,
+  summary: true,
+  'status-table': true,
+  viewpoints: true,
+};
+
+/** 帯の開閉の状態と、変更の通知。 */
+interface BandControl {
+  readonly open: BandOpenState;
+  readonly onOpenChange: (id: BandId, open: boolean) => void;
+}
+
+/** ダッシュボードの区画の、見出しの帯。開閉の状態は、`control` が持つ。 */
+function SectionBand(props: {
+  readonly id: BandId;
+  readonly title: string;
+  readonly control: BandControl;
+  readonly summaryExtra?: ReactNode;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { id, control } = props;
+  return (
+    <CollapsiblePanel
+      variant="band"
+      testId={`band-${id}`}
+      headingId={`band-${id}-heading`}
+      title={props.title}
+      open={control.open[id]}
+      onOpenChange={(open) => {
+        control.onOpenChange(id, open);
+      }}
+      summaryExtra={props.summaryExtra}
+    >
+      {props.children}
+    </CollapsiblePanel>
+  );
+}
+
+/**
+ * 「データの情報」の帯。見出し行（閉じていても見える）に、最終のデータ取得（手動のみの運用は、最終の手動入力）と最終の評価を、1 行で示す。
+ * 開くと、更新の仕組みの説明を、本文で示す（「?」のボタンではない）。警告（データが古い・評価が更新されていない）は、帯の外に置く（`DashboardContent`）。
+ */
+function DataInfoBand(props: {
+  readonly data: DashboardResponse;
+  readonly control: BandControl;
+}): ReactNode {
+  const { data } = props;
+  return (
+    <SectionBand
+      id="data-info"
+      title={MESSAGES.dashboard.dataInfo}
+      control={props.control}
+      summaryExtra={
+        <span className="band-meta" data-testid="dashboard-meta">
+          <DataStatusText data={data} />
+          {data.evaluatedAt === null ? null : (
+            <>
+              <span className="meta-separator" aria-hidden="true">
+                ／
+              </span>
+              {MESSAGES.dashboard.evaluatedAt}: {formatDateTimeMinutesJst(data.evaluatedAt)}
+            </>
+          )}
+        </span>
+      }
+    >
+      <dl className="data-info-notes">
+        <DataStatusNote data={data} />
+        {data.evaluatedAt === null ? null : (
+          <div data-testid="data-info-note-evaluated">
+            <dt>{MESSAGES.dashboard.evaluatedAtHintName}</dt>
+            <dd>{MESSAGES.dashboard.evaluatedAtHint(EVALUATION_STALE_MINUTES)}</dd>
+          </div>
+        )}
+      </dl>
+    </SectionBand>
   );
 }
 
@@ -330,6 +423,14 @@ export function DashboardPage(): ReactNode {
   // 全設備を閲覧できない利用者（一般）には、設備の登録ではなく、割り当ての案内を示す（Issue #330）
   const canViewAll = usePermission('equipment:view-all');
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection();
+  // 帯の開閉の状態。読み込み中は、区画が作り直されるため、区画の外（ここ）で持つ。ブラウザには記憶しない（再読み込みで、既定に戻る）
+  const [bandOpen, setBandOpen] = useState<BandOpenState>(DEFAULT_BAND_OPEN);
+  const bandControl: BandControl = {
+    open: bandOpen,
+    onOpenChange: (id, open) => {
+      setBandOpen((current) => (current[id] === open ? current : { ...current, [id]: open }));
+    },
+  };
   // 観点の詳細のドロワー: URL の `viewpoint`（知らない観点は、無視する）
   const { pathname, search } = useLocation();
   const viewpointParam = search.get('viewpoint');
@@ -425,19 +526,22 @@ export function DashboardPage(): ReactNode {
             {MESSAGES.common.staleData}
           </p>
         )}
-        <DashboardContent data={data} selectedPeriodDays={selectedPeriodDays} />
+        <DashboardContent
+          data={data}
+          selectedPeriodDays={selectedPeriodDays}
+          bandControl={bandControl}
+        />
       </>
     );
   }
 
-  const commonPeriod = data === undefined ? null : commonEvaluatedPeriod(data.viewpoints);
   // 期間を切り替えて取得し直している間も、切り替えの操作は表示したままにする
   return (
     <section className="dashboard">
       <div className="page-head">
         <h1>{MESSAGES.dashboard.title}</h1>
       </div>
-      <div className="page-controls">
+      <div className="page-controls" data-testid="dashboard-controls">
         <EquipmentSelect label={MESSAGES.dashboard.targetFacility} facilitiesOnly />
         <HorizonControls
           horizon={DASHBOARD_HORIZON}
@@ -456,35 +560,6 @@ export function DashboardPage(): ReactNode {
           {refreshing ? MESSAGES.dashboard.refreshing : MESSAGES.dashboard.refresh}
         </button>
       </div>
-      {data === undefined ? null : (
-        <p className="page-meta" data-testid="dashboard-meta">
-          <DataStatusText data={data} />
-          <DataStatusHint data={data} />
-          {data.evaluatedAt === null ? null : (
-            <>
-              <span className="meta-separator" aria-hidden="true">
-                ／
-              </span>
-              {MESSAGES.dashboard.evaluatedAt}: {formatDateTimeJst(data.evaluatedAt)}
-              <HelpHint
-                name={MESSAGES.dashboard.evaluatedAtHintName}
-                help={MESSAGES.dashboard.evaluatedAtHint(EVALUATION_STALE_MINUTES)}
-              />
-            </>
-          )}
-          {commonPeriod === null ? null : (
-            <>
-              <span className="meta-separator" aria-hidden="true">
-                ／
-              </span>
-              <span data-testid="evaluated-period-common">
-                {MESSAGES.dashboard.evaluatedPeriod}: {formatDateTimeMinutesJst(commonPeriod.from)}{' '}
-                〜 {formatDateTimeMinutesJst(commonPeriod.to)}
-              </span>
-            </>
-          )}
-        </p>
-      )}
       {content}
       {drawerViewpointId === undefined ? null : (
         <ViewpointDrawer
@@ -569,8 +644,9 @@ function SummaryTiles(props: {
 function DashboardContent(props: {
   readonly data: DashboardResponse;
   readonly selectedPeriodDays: PeriodDays | undefined;
+  readonly bandControl: BandControl;
 }): ReactNode {
-  const { data } = props;
+  const { data, bandControl } = props;
   const commonPeriod = commonEvaluatedPeriod(data.viewpoints);
   // 評価が更新されていないとき（最終の評価から 15 分以上）は、その日時。画面の更新（10 秒ごと）のたびに、判定し直す。
   // 現在は、端末の時計（サーバーとの時計のずれは、考慮しない）
@@ -628,66 +704,77 @@ function DashboardContent(props: {
         </div>
       ) : null}
 
+      <DataInfoBand data={data} control={bandControl} />
+      {commonPeriod === null ? null : (
+        <p className="page-meta common-period" data-testid="evaluated-period-common">
+          {MESSAGES.dashboard.evaluatedPeriod}: {formatDateTimeMinutesJst(commonPeriod.from)} 〜{' '}
+          {formatDateTimeMinutesJst(commonPeriod.to)}
+        </p>
+      )}
+
       <StatusLegend />
 
-      <h2>{MESSAGES.dashboard.summary}</h2>
-      <SummaryTiles
-        scope="current"
-        label={MESSAGES.dashboard.summaryCurrent}
-        counts={data.currentSummary}
-      />
-      <SummaryTiles
-        scope="period"
-        label={MESSAGES.dashboard.summaryPeriod}
-        counts={data.periodSummary}
-      />
+      <SectionBand id="summary" title={MESSAGES.dashboard.summary} control={bandControl}>
+        <SummaryTiles
+          scope="current"
+          label={MESSAGES.dashboard.summaryCurrent}
+          counts={data.currentSummary}
+        />
+        <SummaryTiles
+          scope="period"
+          label={MESSAGES.dashboard.summaryPeriod}
+          counts={data.periodSummary}
+        />
+      </SectionBand>
 
-      <h2>{MESSAGES.dashboard.statusTable}</h2>
-      <table className="status-table" data-testid="viewpoint-status-table">
-        <thead>
-          <tr>
-            <th scope="col">{MESSAGES.dashboard.statusTableViewpoint}</th>
-            <th scope="col">{MESSAGES.dashboard.statusTableCurrent}</th>
-            <th scope="col">{MESSAGES.dashboard.statusTablePeriod}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cards.map(({ card, path }) => (
-            <tr key={card.viewpointId} data-testid={`status-row-${card.viewpointId}`}>
-              <th scope="row">
-                <ViewpointIcon viewpointId={card.viewpointId} size={18} />
-                <Link to={path}>{card.name}</Link>
-              </th>
-              <td data-testid={`status-current-${card.viewpointId}`}>
-                {card.current === null ? (
-                  <>
-                    <span aria-hidden="true">―</span>
-                    <span className="visually-hidden">{MESSAGES.dashboard.noCurrent}</span>
-                  </>
-                ) : (
-                  <StatusBadge status={card.current.status} />
-                )}
-              </td>
-              <td data-testid={`status-period-${card.viewpointId}`}>
-                <StatusBadge status={card.statuses.long} />
-              </td>
+      <SectionBand id="status-table" title={MESSAGES.dashboard.statusTable} control={bandControl}>
+        <table className="status-table" data-testid="viewpoint-status-table">
+          <thead>
+            <tr>
+              <th scope="col">{MESSAGES.dashboard.statusTableViewpoint}</th>
+              <th scope="col">{MESSAGES.dashboard.statusTableCurrent}</th>
+              <th scope="col">{MESSAGES.dashboard.statusTablePeriod}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {cards.map(({ card, path }) => (
+              <tr key={card.viewpointId} data-testid={`status-row-${card.viewpointId}`}>
+                <th scope="row">
+                  <ViewpointIcon viewpointId={card.viewpointId} size={18} />
+                  <Link to={path}>{card.name}</Link>
+                </th>
+                <td data-testid={`status-current-${card.viewpointId}`}>
+                  {card.current === null ? (
+                    <>
+                      <span aria-hidden="true">―</span>
+                      <span className="visually-hidden">{MESSAGES.dashboard.noCurrent}</span>
+                    </>
+                  ) : (
+                    <StatusBadge status={card.current.status} />
+                  )}
+                </td>
+                <td data-testid={`status-period-${card.viewpointId}`}>
+                  <StatusBadge status={card.statuses.long} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </SectionBand>
 
-      <h2>{MESSAGES.dashboard.viewpointList}</h2>
-      <ul className="viewpoint-cards">
-        {cards.map(({ card, path }) => (
-          <ViewpointCardView
-            key={card.viewpointId}
-            card={card}
-            path={path}
-            equipmentId={data.equipmentId}
-            showPeriod={showsCardPeriod(card, commonPeriod)}
-          />
-        ))}
-      </ul>
+      <SectionBand id="viewpoints" title={MESSAGES.dashboard.viewpointList} control={bandControl}>
+        <ul className="viewpoint-cards">
+          {cards.map(({ card, path }) => (
+            <ViewpointCardView
+              key={card.viewpointId}
+              card={card}
+              path={path}
+              equipmentId={data.equipmentId}
+              showPeriod={showsCardPeriod(card, commonPeriod)}
+            />
+          ))}
+        </ul>
+      </SectionBand>
     </>
   );
 }

@@ -526,6 +526,92 @@
   margin-top: 12px;
 }
 
+/*
+ * 見出しの帯（ダッシュボードの区画。#603）。背景色つきの帯の全体が、開閉の操作になる。
+ * 色は、面の上の控えめな面（背景）・本文（文字）・操作部品の枠（境界）の、既存のトークンだけを使う（淡い背景・濃い文字。
+ * 組み合わせのコントラストは、ライト・ダークとも、design-tokens.test.ts で確認する）。
+ * 色だけに頼らない: 開閉の状態は、見出しの前の矢印の向きと、読み上げ（details の開閉の状態）でも示す。
+ */
+.section-band {
+  margin: 0 0 var(--space);
+}
+
+.section-band > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px var(--space);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-band > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-band > summary::before {
+  content: '';
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+.section-band[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.section-band > summary h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+/* 見出し行に添える内容（「データの情報」の、最終のデータ取得・最終の評価）。狭い幅では、見出しの下に折り返す */
+.section-band-extra {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-band > summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.section-band > .collapsible-body {
+  margin-top: 12px;
+}
+
+/* 「データの情報」の中身: 更新の仕組みの説明（項目の名前と、説明文） */
+.data-info-notes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+.data-info-notes dt {
+  font-weight: bold;
+}
+
+.data-info-notes dd {
+  margin: 2px 0 0;
+}
+
+/* 帯の下の、判定の対象期間（#604 で、期間の評価の見出しへ移すまでの暫定） */
+.common-period {
+  margin-bottom: var(--space);
+}
+
 /* 値の表（折りたたみ。SC-03-2） */
 .trend-values {
   margin-bottom: 12px;
