@@ -371,6 +371,21 @@ describe('pnpm demo-data reset', () => {
     expect(await container.repositories.unregisteredStatusCodes.list()).toEqual([]);
   });
 
+  it('日ごとの収穫数（HARVDAY。Issue #607）も、消す（投入の評価が書いたものが、コードの変更なしで、消える）', async () => {
+    const { run, container } = await seeded();
+    const robot = toEquipmentId('ROBOT-01');
+    expect(KEPT_PARTITIONS).not.toContain('HARVDAY');
+    // デモの投入（評価）が、日ごとの収穫数を書く
+    expect(
+      (await container.repositories.evaluations.getDailyHarvest(robot))?.days.length,
+    ).toBeGreaterThan(0);
+
+    const result = await run(['reset', '--yes']);
+
+    expect(result.exitCode).toBe(0);
+    expect(await container.repositories.evaluations.getDailyHarvest(robot)).toBeUndefined();
+  });
+
   it('リセットのあとに、もう一度、投入できる', async () => {
     const { run, counts } = await seeded();
     await run(['reset', '--yes']);

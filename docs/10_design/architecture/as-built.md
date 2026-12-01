@@ -224,6 +224,8 @@
 
 評価（`evaluateAll`。取り込み後・手動入力の後は、変わった設備とハウスだけを評価する `evaluateAffected`）は、JB-02 のほかに、取り込み後（`INGESTION`）・手動入力の登録・修正・削除の後（`MANUAL_ENTRY`）・設備の変更後（`EQUIPMENT_CHANGE`）・ステータスコードの変更後（`STATUS_CODE_CHANGE`）・判断基準の変更後（`CRITERIA_CHANGE`）・初期データの投入（`SEED`）・開発用 API（`DEV`）から、同期的に呼ばれる。
 
+**日ごとの収穫数の保存（#607 の段階 A。ADR-0028 の D-4）**: ロボットの評価（`evaluateAndSave`）は、評価結果の保存（`saveLatest`）の直後に、そのロボットの日ごとの収穫数（`HARVDAY#{設備ID}` / `DAYS`。メモリ・ファイルは `dailyHarvests`）を保存する（上の、すべての契機で通る。ハウス・センサーは、書かない）。通常の評価は、読んでいる 90 日分の観測値から、今日（日本時間）を含む 38 日分を作り直す（`computeDailyHarvest`。日ごとに、使える手動の収穫数があれば手動だけ、なければ自動だけで、累積の増分を求める。増分の規則は、評価の累積と共有の `cumulativeIncrement`）。「現在」だけの評価（`evaluateCurrent`。`EVALUATION_ON_WRITE=deferred` の手動入力の保存の直後）は、読んでいる 7 日分から、直近 7 日分だけを再計算し、保存済みの日と合わせて（`mergeDailyHarvestDays`）保存する。保存済みの項目がなければ、書かない。保存は、更新日時（評価の日時）が新しいときだけの条件つきの書き込み。**書き込み・読み取りの失敗は、ログに残し、評価を失敗にしない**。読み取り（`summarizeHarvest`）・API・画面の表示は、未実装（段階 B）。
+
 ## 技術スタックの実際の版
 
 `package.json`（ルートと `src/shared`・`src/backend`・`src/frontend`）と `pnpm-lock.yaml` から。pnpm ワークスペース（`pnpm-workspace.yaml`）で、ルートはツール類、`src/` 配下の 3 つがアプリのパッケージ。
@@ -841,6 +843,7 @@ classDiagram
 | `criteria`            | ViewpointCriteria      | `viewpointId`                               |
 | `observations`        | Observation            | `設備ID#項目#計測日時#取得元`               |
 | `evaluations`         | EvaluationResult       | `設備ID#観点ID#視点#期間（短期は 0）`       |
+| `dailyHarvests`       | DailyHarvestRecord     | `設備ID`（ロボットごとの日ごとの収穫数。#607） |
 | `lastStatusChanges`   | StatusChangeEntry      | `設備ID#観点ID`                             |
 | `statusChangeHistory` | StatusChangeEntry      | `設備ID#観点ID#changedAt`                   |
 | `notifications`       | Notification           | `notificationId`                            |

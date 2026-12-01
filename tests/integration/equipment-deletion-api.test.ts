@@ -85,6 +85,32 @@ describe('設備の削除（UC-12）', () => {
     );
   });
 
+  it('日ごとの収穫数（Issue #607）も、ジョブが削除する。削除の中に書かれた分（途中の評価の書き込み）も、掃除の段階で消える', async () => {
+    const context = await withEquipment();
+    const { repositories } = context.container;
+    await repositories.observations.saveMany([
+      observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 12 }),
+    ]);
+    await context.container.evaluationService.evaluateAll('DEV');
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeDefined();
+    await send(context, 'DELETE', `/equipment/${ROBOT_ID}`);
+
+    await context.container.jobRunner.run('JB-05');
+
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+    // 削除の要求の前に始まっていた評価が、あとから書き込んだ、という状況
+    await repositories.evaluations.saveDailyHarvest({
+      equipmentId: ROBOT_ID,
+      days: [{ date: '2026-10-09', count: 1, source: 'AUTO_IMPORT' }],
+      updatedAt: context.clock.now().toISOString(),
+    });
+    context.clock.advance(JOB_LEASE_MS);
+    await context.container.jobRunner.run('JB-05');
+
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+    expect(await repositories.equipment.get(ROBOT_ID)).toBeUndefined();
+  });
+
   it('ハウスを削除すると、配下のロボット・センサーも削除する（削除中の一覧には、配下の名前が出る）', async () => {
     const context = await withEquipment();
 

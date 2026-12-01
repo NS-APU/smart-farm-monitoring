@@ -24,6 +24,7 @@ import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
+import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
 import type {
   FacilityFederationLog,
   FacilityIngestionLog,
@@ -193,7 +194,16 @@ export interface EvaluationRepository {
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
   ): Promise<StatusChangeEntry[]>;
-  /** 設備の最新の評価結果と、ステータスの変化（最終・履歴）を、すべて削除する（設備の削除。D-28）。 */
+  /**
+   * ロボットの日ごとの収穫数（ADR-0028 の D-4）を、上書き保存する。保存済みの更新日時（`updatedAt`）が、これより新しいときは、
+   * 保存しない（遅れて終わった古い評価が、新しい値を上書きしないため。同じ日時は、上書きする）。評価結果とは、別の項目。
+   */
+  saveDailyHarvest(record: DailyHarvestRecord): Promise<void>;
+  /** ロボットの日ごとの収穫数。保存がなければ undefined（直前の保存を読むため、強い整合）。 */
+  getDailyHarvest(equipmentId: EquipmentId): Promise<DailyHarvestRecord | undefined>;
+  /** 指定した設備の、日ごとの収穫数（保存のある設備だけ。指定した順。画面の表示に使う読み取りで、結果整合でよい）。 */
+  listDailyHarvest(equipmentIds: readonly EquipmentId[]): Promise<DailyHarvestRecord[]>;
+  /** 設備の最新の評価結果と、ステータスの変化（最終・履歴）、日ごとの収穫数を、すべて削除する（設備の削除。D-28）。 */
   deleteByEquipment(equipmentId: EquipmentId): Promise<void>;
 }
 

@@ -252,6 +252,23 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     await expect(evaluations.deleteByEquipment(ROBOT_ID)).resolves.toBeUndefined();
   });
 
+  it('評価結果: 設備の日ごとの収穫数（Issue #607。評価結果とは別の項目）も削除する。ほかの設備は、残る', async () => {
+    const { evaluations } = create();
+    for (const equipmentId of [ROBOT_ID, SENSOR_ID]) {
+      await evaluations.saveDailyHarvest({
+        equipmentId,
+        days: [{ date: '2026-10-09', count: 5, source: 'AUTO_IMPORT' }],
+        updatedAt: '2026-10-09T03:00:00.000Z',
+      });
+    }
+
+    await evaluations.deleteByEquipment(ROBOT_ID);
+
+    expect(await evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+    expect(await evaluations.getDailyHarvest(SENSOR_ID)).toBeDefined();
+    await expect(evaluations.deleteByEquipment(ROBOT_ID)).resolves.toBeUndefined();
+  });
+
   it('取り込み: 設備ごとの最終の実行と、設備のファイルの取り込み済みの記録を削除する。取り込みログ（設備ごと）は残り、一覧から見える', async () => {
     const { ingestion } = create();
     const at = new Date('2026-10-09T01:00:00.000Z');

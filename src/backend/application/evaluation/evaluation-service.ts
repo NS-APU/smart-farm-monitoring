@@ -6,6 +6,10 @@
  * 定期（データ途絶の確認）、初期データの投入後、開発用 API からの再評価。
  */
 
+import {
+  HARVEST_CURRENT_UPDATE_DAYS,
+  HARVEST_DAILY_WINDOW_DAYS,
+} from '@smart-farm/shared/constants/harvest';
 import { CUMULATIVE_ITEM_KEYS } from '@smart-farm/shared/constants/items';
 import {
   defaultPeriodDays,
@@ -29,6 +33,11 @@ import {
   type ShortBasis,
 } from '../../domain/evaluation/scope-evaluator.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
+import {
+  computeDailyHarvest,
+  harvestRangeStart,
+  mergeDailyHarvestDays,
+} from '../../domain/harvest/daily-harvest.ts';
 import { aggregateWorstResults } from '../../domain/evaluation/worst-result.ts';
 import {
   isNotifiableStatusChange,
@@ -318,6 +327,52 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   }
 
   /**
+   * ロボットの日ごとの収穫数を、評価で読んだ観測値から作り直して保存する（ADR-0028 の D-4）。評価のジョブ・取り込みのあと・手動入力の保存の直後・
+   * デモの投入が、すべて、ロボットの評価を通るため、ここ 1 か所に置く。
+   * 通常の評価は、窓（38 日）の全体を作り直す。「現在」だけの評価は、読んだ 7 日分から、直近の日だけを再計算して、保存済みの日と合わせる。
+   * 保存済みの項目がなければ、書かない（7 日分だけの項目は、今月を少なく見せるため。最初の通常の評価が、38 日分を作る）。
+   * 書き込みの失敗は、評価を失敗にしない（収穫量は、評価の結果の補助の値。次の評価が、作り直す）。
+   */
+  async function saveDailyHarvest(
+    equipment: Equipment,
+    reads: ObservationReads,
+    now: Date,
+    days: number,
+  ): Promise<void> {
+    try {
+      const isFullWindow = days >= HARVEST_DAILY_WINDOW_DAYS;
+      // 窓の全体を作り直すときは、保存済みの日を使わない（読み取りを省く）
+      const existing = isFullWindow
+        ? undefined
+        : await repositories.evaluations.getDailyHarvest(equipment.equipmentId);
+      if (!isFullWindow && existing === undefined) {
+        return;
+      }
+      const recomputed = computeDailyHarvest({
+        equipmentId: equipment.equipmentId,
+        ...reads,
+        now,
+        days,
+      });
+      await repositories.evaluations.saveDailyHarvest({
+        equipmentId: equipment.equipmentId,
+        days: mergeDailyHarvestDays(
+          existing?.days ?? [],
+          recomputed,
+          harvestRangeStart(now, days),
+          now,
+        ),
+        updatedAt: now.toISOString(),
+      });
+    } catch (error) {
+      logger.error('日ごとの収穫数の保存に失敗しました', {
+        equipmentId: equipment.equipmentId,
+        ...errorLogFields(error),
+      });
+    }
+  }
+
+  /**
    * 設備の観点（短期・長期の各期間）を評価し、結果を保存する。設備（ロボット・センサー）は、その設備の観測値だけで評価する。
    * ハウスは、ロボットの観点・環境適応性を、配下の設備の最も悪い結果にし、運用面の観点（データ活用度合い・満足度）を、
    * ハウスと配下の観測値で評価する（D-19）。
@@ -331,10 +386,15 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     sources: readonly IngestionSource[],
     now: Date,
     shared: SharedReads | undefined,
-    /** 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価（#591）は、短期だけを、直近 7 日分。 */
-    mode: { readonly horizons?: readonly Horizon[]; readonly readDays: number } = {
-      readDays: LONGEST_PERIOD_DAYS,
-    },
+    /**
+     * 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価（#591）は、短期だけを、直近 7 日分。
+     * `harvestDays` は、日ごとの収穫数（ロボット）を再計算する日数（今日を含む）。
+     */
+    mode: {
+      readonly horizons?: readonly Horizon[];
+      readonly readDays: number;
+      readonly harvestDays: number;
+    } = { readDays: LONGEST_PERIOD_DAYS, harvestDays: HARVEST_DAILY_WINDOW_DAYS },
   ): Promise<EvaluationResult[]> {
     const scope = resolveEvaluationScope(equipment, allEquipment);
     const aggregated =
@@ -376,6 +436,14 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     // 結果は、観点・期間ごとに別のキーで、互いに独立のため、並列に保存する（1件ずつ待つと、DynamoDB への往復が、
     // 結果の数だけ直列になり、手動入力・取り込みの保存の応答が遅くなる。Issue #79）
     await Promise.all(results.map((result) => repositories.evaluations.saveLatest(result)));
+    if (equipment.equipmentType === 'ROBOT') {
+      await saveDailyHarvest(
+        equipment,
+        { observations, baselineObservations },
+        now,
+        mode.harvestDays,
+      );
+    }
     return results;
   }
 
@@ -575,7 +643,11 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     const statusCodes = new Map(statusCodeList.map((definition) => [definition.code, definition]));
     const criteriaMap = await criteria.getAllEffective();
     const sources = await ingestionSettings.listSources();
-    const mode = { horizons: ['SHORT'] as const, readDays: CURRENT_EVALUATION_READ_DAYS };
+    const mode = {
+      horizons: ['SHORT'] as const,
+      readDays: CURRENT_EVALUATION_READ_DAYS,
+      harvestDays: HARVEST_CURRENT_UPDATE_DAYS,
+    };
 
     let resultsSaved = 0;
     const failures: unknown[] = [];
