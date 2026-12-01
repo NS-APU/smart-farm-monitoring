@@ -140,7 +140,9 @@ export const MESSAGES = {
     horizonShort: '短期',
     horizonLong: '長期',
     period: '期間',
-    periodDays: { 1: '当日', 7: '直近7日', 30: '直近30日', 60: '直近60日', 90: '直近90日' },
+    periodDays: { 1: '直近 24 時間', 7: '直近7日', 30: '直近30日', 60: '直近60日', 90: '直近90日' },
+    /** 見出しの帯の名前（既定は閉。見出し行に、最終のデータ取得・最終の評価を示し、開くと、更新の仕組みの説明を示す。#603）。 */
+    dataInfo: 'データの情報',
     lastReceivedAt: '最終のデータ取得',
     freshnessStale: 'データが古くなっています。取り込みの状況を確認してください',
     freshnessManual:
@@ -156,11 +158,11 @@ export const MESSAGES = {
     /** 評価が更新されていない警告（Issue #158。SC-02-6）。評価のジョブが止まると、古い状態が、現在のものに見えるため。 */
     evaluationStale: (evaluatedAt: string) =>
       `評価が更新されていません（最終の評価: ${evaluatedAt}）。評価の処理が止まっている可能性があり、表示のステータスは、現在の状態と違うことがあります`,
-    /** 「最終の評価」の横のヘルプヒント（ADR-0014。手動入力の保存後の反映の遅れを含む）。 */
+    /** 「データの情報」の帯の、「最終の評価」の説明（ADR-0014。手動入力の保存後の反映の遅れを含む）。 */
     evaluatedAtHintName: '最終の評価',
     evaluatedAtHint: (staleMinutes: number) =>
       `ステータスは、${String(EVALUATION_INTERVAL_MINUTES)} 分ごとの定期の評価で更新されます。手動入力を保存しても、ステータスへの反映に、最大 ${String(EVALUATION_INTERVAL_MINUTES)} 分かかることがあります。${String(staleMinutes)} 分以上更新されないときは、警告を出します`,
-    /** 「最終のデータ取得」の横のヘルプヒント（Issue #158。SC-11-9。ADR-0016 の D-11・D-12）。 */
+    /** 「データの情報」の帯の、「最終のデータ取得」の説明（Issue #158。SC-11-9。ADR-0016 の D-11・D-12）。 */
     lastReceivedHintName: '最終のデータ取得',
     lastReceivedHint: (refreshSeconds: number) =>
       `画面は、${String(refreshSeconds)} 秒ごとに更新されますが、新しいデータが増えるのは、設備ごとの取得間隔ごとです（取得間隔は、ハウス・設備の画面で設定します）。取り込み画面の「自動取り込みを有効にする」を外すと、手動のみの運用になり、「データが古い」の警告は出なくなります`,

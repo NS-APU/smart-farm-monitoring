@@ -1030,7 +1030,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     await expect(page).not.toHaveURL(/periodDays|horizon/);
   });
 
-  test('期間を選ぶと、その期間の平均で診断する（当日・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、最新の値', async ({
+  test('期間を選ぶと、その期間の平均で診断する（直近 24 時間・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、最新の値', async ({
     page,
     request,
   }) => {
@@ -1046,7 +1046,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     );
     await openDetail(page, 'environmentalAdaptability', '?periodDays=1');
     await expectMetric(page, 'temperatureCelsius', { value: '20.0℃', judgement: '正常' });
-    await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（当日）');
+    await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近 24 時間）');
 
     await page.getByLabel('期間').selectOption({ label: '直近7日' });
     await expectMetric(page, 'temperatureCelsius', { value: '20.0℃', judgement: '正常' });

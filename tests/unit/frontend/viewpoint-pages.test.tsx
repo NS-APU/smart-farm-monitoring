@@ -122,7 +122,7 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
       [...screen.getByLabelText<HTMLSelectElement>('期間').options].map(
         (option) => option.textContent,
       ),
-    ).toEqual(['当日', '直近7日', '直近30日', '直近60日', '直近90日']);
+    ).toEqual(['直近 24 時間', '直近7日', '直近30日', '直近60日', '直近90日']);
   });
 
   it('期間を選んでいないときは、期間を送らず（観点ごとの既定。満足度は 30 日）、期間の選択は、直近7日を示す', async () => {
@@ -277,8 +277,10 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     const meta = screen.getByTestId('dashboard-meta');
-    expect(meta.textContent).toContain('最終のデータ取得: 2026/10/09 11:55:00');
-    expect(meta.textContent).toContain('最終の評価: 2026/10/09 12:00:00');
+    expect(meta.textContent).toContain('最終のデータ取得: 2026/10/09 11:55');
+    expect(meta.textContent).not.toContain('11:55:00');
+    expect(meta.textContent).toContain('最終の評価: 2026/10/09 12:00');
+    expect(meta.textContent).not.toContain('12:00:00');
     expect(within(screen.getByRole('banner')).queryByText(/最終のデータ取得/)).toBeNull();
   });
 
@@ -559,7 +561,12 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['状態ごとの観点の数', '観点別の状態', '観点ごとの診断と推奨アクション']);
+    ).toEqual([
+      'データの情報',
+      '状態ごとの観点の数',
+      '観点別の状態',
+      '観点ごとの診断と推奨アクション',
+    ]);
   });
 
   it('正常・注意・異常・不明の件数の下に、観点別の状態を、1 行に 1 観点の表（観点名・状態）で示す', async () => {
@@ -1855,7 +1862,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     ).toBe('30');
   });
 
-  it('期間を選ぶと（30 日以外も）、他の観点と同じ期間（当日・7・30・60・90 日）から選べ、選んだ期間で取得する', async () => {
+  it('期間を選ぶと（30 日以外も）、他の観点と同じ期間（直近 24 時間・7・30・60・90 日）から選べ、選んだ期間で取得する', async () => {
     const { calls } = renderPath('/satisfaction', {
       detail: () => jsonResponse(satisfactionDetail(FULL)),
     });
