@@ -108,3 +108,20 @@ export function formatFileSize(bytes: number): string {
   }
   return `${(bytes / (BYTES_PER_KIB * BYTES_PER_KIB)).toFixed(1)} MiB`;
 }
+
+const COUNT_FORMAT = new Intl.NumberFormat('ja-JP');
+
+/** 個数を、3 桁区切りにする（収穫量。4,320）。 */
+export function formatCount(value: number): string {
+  return COUNT_FORMAT.format(value);
+}
+
+const DATE_KEY_PATTERN = /^\d{4}-(\d{2})-(\d{2})$/;
+
+/** 暦日（YYYY-MM-DD）を、「12/9」の形（月・日。0 を埋めない）にする。解釈できない値は「—」。 */
+export function formatMonthDay(dateKey: string): string {
+  const match = DATE_KEY_PATTERN.exec(dateKey);
+  return match === null
+    ? MESSAGES.common.missingValue
+    : `${String(Number(match[1]))}/${String(Number(match[2]))}`;
+}

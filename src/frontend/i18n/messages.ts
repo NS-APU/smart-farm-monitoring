@@ -147,6 +147,21 @@ export const MESSAGES = {
     periodDays: { 1: '直近 24 時間', 7: '直近7日', 30: '直近30日', 60: '直近60日', 90: '直近90日' },
     /** 見出しの帯の名前（既定は閉。見出し行に、最終のデータ取得・最終の評価を示し、開くと、更新の仕組みの説明を示す。#603）。 */
     dataInfo: 'データの情報',
+    /** 「収穫の情報」の帯（ADR-0028 の D-3。Issue #607）。タイルは、本日・今月の収穫量（単位は、収穫数の項目の定義の単位）。 */
+    harvestInfo: '収穫の情報',
+    harvestToday: '本日の収穫量',
+    harvestMonth: '今月の収穫量',
+    /** 本日の記録がないとき（値は「—」。0 では代用しない）の小さな注記。 */
+    harvestTodayEmpty: '本日の記録がありません',
+    harvestForecastLabel: '今月の見込み',
+    harvestForecastBasis: '（直近 7 日の日平均が続いた場合）',
+    harvestForecastUnavailable: '（データが足りないため）',
+    /** 注記（タイルの下に、該当するものだけを 1 か所にまとめる）。日付は「12/9」の形で、「・」でつなぐ。 */
+    harvestNoteManualMonth: (dates: readonly string[]) =>
+      `※ 手動入力の値を含む（${dates.join('・')} の ${String(dates.length)} 日分）`,
+    harvestNoteManualToday: '※ 本日は、手動入力の値',
+    harvestNoteStale: (robotCount: number, unavailableCount: number) =>
+      `※ ${String(robotCount)} 台中 ${String(unavailableCount)} 台のデータが古いため、少ない可能性があります`,
     lastReceivedAt: '最終のデータ取得',
     freshnessStale: 'データが古くなっています。取り込みの状況を確認してください',
     freshnessManual:

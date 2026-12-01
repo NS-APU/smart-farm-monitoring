@@ -11,6 +11,7 @@ import type {
   ViewpointCard,
 } from '@smart-farm/shared/schemas/evaluation';
 import type { EquipmentTreeResponse } from '@smart-farm/shared/schemas/equipment';
+import type { HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import type { SessionAccess } from '../../src/frontend/api/client.ts';
 
 export interface FakeRequest {
@@ -240,6 +241,25 @@ export function pinClockToDashboardFixture(): void {
   });
 }
 
+/**
+ * 収穫の情報（`harvest`）の見本。2026-10-09 の昼（今日 = 2026-10-09）に、ロボット 2 台が記録のある、手動入力を含まない状態。
+ * `dashboard()` の既定は null（帯を出さない）のため、収穫の情報を試すテストが、これを指定する。
+ */
+export function harvestInfo(overrides: Partial<HarvestInfo> = {}): HarvestInfo {
+  return {
+    date: '2026-10-09',
+    todayCount: 4320,
+    todayIsManual: false,
+    monthCount: 38000,
+    manualDates: [],
+    forecast: { monthCount: 144400, dailyAverage: 4500, basisDays: 7 },
+    forecastUnavailable: null,
+    robotCount: 2,
+    unavailableRobotCount: 0,
+    ...overrides,
+  };
+}
+
 export function dashboard(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
   const viewpoints = overrides.viewpoints ?? [
     card(),
@@ -278,6 +298,8 @@ export function dashboard(overrides: Partial<DashboardResponse> = {}): Dashboard
       viewpoints.flatMap((item) => (item.current === null ? [] : [item.current.status])),
     ),
     periodSummary: countStatuses(viewpoints.map((item) => item.statuses.long)),
+    // 収穫の情報は、指定がなければ、なし（帯を出さない）
+    harvest: null,
     ...overrides,
     viewpoints,
   };

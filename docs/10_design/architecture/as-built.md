@@ -224,7 +224,7 @@
 
 評価（`evaluateAll`。取り込み後・手動入力の後は、変わった設備とハウスだけを評価する `evaluateAffected`）は、JB-02 のほかに、取り込み後（`INGESTION`）・手動入力の登録・修正・削除の後（`MANUAL_ENTRY`）・設備の変更後（`EQUIPMENT_CHANGE`）・ステータスコードの変更後（`STATUS_CODE_CHANGE`）・判断基準の変更後（`CRITERIA_CHANGE`）・初期データの投入（`SEED`）・開発用 API（`DEV`）から、同期的に呼ばれる。
 
-**日ごとの収穫数の保存（#607 の段階 A。ADR-0028 の D-4）**: ロボットの評価（`evaluateAndSave`）は、評価結果の保存（`saveLatest`）の直後に、そのロボットの日ごとの収穫数（`HARVDAY#{設備ID}` / `DAYS`。メモリ・ファイルは `dailyHarvests`）を保存する（上の、すべての契機で通る。ハウス・センサーは、書かない）。通常の評価は、読んでいる 90 日分の観測値から、今日（日本時間）を含む 38 日分を作り直す（`computeDailyHarvest`。日ごとに、使える手動の収穫数があれば手動だけ、なければ自動だけで、累積の増分を求める。増分の規則は、評価の累積と共有の `cumulativeIncrement`）。「現在」だけの評価（`evaluateCurrent`。`EVALUATION_ON_WRITE=deferred` の手動入力の保存の直後）は、読んでいる 7 日分から、直近 7 日分だけを再計算し、保存済みの日と合わせて（`mergeDailyHarvestDays`）保存する。保存済みの項目がなければ、書かない。保存は、更新日時（評価の日時）が新しいときだけの条件つきの書き込み。**書き込み・読み取りの失敗は、ログに残し、評価を失敗にしない**。読み取り（`summarizeHarvest`）・API・画面の表示は、未実装（段階 B）。
+**日ごとの収穫数の保存（#607 の段階 A。ADR-0028 の D-4）**: ロボットの評価（`evaluateAndSave`）は、評価結果の保存（`saveLatest`）の直後に、そのロボットの日ごとの収穫数（`HARVDAY#{設備ID}` / `DAYS`。メモリ・ファイルは `dailyHarvests`）を保存する（上の、すべての契機で通る。ハウス・センサーは、書かない）。通常の評価は、読んでいる 90 日分の観測値から、今日（日本時間）を含む 38 日分を作り直す（`computeDailyHarvest`。日ごとに、使える手動の収穫数があれば手動だけ、なければ自動だけで、累積の増分を求める。増分の規則は、評価の累積と共有の `cumulativeIncrement`）。「現在」だけの評価（`evaluateCurrent`。`EVALUATION_ON_WRITE=deferred` の手動入力の保存の直後）は、読んでいる 7 日分から、直近 7 日分だけを再計算し、保存済みの日と合わせて（`mergeDailyHarvestDays`）保存する。保存済みの項目がなければ、書かない。保存は、更新日時（評価の日時）が新しいときだけの条件つきの書き込み。**書き込み・読み取りの失敗は、ログに残し、評価を失敗にしない**。読み取り（段階 B）は、4.13 のとおり（`DashboardQuery` が、保存した値を `listDailyHarvest` で 1 回読み、`summarizeHarvest` で、本日・今月・見込み・手動の日・台数を求める。評価・集計は、読み取りの呼び出しでは行わない）。
 
 ## 技術スタックの実際の版
 
@@ -1878,6 +1878,8 @@ sequenceDiagram
   APP->>DQ: get(params) resolveEquipmentId<br>で省略時は最初のハウス
   DQ->>REP: equipment.get と listLatest と<br>receivedAtByEquipment 設備ごと
   DQ->>DQ: 観点ごとに短期と長期を合成<br>データの新しさを設備ごとに判定
+  DQ->>REP: evaluations.listDailyHarvest<br>対象のロボット 1 回 ロボットがなければ読まない
+  DQ->>DQ: summarizeHarvest で収穫の情報 harvest<br>手動のみの運用の戻り値にも同じ値
   DQ-->>APP: DashboardResponse<br>評価はこの呼び出しでは行わない
   APP->>APP: jsonWithEtag 本文の SHA-256 を<br>ETag にする
   alt If-None-Match が一致

@@ -1,7 +1,11 @@
 /** 日ごとの収穫数（ロボットごと）の保存の形のスキーマ。ADR-0028 の D-4、data-model.md の AP-13。 */
 
 import { z } from 'zod';
-import { DAILY_HARVEST_SOURCES, HARVEST_DAILY_WINDOW_DAYS } from '../constants/harvest.ts';
+import {
+  DAILY_HARVEST_SOURCES,
+  HARVEST_DAILY_WINDOW_DAYS,
+  HARVEST_FORECAST_UNAVAILABLE_REASONS,
+} from '../constants/harvest.ts';
 import { EquipmentIdSchema, IsoDateTimeSchema } from './common.ts';
 
 /** 1 日分。日付は JST の暦日（YYYY-MM-DD）。記録のない日は、持たない（収穫数 0 の日とは区別する）。 */
@@ -26,3 +30,39 @@ export const DailyHarvestRecordSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 });
 export type DailyHarvestRecord = z.infer<typeof DailyHarvestRecordSchema>;
+
+/** 今月の見込み（直近 7 日〔昨日まで〕の日平均が続いた場合）。 */
+export const HarvestForecastSchema = z.object({
+  /** 今月の見込みの収穫数（四捨五入。今月の実績より小さいときは、実績）。 */
+  monthCount: z.number().int().nonnegative(),
+  /** 日平均（ハウスの日ごとの合計の平均。記録のある日だけ）。 */
+  dailyAverage: z.number().nonnegative(),
+  /** 日平均に使った日数（記録のある日）。 */
+  basisDays: z.number().int().positive(),
+});
+export type HarvestForecast = z.infer<typeof HarvestForecastSchema>;
+
+/**
+ * ダッシュボードの「収穫の情報」（ADR-0028 の D-3。Issue #607）。選んだハウス（ロボットを選んだときは、そのロボット）の、
+ * 配下のロボットの日ごとの収穫数から求める。記録がないときは null（0 では代用しない）。注記の文章は、画面の辞書で組み立てる。
+ */
+export const HarvestInfoSchema = z.object({
+  /** 今日（JST の暦日。YYYY-MM-DD）。 */
+  date: z.iso.date(),
+  /** 本日の収穫数（今日の記録があるロボットの合計）。記録のあるロボットが 1 台もなければ null。 */
+  todayCount: z.number().int().nonnegative().nullable(),
+  /** 本日の値に、手動入力の日が含まれるか（1 台でも、今日の取得元が手動）。 */
+  todayIsManual: z.boolean(),
+  /** 今月の収穫数（今日を含む。月の記録がある日の合計）。月の記録が 1 件もなければ null。 */
+  monthCount: z.number().int().nonnegative().nullable(),
+  /** 今月のうち、手動入力の値を含む日（昇順。YYYY-MM-DD）。 */
+  manualDates: z.array(z.iso.date()),
+  forecast: HarvestForecastSchema.nullable(),
+  /** 見込みを出せない理由。出せているときは null。 */
+  forecastUnavailable: z.enum(HARVEST_FORECAST_UNAVAILABLE_REASONS).nullable(),
+  /** 対象のロボットの台数。 */
+  robotCount: z.number().int().nonnegative(),
+  /** データが古い、または記録がないロボットの台数（少なく出ている可能性がある台数）。 */
+  unavailableRobotCount: z.number().int().nonnegative(),
+});
+export type HarvestInfo = z.infer<typeof HarvestInfoSchema>;

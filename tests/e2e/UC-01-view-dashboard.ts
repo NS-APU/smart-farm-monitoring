@@ -1061,7 +1061,7 @@ test.describe('手動の更新（Issue #355）', () => {
 });
 
 test.describe('区画の見出しと、観点のカードの構成（Issue #356・#604）', () => {
-  test('見出しは、状態ごとの観点の数・現在・期間の評価（対象期間つき）で、見分けがつく。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
+  test('見出しは、収穫の情報・状態ごとの観点の数・現在・期間の評価（対象期間つき）で、見分けがつく。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -1071,6 +1071,7 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
 
     await expect(page.locator('main h2')).toHaveText([
       'データの情報',
+      '収穫の情報',
       '状態ごとの観点の数',
       '現在',
       '期間の評価（直近7日。満足度は直近30日）',
@@ -1384,5 +1385,103 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     }
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'dashboard-bands-375');
+  });
+});
+
+test.describe('「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の D-3）', () => {
+  /** 5 日分の収穫数（日ごとの値は、3 日以上あれば、今月の見込みを出せる）。値そのものは、確かめない。 */
+  const fiveDays = {
+    series: [
+      {
+        equipmentId: ROBOT,
+        itemKey: 'harvestCount',
+        from: daysAgo(5),
+        to: hoursAgo(1),
+        intervalMinutes: 60,
+        value: 10,
+      },
+    ],
+  };
+
+  test('記録のあるロボットがいるとき、本日・今月の収穫量のタイルと、今月の見込みが出る。凡例の下・状態ごとの観点の数の上に置かれる。見出しで開閉できる', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await openDashboard(page);
+
+    const band = page.getByTestId('band-harvest');
+    await expect(band.getByRole('heading', { level: 2, name: '収穫の情報' })).toBeVisible();
+    await expect(band).toHaveAttribute('open', '');
+    const today = band.getByTestId('harvest-today');
+    const month = band.getByTestId('harvest-month');
+    await expect(today).toContainText('本日の収穫量');
+    await expect(month).toContainText('今月の収穫量');
+    await expect(band.getByTestId('harvest-today-value')).toHaveText(/^[\d,]+$/);
+    await expect(band.getByTestId('harvest-month-value')).toHaveText(/^[\d,]+$/);
+    await expect(month.getByTestId('harvest-forecast')).toHaveText(
+      /^今月の見込み [\d,]+ 個（直近 7 日の日平均が続いた場合）$/,
+    );
+    // 凡例の下、状態ごとの観点の数の上
+    const legend = await page.getByTestId('status-legend').boundingBox();
+    const bandBox = await band.boundingBox();
+    const summary = await page.getByTestId('band-summary').boundingBox();
+    expect(bandBox?.y ?? 0).toBeGreaterThanOrEqual((legend?.y ?? 0) + (legend?.height ?? 0) - 1);
+    expect(summary?.y ?? 0).toBeGreaterThanOrEqual((bandBox?.y ?? 0) + (bandBox?.height ?? 0) - 1);
+    await shot(page, testInfo, 'dashboard-harvest');
+
+    // 見出しを押すと、閉じる・開く
+    await band.locator('summary').click();
+    await expect(band).not.toHaveAttribute('open', '');
+    await expect(today).toBeHidden();
+    await band.locator('summary').click();
+    await expect(band).toHaveAttribute('open', '');
+    await expect(today).toBeVisible();
+  });
+
+  test('記録がまだないとき、値は「—」（0 ではない）で、本日には記録がない旨が出る。見込みは、データが足りない旨', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await openDashboard(page);
+
+    const band = page.getByTestId('band-harvest');
+    await expect(band.getByTestId('harvest-today-value')).toHaveText('—');
+    await expect(band.getByTestId('harvest-month-value')).toHaveText('—');
+    await expect(band.getByTestId('harvest-today-empty')).toHaveText('本日の記録がありません');
+    await expect(band.getByTestId('harvest-forecast')).toHaveText(
+      '今月の見込み —（データが足りないため）',
+    );
+  });
+
+  test('スマートフォン幅（375px）では、2 つのタイルが縦に並び、ページの幅に収まって、横スクロールが出ない。広い幅では、横に並ぶ', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openDashboard(page);
+    const today = page.getByTestId('harvest-today');
+    const month = page.getByTestId('harvest-month');
+    const wideToday = await today.boundingBox();
+    const wideMonth = await month.boundingBox();
+    expect(Math.round(wideToday?.y ?? -1)).toBe(Math.round(wideMonth?.y ?? -2));
+    expect(wideMonth?.x ?? 0).toBeGreaterThan(wideToday?.x ?? 0);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const narrowToday = await today.boundingBox();
+    const narrowMonth = await month.boundingBox();
+    expect(narrowMonth?.y ?? 0).toBeGreaterThan(
+      (narrowToday?.y ?? 0) + (narrowToday?.height ?? 0) - 1,
+    );
+    for (const box of [narrowToday, narrowMonth]) {
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'dashboard-harvest-375');
   });
 });

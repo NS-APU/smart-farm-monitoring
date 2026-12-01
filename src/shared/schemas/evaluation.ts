@@ -12,6 +12,7 @@ import {
   ViewpointIdSchema,
 } from './common.ts';
 import { ViewpointCriteriaSchema } from './criteria.ts';
+import { HarvestInfoSchema } from './harvest.ts';
 
 export const MetricValuesSchema = z.record(z.string(), z.number().nullable());
 export type MetricValues = z.infer<typeof MetricValuesSchema>;
@@ -166,6 +167,11 @@ export const DashboardResponseSchema = z.object({
   /** 「期間」（選んだ期間の評価）の観点の数。 */
   periodSummary: StatusCountsSchema,
   viewpoints: z.array(ViewpointCardSchema),
+  /**
+   * 収穫の情報（本日・今月の収穫数と今月の見込み。ADR-0028 の D-3。Issue #607）。ハウスは配下のロボットの合計、ロボットはそのロボット。
+   * センサー、または、ロボットのいないハウスは null（帯を出さない）。以前の応答（持たない）も、null として読む。
+   */
+  harvest: HarvestInfoSchema.nullable().default(null),
 });
 export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;
 
