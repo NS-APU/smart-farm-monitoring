@@ -108,7 +108,7 @@ describe('計測ごとの一覧: 「評価に使われていません」のタ�
 
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(within(tag).getByRole('note').textContent).toBe(
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
     );
     fireEvent.click(button);
     expect(within(tag).queryByRole('note')).toBeNull();
@@ -122,6 +122,27 @@ describe('計測ごとの一覧: 「評価に使われていません」のタ�
     fireEvent.click(within(tag).getByRole('button', { name: '評価での扱いの説明' }));
     expect(within(tag).getByRole('note').textContent).toBe(
       '長期視点（直近7日）・長期視点（直近30日）・長期視点（直近60日）・長期視点（直近90日）の評価では、自動取り込みの値を使うため、この入力は使われません',
+    );
+  });
+
+  it('「現在」の期間を含むときは、「現在」の判定が、直近 24 時間で見た近似であることを添える（「現在」を持つ重点 3 観点の項目だけ。Issue #608）', async () => {
+    const partialWithShort: EvaluationUsage = {
+      used: true,
+      autoPriorityPeriods: [
+        { horizon: 'SHORT', periodDays: null },
+        { horizon: 'LONG', periodDays: 7 },
+      ],
+    };
+    renderApp(
+      '/observations',
+      measurementsRoute([measurement([row({ usage: partialWithShort })])]),
+    );
+    const tag = await screen.findByTestId('usage-tag');
+
+    fireEvent.click(within(tag).getByRole('button', { name: '評価での扱いの説明' }));
+
+    expect(within(tag).getByRole('note').textContent).toBe(
+      '「現在」（直近 24 時間）・長期視点（直近7日）の評価では、自動取り込みの値を使うため、この入力は使われません（「現在」の判定は、直近 24 時間で見た近似です）',
     );
   });
 

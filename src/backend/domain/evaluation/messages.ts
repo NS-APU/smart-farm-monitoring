@@ -7,13 +7,14 @@
 import {
   STATUS_LABELS,
   UNKNOWN_ACTION,
+  UNKNOWN_WAIT_ACTION,
   type EvaluationStatus,
   type UnknownReason,
 } from '@smart-farm/shared/constants/status';
 import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { ViewpointDefinition } from './definition.ts';
 
-export { UNKNOWN_ACTION };
+export { UNKNOWN_ACTION, UNKNOWN_WAIT_ACTION };
 export const CUSTOM_CRITERIA_NOTE = 'カスタムの判断基準による判定です';
 const NORMAL_ACTION = '現在の状態を維持し、引き続き推移を確認してください';
 
@@ -45,10 +46,12 @@ export function buildDiagnosticMessage(input: DiagnosticMessageInput): string {
 export function buildRecommendedAction(
   definition: ViewpointDefinition,
   status: EvaluationStatus,
+  /** 「不明」の理由の種類。待てば解消する理由では、確認を促さない。省略は、データ不足。 */
+  unknownReason?: UnknownReason,
 ): string {
   switch (status) {
     case 'UNKNOWN':
-      return UNKNOWN_ACTION;
+      return unknownReason === 'BELOW_MIN_COUNT' ? UNKNOWN_WAIT_ACTION : UNKNOWN_ACTION;
     case 'NORMAL':
       return NORMAL_ACTION;
     case 'CAUTION':

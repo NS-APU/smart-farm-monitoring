@@ -14,6 +14,14 @@ export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
 export const UNKNOWN_REASONS = ['DATA_SHORTAGE', 'BELOW_MIN_COUNT'] as const;
 export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
 
+/**
+ * 「不明」の理由が、データ不足か（データの入力・取り込みへの案内を出す理由か）。理由がない結果（以前に保存した結果）は、データ不足として扱う。
+ * 待てば解消する理由（件数不足）には、案内を出さない。
+ */
+export function isDataShortage(unknownReason: UnknownReason | null | undefined): boolean {
+  return unknownReason !== 'BELOW_MIN_COUNT';
+}
+
 /** 観測値から判定できる区分（「不明」を除く）。ステータスコードのカテゴリも同じ3区分。 */
 export const JUDGED_STATUSES = ['NORMAL', 'CAUTION', 'ERROR'] as const;
 export type JudgedStatus = (typeof JUDGED_STATUSES)[number];
@@ -38,6 +46,13 @@ export const STATUS_MEANINGS: Readonly<Record<EvaluationStatus, string>> = {
  * 評価の結果（バックエンド）と、評価前の観点の表示（フロントエンド）で、同じ文言を使う。
  */
 export const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）';
+
+/**
+ * 「不明」の理由が、待てば解消する（本日の収穫数が最低件数に達していない・累積が 0 で比が算出できない）ときの推奨アクション。
+ * データの入力・取り込みでは解消しないため、確認を促さない（ADR-0028 の D-2。案内はデータ不足のときだけ）。
+ */
+export const UNKNOWN_WAIT_ACTION =
+  'データがそろうまで、お待ちください（評価は、自動で更新されます）';
 
 /** 悪さの順位。大きいほど悪い。「不明」は比較に使わない（evaluation.md 3章・5章）。 */
 export const STATUS_SEVERITY: Readonly<Record<JudgedStatus, number>> = {

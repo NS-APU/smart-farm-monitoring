@@ -570,7 +570,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
 
     await expect(noticeTitle(page)).toHaveText('修正しました');
     await expect(notice(page).getByTestId('usage-harvestCount')).toHaveText(
-      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
     );
   });
 

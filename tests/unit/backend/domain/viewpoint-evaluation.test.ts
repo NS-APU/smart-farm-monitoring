@@ -12,6 +12,7 @@ import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engin
 import {
   CUSTOM_CRITERIA_NOTE,
   UNKNOWN_ACTION,
+  UNKNOWN_WAIT_ACTION,
 } from '../../../../src/backend/domain/evaluation/messages.ts';
 import {
   getViewpointDefinition,
@@ -749,7 +750,8 @@ describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
       expect(result.unknownReason).toBe('BELOW_MIN_COUNT');
       expect(result.diagnosticMessage).not.toContain('データ不足');
       expect(result.diagnosticMessage).toContain('算出できない指標');
-      expect(result.recommendedAction).toBe(UNKNOWN_ACTION);
+      // データの入力・取り込みでは解消しないため、確認を促さない
+      expect(result.recommendedAction).toBe(UNKNOWN_WAIT_ACTION);
     });
 
     it('長期、または視点を指定しないときは、データ不足（これまでの診断メッセージのまま）', () => {

@@ -8,7 +8,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import {
+  SHORT_WINDOW_KIND_BY_VIEWPOINT,
+  VIEWPOINT_IDS,
+  type ViewpointId,
+} from '@smart-farm/shared/constants/viewpoints';
+import { UNKNOWN_WAIT_ACTION } from '@smart-farm/shared/constants/status';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
@@ -90,6 +95,14 @@ describe('「現在」を持つ観点は、重点 3 観点だけ', () => {
     ]);
   });
 
+  it('画面が「現在」の見出しの基準に使う、観点ごとの窓の種類（共有の定数）は、観点の定義の窓の種類と一致する', () => {
+    for (const viewpointId of VIEWPOINT_IDS) {
+      expect(SHORT_WINDOW_KIND_BY_VIEWPOINT[viewpointId]).toBe(
+        getViewpointDefinition(viewpointId).shortWindow?.kind,
+      );
+    }
+  });
+
   it('操作性・メンテナンス性・安全性は、観測値があっても、「現在」の結果を作らない（長期だけ）', () => {
     const drafts = evaluateScope({
       observations: [
@@ -158,6 +171,7 @@ describe('収穫精度: 本日（日本時間の 0 時から現在まで）。�
     expect(draft.evaluation.diagnosticMessage).toContain(
       '収穫数が 30 個に達するまで、本日の評価は行いません',
     );
+    expect(draft.evaluation.recommendedAction).toBe(UNKNOWN_WAIT_ACTION);
     expect(draft.evaluation.diagnosticMessage).not.toContain('データ不足');
   });
 

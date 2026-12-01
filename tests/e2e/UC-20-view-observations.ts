@@ -1300,7 +1300,7 @@ test.describe('評価に使われていない手動入力の印（SC-09-4。Issu
     await expect(page.getByTestId('usage-tag')).toHaveCount(1);
     await harvestItem.getByRole('button', { name: '評価での扱いの説明' }).click();
     await expect(harvestItem.getByRole('note')).toHaveText(
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
     );
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'uc20-unused-manual-tag');

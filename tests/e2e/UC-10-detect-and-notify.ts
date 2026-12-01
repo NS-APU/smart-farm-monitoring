@@ -103,7 +103,7 @@ test.describe('基本フロー: 判断基準に照らして判定し、注意・
     await expect(sensor).toHaveCount(1);
     await expect(sensor).toContainText('状態の悪化');
     await expect(sensor.locator('.status-badge')).toContainText('異常');
-    await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）');
+    await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）［現在］');
     await expect(sensor).toContainText('温度 40.0℃（異常）、湿度 60.0%（正常）');
     await expect(sensor).toHaveAttribute('data-read-state', 'UNREAD');
     await expect(unreadBadge(page)).not.toHaveText('0');
@@ -348,7 +348,7 @@ test.describe('通知の単位は、設備（D-19 の論点 3。ハウスの集�
 
     const notifications = await environmentNotifications(request);
     expect(notifications.map((item) => item.equipmentId)).toEqual(['SENSOR-02']);
-    expect(notifications[0]?.message).toContain('【異常】環境適応性（環境センサー2）');
+    expect(notifications[0]?.message).toContain('【異常】環境適応性（環境センサー2）［現在］');
     await openNotifications(page);
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(environmentRows(page)).toContainText('環境センサー2');
@@ -429,7 +429,7 @@ test.describe('入口: 手動入力（SC-06）の画面で保存すると、評�
     const unreadRows = page.locator('[data-testid="notification-row"][data-read-state="UNREAD"]');
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(unreadBadge(page)).toHaveText(String(await unreadRows.count()));
-    await expect(mainArea(page)).toContainText('【異常】環境適応性（環境センサー1）');
+    await expect(mainArea(page)).toContainText('【異常】環境適応性（環境センサー1）［現在］');
     await shot(page, testInfo, 'uc10-notifications-from-entry');
   });
 

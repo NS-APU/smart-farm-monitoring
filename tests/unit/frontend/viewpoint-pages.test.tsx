@@ -634,8 +634,9 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
 
     const current = screen.getByTestId('current-safety');
     const period = screen.getByTestId('period-safety');
-    expect(within(current).getByRole('heading', { level: 4 }).textContent).toContain(
-      '現在（直近24時間）',
+    expect(within(current).getByRole('heading', { level: 4 }).textContent).toContain('現在');
+    expect(within(current).getByRole('heading', { level: 4 }).textContent).not.toContain(
+      '直近24時間',
     );
     expect(within(current).getByRole('heading', { level: 4 }).textContent).toContain('異常');
     expect(current.textContent).toContain('安全性: 異常（現在）');
@@ -690,7 +691,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     expect(screen.getByTestId('summary-current-NORMAL').textContent).toContain('0');
     expect(screen.getByTestId('summary-period-ERROR').textContent).toContain('0');
     expect(screen.getByTestId('summary-period-NORMAL').textContent).toContain('2');
-    expect(screen.getByRole('heading', { level: 3, name: '現在（直近24時間）' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 3, name: '現在' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: '期間の評価' })).toBeDefined();
   });
 });
@@ -716,7 +717,8 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     );
     expect(period.textContent).toContain('評価: 2026/10/09 12:00:00');
     const current = within(diagnosisPanel).getByTestId('diagnosis-current');
-    expect(current.textContent).toContain('現在（直近24時間）');
+    expect(current.textContent).toContain('現在 ─ 最新の値');
+    expect(current.textContent).not.toContain('直近24時間');
     expect(current.textContent).toContain('正常');
     expect(within(current).getByTestId('current-diagnostic-message').textContent).toContain(
       '温度 20.0℃（正常）',
@@ -798,7 +800,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
       within(basis)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['指標', '現在（直近24時間）', '期間の評価（直近7日）']);
+    ).toEqual(['指標', '現在 ─ 最新の値', '期間の評価（直近7日）']);
     expect(basis.textContent).not.toContain('メトリクス');
   });
 
@@ -961,7 +963,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     );
   });
 
-  it('「現在の評価はありません」に、理由のヘルプヒントを添える（長い期間・一定期間の指標のため。SC-03-9）', async () => {
+  it('「現在の評価はありません」に、理由のヘルプヒントを添える（「現在」の評価を持つのは、収穫精度・収穫速度・環境適応性だけ。SC-03-9）', async () => {
     renderPath('/viewpoints/durability', {
       detail: () =>
         jsonResponse(
@@ -981,9 +983,9 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     fireEvent.click(within(card).getByRole('button', { name: '現在の評価の説明' }));
 
     const panel = within(card).getByTestId('help-hint-panel');
-    expect(panel.textContent).toContain('長い期間');
-    expect(panel.textContent).toContain('一定期間');
-    expect(panel.textContent).toContain('直近24時間');
+    expect(panel.textContent).toContain('収穫精度・収穫速度・環境適応性');
+    expect(panel.textContent).toContain('期間の評価だけ');
+    expect(panel.textContent).not.toContain('直近24時間');
   });
 
   it('短期評価を持たない観点: 「現在」の欄は「現在の評価はありません」。古い URL の視点（?horizon=SHORT）は使わず、「期間の評価」を示す。推移に、視点の注記は出ない', async () => {
@@ -2083,5 +2085,224 @@ describe('満足度の表の観点名のリンク（SC-04-4。UC-21）', () => {
     expect(await screen.findByRole('dialog', { name: '安全性の詳細' })).toBeDefined();
     expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('?viewpoint=safety&periodDays=60');
+  });
+});
+
+describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの基準を示す（Issue #608。ADR-0028 の D-1）', () => {
+  // 2026-10-09T03:05:00Z = 日本時間 12:05
+  const OBSERVED_AT = '2026-10-09T03:05:00.000Z';
+
+  function detailOfViewpoint(
+    viewpointId: 'harvestAccuracy' | 'harvestSpeed' | 'environmentalAdaptability',
+    name: string,
+    basisObservedAt?: string | null,
+  ) {
+    const base = detail();
+    return detail({
+      viewpointId,
+      name,
+      short:
+        base.short === null
+          ? null
+          : { ...base.short, ...(basisObservedAt === undefined ? {} : { basisObservedAt }) },
+    });
+  }
+
+  it('収穫精度は「現在 ─ 本日（0 時〜）」。診断の欄・根拠の指標の列の両方', async () => {
+    renderPath('/viewpoints/harvestAccuracy', {
+      detail: () => jsonResponse(detailOfViewpoint('harvestAccuracy', '収穫精度')),
+    });
+
+    const current = await screen.findByTestId('diagnosis-current');
+
+    expect(current.textContent).toContain('現在 ─ 本日（0 時〜）');
+    expect(current.textContent).not.toContain('直近24時間');
+    const headers = within(screen.getByTestId('basis'))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers).toEqual(['指標', '現在 ─ 本日（0 時〜）', '期間の評価（直近7日）']);
+  });
+
+  it('収穫速度は「現在 ─ 最新の値（12:05 の記録）」（最新の値の計測日時を、日本時間で示す）。診断の欄・根拠の指標の列の両方', async () => {
+    renderPath('/viewpoints/harvestSpeed', {
+      detail: () => jsonResponse(detailOfViewpoint('harvestSpeed', '収穫速度', OBSERVED_AT)),
+    });
+
+    const current = await screen.findByTestId('diagnosis-current');
+
+    expect(current.textContent).toContain('現在 ─ 最新の値（12:05 の記録）');
+    expect(
+      within(screen.getByTestId('basis'))
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toContain('現在 ─ 最新の値（12:05 の記録）');
+  });
+
+  it('環境適応性も「現在 ─ 最新の値（12:05 の記録）」。計測日時がなければ（null・以前の保存）、「現在 ─ 最新の値」だけ', async () => {
+    const withTime = renderPath('/viewpoints/environmentalAdaptability', {
+      detail: () =>
+        jsonResponse(detailOfViewpoint('environmentalAdaptability', '環境適応性', OBSERVED_AT)),
+    });
+    expect((await screen.findByTestId('diagnosis-current')).textContent).toContain(
+      '現在 ─ 最新の値（12:05 の記録）',
+    );
+    withTime.unmount();
+
+    const withNull = renderPath('/viewpoints/environmentalAdaptability', {
+      detail: () =>
+        jsonResponse(detailOfViewpoint('environmentalAdaptability', '環境適応性', null)),
+    });
+    const current = await screen.findByTestId('diagnosis-current');
+    expect(current.textContent).toContain('現在 ─ 最新の値');
+    expect(current.textContent).not.toContain('の記録');
+    withNull.unmount();
+
+    renderPath('/viewpoints/environmentalAdaptability');
+    expect((await screen.findByTestId('diagnosis-current')).textContent).toContain(
+      '現在 ─ 最新の値',
+    );
+  });
+
+  it('収穫速度の「現在」の欄だけ、最新の累積値であることを、1 行で添える（累積の基準は、提供元に確認中）', async () => {
+    const speed = renderPath('/viewpoints/harvestSpeed', {
+      detail: () => jsonResponse(detailOfViewpoint('harvestSpeed', '収穫速度', OBSERVED_AT)),
+    });
+    const current = await screen.findByTestId('diagnosis-current');
+
+    expect(within(current).getByTestId('current-cumulative-note').textContent).toBe(
+      '最新の累積値です（累積の基準は、提供元に確認中）',
+    );
+    expect(screen.getByTestId('diagnosis-period').textContent).not.toContain('最新の累積値です');
+    speed.unmount();
+
+    renderPath('/viewpoints/environmentalAdaptability');
+    await screen.findByTestId('diagnosis-current');
+    expect(screen.queryByTestId('current-cumulative-note')).toBeNull();
+  });
+
+  it('「現在」を持たない観点の欄は、基準を付けない「現在」', async () => {
+    renderPath('/viewpoints/durability', {
+      detail: () =>
+        jsonResponse(
+          detail({
+            viewpointId: 'durability',
+            name: '耐久性',
+            hasShortHorizon: false,
+            short: null,
+            currentMetrics: null,
+          }),
+        ),
+    });
+
+    const current = await screen.findByTestId('diagnosis-current');
+
+    expect(current.querySelector('h3')?.textContent).toBe('現在');
+  });
+});
+
+describe('観点の詳細: データ入力・取り込みへの案内は、データ不足のときだけ出す（Issue #608。ADR-0028 の D-1）', () => {
+  const BELOW =
+    '収穫精度: 現時点では評価できません。本日の収穫数が最低件数（30 個）に達していません';
+
+  function shortUnknown(unknownReason?: 'DATA_SHORTAGE' | 'BELOW_MIN_COUNT') {
+    return diagnosis({
+      horizon: 'SHORT',
+      periodDays: null,
+      status: 'UNKNOWN',
+      ...(unknownReason === undefined ? {} : { unknownReason }),
+    });
+  }
+
+  it('「現在」が件数不足（待てば解消する）の「不明」なら、案内は出さず、理由（診断メッセージ）を示す', async () => {
+    renderPath('/viewpoints/harvestAccuracy', {
+      detail: () =>
+        jsonResponse(
+          detail({
+            viewpointId: 'harvestAccuracy',
+            name: '収穫精度',
+            status: 'NORMAL',
+            short: { ...shortUnknown('BELOW_MIN_COUNT'), diagnosticMessage: BELOW },
+            long: diagnosis({ status: 'NORMAL' }),
+          }),
+        ),
+    });
+
+    const current = await screen.findByTestId('diagnosis-current');
+
+    expect(within(current).getByTestId('current-diagnostic-message').textContent).toContain(BELOW);
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+  });
+
+  it('データ不足の「不明」（理由がデータ不足・項目がない以前の保存）なら、案内を出す', async () => {
+    const shortage = renderPath('/viewpoints/harvestAccuracy', {
+      detail: () => jsonResponse(detail({ short: shortUnknown('DATA_SHORTAGE') })),
+    });
+    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+    shortage.unmount();
+
+    renderPath('/viewpoints/harvestAccuracy', {
+      detail: () => jsonResponse(detail({ short: shortUnknown() })),
+    });
+    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+  });
+
+  it('「期間の評価」も件数不足の「不明」なら、案内は出さない。「期間の評価」がデータ不足なら、「現在」が件数不足でも、案内を出す', async () => {
+    const belowBoth = renderPath('/viewpoints/harvestAccuracy', {
+      detail: () =>
+        jsonResponse(
+          detail({
+            short: shortUnknown('BELOW_MIN_COUNT'),
+            long: diagnosis({ status: 'UNKNOWN', unknownReason: 'BELOW_MIN_COUNT' }),
+          }),
+        ),
+    });
+    await screen.findByTestId('diagnosis');
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+    belowBoth.unmount();
+
+    renderPath('/viewpoints/harvestAccuracy', {
+      detail: () =>
+        jsonResponse(
+          detail({
+            short: shortUnknown('BELOW_MIN_COUNT'),
+            long: diagnosis({ status: 'UNKNOWN', unknownReason: 'DATA_SHORTAGE' }),
+          }),
+        ),
+    });
+    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+  });
+});
+
+describe('ダッシュボード: 「現在」の見出し（Issue #608）', () => {
+  it('カードの「現在」の見出しは、観点ごとの基準を示す（収穫精度は本日、収穫速度は最新の値の記録時刻）。基準のない観点は、「現在」だけ。「直近24時間」は出さない', async () => {
+    renderPath('/', {
+      dashboard: () =>
+        jsonResponse(
+          dashboard({
+            viewpoints: [
+              card({
+                viewpointId: 'harvestAccuracy',
+                name: '収穫精度',
+                current: currentResult({ basisObservedAt: null }),
+              }),
+              card({
+                viewpointId: 'harvestSpeed',
+                name: '収穫速度',
+                current: currentResult({ basisObservedAt: '2026-10-09T03:05:00.000Z' }),
+              }),
+              card({ current: currentResult() }),
+            ],
+          }),
+        ),
+    });
+
+    await screen.findByRole('heading', { name: '収穫精度' });
+
+    const title = (testId: string) =>
+      within(screen.getByTestId(testId)).getByRole('heading', { level: 4 }).textContent;
+    expect(title('current-harvestAccuracy')).toContain('現在 ─ 本日（0 時〜）');
+    expect(title('current-harvestSpeed')).toContain('現在 ─ 最新の値（12:05 の記録）');
+    expect(title('current-safety')).toBe('現在正常');
+    expect(document.body.textContent).not.toContain('直近24時間');
   });
 });

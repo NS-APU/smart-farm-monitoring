@@ -33,6 +33,7 @@ import { aggregateWorstResults } from '../../domain/evaluation/worst-result.ts';
 import {
   isNotifiableStatusChange,
   isStatusChangeNotificationUnit,
+  selectStatusChangeHorizon,
 } from '../../domain/notification-rules.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
 import type { IngestionSettings } from '../ingestion/ingestion-settings.ts';
@@ -435,14 +436,23 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
             now,
             recurrenceMinutes: settings.notification.recurrenceAfterNormalMinutes,
           });
+        // 連携は、同じ悪さのときに「期間の評価」を送る（従来どおり）。「現在」の指標は、本日・最新の値に変わったため、
+        // 外部に渡す指標の意味を変えない。通知（下）は、同じ悪さのとき「現在」を選ぶ（推奨アクションの帯と同じ。ADR-0028 の D-1）
         const basis =
           [longResult, shortResult].find((result) => result?.status === status) ?? longResult;
         if (notifiable) {
+          const notificationHorizon = selectStatusChangeHorizon(
+            status,
+            shortResult?.status ?? null,
+          );
+          const notificationBasis =
+            notificationHorizon === 'SHORT' && shortResult !== undefined ? shortResult : longResult;
           await notifications.notifyStatusChange({
             equipment,
             viewpointId,
             status,
-            diagnosticMessage: basis.diagnosticMessage,
+            horizon: notificationHorizon,
+            diagnosticMessage: notificationBasis.diagnosticMessage,
           });
           notified += 1;
         }

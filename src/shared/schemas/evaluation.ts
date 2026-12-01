@@ -78,6 +78,13 @@ export const CurrentResultSchema = z.object({
   /** この結果を評価した日時（「期間」の評価の日時とは、別）。 */
   evaluatedAt: IsoDateTimeSchema,
   isCustomCriteria: z.boolean(),
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。画面は、データの入力・取り込みへの案内を、データ不足のときだけ出す。
+   * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /** 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。 */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type CurrentResult = z.infer<typeof CurrentResultSchema>;
 
@@ -116,6 +123,10 @@ export const ViewpointCardSchema = z.object({
   evaluatedAt: IsoDateTimeSchema.nullable(),
   /** 「現在」（短期の評価）。短期を持たない観点、または、短期の評価がまだない観点は null（FR-5.6。#591）。 */
   current: CurrentResultSchema.nullable(),
+  /** 「期間」（長期の結果）の「不明」の理由。評価前の観点の「不明」は、データ不足。 */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /** 「期間」（長期の結果）の、最新の値の計測日時。長期の評価は最新の値を使わないため、通常は null。 */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type ViewpointCard = z.infer<typeof ViewpointCardSchema>;
 
@@ -176,6 +187,13 @@ export const HorizonDiagnosisSchema = z.object({
   evaluatedFrom: IsoDateTimeSchema,
   evaluatedTo: IsoDateTimeSchema,
   evaluatedAt: IsoDateTimeSchema,
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。画面は、データの入力・取り込みへの案内を、データ不足のときだけ出す。
+   * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /** 「現在」のうち、最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時。それ以外・使える値がないときは null。 */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type HorizonDiagnosis = z.infer<typeof HorizonDiagnosisSchema>;
 

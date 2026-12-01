@@ -245,7 +245,7 @@ test.describe('ドロワーの中の操作とフォーカス', () => {
     await expect(page.getByLabel('期間').first()).toHaveValue('30');
 
     // 診断は、「現在」と「期間の評価」を並べて示す（視点の切り替えは、ない）
-    await expect(dialog.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(dialog.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(dialog.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(dialog.getByRole('radio', { name: '短期' })).toHaveCount(0);
     await expect(dialog).toBeVisible();

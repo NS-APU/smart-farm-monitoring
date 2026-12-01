@@ -165,7 +165,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
 
     const short = page.getByTestId('diagnosis-current');
     const long = page.getByTestId('diagnosis-period');
-    await expect(short).toContainText('現在（直近24時間）');
+    await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('判定の対象期間: 2026/10/08 12:00:00 〜 2026/10/09 12:00:00');
     await expect(long).toContainText('期間の評価（直近7日）');
@@ -1020,7 +1020,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     );
     await expect(page.getByRole('radio', { name: '短期' })).toHaveCount(0);
     await expect(page.getByRole('radio', { name: '長期' })).toHaveCount(0);
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(page.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(
       page
         .getByTestId('diagnosis-current')
@@ -1030,7 +1030,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     await expect(page).not.toHaveURL(/periodDays|horizon/);
   });
 
-  test('期間を選ぶと、その期間の平均で診断する（当日・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、直近 24 時間', async ({
+  test('期間を選ぶと、その期間の平均で診断する（当日・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、最新の値', async ({
     page,
     request,
   }) => {

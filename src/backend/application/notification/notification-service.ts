@@ -7,6 +7,7 @@
 import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type {
   EvaluationStatus,
+  Horizon,
   NotificationKind,
   ReadState,
 } from '@smart-farm/shared/constants/status';
@@ -70,6 +71,8 @@ export interface StatusChangeNotificationInput {
   readonly equipment: Equipment;
   readonly viewpointId: ViewpointId;
   readonly status: EvaluationStatus;
+  /** どちらの評価で出た通知か。本文に示す。診断メッセージは、その評価のもの。 */
+  readonly horizon: Horizon;
   readonly diagnosticMessage: string;
 }
 
@@ -415,6 +418,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           viewpointName,
           equipmentName: input.equipment.name,
           status: input.status,
+          horizon: input.horizon,
           diagnosticMessage: input.diagnosticMessage,
         }),
         dedupKey: buildStatusChangeDedupKey(

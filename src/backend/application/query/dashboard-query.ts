@@ -36,7 +36,11 @@ import { requireActiveEquipment } from '../equipment/require-active-equipment.ts
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
-import { findHorizonResults, selectDisplayedResult } from './evaluation-selection.ts';
+import {
+  findHorizonResults,
+  selectDisplayedResult,
+  unknownReasonFields,
+} from './evaluation-selection.ts';
 
 export interface DashboardParams {
   readonly equipmentId: EquipmentId;
@@ -76,6 +80,9 @@ function buildUnevaluatedCard(meta: ViewpointMeta): ViewpointCard {
     horizonUsed: 'LONG',
     evaluatedAt: null,
     current: null,
+    // 評価がまだない観点の「不明」は、データの入力・取り込みで解消するため、データ不足
+    unknownReason: 'DATA_SHORTAGE',
+    basisObservedAt: null,
   };
 }
 
@@ -108,6 +115,7 @@ function buildCurrent(
     evaluatedTo: shortResult.evaluatedTo,
     evaluatedAt: shortResult.evaluatedAt,
     isCustomCriteria: shortResult.isCustomCriteria,
+    ...unknownReasonFields(shortResult),
   };
 }
 
@@ -147,6 +155,7 @@ function buildCard(
     horizonUsed,
     evaluatedAt: longResult.evaluatedAt,
     current: buildCurrent(definition, shortResult),
+    ...unknownReasonFields(longResult),
   };
 }
 

@@ -6,7 +6,7 @@
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
  * （Issue #158）。最終の評価・最終のデータ取得の横に、ヘルプヒントを置く。
  * 約10秒間隔で最新の評価結果を読み直す（タブの表示中のみ）。視点（短期・長期）の切り替えはない。
- * カードは、「現在」（直近 24 時間の評価。短期を持つ観点だけ）と「期間」（選んだ期間の評価）の 2 区画で示す。
+ * カードは、「現在」（観点ごとの基準〔本日・最新の値〕の評価。短期を持つ観点だけ）と「期間」（選んだ期間の評価）の 2 区画で示す。
  * 値・状態・診断・推奨アクションは、区画ごとに、1 回の評価の結果だけから示し、混ぜない。評価の時刻も、区画ごとに示す。
  * 状態の数・一覧の状態も、「現在」と「期間」を、別々に示す（FR-5.6。#591）。Issue #355・#356。
  * 期間は、URL のクエリで保持する。カード・表の行を選ぶと、観点の詳細（SC-03。満足度は SC-04）を、右からのドロワーで開く
@@ -38,6 +38,7 @@ import type {
 import { getDashboard } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
+import { currentTitle } from '../components/current-title.ts';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
 import {
@@ -243,7 +244,7 @@ function ViewpointCardView(props: {
       {card.current === null ? null : (
         <ResultSection
           testId={`current-${card.viewpointId}`}
-          title={MESSAGES.dashboard.currentTitle}
+          title={currentTitle(card.viewpointId, card.current.basisObservedAt)}
           status={card.current.status}
           metrics={card.current.metrics}
           metricStatuses={card.current.metricStatuses}

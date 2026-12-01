@@ -12,7 +12,8 @@ import type {
   ViewpointDetailResponse,
 } from '@smart-farm/shared/schemas/evaluation';
 import { MESSAGES } from '../i18n/messages.ts';
-import { currentTitle, periodTitle } from './diagnosis-section.tsx';
+import { currentTitle } from './current-title.ts';
+import { periodTitle } from './diagnosis-section.tsx';
 import { MetricLabel } from './metric-label.tsx';
 import { StatusBadge } from './status-badge.tsx';
 
@@ -59,7 +60,9 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
         <thead>
           <tr>
             <th scope="col">{MESSAGES.viewpoint.metric}</th>
-            {currentRows === null ? null : <th scope="col">{currentTitle()}</th>}
+            {currentRows === null ? null : (
+              <th scope="col">{currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}</th>
+            )}
             <th scope="col">{periodTitle(detail.periodDays)}</th>
           </tr>
         </thead>

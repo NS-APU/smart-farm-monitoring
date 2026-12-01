@@ -428,7 +428,7 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ equipmentId: ROBOT_B_ID, status: 'ERROR' });
-    expect(items[0]?.message).toContain(`【異常】メンテナンス性（${ROBOT_B_NAME}）:`);
+    expect(items[0]?.message).toContain(`【異常】メンテナンス性（${ROBOT_B_NAME}）［期間の評価］:`);
     // ハウスの集約の診断メッセージ（先頭に「（設備名）」が付く）は、通知に使わない
     expect(items[0]?.message).not.toContain(`: （${ROBOT_B_NAME}）`);
   });
