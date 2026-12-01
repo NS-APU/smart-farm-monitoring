@@ -124,8 +124,9 @@ test.describe('シナリオ: 手動入力のデータの共有・修正・削除
     // UC-01: Aが、ダッシュボードで、状態の改善（異常 → 正常）を確認する
     await page.goto('/');
     await expect(environmentBadge(page)).toContainText('正常');
-    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText(
-      '推奨アクション: 現在の状態を維持し',
+    // 正常のカードは、数値だけ（推奨アクションは、異常・注意のときだけ）
+    await expect(page.getByTestId('period-environmentalAdaptability')).not.toContainText(
+      '推奨アクション',
     );
 
     // UC-20: Aが、一覧で、修正後の値を確認する（値は1件のまま。元の値は残らない）
