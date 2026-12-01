@@ -1,0 +1,18 @@
+/**
+ * 日ごとの収穫数（ADR-0028 の D-3・D-4。Issue #607）の定数。
+ */
+
+/**
+ * 保存する日数の窓（今日を含む。JST の暦日）。今月の分（最大 31 日）と、月初の見込みのための前月の 7 日分で、38 日。固定。
+ */
+export const HARVEST_DAILY_WINDOW_DAYS = 38;
+
+/**
+ * 「現在」だけの評価（手動入力の保存の直後）が、再計算して更新する日数（今日を含む。JST の暦日）。
+ * 「現在」の評価が読む観測値の日数（`CURRENT_EVALUATION_READ_DAYS`）以内にする（読んだ範囲に収まる日だけを再計算するため）。
+ */
+export const HARVEST_CURRENT_UPDATE_DAYS = 7;
+
+/** 日ごとの値の取得元。その日に使える手動の収穫数があれば手動、なければ自動（日の中では混ぜない）。 */
+export const DAILY_HARVEST_SOURCES = ['AUTO_IMPORT', 'MANUAL'] as const;
+export type DailyHarvestSource = (typeof DAILY_HARVEST_SOURCES)[number];

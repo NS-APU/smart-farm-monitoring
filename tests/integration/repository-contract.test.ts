@@ -14,6 +14,7 @@ import { NotificationIdSchema, toEquipmentId, toUserId } from '@smart-farm/share
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
+import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
 import type { Repositories } from '../../src/backend/application/ports/repositories.ts';
 import { createLocalRepositories } from '../../src/backend/infrastructure/local/local-repositories.ts';
 import {
@@ -800,6 +801,124 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     ).toEqual(['CAUTION', 'ERROR']);
     expect(await repositories.evaluations.listStatusChanges(ROBOT_ID, 'durability')).toEqual([]);
     expect(await repositories.evaluations.listStatusChanges(SENSOR_ID, 'safety')).toEqual([]);
+  });
+
+  describe('日ごとの収穫数（ADR-0028 の D-4。Issue #607）', () => {
+    const ROBOT_2_ID = toEquipmentId('ROBOT-T2');
+    const record = (
+      equipmentId: typeof ROBOT_ID,
+      updatedAt: string,
+      count: number,
+      overrides: Partial<DailyHarvestRecord> = {},
+    ): DailyHarvestRecord => ({
+      equipmentId,
+      days: [
+        { date: '2026-10-08', count, source: 'AUTO_IMPORT' },
+        { date: '2026-10-09', count: count + 1, source: 'MANUAL' },
+      ],
+      updatedAt,
+      ...overrides,
+    });
+
+    it('保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない）', async () => {
+      const { repositories } = create();
+      expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 5),
+      );
+
+      expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toEqual(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 5),
+      );
+      expect(await repositories.evaluations.getDailyHarvest(SENSOR_ID)).toBeUndefined();
+      // 評価結果の一覧は、日ごとの収穫数の項目を解釈しない（読み込めなくならない）
+      expect(await repositories.evaluations.listLatest(ROBOT_ID)).toEqual([]);
+    });
+
+    it('更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする', async () => {
+      const { repositories } = create();
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:05:00.000Z', 50),
+      );
+
+      // 遅れて終わった古い書き込み（別の実行・Lambda）は、新しい値を上書きしない
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 10),
+      );
+      expect((await repositories.evaluations.getDailyHarvest(ROBOT_ID))?.days[0]?.count).toBe(50);
+
+      // 同じ日時は上書き（再保存）
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:05:00.000Z', 60),
+      );
+      expect((await repositories.evaluations.getDailyHarvest(ROBOT_ID))?.days[0]?.count).toBe(60);
+
+      // 新しい日時は上書き。日が減っても（空でも）、そのまま置き換わる
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:10:00.000Z', 0, { days: [] }),
+      );
+      expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toEqual({
+        equipmentId: ROBOT_ID,
+        days: [],
+        updatedAt: '2026-10-09T03:10:00.000Z',
+      });
+    });
+
+    it('更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる', async () => {
+      const { repositories } = create();
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.500Z', 50),
+      );
+
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 10),
+      );
+
+      expect((await repositories.evaluations.getDailyHarvest(ROBOT_ID))?.days[0]?.count).toBe(50);
+    });
+
+    it('一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える）', async () => {
+      const { repositories } = create();
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 1),
+      );
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_2_ID, '2026-10-09T03:00:00.000Z', 2),
+      );
+
+      const both = await repositories.evaluations.listDailyHarvest([
+        ROBOT_2_ID,
+        ROBOT_ID,
+        ROBOT_ID,
+      ]);
+      const some = await repositories.evaluations.listDailyHarvest([SENSOR_ID, ROBOT_ID]);
+
+      expect(both.map((item) => item.equipmentId)).toEqual([ROBOT_2_ID, ROBOT_ID]);
+      expect(some.map((item) => item.equipmentId)).toEqual([ROBOT_ID]);
+      expect(await repositories.evaluations.listDailyHarvest([])).toEqual([]);
+      expect(await repositories.evaluations.listDailyHarvest([SENSOR_ID])).toEqual([]);
+    });
+
+    it('設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る', async () => {
+      const { repositories } = create();
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-09T03:00:00.000Z', 1),
+      );
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_2_ID, '2026-10-09T03:00:00.000Z', 2),
+      );
+
+      await repositories.evaluations.deleteByEquipment(ROBOT_ID);
+
+      expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+      expect(await repositories.evaluations.getDailyHarvest(ROBOT_2_ID)).toBeDefined();
+      // 削除のあとに、古い更新日時で保存しても、保存できる（削除で、新しい日時の条件も消える）
+      await repositories.evaluations.saveDailyHarvest(
+        record(ROBOT_ID, '2026-10-01T00:00:00.000Z', 3),
+      );
+      expect((await repositories.evaluations.getDailyHarvest(ROBOT_ID))?.days[0]?.count).toBe(3);
+    });
   });
 
   describe('通知', () => {
@@ -2111,6 +2230,33 @@ describe('ファイル永続化', () => {
   function newFile(): string {
     return join(mkdtempSync(join(tmpdir(), 'smart-farm-persist-')), 'nested', 'store.json');
   }
+
+  it('日ごとの収穫数（Issue #607）を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く', async () => {
+    const filePath = newFile();
+    const day = { date: '2026-10-09', count: 5, source: 'AUTO_IMPORT' } as const;
+    const first = createLocalRepositories({ filePath });
+    await first.repositories.evaluations.saveDailyHarvest({
+      equipmentId: ROBOT_ID,
+      days: [day],
+      updatedAt: '2026-10-09T03:00:00.000Z',
+    });
+    first.store.flush();
+
+    const second = createLocalRepositories({ filePath });
+    second.store.load();
+
+    expect(await second.repositories.evaluations.getDailyHarvest(ROBOT_ID)).toEqual({
+      equipmentId: ROBOT_ID,
+      days: [day],
+      updatedAt: '2026-10-09T03:00:00.000Z',
+    });
+    await second.repositories.evaluations.saveDailyHarvest({
+      equipmentId: ROBOT_ID,
+      days: [],
+      updatedAt: '2026-10-09T02:00:00.000Z',
+    });
+    expect((await second.repositories.evaluations.getDailyHarvest(ROBOT_ID))?.days).toHaveLength(1);
+  });
 
   it('保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する', async () => {
     const filePath = newFile();

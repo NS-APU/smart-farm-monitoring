@@ -127,7 +127,9 @@ function equipmentItemKey(observation: { equipmentId: string; itemKey: string })
 }
 
 /** 累積の項目の基準を引く単位（設備・項目・取得元。取得元を混ぜない）。 */
-function baselineKey(observation: Pick<Observation, 'equipmentId' | 'itemKey' | 'source'>): string {
+export function baselineKey(
+  observation: Pick<Observation, 'equipmentId' | 'itemKey' | 'source'>,
+): string {
   return `${equipmentItemKey(observation)}#${observation.source}`;
 }
 
@@ -377,6 +379,20 @@ function aggregateNumericItem(
 }
 
 /**
+ * 累積の値の増分の合計。計測日時の順の値を、直前の値（最初は基準）との差で足す。値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする
+ * （D-26）。評価の期間の値と、日ごとの収穫数（ADR-0028 の D-3）が、同じ規則を使う。
+ */
+export function cumulativeIncrement(sortedValues: readonly number[], baseline: number): number {
+  let total = 0;
+  let previous = baseline;
+  for (const value of sortedValues) {
+    total += value >= previous ? value - previous : value;
+    previous = value;
+  }
+  return total;
+}
+
+/**
  * 累積の項目の期間の値: 期間内の増分の合計（D-26）。設備ごとに、計測日時の順に、直前の値（期間の最初は、基準。なければ 0）との差を足す。
  * 値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする。
  */
@@ -413,11 +429,10 @@ function aggregateCumulativeItem(
     }
     // 基準は、使う取得元（自動があれば自動、なければ手動）の値だけから選ぶ
     const source = autoKeys.has(`${equipmentId}#${itemKey}`) ? 'AUTO_IMPORT' : 'MANUAL';
-    let previous = baselines.get(`${equipmentId}#${itemKey}#${source}`) ?? 0;
-    for (const { value } of group) {
-      total += value >= previous ? value - previous : value;
-      previous = value;
-    }
+    total += cumulativeIncrement(
+      group.map((point) => point.value),
+      baselines.get(`${equipmentId}#${itemKey}#${source}`) ?? 0,
+    );
   }
   return normalizeMetric(total);
 }

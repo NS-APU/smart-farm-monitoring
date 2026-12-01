@@ -15,6 +15,7 @@
 - 更新（2026-11-26。#230）: **取り込みログ・連携ログ・送信済みの連携項目に、90 日の TTL を設定**した（ADR-0018 の D-30）。`ttl` は、ログ（ハウス別の記録を含む）は日時の 90 日後、送信済みの連携項目は送信済みになった時点（更新日時）の 90 日後。キー・索引・スキーマは変えない（`ttl` の値を足すだけ。以前の項目には付けない）。状態ごとのカウンターは、TTL で消えても減らないため、「送信済み」の件数は、消えた分を含む累計。
 - 更新（2026-11-26。#229）: **設備の削除（D-28）**のため、`Main` に、設備の削除の要求（`EQDEL` / `{設備ID}`）と、設備ごとの取り込みログのある設備の一覧（`ILOGEQ` / `{設備ID}`。ログの追加のときに作る。設備の削除で、設備ごとの最終の取り込み〔`EQINGEST`〕を消しても、設備ごとのログを、一覧から見えるようにするため）を足した。削除は、設備ごとに、観測値（`OBSREG` の項目の一覧から、パーティションごとに Query して、BatchWriteItem で削除。最後に、`OBSREG`・`OBSSTAT` を削除）・手動入力（`ME` 全体を読んで設備で絞る。`MEID#` のポインタも）・手動入力の個別の変更履歴（`AUDIT` 全体を読んで、入力の ID で絞る）・評価結果と状態変化（`EVAL#`・`SCLAST#`・`SCH#`）・連携の未送信（`FDUE` の GSI1。件数のカウンターを減らす）を削除する。Scan は使わない。
 - 更新（2026-11-30。#602）: **収穫量の日ごとの値**を、`Main` の新しい項目の種類（ロボットごとに 1 件。日ごとの値〔JST の暦日〕・取得元・更新日時。約 38 日分。評価のジョブと、手動入力の保存の直後に、新しい更新日時が勝つ条件つきの書き込みで上書き）として足す。テーブル・索引・インフラは変えない。既存のデータの移行は不要。キー・項目の名前は、実装時に決める。費用の見積もり（仮定。実測は未確認）と見直しの条件は、[ADR-0028](./0028-dashboard-improvement.md) に記録した（実装は #607）
+- 更新（2026-12-01。#607）: **日ごとの収穫数**（ロボットごと）の保存の形を決めて実装した（段階 A。書き込み）。`Main` の新しい項目の種類 `HARVDAY#{設備ID}` / `DAYS`（ロボット 1 台に 1 件。属性 `data` に、設備 ID・日ごとの値〔日付は JST の暦日・収穫数・取得元〕・更新日時）。**評価結果の PK（`EVAL#…`）には足さない**（`listLatest` が、同じ PK の全項目を評価結果として解釈するため）。更新日時が新しいときだけ保存する条件つきの書き込み（`attribute_not_exists(pk) OR #data.#updatedAt <= :updatedAt`。`saveLatest` と同じ形）。読み取りは、`BatchGetItem`（結果整合）1 回。設備の削除は、キーを指定して削除する。テーブル・索引・インフラは変えない。既存のデータの移行は不要（最初の通常の評価が、既存の観測値から作る）。費用は [ADR-0028](./0028-dashboard-improvement.md) に記録した（仮定。実測は未確認）
 - 関連: [data-model.md](../data/data-model.md) 2章、[ADR-0001](./0001-modular-monolith-ports-and-adapters.md)、[ADR-0002](./0002-deployment-serverless.md)、[ADR-0004](./0004-federation-outbox-standalone.md)、Issue #72・#73
 
 ## 背景
@@ -78,6 +79,7 @@
 | 閲覧の割り当て（ハウスごと） | `FACACC` | `{facilityId}` | 値は `{ facilityId, userIds[] }`（そのハウスを閲覧できる一般ユーザー）。少量のため、`list` は、パーティションを Query。リクエストごとに読む（変更が、すぐに反映される）。設備の記録には持たない（設備の階層は全員に返すため、ほかのユーザーの ID が漏れる）。データのリセット（`pnpm demo-data reset`）では、`USER` と同じく、残す（Issue #330） |
 | Web Push 購読 | `PUSH` | `{subscriptionId}` | 少量。利用者ごと・有効の絞り込みは、アプリ側 |
 | 評価結果（最新） | `EVAL#{equipmentId}` | `{viewpointId}#{horizon}#{periodDays\|0}` | `listLatest` は、パーティションを Query |
+| 日ごとの収穫数（ロボットごと。#607） | `HARVDAY#{equipmentId}` | `DAYS` | 1 台に 1 件。属性 `data` = `{ equipmentId, days[{ date, count, source }], updatedAt }`（日付は JST の暦日の昇順。記録のない日は持たない。今日を含む 38 日の窓）。保存は、`data.updatedAt` が新しいときだけの条件つきの書き込み。`EVAL#` の PK には足さない（`listLatest` が壊れるため） |
 | ステータスの変化（最終） | `SCLAST#{equipmentId}` | `{viewpointId}` | |
 | ステータスの変化（履歴） | `SCH#{equipmentId}#{viewpointId}` | `{changedAt}` | 古い順の Query |
 | 通知 | `NOTIF` | `{createdAt}#{notificationId}` | 新しい順の Query。`get`・`dedupKey` は、GSI1 |

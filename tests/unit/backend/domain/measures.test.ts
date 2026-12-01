@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aggregateMeasures,
+  cumulativeIncrement,
   type AggregationInput,
 } from '../../../../src/backend/domain/evaluation/measures.ts';
 import { toEquipmentId, toUserId } from '../../../../src/shared/schemas/common.ts';
@@ -1172,5 +1173,23 @@ describe('観測値の集計: 合計（累積）の項目は、自動取り込�
     expect(fromPeriod.values.harvestCount).toBe(250);
     // 全体の期間では自動がある（この区間には、自動がない）ので、手動は使わず、未取得
     expect(decided.values).not.toHaveProperty('harvestCount');
+  });
+});
+
+describe('cumulativeIncrement: 累積の値の増分（計測日時の順の値と、直前の値〔基準〕から。D-26。日ごとの収穫数と共有）', () => {
+  it.each([
+    ['基準との差の合計（増え続ける）', [5, 8], 3, 5],
+    ['最初の値も、基準との差（基準が 0 なら、その値そのもの）', [5], 0, 5],
+    [
+      '値が減ったら、リセットとみなし、減った時点の値そのものを増分にする',
+      [100, 110, 4, 9],
+      90,
+      29,
+    ],
+    ['最初の値が基準より小さければ、リセット（最初の値そのものが増分）', [3, 5], 200, 5],
+    ['値が変わらなければ、0', [7, 7], 7, 0],
+    ['値がなければ、0', [], 5, 0],
+  ])('%s', (_name, values, baseline, expected) => {
+    expect(cumulativeIncrement(values, baseline)).toBe(expected);
   });
 });
