@@ -112,23 +112,27 @@ export const MESSAGES = {
   },
   dashboard: {
     title: 'ダッシュボード',
-    // 3 つの見出しは、見分けがつく名前にする（Issue #356）: 状態ごとの件数（タイル）／観点別の状態の一覧（表）／観点ごとの詳しい内容（カード）
+    // 区画の見出しは、見分けがつく名前にする（Issue #356）: 状態ごとの件数（タイル）／「現在」（重点 3 観点のカード）／「期間の評価」（10 観点のカード。#604）
     summary: '状態ごとの観点の数',
-    statusTable: '観点別の状態',
-    statusTableViewpoint: '観点',
-    statusTableCurrent: '現在',
-    statusTablePeriod: '期間の評価',
-    /** 短期を持たない観点の「現在」（表）。 */
-    noCurrent: '現在の評価はありません',
     /** 状態ごとの観点の数の見出し。「現在」と「期間」を、別々に示す（#591）。 */
     summaryCurrent: '現在',
     summaryPeriod: '期間の評価',
-    /** カードの区画の見出し（観点ごとの基準を付けない場合。基準は `viewpoint.currentTitleWithBasis`）。 */
+    /** 「現在」セクションの見出しの帯（重点 3 観点の大きなカード。#604）。 */
     currentTitle: '現在',
+    /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない。#604）。 */
     periodTitle: '期間の評価',
+    /** 見出しの対象期間。期間を選んでいないときは、既定の期間と、満足度の期間（違うため）。選んだときは、選んだ期間だけ。 */
+    periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
+    periodTitleWithSatisfaction: (periodLabel: string, satisfactionLabel: string) =>
+      `期間の評価（${periodLabel}。満足度は${satisfactionLabel}）`,
+    /** 重点 3 観点のカード（「期間の評価」の中）に付ける小さなラベル。上の「現在」のカードとの対応を、文字で示す。 */
+    keyViewpoint: '重点',
+    /** 「現在」の評価がまだない重点観点のカードの 1 行。 */
+    currentNotEvaluated: 'まだ評価されていません',
+    /** 不明（データ不足）のカードの案内。データ入力と取り込みへのリンク（goDataEntry・goIngestion）を添える。 */
+    unknownGuide: 'データ入力・取り込みを確認する',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
-    viewpointList: '観点ごとの診断と推奨アクション',
     summaryCountLabel: (statusLabel: string) => `${statusLabel}の観点の数`,
     /** ダッシュボードの対象（ハウス単位）。ヘッダーの「対象の設備」から移した（Issue #355）。 */
     targetFacility: '対象のハウス',

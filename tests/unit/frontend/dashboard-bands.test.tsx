@@ -20,8 +20,8 @@ const evaluatedMs = Date.parse(EVALUATED_AT);
 const BANDS = [
   ['data-info', 'データの情報'],
   ['summary', '状態ごとの観点の数'],
-  ['status-table', '観点別の状態'],
-  ['viewpoints', '観点ごとの診断と推奨アクション'],
+  ['current', '現在'],
+  ['period', '期間の評価（直近7日。満足度は直近30日）'],
 ] as const;
 
 beforeEach(() => {
@@ -62,7 +62,7 @@ async function pollOnce(count: () => number): Promise<void> {
 }
 
 describe('見出しの帯と開閉', () => {
-  it('今ある区画（状態ごとの観点の数・観点別の状態・観点ごとの診断と推奨アクション）と「データの情報」に、見出しの帯があり、見出し（h2）の名前で区別できる', async () => {
+  it('すべての区画（状態ごとの観点の数・現在・期間の評価）と「データの情報」に、見出しの帯があり、見出し（h2）の名前で区別できる', async () => {
     renderApp('/', route());
 
     for (const [id, name] of BANDS) {
@@ -77,30 +77,30 @@ describe('見出しの帯と開閉', () => {
 
     expect((await bandOf('data-info')).open).toBe(false);
     expect((await bandOf('summary')).open).toBe(true);
-    expect((await bandOf('status-table')).open).toBe(true);
-    expect((await bandOf('viewpoints')).open).toBe(true);
+    expect((await bandOf('current')).open).toBe(true);
+    expect((await bandOf('period')).open).toBe(true);
   });
 
   it('見出しを押すと、開閉する（区画の中身は、帯の中に入っている）', async () => {
     renderApp('/', route());
-    const table = await bandOf('status-table');
-    expect(within(table).getByTestId('viewpoint-status-table')).toBeDefined();
+    const current = await bandOf('current');
+    expect(within(current).getByTestId('current-harvestSpeed')).toBeDefined();
 
-    toggle(table);
+    toggle(current);
     await waitFor(() => {
-      expect(table.open).toBe(false);
+      expect(current.open).toBe(false);
     });
-    toggle(table);
+    toggle(current);
     await waitFor(() => {
-      expect(table.open).toBe(true);
+      expect(current.open).toBe(true);
     });
 
-    const cards = await bandOf('viewpoints');
-    expect(within(cards).getByTestId('card-safety')).toBeDefined();
+    const cards = await bandOf('period');
+    expect(within(cards).getByTestId('period-safety')).toBeDefined();
     expect(within(await bandOf('summary')).getByTestId('summary-period')).toBeDefined();
   });
 
-  it('区画の並びは、操作 → 警告 → データの情報 → 状態の見かた → 状態ごとの観点の数 → 観点別の状態 → 観点ごとの診断と推奨アクション', async () => {
+  it('区画の並びは、操作 → 警告 → データの情報 → 状態の見かた → 状態ごとの観点の数 → 現在 → 期間の評価', async () => {
     vi.setSystemTime(new Date(evaluatedMs + 20 * 60 * 1000));
     renderApp('/', route(dashboard({ dataFreshness: 'STALE' })));
     await bandOf('data-info');
@@ -111,8 +111,8 @@ describe('見出しの帯と開閉', () => {
       'band-data-info',
       'status-legend',
       'band-summary',
-      'band-status-table',
-      'band-viewpoints',
+      'band-current',
+      'band-period',
     ];
     const elements = ids.map((id) => screen.getByTestId(id));
     for (const [index, element] of elements.entries()) {
@@ -147,7 +147,7 @@ describe('開閉の状態を保つ（ブラウザには記憶しない）', () =
 
     expect((await bandOf('data-info')).open).toBe(true);
     expect((await bandOf('summary')).open).toBe(false);
-    expect((await bandOf('status-table')).open).toBe(true);
+    expect((await bandOf('current')).open).toBe(true);
   });
 
   it('期間を切り替えて、画面が作り直される間（読み込み中）をはさんでも、開閉の状態を保つ', async () => {
@@ -166,7 +166,7 @@ describe('開閉の状態を保つ（ブラウザには記憶しない）', () =
     });
     const dataInfo = await bandOf('data-info');
     toggle(dataInfo);
-    toggle(await bandOf('viewpoints'));
+    toggle(await bandOf('period'));
     await waitFor(() => {
       expect(dataInfo.open).toBe(true);
     });
@@ -179,7 +179,7 @@ describe('開閉の状態を保つ（ブラウザには記憶しない）', () =
     release?.();
 
     expect((await bandOf('data-info')).open).toBe(true);
-    expect((await bandOf('viewpoints')).open).toBe(false);
+    expect((await bandOf('period')).open).toBe(false);
     expect((await bandOf('summary')).open).toBe(true);
   });
 
@@ -315,18 +315,16 @@ describe('「データの情報」の帯', () => {
     expect(body.textContent).toContain('最終のデータ取得');
   });
 
-  it('判定の対象期間は、帯の外（帯の直下の 1 行）に、これまでどおり示す（帯が閉じていても見える。#604 で、期間の評価の見出しへ移すまでの暫定）', async () => {
+  it('判定の対象期間は、「データの情報」の帯にも、帯の下にも示さない（「期間の評価」の見出しに示す。#604）', async () => {
     renderApp('/', route());
 
     const band = await bandOf('data-info');
-    const period = screen.getByTestId('evaluated-period-common');
-    expect(band.contains(period)).toBe(false);
-    expect(period.textContent).toContain('判定の対象期間: 2026/10/02 12:00 〜 2026/10/09 12:00');
-    expect(band.compareDocumentPosition(period) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(
-      period.compareDocumentPosition(screen.getByTestId('status-legend')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(band.textContent).not.toContain('判定の対象期間');
+    expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
+    expect(screen.queryByText(/判定の対象期間/)).toBeNull();
+    expect(within(await bandOf('period')).getByRole('heading', { level: 2 }).textContent).toContain(
+      '直近7日',
+    );
   });
 });
 

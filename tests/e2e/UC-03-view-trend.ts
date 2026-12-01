@@ -116,9 +116,9 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
 
     // 1. 農作業者が、ダッシュボードで、期間（直近30日）を選び、観点（環境適応性）を選ぶ
     await gotoAuthenticated(page, '/?periodDays=30');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toBeVisible();
+    await expect(page.getByTestId('period-environmentalAdaptability')).toBeVisible();
     await page
-      .getByTestId('card-environmentalAdaptability')
+      .getByTestId('period-environmentalAdaptability')
       .locator('h3')
       .getByRole('link')
       .click();

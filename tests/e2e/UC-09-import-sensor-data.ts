@@ -102,7 +102,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('22.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('22.0℃');
   });
 
   const evaluations: readonly { name: string; temperature: number; status: string }[] = [
@@ -248,7 +248,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('40.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('40.0℃');
   });
 
   test('追加のデータを取り込むたびに、評価が更新される（22℃ の正常から、新しい 40℃ の異常へ）', async ({
@@ -542,7 +542,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('22.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('22.0℃');
   });
 
   test('空のファイルは、形式違いとして失敗にする', async ({ page, request }) => {
@@ -630,7 +630,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（失敗）');
 
     await page.goto('/');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toBeVisible();
+    await expect(page.getByTestId('period-environmentalAdaptability')).toBeVisible();
     await page.goto('/data-entry');
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await page.goto('/notifications');

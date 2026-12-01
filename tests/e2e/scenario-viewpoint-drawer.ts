@@ -1,6 +1,6 @@
 /**
  * シナリオ: 観点の詳細を、ダッシュボードの上に、右からのドロワーで開く（Issue #357）。
- * - ダッシュボードのカード・観点別の状態の表から開く。URL は `/?viewpoint=観点`（再読み込み・共有でも開く。「戻る」で閉じる）
+ * - ダッシュボードのカード（「期間の評価」・「現在」）から開く。URL は `/?viewpoint=観点`（再読み込み・共有でも開く。「戻る」で閉じる）
  * - ダッシュボードは、描画したまま保つ。閉じたあとも、スクロール位置・選んだ期間・対象のハウスが保たれる
  * - 閉じる: ✕・Esc・背面を押す・ブラウザの「戻る」。閉じたら、開いたカードのリンクにフォーカスが戻る
  * - 幅は min(880px, 100vw)。900px 以下は、全画面。開いている間は、フォーカスをドロワーの中に閉じ込め、本文のスクロールを固定する
@@ -62,15 +62,13 @@ test.describe('開く', () => {
     await shot(page, testInfo, 'drawer-desktop');
   });
 
-  test('観点別の状態の表の行・満足度のカードからも開く（満足度は、満足度の詳細）', async ({
-    page,
-  }) => {
+  test('「現在」のカード・満足度のカードからも開く（満足度は、満足度の詳細）', async ({ page }) => {
     await openDashboard(page);
 
-    await page.getByTestId('status-row-safety').getByRole('link').click();
-    await expect(drawer(page, '安全性の詳細')).toBeVisible();
+    await page.getByTestId('current-harvestSpeed').getByRole('link', { name: '収穫速度' }).click();
+    await expect(drawer(page, '収穫速度の詳細')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(drawer(page, '安全性の詳細')).toHaveCount(0);
+    await expect(drawer(page, '収穫速度の詳細')).toHaveCount(0);
 
     await cardLink(page, 'satisfaction').click();
     const dialog = drawer(page, '満足度の詳細');

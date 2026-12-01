@@ -146,7 +146,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
           {
             act: () =>
               page
-                .getByTestId(`card-${viewpoint.id}`)
+                .getByTestId(`period-${viewpoint.id}`)
                 .getByRole('heading')
                 .getByRole('link')
                 .click(),

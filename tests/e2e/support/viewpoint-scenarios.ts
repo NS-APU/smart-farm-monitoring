@@ -377,6 +377,7 @@ export function satisfactionData(scores: readonly (number | null)[], hours = 1):
 /** 重なりを調べる要素のグループ。 */
 const NO_OVERLAP_SELECTORS = [
   '.viewpoint-card',
+  '.current-card',
   '.summary li',
   '.panel',
   '.horizon-card',

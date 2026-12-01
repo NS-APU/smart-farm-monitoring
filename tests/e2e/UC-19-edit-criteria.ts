@@ -181,7 +181,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText(
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText(
       'カスタムの判断基準',
     );
   });
@@ -215,7 +215,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    await expect(page.getByTestId('card-environmentalAdaptability')).not.toContainText(
+    await expect(page.getByTestId('period-environmentalAdaptability')).not.toContainText(
       'カスタムの判断基準',
     );
   });
@@ -966,7 +966,7 @@ for (const viewport of LAYOUT_VIEWPORTS) {
 
         // ダッシュボード（SC-01）: 環境適応性のカードの診断メッセージ（条件名つき）
         await page.goto('/');
-        await expect(page.getByTestId('card-environmentalAdaptability')).toContainText(
+        await expect(page.getByTestId('period-environmentalAdaptability')).toContainText(
           label.slice(0, 20),
         );
         await expectNoPageOverflow(page);

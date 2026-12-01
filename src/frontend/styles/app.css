@@ -782,23 +782,28 @@ input:not([type='radio']) {
   color: var(--status-unknown-tile-on);
 }
 
+/* ダッシュボードのカード（#604）。「現在」は、重点 3 観点の大きなカード（広い幅で 3 列）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
+.current-cards,
 .viewpoint-cards {
   display: grid;
-  /* 10観点が2列で割り切れ、最後の1枚が余る場合は、横いっぱいに広げる */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.viewpoint-card:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+.current-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.viewpoint-card {
+.viewpoint-cards {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.result-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-left-width: 8px;
@@ -826,21 +831,54 @@ input:not([type='radio']) {
   border-color: var(--status-unknown-main);
 }
 
+/* カードの主要な指標: 値（数値）を大きく、ラベルと単位を小さく。「現在」のカードの値は、「期間の評価」より一段大きい（#604） */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  margin: 12px 0;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 8px 12px;
+  margin: 8px 0;
 }
 
 .metrics dt {
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 .metrics dd {
   margin: 0;
   font-weight: 700;
+}
+
+.result-card .metric-value {
+  flex-wrap: wrap;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.current-card .metric-value {
+  font-size: 2rem;
+}
+
+.metric-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metric-unit {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* ステータスコードの名前は、数値ではなく文字のため、値より小さくする */
+.metric-name {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.current-card .metric-name {
+  font-size: 1.25rem;
 }
 
 .diagnostic,
@@ -857,25 +895,44 @@ input:not([type='radio']) {
   font-size: 0.85rem;
 }
 
-/* カードの区画（「現在」「期間」）。値・状態・診断・推奨アクションは、区画ごとに、1 回の評価の結果だけから示す（#591） */
-.card-section {
-  border-top: 1px solid var(--color-border);
-  margin-top: 12px;
+/* カードの下の小さな行（評価の時刻）は、カードの下端にそろえる（同じ行のカードで、位置がそろう） */
+.result-card .evaluated-at {
+  margin-top: auto;
   padding-top: 8px;
 }
 
-.card-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-  font-size: 1rem;
+.result-card .evaluated-at + .custom-criteria {
+  margin-top: 0;
 }
 
-.card-section .metrics {
-  margin: 8px 0;
+/* 「現在」のカードの、基準の小見出し（本日・最新の値） */
+.card-basis {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+/* 重点 3 観点のラベル（「期間の評価」のカード）。文字で示し、色だけに頼らない */
+.key-label {
+  padding: 0 8px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 999px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* 不明（データ不足）のカードの案内 */
+.card-guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+}
+
+.card-guide span {
+  color: var(--color-muted);
 }
 
 /* 状態ごとの観点の数の見出し（「現在」「期間」） */
@@ -894,6 +951,25 @@ input:not([type='radio']) {
 }
 
 .page-controls .horizon-controls {
+  margin-bottom: 0;
+}
+
+/* 手動の更新（ダッシュボード）。更新中は、押せない（aria-disabled。フォーカスを保つため、disabled にしない） */
+.refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface);
+  color: var(--color-primary-ink);
+  border-color: var(--color-border-control);
+}
+
+.refresh-button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.horizon-controls {
   margin-bottom: 0;
 }
 
@@ -1169,7 +1245,18 @@ input:not([type='radio']) {
   color: var(--status-error-text);
 }
 
-@media (max-width: 720px) {
+/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。表示の順は、DOM の順のまま */
+@media (max-width: 900px) {
+  .current-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .viewpoint-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 599px) {
   .viewpoint-cards {
     grid-template-columns: 1fr;
   }

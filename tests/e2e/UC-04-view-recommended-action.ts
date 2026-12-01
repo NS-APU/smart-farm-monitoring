@@ -120,7 +120,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
   ] as const;
 
   for (const item of partitions) {
-    test(`${item.name}: ダッシュボードと観点の詳細の両方に、${item.status}に応じた推奨アクションを表示する`, async ({
+    test(`${item.name}: ${item.status === '正常' ? '観点の詳細に、正常に応じた推奨アクションを表示する（ダッシュボードのカードは、数値だけ）' : `ダッシュボードと観点の詳細の両方に、${item.status}に応じた推奨アクションを表示する`}`, async ({
       page,
       request,
     }) => {
@@ -131,9 +131,13 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
       await expect(
         dashboardPeriod(page, 'environmentalAdaptability').locator('.status-badge'),
       ).toContainText(item.status);
-      await expect(
-        dashboardPeriod(page, 'environmentalAdaptability').locator('.action'),
-      ).toContainText(item.expected);
+      const dashboardAction = dashboardPeriod(page, 'environmentalAdaptability').locator('.action');
+      if (item.status === '正常') {
+        // 正常のカードは、数値だけ（診断メッセージ・推奨アクションは、観点の詳細で読める。#604）
+        await expect(dashboardAction).toHaveCount(0);
+      } else {
+        await expect(dashboardAction).toContainText(item.expected);
+      }
       await page.goto('/viewpoints/environmentalAdaptability');
       await expect(page.getByTestId('recommended-action')).toContainText(item.expected);
     });
@@ -147,9 +151,10 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, {});
 
     await openDashboard(page);
-    await expect(dashboardPeriod(page, 'operability').locator('.action')).toContainText(
-      UNKNOWN_ACTION,
-    );
+    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む。#604）
+    await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toBeVisible();
+    await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
+    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
     await page.goto('/viewpoints/operability');
     await expect(page.getByTestId('recommended-action')).toContainText(UNKNOWN_ACTION);
     const guide = page.getByTestId('unknown-guide');
@@ -223,7 +228,7 @@ test.describe('「現在」（短期）と「期間の評価」（長期）に�
 });
 
 test.describe('評価が行われていない（評価前）の観点', () => {
-  test('評価前は「不明」として、データの取得・入力を確認する推奨アクションを、ダッシュボードと観点の詳細に表示する', async ({
+  test('評価前は「不明」として、ダッシュボードのカードに理由と案内を、観点の詳細に、データの取得・入力を確認する推奨アクションを表示する', async ({
     page,
     request,
   }, testInfo) => {
@@ -233,9 +238,12 @@ test.describe('評価が行われていない（評価前）の観点', () => {
     await expect(dashboardPeriod(page, 'operability').locator('.status-badge')).toContainText(
       '不明',
     );
-    await expect(dashboardPeriod(page, 'operability').locator('.action')).toContainText(
-      UNKNOWN_ACTION,
+    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む。#604）
+    await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toContainText(
+      '評価がまだ行われていません',
     );
+    await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
+    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
 
     await card(page, 'operability').locator('h3').getByRole('link').click();
     await expect(page.getByTestId('diagnosis')).toContainText('まだ評価されていません');

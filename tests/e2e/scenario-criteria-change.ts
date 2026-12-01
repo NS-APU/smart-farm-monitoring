@@ -109,9 +109,8 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(card(b.page, 'environmentalAdaptability')).toContainText(
-      '推奨アクション: 現在の状態を維持し',
-    );
+    // 正常のカードは、数値だけ（診断・推奨アクションは、異常・注意のときだけ。正常の推奨アクションは、観点の詳細で確認する）
+    await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
     await expect(dashboardPeriod(b.page, 'satisfaction').locator('.status-badge')).toContainText(
       '正常',
     );

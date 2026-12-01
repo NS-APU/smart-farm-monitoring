@@ -184,7 +184,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   for (const viewpoint of VIEWPOINTS.filter((item) => item.id !== 'satisfaction')) {
     await m('UC-02', `観点「${viewpoint.name}」の詳細を開く`, '観点の詳細（SC-03）', 'screen', {
       act: () =>
-        page.getByTestId(`card-${viewpoint.id}`).getByRole('heading').getByRole('link').click(),
+        page.getByTestId(`period-${viewpoint.id}`).getByRole('heading').getByRole('link').click(),
       respond: () => expectDetailShown(page),
     });
     if (viewpoint.id === 'environmentalAdaptability') {
@@ -224,7 +224,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     {
       act: () =>
         page
-          .getByTestId('card-environmentalAdaptability')
+          .getByTestId('period-environmentalAdaptability')
           .getByRole('heading')
           .getByRole('link')
           .click(),
@@ -273,7 +273,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
 
   // 他の設備の観点の詳細（ロボット・センサー）: 観点の詳細を開いてから、「対象の設備」に選ぶ（Issue #355）
   await m('UC-02', '観点「耐久性」の詳細を開く', '観点の詳細（SC-03）', 'screen', {
-    act: () => page.getByTestId('card-durability').getByRole('heading').getByRole('link').click(),
+    act: () => page.getByTestId('period-durability').getByRole('heading').getByRole('link').click(),
     respond: () => expectDetailShown(page),
   });
   await m(
@@ -290,7 +290,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-02', '観点「環境適応性」の詳細を開く', '観点の詳細（SC-03）', 'screen', {
     act: () =>
       page
-        .getByTestId('card-environmentalAdaptability')
+        .getByTestId('period-environmentalAdaptability')
         .getByRole('heading')
         .getByRole('link')
         .click(),
@@ -325,7 +325,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'screen',
     {
       act: () =>
-        page.getByTestId('card-satisfaction').getByRole('heading').getByRole('link').click(),
+        page.getByTestId('period-satisfaction').getByRole('heading').getByRole('link').click(),
       respond: satisfactionShown,
     },
   );
@@ -740,7 +740,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await menu('ダッシュボード').click();
   await expectDashboardShown(page);
   await page
-    .getByTestId('card-environmentalAdaptability')
+    .getByTestId('period-environmentalAdaptability')
     .getByRole('heading')
     .getByRole('link')
     .click();

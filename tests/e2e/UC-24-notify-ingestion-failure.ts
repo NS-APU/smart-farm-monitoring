@@ -254,7 +254,7 @@ test.describe('取り込みの失敗が、他の機能の動作を妨げない',
     await apiOk(request, 'POST', '/ingestion/robot/run');
     await alignBrowserClock(page);
     await openAs(page, '/');
-    await expect(page.getByTestId('card-harvestSpeed')).toBeVisible();
+    await expect(page.getByTestId('period-harvestSpeed')).toBeVisible();
 
     // 手動入力は、保存でき、評価が更新される
     await page.goto('/data-entry');

@@ -122,7 +122,7 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
     await openAs(page, '/');
 
     await page
-      .getByTestId('card-environmentalAdaptability')
+      .getByTestId('period-environmentalAdaptability')
       .locator('h3')
       .getByRole('link')
       .click();
