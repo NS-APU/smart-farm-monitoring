@@ -24,10 +24,12 @@ import type {
   StatusCounts,
   ViewpointCard,
 } from '@smart-farm/shared/schemas/evaluation';
+import type { HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import { MS_PER_MINUTE, toIsoOrNull } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import type { ViewpointDefinition } from '../../domain/evaluation/definition.ts';
 import { UNKNOWN_ACTION } from '../../domain/evaluation/messages.ts';
+import { summarizeHarvest } from '../../domain/harvest/harvest-summary.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
@@ -229,6 +231,34 @@ function judgeFreshness(
   };
 }
 
+/**
+ * 収穫の情報（ADR-0028 の D-3）。対象のロボットは、ハウスなら配下のロボット、ロボットならそのロボット。ロボットがなければ（センサー・
+ * ロボットのいないハウス）null。日ごとの収穫数は、保存済みの値を 1 回で読む（この呼び出しで集計し直さない）。
+ * 古いロボットは、データの新しさの判定（自動取り込みの対象だけ。手動のみの運用は、判定しないため、空）から求める。
+ */
+async function buildHarvest(
+  evaluations: DashboardQueryDeps['repositories']['evaluations'],
+  members: readonly Equipment[],
+  staleEquipment: DashboardResponse['staleEquipment'],
+  now: Date,
+): Promise<HarvestInfo | null> {
+  const robotIds = members
+    .filter((item) => item.equipmentType === 'ROBOT')
+    .map((item) => item.equipmentId);
+  if (robotIds.length === 0) {
+    return null;
+  }
+  const records = await evaluations.listDailyHarvest(robotIds);
+  return summarizeHarvest({
+    records: new Map(records.map((record) => [record.equipmentId, record])),
+    robotIds,
+    staleRobotIds: new Set(
+      staleEquipment.map((item) => item.equipmentId).filter((id) => robotIds.includes(id)),
+    ),
+    now,
+  });
+}
+
 /** 日時のうち、最も新しいもの。なければ null。 */
 function latestOfDates(dates: readonly Date[]): Date | null {
   return dates.reduce<Date | null>(
@@ -284,6 +314,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
           currentSummary: summarizeCurrent(cards),
           periodSummary: summarizePeriod(cards),
           viewpoints: cards,
+          harvest: await buildHarvest(repositories.evaluations, members, [], now),
         };
       }
       const receivedAt = await repositories.observations.receivedAtByEquipment(
@@ -310,6 +341,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
         currentSummary: summarizeCurrent(cards),
         periodSummary: summarizePeriod(cards),
         viewpoints: cards,
+        harvest: await buildHarvest(repositories.evaluations, members, staleEquipment, now),
       };
     },
   };

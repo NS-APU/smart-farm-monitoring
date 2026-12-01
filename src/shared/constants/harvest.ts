@@ -16,3 +16,14 @@ export const HARVEST_CURRENT_UPDATE_DAYS = 7;
 /** 日ごとの値の取得元。その日に使える手動の収穫数があれば手動、なければ自動（日の中では混ぜない）。 */
 export const DAILY_HARVEST_SOURCES = ['AUTO_IMPORT', 'MANUAL'] as const;
 export type DailyHarvestSource = (typeof DAILY_HARVEST_SOURCES)[number];
+
+/** 今月の見込みの、日平均に使う日数（昨日までの直近。月をまたいでもよい。ADR-0028 の D-3）。 */
+export const HARVEST_FORECAST_WINDOW_DAYS = 7;
+
+/** 今月の見込みを出すために必要な、日平均に使える日数（記録のある日）の下限。これ未満は、見込みを出さない。 */
+export const HARVEST_FORECAST_MIN_DAYS = 3;
+
+/** 今月の見込みを出せない理由。 */
+export const HARVEST_FORECAST_UNAVAILABLE_REASONS = ['INSUFFICIENT_DAYS'] as const;
+export type HarvestForecastUnavailableReason =
+  (typeof HARVEST_FORECAST_UNAVAILABLE_REASONS)[number];

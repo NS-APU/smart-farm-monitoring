@@ -782,6 +782,83 @@ input:not([type='radio']) {
   color: var(--status-unknown-tile-on);
 }
 
+/*
+ * 「収穫の情報」の帯（Issue #607）。本日・今月の収穫量の 2 つのタイル。収穫量は判定ではないため、状態の色は使わず、中立の面・枠・文字の色にする
+ * （アイコンなし）。広い幅は横に 2 つ、900px 以下は縦に 1 列（下の @media）。
+ */
+.harvest-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.harvest-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.harvest-label {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* 値（数字）を大きく、単位を小さく。長い数字は、単位を折り返して、タイルの幅に収める */
+.harvest-reading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  min-width: 0;
+}
+
+.harvest-number {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.harvest-unit {
+  font-size: 0.85rem;
+}
+
+.harvest-note-small,
+.harvest-forecast {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.harvest-forecast-value {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 注記（手動入力・データが古い）。タイルの下に、1 か所にまとめる */
+.harvest-notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.harvest-notes li {
+  overflow-wrap: anywhere;
+}
+
 /* ダッシュボードのカード（#604）。「現在」は、重点 3 観点の大きなカード（広い幅で 3 列）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
 .current-cards,
 .viewpoint-cards {
@@ -1245,8 +1322,12 @@ input:not([type='radio']) {
   color: var(--status-error-text);
 }
 
-/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。表示の順は、DOM の順のまま */
+/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。「収穫の情報」のタイルは、縦に 1 列。表示の順は、DOM の順のまま */
 @media (max-width: 900px) {
+  .harvest-tiles {
+    grid-template-columns: 1fr;
+  }
+
   .current-cards {
     grid-template-columns: 1fr;
   }

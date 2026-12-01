@@ -2,7 +2,7 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、ステータスごとの観点の数、「現在」セクション（重点 3 観点の大きなカード）、「期間の評価」セクション（10 観点の小さなカード）。
+ * 状態の見かた（凡例）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、ステータスごとの観点の数、「現在」セクション（重点 3 観点の大きなカード）、「期間の評価」セクション（10 観点の小さなカード）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
  * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
@@ -20,6 +20,7 @@ import {
   EVALUATION_STALE_MINUTES,
   isEvaluationStale,
 } from '@smart-farm/shared/constants/evaluation-schedule';
+import { findItemDefinition } from '@smart-farm/shared/constants/items';
 import { formatMetricValueParts, STATUS_INDICATOR_ID } from '@smart-farm/shared/constants/metrics';
 import { MS_PER_SECOND } from '@smart-farm/shared/time';
 import {
@@ -38,6 +39,7 @@ import {
   type PeriodDays,
   type UnknownReason,
 } from '@smart-farm/shared/constants/status';
+import type { HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import type {
   CurrentResult,
   DashboardResponse,
@@ -51,7 +53,12 @@ import { useAppState } from '../components/app-state.tsx';
 import { CollapsiblePanel } from '../components/collapsible-panel.tsx';
 import { currentBasis } from '../components/current-title.ts';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
-import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
+import {
+  formatCount,
+  formatDateTimeJst,
+  formatDateTimeMinutesJst,
+  formatMonthDay,
+} from '../components/format.ts';
 import {
   HorizonControls,
   periodQueryString,
@@ -363,13 +370,14 @@ function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode 
 }
 
 /** 見出しの帯の識別子。開閉の状態は、`DashboardPage` が持つ（読み込み中に、区画が作り直されても、保つため）。 */
-type BandId = 'data-info' | 'summary' | 'current' | 'period';
+type BandId = 'data-info' | 'harvest' | 'summary' | 'current' | 'period';
 
 type BandOpenState = Readonly<Record<BandId, boolean>>;
 
 /** 開閉の既定。「データの情報」だけ閉じ、ほかの区画は開く。 */
 const DEFAULT_BAND_OPEN: BandOpenState = {
   'data-info': false,
+  harvest: true,
   summary: true,
   current: true,
   period: true,
@@ -678,6 +686,99 @@ function SummaryTiles(props: {
   );
 }
 
+/** 収穫量の単位（収穫数の項目の定義の単位。個）。 */
+const HARVEST_UNIT = findItemDefinition('harvestCount')?.unit ?? '';
+
+/** 収穫量のタイルの値。記録がなければ「—」（0 では代用しない。単位も示さない）。 */
+function HarvestValue(props: {
+  readonly testId: string;
+  readonly count: number | null;
+}): ReactNode {
+  return (
+    <span className="harvest-reading">
+      <span className="harvest-number" data-testid={props.testId}>
+        {props.count === null ? MESSAGES.common.missingValue : formatCount(props.count)}
+      </span>
+      {props.count === null ? null : <span className="harvest-unit">{HARVEST_UNIT}</span>}
+    </span>
+  );
+}
+
+/** 今月の見込み（今月のタイルの下の 1 行）。出せないときは、理由つきで「—」。 */
+function HarvestForecast(props: { readonly harvest: HarvestInfo }): ReactNode {
+  const { dashboard } = MESSAGES;
+  const { forecast } = props.harvest;
+  return (
+    <p className="harvest-forecast" data-testid="harvest-forecast">
+      {dashboard.harvestForecastLabel}{' '}
+      {forecast === null ? (
+        <>
+          {MESSAGES.common.missingValue}
+          {dashboard.harvestForecastUnavailable}
+        </>
+      ) : (
+        <>
+          <strong className="harvest-forecast-value">{formatCount(forecast.monthCount)}</strong>{' '}
+          {HARVEST_UNIT}
+          {dashboard.harvestForecastBasis}
+        </>
+      )}
+    </p>
+  );
+}
+
+/** 注記（該当するものだけ。なければ null）。手動入力の日（今月）→ 本日が手動 → データが古い・記録のないロボット。 */
+function harvestNotes(harvest: HarvestInfo): string[] {
+  const { dashboard } = MESSAGES;
+  return [
+    harvest.manualDates.length > 0
+      ? dashboard.harvestNoteManualMonth(harvest.manualDates.map(formatMonthDay))
+      : undefined,
+    harvest.todayIsManual ? dashboard.harvestNoteManualToday : undefined,
+    // 一部のロボットだけ（全台は、値の「—」・「本日の記録がありません」で足りる。「少ない」ではないため）
+    harvest.unavailableRobotCount > 0 && harvest.unavailableRobotCount < harvest.robotCount
+      ? dashboard.harvestNoteStale(harvest.robotCount, harvest.unavailableRobotCount)
+      : undefined,
+  ].filter((note): note is string => note !== undefined);
+}
+
+/**
+ * 「収穫の情報」の帯の本文。「本日の収穫量」「今月の収穫量」の 2 つのタイル（収穫量は、判定ではないため、状態の色でなく、中立の色。
+ * アイコンなし）と、今月の見込み、注記（タイルの下に 1 か所）。
+ */
+function HarvestBody(props: { readonly harvest: HarvestInfo }): ReactNode {
+  const { dashboard } = MESSAGES;
+  const { harvest } = props;
+  const notes = harvestNotes(harvest);
+  return (
+    <>
+      <ul className="harvest-tiles">
+        <li className="harvest-tile" data-testid="harvest-today">
+          <span className="harvest-label">{dashboard.harvestToday}</span>
+          <HarvestValue testId="harvest-today-value" count={harvest.todayCount} />
+          {harvest.todayCount === null ? (
+            <p className="harvest-note-small" data-testid="harvest-today-empty">
+              {dashboard.harvestTodayEmpty}
+            </p>
+          ) : null}
+        </li>
+        <li className="harvest-tile" data-testid="harvest-month">
+          <span className="harvest-label">{dashboard.harvestMonth}</span>
+          <HarvestValue testId="harvest-month-value" count={harvest.monthCount} />
+          <HarvestForecast harvest={harvest} />
+        </li>
+      </ul>
+      {notes.length === 0 ? null : (
+        <ul className="harvest-notes" data-testid="harvest-notes">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function DashboardContent(props: {
   readonly data: DashboardResponse;
   readonly selectedPeriodDays: PeriodDays | undefined;
@@ -747,6 +848,12 @@ function DashboardContent(props: {
       <DataInfoBand data={data} control={bandControl} />
 
       <StatusLegend />
+
+      {data.harvest === null ? null : (
+        <SectionBand id="harvest" title={MESSAGES.dashboard.harvestInfo} control={bandControl}>
+          <HarvestBody harvest={data.harvest} />
+        </SectionBand>
+      )}
 
       <SectionBand id="summary" title={MESSAGES.dashboard.summary} control={bandControl}>
         <SummaryTiles

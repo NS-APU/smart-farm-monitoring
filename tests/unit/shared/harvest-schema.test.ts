@@ -3,13 +3,20 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { HARVEST_DAILY_WINDOW_DAYS } from '../../../src/shared/constants/harvest.ts';
+import {
+  HARVEST_DAILY_WINDOW_DAYS,
+  HARVEST_FORECAST_MIN_DAYS,
+  HARVEST_FORECAST_WINDOW_DAYS,
+} from '../../../src/shared/constants/harvest.ts';
+import { DashboardResponseSchema } from '../../../src/shared/schemas/evaluation.ts';
 import { toEquipmentId } from '../../../src/shared/schemas/common.ts';
 import {
   DailyHarvestDaySchema,
   DailyHarvestRecordSchema,
+  HarvestInfoSchema,
 } from '../../../src/shared/schemas/harvest.ts';
 import { addJstDays } from '../../../src/shared/time.ts';
+import { dashboard, harvestInfo } from '../../support/frontend.ts';
 
 const ROBOT = toEquipmentId('ROBOT-T1');
 
@@ -92,5 +99,45 @@ describe('日ごとの収穫数（ロボット 1 台分）のスキーマ', () =
 describe('窓の定数', () => {
   it('今日を含む 38 日（今月の分と、月初の見込みのための前月の 7 日分。ADR-0028 の D-4）', () => {
     expect(HARVEST_DAILY_WINDOW_DAYS).toBe(38);
+  });
+});
+
+describe('収穫の情報（ダッシュボードの応答）のスキーマ', () => {
+  it('本日・今月の収穫数・手動の日・見込み・台数を受け入れる。記録がない値は null', () => {
+    expect(HarvestInfoSchema.parse(harvestInfo())).toEqual(harvestInfo());
+    const empty = harvestInfo({
+      todayCount: null,
+      monthCount: null,
+      forecast: null,
+      forecastUnavailable: 'INSUFFICIENT_DAYS',
+    });
+    expect(HarvestInfoSchema.parse(empty)).toEqual(empty);
+  });
+
+  it.each([
+    ['日付の形式が違う', { date: '2026/10/09' }],
+    ['収穫数が負', { todayCount: -1 }],
+    ['収穫数が小数', { monthCount: 1.5 }],
+    ['手動の日の形式が違う', { manualDates: ['12/9'] }],
+    ['見込みを出せない理由が不正', { forecastUnavailable: 'UNKNOWN' }],
+    ['見込みの日数が 0', { forecast: { monthCount: 1, dailyAverage: 1, basisDays: 0 } }],
+    ['台数が負', { unavailableRobotCount: -1 }],
+  ])('拒否する: %s', (_name, override) => {
+    expect(HarvestInfoSchema.safeParse({ ...harvestInfo(), ...override }).success).toBe(false);
+  });
+
+  it('見込みの定数: 昨日までの直近 7 日の日平均で、使える日が 3 日未満なら出さない（ADR-0028 の D-3）', () => {
+    expect(HARVEST_FORECAST_WINDOW_DAYS).toBe(7);
+    expect(HARVEST_FORECAST_MIN_DAYS).toBe(3);
+  });
+
+  it('ダッシュボードの応答に、収穫の情報を持てる。以前の応答（持たない）は、null として読む（後方互換）', () => {
+    const withHarvest = DashboardResponseSchema.parse(dashboard({ harvest: harvestInfo() }));
+    expect(withHarvest.harvest).toEqual(harvestInfo());
+
+    const legacy: Record<string, unknown> = { ...dashboard() };
+    delete legacy.harvest;
+    expect(DashboardResponseSchema.parse(legacy).harvest).toBeNull();
+    expect(DashboardResponseSchema.parse({ ...legacy, harvest: null }).harvest).toBeNull();
   });
 });
