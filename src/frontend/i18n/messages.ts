@@ -121,10 +121,10 @@ export const MESSAGES = {
     /** 短期を持たない観点の「現在」（表）。 */
     noCurrent: '現在の評価はありません',
     /** 状態ごとの観点の数の見出し。「現在」と「期間」を、別々に示す（#591）。 */
-    summaryCurrent: '現在（直近24時間）',
+    summaryCurrent: '現在',
     summaryPeriod: '期間の評価',
-    /** カードの区画の見出し。 */
-    currentTitle: '現在（直近24時間）',
+    /** カードの区画の見出し（観点ごとの基準を付けない場合。基準は `viewpoint.currentTitleWithBasis`）。 */
+    currentTitle: '現在',
     periodTitle: '期間の評価',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
@@ -178,7 +178,6 @@ export const MESSAGES = {
     evaluatedAt: '最終の評価',
     goDataEntry: 'データ入力へ',
     goIngestion: '取り込みへ',
-    shortWindow: '直近24時間',
   },
   /** ヘルプヒント（「?」）と、折りたたみ式の凡例（Issue #154）。 */
   help: {
@@ -216,12 +215,19 @@ export const MESSAGES = {
     recommendedAction: '推奨アクション',
     /** 診断結果の 2 つの欄（FR-5.6。#591）。 */
     currentTitle: '現在',
+    /** 「現在」の見出しに添える、観点ごとの基準（ADR-0028 の D-1）。収穫精度は本日、収穫速度・環境適応性は最新の値（記録の時刻つき）。 */
+    currentTitleWithBasis: (basis: string) => `現在 ─ ${basis}`,
+    currentBasisToday: '本日（0 時〜）',
+    currentBasisLatest: (recordedTime: string | null) =>
+      recordedTime === null ? '最新の値' : `最新の値（${recordedTime} の記録）`,
+    /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
+    currentCumulativeNote: '最新の累積値です（累積の基準は、提供元に確認中）',
     periodTitle: '期間の評価',
     noCurrent: '現在の評価はありません',
-    /** 「現在の評価はありません」のヘルプヒント（ADR-0017 D-15。短期評価を持たない観点は、長い期間・一定期間の指標）。 */
+    /** 「現在の評価はありません」のヘルプヒント（ADR-0017 D-15・ADR-0028 D-1。「現在」を持つのは重点 3 観点だけ）。 */
     noCurrentHint: {
       name: '現在の評価',
-      help: 'この観点は、長い期間・一定期間の指標のため、「現在」（直近24時間）の評価を持ちません。「期間の評価」を表示します',
+      help: '「現在」の評価を持つのは、収穫精度・収穫速度・環境適応性だけです。ほかの観点は、長い期間・一定期間の指標のため、期間の評価だけを表示します',
     },
     notEvaluated: 'この観点は、まだ評価されていません。データの取り込み・入力後に表示されます',
     unknownGuide:

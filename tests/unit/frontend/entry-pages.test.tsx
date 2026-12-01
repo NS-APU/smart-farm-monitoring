@@ -388,7 +388,8 @@ describe('データ入力（UC-06。SC-06）', () => {
       { horizon: 'LONG', periodDays: 1 },
       { horizon: 'LONG', periodDays: 7 },
     ];
-    const NOT_USED_SENTENCE = 'この期間は自動取り込みの値を使うため、この入力は評価に使われません';
+    const NOT_USED_SENTENCE =
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）';
 
     async function saveWith(response: Record<string, unknown>): Promise<HTMLElement> {
       renderApp('/data-entry', {
@@ -1145,7 +1146,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       const result = await updateEntry();
 
       expect(within(result).getByTestId('usage-harvestCount').textContent).toBe(
-        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
       );
     });
 

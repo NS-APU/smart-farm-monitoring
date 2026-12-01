@@ -1,14 +1,16 @@
 /**
- * 観点の詳細: 診断結果（UC-02・UC-04。FR-5.5、FR-6.4）。「現在」（短期の評価。直近 24 時間）と「期間の評価」（長期の評価。選んだ期間）を、
+ * 観点の詳細: 診断結果（UC-02・UC-04。FR-5.5、FR-6.4）。「現在」（短期の評価。観点ごとの基準: 本日・最新の値）と「期間の評価」（長期の評価。選んだ期間）を、
  * 別々の欄で示す。ステータス・診断メッセージ・推奨アクション・判定の対象期間・評価の時刻は、欄ごとの 1 回の評価の結果だけから示し、
  * 短期と長期の「悪い方」への合成は、示さない（FR-5.6。#591）。視点（短期・長期）の切り替えは、ない。
- * 評価できない（不明）場合は、その旨と、データの取得・入力を確認する導線を示す。
+ * 評価できない（不明）場合は、その旨を示す。データの取得・入力を確認する導線は、データ不足のときだけ示す
+ * （待てば解消する理由〔本日の収穫数が最低件数に達していない など〕では、診断メッセージの理由だけ。ADR-0028 の D-1）。
  * 短期評価を持たない観点は、「現在」の欄に「現在の評価はありません」を示し、理由のヘルプヒントを添える（SC-03-9）。
  */
 
 import type { ReactNode } from 'react';
 import {
   DEFAULT_PERIOD_DAYS,
+  isDataShortage,
   UNKNOWN_ACTION,
   type PeriodDays,
 } from '@smart-farm/shared/constants/status';
@@ -19,6 +21,7 @@ import type {
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
+import { currentTitle } from './current-title.ts';
 import { formatDateTimeJst } from './format.ts';
 import { HelpHint } from './help-hint.tsx';
 import { RecordResponseLink } from './record-response-link.tsx';
@@ -27,11 +30,6 @@ import { StatusBadge } from './status-badge.tsx';
 /** 「期間の評価」の欄の見出し（選んだ期間つき）。 */
 export function periodTitle(periodDays: PeriodDays | null): string {
   return `${MESSAGES.viewpoint.periodTitle}（${MESSAGES.dashboard.periodDays[periodDays ?? DEFAULT_PERIOD_DAYS]}）`;
-}
-
-/** 「現在」の欄の見出し。 */
-export function currentTitle(): string {
-  return `${MESSAGES.viewpoint.currentTitle}（${MESSAGES.dashboard.shortWindow}）`;
 }
 
 function Period(props: { readonly diagnosis: HorizonDiagnosis }): ReactNode {
@@ -70,6 +68,8 @@ function DiagnosisBlock(props: {
   readonly emptyText: string;
   /** 空の理由の説明（ヘルプヒント）。 */
   readonly emptyHint?: ReactNode;
+  /** 評価がある欄の、見出しの下に添える 1 行の注記。 */
+  readonly note?: ReactNode;
   /** 評価がまだないときに、推奨アクションとして示す文（期間の評価だけ）。 */
   readonly emptyAction?: string;
 }): ReactNode {
@@ -104,6 +104,7 @@ function DiagnosisBlock(props: {
         <span>{props.title}</span>
         <StatusBadge status={diagnosis.status} />
       </h3>
+      {props.note}
       <p className="diagnostic-message" data-testid={messageId}>
         <strong>{MESSAGES.viewpoint.diagnosticMessage}</strong>
         <span>{diagnosis.diagnosticMessage}</span>
@@ -120,6 +121,13 @@ function DiagnosisBlock(props: {
   );
 }
 
+/** 「不明」で、その理由がデータ不足（理由がない以前の保存を含む）か。評価がない・「不明」でない結果は false。 */
+function isDataShortageUnknown(diagnosis: HorizonDiagnosis | null): boolean {
+  return (
+    diagnosis !== null && diagnosis.status === 'UNKNOWN' && isDataShortage(diagnosis.unknownReason)
+  );
+}
+
 export function DiagnosisSection(props: { readonly detail: ViewpointDetailResponse }): ReactNode {
   const { detail } = props;
   return (
@@ -128,8 +136,16 @@ export function DiagnosisSection(props: { readonly detail: ViewpointDetailRespon
       <div className="diagnosis-blocks">
         <DiagnosisBlock
           scope="current"
-          title={currentTitle()}
+          title={currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}
           diagnosis={detail.short}
+          note={
+            // 収穫速度の「現在」は、累積値そのもの（収穫稼働時間・走行停止時間）を示すため、最新の累積値であることを添える
+            detail.viewpointId === 'harvestSpeed' ? (
+              <p className="muted" data-testid="current-cumulative-note">
+                {MESSAGES.viewpoint.currentCumulativeNote}
+              </p>
+            ) : undefined
+          }
           emptyText={
             detail.hasShortHorizon ? MESSAGES.viewpoint.notEvaluated : MESSAGES.viewpoint.noCurrent
           }
@@ -150,10 +166,11 @@ export function DiagnosisSection(props: { readonly detail: ViewpointDetailRespon
           emptyAction={UNKNOWN_ACTION}
         />
       </div>
-      {/* データ不足（不明）の導線は、「現在」「期間の評価」のどちらかが不明、または、評価がまだのとき、欄の下に 1 回だけ示す */}
+      {/* データ不足（不明）の導線は、「現在」「期間の評価」のどちらかがデータ不足で不明、または、評価がまだのとき、欄の下に 1 回だけ示す。
+          待てば解消する理由（件数不足）の不明には、示さない（診断メッセージが、理由を示す） */}
       {detail.long === null ||
-      detail.long.status === 'UNKNOWN' ||
-      detail.short?.status === 'UNKNOWN' ? (
+      isDataShortageUnknown(detail.long) ||
+      isDataShortageUnknown(detail.short) ? (
         <UnknownGuide />
       ) : null}
       {/* 異常・注意のときの、対応の結果の記録への導線。「現在」「期間の評価」のどちらかが異常・注意なら出す（通知と同じ基準） */}

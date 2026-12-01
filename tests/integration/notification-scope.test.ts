@@ -74,6 +74,7 @@ async function notifyStatus(context: TestContext, equipmentId: string, viewpoint
     equipment,
     viewpointId: viewpointId as never,
     status: 'ERROR',
+    horizon: 'LONG',
     diagnosticMessage: `診断 ${equipmentId}`,
   });
   return created.notificationId;

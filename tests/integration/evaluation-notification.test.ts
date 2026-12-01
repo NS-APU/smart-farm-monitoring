@@ -378,7 +378,7 @@ describe('異常検知と通知（UC-10）', () => {
       viewpointId: 'environmentalAdaptability',
       status: 'CAUTION',
     });
-    expect(forSensor?.message).toContain('【注意】環境適応性（テストセンサー）');
+    expect(forSensor?.message).toContain('【注意】環境適応性（テストセンサー）［現在］');
     expect(forSensor?.message).toContain('温度 30.0℃（注意）');
     expect(forSensor?.deliveries.map((delivery) => [delivery.channel, delivery.result])).toEqual([
       ['IN_APP', 'SUCCESS'],
@@ -526,6 +526,103 @@ describe('異常検知と通知（UC-10）', () => {
         'environmentalAdaptability',
       );
       expect(history.map((entry) => entry.status)).toEqual(['CAUTION', 'UNKNOWN']);
+    });
+  });
+
+  describe('通知の本文の評価の種類（Issue #608。ADR-0028 の D-1）', () => {
+    /** センサーの環境適応性の通知（ハウスの集約の結果は通知しない）。 */
+    async function sensorNotification(context: Context) {
+      return (await notificationsOf(context)).find(
+        (item) =>
+          item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+      );
+    }
+
+    it('「現在」だけが悪いとき（期間の評価は正常）は、［現在］と、「現在」の診断メッセージ', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(22, new Date(TEST_NOW.getTime() - 5 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 4 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
+        temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('CAUTION');
+      expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(notification?.message).toContain('温度 30.0℃（注意）');
+    });
+
+    it('「期間の評価」だけが悪いとき（「現在」は正常）は、［期間の評価］と、「期間の評価」の診断メッセージ', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(60, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('ERROR');
+      expect(notification?.message).toContain(
+        '【異常】環境適応性（テストセンサー）［期間の評価］: ',
+      );
+      expect(notification?.message).toContain('温度 41.0℃（異常）');
+    });
+
+    it('同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(32, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
+        temperature(28, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('CAUTION');
+      expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(notification?.message).toContain('温度 28.0℃（注意）');
+      const longResult = await context.container.repositories.evaluations.getLatest(
+        SENSOR_ID,
+        'environmentalAdaptability',
+        'LONG',
+        7,
+      );
+      expect(longResult?.diagnosticMessage).toContain('温度 30.0℃（注意）');
+      const queued = await context.container.repositories.federation.listDue(
+        new Date(TEST_NOW.getTime() + 1000),
+        1000,
+      );
+      const payload = queued.find(
+        (item) => item.targetRef === `${SENSOR_ID}#environmentalAdaptability`,
+      )?.payload;
+      expect(payload).toMatchObject({
+        status: 'CAUTION',
+        metrics: longResult?.metrics,
+        diagnosticMessage: longResult?.diagnosticMessage,
+        recommendedAction: longResult?.recommendedAction,
+        evaluatedAt: longResult?.evaluatedAt,
+      });
+    });
+
+    it('「現在」を持たない観点（7 観点）は、常に［期間の評価］', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      // ロボットのデータがなく取得の割合が低いため、データ活用度合い（ハウス）が「異常」になる
+      const notification = (await notificationsOf(context)).find(
+        (item) => item.viewpointId === 'dataUtilization',
+      );
+      expect(notification?.message).toContain('［期間の評価］: ');
+      expect(notification?.message).not.toContain('［現在］');
     });
   });
 

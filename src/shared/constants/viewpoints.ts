@@ -50,6 +50,22 @@ export function findViewpointMeta(viewpointId: string): ViewpointMeta | undefine
   return VIEWPOINT_BY_ID.get(viewpointId);
 }
 
+/**
+ * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。画面が、「現在」の見出しの基準（本日・最新の値）を示すために使う。
+ * 「現在」を持たない観点は、キーがない。観点の定義（backend の `shortWindow`）と一致することを、テストで確かめる。
+ * - CALENDAR_DAY: 本日（日本時間の 0 時から現在まで）
+ * - LATEST: 最新の値
+ */
+export type ShortWindowKind = 'CALENDAR_DAY' | 'LATEST';
+
+export const SHORT_WINDOW_KIND_BY_VIEWPOINT: Readonly<
+  Partial<Record<ViewpointId, ShortWindowKind>>
+> = {
+  harvestAccuracy: 'CALENDAR_DAY',
+  harvestSpeed: 'LATEST',
+  environmentalAdaptability: 'LATEST',
+};
+
 /** 満足度の入力対象となる観点（満足度以外の9観点）。 */
 export const SATISFACTION_TARGET_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOINT_IDS.filter(
   (id) => id !== 'satisfaction',

@@ -41,6 +41,12 @@ export function formatDateTimeJst(iso: string | null | undefined): string {
   return formatWith(DATE_TIME_FORMAT, iso);
 }
 
+/** 日時の、日本時間の時刻を「12:34」の形式にする。欠損・解釈できない日時は「—」。 */
+export function formatTimeJst(iso: string | null | undefined): string {
+  const parts = iso === null || iso === undefined ? undefined : jstParts(iso);
+  return parts === undefined ? MESSAGES.common.missingValue : parts.time;
+}
+
 /** 日時を「2026/10/09 12:34」の形式（日本時間。秒は省く）にする。欠損は「—」。ダッシュボードの、判定の対象期間に使う。 */
 export function formatDateTimeMinutesJst(iso: string | null | undefined): string {
   return formatWith(DATE_TIME_MINUTES_FORMAT, iso);

@@ -95,7 +95,7 @@ function unknownResult(
       details: [],
       isCustomCriteria,
     }),
-    recommendedAction: buildRecommendedAction(definition, 'UNKNOWN'),
+    recommendedAction: buildRecommendedAction(definition, 'UNKNOWN', unknownReason),
     unknownReason,
   };
 }

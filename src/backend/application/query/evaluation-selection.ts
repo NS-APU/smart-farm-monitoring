@@ -3,7 +3,7 @@
  * 短期は期間を持たず（periodDays が null）、長期は選択した期間の結果を使う。
  */
 
-import type { Horizon, PeriodDays } from '@smart-farm/shared/constants/status';
+import type { Horizon, PeriodDays, UnknownReason } from '@smart-farm/shared/constants/status';
 import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
 import type { ViewpointDefinition } from '../../domain/evaluation/definition.ts';
@@ -49,4 +49,20 @@ export function selectDisplayedResult<Long extends EvaluationResult | undefined>
   return useShort
     ? { display: shortResult, horizonUsed: 'SHORT' }
     : { display: longResult, horizonUsed: 'LONG' };
+}
+
+/**
+ * 結果の「不明」の理由と、「現在」の基準の時刻（API の応答に付ける）。「不明」以外の理由は null。
+ * 「不明」で、理由がない結果（以前に保存した結果）は、データ不足として返す（ADR-0028 の D-1）。
+ */
+export function unknownReasonFields(
+  result: Pick<EvaluationResult, 'status' | 'unknownReason' | 'basisObservedAt'>,
+): {
+  readonly unknownReason: UnknownReason | null;
+  readonly basisObservedAt: string | null;
+} {
+  return {
+    unknownReason: result.status === 'UNKNOWN' ? (result.unknownReason ?? 'DATA_SHORTAGE') : null,
+    basisObservedAt: result.basisObservedAt ?? null,
+  };
 }

@@ -4,7 +4,7 @@
  * （NFR-2.7, NFR-8.2、architecture.md 7章）。
  */
 
-import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import type { ShortWindowKind, ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 
 /** 期間で集計した入力値。取得できていない項目は、キーを持たない（0 で代用しない）。 */
@@ -25,11 +25,11 @@ export interface Measures {
 export type MetricValueMap = Readonly<Record<string, number | null>>;
 
 /**
- * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。
- * - CALENDAR_DAY: 本日（日本時間の 0 時から現在まで）の期間の値（収穫精度）
+ * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。定義は、画面と共有する（`shared/constants/viewpoints.ts`）。
+ * - CALENDAR_DAY: 本日の期間の値（収穫精度）
  * - LATEST: 最新の値（収穫速度・環境適応性）。古さの上限は、設備ごと（scope-evaluator の `ShortBasis`）
  */
-export type ShortWindowKind = 'CALENDAR_DAY' | 'LATEST';
+export type { ShortWindowKind };
 
 /** 「現在」の評価に必要な最低件数。満たさない間は「不明」（待てば解消する）。 */
 export interface MinimumSample {

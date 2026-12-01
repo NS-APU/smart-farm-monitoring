@@ -136,7 +136,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await expect(page.getByTestId('status-history')).toBeVisible();
     // 3. システムが、「期間の評価」のフィードバックと、「現在」のフィードバックを、並べて提示する
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(page.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(page.getByTestId('diagnosis-current')).toContainText('正常');
     // 視点（短期・長期）の切り替えは、ない
     await expect(page.getByRole('radio', { name: '短期' })).toHaveCount(0);
@@ -524,7 +524,7 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     const short = page.getByTestId('diagnosis-current');
     const long = page.getByTestId('diagnosis-period');
-    await expect(short).toContainText('現在（直近24時間）');
+    await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('環境適応性: 異常。温度 40.0℃（異常）');
     await expect(short).toContainText('対応が必要な状態です');
