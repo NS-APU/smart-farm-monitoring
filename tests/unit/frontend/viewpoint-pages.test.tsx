@@ -474,7 +474,7 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 });
 
 describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
-  it('見出し（h2）は、推奨アクション・現在（重点 2 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく', async () => {
+  it('見出し（h2）は、推奨アクション・現在（重点 2 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく。内訳に、見える見出しはない（#619 の #11）', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -487,7 +487,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
       '現在',
       '期間の評価（直近7日。満足度は直近30日）',
     ]);
-    expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
   });
 
   it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、「現在」のカードの後ろに、「期間の評価」（先頭に内訳、続いてカード）が並ぶ（#604・#605）', async () => {
@@ -516,7 +516,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     ).toBeTruthy();
   });
 
-  it('カードは、「現在」（短期の評価。重点 2 観点）と「期間の評価」を、別々のカードで示す。値・状態・診断・推奨アクション・評価の時刻は、カードごとの 1 回の評価の結果。悪い方の合成の注記は、ない（#591・#604）', async () => {
+  it('カードは、「現在」（短期の評価。重点 2 観点）と「期間の評価」を、別々のカードで示す。値・状態・評価の時刻は、カードごとの 1 回の評価の結果（診断・推奨アクションは、カードに出さない。#619）。悪い方の合成の注記は、ない（#591・#604）', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -555,13 +555,14 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     const period = screen.getByTestId('period-harvestSpeed');
     expect(current.querySelector('.card-head .status-badge')?.textContent).toContain('異常');
     expect(current.querySelector('.card-basis')?.textContent).not.toContain('直近24時間');
-    expect(current.textContent).toContain('収穫速度: 異常（現在）');
-    expect(current.textContent).toContain('現在の推奨アクション');
+    // 異常のカードでも、診断メッセージ・推奨アクションは出さない（推奨アクションの帯と、観点の詳細で読む）
+    expect(current.textContent).not.toContain('収穫速度: 異常（現在）');
+    expect(current.textContent).not.toContain('現在の推奨アクション');
     expect(current.textContent).toContain('3.000回/時間');
     expect(screen.getByTestId('current-harvestSpeed-evaluated-at').textContent).toBe(
       '評価: 2026/10/09 12:04',
     );
-    // 「期間の評価」は正常のため、数値だけ（診断・推奨アクションは、観点の詳細で読める）
+    // 「期間の評価」も、数値だけ（診断・推奨アクションは、観点の詳細で読める）
     expect(period.querySelector('.card-head .status-badge')?.textContent).toContain('正常');
     expect(period.textContent).not.toContain('収穫速度: 正常（期間）');
     expect(period.textContent).not.toContain('期間の推奨アクション');
@@ -601,13 +602,13 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     const cells = (status: string) =>
-      [...screen.getByTestId(`breakdown-${status}`).querySelectorAll('td')].map(
+      [...screen.getByTestId(`breakdown-${status}`).querySelectorAll('td.breakdown-number')].map(
         (cell) => cell.textContent,
       );
     // 「現在」は異常だが、「期間の評価」は 2 観点とも正常（内訳は、「期間の評価」だけ）
     expect(cells('ERROR')).toEqual(['0', '0%']);
     expect(cells('NORMAL')).toEqual(['2', '100%']);
-    expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
+    expect(screen.getByRole('table', { name: '状態ごとの観点の数（全 2 観点）' })).toBeDefined();
     expect(screen.queryByTestId('summary-current')).toBeNull();
     expect(screen.getAllByTestId('breakdown')).toHaveLength(1);
   });
@@ -1880,7 +1881,7 @@ describe('判断基準の表の、狭い幅のカード（#151。SC-03）', () =
 describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
   const RECORD = '対応の結果を記録する';
 
-  it('ダッシュボードのカード: 異常・注意のカードだけに出る。押すと、ダッシュボードの対象のハウスを指定して、データ入力へ移る。正常・不明には出さない', async () => {
+  it('ダッシュボードのカード・推奨アクションの帯には出ない（観点の詳細に残る。#619 の #5・#10）。どの状態のカードにも、データ入力へのリンクの「対応の結果を記録する」はない', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -1902,16 +1903,14 @@ describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
     });
     await screen.findByRole('heading', { name: '安全性' });
 
+    expect(screen.queryAllByRole('link', { name: RECORD })).toHaveLength(0);
+    expect(screen.queryByText(RECORD)).toBeNull();
+    // 異常・注意のカードからは、観点名のリンク（観点の詳細へ）で、記録の導線に入る
     expect(
       within(screen.getByTestId('period-harvestSpeed'))
-        .getByRole('link', { name: RECORD })
+        .getByRole('link', { name: '収穫速度' })
         .getAttribute('href'),
-    ).toBe('/data-entry?equipmentId=HOUSE-01');
-    expect(within(cardOf('耐久性')).getByRole('link', { name: RECORD }).getAttribute('href')).toBe(
-      '/data-entry?equipmentId=HOUSE-01',
-    );
-    expect(within(cardOf('安全性')).queryByRole('link', { name: RECORD })).toBeNull();
-    expect(within(cardOf('満足度')).queryByRole('link', { name: RECORD })).toBeNull();
+    ).toBe('/?viewpoint=harvestSpeed');
   });
 
   it('観点の詳細: 注意・異常のとき、診断結果に出る（評価した設備を指定する）。正常のとき出さない。不明のときは、既存の案内（データ入力へ）だけで、重複して出さない', async () => {

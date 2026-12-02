@@ -2,7 +2,8 @@
  * ダッシュボード（SC-02）の「現在」「期間の評価」セクションと、観点のカード（Issue #604。ADR-0028 の D-1・D-2）の単体テスト。
  * - 「現在」セクション: 重点 2 観点（収穫速度 → 環境適応性。収穫精度は、「現在」を持たない。#619 の論点 1）の大きなカード。「期間の評価」セクション: 10 観点すべての小さなカード（表示順）
  * - カードの枠の色は、そのカードの評価の状態（以前の「悪い方」の合成は、やめた）。バッジの文字・アイコンも示す
- * - 異常・注意のカードだけが、診断メッセージ・推奨アクション・「対応の結果を記録する」を持つ。正常は数値だけ。不明は理由 1 行（データ不足のときだけ案内）
+ * - カードに、診断メッセージ・推奨アクション・「対応の結果を記録する」は出さない（異常・注意のカードでも。#619 の論点 2）。不明は理由 1 行（データ不足のときだけ案内）
+ * - 各メトリクスは、小さなカード（ミニカード。指標名と右上のヘルプヒント、判定の印・値・単位。#619 の #8・#9）
  * - 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない）
  * - 観点別の状態の表は、廃止した
  * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
@@ -67,6 +68,15 @@ function must<T>(value: T | null): T {
     throw new Error('テストの前提: 要素がある');
   }
   return value;
+}
+
+/** 配列の n 番目の要素を取り出す（なければ、テストを失敗させる）。 */
+function nth<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) {
+    throw new Error('テストの前提: 要素がある');
+  }
+  return item;
 }
 
 const route = (body: ReturnType<typeof dashboard>) => ({
@@ -194,6 +204,95 @@ describe('「現在」セクション（重点 2 観点の大きなカード）'
     const status = within(element).getByText('転倒（姿勢異常）').closest('dd');
     expect(status?.className).toContain('metric-error');
     expect(status?.textContent).toContain('異常');
+  });
+
+  it('各メトリクスは、ミニカード（`div.metric-card`）。上段（dt）に指標名（左）とヘルプヒント（右上）、下段（dd）に判定の印・値・単位。ステータスコードも同じ形', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                metrics: { averageSecondsPerFruit: 72, travelStoppedRatePercent: 2 },
+                metricStatuses: { averageSecondsPerFruit: 'CAUTION' },
+                statusDetail: { code: 'FALLEN', name: '転倒（姿勢異常）', category: 'ERROR' },
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    const list = must(element.querySelector('dl.metrics'));
+    // ミニカードは、dl の直下。指標 2 つ + ステータスコード 1 つ
+    const miniCards = Array.from(list.children);
+    expect(miniCards).toHaveLength(3);
+    for (const mini of miniCards) {
+      expect(mini.tagName).toBe('DIV');
+      expect(mini.className).toContain('metric-card');
+      // 上段（dt）→ 下段（dd）の順。dt の中は、指標名（span）→ ヘルプヒント（あるときだけ。右端）
+      const [head, body] = Array.from(mini.children);
+      expect(head?.tagName).toBe('DT');
+      expect(head?.className).toContain('metric-card-head');
+      expect(head?.firstElementChild?.className).toContain('metric-card-name');
+      expect(body?.tagName).toBe('DD');
+      expect(mini.children).toHaveLength(2);
+    }
+    const first = nth(miniCards, 0);
+    expect(first.querySelector('.metric-card-name')?.textContent).toBe('平均処理時間');
+    // ヘルプヒントは、上段の最後（右上）。下段（値）の中にはない
+    const head = must(first.querySelector('dt'));
+    expect(head.lastElementChild?.getAttribute('data-testid')).toBe('help-hint');
+    expect(first.querySelector('dd [data-testid="help-hint"]')).toBeNull();
+    // 判定の印（アイコン）→ 値 → 単位の順
+    const body = must(first.querySelector('dd'));
+    expect(body.firstElementChild?.className).toContain('metric-mark');
+    expect(body.querySelector('.metric-reading')?.textContent).toBe('72.0秒/果実');
+    // ステータスコード: 指標名「ステータス」の下段に、印と名前
+    const statusMini = nth(miniCards, 2);
+    expect(statusMini.querySelector('.metric-card-name')?.textContent).toBe('ステータス');
+    expect(statusMini.querySelector('dd .metric-mark')).not.toBeNull();
+    expect(statusMini.querySelector('dd .metric-name')?.textContent).toBe('転倒（姿勢異常）');
+  });
+
+  it('判定の印のない値（指標の判定がない）・「—」・単位のない値も、同じミニカードで示す（印と単位の要素は作らない）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                metrics: { averageSecondsPerFruit: null, travelStoppedRatePercent: 2 },
+                metricStatuses: {},
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    const miniCards = Array.from(must(element.querySelector('dl.metrics')).children);
+    expect(miniCards).toHaveLength(2);
+    const empty = nth(miniCards, 0);
+    expect(empty.querySelector('.metric-number')?.textContent).toBe('—');
+    expect(empty.querySelector('.metric-unit')).toBeNull();
+    expect(empty.querySelector('.metric-mark')).toBeNull();
+    expect(empty.querySelector('dd')?.className).toContain('metric-none');
+  });
+
+  it('「期間の評価」のカードも、同じミニカード（ダッシュボードのカードの両方が対象）。観点の詳細の指標の表は、変えない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    const element = await periodCard('safety');
+
+    const miniCards = element.querySelectorAll('dl.metrics > div.metric-card');
+    expect(miniCards.length).toBeGreaterThan(0);
+    for (const mini of miniCards) {
+      expect(mini.querySelector(':scope > dt.metric-card-head > .metric-card-name')).not.toBeNull();
+    }
   });
 
   it('評価の時刻（分まで）と、カスタムの判断基準の注記を、小さな行で示す', async () => {
@@ -389,19 +488,16 @@ describe('「期間の評価」セクション（10 観点の小さなカード�
     expect(band.querySelector('ul.viewpoint-cards')).not.toBeNull();
   });
 
-  it('「重点」のラベルは、「期間の評価」の重点 2 観点のカードだけに付く（文字で示す）。「現在」のカード・ほかの観点にはない', async () => {
+  it('「重点」のラベルは、どのカードにもない（「期間の評価」の重点 2 観点のカードにも付けない。#619 の #14）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-period');
 
-    const labelled = Array.from(document.querySelectorAll('.key-label')).map((label) =>
-      label.closest('li')?.getAttribute('data-testid'),
-    );
-    expect(labelled).toEqual(KEY_VIEWPOINT_IDS.map((id) => `period-${id}`));
-    for (const label of document.querySelectorAll('.key-label')) {
-      expect(label.textContent).toBe('重点');
+    expect(document.querySelectorAll('.key-label')).toHaveLength(0);
+    for (const id of KEY_VIEWPOINT_IDS) {
+      expect(within(await periodCard(id)).queryByText('重点')).toBeNull();
+      expect(within(await currentCard(id)).queryByText('重点')).toBeNull();
     }
     expect(within(await periodCard('safety')).queryByText('重点')).toBeNull();
-    expect(within(await currentCard('harvestSpeed')).queryByText('重点')).toBeNull();
   });
 
   it('基準の小見出しは、「期間の評価」のカードには、ない', async () => {
@@ -490,7 +586,7 @@ describe('判定の対象期間は、「期間の評価」の見出しに示す'
 });
 
 describe('カードの内容（状態ごと）', () => {
-  it('異常のカード: 診断メッセージ・推奨アクション・「対応の結果を記録する」（データ入力へ、対象のハウスを指定）を示す。「現在」と「期間の評価」で、それぞれの評価の文を示す', async () => {
+  it('異常・注意のカードにも、診断メッセージ・推奨アクション・「対応の結果を記録する」は出さない（「現在」「期間の評価」の両方。#619 の論点 2）。メトリクス・評価の時刻は残る', async () => {
     renderApp(
       '/',
       route(
@@ -506,59 +602,52 @@ describe('カードの内容（状態ごと）', () => {
               diagnosticMessage: '収穫速度: 注意（期間の原因）',
               recommendedAction: '期間の対応を行う',
             },
+            safety: periodStatus('ERROR'),
           }),
         }),
       ),
     );
 
-    const current = await currentCard('harvestSpeed');
-    expect(current.querySelector('.diagnostic')?.textContent).toBe('収穫速度: 異常（現在の原因）');
-    expect(current.querySelector('.action')?.textContent).toBe('推奨アクション: 現在の対応を行う');
-    expect(
-      within(current).getByRole('link', { name: '対応の結果を記録する' }).getAttribute('href'),
-    ).toBe('/data-entry?equipmentId=HOUSE-01');
-
-    const period = await periodCard('harvestSpeed');
-    expect(period.querySelector('.diagnostic')?.textContent).toBe('収穫速度: 注意（期間の原因）');
-    expect(period.querySelector('.action')?.textContent).toBe('推奨アクション: 期間の対応を行う');
-    expect(
-      within(period).getByRole('link', { name: '対応の結果を記録する' }).getAttribute('href'),
-    ).toBe('/data-entry?equipmentId=HOUSE-01');
+    const cards = [
+      await currentCard('harvestSpeed'),
+      await periodCard('harvestSpeed'),
+      await periodCard('safety'),
+    ];
+    for (const element of cards) {
+      const id = element.getAttribute('data-testid') ?? '';
+      expect(element.querySelector('.diagnostic'), id).toBeNull();
+      expect(element.querySelector('.action'), id).toBeNull();
+      expect(within(element).queryByText(/推奨アクション/), id).toBeNull();
+      expect(within(element).queryByText(/対応の結果を記録する/), id).toBeNull();
+      expect(element.querySelector('a[href^="/data-entry"]'), id).toBeNull();
+      // 診断・推奨アクションの文も、カードにはない
+      expect(element.textContent, id).not.toContain('の原因');
+      expect(element.textContent, id).not.toContain('の対応を行う');
+      // 残るもの: 観点名のリンク 1 つ・状態のバッジ・メトリクス・評価の時刻
+      expect(within(element).getAllByRole('link'), id).toHaveLength(1);
+      expect(element.querySelector('.status-badge'), id).not.toBeNull();
+      expect(element.querySelector('dl.metrics'), id).not.toBeNull();
+      expect(element.querySelector('.evaluated-at'), id).not.toBeNull();
+    }
+    expect(within(await currentCard('harvestSpeed')).getByText('異常')).toBeDefined();
+    expect(within(await periodCard('safety')).getByText('異常')).toBeDefined();
   });
 
-  it('記録のリンクは、そのカードの評価の状態で決まる（現在が異常・期間が正常なら、「現在」のカードにだけ付く）', async () => {
+  it('異常・注意でも、カスタムの判断基準の注記は残る', async () => {
     renderApp(
       '/',
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestSpeed: {
-              status: 'ERROR',
-              statuses: { short: 'ERROR', long: 'NORMAL' },
-              current: currentResult({ status: 'ERROR' }),
-            },
+            safety: { ...periodStatus('ERROR'), isCustomCriteria: true },
           }),
         }),
       ),
     );
 
-    const current = await currentCard('harvestSpeed');
-    const period = await periodCard('harvestSpeed');
-    expect(within(current).queryByRole('link', { name: '対応の結果を記録する' })).not.toBeNull();
-    expect(within(period).queryByRole('link', { name: '対応の結果を記録する' })).toBeNull();
-    expect(period.querySelector('.diagnostic')).toBeNull();
-    expect(period.querySelector('.action')).toBeNull();
-  });
-
-  it('注意のカードも、診断メッセージ・推奨アクション・記録のリンクを示す', async () => {
-    renderApp('/', route(dashboard({ viewpoints: tenCards({ safety: periodStatus('CAUTION') }) })));
-    const element = await periodCard('safety');
-
-    expect(element.querySelector('.diagnostic')?.textContent).toBe('安全性: 期間の診断');
-    expect(element.querySelector('.action')?.textContent).toBe(
-      '推奨アクション: 安全性の期間の推奨アクション',
+    expect((await periodCard('safety')).querySelector('.custom-criteria')?.textContent).toBe(
+      'カスタムの判断基準',
     );
-    expect(within(element).getByRole('link', { name: '対応の結果を記録する' })).toBeDefined();
   });
 
   it('正常のカードは、数値だけ（診断メッセージ・推奨アクション・記録のリンク・案内は、ない）', async () => {
@@ -741,7 +830,7 @@ describe('区画の構成と見出しの帯', () => {
     expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
   });
 
-  it('見出し（h2）は、データの情報 → 推奨アクション → 現在 → 期間の評価（対象期間つき）の順。状態ごとの観点の数は、「期間の評価」の中の小見出し（h3）になる（#605）', async () => {
+  it('見出し（h2）は、データの情報 → 推奨アクション → 現在 → 期間の評価（対象期間つき）の順。「期間の評価」の先頭の内訳には、見える見出し（h3「状態ごとの観点の数」）はない。表の名前（読み上げ用）は残る（#619 の #11）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-current');
 
@@ -755,18 +844,20 @@ describe('区画の構成と見出しの帯', () => {
     ]);
     const period = screen.getByTestId('band-period');
     expect(
-      within(period).getByRole('heading', { level: 3, name: '状態ごとの観点の数' }),
+      within(period).queryByRole('heading', { level: 3, name: '状態ごとの観点の数' }),
+    ).toBeNull();
+    expect(
+      within(period).getByRole('table', { name: '状態ごとの観点の数（全 10 観点）' }),
     ).toBeDefined();
   });
 
-  it('区画の並びは、操作 → データの情報 → 状態の見かた → 推奨アクション → 現在 → 期間の評価（先頭に状態ごとの観点の数の内訳 → 10 観点のカード）', async () => {
+  it('区画の並びは、操作 → データの情報 → 推奨アクション → 現在 → 期間の評価（先頭に状態ごとの観点の数の内訳 → 10 観点のカード）。「状態の見かた」（凡例）は、ない（#619 の #4・#12）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-current');
 
     const ids = [
       'dashboard-controls',
       'band-data-info',
-      'status-legend',
       'band-actions',
       'band-current',
       'band-period',
@@ -783,6 +874,8 @@ describe('区画の構成と見出しの帯', () => {
         ).toBeTruthy();
       }
     }
+    expect(screen.queryByTestId('status-legend')).toBeNull();
+    expect(screen.queryByRole('button', { name: '状態の見かた' })).toBeNull();
   });
 
   it('「現在」「期間の評価」の帯は、既定で開いていて、見出しを押して開閉できる（カードは、帯の中にある）', async () => {

@@ -714,23 +714,15 @@ input:not([type='radio']) {
 }
 
 /*
- * 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。Issue #605。ADR-0028 の D-2）。
- * 色は、既存の状態のトークンだけを使う（新しい色は足さない）。扇形に文字は載せず、状態名・件数・割合は表に載せる（色が見えなくても読める）。
- * 不明は、斜線で塗る（色の差だけに頼らない）。ドーナツが左・表が右。900px 以下は縦並び（ドーナツが上。下の @media）。
+ * 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。Issue #605。ADR-0028 の D-2）。見える見出しはない（表の名前は、読み上げ用の caption。#619）。
+ * 色は、既存の状態のトークンだけを使う（新しい色は足さない）。扇形に文字は載せず、状態名・件数・割合・意味は表に載せる（色が見えなくても読める）。
+ * 不明は、斜線で塗る（色の差だけに頼らない）。ドーナツが左・表が右（表は、残りの幅いっぱいに広げ、意味の列が折り返して広がる）。900px 以下は縦並び（ドーナツが上。下の @media）。
  */
-.breakdown-section {
-  margin: 0 0 var(--space);
-}
-
-.breakdown-section h3 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-
 .breakdown {
   display: flex;
   align-items: center;
   gap: 24px 32px;
+  margin: 0 0 var(--space);
   padding: var(--space);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -796,9 +788,8 @@ input:not([type='radio']) {
 }
 
 .breakdown-table {
-  flex: 1 1 280px;
+  flex: 1 1 0;
   min-width: 0;
-  max-width: 560px;
   border-collapse: collapse;
 }
 
@@ -815,9 +806,20 @@ input:not([type='radio']) {
 }
 
 .breakdown-table .breakdown-number {
+  min-width: 4rem;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* 意味の列: 折り返して広がる（長い文は、行の高さが増える）。状態・件数・割合は、折り返さない */
+.breakdown-table .breakdown-meaning {
+  overflow-wrap: anywhere;
+}
+
+.breakdown-table tbody .breakdown-meaning {
+  color: var(--color-text);
+  font-size: 0.9rem;
 }
 
 .breakdown-row {
@@ -838,6 +840,7 @@ input:not([type='radio']) {
   align-items: center;
   gap: 8px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .breakdown-status-normal {
@@ -1011,7 +1014,7 @@ input:not([type='radio']) {
 }
 
 /* 推奨アクションの帯（#606）。項目は縦に並べた行。左に状態の色の太い線（4px。既存の status-border-* の色）、異常の項目だけ薄い塗り（status-border-error の塗り）。
-   観点名のリンクの当たり範囲は、::after で項目全体に広げる（リンクの入れ子にしない）。記録のリンクは、別の押せる部分として、その上に重ねる（z-index）。 */
+   観点名のリンクの当たり範囲は、::after で項目全体に広げる（リンクの入れ子にしない）。項目のリンクは、観点名の 1 つだけ（「対応の結果を記録する」は、観点の詳細に残る。#619）。 */
 .action-items {
   display: grid;
   gap: 8px;
@@ -1023,7 +1026,7 @@ input:not([type='radio']) {
 .action-item {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 4px var(--space);
   min-width: 0;
@@ -1039,7 +1042,6 @@ input:not([type='radio']) {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  grid-column: 1 / -1;
   min-width: 0;
 }
 
@@ -1083,20 +1085,6 @@ input:not([type='radio']) {
   overflow-wrap: anywhere;
 }
 
-.action-item-record {
-  min-width: 0;
-}
-
-.action-item-record .record-response {
-  margin: 0;
-}
-
-/* 重ねるのは、リンクの文字の範囲だけ（行の余白は、項目全体のリンクの当たり範囲のまま） */
-.action-item-record .record-response a {
-  position: relative;
-  z-index: 1;
-}
-
 .actions-empty {
   display: flex;
   align-items: center;
@@ -1105,7 +1093,7 @@ input:not([type='radio']) {
   overflow-wrap: anywhere;
 }
 
-/* ダッシュボードのカード（#604）。「現在」は、重点 2 観点の大きなカード（広い幅で 2 列、900px 以下で 1 列。#619）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
+/* ダッシュボードのカード（#604）。「現在」は、重点 2 観点の大きなカード（広い幅で 2 列、900px 以下で 1 列。#619）、「期間の評価」は、10 観点の小さなカード（2 列 × 5 行に固定。600px 未満は 1 列。#619） */
 .current-cards,
 .viewpoint-cards {
   display: grid;
@@ -1120,7 +1108,7 @@ input:not([type='radio']) {
 }
 
 .viewpoint-cards {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .result-card {
@@ -1154,17 +1142,51 @@ input:not([type='radio']) {
   border-color: var(--status-unknown-main);
 }
 
-/* カードの主要な指標: 値（数値）を大きく、ラベルと単位を小さく。「現在」のカードの値は、「期間の評価」より一段大きい（#604） */
+/*
+ * カードの主要な指標（#604・#619）: 各メトリクスは、枠線＋淡い中立の背景の小さなカード（ミニカード。.metric-card）。
+ * 上段（dt）に指標名（左）とヘルプヒント（右上）、下段（dd）に判定の印・値（大）・単位（小）。判定の印と値の色は状態の色のまま、枠・背景は中立（色だけに頼らない）。
+ * 「現在」のカードの値は、「期間の評価」より一段大きい。
+ * ミニカードは、2 列の格子（カードの幅が、1 列 8.5rem に満たないほど狭いときと、600px 未満の画面は 1 列）。
+ */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-  gap: 8px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(max(8.5rem, calc((100% - 8px) / 2)), 1fr));
+  gap: 8px;
   margin: 8px 0;
 }
 
-.metrics dt {
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+/* 上段: 指標名は左、ヘルプヒントは右上（折り返しても、右上に残る） */
+.metric-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 22px;
   color: var(--color-muted);
   font-size: 0.8rem;
+}
+
+.metric-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.metric-card-head .help-hint {
+  flex: none;
+  margin-left: 0;
 }
 
 .metrics dd {
@@ -1233,16 +1255,6 @@ input:not([type='radio']) {
   margin: 0;
   color: var(--color-muted);
   font-size: 0.85rem;
-}
-
-/* 重点観点のラベル（「期間の評価」のカード）。文字で示し、色だけに頼らない */
-.key-label {
-  padding: 0 8px;
-  border: 1px solid var(--color-border-control);
-  border-radius: 999px;
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  white-space: nowrap;
 }
 
 /* 古さの上限を超えた「現在」の値の注記（値の近く。計測時刻と、状態を判定していない理由） */
@@ -1570,7 +1582,7 @@ input:not([type='radio']) {
   color: var(--status-error-text);
 }
 
-/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。「収穫の情報」のタイルは、縦に 1 列。状態ごとの観点の数の内訳は、縦並び（ドーナツが上）。表示の順は、DOM の順のまま */
+/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列。広い幅から 2 列 × 5 行のまま）。「収穫の情報」のタイルは、縦に 1 列。状態ごとの観点の数の内訳は、縦並び（ドーナツが上）。表示の順は、DOM の順のまま */
 @media (max-width: 900px) {
   .breakdown {
     flex-direction: column;
@@ -1590,24 +1602,42 @@ input:not([type='radio']) {
     grid-template-columns: 1fr;
   }
 
-  /* 推奨アクションの項目: 「対応の結果を記録する」を、推奨アクションの下に回り込ませる */
-  .action-item {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-
   .current-cards {
     grid-template-columns: 1fr;
-  }
-
-  .viewpoint-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 599px) {
   .viewpoint-cards {
     grid-template-columns: 1fr;
+  }
+
+  /* ミニカードは、1 列（ヘルプヒントは、右上のまま） */
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+
+  /* 内訳の表: 意味の列が読めるよう、余白を詰める（折り返して、横スクロールなし） */
+  .breakdown {
+    padding: 12px;
+  }
+
+  .breakdown-table th,
+  .breakdown-table td {
+    padding: 8px 6px;
+  }
+
+  .breakdown-table .breakdown-number {
+    min-width: 3rem;
+  }
+
+  .breakdown-table .breakdown-status {
+    gap: 6px;
+  }
+
+  /* 色の見本は、狭い幅では省く（状態は、アイコンと文字でも示す。意味の列の幅を確保する） */
+  .breakdown-swatch {
+    display: none;
   }
 }
 
@@ -1776,7 +1806,7 @@ input:not([type='radio']) {
   cursor: not-allowed;
 }
 
-/* 「対応の結果を記録する」（異常・注意の観点のカード・詳細。SC-02-10） */
+/* 「対応の結果を記録する」（異常・注意の観点の詳細。SC-02-10） */
 .record-response {
   margin: 8px 0 0;
 }

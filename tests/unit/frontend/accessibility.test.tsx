@@ -206,13 +206,12 @@ describe('画面のタイトル・見出し・通知の件数（V-154・V-163・
     });
   });
 
-  it('ダッシュボードに、区画の見出し（h2）がある。状態ごとの観点の数は、「期間の評価」の中の小見出し（h3）で、表の名前（見えない文字）に総数を補う', async () => {
+  it('ダッシュボードに、区画の見出し（h2）がある。状態ごとの観点の数は、見える見出しを持たず、表の名前（見えない文字）に総数を補う（#619 の #11）', async () => {
     renderApp();
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
-    expect(screen.queryByRole('heading', { level: 2, name: '状態ごとの観点の数' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: '現在' })).toBeDefined();
     expect(
       screen.getByRole('heading', { level: 2, name: '期間の評価（直近7日。満足度は直近30日）' }),

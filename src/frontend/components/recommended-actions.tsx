@@ -1,9 +1,9 @@
 /**
  * 推奨アクションの帯の本文（Issue #606。ADR-0028 の D-2。#602 の論点 5）。項目の選び方は recommended-actions-model.ts。
  * 項目（縦に並べた行。`<ul>`）: 1 行目 = 観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル（「現在」または「期間の評価」。文字）・
- * 「対象: 設備名」（あるときだけ）、2 行目 = 推奨アクションの文、末尾 = 「対応の結果を記録する」。
- * 押す操作: 観点名のリンクの当たり範囲を、疑似要素（`::after`）で、項目全体に広げる（リンクの入れ子にしない）。記録のリンクは、別の押せる部分として、その上に重ねる。
- * Tab の順は、DOM の順（観点名 → 記録のリンク）。0 件のときは、アイコン付きの 1 行（判定できていない観点があれば、末尾に添える）。
+ * 「対象: 設備名」（あるときだけ）、2 行目 = 推奨アクションの文。「対応の結果を記録する」は出さない（観点の詳細に残る。#619 の #5）。
+ * 押す操作: 観点名のリンクの当たり範囲を、疑似要素（`::after`）で、項目全体に広げる（リンクの入れ子にしない）。項目のリンクは、観点名の 1 つだけ。
+ * 0 件のときは、アイコン付きの 1 行（判定できていない観点があれば、末尾に添える）。
  * 同じ推奨アクションの文は、カードの中にも残る（重複を許す。帯は、近道）。
  */
 
@@ -14,7 +14,6 @@ import { MESSAGES } from '../i18n/messages.ts';
 import { viewpointDrawerPath } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
 import { Icon, ViewpointIcon } from './icon.tsx';
-import { RecordResponseLink } from './record-response-link.tsx';
 import {
   buildRecommendedActions,
   type RecommendedActionItem,
@@ -24,8 +23,6 @@ import { StatusBadge } from './status-badge.tsx';
 function ActionItem(props: {
   readonly item: RecommendedActionItem;
   readonly path: string;
-  /** 「対応の結果を記録する」の対象の設備（対象のハウス）。 */
-  readonly equipmentId: string;
 }): ReactNode {
   const { item } = props;
   return (
@@ -47,9 +44,6 @@ function ActionItem(props: {
         )}
       </div>
       <p className="action-item-text">{item.recommendedAction}</p>
-      <div className="action-item-record">
-        <RecordResponseLink status={item.status} equipmentId={props.equipmentId} />
-      </div>
     </li>
   );
 }
@@ -71,8 +65,6 @@ function EmptyLine(props: { readonly unknownNames: readonly string[] }): ReactNo
 
 export function RecommendedActions(props: {
   readonly cards: readonly ViewpointCard[];
-  /** 対象のハウス（「対応の結果を記録する」の対象の設備）。 */
-  readonly equipmentId: string;
   readonly selectedPeriodDays: PeriodDays | undefined;
 }): ReactNode {
   const { items, unknownNames } = buildRecommendedActions(props.cards);
@@ -86,7 +78,6 @@ export function RecommendedActions(props: {
           key={item.viewpointId}
           item={item}
           path={viewpointDrawerPath(item.viewpointId, props.selectedPeriodDays)}
-          equipmentId={props.equipmentId}
         />
       ))}
     </ul>

@@ -598,7 +598,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
 });
 
 describe('ダッシュボード（UC-01。SC-02）', () => {
-  it('状態ごとの観点の数（内訳）と、観点のカード（ステータス・メトリクス・診断メッセージ・推奨アクション）を表示する', async () => {
+  it('状態ごとの観点の数（内訳）と、観点のカード（ステータス・メトリクス。診断メッセージ・推奨アクションは、カードにない）を表示する', async () => {
     renderApp();
 
     expect(await screen.findByRole('heading', { name: '安全性' })).toBeDefined();
@@ -617,7 +617,8 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     // ステータスコードは、カテゴリ名ではなく名称で表示する
     expect(within(speed).getByText('収穫中')).toBeDefined();
     expect(within(speed).getByText('カスタムの判断基準')).toBeDefined();
-    expect(within(speed).getByText(/推奨アクション:/)).toBeDefined();
+    // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションの帯と、観点の詳細で読む。#619 の #10）
+    expect(within(speed).queryByText(/推奨アクション/)).toBeNull();
     const safety = screen.getByRole('heading', { name: '安全性' }).closest('li');
     if (safety === null) {
       throw new Error('テストの前提: カードがある');

@@ -10,7 +10,7 @@
  *
  * 値の同値分割: 復旧に要した時間（MTTR = 時間 ÷ 故障回数。4時間・8時間の境界）、故障回数（0・1・複数）、
  * 不正な入力（必須項目の欠け・形式・範囲・備考の長さ・未来の日時・同じ計測日時の重複）。
- * 関連するユースケース: UC-10（保存後の通知）・UC-01/UC-02（評価の反映。異常・注意の観点から「対応の結果を記録する」で入る。SC-02-10）・UC-18（入力済みデータ）。
+ * 関連するユースケース: UC-10（保存後の通知）・UC-01/UC-02（評価の反映。異常・注意の観点の詳細から「対応の結果を記録する」で入る。SC-02-10。ダッシュボードのカード・推奨アクションの帯には出さない。#619）・UC-18（入力済みデータ）。
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -664,11 +664,11 @@ test.describe('入力欄のヘルプヒント（SC-06-9。Issue #154）', () => 
   });
 });
 
-test.describe('異常・注意の観点から、対応の結果を記録する（SC-02-10。#155）', () => {
+test.describe('異常・注意の観点の詳細から、対応の結果を記録する（SC-02-10。#155。ダッシュボードのカード・帯からは、観点名で詳細を開いて入る。#619）', () => {
   const RECORD = '対応の結果を記録する';
   const REMEMBER_KEY = 'smart-farm:last-entry-target';
 
-  test('ダッシュボードのカードの「対応の結果を記録する」は、異常・注意の観点だけに出る。押すと、直前に入力した設備の記憶があっても、そのカードの設備でデータ入力が開く。通常の入口は、記憶した設備', async ({
+  test('ダッシュボードのカード・推奨アクションの帯には、「対応の結果を記録する」は出ない。異常の観点のカードの観点名から詳細を開き、詳細の「対応の結果を記録する」を押すと、直前に入力した設備の記憶があっても、そのハウスでデータ入力が開く。正常の観点の詳細には出ない。通常の入口は、記憶した設備', async ({
     page,
     request,
   }, testInfo) => {
@@ -685,21 +685,33 @@ test.describe('異常・注意の観点から、対応の結果を記録する�
     );
     await expect(dashboardCard(page, 'environmentalAdaptability')).toContainText('異常');
     await expect(dashboardCard(page, 'safety')).toContainText('正常');
-    await expect(dashboardCard(page, 'safety').getByRole('link', { name: RECORD })).toHaveCount(0);
-    await expect(
-      dashboardCard(page, 'environmentalAdaptability').getByRole('link', { name: RECORD }),
-    ).toHaveCount(1);
+    // カード・推奨アクションの帯（異常の環境適応性の項目がある）には、出さない
+    await expect(page.getByTestId('action-environmentalAdaptability')).toBeVisible();
+    await expect(page.getByRole('link', { name: RECORD })).toHaveCount(0);
 
-    await dashboardCard(page, 'environmentalAdaptability')
-      .getByRole('link', { name: RECORD })
-      .click();
+    // 正常の観点（安全性）の詳細には、出ない
+    await dashboardCard(page, 'safety').locator('h3').getByRole('link').click();
+    const safetyDialog = page.getByRole('dialog', { name: '安全性の詳細' });
+    await expect(safetyDialog.getByTestId('diagnosis')).toBeVisible();
+    await expect(safetyDialog.getByRole('link', { name: RECORD })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(safetyDialog).toHaveCount(0);
+
+    // 異常の観点（環境適応性）: カードの観点名 → 詳細（ドロワー）の「対応の結果を記録する」
+    await dashboardCard(page, 'environmentalAdaptability').locator('h3').getByRole('link').click();
+    const dialog = page.getByRole('dialog', { name: '環境適応性の詳細' });
+    await expect(dialog.getByTestId('diagnosis')).toBeVisible();
+    await expect(dialog.getByTestId('diagnosis').getByRole('link', { name: RECORD })).toHaveCount(
+      1,
+    );
+    await dialog.getByTestId('diagnosis').getByRole('link', { name: RECORD }).click();
 
     await expect(page).toHaveURL(new RegExp(`/data-entry[?]equipmentId=${HOUSE_ID}$`));
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(HOUSE_ID);
     // 記憶したカテゴリ（故障情報）は、ハウスに合わないので、空にする
     await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('');
-    await shot(page, testInfo, 'uc06-from-card');
+    await shot(page, testInfo, 'uc06-from-viewpoint-detail');
 
     // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備
     await openAs(page, '/data-entry');

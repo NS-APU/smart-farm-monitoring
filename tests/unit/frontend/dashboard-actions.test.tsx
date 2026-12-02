@@ -1,9 +1,9 @@
 /**
  * ダッシュボード（SC-02）の「推奨アクション」の帯（Issue #606。ADR-0028 の D-2。#602 の論点 5）の単体テスト（画面に組み込んだ状態）。
- * - 位置: 「状態の見かた」の下・「収穫の情報」の上。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
+ * - 位置: 「データの情報」の下・「収穫の情報」の上（「状態の見かた」は廃止。#619 の #4・#12）。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
  * - 項目: 重点 2 観点（収穫速度・環境適応性。収穫精度は、「現在」を持たず、重点観点ではない。#619 の論点 1）のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
- *   推奨アクションの文・「対応の結果を記録する」。並び順は異常 → 注意、同じ状態の中は表示順
- * - 押す操作: 観点名のリンクは項目全体に広がり（疑似要素）、記録のリンクは別の押せる部分として、その上に重なる。Tab の順は、観点名 → 記録
+ *   推奨アクションの文だけ（「対応の結果を記録する」は出さない。観点の詳細に残る。#619 の #5）。並び順は異常 → 注意、同じ状態の中は表示順
+ * - 押す操作: 観点名のリンクは項目全体に広がる（疑似要素）。項目のリンクは、観点名の 1 つだけ
  * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない重点観点があれば、同じ行の末尾に、観点名を添える
  * 見た目（stretched link の当たり範囲・色・折り返し）は、CSS の検証が要るため、E2E（UC-01）で確かめる。
  * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
@@ -103,7 +103,7 @@ function toggle(target: HTMLElement): void {
 }
 
 describe('位置と見出し・開閉', () => {
-  it('見出しの帯「推奨アクション」（h2）が、「状態の見かた」の下、「収穫の情報」の上、「現在」の上にある', async () => {
+  it('見出しの帯「推奨アクション」（h2）が、「データの情報」の下、「収穫の情報」の上、「現在」の上にある（「状態の見かた」はない）', async () => {
     renderApp(
       '/',
       route(
@@ -118,7 +118,8 @@ describe('位置と見出し・開閉', () => {
     expect(
       within(actions).getByRole('heading', { level: 2, name: '推奨アクション' }),
     ).toBeDefined();
-    const ids = ['status-legend', 'band-actions', 'band-harvest', 'band-current', 'band-period'];
+    expect(screen.queryByTestId('status-legend')).toBeNull();
+    const ids = ['band-data-info', 'band-actions', 'band-harvest', 'band-current', 'band-period'];
     const elements = ids.map((id) => screen.getByTestId(id));
     for (const [index, element] of elements.entries()) {
       const next = elements[index + 1];
@@ -403,21 +404,31 @@ describe('押す操作', () => {
     });
   });
 
-  it('「対応の結果を記録する」は、別のリンクで、観点名のリンクの外にある（リンクの入れ子にしない）。データ入力へ、対象のハウスを指定して移る', async () => {
+  it('「対応の結果を記録する」は、項目にない（#619 の #5）。項目のリンクは、観点名の 1 つだけ（リンクの入れ子もない）。観点の詳細（ドロワー）にリンクが残る', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) })));
     const element = await item('harvestSpeed');
 
-    const view = within(element).getByRole('link', { name: '収穫速度' });
-    const record = within(element).getByRole('link', { name: '対応の結果を記録する' });
-    expect(record.getAttribute('href')).toBe('/data-entry?equipmentId=HOUSE-01');
-    expect(view.contains(record)).toBe(false);
-    expect(record.contains(view)).toBe(false);
+    expect(within(element).queryByRole('link', { name: '対応の結果を記録する' })).toBeNull();
+    expect(within(element).queryByText(/対応の結果を記録する/)).toBeNull();
+    expect(element.querySelector('.action-item-record')).toBeNull();
+    expect(element.querySelector('.record-response')).toBeNull();
+    expect(element.querySelector('a[href^="/data-entry"]')).toBeNull();
     expect(element.querySelectorAll('a a')).toHaveLength(0);
-    // 項目全体を押せるようにするのは、観点名のリンクの疑似要素（CSS。リンク自体は、観点名の 1 つだけ）
-    expect(within(element).getAllByRole('link')).toHaveLength(2);
+    // 項目全体を押せるようにするのは、観点名のリンクの疑似要素（CSS。リンク自体は、観点名の 1 つ）
+    expect(within(element).getAllByRole('link')).toHaveLength(1);
   });
 
-  it('Tab の順（DOM の順）は、観点名 → 「対応の結果を記録する」。項目をまたいでも、項目ごとに、この順', async () => {
+  it('項目の中身は、1 行目（アイコン・観点名・状態バッジ・評価のラベル・設備名）と、推奨アクションの文だけ', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) })));
+    const element = await item('harvestSpeed');
+
+    expect([...element.children].map((child) => child.className)).toEqual([
+      'action-item-head',
+      'action-item-text',
+    ]);
+  });
+
+  it('Tab の順（DOM の順）は、観点名の順。項目をまたいでも、項目ごとに観点名のリンクだけ', async () => {
     renderApp(
       '/',
       route(
@@ -434,12 +445,7 @@ describe('押す操作', () => {
     const links = within(actions)
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(links).toEqual([
-      '収穫速度',
-      '対応の結果を記録する',
-      '環境適応性',
-      '対応の結果を記録する',
-    ]);
+    expect(links).toEqual(['収穫速度', '環境適応性']);
   });
 
   it('項目の左の線・塗りは、状態の色の既存のクラス（status-border-*）。異常・注意の項目に付く', async () => {
@@ -535,8 +541,8 @@ describe('0 件のとき', () => {
   });
 });
 
-describe('「現在」「期間の評価」のカードは、今のまま（重複を許す）', () => {
-  it('帯の項目と同じ推奨アクションの文が、カードの中にも残る', async () => {
+describe('「現在」「期間の評価」のカードには、推奨アクションを出さない（推奨アクションは、帯と観点の詳細で読む。#619 の #10）', () => {
+  it('帯の項目の推奨アクションの文は、カードの中にはない（異常のカードでも）', async () => {
     renderApp(
       '/',
       route(
@@ -547,9 +553,13 @@ describe('「現在」「期間の評価」のカードは、今のまま（重�
 
     const text = '収穫速度の現在の推奨アクション';
     expect(within(screen.getByTestId('band-actions')).getByText(text)).toBeDefined();
-    expect(within(screen.getByTestId('current-harvestSpeed')).getByText(text)).toBeDefined();
+    expect(within(screen.getByTestId('current-harvestSpeed')).queryByText(text)).toBeNull();
     expect(
-      within(screen.getByTestId('period-harvestSpeed')).getByText('収穫速度の期間の推奨アクション'),
-    ).toBeDefined();
+      within(screen.getByTestId('period-harvestSpeed')).queryByText(
+        '収穫速度の期間の推奨アクション',
+      ),
+    ).toBeNull();
+    // 帯の外には、推奨アクションの文がない（帯だけが示す）
+    expect(screen.getAllByText(text)).toHaveLength(1);
   });
 });

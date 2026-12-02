@@ -353,10 +353,13 @@ test.describe('通知の単位は、設備（D-19 の論点 3。ハウスの集�
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(environmentRows(page)).toContainText('環境センサー2');
     // ハウスの結果（最も悪い設備の結果）は、通知せず、ダッシュボードに示す。どの設備かが、診断メッセージの先頭に入る
+    // （診断メッセージは、カードには出さず、観点の詳細で読む。#619）
     await openAs(page, '/');
     const card = page.getByTestId('period-environmentalAdaptability');
     await expect(card.locator('.status-badge')).toContainText('異常');
-    await expect(card.locator('.diagnostic')).toContainText('（環境センサー2）');
+    await expect(card.locator('.diagnostic')).toHaveCount(0);
+    await card.locator('h3').getByRole('link').click();
+    await expect(page.getByTestId('diagnosis')).toContainText('（環境センサー2）');
   });
 });
 

@@ -197,7 +197,7 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
 });
 
 test.describe('代替フロー: 通知に気づかなかった場合も、ダッシュボードで、異常の状態を確認できる', () => {
-  test('通知を一度も開かなくても、ダッシュボードに、異常のカード（診断メッセージ・推奨アクション）と、未読の件数が表示される', async ({
+  test('通知を一度も開かなくても、ダッシュボードに、異常のカード・推奨アクション（帯）と、未読の件数が表示される。診断メッセージは、カードの観点名から開く詳細で読む（カードには出さない。#619）', async ({
     page,
     request,
   }) => {
@@ -209,8 +209,14 @@ test.describe('代替フロー: 通知に気づかなかった場合も、ダッ
 
     const card = page.getByTestId('period-environmentalAdaptability');
     await expect(card.locator('.status-badge')).toContainText('異常');
-    await expect(card.locator('.diagnostic')).toContainText('温度 40.0℃（異常）');
-    await expect(card.locator('.action')).toContainText('対応が必要な状態です');
+    // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションは帯、診断メッセージは観点の詳細で確認する。#619 の #10）
+    await expect(card.locator('.diagnostic')).toHaveCount(0);
+    await expect(card.locator('.action')).toHaveCount(0);
+    await expect(
+      page.getByTestId('action-environmentalAdaptability').locator('.action-item-text'),
+    ).toContainText('対応が必要な状態です');
+    await card.locator('h3').getByRole('link').click();
+    await expect(page.getByTestId('diagnosis')).toContainText('温度 40.0℃（異常）');
     await expect(unreadBadge(page)).not.toHaveText('0');
     await expect(page.getByTestId('breakdown-ERROR').locator('td').first()).not.toHaveText('0');
   });
