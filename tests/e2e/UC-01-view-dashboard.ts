@@ -51,10 +51,9 @@ async function openDataInfoBand(page: Page): Promise<void> {
   await expect(band).toHaveAttribute('open', '');
 }
 
+/** 状態ごとの観点の数（「期間の評価」の内訳の表の、件数の列。#605）。 */
 async function summaryCount(page: Page, status: string): Promise<number> {
-  return Number(
-    await page.getByTestId(`summary-period-${status}`).locator('.summary-count').textContent(),
-  );
+  return Number(await page.getByTestId(`breakdown-${status}`).locator('td').first().textContent());
 }
 
 test.describe('基本フロー: ダッシュボードを開き、観点ごとの状態とメトリクスを確認する', () => {
@@ -1060,8 +1059,8 @@ test.describe('手動の更新（Issue #355）', () => {
   });
 });
 
-test.describe('区画の見出しと、観点のカードの構成（Issue #356・#604）', () => {
-  test('見出しは、収穫の情報・状態ごとの観点の数・現在・期間の評価（対象期間つき）で、見分けがつく。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
+test.describe('区画の見出しと、観点のカードの構成（Issue #356・#604・#605）', () => {
+  test('見出し（h2）は、データの情報・収穫の情報・現在・期間の評価（対象期間つき）で、見分けがつく。状態ごとの観点の数は、「期間の評価」の先頭の小見出し（h3）。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -1072,10 +1071,13 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
     await expect(page.locator('main h2')).toHaveText([
       'データの情報',
       '収穫の情報',
-      '状態ごとの観点の数',
       '現在',
       '期間の評価（直近7日。満足度は直近30日）',
     ]);
+    await expect(
+      page.getByTestId('band-period').getByRole('heading', { level: 3 }).first(),
+    ).toHaveText('状態ごとの観点の数');
+    await expect(page.getByTestId('band-summary')).toHaveCount(0);
     await expect(page.getByTestId('viewpoint-status-table')).toHaveCount(0);
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
     for (const [viewpointId] of VIEWPOINT_ORDER) {
@@ -1083,17 +1085,17 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
         MIXED_EXPECTED[viewpointId],
       );
     }
-    // 件数のタイルの下に、「現在」のカード（重点 3 観点）、「期間の評価」のカード（10 観点）の順に並ぶ
+    // 「現在」のカード（重点 3 観点）、「期間の評価」の内訳、「期間の評価」のカード（10 観点）の順に並ぶ
     await expect(page.locator('.current-card h3')).toHaveText([
       '収穫精度',
       '収穫速度',
       '環境適応性',
     ]);
-    const tiles = await page.getByTestId('summary-period-NORMAL').boundingBox();
     const current = await page.locator('.current-card').first().boundingBox();
+    const breakdown = await page.getByTestId('breakdown').boundingBox();
     const firstCard = await page.locator('.viewpoint-card').first().boundingBox();
-    expect(current?.y ?? 0).toBeGreaterThan((tiles?.y ?? 0) + (tiles?.height ?? 0) - 1);
-    expect(firstCard?.y ?? 0).toBeGreaterThan((current?.y ?? 0) + (current?.height ?? 0) - 1);
+    expect(breakdown?.y ?? 0).toBeGreaterThan((current?.y ?? 0) + (current?.height ?? 0) - 1);
+    expect(firstCard?.y ?? 0).toBeGreaterThan((breakdown?.y ?? 0) + (breakdown?.height ?? 0) - 1);
     // 「重点」のラベルは、「期間の評価」の重点 3 観点のカードだけ
     await expect(page.locator('.key-label')).toHaveCount(3);
     await expect(page.locator('.viewpoint-card', { hasText: '重点' }).locator('h3')).toHaveText([
@@ -1277,7 +1279,7 @@ test.describe('ヘルプヒントと凡例（SC-02-7。Issue #154）', () => {
 });
 
 test.describe('見出しの帯と開閉、「データの情報」の帯（#603。ADR-0028 の D-2）', () => {
-  const bandIds = ['data-info', 'summary', 'current', 'period'] as const;
+  const bandIds = ['data-info', 'current', 'period'] as const;
 
   test('既定は、「データの情報」だけ閉じ、ほかの区画は開いている。見出し行（最終のデータ取得・最終の評価）は、閉じていても見える', async ({
     page,
@@ -1339,7 +1341,7 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     );
     await expect(dataInfo).toHaveAttribute('open', '');
     await expect(current).not.toHaveAttribute('open', '');
-    await expect(page.getByTestId('band-summary')).toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-period')).toHaveAttribute('open', '');
 
     // 再読み込みで、既定に戻る（ブラウザには記憶しない）
     await page.reload();
@@ -1403,7 +1405,7 @@ test.describe('「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の 
     ],
   };
 
-  test('記録のあるロボットがいるとき、本日・今月の収穫量のタイルと、今月の見込みが出る。凡例の下・状態ごとの観点の数の上に置かれる。見出しで開閉できる', async ({
+  test('記録のあるロボットがいるとき、本日・今月の収穫量のタイルと、今月の見込みが出る。凡例の下・「現在」の上に置かれる。見出しで開閉できる', async ({
     page,
     request,
   }, testInfo) => {
@@ -1423,12 +1425,14 @@ test.describe('「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の 
     await expect(month.getByTestId('harvest-forecast')).toHaveText(
       /^今月の見込み [\d,]+ 個（直近 7 日の日平均が続いた場合）$/,
     );
-    // 凡例の下、状態ごとの観点の数の上
+    // 凡例の下、「現在」の上
     const legend = await page.getByTestId('status-legend').boundingBox();
     const bandBox = await band.boundingBox();
-    const summary = await page.getByTestId('band-summary').boundingBox();
+    const currentBand = await page.getByTestId('band-current').boundingBox();
     expect(bandBox?.y ?? 0).toBeGreaterThanOrEqual((legend?.y ?? 0) + (legend?.height ?? 0) - 1);
-    expect(summary?.y ?? 0).toBeGreaterThanOrEqual((bandBox?.y ?? 0) + (bandBox?.height ?? 0) - 1);
+    expect(currentBand?.y ?? 0).toBeGreaterThanOrEqual(
+      (bandBox?.y ?? 0) + (bandBox?.height ?? 0) - 1,
+    );
     await shot(page, testInfo, 'dashboard-harvest');
 
     // 見出しを押すと、閉じる・開く
@@ -1483,5 +1487,244 @@ test.describe('「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の 
     }
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'dashboard-harvest-375');
+  });
+});
+
+/**
+ * 扇形（輪の一部）の中の、実際に当たる点（要素の左上からの位置）。外接する四角形の中心は、輪の穴になることがあるため、格子で探す。
+ * 隣の扇形との境界（区切り線）を避けるため、当たる点のうち、中央に近い点を選ぶ。
+ */
+async function pointInsideSegment(page: Page, status: string): Promise<{ x: number; y: number }> {
+  const segment = page.getByTestId(`breakdown-segment-${status}`);
+  await segment.scrollIntoViewIfNeeded();
+  const point = await segment.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const steps = 40;
+    const hits: { x: number; y: number }[] = [];
+    for (let row = 1; row < steps; row += 1) {
+      for (let column = 1; column < steps; column += 1) {
+        const x = rect.left + (rect.width * column) / steps;
+        const y = rect.top + (rect.height * row) / steps;
+        if (document.elementFromPoint(x, y) === element) {
+          hits.push({ x: x - rect.left, y: y - rect.top });
+        }
+      }
+    }
+    return hits[Math.floor(hits.length / 2)] ?? null;
+  });
+  expect(point, `${status} の扇形の中の点`).not.toBeNull();
+  return point ?? { x: 0, y: 0 };
+}
+
+test.describe('「期間の評価」の内訳（ドーナツ＋表。Issue #605。ADR-0028 の D-2）', () => {
+  test('4 つの状態が混在するとき（正常 2・注意 2・異常 3・不明 3）、ドーナツと表に、件数・割合・総数が出る。不明の扇形だけ、斜線で塗る', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    const breakdown = page.getByTestId('breakdown');
+    await expect(breakdown).toBeVisible();
+    await expect(page.getByTestId('band-period')).toContainText('状態ごとの観点の数');
+    await expect(breakdown.getByRole('columnheader')).toHaveText(['状態', '件数', '割合']);
+    const expected = [
+      ['NORMAL', '正常', '2', '20%'],
+      ['CAUTION', '注意', '2', '20%'],
+      ['ERROR', '異常', '3', '30%'],
+      ['UNKNOWN', '不明', '3', '30%'],
+    ] as const;
+    for (const [status, label, count, share] of expected) {
+      const row = page.getByTestId(`breakdown-${status}`);
+      await expect(row.locator('th')).toHaveText(label);
+      await expect(row.locator('td')).toHaveText([count, share]);
+      await expect(row.locator('th svg.icon')).toBeVisible();
+    }
+    // ドーナツ: 中央に総数と「観点」。SVG は読み上げの対象外。不明だけ斜線のパターン
+    await expect(page.getByTestId('breakdown-donut')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.getByTestId('breakdown-total')).toHaveText('10');
+    await expect(page.getByTestId('breakdown-total-unit')).toHaveText('観点');
+    await expect(breakdown.locator('[data-testid^="breakdown-segment-"]')).toHaveCount(4);
+    await expect(page.getByTestId('breakdown-segment-UNKNOWN')).toHaveAttribute('fill', /^url\(#/);
+    await expect(page.getByTestId('breakdown-segment-NORMAL')).not.toHaveAttribute('fill', /.+/);
+    // 吹き出しは、はじめは出ていない
+    await expect(page.locator('[data-testid^="breakdown-popover-"]')).toHaveCount(0);
+    await shot(page, testInfo, 'dashboard-breakdown');
+  });
+
+  test('キーボード: Tab の停止点は、表の行だけ（扇形は、停止点ではない）。行にフォーカスすると、その状態の観点名だけが吹き出しに出て、Esc で閉じる', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    // 扇形は、フォーカスできない
+    await expect(page.getByTestId('breakdown-donut').locator('[tabindex]')).toHaveCount(0);
+    await expect(page.getByTestId('breakdown-UNKNOWN')).toHaveAttribute('tabindex', '0');
+
+    await page.getByTestId('breakdown-NORMAL').focus();
+    await expect(page.getByTestId('breakdown-popover-NORMAL').locator('li')).toHaveText([
+      '収穫精度',
+      'メンテナンス性',
+    ]);
+    // Tab で、次の行（注意）へ。前の吹き出しは閉じ、リンクではない（一覧だけ）
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('breakdown-CAUTION')).toBeFocused();
+    await expect(page.locator('[data-testid^="breakdown-popover-"]')).toHaveCount(1);
+    await expect(page.getByTestId('breakdown-popover-CAUTION').locator('li')).toHaveText([
+      '収穫速度',
+      '安全性',
+    ]);
+    await expect(page.getByTestId('breakdown-popover-CAUTION').locator('a, button')).toHaveCount(0);
+    // Esc で閉じる（フォーカスは、行に残る）
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('breakdown-popover-CAUTION')).toHaveCount(0);
+    await expect(page.getByTestId('breakdown-CAUTION')).toBeFocused();
+    // 行の説明（読み上げ用）は、閉じていても、観点名を持つ
+    const describedBy = await page
+      .getByTestId('breakdown-UNKNOWN')
+      .getAttribute('aria-describedby');
+    await expect(page.locator(`[id="${describedBy ?? ''}"]`)).toHaveText(
+      '該当する観点: 操作性、コスト効率、満足度',
+    );
+  });
+
+  test('データがなく、10 観点とも不明のとき: 0 件の状態も、行は残り、吹き出しは「該当なし」。全観点が同じ状態のため、完全な輪 1 つ', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await openDashboard(page);
+
+    await expect(page.getByTestId('breakdown-total')).toHaveText('10');
+    await expect(page.getByTestId('breakdown-UNKNOWN').locator('td')).toHaveText(['10', '100%']);
+    for (const status of ['NORMAL', 'CAUTION', 'ERROR']) {
+      await expect(page.getByTestId(`breakdown-${status}`).locator('td')).toHaveText(['0', '0%']);
+      await expect(page.getByTestId(`breakdown-segment-${status}`)).toHaveCount(0);
+    }
+    await expect(page.locator('[data-testid^="breakdown-segment-"]')).toHaveCount(1);
+    await expect(page.getByTestId('breakdown-segment-UNKNOWN')).toHaveAttribute(
+      'fill-rule',
+      'evenodd',
+    );
+    await page.getByTestId('breakdown-ERROR').focus();
+    await expect(page.getByTestId('breakdown-popover-ERROR')).toHaveText('該当なし');
+  });
+
+  test('マウス: 扇形にホバーすると、同じ状態の吹き出しが開き、行も強調される。吹き出しの上へ動かしても消えず、離れると消える', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    await page
+      .getByTestId('breakdown-segment-ERROR')
+      .hover({ position: await pointInsideSegment(page, 'ERROR') });
+
+    const popover = page.getByTestId('breakdown-popover-ERROR');
+    await expect(popover.locator('li')).toHaveText(['環境適応性', 'データ活用度合い', '耐久性']);
+    await expect(page.getByTestId('breakdown-ERROR')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('breakdown-segment-ERROR')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('breakdown')).toHaveAttribute('data-active', 'ERROR');
+
+    // 吹き出しの上へ動かしても、消えない（WCAG 1.4.13）
+    await popover.hover();
+    await page.waitForTimeout(600);
+    await expect(popover).toBeVisible();
+
+    // 離れると、消える
+    await page.mouse.move(0, 0);
+    await expect(popover).toHaveCount(0);
+    await expect(page.getByTestId('breakdown')).not.toHaveAttribute('data-active', /.+/);
+
+    // 行にホバーしても、同じ吹き出しで、扇形も強調される。Esc で（マウスを動かさずに）閉じる
+    await page.getByTestId('breakdown-CAUTION').hover();
+    await expect(page.getByTestId('breakdown-segment-CAUTION')).toHaveClass(/is-active/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('breakdown-popover-CAUTION')).toHaveCount(0);
+  });
+
+  test('広い幅（1280px）では、ドーナツが左・表が右。直径は約 160px', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openDashboard(page);
+
+    const donut = await page.getByTestId('breakdown-donut').boundingBox();
+    const table = await page.locator('.breakdown-table').boundingBox();
+    expect(Math.round(donut?.width ?? 0)).toBe(160);
+    expect(Math.round(donut?.height ?? 0)).toBe(160);
+    expect(table?.x ?? 0).toBeGreaterThan((donut?.x ?? 0) + (donut?.width ?? 0) - 1);
+    await page.getByTestId('breakdown-ERROR').focus();
+    await expect(page.getByTestId('breakdown-popover-ERROR')).toBeVisible();
+    await shot(page, testInfo, 'dashboard-breakdown-1280');
+  });
+
+  for (const width of [900, 375]) {
+    test(`狭い幅（${String(width)}px）では、ドーナツが上・表が下の縦並びで、横スクロールが出ない。吹き出しは、行の下に出て、画面からはみ出さない`, async ({
+      page,
+      request,
+    }, testInfo) => {
+      await prepare(request);
+      await seed(request, mixedScenario());
+      await page.setViewportSize({ width, height: 900 });
+      await openDashboard(page);
+
+      const donut = await page.getByTestId('breakdown-donut').boundingBox();
+      const table = await page.locator('.breakdown-table').boundingBox();
+      expect(table?.y ?? 0).toBeGreaterThan((donut?.y ?? 0) + (donut?.height ?? 0) - 1);
+      expect(table?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((table?.x ?? 0) + (table?.width ?? 0)).toBeLessThanOrEqual(width);
+      await expectNoHorizontalScroll(page);
+
+      // 行をクリック（タップ）して開く。吹き出しは、行の下で、画面の中
+      const row = page.getByTestId('breakdown-UNKNOWN');
+      await row.click();
+      const popover = page.getByTestId('breakdown-popover-UNKNOWN');
+      await expect(popover).toBeVisible();
+      const rowBox = await row.boundingBox();
+      const box = await popover.boundingBox();
+      expect(box?.y ?? 0).toBeGreaterThanOrEqual((rowBox?.y ?? 0) + (rowBox?.height ?? 0) - 1);
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+      await expectNoHorizontalScroll(page);
+      await shot(page, testInfo, `dashboard-breakdown-${String(width)}`);
+    });
+  }
+});
+
+test.describe('「期間の評価」の内訳: タッチ操作（タップ）', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 900 } });
+
+  test('行のタップで開き、もう一度で閉じる。扇形のタップでも開く。外側のタップで閉じる', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    const row = page.getByTestId('breakdown-UNKNOWN');
+    const popover = page.getByTestId('breakdown-popover-UNKNOWN');
+    await row.tap();
+    await expect(popover).toBeVisible();
+    await row.tap();
+    await expect(popover).toHaveCount(0);
+
+    await page
+      .getByTestId('breakdown-segment-ERROR')
+      .tap({ position: await pointInsideSegment(page, 'ERROR') });
+    await expect(page.getByTestId('breakdown-popover-ERROR')).toBeVisible();
+
+    await page.getByRole('heading', { level: 1 }).tap();
+    await expect(page.locator('[data-testid^="breakdown-popover-"]')).toHaveCount(0);
   });
 });

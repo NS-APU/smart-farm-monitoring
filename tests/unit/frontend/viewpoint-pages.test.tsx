@@ -474,22 +474,18 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 });
 
 describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
-  it('見出しは、状態ごとの観点の数（タイル）・現在（重点 3 観点のカード）・期間の評価（10 観点のカード。対象期間つき）で、見分けがつく', async () => {
+  it('見出し（h2）は、現在（重点 3 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      'データの情報',
-      '状態ごとの観点の数',
-      '現在',
-      '期間の評価（直近7日。満足度は直近30日）',
-    ]);
+    ).toEqual(['データの情報', '現在', '期間の評価（直近7日。満足度は直近30日）']);
+    expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
   });
 
-  it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、件数のタイルの後ろに「現在」「期間の評価」のカードが並ぶ（#604）', async () => {
+  it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、「現在」のカードの後ろに、「期間の評価」（先頭に内訳、続いてカード）が並ぶ（#604・#605）', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -503,13 +499,15 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
           screen.getByTestId(`period-${id}`).querySelector('.card-head .status-badge')?.textContent,
       ),
     ).toEqual(['正常', '注意', '不明']);
-    // 件数のタイルの後ろに、「現在」のカード、「期間の評価」のカードの順に並ぶ
-    const tiles = screen.getByTestId('summary-period-NORMAL');
+    // 「現在」のカード、「期間の評価」の内訳、「期間の評価」のカードの順に並ぶ
     const current = screen.getByTestId('current-harvestSpeed');
+    const breakdown = screen.getByTestId('breakdown');
     const firstPeriod = screen.getByTestId('period-safety');
-    expect(tiles.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
-      current.compareDocumentPosition(firstPeriod) & Node.DOCUMENT_POSITION_FOLLOWING,
+      current.compareDocumentPosition(breakdown) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      breakdown.compareDocumentPosition(firstPeriod) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -573,7 +571,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     expect(screen.queryByTestId('short-worse-harvestSpeed')).toBeNull();
   });
 
-  it('状態ごとの観点の数は、「現在」と「期間の評価」を、別々に示す（短期を持たない観点は、「現在」の数に含めない）', async () => {
+  it('状態ごとの観点の数は、「期間の評価」の内訳だけを示す（「現在」の内訳は、設けない。「現在」の評価が悪くても、期間の評価の件数に混ぜない）', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -597,15 +595,16 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(
-      within(screen.getByTestId('summary-current')).getByTestId('summary-current-ERROR')
-        .textContent,
-    ).toContain('1');
-    expect(screen.getByTestId('summary-current-NORMAL').textContent).toContain('0');
-    expect(screen.getByTestId('summary-period-ERROR').textContent).toContain('0');
-    expect(screen.getByTestId('summary-period-NORMAL').textContent).toContain('2');
-    expect(screen.getByRole('heading', { level: 3, name: '現在' })).toBeDefined();
-    expect(screen.getByRole('heading', { level: 3, name: '期間の評価' })).toBeDefined();
+    const cells = (status: string) =>
+      [...screen.getByTestId(`breakdown-${status}`).querySelectorAll('td')].map(
+        (cell) => cell.textContent,
+      );
+    // 「現在」は異常だが、「期間の評価」は 2 観点とも正常（内訳は、「期間の評価」だけ）
+    expect(cells('ERROR')).toEqual(['0', '0%']);
+    expect(cells('NORMAL')).toEqual(['2', '100%']);
+    expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
+    expect(screen.queryByTestId('summary-current')).toBeNull();
+    expect(screen.getAllByTestId('breakdown')).toHaveLength(1);
   });
 });
 

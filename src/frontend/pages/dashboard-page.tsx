@@ -2,7 +2,8 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、ステータスごとの観点の数、「現在」セクション（重点 3 観点の大きなカード）、「期間の評価」セクション（10 観点の小さなカード）。
+ * 状態の見かた（凡例）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 3 観点の大きなカード）、
+ * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。#605〕、続いて 10 観点の小さなカード）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
  * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
@@ -10,7 +11,7 @@
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
  * （Issue #158）。警告は、帯の外で、帯が閉じていても常に表示する。最終の評価・最終のデータ取得の説明は、「データの情報」の帯の中に置く。
  * 約10秒間隔で最新の評価結果を読み直す（タブの表示中のみ）。視点（短期・長期）の切り替えはない。
- * 状態の数も、「現在」と「期間」を、別々に示す（FR-5.6。#591）。Issue #355・#356。
+ * 状態ごとの観点の数は、「期間の評価」の内訳だけを示す（API の `periodSummary`。「現在」の内訳は設けない。ADR-0028 の D-2）。Issue #355・#356。
  * 期間は、URL のクエリで保持する。カードの観点名を選ぶと、観点の詳細（SC-03。満足度は SC-04）を、右からのドロワーで開く
  * （URL は `/?viewpoint=観点`。ダッシュボードは、描画したまま保つ。Issue #357）。
  */
@@ -31,7 +32,6 @@ import {
 } from '@smart-farm/shared/constants/viewpoints';
 import {
   DEFAULT_PERIOD_DAYS,
-  EVALUATION_STATUSES,
   isDataShortage,
   STATUS_LABELS,
   type EvaluationStatus,
@@ -70,6 +70,8 @@ import { MetricLabel } from '../components/metric-label.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { RecordResponseLink } from '../components/record-response-link.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
+import { StatusBreakdown } from '../components/status-breakdown.tsx';
+import { groupNamesByStatus } from '../components/status-breakdown-model.ts';
 import { ViewpointDrawer } from '../components/viewpoint-drawer.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePeriodSelection } from '../hooks/use-horizon-selection.ts';
@@ -370,7 +372,7 @@ function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode 
 }
 
 /** 見出しの帯の識別子。開閉の状態は、`DashboardPage` が持つ（読み込み中に、区画が作り直されても、保つため）。 */
-type BandId = 'data-info' | 'harvest' | 'summary' | 'current' | 'period';
+type BandId = 'data-info' | 'harvest' | 'current' | 'period';
 
 type BandOpenState = Readonly<Record<BandId, boolean>>;
 
@@ -378,7 +380,6 @@ type BandOpenState = Readonly<Record<BandId, boolean>>;
 const DEFAULT_BAND_OPEN: BandOpenState = {
   'data-info': false,
   harvest: true,
-  summary: true,
   current: true,
   period: true,
 };
@@ -655,37 +656,6 @@ function StaleEquipmentList(props: {
   );
 }
 
-/** ステータスごとの観点の数（タイル）。「現在」と「期間」を、別々に示す（`scope`）。 */
-function SummaryTiles(props: {
-  readonly scope: 'current' | 'period';
-  readonly label: string;
-  readonly counts: DashboardResponse['summary'];
-}): ReactNode {
-  return (
-    <>
-      <h3 className="summary-scope">{props.label}</h3>
-      <ul className="summary" data-testid={`summary-${props.scope}`}>
-        {EVALUATION_STATUSES.map((status) => (
-          <li
-            key={status}
-            className={`summary-tile summary-${status.toLowerCase()}`}
-            data-testid={`summary-${props.scope}-${status}`}
-          >
-            <Icon name={STATUS_ICON[status]} size={30} />
-            <span className="summary-count">{props.counts[status]}</span>
-            <span className="summary-label" aria-hidden="true">
-              {STATUS_LABELS[status]}
-            </span>
-            <span className="visually-hidden">
-              {MESSAGES.dashboard.summaryCountLabel(STATUS_LABELS[status])}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 /** 収穫量の単位（収穫数の項目の定義の単位。個）。 */
 const HARVEST_UNIT = findItemDefinition('harvestCount')?.unit ?? '';
 
@@ -798,6 +768,10 @@ function DashboardContent(props: {
   const keyCards = KEY_VIEWPOINT_IDS.flatMap((viewpointId) =>
     cards.filter(({ card }) => card.viewpointId === viewpointId),
   );
+  // 内訳の吹き出し・読み上げの観点名: 「期間の評価」のカードと同じ順（表示順）、同じ状態（`statuses.long`）
+  const breakdownNames = groupNamesByStatus(
+    cards.map(({ card }) => ({ name: card.name, status: card.statuses.long })),
+  );
   return (
     <>
       {staleEvaluatedAt === null ? null : (
@@ -855,19 +829,6 @@ function DashboardContent(props: {
         </SectionBand>
       )}
 
-      <SectionBand id="summary" title={MESSAGES.dashboard.summary} control={bandControl}>
-        <SummaryTiles
-          scope="current"
-          label={MESSAGES.dashboard.summaryCurrent}
-          counts={data.currentSummary}
-        />
-        <SummaryTiles
-          scope="period"
-          label={MESSAGES.dashboard.summaryPeriod}
-          counts={data.periodSummary}
-        />
-      </SectionBand>
-
       <SectionBand id="current" title={MESSAGES.dashboard.currentTitle} control={bandControl}>
         <ul className="current-cards">
           {keyCards.map(({ card, path }) => (
@@ -889,6 +850,11 @@ function DashboardContent(props: {
         title={periodSectionTitle(props.selectedPeriodDays)}
         control={bandControl}
       >
+        {/* 先頭: 状態ごとの観点の数の内訳（ドーナツ＋表。10 観点の、それぞれの「期間の評価」の状態。#605） */}
+        <div className="breakdown-section">
+          <h3>{MESSAGES.dashboard.breakdownTitle}</h3>
+          <StatusBreakdown counts={data.periodSummary} viewpointNames={breakdownNames} />
+        </div>
         <ul className="viewpoint-cards">
           {cards.map(({ card, path }) => (
             <ViewpointCardView

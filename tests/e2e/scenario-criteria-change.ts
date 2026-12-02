@@ -45,7 +45,7 @@ const criterion = (page: Page, indicator: string): Locator =>
 const saveButton = (page: Page): Locator => page.getByRole('button', { name: '保存する' });
 const notice = locatorOf('criteria-notice');
 const cautionCount = async (page: Page): Promise<number> =>
-  Number(await page.getByTestId('summary-period-CAUTION').locator('.summary-count').textContent());
+  Number(await page.getByTestId('breakdown-CAUTION').locator('td').first().textContent());
 
 /** 観点の詳細から、判断基準の編集（SC-13）を開く。 */
 async function openCriteria(page: Page, viewpointId: string): Promise<void> {

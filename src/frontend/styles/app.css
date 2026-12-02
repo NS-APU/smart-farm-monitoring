@@ -713,73 +713,224 @@ input:not([type='radio']) {
   color: var(--status-unknown-on);
 }
 
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  list-style: none;
+/*
+ * 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。Issue #605。ADR-0028 の D-2）。
+ * 色は、既存の状態のトークンだけを使う（新しい色は足さない）。扇形に文字は載せず、状態名・件数・割合は表に載せる（色が見えなくても読める）。
+ * 不明は、斜線で塗る（色の差だけに頼らない）。ドーナツが左・表が右。900px 以下は縦並び（ドーナツが上。下の @media）。
+ */
+.breakdown-section {
   margin: 0 0 var(--space);
-  padding: 0;
 }
 
-/*
- * サマリーのタイル: アイコン + 大きな数 + 状態名。異常だけを塗りつぶし、強い色を異常に絞る。
- * 不明は、塗りなし + 破線の枠（色の差に頼らず、塗り方でも区別する）。
- */
-.summary-tile {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas:
-    'icon count'
-    'icon label';
-  column-gap: 12px;
+.breakdown-section h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.breakdown {
+  display: flex;
   align-items: center;
-  justify-items: start;
-  padding: 12px 14px;
-  border: 2px solid var(--color-border);
+  gap: 24px 32px;
+  padding: var(--space);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
-.summary-tile .icon {
-  grid-area: icon;
+.breakdown-donut {
+  flex: none;
+  width: 160px;
+  height: 160px;
 }
 
-.summary-count {
-  grid-area: count;
-  font-size: 2rem;
+/* 扇形のあいだの区切り線は、面の色の枠線（隣り合う扇形が、色の差だけで区別されないように） */
+.breakdown-segment {
+  stroke: var(--color-surface);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+
+.breakdown-segment-normal {
+  fill: var(--status-normal-main);
+}
+
+.breakdown-segment-caution {
+  fill: var(--status-caution-main);
+}
+
+.breakdown-segment-error {
+  fill: var(--status-error-main);
+}
+
+/* 不明の扇形の塗りは、斜線のパターン（fill は、要素の属性で、パターンを指す） */
+.breakdown-hatch-ground {
+  fill: var(--status-unknown-soft);
+}
+
+.breakdown-hatch-line {
+  stroke: var(--status-unknown-main);
+  stroke-width: 3;
+}
+
+/* 強調: ホバー・フォーカスした状態の扇形を保ち、ほかを薄くする（同じ状態の表の行も強調する） */
+.breakdown[data-active] .breakdown-segment:not(.is-active) {
+  opacity: 0.4;
+}
+
+.breakdown-segment.is-active {
+  stroke-width: 3;
+}
+
+.breakdown-total {
+  fill: var(--color-text);
+  font-size: 36px;
   font-weight: 700;
-  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
-.summary-label {
-  grid-area: label;
-  font-size: 0.85rem;
+.breakdown-total-unit {
+  fill: var(--color-muted);
+  font-size: 13px;
   font-weight: 700;
 }
 
-.summary-normal {
-  background: var(--status-normal-tile);
+.breakdown-table {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 560px;
+  border-collapse: collapse;
+}
+
+.breakdown-table th,
+.breakdown-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.breakdown-table thead th {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.breakdown-table .breakdown-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-row {
+  cursor: pointer;
+}
+
+.breakdown-row.is-active {
+  background: var(--color-surface-muted);
+}
+
+/* 行の先頭の列は、吹き出しの基準の位置（行の下に出す） */
+.breakdown-status-cell {
+  position: relative;
+}
+
+.breakdown-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.breakdown-status-normal {
+  color: var(--status-normal-text);
+}
+
+.breakdown-status-caution {
+  color: var(--status-caution-text);
+}
+
+.breakdown-status-error {
+  color: var(--status-error-text);
+}
+
+.breakdown-status-unknown {
+  color: var(--status-unknown-text);
+}
+
+/* 行の色の見本（扇形と同じ塗り。不明は斜線） */
+.breakdown-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.breakdown-swatch-normal {
+  background: var(--status-normal-main);
+}
+
+.breakdown-swatch-caution {
+  background: var(--status-caution-main);
+}
+
+.breakdown-swatch-error {
+  background: var(--status-error-main);
+}
+
+.breakdown-swatch-unknown {
+  border: 1px solid var(--status-unknown-main);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--status-unknown-main) 0 2px,
+    var(--status-unknown-soft) 2px 5px
+  );
+}
+
+/*
+ * 吹き出し: 該当する観点の名前の一覧だけ。行の下に出す（広い幅・狭い幅とも）。行の中にあるため、マウスを行から吹き出しへ動かしても消えない。
+ * 幅は、画面からはみ出さない（左端は、行の先頭の列。右へ、最大 280px か、画面の幅から余白を引いた幅）。枠の色は、その状態の色。
+ */
+.breakdown-popover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 10em;
+  max-width: min(280px, calc(100vw - 48px));
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 2px solid var(--color-border-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.breakdown-popover-normal {
   border-color: var(--status-normal-main);
-  color: var(--status-normal-tile-on);
 }
 
-.summary-caution {
-  background: var(--status-caution-tile);
+.breakdown-popover-caution {
   border-color: var(--status-caution-main);
-  color: var(--status-caution-tile-on);
 }
 
-.summary-error {
-  background: var(--status-error-tile);
+.breakdown-popover-error {
   border-color: var(--status-error-main);
-  color: var(--status-error-tile-on);
 }
 
-.summary-unknown {
-  background: var(--status-unknown-tile);
-  border: 2px dashed var(--status-unknown-main);
-  color: var(--status-unknown-tile-on);
+.breakdown-popover-unknown {
+  border-color: var(--status-unknown-main);
+}
+
+.breakdown-popover ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.breakdown-popover p {
+  margin: 0;
 }
 
 /*
@@ -1010,12 +1161,6 @@ input:not([type='radio']) {
 
 .card-guide span {
   color: var(--color-muted);
-}
-
-/* 状態ごとの観点の数の見出し（「現在」「期間」） */
-.summary-scope {
-  margin: 12px 0 4px;
-  font-size: 1rem;
 }
 
 /* 画面の操作の行（対象の設備・期間・更新）。下端をそろえる */
@@ -1322,8 +1467,22 @@ input:not([type='radio']) {
   color: var(--status-error-text);
 }
 
-/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。「収穫の情報」のタイルは、縦に 1 列。表示の順は、DOM の順のまま */
+/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列）。「収穫の情報」のタイルは、縦に 1 列。状態ごとの観点の数の内訳は、縦並び（ドーナツが上）。表示の順は、DOM の順のまま */
 @media (max-width: 900px) {
+  .breakdown {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .breakdown-donut {
+    align-self: center;
+  }
+
+  .breakdown-table {
+    flex: none;
+    width: 100%;
+  }
+
   .harvest-tiles {
     grid-template-columns: 1fr;
   }
