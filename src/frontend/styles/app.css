@@ -1010,6 +1010,101 @@ input:not([type='radio']) {
   overflow-wrap: anywhere;
 }
 
+/* 推奨アクションの帯（#606）。項目は縦に並べた行。左に状態の色の太い線（4px。既存の status-border-* の色）、異常の項目だけ薄い塗り（status-border-error の塗り）。
+   観点名のリンクの当たり範囲は、::after で項目全体に広げる（リンクの入れ子にしない）。記録のリンクは、別の押せる部分として、その上に重ねる（z-index）。 */
+.action-items {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.action-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px var(--space);
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 8px var(--space);
+}
+
+.action-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.action-item-link {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* 観点名のリンクの疑似要素が、項目全体を覆う。フォーカスの枠も、項目全体に出す */
+.action-item-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+.action-item-link:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.action-item-link:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.action-item-scope {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.action-item-target {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.action-item-text {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-item-record {
+  min-width: 0;
+}
+
+.action-item-record .record-response {
+  margin: 0;
+}
+
+/* 重ねるのは、リンクの文字の範囲だけ（行の余白は、項目全体のリンクの当たり範囲のまま） */
+.action-item-record .record-response a {
+  position: relative;
+  z-index: 1;
+}
+
+.actions-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ダッシュボードのカード（#604）。「現在」は、重点 3 観点の大きなカード（広い幅で 3 列）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
 .current-cards,
 .viewpoint-cards {
@@ -1485,6 +1580,12 @@ input:not([type='radio']) {
 
   .harvest-tiles {
     grid-template-columns: 1fr;
+  }
+
+  /* 推奨アクションの項目: 「対応の結果を記録する」を、推奨アクションの下に回り込ませる */
+  .action-item {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 
   .current-cards {

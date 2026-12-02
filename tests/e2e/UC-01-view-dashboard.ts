@@ -11,7 +11,7 @@
  * 設備の種別（ハウス・ロボット・センサー）、データの状態（なし・古い・新しい・欠損・不正・遅延）、境界値（古いの基準 45分）。
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { HOUSE_ID, alignBrowserClock, apiOk, setEquipmentInterval } from './support/app.ts';
 import { assignPlaceholderPaths } from './support/http-files.ts';
 import { gotoAuthenticated, loginViaUi } from './support/helpers.ts';
@@ -32,6 +32,7 @@ import {
   daysAgo,
   environmentData,
   harvestAccuracyData,
+  harvestSpeedData,
   hoursAgo,
   merge,
   mixedScenario,
@@ -1060,7 +1061,7 @@ test.describe('手動の更新（Issue #355）', () => {
 });
 
 test.describe('区画の見出しと、観点のカードの構成（Issue #356・#604・#605）', () => {
-  test('見出し（h2）は、データの情報・収穫の情報・現在・期間の評価（対象期間つき）で、見分けがつく。状態ごとの観点の数は、「期間の評価」の先頭の小見出し（h3）。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
+  test('見出し（h2）は、データの情報・推奨アクション・収穫の情報・現在・期間の評価（対象期間つき）で、見分けがつく。状態ごとの観点の数は、「期間の評価」の先頭の小見出し（h3）。観点別の状態の表は、ない。10 観点の状態は、カードのバッジで示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -1070,6 +1071,7 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
 
     await expect(page.locator('main h2')).toHaveText([
       'データの情報',
+      '推奨アクション',
       '収穫の情報',
       '現在',
       '期間の評価（直近7日。満足度は直近30日）',
@@ -1279,7 +1281,7 @@ test.describe('ヘルプヒントと凡例（SC-02-7。Issue #154）', () => {
 });
 
 test.describe('見出しの帯と開閉、「データの情報」の帯（#603。ADR-0028 の D-2）', () => {
-  const bandIds = ['data-info', 'current', 'period'] as const;
+  const bandIds = ['data-info', 'actions', 'current', 'period'] as const;
 
   test('既定は、「データの情報」だけ閉じ、ほかの区画は開いている。見出し行（最終のデータ取得・最終の評価）は、閉じていても見える', async ({
     page,
@@ -1726,5 +1728,280 @@ test.describe('「期間の評価」の内訳: タッチ操作（タップ）', 
 
     await page.getByRole('heading', { level: 1 }).tap();
     await expect(page.locator('[data-testid^="breakdown-popover-"]')).toHaveCount(0);
+  });
+});
+
+test.describe('推奨アクションの帯（#606。ADR-0028 の D-2。#602 の論点 5）', () => {
+  /** 帯の項目の、推奨アクションの文（前置きなし）。 */
+  const actionText = (page: Page, viewpointId: string) =>
+    page.getByTestId(`action-${viewpointId}`).locator('.action-item-text');
+
+  /** カードの推奨アクション（「推奨アクション: 」の前置きを除いた文）。 */
+  async function cardActionText(cardLocator: Locator): Promise<string> {
+    return ((await cardLocator.locator('.action').textContent()) ?? '').replace(
+      /^推奨アクション: /,
+      '',
+    );
+  }
+
+  test('異常・注意の重点観点だけが、異常 → 注意の順に項目になる。凡例の下・「収穫の情報」「現在」の上。項目は、選んだ評価（現在・期間）の推奨アクションと、状態・ラベルを持つ', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    // 収穫精度＝正常、収穫速度＝注意、環境適応性＝異常（現在・期間とも）
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    const band = page.getByTestId('band-actions');
+    await expect(band.getByRole('heading', { level: 2, name: '推奨アクション' })).toBeVisible();
+    await expect(band).toHaveAttribute('open', '');
+    await expect(band.getByRole('listitem')).toHaveCount(2);
+    // 並び順: 異常（環境適応性）→ 注意（収穫速度）。正常の収穫精度は、項目にならない
+    expect(
+      await band
+        .getByRole('listitem')
+        .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid'))),
+    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
+    await expect(page.getByTestId('action-harvestAccuracy')).toHaveCount(0);
+    await expect(page.getByTestId('actions-empty')).toHaveCount(0);
+
+    // 異常の項目: 現在も期間も異常なので「現在」。推奨アクションは、「現在」のカードの文と同じ。左の線・塗りは、状態の色のクラス
+    const environment = page.getByTestId('action-environmentalAdaptability');
+    await expect(environment.locator('.status-badge')).toContainText('異常');
+    await expect(environment.locator('.action-item-scope')).toHaveText('現在');
+    await expect(environment).toHaveClass(/status-border-error/);
+    expect(await actionText(page, 'environmentalAdaptability').textContent()).toBe(
+      await cardActionText(dashboardCurrent(page, 'environmentalAdaptability')),
+    );
+    await expect(environment).not.toContainText('推奨アクション:');
+    // 注意の項目
+    const speed = page.getByTestId('action-harvestSpeed');
+    await expect(speed.locator('.status-badge')).toContainText('注意');
+    await expect(speed).toHaveClass(/status-border-caution/);
+    // 設備が 1 つだけの観点は、「対象: 設備名」を示さない
+    await expect(band).not.toContainText('対象:');
+
+    // 位置: 凡例の下、「現在」の上
+    const legend = await page.getByTestId('status-legend').boundingBox();
+    const bandBox = await band.boundingBox();
+    const currentBand = await page.getByTestId('band-current').boundingBox();
+    expect(bandBox?.y ?? 0).toBeGreaterThanOrEqual((legend?.y ?? 0) + (legend?.height ?? 0) - 1);
+    expect(currentBand?.y ?? 0).toBeGreaterThanOrEqual(
+      (bandBox?.y ?? 0) + (bandBox?.height ?? 0) - 1,
+    );
+    await shot(page, testInfo, 'dashboard-actions');
+  });
+
+  test('「現在」が正常で「期間の評価」が注意のときは、「期間の評価」の項目になる。現在が異常で期間が注意のときは、「現在」（悪い方）', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    // 2日前: 36℃、直近: 20℃ → 現在は正常、期間（7日）の平均 28℃ は注意
+    await seed(
+      request,
+      merge(environmentData({ temperature: 36 }, 48), environmentData({ temperature: 20 }, 1)),
+    );
+    await openDashboard(page);
+
+    const item = page.getByTestId('action-environmentalAdaptability');
+    await expect(
+      dashboardCurrent(page, 'environmentalAdaptability').locator('.status-badge'),
+    ).toContainText('正常');
+    await expect(item.locator('.status-badge')).toContainText('注意');
+    await expect(item.locator('.action-item-scope')).toHaveText('期間の評価');
+    expect(await actionText(page, 'environmentalAdaptability').textContent()).toBe(
+      await cardActionText(dashboardPeriod(page, 'environmentalAdaptability')),
+    );
+
+    // 2日前: 20℃、直近: 40℃ → 現在は異常、期間は注意（悪い方の「現在」）
+    await prepare(request);
+    await seed(
+      request,
+      merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
+    );
+    await openDashboard(page);
+
+    await expect(item.locator('.status-badge')).toContainText('異常');
+    await expect(item.locator('.action-item-scope')).toHaveText('現在');
+    expect(await actionText(page, 'environmentalAdaptability').textContent()).toBe(
+      await cardActionText(dashboardCurrent(page, 'environmentalAdaptability')),
+    );
+  });
+
+  test('ロボットが複数台のとき、悪いロボットの名前を、「対象: 収穫ロボット2」と示す（診断メッセージの先頭の設備名は、カードに残る）', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await apiOk(request, 'POST', '/equipment', {
+      equipmentId: 'ROBOT-02',
+      equipmentType: 'ROBOT',
+      name: '収穫ロボット2',
+      facilityId: HOUSE_ID,
+      externalId: 'ROBOT-SAMPLE-02',
+    });
+    // ロボット 2 が転倒し、その 1 分後に、ロボット 1 が収穫中（累積値の比は、どちらも正常）
+    const cumulative = (equipmentId: string, observedAt: string, statusCode: string) => [
+      { equipmentId, itemKey: 'harvestOperatingHours', observedAt, value: 1 },
+      { equipmentId, itemKey: 'travelStoppedHours', observedAt, value: 0.04 },
+      { equipmentId, itemKey: 'harvestCount', observedAt, value: 100 },
+      { equipmentId, itemKey: 'statusCode', observedAt, value: statusCode },
+    ];
+    await seed(request, {
+      observations: [
+        ...cumulative('ROBOT-02', hoursAgo(1.02), 'FALLEN'),
+        ...cumulative(ROBOT, hoursAgo(1), 'HARVESTING'),
+      ],
+    });
+    await openDashboard(page);
+
+    const item = page.getByTestId('action-harvestSpeed');
+    await expect(item.locator('.status-badge')).toContainText('異常');
+    await expect(item.locator('.action-item-target')).toHaveText('対象: 収穫ロボット2');
+    await expect(dashboardCurrent(page, 'harvestSpeed').locator('.diagnostic')).toContainText(
+      '（収穫ロボット2）',
+    );
+    await shot(page, testInfo, 'dashboard-actions-equipment');
+  });
+
+  test('項目のどこを押しても、観点の詳細（ドロワー）が開く。「対応の結果を記録する」は、別の押せる部分で、データ入力へ（対象のハウスを指定）移る。Tab の順は、観点名 → 記録', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page, '?periodDays=30');
+    const item = page.getByTestId('action-environmentalAdaptability');
+    const box = await item.boundingBox();
+    expect(box).not.toBeNull();
+
+    // 項目の、文字のない余白（右上の角）を押しても、観点名のリンクが押される
+    await item.click({ position: { x: (box?.width ?? 0) - 6, y: 6 } });
+    await expect(page).toHaveURL(/\/\?viewpoint=environmentalAdaptability&periodDays=30$/);
+    await expect(page.getByRole('dialog', { name: '環境適応性の詳細' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/\?periodDays=30$/);
+
+    // 推奨アクションの文を押しても、同じ
+    // （文字の上は、観点名のリンクの疑似要素が覆っている。Playwright の click は、覆われた要素を押さないため、座標で押す）
+    const textBox = await actionText(page, 'harvestSpeed').boundingBox();
+    await page.mouse.click(
+      (textBox?.x ?? 0) + (textBox?.width ?? 0) / 2,
+      (textBox?.y ?? 0) + (textBox?.height ?? 0) / 2,
+    );
+    await expect(page).toHaveURL(/\/\?viewpoint=harvestSpeed&periodDays=30$/);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/\?periodDays=30$/);
+
+    // Tab の順: 帯の見出し → 観点名 → 「対応の結果を記録する」 → 次の項目の観点名
+    await page.getByTestId('band-actions').locator('summary').focus();
+    await page.keyboard.press('Tab');
+    await expect(item.getByRole('link', { name: '環境適応性' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(item.getByRole('link', { name: '対応の結果を記録する' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByTestId('action-harvestSpeed').getByRole('link', { name: '収穫速度' }),
+    ).toBeFocused();
+
+    // 「対応の結果を記録する」は、項目全体のリンクの上に重なり、押すと、データ入力へ移る
+    await item.getByRole('link', { name: '対応の結果を記録する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/data-entry\\?equipmentId=${HOUSE_ID}$`));
+  });
+
+  test('開閉できる。画面の更新・期間の切り替えでも、開閉の状態を保つ。再読み込みで、既定（開）に戻る', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+    const band = page.getByTestId('band-actions');
+    const item = page.getByTestId('action-environmentalAdaptability');
+
+    await band.locator('summary').click();
+    await expect(band).not.toHaveAttribute('open', '');
+    await expect(item).toBeHidden();
+    await page.getByRole('button', { name: '更新' }).click();
+    await page.getByLabel('期間').selectOption({ label: '直近30日' });
+    await expect(page).toHaveURL(/periodDays=30$/);
+    await expect(band).not.toHaveAttribute('open', '');
+    await band.locator('summary').click();
+    await expect(band).toHaveAttribute('open', '');
+    await expect(item).toBeVisible();
+
+    await band.locator('summary').click();
+    await page.reload();
+    await expect(page.getByTestId('band-actions')).toHaveAttribute('open', '');
+  });
+
+  test('異常・注意の重点観点がないとき（0 件）は、帯を残し、「対応が必要な重点観点はありません」を 1 行で示す。判定できていない観点がなければ、添え書きはない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(
+      request,
+      merge(harvestAccuracyData('NORMAL'), harvestSpeedData('NORMAL'), environmentData()),
+    );
+    await openDashboard(page);
+
+    const empty = page.getByTestId('actions-empty');
+    await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
+      '推奨アクション',
+    );
+    await expect(empty).toHaveText('対応が必要な重点観点はありません');
+    await expect(empty.locator('svg')).toBeVisible();
+    await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
+    await shot(page, testInfo, 'dashboard-actions-empty');
+  });
+
+  test('0 件で、判定できていない重点観点（不明）があるときは、同じ行の末尾に観点名を添える。不明の観点は、項目にしない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    // 収穫精度だけ正常。収穫速度・環境適応性は、データがなく不明
+    await seed(request, harvestAccuracyData('NORMAL'));
+    await openDashboard(page);
+
+    await expect(page.getByTestId('actions-empty')).toHaveText(
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
+    );
+    await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
+    await shot(page, testInfo, 'dashboard-actions-empty-unknown');
+  });
+
+  test('スマートフォン幅（375px）では、「対応の結果を記録する」が、推奨アクションの下に回り込み、ページの幅に収まって、横スクロールが出ない。広い幅では、右に並ぶ', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+    const item = page.getByTestId('action-environmentalAdaptability');
+    const record = item.getByRole('link', { name: '対応の結果を記録する' });
+    const wideText = await actionText(page, 'environmentalAdaptability').boundingBox();
+    const wideRecord = await record.boundingBox();
+    expect(wideRecord?.y ?? 0).toBeLessThan((wideText?.y ?? 0) + (wideText?.height ?? 0));
+    expect(wideRecord?.x ?? 0).toBeGreaterThan((wideText?.x ?? 0) + (wideText?.width ?? 0) - 1);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(item).toBeVisible();
+
+    const narrowText = await actionText(page, 'environmentalAdaptability').boundingBox();
+    const narrowRecord = await record.boundingBox();
+    const narrowItem = await item.boundingBox();
+    expect(narrowRecord?.y ?? 0).toBeGreaterThanOrEqual(
+      (narrowText?.y ?? 0) + (narrowText?.height ?? 0) - 1,
+    );
+    for (const box of [narrowItem, narrowText, narrowRecord]) {
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'dashboard-actions-375');
   });
 });

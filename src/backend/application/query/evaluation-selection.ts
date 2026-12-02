@@ -66,3 +66,10 @@ export function unknownReasonFields(
     basisObservedAt: result.basisObservedAt ?? null,
   };
 }
+
+/** 結果が持つ、悪い設備の名前（API の応答に付ける）。項目がない結果（以前に保存した結果）は null（#606）。 */
+export function worstEquipmentNameOf(
+  result: Pick<EvaluationResult, 'worstEquipmentName'>,
+): string | null {
+  return result.worstEquipmentName ?? null;
+}

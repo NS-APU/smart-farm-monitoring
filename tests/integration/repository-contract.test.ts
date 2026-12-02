@@ -761,6 +761,37 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.evaluations.getLatest(ROBOT_ID, 'safety', 'LONG', 7)).toBeDefined();
   });
 
+  it('評価結果: 悪い設備の名前（worstEquipmentName。#606）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める', async () => {
+    const { repositories } = create();
+    await repositories.evaluations.saveLatest(
+      evaluationResult({ status: 'ERROR', worstEquipmentName: '収穫ロボット2' }),
+    );
+    await repositories.evaluations.saveLatest(
+      evaluationResult({
+        horizon: 'LONG',
+        periodDays: 7,
+        status: 'CAUTION',
+        worstEquipmentName: null,
+      }),
+    );
+    // 以前の保存: 項目がない（evaluationResult は、既定で項目を持たない）
+    await repositories.evaluations.saveLatest(evaluationResult({ viewpointId: 'durability' }));
+
+    const named = await repositories.evaluations.getLatest(ROBOT_ID, 'safety', 'SHORT', null);
+    expect(named?.worstEquipmentName).toBe('収穫ロボット2');
+    const unnamed = await repositories.evaluations.getLatest(ROBOT_ID, 'safety', 'LONG', 7);
+    expect(unnamed?.worstEquipmentName).toBeNull();
+    const before = await repositories.evaluations.getLatest(ROBOT_ID, 'durability', 'SHORT', null);
+    expect(before?.status).toBe('NORMAL');
+    expect(before?.worstEquipmentName ?? null).toBeNull();
+
+    // 一覧（ダッシュボードが読む経路）でも、同じ
+    const listed = await repositories.evaluations.listLatest(ROBOT_ID);
+    expect(listed).toHaveLength(3);
+    expect(listed.filter((item) => item.worstEquipmentName === '収穫ロボット2')).toHaveLength(1);
+    expect(listed.filter((item) => (item.worstEquipmentName ?? null) === null)).toHaveLength(2);
+  });
+
   it('評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる', async () => {
     const { repositories } = create();
     await repositories.evaluations.saveLatest(evaluationResult());

@@ -52,6 +52,12 @@ export const EvaluationResultSchema = z.object({
    * 本日で評価する観点（収穫精度）・「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
    */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /**
+   * ハウスの結果のうち、悪い設備の名前（Issue #606。推奨アクションの帯の「対象: 設備名」）。悪い設備を選んだ（「不明」を除いて選んだ）うえで、
+   * 候補が複数のときだけ、その設備名。ほかは null（単独の設備の結果・すべて「不明」・候補が 1 つ）。以前に保存した結果には、項目がない（省略。null として扱う）。
+   * 診断メッセージの先頭の `（設備名）` は、これとは別に残す。
+   */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type EvaluationResult = z.infer<typeof EvaluationResultSchema>;
 
@@ -86,6 +92,8 @@ export const CurrentResultSchema = z.object({
   unknownReason: UnknownReasonSchema.nullable().optional(),
   /** 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。 */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 悪い設備の名前（「現在」の結果のもの。設備が複数のときだけ。ほかは null。省略は、古いサーバーの応答。Issue #606）。 */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type CurrentResult = z.infer<typeof CurrentResultSchema>;
 
@@ -128,6 +136,8 @@ export const ViewpointCardSchema = z.object({
   unknownReason: UnknownReasonSchema.nullable().optional(),
   /** 「期間」（長期の結果）の、最新の値の計測日時。長期の評価は最新の値を使わないため、通常は null。 */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 「期間」（長期の結果）の、悪い設備の名前（設備が複数のときだけ。ほかは null。評価前の観点は null。省略は、古いサーバーの応答。Issue #606）。 */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type ViewpointCard = z.infer<typeof ViewpointCardSchema>;
 

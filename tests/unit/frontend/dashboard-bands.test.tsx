@@ -19,6 +19,7 @@ const evaluatedMs = Date.parse(EVALUATED_AT);
 /** 帯の識別子（`band-{id}`）と、見出しの名前。ページ内の並び順どおり（「状態の見かた」は、帯ではなく凡例）。状態ごとの観点の数（内訳）は、「期間の評価」の帯の先頭（#605）。 */
 const BANDS = [
   ['data-info', 'データの情報'],
+  ['actions', '推奨アクション'],
   ['current', '現在'],
   ['period', '期間の評価（直近7日。満足度は直近30日）'],
 ] as const;
@@ -61,7 +62,7 @@ async function pollOnce(count: () => number): Promise<void> {
 }
 
 describe('見出しの帯と開閉', () => {
-  it('すべての区画（現在・期間の評価）と「データの情報」に、見出しの帯があり、見出し（h2）の名前で区別できる。状態ごとの観点の数は、独立した帯ではない（#605）', async () => {
+  it('すべての区画（推奨アクション・現在・期間の評価）と「データの情報」に、見出しの帯があり、見出し（h2）の名前で区別できる。状態ごとの観点の数は、独立した帯ではない（#605）', async () => {
     renderApp('/', route());
 
     for (const [id, name] of BANDS) {
@@ -76,6 +77,7 @@ describe('見出しの帯と開閉', () => {
     renderApp('/', route());
 
     expect((await bandOf('data-info')).open).toBe(false);
+    expect((await bandOf('actions')).open).toBe(true);
     expect((await bandOf('current')).open).toBe(true);
     expect((await bandOf('period')).open).toBe(true);
   });
@@ -100,7 +102,7 @@ describe('見出しの帯と開閉', () => {
     expect(within(cards).getByTestId('breakdown')).toBeDefined();
   });
 
-  it('区画の並びは、操作 → 警告 → データの情報 → 状態の見かた → 現在 → 期間の評価（先頭に内訳）', async () => {
+  it('区画の並びは、操作 → 警告 → データの情報 → 状態の見かた → 推奨アクション → 現在 → 期間の評価（先頭に内訳）', async () => {
     vi.setSystemTime(new Date(evaluatedMs + 20 * 60 * 1000));
     renderApp('/', route(dashboard({ dataFreshness: 'STALE' })));
     await bandOf('data-info');
@@ -110,6 +112,7 @@ describe('見出しの帯と開閉', () => {
       'evaluation-stale',
       'band-data-info',
       'status-legend',
+      'band-actions',
       'band-current',
       'band-period',
       'breakdown',

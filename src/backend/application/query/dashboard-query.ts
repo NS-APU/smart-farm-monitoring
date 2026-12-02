@@ -42,6 +42,7 @@ import {
   findHorizonResults,
   selectDisplayedResult,
   unknownReasonFields,
+  worstEquipmentNameOf,
 } from './evaluation-selection.ts';
 
 export interface DashboardParams {
@@ -85,6 +86,7 @@ function buildUnevaluatedCard(meta: ViewpointMeta): ViewpointCard {
     // 評価がまだない観点の「不明」は、データの入力・取り込みで解消するため、データ不足
     unknownReason: 'DATA_SHORTAGE',
     basisObservedAt: null,
+    worstEquipmentName: null,
   };
 }
 
@@ -118,6 +120,7 @@ function buildCurrent(
     evaluatedAt: shortResult.evaluatedAt,
     isCustomCriteria: shortResult.isCustomCriteria,
     ...unknownReasonFields(shortResult),
+    worstEquipmentName: worstEquipmentNameOf(shortResult),
   };
 }
 
@@ -158,6 +161,8 @@ function buildCard(
     evaluatedAt: longResult.evaluatedAt,
     current: buildCurrent(definition, shortResult),
     ...unknownReasonFields(longResult),
+    // 「期間」の推奨アクションの対象（カードの値・診断は表示する視点の結果だが、ダッシュボードは長期で示すため、長期の結果の設備名）
+    worstEquipmentName: worstEquipmentNameOf(longResult),
   };
 }
 

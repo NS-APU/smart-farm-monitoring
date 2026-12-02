@@ -3,7 +3,8 @@
  * 観点・視点（短期・長期）・期間ごとに、配下の設備の結果から、「不明」を除いた最も悪い判定を採る（悪い順は 異常 → 注意 → 正常。
  * 同じ悪さの設備が複数あるときは、登録順で先頭）。すべて「不明」なら「不明」で、「不明」の理由は、データ不足が 1 つでもあれば、データ不足
  * （なければ、待てば解消する）。メトリクス・推奨アクションは、採った設備の結果から採る。
- * どの設備が悪いかを、診断メッセージの先頭に示す（設備が複数のときだけ。1 つだけなら、その設備の結果と同じにする）。
+ * どの設備が悪いかを、診断メッセージの先頭に示し、同じ規則で、設備名の項目（`worstEquipmentName`。#606）にも持たせる
+ * （設備が複数のときだけ。1 つだけなら、その設備の結果と同じにする。設備名の項目は null）。
  */
 
 import {
@@ -98,6 +99,8 @@ export function aggregateWorstResults(input: AggregateWorstInput): EvaluationRes
       diagnosticMessage: showName
         ? withEquipmentName(chosen.equipmentName, chosen.result.diagnosticMessage)
         : chosen.result.diagnosticMessage,
+      // 画面（推奨アクションの帯）が「対象: 設備名」を示すための、独立した項目。診断メッセージの先頭の（設備名）と、同じ規則
+      worstEquipmentName: showName ? chosen.equipmentName : null,
       evaluatedAt: input.evaluatedAt.toISOString(),
     });
   }
