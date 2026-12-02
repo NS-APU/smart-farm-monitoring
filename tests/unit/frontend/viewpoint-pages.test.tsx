@@ -474,14 +474,19 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
 });
 
 describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
-  it('見出し（h2）は、現在（重点 3 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく', async () => {
+  it('見出し（h2）は、推奨アクション・現在（重点 3 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['データの情報', '現在', '期間の評価（直近7日。満足度は直近30日）']);
+    ).toEqual([
+      'データの情報',
+      '推奨アクション',
+      '現在',
+      '期間の評価（直近7日。満足度は直近30日）',
+    ]);
     expect(screen.getByRole('heading', { level: 3, name: '状態ごとの観点の数' })).toBeDefined();
   });
 

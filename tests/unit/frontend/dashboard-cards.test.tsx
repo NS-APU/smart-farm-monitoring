@@ -593,20 +593,25 @@ describe('区画の構成と見出しの帯', () => {
     expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
   });
 
-  it('見出し（h2）は、データの情報 → 現在 → 期間の評価（対象期間つき）の順。状態ごとの観点の数は、「期間の評価」の中の小見出し（h3）になる（#605）', async () => {
+  it('見出し（h2）は、データの情報 → 推奨アクション → 現在 → 期間の評価（対象期間つき）の順。状態ごとの観点の数は、「期間の評価」の中の小見出し（h3）になる（#605）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-current');
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['データの情報', '現在', '期間の評価（直近7日。満足度は直近30日）']);
+    ).toEqual([
+      'データの情報',
+      '推奨アクション',
+      '現在',
+      '期間の評価（直近7日。満足度は直近30日）',
+    ]);
     const period = screen.getByTestId('band-period');
     expect(
       within(period).getByRole('heading', { level: 3, name: '状態ごとの観点の数' }),
     ).toBeDefined();
   });
 
-  it('区画の並びは、操作 → データの情報 → 状態の見かた → 現在 → 期間の評価（先頭に状態ごとの観点の数の内訳 → 10 観点のカード）', async () => {
+  it('区画の並びは、操作 → データの情報 → 状態の見かた → 推奨アクション → 現在 → 期間の評価（先頭に状態ごとの観点の数の内訳 → 10 観点のカード）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-current');
 
@@ -614,6 +619,7 @@ describe('区画の構成と見出しの帯', () => {
       'dashboard-controls',
       'band-data-info',
       'status-legend',
+      'band-actions',
       'band-current',
       'band-period',
       'breakdown',

@@ -2,7 +2,7 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 3 観点の大きなカード）、
+ * 状態の見かた（凡例）、推奨アクション（重点 3 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクションと、対応の結果を記録するリンク。#606）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 3 観点の大きなカード）、
  * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。#605〕、続いて 10 観点の小さなカード）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
@@ -68,6 +68,7 @@ import { Icon, STATUS_ICON, ViewpointIcon } from '../components/icon.tsx';
 import { StatusLegend } from '../components/legend.tsx';
 import { MetricLabel } from '../components/metric-label.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { RecommendedActions } from '../components/recommended-actions.tsx';
 import { RecordResponseLink } from '../components/record-response-link.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { StatusBreakdown } from '../components/status-breakdown.tsx';
@@ -372,13 +373,14 @@ function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode 
 }
 
 /** 見出しの帯の識別子。開閉の状態は、`DashboardPage` が持つ（読み込み中に、区画が作り直されても、保つため）。 */
-type BandId = 'data-info' | 'harvest' | 'current' | 'period';
+type BandId = 'data-info' | 'actions' | 'harvest' | 'current' | 'period';
 
 type BandOpenState = Readonly<Record<BandId, boolean>>;
 
 /** 開閉の既定。「データの情報」だけ閉じ、ほかの区画は開く。 */
 const DEFAULT_BAND_OPEN: BandOpenState = {
   'data-info': false,
+  actions: true,
   harvest: true,
   current: true,
   period: true,
@@ -822,6 +824,14 @@ function DashboardContent(props: {
       <DataInfoBand data={data} control={bandControl} />
 
       <StatusLegend />
+
+      <SectionBand id="actions" title={MESSAGES.dashboard.actionsTitle} control={bandControl}>
+        <RecommendedActions
+          cards={data.viewpoints}
+          equipmentId={data.equipmentId}
+          selectedPeriodDays={props.selectedPeriodDays}
+        />
+      </SectionBand>
 
       {data.harvest === null ? null : (
         <SectionBand id="harvest" title={MESSAGES.dashboard.harvestInfo} control={bandControl}>

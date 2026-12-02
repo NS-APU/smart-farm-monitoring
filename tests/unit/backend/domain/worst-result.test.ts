@@ -108,7 +108,13 @@ describe('ハウスの結果: 配下の設備の最も悪い結果（D-19）', (
 
     const [house] = aggregate([member('収穫ロボット1', [only])]);
 
-    expect(house).toEqual({ ...only, equipmentId: HOUSE, evaluatedAt: NOW.toISOString() });
+    // 設備名の項目（#606）は、候補が 1 つなので null（ほかの項目は、その設備の結果と同じ）
+    expect(house).toEqual({
+      ...only,
+      equipmentId: HOUSE,
+      evaluatedAt: NOW.toISOString(),
+      worstEquipmentName: null,
+    });
   });
 
   it('観点・視点・期間ごとに、別々に最悪を採る（短期はロボット 2、長期の 7 日はロボット 1 が最悪）', () => {
@@ -198,5 +204,80 @@ describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () 
     expect(house?.status).toBe('ERROR');
     expect(house?.unknownReason ?? null).toBeNull();
     expect(house?.diagnosticMessage).toContain('（B）');
+  });
+});
+
+describe('ハウスの結果: 悪い設備の名前（`worstEquipmentName`。#606）', () => {
+  it('悪い設備を選び、候補が複数のとき、その設備名を持たせる。診断メッセージの先頭の（設備名）も、そのまま残す', () => {
+    const [house] = aggregate([
+      member('収穫ロボット1', [result('R1', 'NORMAL')]),
+      member('収穫ロボット2', [result('R2', 'ERROR')]),
+    ]);
+
+    expect(house?.worstEquipmentName).toBe('収穫ロボット2');
+    expect(house?.diagnosticMessage).toBe('（収穫ロボット2）収穫精度: ERROR（R2）');
+  });
+
+  it('正常が最も悪い（異常・注意がない）ときも、悪い設備を選んでいるので、設備名を持たせる', () => {
+    const [house] = aggregate([
+      member('A', [result('A', 'UNKNOWN')]),
+      member('B', [result('B', 'NORMAL')]),
+    ]);
+
+    expect(house?.worstEquipmentName).toBe('B');
+  });
+
+  it('同じ悪さの設備が複数あるときは、登録順で先頭の設備の名前', () => {
+    const [house] = aggregate([
+      member('A', [result('A', 'CAUTION')]),
+      member('B', [result('B', 'CAUTION')]),
+    ]);
+
+    expect(house?.worstEquipmentName).toBe('A');
+  });
+
+  it('すべて「不明」のときは、悪い設備がないので null（診断メッセージにも設備名を付けない）', () => {
+    const [house] = aggregate([
+      member('A', [result('A', 'UNKNOWN')]),
+      member('B', [result('B', 'UNKNOWN')]),
+    ]);
+
+    expect(house?.worstEquipmentName).toBeNull();
+    expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（A）');
+  });
+
+  it('その観点の候補が 1 つだけ（設備が 1 つ、または、その観点の結果を持つ設備が 1 つ）のときは、null', () => {
+    const [single] = aggregate([member('収穫ロボット1', [result('R1', 'ERROR')])]);
+    expect(single?.worstEquipmentName).toBeNull();
+
+    const results = aggregate([
+      member('ロボット', [result('R', 'ERROR')]),
+      member('センサー', [result('S', 'CAUTION', { viewpointId: 'environmentalAdaptability' })]),
+    ]);
+    expect(results.map((item) => item.worstEquipmentName)).toEqual([null, null]);
+  });
+
+  it('配下の設備の結果が持っていた設備名（以前の値）を、そのまま引き継がない', () => {
+    const [house] = aggregate([
+      member('A', [result('A', 'ERROR', { worstEquipmentName: '古い値' })]),
+    ]);
+
+    expect(house?.worstEquipmentName).toBeNull();
+  });
+
+  it('観点・視点・期間ごとに、別々の設備名を持たせる', () => {
+    const results = aggregate([
+      member('A', [
+        result('A', 'NORMAL'),
+        result('A', 'ERROR', { horizon: 'LONG', periodDays: 7 }),
+      ]),
+      member('B', [
+        result('B', 'ERROR'),
+        result('B', 'NORMAL', { horizon: 'LONG', periodDays: 7 }),
+      ]),
+    ]);
+
+    expect(results.find((item) => item.horizon === 'SHORT')?.worstEquipmentName).toBe('B');
+    expect(results.find((item) => item.horizon === 'LONG')?.worstEquipmentName).toBe('A');
   });
 });

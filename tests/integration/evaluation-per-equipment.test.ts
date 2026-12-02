@@ -9,6 +9,7 @@ import { satisfactionItemKey } from '@smart-farm/shared/constants/items';
 import { SATISFACTION_TARGET_VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import { DashboardResponseSchema } from '@smart-farm/shared/schemas/evaluation';
 import { generateAutoObservations } from '../../src/backend/infrastructure/local/synthetic-data.ts';
 import {
   equipmentSet,
@@ -329,6 +330,8 @@ describe('基本構成（ハウス 1・ロボット 1・センサー 1）では�
         {
           ...member,
           equipmentId: FACILITY_ID,
+          // 候補が 1 つ（基本構成）のため、悪い設備の名前（#606）は null。ほかの項目は、設備の結果と同じ
+          worstEquipmentName: null,
         },
       );
     }
@@ -544,5 +547,39 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
     // 正常が 20 分続いたあとの悪化は、新しい出来事
     expect(await maintainabilityNotifications(ROBOT_B_ID)).toHaveLength(2);
     expect(await maintainabilityNotifications(FACILITY_ID)).toHaveLength(0);
+  });
+});
+
+describe('ハウスの結果の悪い設備の名前（#606）', () => {
+  it('複数のロボットのうち悪いロボットの名前を、ハウスの結果に持たせ、ダッシュボードの応答（API）で、「現在」にも返す。ロボット自身の結果には持たせない', async () => {
+    const context = await setupMultiple();
+    await context.container.repositories.observations.saveMany([
+      ...harvestSpeedInputs(ROBOT_B_ID, 'FALLEN', 61),
+      ...harvestSpeedInputs(ROBOT_ID, 'RUNNING', 60),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    expect((await latest(context, FACILITY_ID, 'harvestSpeed'))?.worstEquipmentName).toBe(
+      ROBOT_B_NAME,
+    );
+    // 設備自身の結果は、項目を持たない（省略は null として扱う）
+    expect(
+      (await latest(context, ROBOT_B_ID, 'harvestSpeed'))?.worstEquipmentName ?? null,
+    ).toBeNull();
+    const response = await context.request(
+      `/dashboard?equipmentId=${FACILITY_ID}&horizon=LONG&periodDays=7`,
+    );
+    const body = DashboardResponseSchema.parse(await response.json());
+    const card = body.viewpoints.find((item) => item.viewpointId === 'harvestSpeed');
+    expect(card?.current?.worstEquipmentName).toBe(ROBOT_B_NAME);
+  });
+
+  it('すべてのロボットがデータなしで「不明」なら、設備名を持たせない（null）', async () => {
+    const context = await setupMultiple();
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    expect((await latest(context, FACILITY_ID, 'harvestSpeed'))?.worstEquipmentName).toBeNull();
   });
 });

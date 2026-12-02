@@ -1,0 +1,536 @@
+/**
+ * ダッシュボード（SC-02）の「推奨アクション」の帯（Issue #606。ADR-0028 の D-2。#602 の論点 5）の単体テスト（画面に組み込んだ状態）。
+ * - 位置: 「状態の見かた」の下・「収穫の情報」の上。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
+ * - 項目: 重点 3 観点のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
+ *   推奨アクションの文・「対応の結果を記録する」。並び順は異常 → 注意、同じ状態の中は表示順
+ * - 押す操作: 観点名のリンクは項目全体に広がり（疑似要素）、記録のリンクは別の押せる部分として、その上に重なる。Tab の順は、観点名 → 記録
+ * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない重点観点があれば、同じ行の末尾に、観点名を添える
+ * 見た目（stretched link の当たり範囲・色・折り返し）は、CSS の検証が要るため、E2E（UC-01）で確かめる。
+ * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
+ */
+
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EvaluationStatus } from '@smart-farm/shared/constants/status';
+import { VIEWPOINTS, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import type { ViewpointCard } from '@smart-farm/shared/schemas/evaluation';
+import {
+  card,
+  currentResult,
+  dashboard,
+  harvestInfo,
+  jsonResponse,
+} from '../../support/frontend.ts';
+import { renderApp } from '../../support/management-frontend.ts';
+
+const EVALUATED_AT = '2026-10-09T03:00:00.000Z';
+const evaluatedMs = Date.parse(EVALUATED_AT);
+
+const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = [
+  'harvestAccuracy',
+  'harvestSpeed',
+  'environmentalAdaptability',
+];
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.pushState(null, '', '/');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(evaluatedMs + 60 * 1000));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+interface KeyState {
+  readonly long?: EvaluationStatus;
+  /** 「現在」の状態。null は、「現在」の評価なし。 */
+  readonly current?: EvaluationStatus | null;
+  readonly longEquipment?: string | null;
+  readonly currentEquipment?: string | null;
+}
+
+/**
+ * 10 観点のカード（表示順）。重点 3 観点の状態は、観点ごとに指定する（既定は、期間・現在とも正常）。
+ * 推奨アクションの文は、観点と評価（現在・期間）ごとに違う文にする。重点でない観点は、正常。
+ */
+function tenCards(
+  states: Partial<Record<ViewpointId, KeyState>> = {},
+  extra: Partial<Record<ViewpointId, Partial<ViewpointCard>>> = {},
+): ViewpointCard[] {
+  return VIEWPOINTS.map((viewpoint) => {
+    const isKey = KEY_VIEWPOINT_IDS.includes(viewpoint.id);
+    const state = states[viewpoint.id] ?? {};
+    const long = state.long ?? 'NORMAL';
+    const current = isKey ? (state.current === undefined ? 'NORMAL' : state.current) : null;
+    return card({
+      viewpointId: viewpoint.id,
+      name: viewpoint.name,
+      status: long,
+      statuses: { short: current, long },
+      diagnosticMessage: `${viewpoint.name}: 期間の診断`,
+      recommendedAction: `${viewpoint.name}の期間の推奨アクション`,
+      worstEquipmentName: state.longEquipment ?? null,
+      current:
+        current === null
+          ? null
+          : currentResult({
+              status: current,
+              diagnosticMessage: `${viewpoint.name}: 現在の診断`,
+              recommendedAction: `${viewpoint.name}の現在の推奨アクション`,
+              worstEquipmentName: state.currentEquipment ?? null,
+            }),
+      ...extra[viewpoint.id],
+    });
+  });
+}
+
+const route = (body: ReturnType<typeof dashboard>) => ({
+  'GET /dashboard': () => jsonResponse(body),
+});
+
+async function band(): Promise<HTMLDetailsElement> {
+  return await screen.findByTestId<HTMLDetailsElement>('band-actions');
+}
+
+async function item(viewpointId: ViewpointId): Promise<HTMLElement> {
+  return await screen.findByTestId(`action-${viewpointId}`);
+}
+
+function toggle(target: HTMLElement): void {
+  const summary = target.querySelector('summary');
+  if (summary === null) {
+    throw new Error('テストの前提: 帯には、見出し（summary）がある');
+  }
+  fireEvent.click(summary);
+}
+
+describe('位置と見出し・開閉', () => {
+  it('見出しの帯「推奨アクション」（h2）が、「状態の見かた」の下、「収穫の情報」の上、「現在」の上にある', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({ harvestSpeed: { long: 'CAUTION' } }),
+          harvest: harvestInfo(),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    expect(
+      within(actions).getByRole('heading', { level: 2, name: '推奨アクション' }),
+    ).toBeDefined();
+    const ids = ['status-legend', 'band-actions', 'band-harvest', 'band-current', 'band-period'];
+    const elements = ids.map((id) => screen.getByTestId(id));
+    for (const [index, element] of elements.entries()) {
+      const next = elements[index + 1];
+      if (next !== undefined) {
+        expect(
+          element.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `${ids[index] ?? ''} の後ろに ${ids[index + 1] ?? ''}`,
+        ).toBeTruthy();
+      }
+    }
+  });
+
+  it('既定は開いていて、見出しを押すと閉じ・開く。中身（項目）は、帯の中にある', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) })));
+    const actions = await band();
+    expect(actions.open).toBe(true);
+    expect(within(actions).getByTestId('action-harvestSpeed')).toBeDefined();
+
+    toggle(actions);
+    await waitFor(() => {
+      expect(actions.open).toBe(false);
+    });
+    toggle(actions);
+    await waitFor(() => {
+      expect(actions.open).toBe(true);
+    });
+  });
+
+  it('画面の更新（約 10 秒の再取得）でも、開閉の状態を保つ', async () => {
+    let calls = 0;
+    renderApp('/', {
+      'GET /dashboard': () => {
+        calls += 1;
+        return jsonResponse(
+          dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) }),
+        );
+      },
+    });
+    const actions = await band();
+    toggle(actions);
+    await waitFor(() => {
+      expect(actions.open).toBe(false);
+    });
+
+    const before = calls;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(calls).toBeGreaterThan(before);
+    });
+
+    expect((await band()).open).toBe(false);
+  });
+
+  it('期間を切り替えて、画面が作り直される間（読み込み中）をはさんでも、開閉の状態を保つ', async () => {
+    let release: (() => void) | undefined;
+    renderApp('/', {
+      'GET /dashboard': (request) => {
+        if (request.query.get('periodDays') !== '30') {
+          return jsonResponse(
+            dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) }),
+          );
+        }
+        return new Promise<Response>((resolve) => {
+          release = () => {
+            resolve(jsonResponse(dashboard({ periodDays: 30, viewpoints: tenCards() })));
+          };
+        });
+      },
+    });
+    const actions = await band();
+    toggle(actions);
+    await waitFor(() => {
+      expect(actions.open).toBe(false);
+    });
+
+    fireEvent.change(screen.getByLabelText('期間'), { target: { value: '30' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('band-actions')).toBeNull();
+    });
+    release?.();
+
+    expect((await band()).open).toBe(false);
+  });
+});
+
+describe('項目の内容', () => {
+  it('異常・注意の重点観点だけが項目になる（`action-<観点 ID>`）。正常の重点観点・重点でない観点は、項目にならない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards(
+            {
+              harvestAccuracy: { long: 'CAUTION' },
+              environmentalAdaptability: { current: 'ERROR' },
+            },
+            { safety: { status: 'ERROR', statuses: { short: null, long: 'ERROR' } } },
+          ),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    const list = within(actions).getByRole('list');
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((element) => element.getAttribute('data-testid')),
+    ).toEqual(['action-environmentalAdaptability', 'action-harvestAccuracy']);
+    expect(screen.queryByTestId('action-harvestSpeed')).toBeNull();
+    expect(screen.queryByTestId('action-safety')).toBeNull();
+    expect(screen.queryByTestId('actions-empty')).toBeNull();
+  });
+
+  it('1 行目: 観点のアイコン・観点名・状態バッジ（文字とアイコン）・評価のラベル。2 行目: 推奨アクションの文（「推奨アクション:」の前置きなし）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({ harvestSpeed: { long: 'CAUTION', current: 'ERROR' } }),
+        }),
+      ),
+    );
+    const element = await item('harvestSpeed');
+
+    expect(element.querySelector('[data-icon="viewpoint-harvestSpeed"]')).not.toBeNull();
+    expect(within(element).getByRole('link', { name: '収穫速度' })).toBeDefined();
+    const badge = element.querySelector('.status-badge');
+    expect(badge?.textContent).toBe('異常');
+    expect(badge?.querySelector('svg')).not.toBeNull();
+    // 悪い方（現在: 異常）の評価。ラベルは文字
+    expect(within(element).getByText('現在')).toBeDefined();
+    expect(within(element).queryByText('期間の評価')).toBeNull();
+    const text = within(element).getByText('収穫速度の現在の推奨アクション');
+    expect(text.textContent).toBe('収穫速度の現在の推奨アクション');
+    expect(element.textContent).not.toContain('推奨アクション:');
+    expect(element.textContent).not.toContain('期間の推奨アクション');
+  });
+
+  it('「期間の評価」のほうが悪いときは、期間の評価のラベルと推奨アクション。同じ悪さなら、「現在」', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'ERROR', current: 'CAUTION' },
+            harvestSpeed: { long: 'CAUTION', current: 'CAUTION' },
+          }),
+        }),
+      ),
+    );
+
+    const accuracy = await item('harvestAccuracy');
+    expect(within(accuracy).getByText('期間の評価')).toBeDefined();
+    expect(within(accuracy).getByText('収穫精度の期間の推奨アクション')).toBeDefined();
+    expect(accuracy.querySelector('.status-badge')?.textContent).toBe('異常');
+    const speed = await item('harvestSpeed');
+    expect(within(speed).getByText('現在')).toBeDefined();
+    expect(within(speed).getByText('収穫速度の現在の推奨アクション')).toBeDefined();
+    expect(speed.querySelector('.status-badge')?.textContent).toBe('注意');
+  });
+
+  it('「不明」の評価は選ばない（不明の「現在」があっても、注意の「期間の評価」を示す）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({ harvestSpeed: { long: 'CAUTION', current: 'UNKNOWN' } }),
+        }),
+      ),
+    );
+    const element = await item('harvestSpeed');
+
+    expect(within(element).getByText('期間の評価')).toBeDefined();
+    expect(element.querySelector('.status-badge')?.textContent).toBe('注意');
+  });
+
+  it('「対象: 設備名」は、設備名があるときだけ。選んだ評価の設備名（現在は current、期間は card）を示す', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: {
+              long: 'CAUTION',
+              current: 'ERROR',
+              currentEquipment: '収穫ロボット2',
+              longEquipment: '収穫ロボット1',
+            },
+            harvestSpeed: {
+              long: 'ERROR',
+              current: 'CAUTION',
+              currentEquipment: '収穫ロボット2',
+              longEquipment: '収穫ロボット1',
+            },
+            environmentalAdaptability: { long: 'CAUTION' },
+          }),
+        }),
+      ),
+    );
+
+    expect((await item('harvestAccuracy')).textContent).toContain('対象: 収穫ロボット2');
+    const speed = await item('harvestSpeed');
+    expect(speed.textContent).toContain('対象: 収穫ロボット1');
+    expect(speed.textContent).not.toContain('収穫ロボット2');
+    expect((await item('environmentalAdaptability')).textContent).not.toContain('対象:');
+  });
+
+  it('設備名の項目がない（古いサーバーの応答。undefined）ときも、壊れず、「対象」を示さない', async () => {
+    const cards = tenCards({ harvestSpeed: { long: 'CAUTION' } });
+    const target = cards.find((item) => item.viewpointId === 'harvestSpeed');
+    if (target === undefined) {
+      throw new Error('テストの前提');
+    }
+    delete target.worstEquipmentName;
+    if (target.current !== null) {
+      delete target.current.worstEquipmentName;
+    }
+    renderApp('/', route(dashboard({ viewpoints: cards })));
+
+    expect((await item('harvestSpeed')).textContent).not.toContain('対象:');
+  });
+
+  it('並び順: 異常 → 注意。同じ状態の中は、表示順（収穫精度 → 収穫速度 → 環境適応性）。3 観点とも出る（上限なし）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'CAUTION' },
+            harvestSpeed: { long: 'CAUTION' },
+            environmentalAdaptability: { long: 'ERROR' },
+          }),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    expect(
+      within(actions)
+        .getAllByRole('listitem')
+        .map((element) => element.getAttribute('data-testid')),
+    ).toEqual([
+      'action-environmentalAdaptability',
+      'action-harvestAccuracy',
+      'action-harvestSpeed',
+    ]);
+  });
+});
+
+describe('押す操作', () => {
+  it('観点名のリンクは、観点の詳細（ドロワー）へ。カードと同じ行き先（期間を選んでいれば、期間つき）', async () => {
+    renderApp(
+      '/?periodDays=30',
+      route(
+        dashboard({ periodDays: 30, viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) }),
+      ),
+    );
+    const element = await item('harvestSpeed');
+
+    const link = within(element).getByRole('link', { name: '収穫速度' });
+    expect(link.getAttribute('href')).toBe('/?viewpoint=harvestSpeed&periodDays=30');
+    fireEvent.click(link);
+    await waitFor(() => {
+      expect(window.location.search).toContain('viewpoint=harvestSpeed');
+    });
+  });
+
+  it('「対応の結果を記録する」は、別のリンクで、観点名のリンクの外にある（リンクの入れ子にしない）。データ入力へ、対象のハウスを指定して移る', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) })));
+    const element = await item('harvestSpeed');
+
+    const view = within(element).getByRole('link', { name: '収穫速度' });
+    const record = within(element).getByRole('link', { name: '対応の結果を記録する' });
+    expect(record.getAttribute('href')).toBe('/data-entry?equipmentId=HOUSE-01');
+    expect(view.contains(record)).toBe(false);
+    expect(record.contains(view)).toBe(false);
+    expect(element.querySelectorAll('a a')).toHaveLength(0);
+    // 項目全体を押せるようにするのは、観点名のリンクの疑似要素（CSS。リンク自体は、観点名の 1 つだけ）
+    expect(within(element).getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('Tab の順（DOM の順）は、観点名 → 「対応の結果を記録する」。項目をまたいでも、項目ごとに、この順', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'ERROR' },
+            harvestSpeed: { long: 'CAUTION' },
+          }),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    const links = within(actions)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(links).toEqual(['収穫精度', '対応の結果を記録する', '収穫速度', '対応の結果を記録する']);
+  });
+
+  it('項目の左の線・塗りは、状態の色の既存のクラス（status-border-*）。異常・注意の項目に付く', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'ERROR' },
+            harvestSpeed: { long: 'CAUTION' },
+          }),
+        }),
+      ),
+    );
+
+    expect((await item('harvestAccuracy')).className).toContain('status-border-error');
+    expect((await item('harvestSpeed')).className).toContain('status-border-caution');
+  });
+});
+
+describe('0 件のとき', () => {
+  it('帯は残し、アイコン付きの 1 行「対応が必要な重点観点はありません」を示す（項目はない）', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards() })));
+    const actions = await band();
+
+    const empty = within(actions).getByTestId('actions-empty');
+    expect(empty.textContent).toBe('対応が必要な重点観点はありません');
+    expect(empty.querySelector('[data-icon="check"]')).not.toBeNull();
+    expect(within(actions).queryAllByRole('listitem')).toHaveLength(0);
+    expect(
+      within(actions).getByRole('heading', { level: 2, name: '推奨アクション' }),
+    ).toBeDefined();
+  });
+
+  it('判定できていない重点観点（期間・現在とも不明、または評価前）があれば、同じ 1 行の末尾に、観点名を「・」でつないで添える', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'UNKNOWN', current: 'UNKNOWN' },
+            harvestSpeed: { long: 'UNKNOWN', current: null },
+          }),
+        }),
+      ),
+    );
+
+    const empty = await screen.findByTestId('actions-empty');
+    expect(empty.textContent).toBe(
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫精度・収穫速度）',
+    );
+    // 不明の観点があるときは、「問題なし」を思わせるチェックでなく、中立の情報のアイコン
+    expect(empty.querySelector('[data-icon="info"]')).not.toBeNull();
+    expect(empty.querySelector('[data-icon="check"]')).toBeNull();
+    expect(screen.queryByTestId('action-harvestAccuracy')).toBeNull();
+  });
+
+  it('正常な観点は、添えない。正常と不明が混ざるときは、不明の観点だけ', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({ environmentalAdaptability: { long: 'UNKNOWN', current: null } }),
+        }),
+      ),
+    );
+
+    const empty = await screen.findByTestId('actions-empty');
+    expect(empty.textContent).toBe(
+      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）',
+    );
+  });
+
+  it('項目があるときは、0 件の行も、不明の観点の添え書きも出さない（不明の観点は、項目にしない）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: { long: 'ERROR' },
+            harvestSpeed: { long: 'UNKNOWN', current: null },
+          }),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    expect(within(actions).queryByTestId('actions-empty')).toBeNull();
+    expect(actions.textContent).not.toContain('判定できていない観点');
+    expect(within(actions).queryByTestId('action-harvestSpeed')).toBeNull();
+  });
+});
+
+describe('「現在」「期間の評価」のカードは、今のまま（重複を許す）', () => {
+  it('帯の項目と同じ推奨アクションの文が、カードの中にも残る', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR', current: 'ERROR' } }) }),
+      ),
+    );
+    await band();
+
+    const text = '収穫速度の現在の推奨アクション';
+    expect(within(screen.getByTestId('band-actions')).getByText(text)).toBeDefined();
+    expect(within(screen.getByTestId('current-harvestSpeed')).getByText(text)).toBeDefined();
+    expect(
+      within(screen.getByTestId('period-harvestSpeed')).getByText('収穫速度の期間の推奨アクション'),
+    ).toBeDefined();
+  });
+});
