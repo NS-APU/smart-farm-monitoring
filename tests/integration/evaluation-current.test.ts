@@ -163,10 +163,16 @@ describe('「現在」（短期の評価）だけの同期評価', () => {
       results.every((result) => result.horizon === 'SHORT' && result.periodDays === null),
     ).toBe(true);
     const viewpoints = new Set(results.map((result) => result.viewpointId));
-    for (const notShort of ['costEfficiency', 'durability', 'dataUtilization', 'satisfaction']) {
+    for (const notShort of [
+      'harvestAccuracy',
+      'costEfficiency',
+      'durability',
+      'dataUtilization',
+      'satisfaction',
+    ]) {
       expect(viewpoints.has(notShort as never)).toBe(false);
     }
-    expect(viewpoints.has('harvestAccuracy')).toBe(true);
+    expect(viewpoints.has('harvestSpeed')).toBe(true);
     expect(viewpoints.has('environmentalAdaptability')).toBe(true);
   });
 

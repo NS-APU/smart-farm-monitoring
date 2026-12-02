@@ -17,18 +17,10 @@ import {
   pickAll,
 } from './helpers.ts';
 
-/**
- * 収穫精度の「現在」（本日）の最低件数（本日の収穫数）。**仮の値で、根拠は未確認**（evaluation.md 5 章。実証実験で、見直す）。
- * 収穫数を、可販果率・認識精度の両方の母数にする（認識精度の式の母数とは別）。
- */
-export const HARVEST_ACCURACY_MIN_COUNT = 30;
-
+// 収穫精度は、「現在」（短期の評価）を持たない（#619 の論点 1）。傷つけた果実数・誤収穫数・取り残し数が、人の入力で、
+// ロボット・センサーの連携だけでは決まらないため、「期間の評価」だけで判定する
 export const harvestAccuracy = defineViewpoint({
   id: 'harvestAccuracy',
-  shortWindow: {
-    kind: 'CALENDAR_DAY',
-    minimumSample: { itemKey: 'harvestCount', minimum: HARVEST_ACCURACY_MIN_COUNT },
-  },
   judgedIndicators: ['marketableFruitRatePercent', 'recognitionAccuracyPercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
@@ -86,7 +78,7 @@ export const harvestSpeed = defineViewpoint({
   },
 });
 
-// 操作性・メンテナンス性・安全性は、「現在」（短期の評価）を持たない（ADR-0028 の D-1。通知は、期間の評価だけで判定する）
+// 操作性・メンテナンス性・安全性も、「現在」（短期の評価）を持たない（ADR-0028 の D-1。通知は、期間の評価だけで判定する）
 export const operability = defineViewpoint({
   id: 'operability',
   judgedIndicators: ['operationStepCount', 'operationMinutes', 'operationErrorRatePercent'],

@@ -23,7 +23,7 @@ export interface DiagnosticMessageInput {
   readonly status: EvaluationStatus;
   /** 「不明」の理由（「不明」以外では使わない）。 */
   readonly reason: string;
-  /** 「不明」の理由の種類。待てば解消する理由（最低件数など）では、「データ不足」とは言わない。省略は、データ不足。 */
+  /** 「不明」の理由の種類。待てば解消する理由（累積が 0 で比が算出できないなど）では、「データ不足」とは言わない。省略は、データ不足。 */
   readonly unknownReason?: UnknownReason;
   /** 判定の根拠（指標ごとの値と判定）。 */
   readonly details: readonly string[];

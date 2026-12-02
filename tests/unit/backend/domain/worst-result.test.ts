@@ -176,7 +176,7 @@ describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () 
     expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（B）');
   });
 
-  it('配下がすべて「不明」で、データ不足がなければ、待てば解消する（最低件数）', () => {
+  it('配下がすべて「不明」で、データ不足がなければ、待てば解消する理由', () => {
     const [house] = aggregate([
       member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
       member('B', [unknown('B', 'BELOW_MIN_COUNT')]),
@@ -195,7 +195,7 @@ describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () 
     expect(house?.diagnosticMessage).toBe('収穫精度: UNKNOWN（B）');
   });
 
-  it('最低件数に達していない設備は、「不明」として、最も悪い結果の選択から除く（判定できた設備を採る）', () => {
+  it('待てば解消する理由の設備は、「不明」として、最も悪い結果の選択から除く（判定できた設備を採る）', () => {
     const [house] = aggregate([
       member('A', [unknown('A', 'BELOW_MIN_COUNT')]),
       member('B', [result('B', 'ERROR')]),
@@ -204,6 +204,80 @@ describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () 
     expect(house?.status).toBe('ERROR');
     expect(house?.unknownReason ?? null).toBeNull();
     expect(house?.diagnosticMessage).toContain('（B）');
+  });
+});
+
+describe('ハウスの「不明」の結果: 古い値の表示（#619 の論点 7）', () => {
+  /** 古さの上限を超えた「現在」: 状態は「不明」（データ不足）。値は、本日の最新の記録（表示用）。判定の印はない。 */
+  const stale = (equipmentId: string, observedAt: string | null, value: number | null) =>
+    result(equipmentId, 'UNKNOWN', {
+      viewpointId: 'harvestSpeed',
+      unknownReason: 'DATA_SHORTAGE',
+      metrics: { averageSecondsPerFruit: value },
+      indicatorStatuses: {},
+      basisObservedAt: observedAt,
+    });
+
+  it('すべて「不明」のとき、選んだ設備の結果の値（表示用）と取得時刻を、そのまま持つ。判定の印は付けない', () => {
+    const [house] = aggregate([member('A', [stale('A', '2026-10-09T01:00:00.000Z', 36)])]);
+
+    expect(house).toMatchObject({
+      status: 'UNKNOWN',
+      metrics: { averageSecondsPerFruit: 36 },
+      indicatorStatuses: {},
+      basisObservedAt: '2026-10-09T01:00:00.000Z',
+      worstEquipmentName: null,
+    });
+  });
+
+  it('データ不足の設備が複数あるとき、表示用の値（取得時刻）がある設備のうち、最も新しいものを採る。値がある設備がなければ、先頭', () => {
+    const withValues = aggregate([
+      member('A', [stale('A', null, null)]),
+      member('B', [stale('B', '2026-10-09T00:00:00.000Z', 40)]),
+      member('C', [stale('C', '2026-10-09T01:30:00.000Z', 36)]),
+    ]);
+    const withoutValues = aggregate([
+      member('A', [stale('A', null, null)]),
+      member('B', [stale('B', null, null)]),
+    ]);
+
+    expect(withValues[0]).toMatchObject({
+      metrics: { averageSecondsPerFruit: 36 },
+      basisObservedAt: '2026-10-09T01:30:00.000Z',
+    });
+    expect(withValues[0]?.diagnosticMessage).toContain('（C）');
+    expect(withoutValues[0]?.diagnosticMessage).toContain('（A）');
+  });
+
+  it('待てば解消する理由の設備は、表示用の値があっても、データ不足の設備より後（データ不足を先に採る）', () => {
+    const [house] = aggregate([
+      member('A', [
+        result('A', 'UNKNOWN', {
+          viewpointId: 'harvestSpeed',
+          unknownReason: 'BELOW_MIN_COUNT',
+          basisObservedAt: '2026-10-09T02:00:00.000Z',
+        }),
+      ]),
+      member('B', [stale('B', null, null)]),
+    ]);
+
+    expect(house?.unknownReason).toBe('DATA_SHORTAGE');
+    expect(house?.diagnosticMessage).toContain('（B）');
+  });
+
+  it('判定できた設備があれば、表示用の値を持つ「不明」の設備ではなく、判定できた設備を採る', () => {
+    const [house] = aggregate([
+      member('A', [stale('A', '2026-10-09T01:00:00.000Z', 36)]),
+      member('B', [
+        result('B', 'NORMAL', {
+          viewpointId: 'harvestSpeed',
+          basisObservedAt: '2026-10-09T02:55:00.000Z',
+        }),
+      ]),
+    ]);
+
+    expect(house?.status).toBe('NORMAL');
+    expect(house?.basisObservedAt).toBe('2026-10-09T02:55:00.000Z');
   });
 });
 

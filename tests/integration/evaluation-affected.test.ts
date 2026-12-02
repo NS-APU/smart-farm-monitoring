@@ -37,8 +37,8 @@ describe('評価の対象を絞る実行（evaluateAffected）', () => {
     ]);
 
     expect(summary.equipmentEvaluated).toBe(2);
-    expect(await savedCount(context, ROBOT_ID)).toBe(37);
-    expect(await savedCount(context, FACILITY_ID)).toBe(53);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 
@@ -50,7 +50,7 @@ describe('評価の対象を絞る実行（evaluateAffected）', () => {
     ]);
 
     expect(summary.equipmentEvaluated).toBe(1);
-    expect(await savedCount(context, FACILITY_ID)).toBe(53);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, ROBOT_ID)).toBe(0);
   });
 
@@ -110,8 +110,8 @@ describe('保存後の評価の対象', () => {
 
     await context.container.manualEntryService.create(input(ROBOT_ID), ACTOR);
 
-    expect(await savedCount(context, ROBOT_ID)).toBe(37);
-    expect(await savedCount(context, FACILITY_ID)).toBe(53);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 
@@ -134,7 +134,7 @@ describe('保存後の評価の対象', () => {
     );
     await context.container.manualEntryService.delete(entry.entryId, ACTOR);
 
-    expect(await savedCount(context, ROBOT_ID)).toBe(37);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 });
@@ -175,8 +175,8 @@ describe('保存の応答を遅くしないため、DynamoDB への往復を直�
 
     expect(save.maxInFlight()).toBeGreaterThan(1);
     expect(read.maxInFlight()).toBeGreaterThan(1);
-    expect(await savedCount(context, ROBOT_ID)).toBe(37);
-    expect(await savedCount(context, FACILITY_ID)).toBe(53);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
   });
 
   it('手動入力の保存後の、関連する観点の最新の結果の読み出しを、並列に行う。観点の順は、変わらない', async () => {

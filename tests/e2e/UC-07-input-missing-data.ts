@@ -435,16 +435,18 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
     await expect(page.getByTestId('entry-result')).toContainText('保存しました');
   }
 
-  /** 果実損傷率を確認する。`current` は「現在」（短期の評価）の列、`period` は「期間の評価」（直近 7 日）の列。 */
-  async function expectDamagedRate(
-    page: Page,
-    scope: 'current' | 'period',
-    value: string,
-  ): Promise<void> {
-    await page.goto(`/viewpoints/harvestAccuracy?equipmentId=${ROBOT_ID}&periodDays=7`);
+  /**
+   * 果実損傷率を確認する（「期間の評価」の列。`periodDays` は、直近 24 時間〔1〕または直近 7 日〔7〕）。
+   * 収穫精度は、「現在」（短期の評価）を持たない（#619 の論点 1）ため、期間ごとの取得元の違いは、24 時間と 7 日の「期間の評価」で確かめる。
+   */
+  async function expectDamagedRate(page: Page, periodDays: 1 | 7, value: string): Promise<void> {
+    await page.goto(
+      `/viewpoints/harvestAccuracy?equipmentId=${ROBOT_ID}&periodDays=${String(periodDays)}`,
+    );
     await expect(page.getByTestId('diagnosis')).toBeVisible();
+    await expect(page.getByTestId('metric-current-damagedFruitRatePercent')).toHaveCount(0);
     await expect(
-      page.getByTestId(`metric-${scope}-damagedFruitRatePercent`).locator('.metric-cell-value'),
+      page.getByTestId('metric-period-damagedFruitRatePercent').locator('.metric-cell-value'),
     ).toHaveText(value);
   }
 
@@ -471,8 +473,8 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
     );
 
     // 果実損傷数 50 ÷ 収穫数 2,400（自動だけ）= 2.1%。手動を混ぜた 4,200 なら 1.2%
-    await expectDamagedRate(page, 'current', '2.1%');
-    await expectDamagedRate(page, 'period', '2.1%');
+    await expectDamagedRate(page, 1, '2.1%');
+    await expectDamagedRate(page, 7, '2.1%');
     // 両方を保持する（取得元で区別できる）
     await page.goto(
       `/observations${itemListQuery('?q=%E5%8F%8E%E7%A9%AB%E6%95%B0&from=2026-10-08&to=2026-10-09')}`,
@@ -499,15 +501,15 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
     await expect(page.getByTestId('usage-notice')).toHaveCount(0);
 
     // 手動の増分の合計 500（100 + 400）。50 ÷ 500 = 10.0%
-    await expectDamagedRate(page, 'current', '10.0%');
+    await expectDamagedRate(page, 1, '10.0%');
   });
 
-  test('評価の期間ごとに、取得元が決まる（短期は自動なし→手動、7 日は自動あり→自動）', async ({
+  test('評価の期間ごとに、取得元が決まる（24 時間は自動なし→手動、7 日は自動あり→自動）', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
-    // 自動は、3 日前だけ（短期の 24 時間の外。7 日の中）
+    // 自動は、3 日前だけ（直近 24 時間の外。7 日の中）
     await seed(request, {
       observations: [
         {
@@ -528,9 +530,9 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
       '長期視点（直近7日）・長期視点（直近30日）・長期視点（直近60日）・長期視点（直近90日）の評価では、自動取り込みの値を使うため、この入力は使われません',
     );
 
-    // 短期: 自動なし → 手動の 500。50 ÷ 500 = 10.0%。7 日: 自動あり → 自動の 1,500。50 ÷ 1,500 = 3.3%
-    await expectDamagedRate(page, 'current', '10.0%');
-    await expectDamagedRate(page, 'period', '3.3%');
+    // 24 時間: 自動なし → 手動の 500。50 ÷ 500 = 10.0%。7 日: 自動あり → 自動の 1,500。50 ÷ 1,500 = 3.3%
+    await expectDamagedRate(page, 1, '10.0%');
+    await expectDamagedRate(page, 7, '3.3%');
   });
 
   test('合計の項目の入力欄に、値の意味（今日これまでの累計）を示す（ヘルプヒント）。合計でない項目には、示さない', async ({

@@ -1,19 +1,19 @@
 /**
- * 「現在」（短期の評価）の窓の種類（Issue #608。ADR-0028 の D-1。evaluation.md 5 章）。
- * - 収穫精度: 本日（JST の 0 時から現在まで）。本日の収穫数が 30 個未満の間は「不明」（待てば解消する）
+ * 「現在」（短期の評価）の窓の種類（Issue #608・#619。ADR-0028 の D-1。evaluation.md 5 章）。
  * - 収穫速度: 最新の累積値（収穫稼働時間・走行停止時間・収穫数。同じ記録）から求める比と、最新のステータスコード
  * - 環境適応性: 最新の値
  * - 最新の値の古さの上限は、計測日時から数える。上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、24 時間の窓
- * - 操作性・メンテナンス性・安全性は、「現在」を持たない
+ * - 古さの上限を超えたときは、状態は「不明」のまま、本日（JST の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）
+ * - 収穫精度・操作性・メンテナンス性・安全性は、「現在」を持たない（#619 の論点 1）
  */
 
 import { describe, expect, it } from 'vitest';
 import {
+  KEY_VIEWPOINT_IDS,
   SHORT_WINDOW_KIND_BY_VIEWPOINT,
   VIEWPOINT_IDS,
   type ViewpointId,
 } from '@smart-farm/shared/constants/viewpoints';
-import { UNKNOWN_WAIT_ACTION } from '@smart-farm/shared/constants/status';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
@@ -26,7 +26,6 @@ import { observation, statusCodeMap } from '../../../support/builders.ts';
 
 /** 日本時間 2026-11-24 12:00。本日の 0 時（日本時間）は、2026-11-23T15:00:00Z。 */
 const NOW = new Date('2026-11-24T03:00:00.000Z');
-const JST_MIDNIGHT = '2026-11-23T15:00:00.000Z';
 const ROBOT = toEquipmentId('ROBOT-W1');
 const SENSOR = toEquipmentId('SENSOR-W1');
 
@@ -74,8 +73,8 @@ function sensor(
   return observation({ equipmentId: SENSOR, itemKey, value, observedAt, source });
 }
 
-describe('「現在」を持つ観点は、重点 3 観点だけ', () => {
-  it('収穫精度・収穫速度・環境適応性だけが、「現在」を持つ', () => {
+describe('「現在」を持つ観点は、重点 2 観点だけ', () => {
+  it('収穫速度・環境適応性だけが、「現在」を持つ', () => {
     const ids = [
       'harvestAccuracy',
       'harvestSpeed',
@@ -89,7 +88,6 @@ describe('「現在」を持つ観点は、重点 3 観点だけ', () => {
       'satisfaction',
     ] as const;
     expect(ids.filter((id) => getViewpointDefinition(id).hasShortHorizon)).toEqual([
-      'harvestAccuracy',
       'harvestSpeed',
       'environmentalAdaptability',
     ]);
@@ -101,6 +99,10 @@ describe('「現在」を持つ観点は、重点 3 観点だけ', () => {
         getViewpointDefinition(viewpointId).shortWindow?.kind,
       );
     }
+  });
+
+  it('重点観点（KEY_VIEWPOINT_IDS）は、「現在」を持つ観点の定義から導かれ、収穫速度・環境適応性の 2 観点になる', () => {
+    expect(KEY_VIEWPOINT_IDS).toEqual(['harvestSpeed', 'environmentalAdaptability']);
   });
 
   it('操作性・メンテナンス性・安全性は、観測値があっても、「現在」の結果を作らない（長期だけ）', () => {
@@ -129,101 +131,46 @@ describe('「現在」を持つ観点は、重点 3 観点だけ', () => {
   });
 });
 
-describe('収穫精度: 本日（日本時間の 0 時から現在まで）。収穫数が 30 個未満の間は「不明」', () => {
-  /** 昨日の 23:00（日本時間）の累積値を基準にして、本日の収穫数が `count` になる観測値。 */
-  function today(
-    count: number,
-    overrides: {
-      damagedFruitCount?: number;
-      wrongHarvestCount?: number;
-      missedFruitCount?: number;
-    } = {},
-  ): Observation[] {
+describe('収穫精度: 「現在」を持たない（期間の評価だけ。#619 の論点 1）', () => {
+  /** 本日の収穫の観測値（30 個以上。以前の仕組みなら、評価できた量）。 */
+  function today(count: number): Observation[] {
     return [
       robot('harvestCount', 500, '2026-11-23T14:00:00.000Z'),
       robot('harvestCount', 500 + count, minutesBefore(10)),
-      robot('damagedFruitCount', overrides.damagedFruitCount ?? 0, minutesBefore(10)),
-      robot('wrongHarvestCount', overrides.wrongHarvestCount ?? 0, minutesBefore(10)),
-      robot('missedFruitCount', overrides.missedFruitCount ?? 0, minutesBefore(10)),
-    ];
-  }
-
-  it('窓は、本日の 0 時（日本時間）から評価時刻まで', () => {
-    const draft = evaluateShort('harvestAccuracy', today(40));
-
-    expect(draft.evaluatedFrom.toISOString()).toBe(JST_MIDNIGHT);
-    expect(draft.evaluatedTo.toISOString()).toBe(NOW.toISOString());
-    expect(draft.basisObservedAt).toBeNull();
-  });
-
-  it('本日の収穫数が 30 個ちょうどなら、評価する（境界）', () => {
-    const draft = evaluateShort('harvestAccuracy', today(30));
-
-    expect(draft.evaluation.status).toBe('NORMAL');
-    expect(draft.evaluation.unknownReason).toBeNull();
-  });
-
-  it('本日の収穫数が 29 個なら、「不明」（待てば解消する）。診断メッセージに、30 個に達するまで評価しない旨を示す', () => {
-    const draft = evaluateShort('harvestAccuracy', today(29));
-
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('BELOW_MIN_COUNT');
-    expect(draft.evaluation.diagnosticMessage).toContain(
-      '収穫数が 30 個に達するまで、本日の評価は行いません',
-    );
-    expect(draft.evaluation.recommendedAction).toBe(UNKNOWN_WAIT_ACTION);
-    expect(draft.evaluation.diagnosticMessage).not.toContain('データ不足');
-  });
-
-  it('本日の収穫数が 0 個でも、「不明」（待てば解消する）', () => {
-    const draft = evaluateShort('harvestAccuracy', today(0));
-
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('BELOW_MIN_COUNT');
-  });
-
-  it('最低件数は、収穫数で判定する（認識精度の式の母数〔収穫数 ＋ 取り残し〕は、30 個以上でも、収穫数が足りなければ「不明」）', () => {
-    const draft = evaluateShort('harvestAccuracy', today(20, { missedFruitCount: 40 }));
-
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('BELOW_MIN_COUNT');
-  });
-
-  it('収穫数が 30 個以上なら、可販果率・認識精度は、これまでの式で判定する（取り残しが多ければ異常）', () => {
-    const draft = evaluateShort('harvestAccuracy', today(40, { missedFruitCount: 40 }));
-
-    // 認識精度 = 100 − 40 ÷（40 ＋ 40）× 100 = 50%
-    expect(draft.evaluation.metrics.recognitionAccuracyPercent).toBe(50);
-    expect(draft.evaluation.status).toBe('ERROR');
-  });
-
-  it('昨日（日本時間）の収穫は、直近 24 時間の中でも、本日の収穫数に含めない', () => {
-    // 昨日 16:00（日本時間）に 100 個増えている。本日の増分は 10 個だけ（30 個未満）
-    const draft = evaluateShort('harvestAccuracy', [
-      robot('harvestCount', 400, '2026-11-23T05:00:00.000Z'),
-      robot('harvestCount', 500, '2026-11-23T07:00:00.000Z'),
-      robot('harvestCount', 510, minutesBefore(10)),
       robot('damagedFruitCount', 0, minutesBefore(10)),
       robot('wrongHarvestCount', 0, minutesBefore(10)),
       robot('missedFruitCount', 0, minutesBefore(10)),
-    ]);
+    ];
+  }
 
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('BELOW_MIN_COUNT');
+  it('観測値が十分にあっても、「現在」（短期）の結果を作らない', () => {
+    const drafts = evaluateScope({
+      observations: today(40),
+      now: NOW,
+      viewpointIds: ['harvestAccuracy'],
+      criteriaOf: getDefaultCriteria,
+      statusCodes: statusCodeMap(),
+      expectedStreams: { robot: true, sensor: false },
+      coverageSlotMinutes: 15,
+      horizons: ['SHORT'],
+    });
+
+    expect(drafts).toEqual([]);
   });
 
-  it('必要な項目が未取得なら、「不明」（データ不足）', () => {
-    const withoutDamaged = today(40).filter(({ itemKey }) => itemKey !== 'damagedFruitCount');
-    const withoutHarvest = today(40).filter(({ itemKey }) => itemKey !== 'harvestCount');
+  it('全視点の評価でも、長期（期間の評価）の結果だけを作る', () => {
+    const drafts = evaluateScope({
+      observations: today(40),
+      now: NOW,
+      viewpointIds: ['harvestAccuracy'],
+      criteriaOf: getDefaultCriteria,
+      statusCodes: statusCodeMap(),
+      expectedStreams: { robot: true, sensor: false },
+      coverageSlotMinutes: 15,
+    });
 
-    expect(evaluateShort('harvestAccuracy', withoutDamaged).evaluation).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
-    });
-    expect(evaluateShort('harvestAccuracy', withoutHarvest).evaluation).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
-    });
+    expect(drafts.length).toBeGreaterThan(0);
+    expect(drafts.every((draft) => draft.horizon === 'LONG')).toBe(true);
   });
 
   it('長期（期間の評価）には、最低件数を設けない（収穫数が少なくても、判定する）', () => {
@@ -321,8 +268,15 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
       LIMIT,
     );
 
+    // 状態は「不明」のまま（古い値で、正常と判定しない）。値は、本日の最新の記録を、表示用に返す（#619 の論点 7）
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.evaluation.metrics).toMatchObject({
+      averageSecondsPerFruit: 36,
+      travelStoppedRatePercent: 4,
+    });
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(4));
   });
 
   it('古さの上限ちょうどの記録は、使う（境界）。上限を 1 秒でも超えたら、使わない', () => {
@@ -347,6 +301,7 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
 
     expect(atLimit.evaluation.status).toBe('NORMAL');
     expect(overLimit.evaluation.status).toBe('UNKNOWN');
+    expect(overLimit.evaluation.indicatorStatuses).toEqual({});
   });
 
   it('ステータスコードが、古さの上限を超えていれば、累積値が新しくても、「不明」（データ不足）', () => {
@@ -520,9 +475,12 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
       LIMIT,
     );
 
+    // 状態は「不明」のまま。値は、本日の最新の記録を、表示用に返す（#619 の論点 7）
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
-    expect(draft.basisObservedAt).toBeNull();
+    expect(draft.evaluation.metrics).toMatchObject({ temperatureCelsius: 22 });
+    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(16));
   });
 
   it('一部の項目だけ上限の内なら、その項目だけで判定する（取れた指標だけの判定は、これまでどおり）', () => {
@@ -575,6 +533,172 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
   });
 });
 
+describe('古さの上限を超えたときも、本日（日本時間の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）', () => {
+  const COMPLETE = { harvestOperatingHours: 10, travelStoppedHours: 0.4, harvestCount: 1000 };
+
+  function cumulativeRecord(observedAt: string, values: Record<string, number>): Observation[] {
+    return Object.entries(values).map(([itemKey, value]) => robot(itemKey, value, observedAt));
+  }
+
+  it('収穫速度: 古い記録の値を、メトリクスに入れる。状態は「不明」（データ不足）のまま、判定の印は付けない', () => {
+    const draft = evaluateShort(
+      'harvestSpeed',
+      [
+        ...cumulativeRecord(minutesBefore(3 * 60), COMPLETE),
+        robot('statusCode', 'RUNNING', minutesBefore(3 * 60)),
+      ],
+      3,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.metrics).toMatchObject({
+      averageSecondsPerFruit: 36,
+      travelStoppedRatePercent: 4,
+    });
+    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(3 * 60));
+    // 評価の窓（古さの上限）は、変えない
+    expect(draft.evaluatedFrom.toISOString()).toBe(minutesBefore(3));
+  });
+
+  it('収穫速度: 本日の記録のうち、最も新しいものの値を使う', () => {
+    const draft = evaluateShort(
+      'harvestSpeed',
+      [
+        ...cumulativeRecord(minutesBefore(5 * 60), {
+          harvestOperatingHours: 1,
+          travelStoppedHours: 0.1,
+          harvestCount: 100,
+        }),
+        ...cumulativeRecord(minutesBefore(2 * 60), COMPLETE),
+      ],
+      3,
+    );
+
+    expect(draft.evaluation.metrics).toMatchObject({ averageSecondsPerFruit: 36 });
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(2 * 60));
+  });
+
+  it('収穫速度: 古い値が異常な値でも、判定しない（「不明」のまま。通知・内訳・帯が使う状態は、変わらない）', () => {
+    const draft = evaluateShort(
+      'harvestSpeed',
+      [
+        ...cumulativeRecord(minutesBefore(2 * 60), {
+          harvestOperatingHours: 10,
+          travelStoppedHours: 5,
+          harvestCount: 1000,
+        }),
+        robot('statusCode', 'FALLEN', minutesBefore(2 * 60)),
+      ],
+      3,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.metrics).toMatchObject({ travelStoppedRatePercent: 50 });
+    expect(draft.evaluation.indicatorStatuses).toEqual({});
+  });
+
+  it('収穫速度: 本日の記録がなければ（昨日の記録だけ）、値は null、取得時刻も null（今までどおり）', () => {
+    // 昨日 23:00（日本時間）。本日の 0 時より前
+    const draft = evaluateShort(
+      'harvestSpeed',
+      [
+        ...cumulativeRecord(minutesBefore(13 * 60), COMPLETE),
+        robot('statusCode', 'RUNNING', minutesBefore(13 * 60)),
+      ],
+      3,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.metrics).toMatchObject({
+      averageSecondsPerFruit: null,
+      travelStoppedRatePercent: null,
+    });
+    expect(draft.basisObservedAt).toBeNull();
+  });
+
+  it('環境適応性: 項目ごとに、本日の最新の値を表示する。状態は「不明」のまま、判定の印は付けない', () => {
+    const draft = evaluateShort(
+      'environmentalAdaptability',
+      [
+        sensor('temperatureCelsius', 99, minutesBefore(2 * 60)),
+        sensor('humidityPercent', 60, minutesBefore(60)),
+      ],
+      15,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.metrics).toMatchObject({
+      temperatureCelsius: 99,
+      humidityPercent: 60,
+      illuminanceLux: null,
+    });
+    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(60));
+  });
+
+  it('環境適応性: 本日の記録がなければ、値は null、取得時刻も null', () => {
+    const draft = evaluateShort(
+      'environmentalAdaptability',
+      [sensor('temperatureCelsius', 22, minutesBefore(13 * 60))],
+      15,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.metrics.temperatureCelsius).toBeNull();
+    expect(draft.basisObservedAt).toBeNull();
+  });
+
+  it('上限の内の値があって、判定できるときは、これまでどおり（本日のさらに新しい値で置き換えない）', () => {
+    const draft = evaluateShort(
+      'environmentalAdaptability',
+      [
+        sensor('temperatureCelsius', 22, minutesBefore(5)),
+        sensor('humidityPercent', 99, minutesBefore(2 * 60)),
+      ],
+      15,
+    );
+
+    expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.evaluation.metrics).toMatchObject({
+      temperatureCelsius: 22,
+      humidityPercent: null,
+    });
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(5));
+  });
+
+  it('上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、今のまま（24 時間の窓。窓の外の値は、表示しない）', () => {
+    const draft = evaluateShort('environmentalAdaptability', [
+      sensor('temperatureCelsius', 22, minutesBefore(13 * 60), 'MANUAL'),
+      sensor('temperatureCelsius', 23, minutesBefore(25 * 60), 'MANUAL'),
+    ]);
+
+    // 13 時間前（昨日 23:00）は、24 時間の窓の中のため、これまでどおり、評価に使う
+    expect(draft.evaluation.status).toBe('NORMAL');
+    const outside = evaluateShort('environmentalAdaptability', [
+      sensor('temperatureCelsius', 23, minutesBefore(25 * 60), 'MANUAL'),
+    ]);
+    expect(outside.evaluation.status).toBe('UNKNOWN');
+    expect(outside.evaluation.metrics.temperatureCelsius).toBeNull();
+    expect(outside.basisObservedAt).toBeNull();
+  });
+
+  it('評価の窓が、本日の 0 時より前から始まるとき（上限が長い設備）は、窓の外に、本日の記録はないため、今までどおり', () => {
+    // 上限 13 時間 → 窓の開始は昨日 23:00（日本時間）。窓の中に記録がなければ、本日の記録もない
+    const draft = evaluateShort(
+      'environmentalAdaptability',
+      [sensor('temperatureCelsius', 22, minutesBefore(14 * 60))],
+      13 * 60,
+    );
+
+    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.metrics.temperatureCelsius).toBeNull();
+    expect(draft.basisObservedAt).toBeNull();
+  });
+});
+
 describe('取得時刻（最新の値で使った値のうち、最も新しい計測日時）は、観点が使う項目だけで決める', () => {
   it('環境適応性: 観点が使わない項目（ステータスコード・ほかの水準の項目）の新しい値は、取得時刻に含めない', () => {
     const draft = evaluateShort(
@@ -622,22 +746,18 @@ describe('取得時刻（最新の値で使った値のうち、最も新しい�
 });
 
 describe('窓の違う観点を、同じ評価で一緒に評価しても、互いに影響しない', () => {
-  it('収穫精度（本日）・収穫速度（最新の累積値）・環境適応性（最新の値）の結果が、単独で評価したときと同じ', () => {
+  it('収穫速度（最新の累積値）・環境適応性（最新の値）の結果が、単独で評価したときと同じ', () => {
     const observations = [
-      robot('harvestCount', 500, '2026-11-23T14:00:00.000Z'),
       robot('harvestCount', 1000, minutesBefore(1)),
       robot('harvestOperatingHours', 10, minutesBefore(1)),
       robot('travelStoppedHours', 0.4, minutesBefore(1)),
-      robot('damagedFruitCount', 0, minutesBefore(1)),
-      robot('wrongHarvestCount', 0, minutesBefore(1)),
-      robot('missedFruitCount', 0, minutesBefore(1)),
       robot('statusCode', 'RUNNING', minutesBefore(1)),
       sensor('temperatureCelsius', 22, minutesBefore(1)),
     ];
     const together = evaluateScope({
       observations,
       now: NOW,
-      viewpointIds: ['harvestAccuracy', 'harvestSpeed', 'environmentalAdaptability'],
+      viewpointIds: ['harvestSpeed', 'environmentalAdaptability'],
       criteriaOf: getDefaultCriteria,
       statusCodes: statusCodeMap(),
       expectedStreams: { robot: true, sensor: true },
@@ -646,18 +766,10 @@ describe('窓の違う観点を、同じ評価で一緒に評価しても、互�
       shortBasis: { staleLimitMinutes: 3 },
     });
 
-    for (const viewpointId of [
-      'harvestAccuracy',
-      'harvestSpeed',
-      'environmentalAdaptability',
-    ] as const) {
+    for (const viewpointId of ['harvestSpeed', 'environmentalAdaptability'] as const) {
       const alone = evaluateShort(viewpointId, observations, 3);
       expect(together.find((draft) => draft.viewpointId === viewpointId)).toEqual(alone);
     }
-    expect(together.map((draft) => draft.evaluation.status)).toEqual([
-      'NORMAL',
-      'NORMAL',
-      'NORMAL',
-    ]);
+    expect(together.map((draft) => draft.evaluation.status)).toEqual(['NORMAL', 'NORMAL']);
   });
 });

@@ -511,12 +511,13 @@ describe('観点ごとの評価（viewpoint/ の判断基準）', () => {
     expect(VIEWPOINT_DEFINITIONS.map((definition) => definition.id)).toEqual([...VIEWPOINT_IDS]);
   });
 
-  it('短期評価（「現在」）を持つ観点は、重点 3 観点だけ。ほかの 7 観点は、持たない（ADR-0028 の D-1）', () => {
+  it('短期評価（「現在」）を持つ観点は、重点 2 観点だけ。ほかの 8 観点は、持たない（ADR-0028 の D-1・#619 の論点 1）', () => {
     const withoutShort = VIEWPOINT_DEFINITIONS.filter(
       (definition) => !definition.hasShortHorizon,
     ).map((definition) => definition.id);
 
     expect(withoutShort).toEqual([
+      'harvestAccuracy',
       'operability',
       'maintainability',
       'costEfficiency',
@@ -743,7 +744,7 @@ describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
         ...(horizon === undefined ? {} : { horizon }),
       });
 
-    it('短期（「現在」）は、待てば解消する（最低件数）。診断メッセージは、データ不足とは言わない', () => {
+    it('短期（「現在」）は、待てば解消する（累積のリセットの直後など）。診断メッセージは、データ不足とは言わない', () => {
       const result = evaluateSafetyWithoutDenominator('SHORT');
 
       expect(result.status).toBe('UNKNOWN');
@@ -763,32 +764,6 @@ describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
         expect(result.diagnosticMessage).toContain('データ不足のため評価できません');
       }
     });
-  });
-
-  it('最低件数（minimumSample）に達していなければ、待てば解消する。達していれば、通常の判定', () => {
-    const minimumSample = { itemKey: 'harvestCount', minimum: 30 } as const;
-    const evaluateWith = (harvestCount: number) =>
-      evaluateHorizon({
-        definition: getViewpointDefinition('harvestAccuracy'),
-        measures: { values: { ...ACCURACY_BASE, harvestCount }, status: null },
-        criteria: getDefaultCriteria('harvestAccuracy'),
-        minimumSample,
-      });
-
-    expect(evaluateWith(29)).toMatchObject({ status: 'UNKNOWN', unknownReason: 'BELOW_MIN_COUNT' });
-    expect(evaluateWith(30)).toMatchObject({ unknownReason: null });
-    expect(evaluateWith(30).status).not.toBe('UNKNOWN');
-  });
-
-  it('最低件数の項目が未取得なら、最低件数ではなく、データ不足', () => {
-    const result = evaluateHorizon({
-      definition: getViewpointDefinition('harvestAccuracy'),
-      measures: { values: { damagedFruitCount: 0 }, status: null },
-      criteria: getDefaultCriteria('harvestAccuracy'),
-      minimumSample: { itemKey: 'harvestCount', minimum: 30 },
-    });
-
-    expect(result.unknownReason).toBe('DATA_SHORTAGE');
   });
 
   it('「不明」以外の結果は、理由を持たない（null）', () => {

@@ -895,7 +895,8 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
       { equipmentId: ROBOT_ID, itemKey: 'missedFruitCount', value: 0, observedAt: at },
     ]);
 
-    const series = await seriesOf(context, 'horizon=SHORT', 'harvestAccuracy');
+    // 収穫精度は、「現在」（短期）を持たない（#619 の論点 1）。直近 24 時間（長期）の、1 時間ごとの推移
+    const series = await seriesOf(context, 'horizon=LONG&periodDays=1', 'harvestAccuracy');
 
     const rate = series.metrics.find((metric) => metric.metricId === 'marketableFruitRatePercent');
     expect(rate?.points.filter((point) => point.value !== null)).toEqual([
@@ -910,7 +911,13 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     ]);
   });
 
-  it.each(['costEfficiency', 'durability', 'satisfaction', 'dataUtilization'] as const)(
+  it.each([
+    'harvestAccuracy',
+    'costEfficiency',
+    'durability',
+    'satisfaction',
+    'dataUtilization',
+  ] as const)(
     '短期評価を持たない観点（%s）は、短期を指定しても長期の推移（日ごと）を返し、短期のフィードバックは null',
     async (viewpointId) => {
       const context = await setup();

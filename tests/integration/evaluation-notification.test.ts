@@ -81,13 +81,13 @@ describe('評価（JB-02）', () => {
 
     const summary = await context.container.evaluationService.evaluateAll('DEV');
 
-    // 「現在」（短期）を持つのは、重点 3 観点だけ（ADR-0028 の D-1）。
-    // ハウス: 短期3（収穫精度・収穫速度・環境適応性）+ 長期 10×5、ロボット: 短期2 + 長期 7×5、センサー: 短期1 + 長期 1×5
-    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 53 + 37 + 6 });
+    // 「現在」（短期）を持つのは、重点 2 観点だけ（ADR-0028 の D-1・#619 の論点 1。収穫精度は、持たない）。
+    // ハウス: 短期2（収穫速度・環境適応性）+ 長期 10×5、ロボット: 短期1（収穫速度）+ 長期 7×5、センサー: 短期1 + 長期 1×5
+    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 52 + 36 + 6 });
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
-      53,
+      52,
     );
-    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(37);
+    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(36);
     expect(await context.container.repositories.evaluations.listLatest(SENSOR_ID)).toHaveLength(6);
   });
 
@@ -204,11 +204,12 @@ describe('評価（JB-02）', () => {
 
     await context.container.evaluationService.evaluateAll('DEV');
 
+    // 収穫精度は「現在」を持たない（#619 の論点 1）ため、「期間の評価」（直近 7 日）で確かめる
     const result = await context.container.repositories.evaluations.getLatest(
       ROBOT_ID,
       'harvestAccuracy',
-      'SHORT',
-      null,
+      'LONG',
+      7,
     );
     // 収穫数 = 自動だけの 2,400（手動を混ぜると 4,200）。損傷率 = 240 ÷ 2,400
     expect(result?.metrics.damagedFruitRatePercent).toBe(10);
@@ -249,8 +250,8 @@ describe('評価（JB-02）', () => {
     const result = await context.container.repositories.evaluations.getLatest(
       ROBOT_ID,
       'harvestAccuracy',
-      'SHORT',
-      null,
+      'LONG',
+      7,
     );
     // 収穫数 = 手動の増分の合計 250（100 + 150）。損傷率 = 25 ÷ 250
     expect(result?.metrics.damagedFruitRatePercent).toBe(10);

@@ -489,8 +489,9 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     await expect(period.getByTestId('period-environmentalAdaptability-evaluated-at')).toBeVisible();
     // 以前の、悪い方の合成の注記は、ない
     await expect(page.getByTestId('short-worse-environmentalAdaptability')).toHaveCount(0);
-    // 「現在」のカードは、重点 3 観点だけ。短期評価を持たない観点には、「現在」のカードがない
+    // 「現在」のカードは、重点 2 観点（収穫速度・環境適応性）だけ。短期評価を持たない観点（収穫精度を含む）には、「現在」のカードがない
     await expect(page.getByTestId('current-durability')).toHaveCount(0);
+    await expect(page.getByTestId('current-harvestAccuracy')).toHaveCount(0);
     await expect(page.getByTestId('period-durability')).toBeVisible();
     // 枠の色は、カードごとの評価の状態（現在は異常、期間は注意）
     await expect(current).toHaveClass(/status-border-error/);
@@ -723,6 +724,76 @@ test.describe('設備ごとの「古い」の基準（取得間隔 × 3、最低
     await expect(warning).toHaveCount(0);
     await expect(page.getByTestId('data-status')).toContainText('最終のデータ取得');
     await expect(page.getByTestId('data-status')).not.toContainText('古い');
+  });
+});
+
+test.describe('古さの上限を超えた「現在」: 本日の最新の値を、判定の印なしで示す（#619 の論点 7）', () => {
+  test('センサーの最新の値が、古さの上限（15 分）を超えたら、状態は「不明」のまま、本日の最新の値を、計測時刻と理由つきで示す。「期間の評価」のカードには、注記がない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await assignPlaceholderPaths(request);
+    // 20 分前（日本時間 11:40）の温度。センサーの上限は 15 分（既定の取得間隔 5 分 × 3）
+    const twentyMinutesAgo = new Date(NOW.getTime() - 20 * 60_000).toISOString();
+    await seed(request, {
+      observations: [
+        {
+          equipmentId: SENSOR,
+          itemKey: 'temperatureCelsius',
+          value: 20,
+          observedAt: twentyMinutesAgo,
+        },
+      ],
+    });
+
+    await openDashboard(page);
+
+    const current = dashboardCurrent(page, 'environmentalAdaptability');
+    await expect(current.locator('.status-badge')).toContainText('不明');
+    await expect(current).toHaveClass(/status-border-unknown/);
+    // 値は表示する（判定の印は付けない）。値の近くに、計測時刻と理由
+    await expect(current.locator('dd', { hasText: '20.0℃' })).toBeVisible();
+    await expect(current.locator('.metric-mark')).toHaveCount(0);
+    await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveText(
+      'この値は 11:40 の記録です（古いため、状態は判定していません）',
+    );
+    await expect(current.getByTestId('current-environmentalAdaptability-basis')).toHaveText(
+      '最新の値（11:40 の記録）',
+    );
+    // 注記が理由を伝えるので、不明の理由 1 行（値があるのに「取得できていません」と読める）は出さず、案内は残す（#619 の論点 8）
+    await expect(current.locator('.diagnostic')).toHaveCount(0);
+    await expect(current.locator('.card-guide')).toBeVisible();
+    // 「期間の評価」のカードには、注記がない
+    await expect(page.getByTestId('period-environmentalAdaptability-stale-note')).toHaveCount(0);
+    await shot(page, testInfo, 'dashboard-current-stale-value');
+  });
+
+  test('本日の記録がない（昨日の記録だけ）ときは、今までどおり、値は「—」で、注記はない', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await assignPlaceholderPaths(request);
+    // 昨日の 23:00（日本時間）。本日の 0 時より前
+    const yesterday = new Date(NOW.getTime() - 13 * 60 * 60_000).toISOString();
+    await seed(request, {
+      observations: [
+        { equipmentId: SENSOR, itemKey: 'temperatureCelsius', value: 20, observedAt: yesterday },
+      ],
+    });
+
+    await openDashboard(page);
+
+    const current = dashboardCurrent(page, 'environmentalAdaptability');
+    await expect(current.locator('.status-badge')).toContainText('不明');
+    await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveCount(
+      0,
+    );
+    await expect(current.locator('dd .metric-number').first()).toHaveText('—');
+    // 値がないときは、これまでどおり、不明の理由 1 行と案内を示す
+    await expect(current.locator('.diagnostic')).toContainText('データ不足のため評価できません');
+    await expect(current.locator('.card-guide')).toBeVisible();
   });
 });
 
@@ -1087,28 +1158,23 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
         MIXED_EXPECTED[viewpointId],
       );
     }
-    // 「現在」のカード（重点 3 観点）、「期間の評価」の内訳、「期間の評価」のカード（10 観点）の順に並ぶ
-    await expect(page.locator('.current-card h3')).toHaveText([
-      '収穫精度',
-      '収穫速度',
-      '環境適応性',
-    ]);
+    // 「現在」のカード（重点 2 観点）、「期間の評価」の内訳、「期間の評価」のカード（10 観点）の順に並ぶ
+    await expect(page.locator('.current-card h3')).toHaveText(['収穫速度', '環境適応性']);
     const current = await page.locator('.current-card').first().boundingBox();
     const breakdown = await page.getByTestId('breakdown').boundingBox();
     const firstCard = await page.locator('.viewpoint-card').first().boundingBox();
     expect(breakdown?.y ?? 0).toBeGreaterThan((current?.y ?? 0) + (current?.height ?? 0) - 1);
     expect(firstCard?.y ?? 0).toBeGreaterThan((breakdown?.y ?? 0) + (breakdown?.height ?? 0) - 1);
-    // 「重点」のラベルは、「期間の評価」の重点 3 観点のカードだけ
-    await expect(page.locator('.key-label')).toHaveCount(3);
+    // 「重点」のラベルは、「期間の評価」の重点 2 観点のカードだけ（収穫精度は、重点観点ではない）
+    await expect(page.locator('.key-label')).toHaveCount(2);
     await expect(page.locator('.viewpoint-card', { hasText: '重点' }).locator('h3')).toHaveText([
-      '収穫精度',
       '収穫速度',
       '環境適応性',
     ]);
     await shot(page, testInfo, 'dashboard-cards');
   });
 
-  test('広い幅では、「現在」は 3 列、「期間の評価」は 4 列前後（1 枚の最小幅 約 220px）。キーボードの順は、DOM の順', async ({
+  test('広い幅では、「現在」は 2 列、「期間の評価」は 4 列前後（1 枚の最小幅 約 220px）。900px 以下では、「現在」は 1 列。キーボードの順は、DOM の順', async ({
     page,
     request,
   }) => {
@@ -1120,7 +1186,13 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
     const currentTops = await page
       .locator('.current-card')
       .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().top)));
+    // 「現在」は 2 枚が、同じ行に、ほぼ同じ幅で並ぶ
+    expect(currentTops).toHaveLength(2);
     expect(new Set(currentTops).size).toBe(1);
+    const currentWidths = await page
+      .locator('.current-card')
+      .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().width));
+    expect(Math.abs((currentWidths[0] ?? 0) - (currentWidths[1] ?? 1))).toBeLessThan(2);
     const periodBoxes = await page.locator('.viewpoint-card').evaluateAll((cards) =>
       cards.map((card) => {
         const rect = card.getBoundingClientRect();
@@ -1133,6 +1205,13 @@ test.describe('区画の見出しと、観点のカードの構成（Issue #356�
     for (const box of periodBoxes) {
       expect(box.width).toBeGreaterThanOrEqual(215);
     }
+
+    // 900px 以下では、「現在」は 1 列（2 枚が縦に並ぶ）
+    await page.setViewportSize({ width: 900, height: 800 });
+    const narrowTops = await page
+      .locator('.current-card')
+      .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().top)));
+    expect(new Set(narrowTops).size).toBe(2);
   });
 
   test('スマートフォン幅（375px）では、カードは 1 列で、ページの幅に収まり、横スクロールが出ない', async ({
@@ -1963,7 +2042,7 @@ test.describe('推奨アクションの帯（#606。ADR-0028 の D-2。#602 の�
     request,
   }, testInfo) => {
     await prepare(request);
-    // 収穫精度だけ正常。収穫速度・環境適応性は、データがなく不明
+    // 収穫精度（期間の評価だけ）は正常。重点 2 観点の収穫速度・環境適応性は、データがなく不明（収穫精度は、重点観点ではないので、添えない）
     await seed(request, harvestAccuracyData('NORMAL'));
     await openDashboard(page);
 

@@ -166,7 +166,7 @@ describe('評価する視点を、短期だけに絞る（horizons）', () => {
   );
 
   it.each([1, 2, 3, 4, 5, 6])(
-    '観測値が 7 日より前にもあるとき、7 日の範囲の中の観測値だけが、短期の窓に入る（短期の窓は、収穫精度が本日、ほかは直近 24 時間。データセット %i）',
+    '観測値が 7 日より前にもあるとき、7 日の範囲の中の観測値だけが、短期の窓に入る（短期の窓は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない。データセット %i）',
     (seed) => {
       const observations = generate(seed, 800, 40);
       const cutoff = new Date(NOW.getTime() - CURRENT_EVALUATION_READ_DAYS * 24 * MS_PER_HOUR);
@@ -178,17 +178,17 @@ describe('評価する視点を、短期だけに絞る（horizons）', () => {
         horizons: ['SHORT'],
       });
 
-      // 判定の対象期間は、収穫精度が本日（日本時間の 0 時から。NOW は日本時間の 12 時）、ほかは直近 24 時間（上限のない設備）
+      // 判定の対象期間は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない（#619 の論点 1）
       const spanHours = (viewpointId: string) =>
         shortRead
           .filter((draft) => draft.viewpointId === viewpointId)
           .map(
             (draft) => (draft.evaluatedTo.getTime() - draft.evaluatedFrom.getTime()) / MS_PER_HOUR,
           );
-      expect(spanHours('harvestAccuracy')).toEqual([12]);
+      expect(spanHours('harvestAccuracy')).toEqual([]);
       expect(spanHours('harvestSpeed')).toEqual([24]);
       expect(spanHours('environmentalAdaptability')).toEqual([24]);
-      expect(shortRead).toHaveLength(3);
+      expect(shortRead).toHaveLength(2);
     },
   );
 });

@@ -563,6 +563,9 @@ test.describe('基本フロー: ロボットの異常も、栽培環境の異常
       expect(robot).toHaveLength(1);
       expect(robot[0]?.status).toBe(item.level);
       expect(robot[0]?.message).toContain(`【${item.expected}】収穫精度（収穫ロボット1）`);
+      // 収穫精度は、「現在」を持たない（#619 の論点 1）。通知は、「期間の評価」だけで判定し、本文もそれを示す
+      expect(robot[0]?.message).toContain('［期間の評価］');
+      expect(robot[0]?.message).not.toContain('［現在］');
       expect(robot[0]?.readState).toBe('UNREAD');
       await alignBrowserClock(page);
       await openAs(page, '/notifications');

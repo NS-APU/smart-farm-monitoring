@@ -39,7 +39,8 @@ function harvestInput(observedAt: string = new Date(TEST_NOW.getTime() - 3_600_0
     equipmentId: ROBOT_ID,
     category: 'HARVEST' as const,
     observedAt,
-    items: { damagedFruitCount: 1 },
+    // 傷つけた果実数は、収穫精度だけの項目（収穫精度は「現在」を持たない）。収穫数は、収穫速度（「現在」を持つ）の項目でもある
+    items: { damagedFruitCount: 1, harvestCount: 1 },
   };
 }
 
@@ -86,7 +87,7 @@ describe('評価を、保存の応答の前に行う（EVALUATION_ON_WRITE=sync�
       [ROBOT_ID, SENSOR_ID],
       [SENSOR_ID],
     ]);
-    expect(await savedCount(context)).toBe(37);
+    expect(await savedCount(context)).toBe(36);
   });
 
   it('「現在」だけの評価（evaluateCurrent）は、呼ばない（全期間を評価するため）', async () => {
@@ -176,8 +177,8 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
     );
 
     // 最初の保存: 「現在」は、いま評価した。「期間の評価」は、まだない（定期の評価が、まだ）。
-    // 「現在」を持たない観点（コスト効率）は、「期間の評価」がまだなければ、含まれない
-    expect(before.viewpointStatuses.map((item) => item.viewpointId)).toEqual(['harvestAccuracy']);
+    // 「現在」を持たない観点（収穫精度・コスト効率）は、「期間の評価」がまだなければ、含まれない
+    expect(before.viewpointStatuses.map((item) => item.viewpointId)).toEqual(['harvestSpeed']);
     expect(
       before.viewpointStatuses.every((item) => item.current !== null && item.period === null),
     ).toBe(true);
@@ -186,6 +187,12 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
     for (const item of after.viewpointStatuses) {
       expect(item.period).not.toBeNull();
     }
+    // 収穫精度は、「現在」を持たない（#619 の論点 1）。「期間の評価」だけ
+    expect(
+      after.viewpointStatuses.find((item) => item.viewpointId === 'harvestAccuracy'),
+    ).toMatchObject({
+      current: null,
+    });
   });
 
   it('「現在」を持たない観点（メンテナンス性）の入力は、「期間の評価」の前は、関連観点のステータスを含めない（評価の状態は、CURRENT）', async () => {
@@ -195,8 +202,8 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
 
     expect(saved.evaluation).toBe('CURRENT');
     expect(saved.viewpointStatuses).toEqual([]);
-    // ロボットの「現在」は、重点 3 観点のうち、ロボットの 2 観点（収穫精度・収穫速度）だけ
-    expect(await savedCountOf(context, 'SHORT')).toBe(2);
+    // ロボットの「現在」は、重点 2 観点のうち、ロボットの 1 観点（収穫速度）だけ（収穫精度は、「現在」を持たない。#619 の論点 1）
+    expect(await savedCountOf(context, 'SHORT')).toBe(1);
   });
 
   it('削除の応答（DELETE。200）にも、評価の状態（CURRENT）と、関連観点のステータスを含める。応答は、共有のスキーマで読める（Issue #150）', async () => {
@@ -224,7 +231,7 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
     const summary = await context.container.evaluationService.evaluateAll('SCHEDULED');
 
     expect(summary.equipmentEvaluated).toBe(3);
-    expect(await savedCount(context)).toBe(37);
+    expect(await savedCount(context)).toBe(36);
     expect(
       (await context.container.repositories.evaluations.listLatest(FACILITY_ID)).length,
     ).toBeGreaterThan(0);

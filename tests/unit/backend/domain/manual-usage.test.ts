@@ -327,8 +327,8 @@ describe('手動入力が評価に使われるかの判定（評価のすべて�
   });
 });
 
-describe('「現在」（短期）の判定の対象は、「現在」を持つ重点 3 観点の項目だけ（ADR-0028 の D-1。24 時間の窓の近似）', () => {
-  it('重点 3 観点の項目（収穫数・環境センサーの項目・ステータスコードなど）は、短期の期間でも判定する', () => {
+describe('「現在」（短期）の判定の対象は、「現在」を持つ重点 2 観点の項目だけ（ADR-0028 の D-1。24 時間の窓の近似）', () => {
+  it('重点 2 観点の項目（収穫数・環境センサーの項目・ステータスコードなど）は、短期の期間でも判定する', () => {
     const harvest = cumulative('MANUAL', 450, '02:00');
     const temperature = observation({
       equipmentId: SENSOR_ID,
@@ -349,6 +349,21 @@ describe('「現在」（短期）の判定の対象は、「現在」を持つ�
     expect(results).toHaveLength(3);
     for (const result of results) {
       expect(result.periods[0]).toMatchObject({ horizon: 'SHORT', periodDays: null, used: true });
+    }
+  });
+
+  it('収穫精度だけの項目（傷つけた果実数・誤収穫数・取り残し数）は、「現在」を持たないため、短期の期間の判定を持たない（長期の期間だけ。#619 の論点 1）', () => {
+    const results = judgeManualUsageInEvaluationPeriods(
+      ['damagedFruitCount', 'wrongHarvestCount', 'missedFruitCount'].map((itemKey) =>
+        observation({ itemKey, value: 1, source: 'MANUAL', observedAt: at('02:00') }),
+      ),
+      NOW,
+    );
+
+    expect(results).toHaveLength(3);
+    for (const result of results) {
+      expect(result.periods.map(({ horizon }) => horizon)).not.toContain('SHORT');
+      expect(result.periods).toHaveLength(5);
     }
   });
 

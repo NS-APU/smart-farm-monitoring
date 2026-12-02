@@ -9,7 +9,8 @@ export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
 /**
  * 「不明」の理由の種類（ADR-0028 の D-1）。画面が、データの入力・取り込みへの案内を、データ不足のときだけ示すために、評価の結果に持たせる。
  * - DATA_SHORTAGE: データ不足（未入力・未取得・古い）。入力・取り込みで解消する
- * - BELOW_MIN_COUNT: 待てば解消する（本日の収穫数が最低件数に達していない・累積が 0 で比が算出できない）
+ * - BELOW_MIN_COUNT: 待てば解消する（「現在」の累積が 0 で比が算出できない）。以前は、収穫精度の「現在」の最低件数（本日の収穫数）でも使った。
+ *   収穫精度の「現在」をやめた（#619 の論点 1）あとも、以前に保存した結果を読めるよう、値は残す
  */
 export const UNKNOWN_REASONS = ['DATA_SHORTAGE', 'BELOW_MIN_COUNT'] as const;
 export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
@@ -48,7 +49,7 @@ export const STATUS_MEANINGS: Readonly<Record<EvaluationStatus, string>> = {
 export const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）';
 
 /**
- * 「不明」の理由が、待てば解消する（本日の収穫数が最低件数に達していない・累積が 0 で比が算出できない）ときの推奨アクション。
+ * 「不明」の理由が、待てば解消する（累積が 0 で比が算出できない）ときの推奨アクション。
  * データの入力・取り込みでは解消しないため、確認を促さない（ADR-0028 の D-2。案内はデータ不足のときだけ）。
  */
 export const UNKNOWN_WAIT_ACTION =

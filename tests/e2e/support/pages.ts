@@ -27,7 +27,7 @@ export function dashboardPeriod(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`period-${viewpointId}`);
 }
 
-/** ダッシュボードの「現在」のカード（短期の評価。重点 3 観点だけにある）。 */
+/** ダッシュボードの「現在」のカード（短期の評価。重点 2 観点だけにある）。 */
 export function dashboardCurrent(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`current-${viewpointId}`);
 }

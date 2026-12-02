@@ -24,12 +24,7 @@ import {
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 import { STATUS_CODE_ITEM_KEY, findItemDefinition } from '@smart-farm/shared/constants/items';
-import {
-  type Measures,
-  type MetricValueMap,
-  type MinimumSample,
-  type ViewpointDefinition,
-} from './definition.ts';
+import { type Measures, type MetricValueMap, type ViewpointDefinition } from './definition.ts';
 import { judgeByCriterion, worstJudgedStatus } from './grading.ts';
 import { buildDiagnosticMessage, buildRecommendedAction } from './messages.ts';
 
@@ -38,11 +33,9 @@ export interface HorizonEvaluationInput {
   readonly measures: Measures;
   /** 判定に使う判断基準（既定値、または変更後）。 */
   readonly criteria: ViewpointCriteria;
-  /** 最低件数。満たさない間は、「不明」（待てば解消する）にする。「現在」（本日）の評価だけが、渡す（ADR-0028 の D-1）。 */
-  readonly minimumSample?: MinimumSample;
   /**
-   * 評価の視点。短期（「現在」）は、分母が 0 で算出できないのを、待てば解消する（日の始まり・リセットの直後）として、
-   * 「不明」の理由を最低件数にする。長期・省略は、データ不足（ADR-0028 の D-1）。
+   * 評価の視点。短期（「現在」）は、分母が 0 で算出できないのを、待てば解消する（累積のリセットの直後）として、
+   * 「不明」の理由を、待てば解消する理由（`BELOW_MIN_COUNT`）にする。長期・省略は、データ不足（ADR-0028 の D-1）。
    */
   readonly horizon?: Horizon;
 }
@@ -157,7 +150,7 @@ function judgeMetrics(
 
 /**
  * 指標ごとの判定から、最終ステータス（判定できなければ、「不明」の理由と種類）を決める。
- * 分母が 0 で算出できないときは、短期（「現在」）なら、待てば解消する（最低件数）、長期なら、データ不足。それ以外は、データ不足。
+ * 分母が 0 で算出できないときは、短期（「現在」）なら、待てば解消する（累積のリセットの直後など）、長期なら、データ不足。それ以外は、データ不足。
  */
 function decideOutcome(
   judgement: MetricJudgement,
@@ -185,7 +178,7 @@ function decideOutcome(
 
 /** 1つの視点（短期または長期）の評価。 */
 export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluation {
-  const { definition, measures, criteria, minimumSample, horizon } = input;
+  const { definition, measures, criteria, horizon } = input;
   const isCustomCriteria = !criteria.isDefault;
   const metrics = definition.computeMetrics(measures.values);
 
@@ -199,25 +192,6 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       {},
       reason,
       'DATA_SHORTAGE',
-      isCustomCriteria,
-    );
-  }
-  // 未取得（上）のあとに判定する（未取得は、件数不足ではなく、データ不足）。必須の項目のため、値はある
-  const sampleCount =
-    minimumSample === undefined ? undefined : measures.values[minimumSample.itemKey];
-  if (
-    minimumSample !== undefined &&
-    sampleCount !== undefined &&
-    sampleCount < minimumSample.minimum
-  ) {
-    const reason = `${labelOfInput(minimumSample.itemKey)}が ${String(minimumSample.minimum)} 個に達するまで、本日の評価は行いません`;
-    return unknownResult(
-      definition,
-      measures,
-      metrics,
-      {},
-      reason,
-      'BELOW_MIN_COUNT',
       isCustomCriteria,
     );
   }
