@@ -212,9 +212,7 @@ test.describe('代替フロー: 通知に気づかなかった場合も、ダッ
     await expect(card.locator('.diagnostic')).toContainText('温度 40.0℃（異常）');
     await expect(card.locator('.action')).toContainText('対応が必要な状態です');
     await expect(unreadBadge(page)).not.toHaveText('0');
-    await expect(page.getByTestId('summary-period-ERROR').locator('.summary-count')).not.toHaveText(
-      '0',
-    );
+    await expect(page.getByTestId('breakdown-ERROR').locator('td').first()).not.toHaveText('0');
   });
 });
 

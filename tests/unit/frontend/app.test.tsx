@@ -598,14 +598,15 @@ describe('共通のヘッダー・ナビゲーション', () => {
 });
 
 describe('ダッシュボード（UC-01。SC-02）', () => {
-  it('ステータスごとの件数と、観点のカード（ステータス・メトリクス・診断メッセージ・推奨アクション）を表示する', async () => {
+  it('状態ごとの観点の数（内訳）と、観点のカード（ステータス・メトリクス・診断メッセージ・推奨アクション）を表示する', async () => {
     renderApp();
 
     expect(await screen.findByRole('heading', { name: '安全性' })).toBeDefined();
-    expect(screen.getByTestId('summary-period-NORMAL').textContent).toContain('1');
-    expect(screen.getByTestId('summary-period-CAUTION').textContent).toContain('1');
-    expect(screen.getByTestId('summary-period-ERROR').textContent).toContain('0');
-    expect(screen.getByTestId('summary-period-UNKNOWN').textContent).toContain('1');
+    // 状態ごとの観点の数（内訳）: 件数（表の行）
+    expect(screen.getByTestId('breakdown-NORMAL').textContent).toContain('1');
+    expect(screen.getByTestId('breakdown-CAUTION').textContent).toContain('1');
+    expect(screen.getByTestId('breakdown-ERROR').textContent).toContain('0');
+    expect(screen.getByTestId('breakdown-UNKNOWN').textContent).toContain('1');
     // 収穫速度は、重点 3 観点で、「現在」のカードもある。ここでは「期間の評価」のカードを調べる
     const speed = screen.getByTestId('period-harvestSpeed');
     expect(within(speed).getByText('注意')).toBeDefined();

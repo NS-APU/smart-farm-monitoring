@@ -112,11 +112,7 @@ export const MESSAGES = {
   },
   dashboard: {
     title: 'ダッシュボード',
-    // 区画の見出しは、見分けがつく名前にする（Issue #356）: 状態ごとの件数（タイル）／「現在」（重点 3 観点のカード）／「期間の評価」（10 観点のカード。#604）
-    summary: '状態ごとの観点の数',
-    /** 状態ごとの観点の数の見出し。「現在」と「期間」を、別々に示す（#591）。 */
-    summaryCurrent: '現在',
-    summaryPeriod: '期間の評価',
+    // 区画の見出しは、見分けがつく名前にする（Issue #356）: 「現在」（重点 3 観点のカード）／「期間の評価」（先頭に状態ごとの内訳、続いて 10 観点のカード。#604・#605）
     /** 「現在」セクションの見出しの帯（重点 3 観点の大きなカード。#604）。 */
     currentTitle: '現在',
     /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない。#604）。 */
@@ -133,7 +129,20 @@ export const MESSAGES = {
     unknownGuide: 'データ入力・取り込みを確認する',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
-    summaryCountLabel: (statusLabel: string) => `${statusLabel}の観点の数`,
+    /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。#605）。 */
+    breakdownTitle: '状態ごとの観点の数',
+    /** 表の名前（読み上げ用。見えない）。総数を含める。 */
+    breakdownCaption: (total: number) => `状態ごとの観点の数（全 ${total} 観点）`,
+    breakdownColumnStatus: '状態',
+    breakdownColumnCount: '件数',
+    breakdownColumnShare: '割合',
+    /** ドーナツの中央の、総数の下の小さな単位。 */
+    breakdownCenterUnit: '観点',
+    /** 吹き出し・読み上げの、該当する観点がないとき。 */
+    breakdownNone: '該当なし',
+    breakdownShare: (percent: number) => `${percent}%`,
+    /** 行の説明（読み上げ用。見えない）。該当する観点の名前を並べる。 */
+    breakdownDescription: (names: readonly string[]) => `該当する観点: ${names.join('、')}`,
     /** ダッシュボードの対象（ハウス単位）。ヘッダーの「対象の設備」から移した（Issue #355）。 */
     targetFacility: '対象のハウス',
     /** ダッシュボードの期間の欄の名前（視点〔短期・長期〕は、ない）。 */

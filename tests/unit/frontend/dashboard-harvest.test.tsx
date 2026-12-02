@@ -1,6 +1,6 @@
 /**
  * ダッシュボード（SC-02）の「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の D-3）の単体テスト。
- * - 帯は、「状態の見かた」（凡例）の下、「状態ごとの観点の数」の上。収穫の情報がない（`harvest` が null）ときは、帯ごと出さない
+ * - 帯は、「状態の見かた」（凡例）の下、「現在」の上（「状態ごとの観点の数」は、「期間の評価」の帯の先頭に移った。#605）。収穫の情報がない（`harvest` が null）ときは、帯ごと出さない
  * - 「本日の収穫量」「今月の収穫量」の 2 つのタイル。値は 3 桁区切りで大きく、単位「個」は小さく。記録がなければ「—」（0 にしない）
  * - 今月のタイルの下に、今月の見込みを 1 行で示す（出せないときは、理由つきで「—」）
  * - 注記は、タイルの下の 1 か所に、該当するものだけを示す（手動入力・データが古い）
@@ -66,7 +66,7 @@ describe('「収穫の情報」の帯: 位置と開閉', () => {
     expect(band.open).toBe(true);
   });
 
-  it('「状態の見かた」（凡例）の下、「状態ごとの観点の数」の上に置く', async () => {
+  it('「状態の見かた」（凡例）の下、「現在」の上に置く', async () => {
     renderApp('/', route(harvestInfo()));
     await harvestBand();
 
@@ -75,7 +75,6 @@ describe('「収穫の情報」の帯: 位置と開閉', () => {
       'band-data-info',
       'status-legend',
       'band-harvest',
-      'band-summary',
       'band-current',
       'band-period',
     ];
@@ -91,7 +90,7 @@ describe('「収穫の情報」の帯: 位置と開閉', () => {
     }
   });
 
-  it('見出し（h2）の並びは、データの情報 → 収穫の情報 → 状態ごとの観点の数 → 現在 → 期間の評価', async () => {
+  it('見出し（h2）の並びは、データの情報 → 収穫の情報 → 現在 → 期間の評価', async () => {
     renderApp('/', route(harvestInfo()));
     await harvestBand();
 
@@ -101,7 +100,6 @@ describe('「収穫の情報」の帯: 位置と開閉', () => {
     expect(headings).toEqual([
       'データの情報',
       '収穫の情報',
-      '状態ごとの観点の数',
       '現在',
       '期間の評価（直近7日。満足度は直近30日）',
     ]);
@@ -152,7 +150,7 @@ describe('「収穫の情報」の帯: 位置と開閉', () => {
 
   it('収穫の情報がない（harvest が null。センサー・ロボットのいないハウス）ときは、帯ごと出さない', async () => {
     renderApp('/', route(null));
-    await screen.findByTestId('band-summary');
+    await screen.findByTestId('band-current');
 
     expect(screen.queryByTestId('band-harvest')).toBeNull();
     expect(screen.queryByText('収穫の情報')).toBeNull();
@@ -180,7 +178,7 @@ describe('「収穫の情報」の帯: タイルと見込み', () => {
     expect(today.parentElement?.classList.contains('harvest-tiles')).toBe(true);
     // 状態の色（状態の枠・タイル）ではなく、中立。アイコンは足さない
     expect(band.querySelector('.harvest-tile svg')).toBeNull();
-    expect(band.querySelector('[class*="status-border"], [class*="summary-"]')).toBeNull();
+    expect(band.querySelector('[class*="status-border"], [class*="breakdown-"]')).toBeNull();
   });
 
   it('今月の見込みを、今月のタイルの中に、1 行で示す（今日のタイルには、ない）', async () => {
