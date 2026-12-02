@@ -2,11 +2,12 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、推奨アクション（重点 3 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクションと、対応の結果を記録するリンク。#606）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 3 観点の大きなカード）、
+ * 状態の見かた（凡例）、推奨アクション（重点 2 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクションと、対応の結果を記録するリンク。#606）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
  * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。#605〕、続いて 10 観点の小さなカード）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
- * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
+ * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。古さの上限を超えた「現在」（状態は不明のまま）は、本日の最新の値を、判定の印なしで示し、
+ * 指標の一覧の直後に、計測時刻と理由の注記を 1 行示す（#619）。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
  * 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない。満足度の既定の期間が、ほかと違うことも、見出しで示す）。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
  * （Issue #158）。警告は、帯の外で、帯が閉じていても常に表示する。最終の評価・最終のデータ取得の説明は、「データの情報」の帯の中に置く。
@@ -51,6 +52,7 @@ import { getDashboard } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { CollapsiblePanel } from '../components/collapsible-panel.tsx';
+import { staleValueNote, staleValueObservedAt } from '../components/current-stale-value.ts';
 import { currentBasis } from '../components/current-title.ts';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
 import {
@@ -190,6 +192,11 @@ interface CardEvaluation {
   readonly isCustomCriteria: boolean;
   /** 「不明」の理由。理由がない（以前に保存した結果）は、データ不足として扱う。 */
   readonly unknownReason: UnknownReason | null | undefined;
+  /**
+   * 古さの上限を超えて、本日の最新の値を、判定の印なしで表示しているときの、その値の計測日時（ISO 8601）。ほかは null
+   * （「現在」だけ。#619 の論点 7）。
+   */
+  readonly staleValueObservedAt: string | null;
 }
 
 function periodEvaluationOf(card: ViewpointCard): CardEvaluation {
@@ -203,6 +210,7 @@ function periodEvaluationOf(card: ViewpointCard): CardEvaluation {
     evaluatedAt: card.evaluatedAt,
     isCustomCriteria: card.isCustomCriteria,
     unknownReason: card.unknownReason,
+    staleValueObservedAt: null,
   };
 }
 
@@ -217,6 +225,12 @@ function currentEvaluationOf(current: CurrentResult): CardEvaluation {
     evaluatedAt: current.evaluatedAt,
     isCustomCriteria: current.isCustomCriteria,
     unknownReason: current.unknownReason,
+    staleValueObservedAt: staleValueObservedAt({
+      status: current.status,
+      unknownReason: current.unknownReason,
+      basisObservedAt: current.basisObservedAt,
+      values: Object.values(current.metrics),
+    }),
   };
 }
 
@@ -232,7 +246,7 @@ function UnknownCardGuide(): ReactNode {
 }
 
 /**
- * 観点のカード。「現在」（`scope="current"`。重点 3 観点。大きなカード）と「期間の評価」（`scope="period"`。10 観点。小さなカード）で、同じ形。
+ * 観点のカード。「現在」（`scope="current"`。重点 2 観点。大きなカード）と「期間の評価」（`scope="period"`。10 観点。小さなカード）で、同じ形。
  * 上から、見出し行（アイコン・観点名〔詳細へのリンクは、この 1 つだけ〕・「重点」ラベル・状態のバッジ）→ 基準の小見出し（「現在」だけ）→ 主要な指標 →
  * 異常・注意のときだけ、診断メッセージ・推奨アクション・「対応の結果を記録する」→ 評価の時刻・カスタムの判断基準の注記。
  * 枠の色は、このカードの評価の状態。正常は数値だけ。不明は、理由 1 行と、データ不足のときだけ案内。
@@ -245,7 +259,7 @@ function ViewpointCardView(props: {
   /** 対象のハウス（「対応の結果を記録する」の対象の設備）。 */
   readonly equipmentId: string;
   readonly evaluation: CardEvaluation | null;
-  /** 「期間の評価」の、重点 3 観点のカードに、「重点」のラベルを付けるか（「現在」のカードとの対応を、文字で示す）。 */
+  /** 「期間の評価」の、重点観点のカードに、「重点」のラベルを付けるか（「現在」のカードとの対応を、文字で示す）。 */
   readonly showKeyLabel: boolean;
 }): ReactNode {
   const { scope, card, evaluation } = props;
@@ -299,6 +313,12 @@ function EvaluationBody(props: {
         metricStatuses={evaluation.metricStatuses}
         statusDetail={evaluation.statusDetail}
       />
+      {/* 古さの上限を超えた「現在」: 値の近くに、計測時刻と、状態を判定していない理由（判定の印は付けない。#619 の論点 7） */}
+      {evaluation.staleValueObservedAt === null ? null : (
+        <p className="card-stale-note" data-testid={`${testId}-stale-note`}>
+          {staleValueNote(evaluation.staleValueObservedAt)}
+        </p>
+      )}
       {/* 診断メッセージ（原因）・推奨アクションは、異常・注意のカードにだけ。正常は数値だけ（正常のときの文は、観点の詳細で読める） */}
       {status === 'ERROR' || status === 'CAUTION' ? (
         <>
@@ -310,10 +330,13 @@ function EvaluationBody(props: {
           <RecordResponseLink status={status} equipmentId={props.equipmentId} />
         </>
       ) : null}
-      {/* 不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1） */}
+      {/* 不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1）。
+          古い値の注記を出すときは、注記が理由を伝えるため、理由の 1 行は出さない（値があるのに「取得できていません」と読めないように。#619 の論点 8） */}
       {status === 'UNKNOWN' ? (
         <>
-          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
+          {evaluation.staleValueObservedAt === null ? (
+            <p className="diagnostic">{evaluation.diagnosticMessage}</p>
+          ) : null}
           {isDataShortage(evaluation.unknownReason) ? <UnknownCardGuide /> : null}
         </>
       ) : null}
@@ -766,7 +789,7 @@ function DashboardContent(props: {
     card,
     path: viewpointDrawerPath(card.viewpointId, props.selectedPeriodDays),
   }));
-  // 「現在」セクション: 重点 3 観点（表示順）。「現在」の評価がまだない観点も、不明のカードで示す
+  // 「現在」セクション: 重点 2 観点（表示順）。「現在」の評価がまだない観点も、不明のカードで示す
   const keyCards = KEY_VIEWPOINT_IDS.flatMap((viewpointId) =>
     cards.filter(({ card }) => card.viewpointId === viewpointId),
   );

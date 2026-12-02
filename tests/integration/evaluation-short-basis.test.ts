@@ -1,8 +1,9 @@
 /**
- * 「現在」（短期の評価）の基準の結合テスト（Issue #608。ADR-0028 の D-1）。
- * - 「現在」を持つのは、重点 3 観点（収穫精度・収穫速度・環境適応性）だけ。操作性・メンテナンス性・安全性の、以前の保存済みの短期の結果は、
+ * 「現在」（短期の評価）の基準の結合テスト（Issue #608・#619。ADR-0028 の D-1）。
+ * - 「現在」を持つのは、重点 2 観点（収穫速度・環境適応性）だけ。収穫精度（#619 の論点 1）・操作性・メンテナンス性・安全性の、以前の保存済みの短期の結果は、
  *   削除せず、読む側で除外する（ハウスの集約・状態の変化の判定。通知に影響しない）
  * - 最新の値の古さの上限は、その設備の「データが古い」の基準（取得間隔 × 設定の倍数、最低 3 分）。計測日時から数える
+ * - 古さの上限を超えたときも、状態は「不明」のまま、本日の最新の値を、表示用に返す（#619 の論点 7）
  * - 自動取り込みの対象でない設備（手動入力だけ）・ハウス自身の観測値は、24 時間の窓
  */
 
@@ -31,7 +32,7 @@ const HOUR_MS = 3_600_000;
 const minutesBefore = (minutes: number): string =>
   new Date(TEST_NOW.getTime() - minutes * MINUTE_MS).toISOString();
 
-/** 以前の評価が保存した、短期の結果（「現在」を持たなくなった観点の分）。 */
+/** 以前の評価が保存した、短期の結果（「現在」を持たなくなった観点の分。収穫精度・操作性・メンテナンス性・安全性）。 */
 function leftoverShortResult(
   equipmentId: EquipmentId,
   viewpointId: ViewpointId,
@@ -79,9 +80,14 @@ function harvestSpeedInputs(observedAt: string, source: 'AUTO_IMPORT' | 'MANUAL'
   ];
 }
 
-const LEFTOVER_VIEWPOINTS = ['operability', 'maintainability', 'safety'] as const;
+const LEFTOVER_VIEWPOINTS = [
+  'harvestAccuracy',
+  'operability',
+  'maintainability',
+  'safety',
+] as const;
 
-describe('「現在」を持たない観点（操作性・メンテナンス性・安全性）の、保存済みの短期の結果は、読む側で除外する', () => {
+describe('「現在」を持たない観点（収穫精度・操作性・メンテナンス性・安全性）の、保存済みの短期の結果は、読む側で除外する', () => {
   async function setupWithLeftovers() {
     const context = await withEquipment();
     await context.container.evaluationService.evaluateAll('DEV');
@@ -102,9 +108,7 @@ describe('「現在」を持たない観点（操作性・メンテナンス性�
       expect(await latestShort(context, ROBOT_ID, viewpointId)).toBeUndefined();
       expect(await latestShort(context, FACILITY_ID, viewpointId)).toBeUndefined();
     }
-    for (const viewpointId of ['harvestAccuracy', 'harvestSpeed'] as const) {
-      expect(await latestShort(context, ROBOT_ID, viewpointId)).toBeDefined();
-    }
+    expect(await latestShort(context, ROBOT_ID, 'harvestSpeed')).toBeDefined();
   });
 
   it('ハウスの評価は、配下の設備の残った短期の結果を、集約しない（ハウスに、短期の結果ができない）', async () => {
@@ -152,7 +156,7 @@ describe('「現在」を持たない観点（操作性・メンテナンス性�
     expect(robotHistory.flat().some((change) => change.status === 'ERROR')).toBe(false);
   });
 
-  it('「現在」だけの評価（手動入力の保存の直後）も、残った短期の結果を、ハウスに集約しない。重点 3 観点の短期だけを作る', async () => {
+  it('「現在」だけの評価（手動入力の保存の直後）も、残った短期の結果を、ハウスに集約しない。重点 2 観点の短期だけを作る', async () => {
     const context = await setupWithLeftovers();
 
     await context.container.evaluationService.evaluateCurrent('MANUAL_ENTRY', [ROBOT_ID]);
@@ -170,15 +174,26 @@ describe('「現在」を持たない観点（操作性・メンテナンス性�
       )
       .map((result) => result.viewpointId)
       .sort();
-    expect(robotShortViewpoints).toEqual(['harvestAccuracy', 'harvestSpeed']);
-    // 設備の評価の結果にも、残った短期の結果を含めない（「現在」の評価は、重点 3 観点だけ）
+    expect(robotShortViewpoints).toEqual(['harvestSpeed']);
+    // 設備の評価の結果にも、残った短期の結果を含めない（「現在」の評価は、重点 2 観点だけ）
     const house = await context.container.repositories.evaluations.listLatest(FACILITY_ID);
     expect(
       house
         .filter((result) => result.horizon === 'SHORT')
         .map((result) => result.viewpointId)
         .sort(),
-    ).toEqual(['environmentalAdaptability', 'harvestAccuracy', 'harvestSpeed']);
+    ).toEqual(['environmentalAdaptability', 'harvestSpeed']);
+  });
+
+  it('設備の削除（deleteByEquipment）は、残った短期の結果も、消す（残った結果で、失敗しない）', async () => {
+    const context = await setupWithLeftovers();
+
+    await context.container.repositories.evaluations.deleteByEquipment(ROBOT_ID);
+
+    for (const viewpointId of LEFTOVER_VIEWPOINTS) {
+      expect(await latestShort(context, ROBOT_ID, viewpointId)).toBeUndefined();
+    }
+    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toEqual([]);
   });
 });
 
@@ -215,6 +230,10 @@ describe('最新の値の古さの上限（その設備の「データが古い�
 
     const result = await latestShort(context, ROBOT_ID, 'harvestSpeed');
     expect(result).toMatchObject({ status: 'UNKNOWN', unknownReason: 'DATA_SHORTAGE' });
+    // 値は、本日の最新の記録を、表示用に返す（判定の印は付けない。取得時刻は、その記録の計測日時。#619 の論点 7）
+    expect(result?.metrics).toMatchObject({ averageSecondsPerFruit: 36 });
+    expect(result?.indicatorStatuses).toEqual({});
+    expect(result?.basisObservedAt).toBe(minutesBefore(4));
     // 24 時間の窓の中でも、期間の評価（長期）には使う
     expect(
       (
@@ -239,7 +258,55 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     expect(await latestShort(context, FACILITY_ID, 'harvestSpeed')).toMatchObject({
       status: 'UNKNOWN',
       unknownReason: 'DATA_SHORTAGE',
+      // 配下のロボットの表示用の値を、そのまま持つ（#619 の論点 7）
+      metrics: { averageSecondsPerFruit: 36 },
+      indicatorStatuses: {},
+      basisObservedAt: minutesBefore(4),
     });
+  });
+
+  it('上限を超えた値は、異常な値でも、「現在」の状態を判定しない（「不明」のまま）。期間の評価は、これまでどおり、判定する', async () => {
+    const context = await setupAutoTargets();
+    await context.container.repositories.observations.saveMany([
+      observation({ itemKey: 'harvestOperatingHours', value: 10, observedAt: minutesBefore(30) }),
+      observation({ itemKey: 'travelStoppedHours', value: 8, observedAt: minutesBefore(30) }),
+      observation({ itemKey: 'harvestCount', value: 1000, observedAt: minutesBefore(30) }),
+      observation({ itemKey: 'statusCode', value: 'FALLEN', observedAt: minutesBefore(30) }),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('SCHEDULED');
+
+    const short = await latestShort(context, ROBOT_ID, 'harvestSpeed');
+    expect(short).toMatchObject({ status: 'UNKNOWN', indicatorStatuses: {} });
+    expect(short?.metrics).toMatchObject({ travelStoppedRatePercent: 80 });
+    expect(
+      (
+        await context.container.repositories.evaluations.getLatest(
+          ROBOT_ID,
+          'harvestSpeed',
+          'LONG',
+          7,
+        )
+      )?.status,
+    ).toBe('ERROR');
+  });
+
+  it('本日の記録がない（昨日の記録だけ）なら、値は null、取得時刻も null（今までどおり）', async () => {
+    const context = await setupAutoTargets();
+    // 昨日 23:00（日本時間）。本日の 0 時より前
+    await context.container.repositories.observations.saveMany(
+      harvestSpeedInputs(minutesBefore(13 * 60)),
+    );
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const result = await latestShort(context, ROBOT_ID, 'harvestSpeed');
+    expect(result).toMatchObject({ status: 'UNKNOWN', unknownReason: 'DATA_SHORTAGE' });
+    expect(result?.metrics).toMatchObject({
+      averageSecondsPerFruit: null,
+      travelStoppedRatePercent: null,
+    });
+    expect(result?.basisObservedAt ?? null).toBeNull();
   });
 
   it('環境センサー（既定 5 分間隔 × 3 = 15 分）: 15 分以内の最新の値は使い、15 分を超えた値は使わない', async () => {

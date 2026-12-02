@@ -64,7 +64,7 @@ const dashboardCalls = (calls: readonly FakeRequest[]) =>
 const detailCalls = (calls: readonly FakeRequest[], id = 'safety') =>
   calls.filter((call) => call.path === `/viewpoints/${id}`);
 
-/** ダッシュボードの、「期間の評価」のカードの題名のリンク（重点 3 観点は、「現在」のカードにも、同じ名前の見出しがある）。 */
+/** ダッシュボードの、「期間の評価」のカードの題名のリンク（重点 2 観点は、「現在」のカードにも、同じ名前の見出しがある）。 */
 function cardLink(name: string): HTMLElement {
   const card = screen
     .getAllByRole('heading', { name, level: 3 })

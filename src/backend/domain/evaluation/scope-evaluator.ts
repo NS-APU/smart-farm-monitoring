@@ -13,7 +13,7 @@ import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { isCumulativeItem } from '@smart-farm/shared/constants/items';
+import { STATUS_CODE_ITEM_KEY, isCumulativeItem } from '@smart-farm/shared/constants/items';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { MS_PER_HOUR, MS_PER_MINUTE, startOfJstDay } from '@smart-farm/shared/time';
 import { evaluateHorizon, type HorizonEvaluation } from './engine.ts';
@@ -69,16 +69,15 @@ export function evaluationWindows(shortWindow: ShortWindowKind | null): Evaluati
 /**
  * 「現在」（短期）の、最新の値の古さの上限の決め方。上限（分）は、設備の「データが古い」の基準（取得間隔 × 設定の倍数、最低 3 分）で、
  * 自動取り込みの対象の設備だけが持つ。上限がない（手動入力だけの設備・ハウス自身の観測値）は、24 時間の窓。
+ * 上限を超えて、判定に使える値がないときは、状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返す
+ * （`evaluateScope`。上限がない設備は、対象外）。
  */
 export interface ShortBasis {
   readonly staleLimitMinutes?: number | undefined;
 }
 
-/** 窓の開始。本日は、日本時間の 0 時。最新の値は、評価時刻から古さの上限（なければ 24 時間）だけ前（計測日時が、これより前の値は使わない）。 */
+/** 窓の開始。最新の値は、評価時刻から古さの上限（なければ 24 時間）だけ前（計測日時が、これより前の値は使わない）。 */
 export function windowStart(window: EvaluationWindow, now: Date, basis: ShortBasis): Date {
-  if (window.shortWindow === 'CALENDAR_DAY') {
-    return startOfJstDay(now);
-  }
   if (window.shortWindow === 'LATEST' && basis.staleLimitMinutes !== undefined) {
     return new Date(now.getTime() - basis.staleLimitMinutes * MS_PER_MINUTE);
   }
@@ -114,7 +113,10 @@ export interface EvaluationDraft {
   readonly evaluatedTo: Date;
   readonly criteriaVersion: string;
   readonly isCustomCriteria: boolean;
-  /** 最新の値で評価した「現在」で、使った値のうち最も新しい計測日時（取得時刻）。それ以外は null。 */
+  /**
+   * 最新の値で評価した「現在」で、使った値のうち最も新しい計測日時（取得時刻）。それ以外は null。
+   * 古さの上限を超えて、表示用に、本日の最新の値を返したときは、その値の計測日時。
+   */
   readonly basisObservedAt: Date | null;
 }
 
@@ -131,6 +133,24 @@ export function basisObservedAtOf(
     return ms === undefined ? [] : [ms];
   });
   return observedMs.length === 0 ? null : new Date(Math.max(...observedMs));
+}
+
+/**
+ * 表示用に返す、本日の最新の値の取得時刻: 値（メトリクス）の計測日時のうち、最も新しいもの。ステータスコードの計測日時は、含めない
+ * （値の取得時刻を示すため。ステータスコードは、これまでどおり、評価の窓の中の値を示す）。
+ */
+function displayedValuesObservedAt(
+  definition: ViewpointDefinition,
+  measures: Measures,
+): Date | null {
+  const { latestObservedMs } = measures;
+  if (latestObservedMs === undefined) {
+    return null;
+  }
+  const valuesObservedMs = Object.fromEntries(
+    Object.entries(latestObservedMs).filter(([itemKey]) => itemKey !== STATUS_CODE_ITEM_KEY),
+  );
+  return basisObservedAtOf(definition, { ...measures, latestObservedMs: valuesObservedMs });
 }
 
 export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
@@ -156,6 +176,38 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
   // 自動取り込みの対象の設備（古さの上限がある）は、累積の値に、自動だけを使う（手動を混ぜない。D-26）
   const autoOnly = shortBasis.staleLimitMinutes !== undefined;
 
+  /** 窓（`from` から評価時刻まで）の集計。`snapshotItemKeys` は、最新の値の窓で、同じ記録からそろえる累積の項目（それ以外は空）。 */
+  const measuresOf = (
+    window: EvaluationWindow,
+    from: Date,
+    snapshotItemKeys: readonly string[],
+  ): Measures => {
+    const latestKey = window.shortWindow === 'LATEST' ? snapshotItemKeys.join(',') : '-';
+    const cacheKey = `${window.horizon}|${String(from.getTime())}|${latestKey}`;
+    const cached = measuresCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const fromMs = from.getTime();
+    const measures = aggregateMeasures({
+      usablePoints: usablePoints.filter(
+        ({ observedMs }) => observedMs >= fromMs && observedMs <= nowMs,
+      ),
+      baselines: baselineIndex.before(fromMs),
+      horizon: window.horizon,
+      ...omitUndefined({
+        latest: window.shortWindow === 'LATEST' ? { snapshotItemKeys, autoOnly } : undefined,
+      }),
+      from,
+      to: input.now,
+      statusCodes: input.statusCodes,
+      expectedStreams: input.expectedStreams,
+      coverageSlotMinutes: input.coverageSlotMinutes,
+    });
+    measuresCache.set(cacheKey, measures);
+    return measures;
+  };
+
   for (const viewpointId of input.viewpointIds) {
     const definition = getViewpointDefinition(viewpointId);
     const criteria = input.criteriaOf(viewpointId);
@@ -167,47 +219,48 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
       // 最新の値の評価は、同じ記録からそろえる累積の項目（観点の必須の入力のうち、累積の項目）を、集計に渡す
       const snapshotItemKeys =
         window.shortWindow === 'LATEST' ? definition.requiredInputs.filter(isCumulativeItem) : [];
-      const latestKey = window.shortWindow === 'LATEST' ? snapshotItemKeys.join(',') : '-';
-      const cacheKey = `${window.horizon}|${String(from.getTime())}|${latestKey}`;
-      let measures = measuresCache.get(cacheKey);
-      if (measures === undefined) {
-        const fromMs = from.getTime();
-        measures = aggregateMeasures({
-          usablePoints: usablePoints.filter(
-            ({ observedMs }) => observedMs >= fromMs && observedMs <= nowMs,
-          ),
-          baselines: baselineIndex.before(fromMs),
-          horizon: window.horizon,
-          ...omitUndefined({
-            latest: window.shortWindow === 'LATEST' ? { snapshotItemKeys, autoOnly } : undefined,
-          }),
-          from,
-          to: input.now,
-          statusCodes: input.statusCodes,
-          expectedStreams: input.expectedStreams,
-          coverageSlotMinutes: input.coverageSlotMinutes,
-        });
-        measuresCache.set(cacheKey, measures);
+      const measures = measuresOf(window, from, snapshotItemKeys);
+      let evaluation = evaluateHorizon({
+        definition,
+        measures,
+        criteria,
+        horizon: window.horizon,
+      });
+      let basisObservedAt = basisObservedAtOf(definition, measures);
+      // 古さの上限を超えて、使える値がないとき（自動取り込みの対象の設備）は、状態を「不明」のままにして（古い値で判定しない。判定の印も付けない）、
+      // 本日（日本時間の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）。本日の記録がなければ、今までどおり
+      if (
+        window.shortWindow === 'LATEST' &&
+        autoOnly &&
+        evaluation.status === 'UNKNOWN' &&
+        evaluation.unknownReason === 'DATA_SHORTAGE'
+      ) {
+        const dayStart = startOfJstDay(input.now);
+        // 窓が、本日の 0 時より前から始まるときは、本日の記録は、窓の中にある（窓の外に、表示する値はない）
+        if (dayStart.getTime() < from.getTime()) {
+          const today = measuresOf(window, dayStart, snapshotItemKeys);
+          const todayObservedAt = displayedValuesObservedAt(definition, today);
+          if (todayObservedAt !== null) {
+            // 判定の印（指標ごとの状態）は、付けない
+            evaluation = {
+              ...evaluation,
+              metrics: definition.computeMetrics(today.values),
+              indicatorStatuses: {},
+            };
+            basisObservedAt = todayObservedAt;
+          }
+        }
       }
       drafts.push({
         viewpointId,
         horizon: window.horizon,
         periodDays: window.periodDays,
-        evaluation: evaluateHorizon({
-          definition,
-          measures,
-          criteria,
-          horizon: window.horizon,
-          ...omitUndefined({
-            minimumSample:
-              window.horizon === 'SHORT' ? definition.shortWindow?.minimumSample : undefined,
-          }),
-        }),
+        evaluation,
         evaluatedFrom: from,
         evaluatedTo: input.now,
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
-        basisObservedAt: basisObservedAtOf(definition, measures),
+        basisObservedAt,
       });
     }
   }

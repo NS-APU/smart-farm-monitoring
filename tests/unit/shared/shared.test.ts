@@ -78,13 +78,9 @@ describe('観点の定義', () => {
   });
 });
 
-describe('重点 3 観点（ダッシュボードの「現在」のカード）', () => {
-  it('収穫精度・収穫速度・環境適応性の 3 つで、表示順に並ぶ', () => {
-    expect(KEY_VIEWPOINT_IDS).toEqual([
-      'harvestAccuracy',
-      'harvestSpeed',
-      'environmentalAdaptability',
-    ]);
+describe('重点 2 観点（ダッシュボードの「現在」のカード）', () => {
+  it('収穫速度・環境適応性の 2 つで、表示順に並ぶ（収穫精度は、「現在」を持たない。#619 の論点 1）', () => {
+    expect(KEY_VIEWPOINT_IDS).toEqual(['harvestSpeed', 'environmentalAdaptability']);
   });
 });
 

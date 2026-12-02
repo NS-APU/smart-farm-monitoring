@@ -48,8 +48,9 @@ export const EvaluationResultSchema = z.object({
    */
   unknownReason: UnknownReasonSchema.nullable().optional(),
   /**
-   * 「現在」のうち、最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、取得時刻を示す）。
-   * 本日で評価する観点（収穫精度）・「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
+   * 「現在」（収穫速度・環境適応性。最新の値で評価する）の、使った最新の値の計測日時（画面が、取得時刻を示す）。
+   * 古さの上限を超えて、状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返したときは、その値の計測日時（#619 の論点 7）。
+   * 「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
    */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
   /**
@@ -90,7 +91,10 @@ export const CurrentResultSchema = z.object({
    * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
    */
   unknownReason: UnknownReasonSchema.nullable().optional(),
-  /** 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。 */
+  /**
+   * 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。
+   * 古さの上限を超えて、表示用に本日の最新の値を返したとき（状態は「不明」。判定の印はない）は、その値の計測日時。
+   */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
   /** 悪い設備の名前（「現在」の結果のもの。設備が複数のときだけ。ほかは null。省略は、古いサーバーの応答。Issue #606）。 */
   worstEquipmentName: z.string().nullable().optional(),
@@ -208,7 +212,7 @@ export const HorizonDiagnosisSchema = z.object({
    * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
    */
   unknownReason: UnknownReasonSchema.nullable().optional(),
-  /** 「現在」のうち、最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時。それ以外・使える値がないときは null。 */
+  /** 「現在」（収穫速度・環境適応性）の、使った最新の値の計測日時（古さの上限を超えて、表示用に返した本日の最新の値を含む）。それ以外・使える値がないときは null。 */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type HorizonDiagnosis = z.infer<typeof HorizonDiagnosisSchema>;

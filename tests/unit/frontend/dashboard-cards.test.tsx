@@ -1,6 +1,6 @@
 /**
  * ダッシュボード（SC-02）の「現在」「期間の評価」セクションと、観点のカード（Issue #604。ADR-0028 の D-1・D-2）の単体テスト。
- * - 「現在」セクション: 重点 3 観点（収穫精度 → 収穫速度 → 環境適応性）の大きなカード。「期間の評価」セクション: 10 観点すべての小さなカード（表示順）
+ * - 「現在」セクション: 重点 2 観点（収穫速度 → 環境適応性。収穫精度は、「現在」を持たない。#619 の論点 1）の大きなカード。「期間の評価」セクション: 10 観点すべての小さなカード（表示順）
  * - カードの枠の色は、そのカードの評価の状態（以前の「悪い方」の合成は、やめた）。バッジの文字・アイコンも示す
  * - 異常・注意のカードだけが、診断メッセージ・推奨アクション・「対応の結果を記録する」を持つ。正常は数値だけ。不明は理由 1 行（データ不足のときだけ案内）
  * - 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない）
@@ -19,12 +19,8 @@ import { renderApp } from '../../support/management-frontend.ts';
 const EVALUATED_AT = '2026-10-09T03:00:00.000Z';
 const evaluatedMs = Date.parse(EVALUATED_AT);
 
-/** 重点 3 観点（「現在」のカードを持つ観点。表示順）。 */
-const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = [
-  'harvestAccuracy',
-  'harvestSpeed',
-  'environmentalAdaptability',
-];
+/** 重点 2 観点（「現在」のカードを持つ観点。表示順）。 */
+const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = ['harvestSpeed', 'environmentalAdaptability'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -37,7 +33,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** 10 観点のカード（表示順）。観点ごとに、上書きを渡せる（指定しない観点は、正常。重点 3 観点は、「現在」も正常）。 */
+/** 10 観点のカード（表示順）。観点ごとに、上書きを渡せる（指定しない観点は、正常。重点 2 観点は、「現在」も正常）。 */
 function tenCards(
   overrides: Partial<Record<ViewpointId, Partial<ViewpointCard>>> = {},
 ): ViewpointCard[] {
@@ -85,8 +81,8 @@ async function periodCard(id: string): Promise<HTMLElement> {
   return await screen.findByTestId(`period-${id}`);
 }
 
-describe('「現在」セクション（重点 3 観点の大きなカード）', () => {
-  it('見出しの帯「現在」に、重点 3 観点のカードが、収穫精度 → 収穫速度 → 環境適応性の順に並ぶ（ほかの観点のカードはない）', async () => {
+describe('「現在」セクション（重点 2 観点の大きなカード）', () => {
+  it('見出しの帯「現在」に、重点 2 観点のカードが、収穫速度 → 環境適応性の順に並ぶ（収穫精度・ほかの観点のカードはない）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
 
     const band = await screen.findByTestId('band-current');
@@ -96,24 +92,48 @@ describe('「現在」セクション（重点 3 観点の大きなカード）'
       KEY_VIEWPOINT_IDS.map((id) => `current-${id}`),
     );
     expect(band.querySelectorAll('.viewpoint-card')).toHaveLength(0);
-    // 大きなカードの列（広い幅で 3 列）は、「期間の評価」の列と別のクラス
+    // 大きなカードの列（広い幅で 2 列）は、「期間の評価」の列と別のクラス
     expect(band.querySelector('ul.current-cards')).not.toBeNull();
+    expect(screen.queryByTestId('current-harvestAccuracy')).toBeNull();
+  });
+
+  it('API が、収穫精度の「現在」（以前に保存した結果）を返しても、「現在」のカードは作らない（「期間の評価」のカードには、収穫精度が出る）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestAccuracy: {
+              current: currentResult({
+                status: 'ERROR',
+                diagnosticMessage: '収穫精度: 異常（以前の短期の結果）',
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+
+    await screen.findByTestId('band-current');
+    expect(screen.queryByTestId('current-harvestAccuracy')).toBeNull();
+    expect(screen.queryByText('収穫精度: 異常（以前の短期の結果）')).toBeNull();
+    expect(await periodCard('harvestAccuracy')).toBeDefined();
   });
 
   it('カードの上から、見出し行（アイコン・観点名のリンク・状態のバッジ）→ 基準の小見出し → 主要な指標の順に並び、「重点」のラベルはない', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
-    const element = await currentCard('harvestAccuracy');
+    const element = await currentCard('harvestSpeed');
 
     const head = element.querySelector('.card-head');
     expect(head).not.toBeNull();
     expect(within(head as HTMLElement).getByRole('heading', { level: 3 }).textContent).toBe(
-      '収穫精度',
+      '収穫速度',
     );
     expect(within(element).getAllByRole('link')).toHaveLength(1);
     expect(within(head as HTMLElement).getByText('正常')).toBeDefined();
     expect(head?.querySelector('.key-label')).toBeNull();
-    const basis = within(element).getByTestId('current-harvestAccuracy-basis');
-    expect(basis.textContent).toBe('本日（0 時〜）');
+    const basis = within(element).getByTestId('current-harvestSpeed-basis');
+    expect(basis.textContent).toBe('最新の値');
     const metrics = element.querySelector('dl.metrics');
     expect(metrics).not.toBeNull();
     // 並び順: 見出し行 → 基準の小見出し → 指標
@@ -121,7 +141,7 @@ describe('「現在」セクション（重点 3 観点の大きなカード）'
     expect(basis.compareDocumentPosition(must(metrics))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('基準の小見出しは、収穫精度が「本日（0 時〜）」、収穫速度・環境適応性が「最新の値（HH:mm の記録）」（日本時間）。見出し行の外に、「現在 ─」の接頭は付けない', async () => {
+  it('基準の小見出しは、「最新の値（HH:mm の記録）」（日本時間。時刻がなければ「最新の値」）。見出し行の外に、「現在 ─」の接頭は付けない', async () => {
     renderApp(
       '/',
       route(
@@ -137,7 +157,6 @@ describe('「現在」セクション（重点 3 観点の大きなカード）'
     );
     await currentCard('harvestSpeed');
 
-    expect(screen.getByTestId('current-harvestAccuracy-basis').textContent).toBe('本日（0 時〜）');
     expect(screen.getByTestId('current-harvestSpeed-basis').textContent).toBe(
       '最新の値（12:05 の記録）',
     );
@@ -199,7 +218,7 @@ describe('「現在」セクション（重点 3 観点の大きなカード）'
       '評価: 2026/10/09 12:04',
     );
     expect(element.querySelector('.custom-criteria')?.textContent).toBe('カスタムの判断基準');
-    const plain = await currentCard('harvestAccuracy');
+    const plain = await currentCard('environmentalAdaptability');
     expect(plain.querySelector('.custom-criteria')).toBeNull();
   });
 
@@ -224,10 +243,136 @@ describe('「現在」セクション（重点 3 観点の大きなカード）'
         }),
       ),
     );
-    await currentCard('harvestAccuracy');
+    await currentCard('environmentalAdaptability');
 
     expect(screen.queryByTestId('current-harvestSpeed')).toBeNull();
-    expect(screen.getByTestId('current-environmentalAdaptability')).toBeDefined();
+  });
+});
+
+describe('古さの上限を超えた「現在」: 本日の最新の値を、判定の印なしで示す（#619 の論点 7）', () => {
+  const STALE_NOTE = 'この値は 11:00 の記録です（古いため、状態は判定していません）';
+
+  /** 状態は「不明」（データ不足）。値は、本日の最新の記録（11:00 JST）。判定の印はない。 */
+  function staleCurrent(overrides: Parameters<typeof currentResult>[0] = {}) {
+    return currentResult({
+      status: 'UNKNOWN',
+      metrics: { averageSecondsPerFruit: 36, travelStoppedRatePercent: 4 },
+      metricStatuses: {},
+      diagnosticMessage: '収穫速度: データ不足のため評価できません。未取得の項目: 収穫稼働時間',
+      unknownReason: 'DATA_SHORTAGE',
+      basisObservedAt: '2026-10-09T02:00:00.000Z',
+      ...overrides,
+    });
+  }
+
+  it('値を、判定の印なしで示し、値の近く（指標の一覧の直後）に、計測時刻と、状態を判定していない理由を示す。注記が理由を伝えるので、不明の理由 1 行は出さず、案内は残す（#619 の論点 8）', async () => {
+    renderApp(
+      '/',
+      route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: staleCurrent() } }) })),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    expect(within(element).getByText('不明')).toBeDefined();
+    expect(element.className).toContain('status-border-unknown');
+    const numbers = Array.from(element.querySelectorAll('dd .metric-number')).map(
+      (node) => node.textContent,
+    );
+    expect(numbers).toEqual(['36.0', '4.0']);
+    // 判定の印（アイコン・文字）は付けない
+    expect(element.querySelectorAll('.metric-mark')).toHaveLength(0);
+    expect(element.querySelector('dd.metric-none')).not.toBeNull();
+    const note = within(element).getByTestId('current-harvestSpeed-stale-note');
+    expect(note.textContent).toBe(STALE_NOTE);
+    // 並び順: 指標 → 注記 → 案内。不明の理由の 1 行（「観測値が 1 つも取得できていません」など。値があるのに矛盾して読める）は出さない
+    const metrics = must(element.querySelector('dl.metrics'));
+    const guide = must(element.querySelector('.card-guide'));
+    expect(metrics.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(note.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(element.querySelector('.diagnostic')).toBeNull();
+    expect(element.textContent).not.toContain('データ不足のため評価できません');
+    // 小見出しにも、使った記録の時刻を示す（これまでどおり）
+    expect(screen.getByTestId('current-harvestSpeed-basis').textContent).toBe(
+      '最新の値（11:00 の記録）',
+    );
+  });
+
+  it('値が 1 つもない（本日の記録がない）ときは、注記を示さない（値は「—」）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: staleCurrent({
+                metrics: { averageSecondsPerFruit: null, travelStoppedRatePercent: null },
+                basisObservedAt: null,
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
+    expect(element.querySelectorAll('dd .metric-number')[0]?.textContent).toBe('—');
+    // 値がないときは、これまでどおり、不明の理由 1 行と案内を示す
+    expect(must(element.querySelector('.diagnostic')).textContent).toContain(
+      'データ不足のため評価できません',
+    );
+    expect(element.querySelector('.card-guide')).not.toBeNull();
+  });
+
+  it('待てば解消する理由の「不明」（累積が 0 で比が算出できない）には、注記を示さない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: staleCurrent({ unknownReason: 'BELOW_MIN_COUNT' }),
+            },
+          }),
+        }),
+      ),
+    );
+
+    const element = await currentCard('harvestSpeed');
+    expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
+  });
+
+  it('評価できている「現在」（正常）には、注記を示さない。判定の印は、これまでどおり', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                metrics: { averageSecondsPerFruit: 36, travelStoppedRatePercent: 4 },
+                metricStatuses: { averageSecondsPerFruit: 'NORMAL' },
+                basisObservedAt: '2026-10-09T02:59:00.000Z',
+              }),
+            },
+          }),
+        }),
+      ),
+    );
+    const element = await currentCard('harvestSpeed');
+
+    expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
+    expect(element.querySelectorAll('.metric-mark')).toHaveLength(1);
+  });
+
+  it('「期間の評価」のカードには、注記を示さない（「現在」だけ）', async () => {
+    renderApp(
+      '/',
+      route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: staleCurrent() } }) })),
+    );
+    await currentCard('harvestSpeed');
+
+    expect(screen.queryByTestId('period-harvestSpeed-stale-note')).toBeNull();
+    expect(document.querySelectorAll('.card-stale-note')).toHaveLength(1);
   });
 });
 
@@ -244,7 +389,7 @@ describe('「期間の評価」セクション（10 観点の小さなカード�
     expect(band.querySelector('ul.viewpoint-cards')).not.toBeNull();
   });
 
-  it('「重点」のラベルは、「期間の評価」の重点 3 観点のカードだけに付く（文字で示す）。「現在」のカード・ほかの観点にはない', async () => {
+  it('「重点」のラベルは、「期間の評価」の重点 2 観点のカードだけに付く（文字で示す）。「現在」のカード・ほかの観点にはない', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     await screen.findByTestId('band-period');
 
@@ -482,18 +627,19 @@ describe('カードの内容（状態ごと）', () => {
     expect((await periodCard('durability')).querySelector('.card-guide')).not.toBeNull();
   });
 
-  it('不明のカード（件数不足 BELOW_MIN_COUNT）: 理由の 1 行だけで、案内は示さない', async () => {
+  it('不明のカード（待てば解消する理由 BELOW_MIN_COUNT。累積が 0 で比が算出できない）: 理由の 1 行だけで、案内は示さない', async () => {
     renderApp(
       '/',
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: {
+            harvestSpeed: {
               current: currentResult({
                 status: 'UNKNOWN',
                 metrics: {},
                 metricStatuses: {},
-                diagnosticMessage: '収穫精度: 本日の収穫数が最低件数に達していません',
+                diagnosticMessage:
+                  '収穫速度: 現時点では評価できません。算出できない指標: 平均処理時間',
                 unknownReason: 'BELOW_MIN_COUNT',
               }),
             },
@@ -501,10 +647,10 @@ describe('カードの内容（状態ごと）', () => {
         }),
       ),
     );
-    const element = await currentCard('harvestAccuracy');
+    const element = await currentCard('harvestSpeed');
 
     expect(element.querySelector('.diagnostic')?.textContent).toBe(
-      '収穫精度: 本日の収穫数が最低件数に達していません',
+      '収穫速度: 現時点では評価できません。算出できない指標: 平均処理時間',
     );
     expect(element.querySelector('.card-guide')).toBeNull();
     expect(within(element).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
@@ -564,7 +710,9 @@ describe('カードの枠の色は、そのカードの評価の状態', () => {
     expect((await periodCard('safety')).className).toContain('status-border-error');
     expect((await periodCard('durability')).className).toContain('status-border-unknown');
     expect((await periodCard('maintainability')).className).toContain('status-border-caution');
-    expect((await currentCard('harvestAccuracy')).className).toContain('status-border-normal');
+    expect((await currentCard('environmentalAdaptability')).className).toContain(
+      'status-border-normal',
+    );
   });
 
   it('色だけに頼らない: どのカードも、状態のバッジ（文字とアイコン）を持つ', async () => {
@@ -687,7 +835,7 @@ describe('区画の構成と見出しの帯', () => {
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
       .filter((href) => href?.startsWith('/?viewpoint=') === true);
-    expect(hrefs.slice(0, 3)).toEqual(KEY_VIEWPOINT_IDS.map((id) => `/?viewpoint=${id}`));
-    expect(hrefs.slice(3)).toEqual(VIEWPOINTS.map((viewpoint) => `/?viewpoint=${viewpoint.id}`));
+    expect(hrefs.slice(0, 2)).toEqual(KEY_VIEWPOINT_IDS.map((id) => `/?viewpoint=${id}`));
+    expect(hrefs.slice(2)).toEqual(VIEWPOINTS.map((viewpoint) => `/?viewpoint=${viewpoint.id}`));
   });
 });

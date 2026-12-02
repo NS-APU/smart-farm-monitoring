@@ -125,7 +125,7 @@ describe('計測ごとの一覧: 「評価に使われていません」のタ�
     );
   });
 
-  it('「現在」の期間を含むときは、「現在」の判定が、直近 24 時間で見た近似であることを添える（「現在」を持つ重点 3 観点の項目だけ。Issue #608）', async () => {
+  it('「現在」の期間を含むときは、「現在」の判定が、直近 24 時間で見た近似であることを添える（「現在」を持つ重点 2 観点の項目だけ。Issue #608・#619）', async () => {
     const partialWithShort: EvaluationUsage = {
       used: true,
       autoPriorityPeriods: [

@@ -607,7 +607,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(screen.getByTestId('breakdown-CAUTION').textContent).toContain('1');
     expect(screen.getByTestId('breakdown-ERROR').textContent).toContain('0');
     expect(screen.getByTestId('breakdown-UNKNOWN').textContent).toContain('1');
-    // 収穫速度は、重点 3 観点で、「現在」のカードもある。ここでは「期間の評価」のカードを調べる
+    // 収穫速度は、重点 2 観点で、「現在」のカードもある。ここでは「期間の評価」のカードを調べる
     const speed = screen.getByTestId('period-harvestSpeed');
     expect(within(speed).getByText('注意')).toBeDefined();
     // 値（数値）と単位は、別の要素（数値を大きく、単位を小さく示すため）

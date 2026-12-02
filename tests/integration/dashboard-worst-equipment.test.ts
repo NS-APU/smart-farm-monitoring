@@ -38,8 +38,8 @@ function result(
 }
 
 /**
- * 保存済みの結果（手で作る）。収穫精度: 「現在」「期間」とも設備名あり（別の名前）。収穫速度: 「現在」は名前なし（null）、「期間」は以前の保存（項目なし）。
- * 環境適応性は、「期間」の結果だけ（短期の結果がない）。
+ * 保存済みの結果（手で作る）。収穫速度: 「現在」「期間」とも設備名あり（別の名前）。環境適応性: 「現在」は名前なし（null）、「期間」は以前の保存（項目なし）。
+ * 収穫精度は、「期間」の結果と、以前に保存した「現在」の結果（収穫精度は、「現在」を持たなくなった。#619 の論点 1。読む側が無視する）。
  */
 async function setup(): Promise<TestContext> {
   const context = await withEquipment();
@@ -59,15 +59,28 @@ async function setup(): Promise<TestContext> {
     }),
   );
   await evaluations.saveLatest(
-    result('harvestSpeed', { horizon: 'SHORT', status: 'CAUTION', worstEquipmentName: null }),
+    result('harvestSpeed', {
+      horizon: 'SHORT',
+      status: 'CAUTION',
+      worstEquipmentName: '収穫ロボット2',
+    }),
   );
-  await evaluations.saveLatest(result('harvestSpeed', { horizon: 'LONG', status: 'ERROR' }));
+  await evaluations.saveLatest(
+    result('harvestSpeed', {
+      horizon: 'LONG',
+      status: 'ERROR',
+      worstEquipmentName: '収穫ロボット1',
+    }),
+  );
   await evaluations.saveLatest(
     result('environmentalAdaptability', {
-      horizon: 'LONG',
-      status: 'NORMAL',
-      worstEquipmentName: '環境センサー1',
+      horizon: 'SHORT',
+      status: 'CAUTION',
+      worstEquipmentName: null,
     }),
+  );
+  await evaluations.saveLatest(
+    result('environmentalAdaptability', { horizon: 'LONG', status: 'NORMAL' }),
   );
   return context;
 }
@@ -84,22 +97,34 @@ describe('ダッシュボード: 悪い設備の名前（#606）', () => {
   it('カードには「期間」（長期の結果）の設備名、current には「現在」（短期の結果）の設備名を返す', async () => {
     const dashboard = await dashboardOf(await setup());
 
-    const card = dashboard.viewpoints.find((item) => item.viewpointId === 'harvestAccuracy');
+    const card = dashboard.viewpoints.find((item) => item.viewpointId === 'harvestSpeed');
     expect(card?.worstEquipmentName).toBe('収穫ロボット1');
     expect(card?.current?.worstEquipmentName).toBe('収穫ロボット2');
+  });
+
+  it('以前に保存した、収穫精度の「現在」（短期）の結果は、無視する（current は null。カードは、「期間」の結果）', async () => {
+    const dashboard = await dashboardOf(await setup());
+
+    const accuracy = dashboard.viewpoints.find((item) => item.viewpointId === 'harvestAccuracy');
+    expect(accuracy?.current).toBeNull();
+    expect(accuracy?.statuses).toEqual({ short: null, long: 'CAUTION' });
+    expect(accuracy?.worstEquipmentName).toBe('収穫ロボット1');
+    // 内訳（現在の件数）にも、数えない
+    expect(dashboard.currentSummary.ERROR).toBe(0);
   });
 
   it('結果が設備名を持たない（null・以前の保存で項目がない）ときは、null を返す。短期の結果がないカードの current は null', async () => {
     const dashboard = await dashboardOf(await setup());
 
-    const speed = dashboard.viewpoints.find((item) => item.viewpointId === 'harvestSpeed');
-    expect(speed?.worstEquipmentName).toBeNull();
-    expect(speed?.current?.worstEquipmentName).toBeNull();
     const environment = dashboard.viewpoints.find(
       (item) => item.viewpointId === 'environmentalAdaptability',
     );
-    expect(environment?.worstEquipmentName).toBe('環境センサー1');
-    expect(environment?.current).toBeNull();
+    expect(environment?.worstEquipmentName).toBeNull();
+    expect(environment?.current?.worstEquipmentName).toBeNull();
+    const accuracy = dashboard.viewpoints.find((item) => item.viewpointId === 'harvestAccuracy');
+    expect(accuracy?.current).toBeNull();
+    const durability = dashboard.viewpoints.find((item) => item.viewpointId === 'durability');
+    expect(durability?.current).toBeNull();
   });
 
   it('評価前のカード（NOT_EVALUATED）は、null', async () => {

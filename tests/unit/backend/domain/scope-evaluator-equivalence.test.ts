@@ -7,14 +7,19 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CUMULATIVE_ITEM_KEYS, isCumulativeItem } from '@smart-farm/shared/constants/items';
+import {
+  CUMULATIVE_ITEM_KEYS,
+  STATUS_CODE_ITEM_KEY,
+  isCumulativeItem,
+} from '@smart-farm/shared/constants/items';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { MS_PER_HOUR } from '@smart-farm/shared/time';
+import { MS_PER_HOUR, startOfJstDay } from '@smart-farm/shared/time';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
 import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engine.ts';
+import type { Measures } from '../../../../src/backend/domain/evaluation/definition.ts';
 import { aggregateMeasures } from '../../../../src/backend/domain/evaluation/measures.ts';
 import {
   evaluateScope,
@@ -50,42 +55,68 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
     const criteria = input.criteriaOf(viewpointId);
     for (const window of evaluationWindows(definition.shortWindow?.kind ?? null)) {
       const from = windowStart(window, input.now, input.shortBasis ?? {});
-      const { within, prior } = around(from.getTime(), nowMs);
-      const measures = aggregateMeasures({
-        observations: within,
-        priorObservations: prior,
-        horizon: window.horizon,
-        ...(window.shortWindow === 'LATEST'
-          ? {
-              latest: {
-                snapshotItemKeys: definition.requiredInputs.filter(isCumulativeItem),
-                autoOnly: input.shortBasis?.staleLimitMinutes !== undefined,
-              },
-            }
-          : {}),
-        from,
-        to: input.now,
-        statusCodes: input.statusCodes,
-        expectedStreams: input.expectedStreams,
-        coverageSlotMinutes: input.coverageSlotMinutes,
-      });
+      const aggregateFrom = (fromDate: Date): Measures => {
+        const { within, prior } = around(fromDate.getTime(), nowMs);
+        return aggregateMeasures({
+          observations: within,
+          priorObservations: prior,
+          horizon: window.horizon,
+          ...(window.shortWindow === 'LATEST'
+            ? {
+                latest: {
+                  snapshotItemKeys: definition.requiredInputs.filter(isCumulativeItem),
+                  autoOnly: input.shortBasis?.staleLimitMinutes !== undefined,
+                },
+              }
+            : {}),
+          from: fromDate,
+          to: input.now,
+          statusCodes: input.statusCodes,
+          expectedStreams: input.expectedStreams,
+          coverageSlotMinutes: input.coverageSlotMinutes,
+        });
+      };
+      const measures = aggregateFrom(from);
+      let evaluation = evaluateHorizon({ definition, measures, criteria, horizon: window.horizon });
+      let basisObservedAt = basisObservedAtOf(definition, measures);
+      // 古さの上限を超えたとき（自動取り込みの対象の設備）は、本日の最新の値を、表示用に返す（#619 の論点 7）。窓ごとに全件を解釈し直して求める
+      const dayStart = startOfJstDay(input.now);
+      if (
+        window.shortWindow === 'LATEST' &&
+        input.shortBasis?.staleLimitMinutes !== undefined &&
+        evaluation.status === 'UNKNOWN' &&
+        evaluation.unknownReason === 'DATA_SHORTAGE' &&
+        dayStart.getTime() < from.getTime()
+      ) {
+        const today = aggregateFrom(dayStart);
+        const valuesObservedMs = Object.fromEntries(
+          Object.entries(today.latestObservedMs ?? {}).filter(
+            ([itemKey]) => itemKey !== STATUS_CODE_ITEM_KEY,
+          ),
+        );
+        const todayObservedAt = basisObservedAtOf(definition, {
+          ...today,
+          latestObservedMs: valuesObservedMs,
+        });
+        if (todayObservedAt !== null) {
+          evaluation = {
+            ...evaluation,
+            metrics: definition.computeMetrics(today.values),
+            indicatorStatuses: {},
+          };
+          basisObservedAt = todayObservedAt;
+        }
+      }
       drafts.push({
         viewpointId,
         horizon: window.horizon,
         periodDays: window.periodDays,
-        evaluation: evaluateHorizon({
-          definition,
-          measures,
-          criteria,
-          ...(window.horizon === 'SHORT' && definition.shortWindow?.minimumSample !== undefined
-            ? { minimumSample: definition.shortWindow.minimumSample }
-            : {}),
-        }),
+        evaluation,
         evaluatedFrom: from,
         evaluatedTo: input.now,
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
-        basisObservedAt: basisObservedAtOf(definition, measures),
+        basisObservedAt,
       });
     }
   }

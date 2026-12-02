@@ -1,7 +1,7 @@
 /**
  * ダッシュボード（SC-02）の「推奨アクション」の帯（Issue #606。ADR-0028 の D-2。#602 の論点 5）の単体テスト（画面に組み込んだ状態）。
  * - 位置: 「状態の見かた」の下・「収穫の情報」の上。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
- * - 項目: 重点 3 観点のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
+ * - 項目: 重点 2 観点（収穫速度・環境適応性。収穫精度は、「現在」を持たず、重点観点ではない。#619 の論点 1）のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
  *   推奨アクションの文・「対応の結果を記録する」。並び順は異常 → 注意、同じ状態の中は表示順
  * - 押す操作: 観点名のリンクは項目全体に広がり（疑似要素）、記録のリンクは別の押せる部分として、その上に重なる。Tab の順は、観点名 → 記録
  * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない重点観点があれば、同じ行の末尾に、観点名を添える
@@ -26,11 +26,7 @@ import { renderApp } from '../../support/management-frontend.ts';
 const EVALUATED_AT = '2026-10-09T03:00:00.000Z';
 const evaluatedMs = Date.parse(EVALUATED_AT);
 
-const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = [
-  'harvestAccuracy',
-  'harvestSpeed',
-  'environmentalAdaptability',
-];
+const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = ['harvestSpeed', 'environmentalAdaptability'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -52,7 +48,7 @@ interface KeyState {
 }
 
 /**
- * 10 観点のカード（表示順）。重点 3 観点の状態は、観点ごとに指定する（既定は、期間・現在とも正常）。
+ * 10 観点のカード（表示順）。重点 2 観点の状態は、観点ごとに指定する（既定は、期間・現在とも正常）。
  * 推奨アクションの文は、観点と評価（現在・期間）ごとに違う文にする。重点でない観点は、正常。
  */
 function tenCards(
@@ -216,8 +212,10 @@ describe('項目の内容', () => {
         dashboard({
           viewpoints: tenCards(
             {
-              harvestAccuracy: { long: 'CAUTION' },
+              harvestSpeed: { long: 'CAUTION' },
               environmentalAdaptability: { current: 'ERROR' },
+              // 収穫精度は、「期間の評価」が異常でも、項目にならない（重点観点ではない）
+              harvestAccuracy: { long: 'ERROR' },
             },
             { safety: { status: 'ERROR', statuses: { short: null, long: 'ERROR' } } },
           ),
@@ -231,8 +229,8 @@ describe('項目の内容', () => {
       within(list)
         .getAllByRole('listitem')
         .map((element) => element.getAttribute('data-testid')),
-    ).toEqual(['action-environmentalAdaptability', 'action-harvestAccuracy']);
-    expect(screen.queryByTestId('action-harvestSpeed')).toBeNull();
+    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
+    expect(screen.queryByTestId('action-harvestAccuracy')).toBeNull();
     expect(screen.queryByTestId('action-safety')).toBeNull();
     expect(screen.queryByTestId('actions-empty')).toBeNull();
   });
@@ -268,17 +266,17 @@ describe('項目の内容', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'ERROR', current: 'CAUTION' },
+            environmentalAdaptability: { long: 'ERROR', current: 'CAUTION' },
             harvestSpeed: { long: 'CAUTION', current: 'CAUTION' },
           }),
         }),
       ),
     );
 
-    const accuracy = await item('harvestAccuracy');
-    expect(within(accuracy).getByText('期間の評価')).toBeDefined();
-    expect(within(accuracy).getByText('収穫精度の期間の推奨アクション')).toBeDefined();
-    expect(accuracy.querySelector('.status-badge')?.textContent).toBe('異常');
+    const environment = await item('environmentalAdaptability');
+    expect(within(environment).getByText('期間の評価')).toBeDefined();
+    expect(within(environment).getByText('環境適応性の期間の推奨アクション')).toBeDefined();
+    expect(environment.querySelector('.status-badge')?.textContent).toBe('異常');
     const speed = await item('harvestSpeed');
     expect(within(speed).getByText('現在')).toBeDefined();
     expect(within(speed).getByText('収穫速度の現在の推奨アクション')).toBeDefined();
@@ -306,29 +304,27 @@ describe('項目の内容', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: {
+            harvestSpeed: {
               long: 'CAUTION',
               current: 'ERROR',
               currentEquipment: '収穫ロボット2',
               longEquipment: '収穫ロボット1',
             },
-            harvestSpeed: {
+            environmentalAdaptability: {
               long: 'ERROR',
               current: 'CAUTION',
               currentEquipment: '収穫ロボット2',
               longEquipment: '収穫ロボット1',
             },
-            environmentalAdaptability: { long: 'CAUTION' },
           }),
         }),
       ),
     );
 
-    expect((await item('harvestAccuracy')).textContent).toContain('対象: 収穫ロボット2');
-    const speed = await item('harvestSpeed');
-    expect(speed.textContent).toContain('対象: 収穫ロボット1');
-    expect(speed.textContent).not.toContain('収穫ロボット2');
-    expect((await item('environmentalAdaptability')).textContent).not.toContain('対象:');
+    expect((await item('harvestSpeed')).textContent).toContain('対象: 収穫ロボット2');
+    const environment = await item('environmentalAdaptability');
+    expect(environment.textContent).toContain('対象: 収穫ロボット1');
+    expect(environment.textContent).not.toContain('収穫ロボット2');
   });
 
   it('設備名の項目がない（古いサーバーの応答。undefined）ときも、壊れず、「対象」を示さない', async () => {
@@ -346,13 +342,12 @@ describe('項目の内容', () => {
     expect((await item('harvestSpeed')).textContent).not.toContain('対象:');
   });
 
-  it('並び順: 異常 → 注意。同じ状態の中は、表示順（収穫精度 → 収穫速度 → 環境適応性）。3 観点とも出る（上限なし）', async () => {
+  it('並び順: 異常 → 注意。2 観点とも出る（上限なし）', async () => {
     renderApp(
       '/',
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'CAUTION' },
             harvestSpeed: { long: 'CAUTION' },
             environmentalAdaptability: { long: 'ERROR' },
           }),
@@ -365,11 +360,28 @@ describe('項目の内容', () => {
       within(actions)
         .getAllByRole('listitem')
         .map((element) => element.getAttribute('data-testid')),
-    ).toEqual([
-      'action-environmentalAdaptability',
-      'action-harvestAccuracy',
-      'action-harvestSpeed',
-    ]);
+    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
+  });
+
+  it('並び順: 同じ状態の中は、表示順（収穫速度 → 環境適応性）', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: { long: 'CAUTION' },
+            environmentalAdaptability: { long: 'CAUTION' },
+          }),
+        }),
+      ),
+    );
+    const actions = await band();
+
+    expect(
+      within(actions)
+        .getAllByRole('listitem')
+        .map((element) => element.getAttribute('data-testid')),
+    ).toEqual(['action-harvestSpeed', 'action-environmentalAdaptability']);
   });
 });
 
@@ -411,8 +423,8 @@ describe('押す操作', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'ERROR' },
-            harvestSpeed: { long: 'CAUTION' },
+            harvestSpeed: { long: 'ERROR' },
+            environmentalAdaptability: { long: 'CAUTION' },
           }),
         }),
       ),
@@ -422,7 +434,12 @@ describe('押す操作', () => {
     const links = within(actions)
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(links).toEqual(['収穫精度', '対応の結果を記録する', '収穫速度', '対応の結果を記録する']);
+    expect(links).toEqual([
+      '収穫速度',
+      '対応の結果を記録する',
+      '環境適応性',
+      '対応の結果を記録する',
+    ]);
   });
 
   it('項目の左の線・塗りは、状態の色の既存のクラス（status-border-*）。異常・注意の項目に付く', async () => {
@@ -431,15 +448,15 @@ describe('押す操作', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'ERROR' },
-            harvestSpeed: { long: 'CAUTION' },
+            harvestSpeed: { long: 'ERROR' },
+            environmentalAdaptability: { long: 'CAUTION' },
           }),
         }),
       ),
     );
 
-    expect((await item('harvestAccuracy')).className).toContain('status-border-error');
-    expect((await item('harvestSpeed')).className).toContain('status-border-caution');
+    expect((await item('harvestSpeed')).className).toContain('status-border-error');
+    expect((await item('environmentalAdaptability')).className).toContain('status-border-caution');
   });
 });
 
@@ -463,8 +480,10 @@ describe('0 件のとき', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'UNKNOWN', current: 'UNKNOWN' },
-            harvestSpeed: { long: 'UNKNOWN', current: null },
+            harvestSpeed: { long: 'UNKNOWN', current: 'UNKNOWN' },
+            environmentalAdaptability: { long: 'UNKNOWN', current: null },
+            // 収穫精度は、重点観点ではないため、不明でも、添えない
+            harvestAccuracy: { long: 'UNKNOWN' },
           }),
         }),
       ),
@@ -472,12 +491,12 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫精度・収穫速度）',
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
     );
     // 不明の観点があるときは、「問題なし」を思わせるチェックでなく、中立の情報のアイコン
     expect(empty.querySelector('[data-icon="info"]')).not.toBeNull();
     expect(empty.querySelector('[data-icon="check"]')).toBeNull();
-    expect(screen.queryByTestId('action-harvestAccuracy')).toBeNull();
+    expect(screen.queryByTestId('action-harvestSpeed')).toBeNull();
   });
 
   it('正常な観点は、添えない。正常と不明が混ざるときは、不明の観点だけ', async () => {
@@ -502,7 +521,7 @@ describe('0 件のとき', () => {
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestAccuracy: { long: 'ERROR' },
+            environmentalAdaptability: { long: 'ERROR' },
             harvestSpeed: { long: 'UNKNOWN', current: null },
           }),
         }),

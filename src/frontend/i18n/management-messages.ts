@@ -158,7 +158,7 @@ export const MANAGEMENT_MESSAGES = {
     usagePartial: (periods: string) =>
       `${periods}の評価では、自動取り込みの値を使うため、この入力は使われません`,
     usageShort: '「現在」（直近 24 時間）',
-    /** 「現在」の判定は、24 時間の窓の近似（「現在」を持つ重点 3 観点の項目だけ。ADR-0028 の D-1）。 */
+    /** 「現在」の判定は、24 時間の窓の近似（「現在」を持つ重点 2 観点の項目だけ。ADR-0028 の D-1）。 */
     usageShortApproximation: '「現在」の判定は、直近 24 時間で見た近似です',
     usageLong: (periodLabel: string) => `長期視点（${periodLabel}）`,
     goList: '入力済みデータの一覧へ',

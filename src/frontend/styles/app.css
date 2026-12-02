@@ -1105,7 +1105,7 @@ input:not([type='radio']) {
   overflow-wrap: anywhere;
 }
 
-/* ダッシュボードのカード（#604）。「現在」は、重点 3 観点の大きなカード（広い幅で 3 列）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
+/* ダッシュボードのカード（#604）。「現在」は、重点 2 観点の大きなカード（広い幅で 2 列、900px 以下で 1 列。#619）、「期間の評価」は、10 観点の小さなカード（自動で折り返す複数列） */
 .current-cards,
 .viewpoint-cards {
   display: grid;
@@ -1116,7 +1116,7 @@ input:not([type='radio']) {
 }
 
 .current-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .viewpoint-cards {
@@ -1235,7 +1235,7 @@ input:not([type='radio']) {
   font-size: 0.85rem;
 }
 
-/* 重点 3 観点のラベル（「期間の評価」のカード）。文字で示し、色だけに頼らない */
+/* 重点観点のラベル（「期間の評価」のカード）。文字で示し、色だけに頼らない */
 .key-label {
   padding: 0 8px;
   border: 1px solid var(--color-border-control);
@@ -1243,6 +1243,14 @@ input:not([type='radio']) {
   color: var(--color-muted);
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+/* 古さの上限を超えた「現在」の値の注記（値の近く。計測時刻と、状態を判定していない理由） */
+.card-stale-note {
+  margin: 0 0 8px;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
 
 /* 不明（データ不足）のカードの案内 */

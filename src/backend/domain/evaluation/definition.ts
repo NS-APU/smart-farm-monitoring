@@ -26,26 +26,17 @@ export type MetricValueMap = Readonly<Record<string, number | null>>;
 
 /**
  * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。定義は、画面と共有する（`shared/constants/viewpoints.ts`）。
- * - CALENDAR_DAY: 本日の期間の値（収穫精度）
  * - LATEST: 最新の値（収穫速度・環境適応性）。古さの上限は、設備ごと（scope-evaluator の `ShortBasis`）
  */
 export type { ShortWindowKind };
 
-/** 「現在」の評価に必要な最低件数。満たさない間は「不明」（待てば解消する）。 */
-export interface MinimumSample {
-  /** 件数を表す項目（期間の値）。 */
-  readonly itemKey: string;
-  readonly minimum: number;
-}
-
 export interface ShortWindow {
   readonly kind: ShortWindowKind;
-  readonly minimumSample?: MinimumSample;
 }
 
 export interface ViewpointDefinition {
   readonly id: ViewpointId;
-  /** 「現在」（短期評価）の窓。持たない観点は null（重点 3 観点だけが持つ。ADR-0028 の D-1）。 */
+  /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1・#619 の論点 1）。 */
   readonly shortWindow: ShortWindow | null;
   /** 短期評価を持つか（`shortWindow` から導出する）。 */
   readonly hasShortHorizon: boolean;

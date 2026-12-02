@@ -3,7 +3,7 @@
  * 別々の欄で示す。ステータス・診断メッセージ・推奨アクション・判定の対象期間・評価の時刻は、欄ごとの 1 回の評価の結果だけから示し、
  * 短期と長期の「悪い方」への合成は、示さない（FR-5.6。#591）。視点（短期・長期）の切り替えは、ない。
  * 評価できない（不明）場合は、その旨を示す。データの取得・入力を確認する導線は、データ不足のときだけ示す
- * （待てば解消する理由〔本日の収穫数が最低件数に達していない など〕では、診断メッセージの理由だけ。ADR-0028 の D-1）。
+ * （待てば解消する理由〔累積が 0 で比が算出できない など〕では、診断メッセージの理由だけ。ADR-0028 の D-1）。
  * 短期評価を持たない観点は、「現在」の欄に「現在の評価はありません」を示し、理由のヘルプヒントを添える（SC-03-9）。
  */
 
@@ -21,6 +21,7 @@ import type {
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
+import { staleValueNote, staleValueObservedAt } from './current-stale-value.ts';
 import { currentTitle } from './current-title.ts';
 import { formatDateTimeJst } from './format.ts';
 import { HelpHint } from './help-hint.tsx';
@@ -130,6 +131,16 @@ function isDataShortageUnknown(diagnosis: HorizonDiagnosis | null): boolean {
 
 export function DiagnosisSection(props: { readonly detail: ViewpointDetailResponse }): ReactNode {
   const { detail } = props;
+  // 古さの上限を超えた「現在」の、古い値の表示（根拠の指標の表の「現在」の列に、値が出る。#619 の論点 7）
+  const staleObservedAt =
+    detail.short === null
+      ? null
+      : staleValueObservedAt({
+          status: detail.short.status,
+          unknownReason: detail.short.unknownReason,
+          basisObservedAt: detail.short.basisObservedAt,
+          values: (detail.currentMetrics ?? []).map((row) => row.value),
+        });
   return (
     <section className="panel" aria-labelledby="diagnosis-heading" data-testid="diagnosis">
       <h2 id="diagnosis-heading">{MESSAGES.viewpoint.diagnosis}</h2>
@@ -139,12 +150,19 @@ export function DiagnosisSection(props: { readonly detail: ViewpointDetailRespon
           title={currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}
           diagnosis={detail.short}
           note={
-            // 収穫速度の「現在」は、累積値そのもの（収穫稼働時間・走行停止時間）を示すため、最新の累積値であることを添える
-            detail.viewpointId === 'harvestSpeed' ? (
-              <p className="muted" data-testid="current-cumulative-note">
-                {MESSAGES.viewpoint.currentCumulativeNote}
-              </p>
-            ) : undefined
+            <>
+              {/* 収穫速度の「現在」は、累積値そのもの（収穫稼働時間・走行停止時間）を示すため、最新の累積値であることを添える */}
+              {detail.viewpointId === 'harvestSpeed' ? (
+                <p className="muted" data-testid="current-cumulative-note">
+                  {MESSAGES.viewpoint.currentCumulativeNote}
+                </p>
+              ) : null}
+              {staleObservedAt === null ? null : (
+                <p className="muted" data-testid="current-stale-note">
+                  {staleValueNote(staleObservedAt)}
+                </p>
+              )}
+            </>
           }
           emptyText={
             detail.hasShortHorizon ? MESSAGES.viewpoint.notEvaluated : MESSAGES.viewpoint.noCurrent

@@ -335,8 +335,8 @@ describe('基本構成（ハウス 1・ロボット 1・センサー 1）では�
         },
       );
     }
-    // 運用面の観点（データ活用度合い・満足度）は、ハウスだけ（「現在」は重点 3 観点だけ: 短期 3 + 長期 10 観点 × 5 期間）
-    expect(facilityResults.length).toBe(53);
+    // 運用面の観点（データ活用度合い・満足度）は、ハウスだけ（「現在」は重点 2 観点だけ: 短期 2 + 長期 10 観点 × 5 期間）
+    expect(facilityResults.length).toBe(52);
   });
 });
 
@@ -377,7 +377,7 @@ describe('評価の実行順と、一部の設備だけの評価', () => {
     const house = await latest(context, FACILITY_ID, 'harvestSpeed');
     expect(house?.status).toBe('UNKNOWN');
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
-      53,
+      52,
     );
   });
 
