@@ -2,11 +2,13 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象のハウス・期間の選択・手動の更新（常に表示する）。表示: 警告と、見出しの帯の区画（#603・#604。ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（既定は閉。見出し行に、最終のデータ取得・最終の評価を 1 行（分まで）で示し、開くと、更新の仕組みの説明を示す）、
- * 状態の見かた（凡例）、推奨アクション（重点 2 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクションと、対応の結果を記録するリンク。#606）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
- * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。#605〕、続いて 10 観点の小さなカード）。
+ * 推奨アクション（重点 2 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクション。#606。「対応の結果を記録する」は、観点の詳細で行う。#619）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない。#607）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
+ * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。表に、状態の意味の列がある。#605・#619〕、続いて 10 観点の小さなカード。2 列 × 5 行。600px 未満は 1 列）。
+ * 「状態の見かた」（凡例）は、廃止した（意味は、内訳の表の「意味」の列。#619）。
  * 帯（「データの情報」を除く）の既定は開。開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
- * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標・
- * （異常・注意のときだけ）診断メッセージと推奨アクション・評価の時刻を示す。古さの上限を超えた「現在」（状態は不明のまま）は、本日の最新の値を、判定の印なしで示し、
+ * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標（ミニカード。指標名と右上のヘルプヒント、判定の印・値・単位）・評価の時刻を示す。
+ * 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意のカードでも。推奨アクションの帯と、観点の詳細で確認する。#619）。
+ * 不明のカードは、理由 1 行と、データ不足のときの案内を示す。古さの上限を超えた「現在」（状態は不明のまま）は、本日の最新の値を、判定の印なしで示し、
  * 指標の一覧の直後に、計測時刻と理由の注記を 1 行示す（#619）。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
  * 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない。満足度の既定の期間が、ほかと違うことも、見出しで示す）。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
@@ -67,11 +69,9 @@ import {
   readPeriodQuery,
 } from '../components/horizon-controls.tsx';
 import { Icon, STATUS_ICON, ViewpointIcon } from '../components/icon.tsx';
-import { StatusLegend } from '../components/legend.tsx';
-import { MetricLabel } from '../components/metric-label.tsx';
+import { MetricCardLabel } from '../components/metric-label.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { RecommendedActions } from '../components/recommended-actions.tsx';
-import { RecordResponseLink } from '../components/record-response-link.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { StatusBreakdown } from '../components/status-breakdown.tsx';
 import { groupNamesByStatus } from '../components/status-breakdown-model.ts';
@@ -131,8 +131,9 @@ function MetricMark(props: { readonly status: EvaluationStatus | undefined }): R
 }
 
 /**
- * 主要メトリクスと、判定に使ったステータスコード。どちらもなければ、示さない。値を大きく、単位とラベルを小さく示す
- * （数値と単位は、別の要素。#604）。
+ * 主要メトリクスと、判定に使ったステータスコード。どちらもなければ、示さない。各メトリクスは、枠線＋淡い中立の背景の小さなカード（ミニカード。#619 の #8・#9）:
+ * 上段（dt）に指標名（左）とヘルプヒント（右上）、下段（dd）に判定の印・値（大）・単位（小）（数値と単位は、別の要素。#604）。
+ * 判定の印と値の色は状態の色、枠・背景は中立（色だけに頼らない）。カード内で、ミニカードを 2 列の格子にする（狭い幅は 1 列。CSS）。
  */
 function MetricList(props: {
   readonly metrics: MetricValues;
@@ -148,9 +149,9 @@ function MetricList(props: {
       {metrics.map(([metricId, value]) => {
         const { number, unit } = formatMetricValueParts(metricId, value);
         return (
-          <div key={metricId}>
-            <dt>
-              <MetricLabel metricId={metricId} />
+          <div key={metricId} className="metric-card">
+            <dt className="metric-card-head">
+              <MetricCardLabel metricId={metricId} />
             </dt>
             <dd
               className={`metric-value metric-${props.metricStatuses[metricId]?.toLowerCase() ?? 'none'}`}
@@ -165,9 +166,9 @@ function MetricList(props: {
         );
       })}
       {props.statusDetail === null ? null : (
-        <div>
-          <dt>
-            <MetricLabel metricId={STATUS_INDICATOR_ID} />
+        <div className="metric-card">
+          <dt className="metric-card-head">
+            <MetricCardLabel metricId={STATUS_INDICATOR_ID} />
           </dt>
           <dd className={`metric-value metric-${props.statusDetail.category.toLowerCase()}`}>
             <MetricMark status={props.statusDetail.category} />
@@ -185,8 +186,8 @@ interface CardEvaluation {
   readonly metrics: MetricValues;
   readonly metricStatuses: Readonly<Record<string, EvaluationStatus>>;
   readonly statusDetail: StatusDetail | null;
+  /** 不明のときの理由 1 行（診断メッセージ）。カードには、不明のときだけ示す（異常・注意の診断は、示さない。#619）。 */
   readonly diagnosticMessage: string;
-  readonly recommendedAction: string;
   /** 評価の時刻。評価前の観点は null。 */
   readonly evaluatedAt: string | null;
   readonly isCustomCriteria: boolean;
@@ -206,7 +207,6 @@ function periodEvaluationOf(card: ViewpointCard): CardEvaluation {
     metricStatuses: card.metricStatuses,
     statusDetail: card.statusDetail,
     diagnosticMessage: card.diagnosticMessage,
-    recommendedAction: card.recommendedAction,
     evaluatedAt: card.evaluatedAt,
     isCustomCriteria: card.isCustomCriteria,
     unknownReason: card.unknownReason,
@@ -221,7 +221,6 @@ function currentEvaluationOf(current: CurrentResult): CardEvaluation {
     metricStatuses: current.metricStatuses,
     statusDetail: current.statusDetail,
     diagnosticMessage: current.diagnosticMessage,
-    recommendedAction: current.recommendedAction,
     evaluatedAt: current.evaluatedAt,
     isCustomCriteria: current.isCustomCriteria,
     unknownReason: current.unknownReason,
@@ -247,20 +246,16 @@ function UnknownCardGuide(): ReactNode {
 
 /**
  * 観点のカード。「現在」（`scope="current"`。重点 2 観点。大きなカード）と「期間の評価」（`scope="period"`。10 観点。小さなカード）で、同じ形。
- * 上から、見出し行（アイコン・観点名〔詳細へのリンクは、この 1 つだけ〕・「重点」ラベル・状態のバッジ）→ 基準の小見出し（「現在」だけ）→ 主要な指標 →
- * 異常・注意のときだけ、診断メッセージ・推奨アクション・「対応の結果を記録する」→ 評価の時刻・カスタムの判断基準の注記。
- * 枠の色は、このカードの評価の状態。正常は数値だけ。不明は、理由 1 行と、データ不足のときだけ案内。
+ * 上から、見出し行（アイコン・観点名〔詳細へのリンクは、この 1 つだけ〕・状態のバッジ）→ 基準の小見出し（「現在」だけ）→ 主要な指標（ミニカード）→
+ * 評価の時刻・カスタムの判断基準の注記。診断メッセージ・推奨アクション・「対応の結果を記録する」は、示さない（#619）。
+ * 枠の色は、このカードの評価の状態。不明は、理由 1 行と、データ不足のときだけ案内。
  * `evaluation` が null は、「現在」の評価がまだない重点観点（不明として示す）。
  */
 function ViewpointCardView(props: {
   readonly scope: 'current' | 'period';
   readonly card: ViewpointCard;
   readonly path: string;
-  /** 対象のハウス（「対応の結果を記録する」の対象の設備）。 */
-  readonly equipmentId: string;
   readonly evaluation: CardEvaluation | null;
-  /** 「期間の評価」の、重点観点のカードに、「重点」のラベルを付けるか（「現在」のカードとの対応を、文字で示す）。 */
-  readonly showKeyLabel: boolean;
 }): ReactNode {
   const { scope, card, evaluation } = props;
   const testId = `${scope}-${card.viewpointId}`;
@@ -276,9 +271,6 @@ function ViewpointCardView(props: {
         <h3>
           <Link to={props.path}>{card.name}</Link>
         </h3>
-        {props.showKeyLabel ? (
-          <span className="key-label">{MESSAGES.dashboard.keyViewpoint}</span>
-        ) : null}
         <StatusBadge status={status} />
       </div>
       {scope === 'current' ? (
@@ -292,17 +284,16 @@ function ViewpointCardView(props: {
           <UnknownCardGuide />
         </>
       ) : (
-        <EvaluationBody evaluation={evaluation} testId={testId} equipmentId={props.equipmentId} />
+        <EvaluationBody evaluation={evaluation} testId={testId} />
       )}
     </li>
   );
 }
 
-/** カードの本体: 主要な指標、状態に応じた診断・案内、評価の時刻。 */
+/** カードの本体: 主要な指標、不明のときの理由・案内、評価の時刻。 */
 function EvaluationBody(props: {
   readonly evaluation: CardEvaluation;
   readonly testId: string;
-  readonly equipmentId: string;
 }): ReactNode {
   const { evaluation, testId } = props;
   const { status } = evaluation;
@@ -319,18 +310,8 @@ function EvaluationBody(props: {
           {staleValueNote(evaluation.staleValueObservedAt)}
         </p>
       )}
-      {/* 診断メッセージ（原因）・推奨アクションは、異常・注意のカードにだけ。正常は数値だけ（正常のときの文は、観点の詳細で読める） */}
-      {status === 'ERROR' || status === 'CAUTION' ? (
-        <>
-          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
-          <p className="action">
-            <strong>{MESSAGES.dashboard.recommendedAction}: </strong>
-            {evaluation.recommendedAction}
-          </p>
-          <RecordResponseLink status={status} equipmentId={props.equipmentId} />
-        </>
-      ) : null}
-      {/* 不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1）。
+      {/* 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意でも。推奨アクションの帯と、観点の詳細で確認する。#619 の論点 2）。
+          不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1）。
           古い値の注記を出すときは、注記が理由を伝えるため、理由の 1 行は出さない（値があるのに「取得できていません」と読めないように。#619 の論点 8） */}
       {status === 'UNKNOWN' ? (
         <>
@@ -846,14 +827,8 @@ function DashboardContent(props: {
 
       <DataInfoBand data={data} control={bandControl} />
 
-      <StatusLegend />
-
       <SectionBand id="actions" title={MESSAGES.dashboard.actionsTitle} control={bandControl}>
-        <RecommendedActions
-          cards={data.viewpoints}
-          equipmentId={data.equipmentId}
-          selectedPeriodDays={props.selectedPeriodDays}
-        />
+        <RecommendedActions cards={data.viewpoints} selectedPeriodDays={props.selectedPeriodDays} />
       </SectionBand>
 
       {data.harvest === null ? null : (
@@ -870,9 +845,7 @@ function DashboardContent(props: {
               scope="current"
               card={card}
               path={path}
-              equipmentId={data.equipmentId}
               evaluation={card.current === null ? null : currentEvaluationOf(card.current)}
-              showKeyLabel={false}
             />
           ))}
         </ul>
@@ -883,11 +856,8 @@ function DashboardContent(props: {
         title={periodSectionTitle(props.selectedPeriodDays)}
         control={bandControl}
       >
-        {/* 先頭: 状態ごとの観点の数の内訳（ドーナツ＋表。10 観点の、それぞれの「期間の評価」の状態。#605） */}
-        <div className="breakdown-section">
-          <h3>{MESSAGES.dashboard.breakdownTitle}</h3>
-          <StatusBreakdown counts={data.periodSummary} viewpointNames={breakdownNames} />
-        </div>
+        {/* 先頭: 状態ごとの観点の数の内訳（ドーナツ＋表。10 観点の、それぞれの「期間の評価」の状態。#605。見える見出しはない。#619） */}
+        <StatusBreakdown counts={data.periodSummary} viewpointNames={breakdownNames} />
         <ul className="viewpoint-cards">
           {cards.map(({ card, path }) => (
             <ViewpointCardView
@@ -895,9 +865,7 @@ function DashboardContent(props: {
               scope="period"
               card={card}
               path={path}
-              equipmentId={data.equipmentId}
               evaluation={periodEvaluationOf(card)}
-              showKeyLabel={KEY_VIEWPOINT_IDS.includes(card.viewpointId)}
             />
           ))}
         </ul>

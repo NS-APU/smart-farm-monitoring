@@ -961,14 +961,18 @@ for (const viewport of LAYOUT_VIEWPORTS) {
           minWidth: 60,
           maxHeight: 700,
         });
+        // 診断メッセージ（条件名つき）は、観点の詳細で読む（ダッシュボードのカードには出さない。#619）
         await expect(page.getByTestId('diagnostic-message').first()).toBeVisible();
-        await shot(page, testInfo, `uc19-long-detail-${suffix}`);
-
-        // ダッシュボード（SC-01）: 環境適応性のカードの診断メッセージ（条件名つき）
-        await page.goto('/');
-        await expect(page.getByTestId('period-environmentalAdaptability')).toContainText(
+        await expect(page.getByTestId('diagnostic-message').first()).toContainText(
           label.slice(0, 20),
         );
+        await shot(page, testInfo, `uc19-long-detail-${suffix}`);
+
+        // ダッシュボード（SC-01）: 環境適応性のカードは、異常の状態とメトリクスだけで、横にはみ出さない
+        await page.goto('/');
+        await expect(
+          page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
+        ).toContainText('異常');
         await expectNoPageOverflow(page);
         await shot(page, testInfo, `uc19-long-dashboard-${suffix}`);
 

@@ -82,7 +82,11 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       '注意',
     );
     await expect(speedCard(b.page)).toContainText('充電待ち');
-    await expect(speedCard(b.page)).toContainText('推奨アクション: 確認が望ましい状態です');
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す（#619）
+    await expect(speedCard(b.page)).not.toContainText('推奨アクション');
+    await expect(
+      b.page.getByTestId('action-harvestSpeed').locator('.action-item-text'),
+    ).toContainText('確認が望ましい状態です');
     await shot(b.page, testInfo, 'scenario-config-b-caution');
 
     // UC-20: Bが、計測データの一覧で、ステータスコードを名称で確認する
@@ -109,7 +113,9 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await expect(dashboardPeriod(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
       '異常',
     );
-    await expect(speedCard(b.page)).toContainText('推奨アクション: 対応が必要な状態です');
+    await expect(
+      b.page.getByTestId('action-harvestSpeed').locator('.action-item-text'),
+    ).toContainText('対応が必要な状態です');
     await b.page.goto('/notifications');
     await expect
       .poll(async () => Number(await unreadBadge(b.page).textContent()))

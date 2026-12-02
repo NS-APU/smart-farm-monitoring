@@ -1,6 +1,6 @@
 /**
  * 「期間の評価」の内訳（ドーナツ＋表。Issue #605。ADR-0028 の D-2）の部品の単体テスト。
- * - 表: 列「状態（アイコン＋状態名）｜件数｜割合」、見出し行（th scope）。割合は整数%。0 件の状態も、行は残る
+ * - 表: 列「状態（アイコン＋状態名）｜件数｜割合｜意味」、見出し行（th scope）。割合は整数%。0 件の状態も、行は残る。意味は STATUS_MEANINGS（#619 の #4・#12）
  * - ドーナツ: SVG は aria-hidden。0 件の扇形は描かない。全観点が同じ状態のときは完全な輪。不明は斜線で塗る。中央に総数と「観点」
  * - 吹き出し: 該当する観点の名前の一覧だけ（リンクにしない）。0 件は「該当なし」。ホバー（扇形・行。吹き出しの上でも消えない）・
  *   キーボードのフォーカス（Esc で閉じる）・タップ（開閉の切り替え。外側のタップで閉じる）で開く
@@ -42,11 +42,11 @@ afterEach(() => {
 });
 
 describe('表', () => {
-  it('列は「状態｜件数｜割合」。見出し行があり、列の見出しは th scope="col"、各行の先頭は th scope="row"', () => {
+  it('列は「状態｜件数｜割合｜意味」。見出し行があり、列の見出しは th scope="col"、各行の先頭は th scope="row"', () => {
     renderBreakdown();
 
     const headers = screen.getAllByRole('columnheader');
-    expect(headers.map((header) => header.textContent)).toEqual(['状態', '件数', '割合']);
+    expect(headers.map((header) => header.textContent)).toEqual(['状態', '件数', '割合', '意味']);
     for (const header of headers) {
       expect(header.getAttribute('scope')).toBe('col');
     }
@@ -68,10 +68,36 @@ describe('表', () => {
     ]);
     const cells = (status: string) =>
       [...row(status).querySelectorAll('th, td')].map((cell) => cell.textContent.trim());
-    expect(cells('NORMAL')).toEqual(['正常', '5', '50%']);
-    expect(cells('CAUTION')).toEqual(['注意', '2', '20%']);
-    expect(cells('ERROR')).toEqual(['異常', '1', '10%']);
-    expect(cells('UNKNOWN')).toEqual(['不明', '2', '20%']);
+    expect(cells('NORMAL').slice(0, 3)).toEqual(['正常', '5', '50%']);
+    expect(cells('CAUTION').slice(0, 3)).toEqual(['注意', '2', '20%']);
+    expect(cells('ERROR').slice(0, 3)).toEqual(['異常', '1', '10%']);
+    expect(cells('UNKNOWN').slice(0, 3)).toEqual(['不明', '2', '20%']);
+  });
+
+  it('意味の列は、状態ごとの意味（STATUS_MEANINGS）。行に、状態の意味を読める（凡例を開かなくてよい）', () => {
+    renderBreakdown();
+
+    const meaning = (status: string) => screen.getByTestId(`breakdown-meaning-${status}`);
+    expect(meaning('NORMAL').textContent).toBe('判断基準を満たしています');
+    expect(meaning('CAUTION').textContent).toBe(
+      '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
+    );
+    expect(meaning('ERROR').textContent).toBe(
+      '判断基準を満たしていません。農作業者の対応が必要です',
+    );
+    expect(meaning('UNKNOWN').textContent).toBe('評価に必要なデータが足りず、評価できません');
+    for (const status of ['NORMAL', 'CAUTION', 'ERROR', 'UNKNOWN']) {
+      expect(row(status).contains(meaning(status))).toBe(true);
+      expect(meaning(status).tagName).toBe('TD');
+    }
+  });
+
+  it('見える見出しは、部品にもない（表の名前は、読み上げ用の caption）', () => {
+    renderBreakdown();
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    const caption = screen.getByRole('table').querySelector('caption');
+    expect(caption?.className).toContain('visually-hidden');
   });
 
   it('状態は、アイコン＋状態名で示す（色だけに頼らない）', () => {
@@ -86,7 +112,7 @@ describe('表', () => {
     renderBreakdown({ NORMAL: 10, CAUTION: 0, ERROR: 0, UNKNOWN: 0 });
 
     const cells = within(row('CAUTION')).getAllByRole('cell');
-    expect(cells.map((cell) => cell.textContent)).toEqual(['0', '0%']);
+    expect(cells.slice(0, 2).map((cell) => cell.textContent)).toEqual(['0', '0%']);
   });
 
   it('割合は四捨五入の整数。合計が 100% にならなくてもよい（3 つが 1/3 ずつなら、33%・33%・33%）', () => {

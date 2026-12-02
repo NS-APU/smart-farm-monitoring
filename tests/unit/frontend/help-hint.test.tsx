@@ -1,22 +1,17 @@
 /**
- * 共通の「ヘルプヒント」（「?」。タップ・キーボードで開く説明。Issue #154 の PR2）と、折りたたみ式の凡例（状態・データの状態）の単体テスト。
+ * 共通の「ヘルプヒント」（「?」。タップ・キーボードで開く説明。Issue #154 の PR2）と、折りたたみ式の凡例（Legend・データの状態）の単体テスト。ダッシュボードの「状態の見かた」（StatusLegend）は、廃止した（#619）。
  */
 
 import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  EVALUATION_STATUSES,
-  STATUS_LABELS,
-  STATUS_MEANINGS,
-} from '../../../src/shared/constants/status.ts';
-import {
   OBSERVATION_QUALITY_LABELS,
   OBSERVATION_QUALITY_MEANINGS,
 } from '../../../src/shared/constants/observation-labels.ts';
 import { OBSERVATION_QUALITIES } from '../../../src/shared/constants/status.ts';
 import { HelpHint } from '../../../src/frontend/components/help-hint.tsx';
-import { Legend, QualityLegend, StatusLegend } from '../../../src/frontend/components/legend.tsx';
+import { Legend, QualityLegend } from '../../../src/frontend/components/legend.tsx';
 import { Modal } from '../../../src/frontend/components/modal.tsx';
 
 afterEach(() => {
@@ -248,22 +243,6 @@ describe('凡例（Legend。折りたたみ式）', () => {
 
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('凡例の中身')).toBeNull();
-  });
-});
-
-describe('状態の凡例（StatusLegend。ダッシュボード）', () => {
-  it('正常・注意・異常・不明の意味を、状態の名前とあわせて示す（evaluation.md 2 章の定義）', () => {
-    render(<StatusLegend />);
-
-    fireEvent.click(screen.getByRole('button', { name: '状態の見かた' }));
-
-    const body = screen.getByTestId('status-legend-body');
-    for (const status of EVALUATION_STATUSES) {
-      expect(body.textContent).toContain(STATUS_LABELS[status]);
-      expect(body.textContent).toContain(STATUS_MEANINGS[status]);
-    }
-    expect(STATUS_MEANINGS.UNKNOWN).toContain('評価に必要なデータが足りず');
-    expect(STATUS_MEANINGS.ERROR).toContain('農作業者の対応が必要');
   });
 });
 

@@ -121,21 +121,19 @@ export const MESSAGES = {
     periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
     periodTitleWithSatisfaction: (periodLabel: string, satisfactionLabel: string) =>
       `期間の評価（${periodLabel}。満足度は${satisfactionLabel}）`,
-    /** 重点観点のカード（「期間の評価」の中）に付ける小さなラベル。上の「現在」のカードとの対応を、文字で示す。 */
-    keyViewpoint: '重点',
     /** 「現在」の評価がまだない重点観点のカードの 1 行。 */
     currentNotEvaluated: 'まだ評価されていません',
     /** 不明（データ不足）のカードの案内。データ入力と取り込みへのリンク（goDataEntry・goIngestion）を添える。 */
     unknownGuide: 'データ入力・取り込みを確認する',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
-    /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。#605）。 */
-    breakdownTitle: '状態ごとの観点の数',
-    /** 表の名前（読み上げ用。見えない）。総数を含める。 */
+    /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。#605。見える見出しはない。#619）。表の名前（読み上げ用。見えない）。総数を含める。 */
     breakdownCaption: (total: number) => `状態ごとの観点の数（全 ${total} 観点）`,
     breakdownColumnStatus: '状態',
     breakdownColumnCount: '件数',
     breakdownColumnShare: '割合',
+    /** 状態の意味の列（STATUS_MEANINGS。「状態の見かた」の代わり。#619）。 */
+    breakdownColumnMeaning: '意味',
     /** ドーナツの中央の、総数の下の小さな単位。 */
     breakdownCenterUnit: '観点',
     /** 吹き出し・読み上げの、該当する観点がないとき。 */
@@ -212,7 +210,6 @@ export const MESSAGES = {
       'データがまだ取り込まれていません。データ入力または取り込み設定を確認してください',
     noEquipment: '設備が登録されていません。設備を登録してください',
     noViewableFacility: '閲覧できるハウスが割り当てられていません。管理者に連絡してください',
-    recommendedAction: '推奨アクション',
     evaluatedPeriod: '判定の対象期間',
     customCriteria: 'カスタムの判断基準',
     notEvaluated: '評価がまだ行われていません',
@@ -225,7 +222,6 @@ export const MESSAGES = {
     /** ヘルプヒントのボタンの名前（読み上げ）。対象の名前を含める。 */
     hintLabel: (name: string) => `${name}の説明`,
     example: '例',
-    statusLegendTitle: '状態の見かた',
     statusCodeLegendTitle: 'カテゴリの見かた',
     /** ステータスコードのカテゴリの凡例の注記（ADR-0017 D-23。evaluation.md 3 章）。 */
     statusCodeLegendNote:

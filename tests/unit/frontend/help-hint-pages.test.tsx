@@ -85,21 +85,17 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
   });
 });
 
-describe('ダッシュボード（SC-02-7）: 状態の凡例', () => {
-  it('「状態の見かた」を開くと、正常・注意・異常・不明の意味を示す。はじめは閉じている', async () => {
+describe('ダッシュボード（SC-02-7）: 状態の凡例は、廃止した（意味は、内訳の表の「意味」の列。#619 の #4・#12）', () => {
+  it('「状態の見かた」のボタンは、ない。意味は、内訳の表の行に出ている', async () => {
     renderApp('/', { 'GET /dashboard': () => jsonResponse(dashboard()) });
     await screen.findByTestId('period-safety');
-    const toggle = screen.getByRole('button', { name: '状態の見かた' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    expect(screen.queryByRole('button', { name: '状態の見かた' })).toBeNull();
     expect(screen.queryByTestId('status-legend-body')).toBeNull();
-
-    fireEvent.click(toggle);
-
-    const body = screen.getByTestId('status-legend-body');
-    expect(within(body).getByTestId('status-legend-NORMAL').textContent).toContain(
+    expect(screen.getByTestId('breakdown-meaning-NORMAL').textContent).toBe(
       '判断基準を満たしています',
     );
-    expect(within(body).getByTestId('status-legend-UNKNOWN').textContent).toContain(
+    expect(screen.getByTestId('breakdown-meaning-UNKNOWN').textContent).toBe(
       '評価に必要なデータが足りず、評価できません',
     );
   });

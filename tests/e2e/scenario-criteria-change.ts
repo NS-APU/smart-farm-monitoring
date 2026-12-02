@@ -76,9 +76,11 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    await expect(card(b.page, 'environmentalAdaptability')).toContainText(
-      '推奨アクション: 確認が望ましい状態です',
-    );
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す（#619）
+    await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
+    await expect(
+      b.page.getByTestId('action-environmentalAdaptability').locator('.action-item-text'),
+    ).toContainText('確認が望ましい状態です');
     await expect(dashboardPeriod(b.page, 'satisfaction').locator('.status-badge')).toContainText(
       '注意',
     );
@@ -109,8 +111,9 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    // 正常のカードは、数値だけ（診断・推奨アクションは、異常・注意のときだけ。正常の推奨アクションは、観点の詳細で確認する）
+    // 正常になった観点は、推奨アクションの帯の項目から外れる（正常の推奨アクションは、観点の詳細で確認する）
     await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
+    await expect(b.page.getByTestId('action-environmentalAdaptability')).toHaveCount(0);
     await expect(dashboardPeriod(b.page, 'satisfaction').locator('.status-badge')).toContainText(
       '正常',
     );

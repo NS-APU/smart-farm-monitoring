@@ -16,7 +16,7 @@ import { renderApp } from '../../support/management-frontend.ts';
 const EVALUATED_AT = '2026-10-09T03:00:00.000Z';
 const evaluatedMs = Date.parse(EVALUATED_AT);
 
-/** 帯の識別子（`band-{id}`）と、見出しの名前。ページ内の並び順どおり（「状態の見かた」は、帯ではなく凡例）。状態ごとの観点の数（内訳）は、「期間の評価」の帯の先頭（#605）。 */
+/** 帯の識別子（`band-{id}`）と、見出しの名前。ページ内の並び順どおり（「状態の見かた」は廃止した。#619 の #4・#12）。状態ごとの観点の数（内訳）は、「期間の評価」の帯の先頭（#605）。 */
 const BANDS = [
   ['data-info', 'データの情報'],
   ['actions', '推奨アクション'],
@@ -102,7 +102,7 @@ describe('見出しの帯と開閉', () => {
     expect(within(cards).getByTestId('breakdown')).toBeDefined();
   });
 
-  it('区画の並びは、操作 → 警告 → データの情報 → 状態の見かた → 推奨アクション → 現在 → 期間の評価（先頭に内訳）', async () => {
+  it('区画の並びは、操作 → 警告 → データの情報 → 推奨アクション → 現在 → 期間の評価（先頭に内訳）。「状態の見かた」は、ない', async () => {
     vi.setSystemTime(new Date(evaluatedMs + 20 * 60 * 1000));
     renderApp('/', route(dashboard({ dataFreshness: 'STALE' })));
     await bandOf('data-info');
@@ -111,7 +111,6 @@ describe('見出しの帯と開閉', () => {
       'dashboard-controls',
       'evaluation-stale',
       'band-data-info',
-      'status-legend',
       'band-actions',
       'band-current',
       'band-period',

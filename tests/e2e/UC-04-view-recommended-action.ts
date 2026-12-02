@@ -7,12 +7,14 @@
  *               3. 農作業者が、推奨アクションを参考に、対応を判断する
  *   補足        システムはロボット・ハウスを自動で操作しない。実際の対応は農作業者が行う
  *
- * 値の同値分割: ステータス（正常・注意・異常・不明）、観点（10観点。観点ごとの注意・異常時の文言）、画面（ダッシュボード・観点の詳細）、
+ * ダッシュボードのカードには、推奨アクションを出さない（#619）。重点 2 観点（収穫速度・環境適応性）の異常・注意は、推奨アクションの帯に、
+ * すべての観点の推奨アクションは、観点の詳細に示す。
+ * 値の同値分割: ステータス（正常・注意・異常・不明）、観点（10観点。観点ごとの注意・異常時の文言）、画面（ダッシュボードの推奨アクションの帯・観点の詳細）、
  * 視点（短期・長期）、評価前（評価結果がまだない）。
  * 関連するユースケース: UC-02（診断結果の確認から続く）、UC-05（通知から確認する流れは UC-05 のシナリオテスト）。
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { gotoAuthenticated } from './support/helpers.ts';
 import { dashboardCard as card, openDashboard, dashboardPeriod } from './support/pages.ts';
 import {
@@ -40,8 +42,12 @@ const UNKNOWN_ACTION = 'データの取得・入力を確認してください�
 const CAUTION_PREFIX = '確認が望ましい状態です。';
 const ERROR_PREFIX = '対応が必要な状態です。';
 
+/** 推奨アクションの帯の項目の、推奨アクションの文（重点 2 観点の異常・注意だけ。項目がなければ、件数 0）。 */
+const bandAction = (page: Page, viewpointId: string): Locator =>
+  page.getByTestId(`action-${viewpointId}`).locator('.action-item-text');
+
 test.describe('基本フロー: 診断結果を確認し、推奨アクションを表示する', () => {
-  test('ダッシュボードのカードに推奨アクションを表示し、観点の詳細でも同じ内容を確認できる', async ({
+  test('ダッシュボードの推奨アクションの帯に推奨アクションを表示し（カードには出さない）、観点の詳細でも同じ内容を確認できる', async ({
     page,
     request,
   }, testInfo) => {
@@ -49,8 +55,11 @@ test.describe('基本フロー: 診断結果を確認し、推奨アクション
     await seed(request, environmentData({ temperature: 40 }));
 
     await openDashboard(page);
-    const action = dashboardPeriod(page, 'environmentalAdaptability').locator('.action');
-    await expect(action).toContainText(`推奨アクション: ${ERROR_PREFIX}${ENVIRONMENT_ACTION}`);
+    const action = bandAction(page, 'environmentalAdaptability');
+    await expect(action).toHaveText(`${ERROR_PREFIX}${ENVIRONMENT_ACTION}`);
+    await expect(dashboardPeriod(page, 'environmentalAdaptability').locator('.action')).toHaveCount(
+      0,
+    );
     const onDashboard = (await action.textContent()) ?? '';
     await shot(page, testInfo, 'uc04-dashboard-action');
 
@@ -95,9 +104,7 @@ test.describe('基本フロー: 診断結果を確認し、推奨アクション
     });
 
     await openDashboard(page);
-    await expect(
-      dashboardPeriod(page, 'environmentalAdaptability').locator('.action'),
-    ).toContainText(ERROR_PREFIX);
+    await expect(bandAction(page, 'environmentalAdaptability')).toContainText(ERROR_PREFIX);
     await card(page, 'environmentalAdaptability').locator('h3').getByRole('link').click();
     await expect(page.getByTestId('recommended-action')).toContainText(ERROR_PREFIX);
     // 推奨アクションを確認している間に、定期の読み直し（約10秒）が走っても、参照だけである
@@ -120,7 +127,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
   ] as const;
 
   for (const item of partitions) {
-    test(`${item.name}: ${item.status === '正常' ? '観点の詳細に、正常に応じた推奨アクションを表示する（ダッシュボードのカードは、数値だけ）' : `ダッシュボードと観点の詳細の両方に、${item.status}に応じた推奨アクションを表示する`}`, async ({
+    test(`${item.name}: ${item.status === '正常' ? '観点の詳細に、正常に応じた推奨アクションを表示する（ダッシュボードのカードは、数値だけ。推奨アクションの帯に、項目はない）' : `ダッシュボードの推奨アクションの帯と観点の詳細の両方に、${item.status}に応じた推奨アクションを表示する（カードには出さない）`}`, async ({
       page,
       request,
     }) => {
@@ -131,12 +138,14 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
       await expect(
         dashboardPeriod(page, 'environmentalAdaptability').locator('.status-badge'),
       ).toContainText(item.status);
-      const dashboardAction = dashboardPeriod(page, 'environmentalAdaptability').locator('.action');
+      // カードに、推奨アクションは出さない（#619）。重点観点の異常・注意は、推奨アクションの帯に示す。正常は、帯に項目がない（観点の詳細で読める）
+      await expect(
+        dashboardPeriod(page, 'environmentalAdaptability').locator('.action'),
+      ).toHaveCount(0);
       if (item.status === '正常') {
-        // 正常のカードは、数値だけ（診断メッセージ・推奨アクションは、観点の詳細で読める。#604）
-        await expect(dashboardAction).toHaveCount(0);
+        await expect(page.getByTestId('action-environmentalAdaptability')).toHaveCount(0);
       } else {
-        await expect(dashboardAction).toContainText(item.expected);
+        await expect(bandAction(page, 'environmentalAdaptability')).toContainText(item.expected);
       }
       await page.goto('/viewpoints/environmentalAdaptability');
       await expect(page.getByTestId('recommended-action')).toContainText(item.expected);
@@ -151,7 +160,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, {});
 
     await openDashboard(page);
-    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む。#604）
+    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む。#604・#619）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toBeVisible();
     await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
     await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
@@ -177,19 +186,22 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, merge(safetyData('CAUTION'), operabilityData('ERROR')));
 
     await openDashboard(page);
+    // 安全性・操作性は、重点観点ではない。ダッシュボードのカードにも、推奨アクションの帯にも、推奨アクションは出ない（観点の詳細で読む）
+    await expect(dashboardPeriod(page, 'safety').locator('.action')).toHaveCount(0);
+    await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
+    await expect(page.getByTestId('action-safety')).toHaveCount(0);
+    await expect(page.getByTestId('action-operability')).toHaveCount(0);
 
-    await expect(dashboardPeriod(page, 'safety').locator('.action')).toContainText(CAUTION_PREFIX);
-    await expect(dashboardPeriod(page, 'safety').locator('.action')).not.toContainText(
-      ERROR_PREFIX,
-    );
-    await expect(dashboardPeriod(page, 'operability').locator('.action')).toContainText(
-      ERROR_PREFIX,
-    );
+    await page.goto('/viewpoints/safety');
+    await expect(page.getByTestId('recommended-action')).toContainText(CAUTION_PREFIX);
+    await expect(page.getByTestId('recommended-action')).not.toContainText(ERROR_PREFIX);
+    await page.goto('/viewpoints/operability');
+    await expect(page.getByTestId('recommended-action')).toContainText(ERROR_PREFIX);
   });
 });
 
 test.describe('「現在」（短期）と「期間の評価」（長期）に応じた推奨アクション', () => {
-  test('短期が異常・長期が注意のとき、ダッシュボードは、「現在」と「期間の評価」の推奨アクションを、別々の区画で示す。観点の詳細も、2 つの欄で並べて示す（視点の切り替えは、ない。#591）', async ({
+  test('短期が異常・長期が注意のとき、ダッシュボードは、「現在」と「期間の評価」の状態を、別々のカードで示し、推奨アクションの帯は、悪い方（現在）の推奨アクションを示す。観点の詳細は、2 つの欄で並べて示す（視点の切り替えは、ない。#591・#619）', async ({
     page,
     request,
   }, testInfo) => {
@@ -201,17 +213,27 @@ test.describe('「現在」（短期）と「期間の評価」（長期）に�
     );
 
     await openDashboard(page);
-    // ダッシュボードに、視点の切り替えはない。「現在」（短期）と「期間の評価」（長期）の推奨アクションを、別々の区画で示す
+    // ダッシュボードに、視点の切り替えはない。「現在」（短期）と「期間の評価」（長期）の状態を、別々のカードで示す（推奨アクションは、カードに出さない）
     await expect(page.getByRole('radio', { name: '短期' })).toHaveCount(0);
     await expect(
-      page.getByTestId('period-environmentalAdaptability').locator('.action'),
-    ).toContainText(`${CAUTION_PREFIX}${ENVIRONMENT_ACTION}`);
-    await expect(
-      page.getByTestId('current-environmentalAdaptability').locator('.action'),
-    ).toContainText(`${ERROR_PREFIX}${ENVIRONMENT_ACTION}`);
+      page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
+    ).toContainText('注意');
     await expect(
       page.getByTestId('current-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
+    await expect(
+      page.getByTestId('period-environmentalAdaptability').locator('.action'),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('current-environmentalAdaptability').locator('.action'),
+    ).toHaveCount(0);
+    // 推奨アクションの帯は、悪い方（現在・異常）の推奨アクションを、1 項目で示す
+    await expect(
+      page.getByTestId('action-environmentalAdaptability').locator('.action-item-scope'),
+    ).toHaveText('現在');
+    await expect(bandAction(page, 'environmentalAdaptability')).toHaveText(
+      `${ERROR_PREFIX}${ENVIRONMENT_ACTION}`,
+    );
     await expect(page.getByTestId('short-worse-environmentalAdaptability')).toHaveCount(0);
     await shot(page, testInfo, 'uc04-dashboard-long');
 
@@ -238,7 +260,7 @@ test.describe('評価が行われていない（評価前）の観点', () => {
     await expect(dashboardPeriod(page, 'operability').locator('.status-badge')).toContainText(
       '不明',
     );
-    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む。#604）
+    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む。#604・#619）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toContainText(
       '評価がまだ行われていません',
     );
@@ -261,7 +283,10 @@ test.describe('評価が行われていない（評価前）の観点', () => {
   });
 });
 
-test.describe('観点ごとの推奨アクション（異常のとき。観点の文言を、ダッシュボードのカードと、観点の詳細（満足度の詳細は、推奨アクションを表示しないため除く）で確認する）', () => {
+test.describe('観点ごとの推奨アクション（異常のとき。観点の文言を、観点の詳細（満足度の詳細は、推奨アクションを表示しないため除く）で確認する。重点 2 観点は、ダッシュボードの推奨アクションの帯でも確認する）', () => {
+  /** 推奨アクションの帯に項目が出る観点（重点 2 観点）。 */
+  const KEY_VIEWPOINT_IDS = ['harvestSpeed', 'environmentalAdaptability'];
+
   const viewpoints: readonly { id: string; name: string; data: SeedBody; action: string }[] = [
     {
       id: 'harvestAccuracy',
@@ -332,9 +357,15 @@ test.describe('観点ごとの推奨アクション（異常のとき。観点�
       await expect(dashboardPeriod(page, viewpoint.id).locator('.status-badge')).toContainText(
         '異常',
       );
-      await expect(dashboardPeriod(page, viewpoint.id).locator('.action')).toContainText(
-        `${ERROR_PREFIX}${viewpoint.action}`,
-      );
+      // カードに、推奨アクションは出さない（#619）。重点 2 観点だけ、推奨アクションの帯に項目が出る
+      await expect(dashboardPeriod(page, viewpoint.id).locator('.action')).toHaveCount(0);
+      if (KEY_VIEWPOINT_IDS.includes(viewpoint.id)) {
+        await expect(bandAction(page, viewpoint.id)).toHaveText(
+          `${ERROR_PREFIX}${viewpoint.action}`,
+        );
+      } else {
+        await expect(page.getByTestId(`action-${viewpoint.id}`)).toHaveCount(0);
+      }
 
       // カードから観点の詳細（右からのドロワー。Issue #357）を開き、同じ推奨アクションを確認する（満足度は、満足度の詳細がドロワーに開く）
       await card(page, viewpoint.id).locator('h3').getByRole('link').click();
@@ -358,9 +389,9 @@ test.describe('観点ごとの推奨アクション（異常のとき。観点�
     await expect(
       dashboardPeriod(page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
-    await expect(
-      dashboardPeriod(page, 'environmentalAdaptability').locator('.action'),
-    ).toContainText(`${ERROR_PREFIX}${ENVIRONMENT_ACTION}`);
+    await expect(bandAction(page, 'environmentalAdaptability')).toHaveText(
+      `${ERROR_PREFIX}${ENVIRONMENT_ACTION}`,
+    );
 
     // カードから観点の詳細へ進み、同じ推奨アクションを確認する
     await card(page, 'environmentalAdaptability').locator('h3').getByRole('link').click();
