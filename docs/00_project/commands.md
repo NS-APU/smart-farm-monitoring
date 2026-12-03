@@ -22,8 +22,8 @@ pnpm exec playwright install chromium
 pnpm dev:backend     # バックエンド（Node サーバー。http://127.0.0.1:8787）。.env があれば読み込む
 pnpm dev:frontend    # フロントエンド（Vite。http://127.0.0.1:5173。/api/v1 をバックエンドへ中継）
 pnpm dev:demo-feed   # デモ用の合成データの HTTP 配信（ファイルサーバーの代わり。http://127.0.0.1:8790。--port N または DEMO_FEED_PORT でポート指定。ADR-0025）。使い方は「ローカルでの動かし方」
-pnpm dev:file-server # ローカルの自前のファイルサーバー（ロボットと同じ PUT で置ける。http://127.0.0.1:8791。メモリ。ダミーのトークン。--port N または DEV_FILE_SERVER_PORT でポート指定。ADR-0027。Issue #375）
-pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境センサーのデータを、PUT で置く（シミュレーション。ローカル以外は --target development と環境変数 SIM_WRITE_TOKEN が必要。本番へは置けない。手順は docs/40_operations/simulation.md。Issue #375）
+pnpm dev:file-server # ローカルの自前のファイルサーバー（ロボットと同じ PUT で置ける。http://127.0.0.1:8791。メモリ。ダミーのトークン。--port N または DEV_FILE_SERVER_PORT でポート指定。ADR-0027）
+pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境センサーのデータを、PUT で置く（シミュレーション。ローカル以外は --target development と環境変数 SIM_WRITE_TOKEN が必要。本番へは置けない。手順は docs/40_operations/simulation.md）
 
 # ビルド
 pnpm build           # フロントエンドを dist/frontend へ出力
@@ -51,13 +51,13 @@ pnpm data:backup restore store-<日時>.json
 # 最初のユーザー（管理者）の作成（Cognito。手元で 1 回だけ。環境変数と手順は「最初のユーザー（Cognito）」の節）
 pnpm initial-user
 
-# 既存ユーザーのロールの移行（worker → admin。Issue #115。AWS は operations.md 8.7、ローカルは下の「ロールの移行（ローカル）」）
+# 既存ユーザーのロールの移行（worker → admin。AWS は operations.md 8.7、ローカルは下の「ロールの移行（ローカル）」）
 pnpm migrate-user-roles
 
-# 既存の通知の移行（ハウスの補完と、ハウスごとのカウンターの再集計。Issue #331。AWS は operations.md 8.8。ローカルのファイル〔PERSISTENCE=file〕は、ハウスの補完だけ）
+# 既存の通知の移行（ハウスの補完と、ハウスごとのカウンターの再集計。AWS は operations.md 8.8。ローカルのファイル〔PERSISTENCE=file〕は、ハウスの補完だけ）
 pnpm migrate-notification-counters
 
-# 以前の論理削除で、設備の記録が残っている設備を、削除の要求にする（Issue #229。D-28。AWS は operations.md 8.14。ローカルのファイル〔PERSISTENCE=file〕は、ファイルの設備を移す。MIGRATE_DRY_RUN=true で、件数だけを確認）
+# 以前の論理削除で、設備の記録が残っている設備を、削除の要求にする（D-28。AWS は operations.md 8.14。ローカルのファイル〔PERSISTENCE=file〕は、ファイルの設備を移す。MIGRATE_DRY_RUN=true で、件数だけを確認）
 pnpm migrate-deleted-equipment
 
 # Lint / 型検査 / フォーマット
@@ -90,11 +90,11 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 
 ## 評価環境（IaC。`infra/`）
 
-**状態**: 確認済み（2026-10-15。Issue #71・#87）。大学の AWS アカウント（東京リージョン）で、この節の手順（bootstrap・OIDC のロールの作成・GitHub の設定・GitHub Actions からのデプロイ・動作確認・削除と再作成）を実行し、すべて成功した。自動のトリガ（`develop` へのマージなど）は、まだない（手動実行のみ。方針は Issue #78 で決め、追加する）。
+**状態**: 確認済み（2026-10-15）。大学の AWS アカウント（東京リージョン）で、この節の手順（bootstrap・OIDC のロールの作成・GitHub の設定・GitHub Actions からのデプロイ・動作確認・削除と再作成）を実行し、すべて成功した。自動のトリガ（`develop` へのマージなど）は、まだない（手動実行のみ。方針を決めて、追加する）。
 
 顧客評価環境（サーバーレス構成。[ADR-0006](../10_design/adr/0006-iac-cdk-and-same-origin-delivery.md)）を、AWS CDK で作る。リージョンは東京（ap-northeast-1）。画面（S3 + CloudFront）と、最小の API（`/health` だけに答える Lambda。関数の URL）が、CloudFront の同じオリジンで配信される。
 
-データ（DynamoDB のテーブル。観測値の `Observations` と、そのほかの `Main`。**Cognito のユーザープールとアプリクライアント**。Issue #74）は、評価環境とは**別のスタック（`SfmData`）**で作る（Issue #73・#74。`deploy` に含まれる）。テーブル名・ユーザープールの ID は、CloudFormation が生成し、スタックの出力（`ObservationsTableName`・`MainTableName`・`UserPoolId`・`UserPoolClientId`）で参照する（確認: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"`）。**このスタックは、2026-10-16 に、ユーザーが AWS に適用し、動作を確認した**（下の「最初のユーザー（Cognito）」と「AWS に、手元のバックエンドを向けて確認する」）。データを消す手順（`destroy:data`）は、まだ実行していない。API の Lambda は、このスタックの出力（ID・テーブル名）を、環境変数に取り込む（Issue #75。ADR-0009）ため、**`SfmData` を更新（出力の追加）してから、評価環境をデプロイする**。
+データ（DynamoDB のテーブル。観測値の `Observations` と、そのほかの `Main`。**Cognito のユーザープールとアプリクライアント**）は、評価環境とは**別のスタック（`SfmData`）**で作る（`deploy` に含まれる）。テーブル名・ユーザープールの ID は、CloudFormation が生成し、スタックの出力（`ObservationsTableName`・`MainTableName`・`UserPoolId`・`UserPoolClientId`）で参照する（確認: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"`）。**このスタックは、2026-10-16 に、ユーザーが AWS に適用し、動作を確認した**（下の「最初のユーザー（Cognito）」と「AWS に、手元のバックエンドを向けて確認する」）。データを消す手順（`destroy:data`）は、まだ実行していない。API の Lambda は、このスタックの出力（ID・テーブル名）を、環境変数に取り込む（ADR-0009）ため、**`SfmData` を更新（出力の追加）してから、評価環境をデプロイする**。
 
 | 目的 | コマンド（リポジトリのルートで実行） | AWS への接続 |
 |------|--------------------------------------|--------------|
@@ -117,23 +117,23 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 
 1. **認証**: 上のとおり、`AWS_PROFILE` を指定し、`aws sts get-caller-identity` で、大学のアカウントであることを確認する
 2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）
-3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`。Issue #117）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
-4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト。旧 `evaluation`）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため。Issue #131）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
-5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。Issue #89。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
-6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（Issue #75。ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010。Issue #100。**2026-10-20 に、確認済み**。自分の IP と一致した）
-7. **ジョブ（EventBridge。Issue #76。ADR-0011）の確認**（**確認済み**。2026-10-20。結果は、ADR-0011 の「検証」）: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（Issue #77 で、デモデータと S3 のファイルのモックを追加する）
-8. **合成データの生成（デモ。Issue #77。ADR-0012）の確認**（**確認済み**。2026-10-20。結果は、ADR-0012 の「検証」）: スタックの出力 `DemoFeedFunctionName` の関数のロググループで、`合成データのファイルを置きました`（`files`: 8）が 15 分ごとに出ること、失敗（`level error`）がないこと。`aws s3 ls s3://<FileServerBucketName>/ --recursive` で、`robot/robot-<時刻>.json`・`environment-sensor/sensor-<時刻>.csv` が増えること（直近の区間の分。3 日で自動で消える）。`pnpm demo-data seed` でデモの設備を入れた状態で、取り込み（JB-01）が、置いたファイルを読み、画面のダッシュボードの「最終のデータ取得」が新しくなること。**検索の文字列は、英数字だけにする**（`EXECUTED`・`level error` など）
+3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
+4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト。旧 `evaluation`）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
+5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
+6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010。**2026-10-20 に、確認済み**。自分の IP と一致した）
+7. **ジョブ（EventBridge。ADR-0011）の確認**（**確認済み**。2026-10-20。結果は、ADR-0011 の「検証」）: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータと S3 のファイルのモックを追加する）
+8. **合成データの生成（デモ。ADR-0012）の確認**（**確認済み**。2026-10-20。結果は、ADR-0012 の「検証」）: スタックの出力 `DemoFeedFunctionName` の関数のロググループで、`合成データのファイルを置きました`（`files`: 8）が 15 分ごとに出ること、失敗（`level error`）がないこと。`aws s3 ls s3://<FileServerBucketName>/ --recursive` で、`robot/robot-<時刻>.json`・`environment-sensor/sensor-<時刻>.csv` が増えること（直近の区間の分。3 日で自動で消える）。`pnpm demo-data seed` でデモの設備を入れた状態で、取り込み（JB-01）が、置いたファイルを読み、画面のダッシュボードの「最終のデータ取得」が新しくなること。**検索の文字列は、英数字だけにする**（`EXECUTED`・`level error` など）
 
-### 開発サイトと本番サイトの切り替え・Environment の改名の移行（Issue #117。ADR-0013）
+### 開発サイトと本番サイトの切り替え・Environment の改名の移行（ADR-0013）
 
 - **サイトの環境は、環境変数 `SFM_ENVIRONMENT`（`development`・`production`）で指定する**。未設定は、**開発サイト**。`production` を指定すると、`diff`・`deploy`・`destroy`・`destroy:data` が、本番サイトのスタック（`SfmProductionData`・`SfmProductionEvaluation`・独自ドメインのとき `SfmProductionEvaluationCertificate`）だけを対象にする（開発サイトのスタックは、対象外）。本番の操作のあとは、必ず `Remove-Item Env:SFM_ENVIRONMENT` で消す。本番サイトの手順は、operations.md 9 章
-- **開発サイトの GitHub の Environment を、`evaluation` から `development` に改名する**（Issue #117）。**次の順で、ユーザーが行う**:
+- **開発サイトの GitHub の Environment を、`evaluation` から `development` に改名する**。**次の順で、ユーザーが行う**:
   1. GitHub: Environment `development` を作る（デプロイできるブランチ: `develop`・`feature/*`・`release/*`・`hotfix/*`。シークレット `AWS_DEPLOY_ROLE_ARN` は、これまでと同じ値（開発サイトの `DeployRoleArn`）。独自ドメインの変数があれば、`evaluation` から写す）
   2. `pnpm --filter @smart-farm/infra run deploy:oidc`（開発サイトのロールの信頼条件を、`environment:development` に更新し、本番サイトのロールを作る。**開発サイトのロールは、置き換わらない**）。このコマンドの前に、`develop` に、ワークフローの改名（`deploy-development.yml`）が入っていること
   3. 「Deploy development」を実行して、開発サイトのデプロイが成功することを確認する。開発サイトの全リソースの `Environment` タグの値が、`development` に変わる（リソースの置き換えは、ない。`diff` で、タグの変更だけであることを確認できる）
   4. 古い Environment `evaluation` を削除する
 - **状態: 実施済み**（2026-10-22。ユーザーが実施）。差分は想定どおり（置き換えなし）。「Deploy development」が成功し、`/health`・ログインを確認した。Environment `production`（ブランチ `main` のみ・承認者 T-Ishikawa-R・本番のロールのシークレット）も、作成済み（operations.md 9.9）
-- **開発サイトに、PR の前に、ブランチを選んでデプロイする**（Issue #131）: Actions の「Deploy development」→ Run workflow → 「Use workflow from」で、ブランチ（`feature/*`・`release/*`・`hotfix/*`・`develop`）を選ぶ。コマンドなら `gh workflow run deploy-development.yml --ref <ブランチ>`。`main` は、選べない（Environment の制限）。確認のあとは、`develop` をデプロイして戻す
+- **開発サイトに、PR の前に、ブランチを選んでデプロイする**: Actions の「Deploy development」→ Run workflow → 「Use workflow from」で、ブランチ（`feature/*`・`release/*`・`hotfix/*`・`develop`）を選ぶ。コマンドなら `gh workflow run deploy-development.yml --ref <ブランチ>`。`main` は、選べない（Environment の制限）。確認のあとは、`develop` をデプロイして戻す
 
 ### トラブルシューティング（GitHub Actions の「AWS の認証（OIDC）」の失敗）
 
@@ -145,7 +145,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 | `sub` | `<GITHUB_SUBJECT_PREFIX>:environment:development`（本番サイトは `:environment:production`）（例: `repo:NS-APU@<組織の ID>/smart-farm-monitoring@<リポジトリの ID>:environment:development`） |
 | `environment` | `development`（開発サイト）・`production`（本番サイト） |
 
-- **`sub` が、リポジトリの名前だけの形式（`repo:NS-APU/smart-farm-monitoring:…`）か、ID を含む形式かは、リポジトリの設定（`use_immutable_subject`）で決まる**。このリポジトリは、ID を含む形式（GitHub の新しい既定）。確認: `gh api repos/NS-APU/smart-farm-monitoring/actions/oidc/customization/sub`（`sub_claim_prefix` が、接頭辞）。接頭辞が変わったときは、`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX` を直し、`deploy:oidc` を再実行する（Issue #87）
+- **`sub` が、リポジトリの名前だけの形式（`repo:NS-APU/smart-farm-monitoring:…`）か、ID を含む形式かは、リポジトリの設定（`use_immutable_subject`）で決まる**。このリポジトリは、ID を含む形式（GitHub の新しい既定）。確認: `gh api repos/NS-APU/smart-farm-monitoring/actions/oidc/customization/sub`（`sub_claim_prefix` が、接頭辞）。接頭辞が変わったときは、`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX` を直し、`deploy:oidc` を再実行する
 - `sub` が、期待と同じなのに失敗する: ロールの ARN（シークレット `AWS_DEPLOY_ROLE_ARN`）が、別のロール・古いロールのものになっていないか、AWS の CloudTrail（イベント履歴）で `AssumeRoleWithWebIdentity` の失敗の詳細を確認する
 - `sub` が、`environment:development`（本番サイトは `environment:production`）で終わらない: ワークフローが、対応する Environment（`development`・`production`）で動いていない（ジョブの `environment:` と、デプロイできるブランチの設定を確認する）
 
@@ -155,10 +155,10 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 
 - 削除: `pnpm --filter @smart-farm/infra run destroy`。評価環境のスタック（`SfmEvaluation*`。本番サイトは `SfmProductionEvaluation*`。S3 のバケット・CloudFront・Lambda・ログ。独自ドメインのとき、証明書・DNS のレコードも）を、中身ごと削除する。**データのスタック（`SfmData`。本番サイトは `SfmProductionData`。DynamoDB のテーブル）、bootstrap、OIDC のロールは、残る**（評価環境を、削除・再作成しても、データを失わない）
 - 再作成: 同じ手順（`deploy`、または GitHub Actions の「Deploy development」。本番サイトは「Deploy production」）。削除前と同じ構成が、コードから作られる
-- **データ（DynamoDB のテーブル）の削除**（Issue #73。**AWS で確認済み**。2026-10-21。ユーザーを含む全データの削除 → 再作成 → 最初のユーザー → デモデータの投入が、成功した。operations.md 7.5）: `SfmData` のスタックは、誤って消さないよう、スタックの削除の保護と、テーブルの削除の保護を有効にし、スタックを削除してもテーブルを残す設定（RETAIN）にしている。データまで消すときだけ、次の順に行う。(0) **先に、評価環境（`SfmEvaluation`）を削除する**（`pnpm build` のあと、`pnpm --filter @smart-farm/infra run destroy`。約 10 分。`SfmEvaluation` は、`SfmData` の出力（テーブル名・ユーザープールの ID）を、スタック間の参照で使うため、CloudFormation は、参照されている出力を持つ `SfmData` の削除を、拒否する。今回の確認は、この順序で、成功した）。(1) テーブル名を控える（`SfmData` の出力 `ObservationsTableName`・`MainTableName`）。(2) `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name SfmData`。(3) `pnpm --filter @smart-farm/infra run destroy:data`。(4) テーブルごとに、`aws dynamodb update-table --table-name <名前> --no-deletion-protection-enabled` のあと、`aws dynamodb delete-table --table-name <名前>`。(5) Cognito のユーザープール: AWS のコンソール（Cognito）で、削除の保護を無効にして、削除する（CLI の `update-user-pool` は、指定しない設定を既定値に戻すため、使わない）。**データ（ユーザーを含む）は、元に戻せない**（PITR を有効にしたテーブルを削除すると、削除の直前の「システムバックアップ」が 35 日、残る。AWS のドキュメントによる。実機では未確認。[backup-restore.md](../40_operations/backup-restore.md)。ただし、その時点より前には戻せず、Cognito のユーザーは含まれない）。実行の前に、必要なら、オンデマンドのバックアップを取る。(6) **再作成**: GitHub Actions の「Deploy evaluation」（`develop`）で、`SfmData`（新しいテーブル・ユーザープール）→ `SfmEvaluation` が作られる。**`SiteUrl`（CloudFront のドメイン）も、新しくなる**（独自ドメインを使うときは、変わらない）。続けて、最初のユーザー（`pnpm initial-user`）と、デモデータ（`pnpm demo-data seed`）。評価環境は、削除から再作成の完了まで、使えない
+- **データ（DynamoDB のテーブル）の削除**（**AWS で確認済み**。2026-10-21。ユーザーを含む全データの削除 → 再作成 → 最初のユーザー → デモデータの投入が、成功した。operations.md 7.5）: `SfmData` のスタックは、誤って消さないよう、スタックの削除の保護と、テーブルの削除の保護を有効にし、スタックを削除してもテーブルを残す設定（RETAIN）にしている。データまで消すときだけ、次の順に行う。(0) **先に、評価環境（`SfmEvaluation`）を削除する**（`pnpm build` のあと、`pnpm --filter @smart-farm/infra run destroy`。約 10 分。`SfmEvaluation` は、`SfmData` の出力（テーブル名・ユーザープールの ID）を、スタック間の参照で使うため、CloudFormation は、参照されている出力を持つ `SfmData` の削除を、拒否する。今回の確認は、この順序で、成功した）。(1) テーブル名を控える（`SfmData` の出力 `ObservationsTableName`・`MainTableName`）。(2) `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name SfmData`。(3) `pnpm --filter @smart-farm/infra run destroy:data`。(4) テーブルごとに、`aws dynamodb update-table --table-name <名前> --no-deletion-protection-enabled` のあと、`aws dynamodb delete-table --table-name <名前>`。(5) Cognito のユーザープール: AWS のコンソール（Cognito）で、削除の保護を無効にして、削除する（CLI の `update-user-pool` は、指定しない設定を既定値に戻すため、使わない）。**データ（ユーザーを含む）は、元に戻せない**（PITR を有効にしたテーブルを削除すると、削除の直前の「システムバックアップ」が 35 日、残る。AWS のドキュメントによる。実機では未確認。[backup-restore.md](../40_operations/backup-restore.md)。ただし、その時点より前には戻せず、Cognito のユーザーは含まれない）。実行の前に、必要なら、オンデマンドのバックアップを取る。(6) **再作成**: GitHub Actions の「Deploy evaluation」（`develop`）で、`SfmData`（新しいテーブル・ユーザープール）→ `SfmEvaluation` が作られる。**`SiteUrl`（CloudFront のドメイン）も、新しくなる**（独自ドメインを使うときは、変わらない）。続けて、最初のユーザー（`pnpm initial-user`）と、デモデータ（`pnpm demo-data seed`）。評価環境は、削除から再作成の完了まで、使えない
 - OIDC のロールまで削除する: `pnpm --filter @smart-farm/infra run destroy:oidc`（GitHub Actions からデプロイできなくなる）。bootstrap（`CDKToolkit` のスタック）の削除は、通常は不要
 
-### 最初のユーザー（Cognito。Issue #74。ADR-0008）
+### 最初のユーザー（Cognito。ADR-0008）
 
 Cognito を使う構成（`AUTH_PROVIDER=cognito`）では、Lambda は、環境変数の初期ユーザー（`INITIAL_USER_*`）を読まない。`SfmData` を適用したあと、**ユーザーが、AWS のプロファイルを指定して、手元で、1 回だけ**、最初のユーザー（管理者）を作る。Cognito のユーザー（パスワードつき）と、DynamoDB のユーザーの記録（名前・ロール）を、同時に作る。ユーザーが 1 人でもいれば、何もしない（何度実行しても、既存のユーザーを上書きしない）。
 
@@ -181,10 +181,10 @@ Remove-Item Env:INITIAL_USER_ID, Env:INITIAL_USER_NAME, Env:INITIAL_USER_PASSWOR
 - パスワードは、保存・出力されない。AWS のエラーは、**名前だけ**が出力される（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）。エラーの原因は、AWS のコンソール（CloudTrail）で、確認する
 - ロール（`INITIAL_USER_ROLE`）の既定は、ユーザー管理の権限を持つ最初のロール。リージョン（`AWS_REGION`）の既定は ap-northeast-1。`.env` は、読み込まない（ローカル開発用の設定が、混ざらないように）
 - 使う AWS のプロファイルに必要な権限: Cognito のユーザープールへの `AdminCreateUser`・`AdminSetUserPassword`・`AdminDeleteUser`（途中の失敗の後始末）・`AdminUserGlobalSignOut`、DynamoDB の `Main` テーブルへの読み書き
-- **状態: AWS で確認済み**（2026-10-16。最初のユーザーを作成できた。結果は、ADR-0008 の「検証」）。Lambda から Cognito・DynamoDB を使うこと（Issue #75。ADR-0009）も、**AWS で確認済み**（2026-10-20。ログイン・認証つきの呼び出し・画面）
-- 本番サイト（Issue #117）の最初のユーザーは、`SfmProductionData` の出力を使う。手順は、operations.md 9.5
+- **状態: AWS で確認済み**（2026-10-16。最初のユーザーを作成できた。結果は、ADR-0008 の「検証」）。Lambda から Cognito・DynamoDB を使うこと（ADR-0009）も、**AWS で確認済み**（2026-10-20。ログイン・認証つきの呼び出し・画面）
+- 本番サイトの最初のユーザーは、`SfmProductionData` の出力を使う。手順は、operations.md 9.5
 
-### デモデータの投入とリセット（評価環境。Issue #77。ADR-0012）
+### デモデータの投入とリセット（評価環境。ADR-0012）
 
 評価環境（AWS）の画面に、デモの設備・合成データ・評価を用意する（本番の組み立ては、`SEED_MODE`・開発用 API を使えないため、**ユーザーが、AWS のプロファイルを指定して、手元で実行する**。AI エージェントは、実行しない）。**`reset` は、データを消す（元に戻せない）**。
 
@@ -200,7 +200,7 @@ $env:DEMO_FEED_URL = ($evaluation | Where-Object { $_.OutputKey -eq 'DemoFeedUrl
 
 pnpm demo-data seed          # 投入する（設備がすでにあれば、何もしない）。合成データは直近 3 日分
 pnpm demo-data seed --days 30   # 合成データを 30 日分にする（1 か月分の推移の実測用。1〜31。既定は 3）
-pnpm demo-data use-http-feed --url "<DemoFeedUrl の値>"   # 取り込みを、デモ用の HTTP 配信に向ける（#344。ADR-0025）。環境変数 DEMO_FEED_URL でも指定できる。seed にも --url を付けられる。値は、チャット・Issue・PR に貼らない
+pnpm demo-data use-http-feed --url "<DemoFeedUrl の値>"   # 取り込みを、デモ用の HTTP 配信に向ける（ADR-0025）。環境変数 DEMO_FEED_URL でも指定できる。seed にも --url を付けられる。値は、チャット・Issue・PR に貼らない
 pnpm demo-data reset         # 何も消さず、消す対象の件数を示す
 pnpm demo-data reset --yes   # 消す（ユーザー・ログイン失敗の記録・ジョブのロックは、残す）
 
@@ -210,16 +210,16 @@ Remove-Item Env:PERSISTENCE, Env:DYNAMODB_OBSERVATIONS_TABLE, Env:DYNAMODB_MAIN_
 
 - 必要な環境変数は、`PERSISTENCE=dynamodb`・`DYNAMODB_OBSERVATIONS_TABLE`・`DYNAMODB_MAIN_TABLE`。`DEMO_FEED_URL`（SfmEvaluation の出力 `DemoFeedUrl`）は、`use-http-feed`・`seed` が、デモ用の HTTP 配信に向けるときに使う（`--url` でも指定できる）。Cognito の設定は、要らない。リージョン（`AWS_REGION`）の既定は ap-northeast-1。`.env` は、読み込まない
 - `seed` は、設備がすでにあれば、何もしない。投入し直すときは、`reset --yes` のあとに、`seed`
-- `seed --days N`（1〜31。既定 3。範囲外・数値でない値は、何も投入せずエラー）は、合成データの日数を指定する（Issue #79）。1 か月分のデータが要る実測（推移の表示。NFR-3.5）のときに使う。30 日分は、観測値で約 3 万件を、DynamoDB に書く。測ったあとは、`reset --yes` → `seed`（既定の 3 日分）で、元に戻せる
+- `seed --days N`（1〜31。既定 3。範囲外・数値でない値は、何も投入せずエラー）は、合成データの日数を指定する。1 か月分のデータが要る実測（推移の表示。NFR-3.5）のときに使う。30 日分は、観測値で約 3 万件を、DynamoDB に書く。測ったあとは、`reset --yes` → `seed`（既定の 3 日分）で、元に戻せる
 - `reset` が消すもの: DynamoDB の観測値のテーブルの全項目と、Main テーブルの、ユーザー（`USER`）・ログイン失敗の記録（`LOGINFAIL`）・ジョブのロック（`JOBLOCK`）以外の全項目。テーブルの定義は、変えない。消したあと、ステータスコードの初期データは、入れ直す
 - AWS のエラーは、**名前だけ**が出力される（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）
 - 使う AWS のプロファイルに必要な権限: DynamoDB の 2 テーブルの読み書き・Scan・削除
 - **状態: 確認済み**（2026-10-20。`seed`・`reset`（`--yes` なし・あり）・ユーザーが残ること・投入し直し。結果は、ADR-0012 の「検証」）。S3 のファイルがある状態での `reset --yes` も、確認済み（生成の Lambda のあと。2026-10-20）。operations.md 7.5
-- **開発サイト専用**（Issue #117）。**本番サイトでは、実行できない**（環境変数 `SFM_ENVIRONMENT=production` のとき、`seed`・`reset` とも、何もせずに終了する安全装置。本番サイトは、合成データを入れず、`reset` は、実データを消すため）
+- **開発サイト専用**。**本番サイトでは、実行できない**（環境変数 `SFM_ENVIRONMENT=production` のとき、`seed`・`reset` とも、何もせずに終了する安全装置。本番サイトは、合成データを入れず、`reset` は、実データを消すため）
 
-### AWS に、手元のバックエンドを向けて確認する（Cognito・DynamoDB。Issue #74）
+### AWS に、手元のバックエンドを向けて確認する（Cognito・DynamoDB）
 
-Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として、**手元のバックエンドを、実際の Cognito と DynamoDB に向けて起動し、API を直接呼ぶ**ことで、認証とデータの接続を確認できる（2026-10-16 に、この方法で確認した。結果は、ADR-0008 の「検証」）。AWS に接続するため、**ユーザーが実行する**（AI エージェントは、実行しない）。
+Lambda を AWS につなぐ前の確認の方法として、**手元のバックエンドを、実際の Cognito と DynamoDB に向けて起動し、API を直接呼ぶ**ことで、認証とデータの接続を確認できる（2026-10-16 に、この方法で確認した。結果は、ADR-0008 の「検証」）。AWS に接続するため、**ユーザーが実行する**（AI エージェントは、実行しない）。
 
 1. **`SfmData` を適用する**: `pnpm build` のあと、`pnpm --filter @smart-farm/infra exec cdk deploy SfmData --require-approval never`（先に `cdk diff SfmData` で、変更を確認する）。`AWS_PROFILE` を指定する
 2. **出力を、環境変数に入れる**（バックエンドを起動するターミナルで）: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"` の `UserPoolId`・`UserPoolClientId`・`ObservationsTableName`・`MainTableName` を、`COGNITO_USER_POOL_ID`・`COGNITO_CLIENT_ID`・`DYNAMODB_OBSERVATIONS_TABLE`・`DYNAMODB_MAIN_TABLE` に。`AWS_REGION=ap-northeast-1`、`AUTH_PROVIDER=cognito`、`PERSISTENCE=dynamodb`
@@ -239,7 +239,7 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
 6. **接続元の制限（失敗 5 回 → 429）は、最後に確認する**。この制限は、手元のマシン全体にかかり、Cognito 自身のロックも重なるため、**約 15 分は、ログインできなくなる**
 7. **後始末**: 確認用のバックエンドを止める（自分で起動したものだけ）。確認用のユーザーは、検証用のパスワードのため、評価に使う前に、削除するか、パスワードを変える。`SfmData` は、削除しない（削除の保護がある）
 
-## E2E の所要時間（Issue #519）
+## E2E の所要時間
 
 手元（Windows・論理コア 14）の全 E2E（943 件）は、次の 3 つの変更で、約 40 分から約 20 分になった。
 
@@ -262,7 +262,7 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
 - `pnpm test:e2e:parallel` は、フロントエンドを 1 回だけビルドして、全インスタンスで配信する。出力は、行ごとに `[N/M]` の印がつく。終了コードは、すべてのインスタンスが成功したときだけ 0。途中で止めるときは、Ctrl+C（Playwright が、起動したサーバーを片づける）
 - CI（`ubuntu-24.04`。4 つのシャード）の所要時間は、この変更の後の値を、PR に記載する
 
-## 実行結果（2026-11-11。設備ごとの取得間隔〔Issue #197 の PR 1。#194 の子〕の後。`develop` の `3d7a67f`〔#342 のマージ〕に、#197 の変更を加えた状態）
+## 実行結果（2026-11-11。設備ごとの取得間隔の変更の後。`develop` の `3d7a67f` に、その変更を加えた状態）
 
 手元（Windows）で実行した値。E2E は、開発サーバーのポート（5173・8787）と競合しないよう、空きポート（18787・15173）で実行した（`dev-ports.ts` を一時的に変え、実行後に戻した）。GitHub Actions の結果は、PR に記載する。
 
@@ -270,31 +270,31 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
 |----------|------|
 | `pnpm format:check` / `pnpm lint` / `pnpm typecheck` | すべて成功 |
 | `pnpm test:unit`（単体・結合。IaC のテストを含む。DynamoDB Local が要る。`--maxWorkers=3`） | 161 ファイル・3483 件成功・2 件スキップ（Windows では実行しないファイル権限のテスト）。カバレッジ: 行 99.13%・分岐 95.18%・関数 99.3%・文 99.14%（基準は、すべて 95% 以上） |
-| `pnpm test:e2e`（E2E） | 929 件（UC-01〜UC-24 の 841 件〔25 ファイル〕と、`scenario-*.ts` の 88 件〔15 ファイル〕）。手元では、権限・閲覧範囲に関わる UC（UC-01・05・07・12・13・14・16〜19・シナリオのユーザーの受け入れ。334 件）が、すべて成功し、画面の場所を設備管理に変えたあとは、UC-01・12・14・シナリオの 101 件が、すべて成功。通知の閲覧範囲（#331）では、UC-05・10・22・23・24 の 145 件が、すべて成功。取り込み・連携のログのハウス別（#332）では、UC-11・14・15・16・22 の 157 件が、すべて成功（test.spec.md 34.3・35.3・36.3）。画面の配信ヘッダー（#127）では、`pnpm test:csp` の 3 件が成功（test.spec.md 37.3） |
+| `pnpm test:e2e`（E2E） | 929 件（UC-01〜UC-24 の 841 件〔25 ファイル〕と、`scenario-*.ts` の 88 件〔15 ファイル〕）。手元では、権限・閲覧範囲に関わる UC（UC-01・05・07・12・13・14・16〜19・シナリオのユーザーの受け入れ。334 件）が、すべて成功し、画面の場所を設備管理に変えたあとは、UC-01・12・14・シナリオの 101 件が、すべて成功。通知の閲覧範囲では、UC-05・10・22・23・24 の 145 件が、すべて成功。取り込み・連携のログのハウス別では、UC-11・14・15・16・22 の 157 件が、すべて成功（test.spec.md 34.3・35.3・36.3）。画面の配信ヘッダーでは、`pnpm test:csp` の 3 件が成功（test.spec.md 37.3） |
 
 ## 実行結果（2026-11-09。通知の見直し・依存の更新・古い画面への対応などの後。`develop` の `352367a` の前後）
 
-手元（Windows）で実行した値と、GitHub Actions（`ubuntu-24.04`。`ci:full` の PR）の値（Issue #318）。E2E・負荷テストは、手元では、開発サーバーのポート（5173・8787）と競合しないよう、空きポート（18787・15173）で実行した（負荷テスト・一部の E2E）。
+手元（Windows）で実行した値と、GitHub Actions（`ubuntu-24.04`。`ci:full` の PR）の値。E2E・負荷テストは、手元では、開発サーバーのポート（5173・8787）と競合しないよう、空きポート（18787・15173）で実行した（負荷テスト・一部の E2E）。
 
 | コマンド | 結果 |
 |----------|------|
-| `pnpm format:check` / `pnpm lint` / `pnpm typecheck` | すべて成功（PR #324 の時点） |
+| `pnpm format:check` / `pnpm lint` / `pnpm typecheck` | すべて成功 |
 | `pnpm test:unit`（単体・結合。IaC のテストを含む。DynamoDB Local が要る。`--maxWorkers=3`） | 127 ファイル・2862 件成功・2 件スキップ（Windows では実行しないファイル権限のテスト）。約 3 分（187 秒）。カバレッジ: 行 99.20%・分岐 95.58%・関数 99.52%・文 99.21%（基準は、すべて 95% 以上。as-built.md） |
-| `pnpm test:e2e`（E2E） | 809 件（UC-01〜UC-24 の 799 件〔25 ファイル〕と、`scenario-*.ts` の 10 件〔7 ファイル〕）。CI（`ci:full`）で、4 つのシャードに分けて、すべて成功（各シャード約 7 分。PR #327） |
-| `pnpm test:stress`（負荷テスト） | 4 件（単独利用・同時接続・取り込みの大量実行・モバイル幅の表示）。CI・手元（約 2.2 分）とも、すべて成功（NG 0）。2026-11-09 に、通知の出来事の判定（D-38）に合わせて、UC-10 の手順を変更した（#320。それ以前は、`develop` で失敗していた） |
+| `pnpm test:e2e`（E2E） | 809 件（UC-01〜UC-24 の 799 件〔25 ファイル〕と、`scenario-*.ts` の 10 件〔7 ファイル〕）。CI（`ci:full`）で、4 つのシャードに分けて、すべて成功（各シャード約 7 分） |
+| `pnpm test:stress`（負荷テスト） | 4 件（単独利用・同時接続・取り込みの大量実行・モバイル幅の表示）。CI・手元（約 2.2 分）とも、すべて成功（NG 0）。2026-11-09 に、通知の出来事の判定（D-38）に合わせて、UC-10 の手順を変更した（それ以前は、`develop` で失敗していた） |
 
 件数・ファイル数の内訳は、test.spec.md 1.2。サーバーレス環境（AWS）の実測（`pnpm test:smoke`）は、「サーバーレス環境のスモークテスト・性能の実測」と test.spec.md 13.3（2026-10 の実測。今回は、再実行していない）。以下は、過去の時点の実行結果。
 
 ## 実行結果（過去の時点。2026-10-21。Sprint 2 のサーバーレス化の実装後。`develop` のコミット 21098db）
 
-`develop` の 21098db（Issue #81 のブランチは、ドキュメントのみの差）を、手元（Windows）で実行した値。E2E・負荷テストは、GitHub Actions（`ubuntu-24.04`。PR #124 の `ci:full`）の値（手元では、開発サーバーのポート（5173・8787）と競合するため、実行していない）。
+`develop` の 21098db（そのブランチは、ドキュメントのみの差）を、手元（Windows）で実行した値。E2E・負荷テストは、GitHub Actions（`ubuntu-24.04`。`ci:full` の PR）の値（手元では、開発サーバーのポート（5173・8787）と競合するため、実行していない）。
 
 | コマンド | 結果 |
 |----------|------|
 | `pnpm format:check` / `pnpm lint` / `pnpm typecheck` / `pnpm build` | すべて成功（警告なし）。format:check 約 9 秒・lint 約 58 秒・typecheck 約 30 秒・build 約 1 秒 |
 | `pnpm test:unit`（単体・結合。IaC のテストを含む。DynamoDB Local が要る） | 85 ファイル・1901 件（成功 1899・スキップ 2。スキップは、Windows では実行しないファイル権限のテスト。CI（Linux）では 2 件も実行され、1901 件すべて成功）。約 123 秒（122.6 秒）。カバレッジ: 行 99.46%・分岐 95.69%・関数 99.83%・文 99.47%（基準は、すべて 95% 以上） |
-| `pnpm test:e2e`（E2E） | 764 件（UC-01〜UC-24 の 754 件と、`scenario-*.ts` の 10 件）。CI（`ubuntu-24.04`）で、すべて成功（22.7 分。PR #124）。手元（Windows）では、今回は実行していない（直近の実測は、2026-10-14 の約 44 分で、すべて成功）。スクリーンショットの撮影のたびに、画面の機械検査（はみ出し・重なり・表の列の潰れ・ページ下の余計な空白）を実行 |
-| `pnpm test:stress`（負荷テスト） | 4 件（単独利用・同時接続・取り込みの大量実行・モバイル幅の表示）。CI で、すべて成功（1.7 分。PR #124。許容時間を 1.5 倍（`STRESS_LIMIT_FACTOR=1.5`）にして実行）。手元の直近の実測は、2026-10-14 の 443 操作・すべて許容時間内（NG 0）・約 2 分（126 秒）。結果は `test-result/stresstest.result.log` |
+| `pnpm test:e2e`（E2E） | 764 件（UC-01〜UC-24 の 754 件と、`scenario-*.ts` の 10 件）。CI（`ubuntu-24.04`）で、すべて成功（22.7 分）。手元（Windows）では、今回は実行していない（直近の実測は、2026-10-14 の約 44 分で、すべて成功）。スクリーンショットの撮影のたびに、画面の機械検査（はみ出し・重なり・表の列の潰れ・ページ下の余計な空白）を実行 |
+| `pnpm test:stress`（負荷テスト） | 4 件（単独利用・同時接続・取り込みの大量実行・モバイル幅の表示）。CI で、すべて成功（1.7 分。許容時間を 1.5 倍（`STRESS_LIMIT_FACTOR=1.5`）にして実行）。手元の直近の実測は、2026-10-14 の 443 操作・すべて許容時間内（NG 0）・約 2 分（126 秒）。結果は `test-result/stresstest.result.log` |
 
 `pnpm test`（単体・結合 → E2E の通し）は、今回は実行していない（上は、別々に実行した値）。サーバーレス環境（AWS）の実測（`pnpm test:smoke`）は、上の「サーバーレス環境のスモークテスト・性能の実測」と test.spec.md 13.3。
 
@@ -308,7 +308,7 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
   2. `.env` に `HTTP_FILE_SOURCE_ALLOW_PRIVATE=true` を指定して、バックエンドを起動する（手元の配信など、内部のアドレスに接続するため。ローカル・テストだけ。`APP_MODE=production` では無効）
   3. 画面の SC-10（設備）で、ロボット・環境センサーの「ファイルのパス」に、上のファイルのパスを設定する（`SEED_MODE=DEMO` のデモの設備は、ファイルのパスを持たない）
   4. 同じ設備のダイアログの「取り込み元の接続」で、接続を、プロトコル HTTP・ホスト 127.0.0.1・ポート 8790・認証方式 なし にして保存する（接続は、設備ごと。ADR-0026。接続がない設備は、「接続先が設定されていません」の失敗になる）。SC-11 の設備ごとの「接続テスト」と、「即時取得」で確かめる
-  - 一日を通して変化するデータを置くには、`pnpm dev:file-server`（ローカルのファイルサーバー）と `pnpm simulate --url http://127.0.0.1:8791/`（シミュレーション）を使う（手順は [simulation.md](../40_operations/simulation.md)。Issue #375）
+  - 一日を通して変化するデータを置くには、`pnpm dev:file-server`（ローカルのファイルサーバー）と `pnpm simulate --url http://127.0.0.1:8791/`（シミュレーション）を使う（手順は [simulation.md](../40_operations/simulation.md)）
   - `pnpm demo-data use-http-feed --url http://127.0.0.1:8790` は、`PERSISTENCE=dynamodb` 専用（DynamoDB のデータに対して、デモの設備ごとの接続・デモの設備のパスを一括で設定する。取り込み元の共通の接続は、設定しない）。`PERSISTENCE=file` のローカルでは、上の 3・4 を画面で行う
 - 開発用 API（時計・連携・通知のモックの停止・ジョブの起動・リセット）は、既定で無効。`.env` に `DEV_API_ENABLED=true` を指定したときだけ有効（E2E の設定は、指定済み）。dev_spec.md 3.8
 
@@ -324,7 +324,7 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
 - 初期ユーザーは、ユーザーが1人もいないときだけ作られる。`PERSISTENCE=file`（`.env.example` の既定）では、`.local-data/store.json` にユーザーが保存されるため、2回目以降の起動で `.env` のユーザーIDやパスワードを変えても、反映されない（変えるときは、ログイン後に、ユーザー管理（SC-14）で、パスワードを再設定する。または、`.local-data/store.json` を削除して、作り直す）
 - `INITIAL_USER_*` を指定しないと、ユーザーが作られず、ログインできない
 - 初期ユーザーのロールは、既定の管理者 `admin`（全権限）。既定のロールは、管理者 `admin`・一般 `general`（手動入力のみ）の 2 つ（ADR-0013）。`ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` で変えられる（dev_spec.md 3.3）
-- **ロールの移行（ローカル）**: ロールを 2 つに分ける前（Issue #115 より前）に作った `.local-data/store.json` のユーザーは、ロールが `worker` のままで、権限がなくなる。次のどちらかで直す。(1) `$env:PERSISTENCE='file'; pnpm migrate-user-roles`（`DATA_FILE` の既定は `.local-data/store.json`。`MIGRATE_DRY_RUN=true` で、人数の確認だけ）。(2) `.local-data/store.json` を消して、`.env` の初期ユーザーを作り直す（データも消える）。開発サーバーを止めてから実行する
+- **ロールの移行（ローカル）**: ロールを 2 つに分ける前に作った `.local-data/store.json` のユーザーは、ロールが `worker` のままで、権限がなくなる。次のどちらかで直す。(1) `$env:PERSISTENCE='file'; pnpm migrate-user-roles`（`DATA_FILE` の既定は `.local-data/store.json`。`MIGRATE_DRY_RUN=true` で、人数の確認だけ）。(2) `.local-data/store.json` を消して、`.env` の初期ユーザーを作り直す（データも消える）。開発サーバーを止めてから実行する
 - パスワードは、ハッシュ化（scrypt）して保存し、ログに出さない（security.md）。実際の運用では、`.env.example` のダミー値を使わず、別の値にする
 
 ## テストの出力
@@ -340,7 +340,7 @@ Lambda を AWS につなぐ前（Issue #75 の前）の確認の方法として�
 ## 画面の CSP の確認
 
 ```bash
-pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を付けて、主な画面を一巡し、CSP の違反が出ないことを確認する（Issue #127）。約 20 秒
+pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を付けて、主な画面を一巡し、CSP の違反が出ないことを確認する。約 20 秒
 ```
 
 - バックエンドと、フロントエンド（本番ビルドを `vite preview` で配信）を起動して実行する。ポートは E2E と同じ（5173・8787）のため、`pnpm test:e2e` と同時に実行しない
@@ -360,7 +360,7 @@ pnpm test:stress     # 大量データの状態で、全ユースケースの操
 - 出力: `./test-result/stresstest.result.log`（操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計。Git 管理）、`./test-result/stress/`（スクリーンショット・HTML レポート。Git 管理外）。報告は `./test-result/stresstest.report.md`
 - 構成の詳細は dev_spec.md 6.5
 
-## サーバーレス環境のスモークテスト・性能の実測（評価環境。Issue #79）
+## サーバーレス環境のスモークテスト・性能の実測（評価環境）
 
 評価環境（AWS）に対して、Playwright で、ログイン → ダッシュボード → 手動入力 → 通知 → ログアウトの流れを確かめ（スモークテスト）、主要な操作の時間を、許容時間（NFR。負荷テストと同じ）と比べる。**手動で実行する**（CI には載せない）。環境に、手動入力の保存・削除の書き込みをするため、**ユーザーが実行する**（AI エージェントは、評価環境に対して実行しない。AGENTS.md 12 章）。
 
@@ -381,13 +381,13 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - 環境変数: `SMOKE_BASE_URL`（`https://` で始まる URL。パス・末尾のスラッシュは付けない）・`SMOKE_USER_ID`・`SMOKE_PASSWORD`（すべて必須。足りなければ、実行の最初にエラー。エラーに、パスワードは出ない）。値は、コード・ログ・結果に残らない。動画・トレースも取らない（パスワードが残るため）
 - テスト（`tests/smoke/`）: `smoke-01-flow.ts`（流れの確認。環境の**センサー（`SENSOR-01`）に、正常の範囲の値（温度 23℃・湿度 60%）の手動入力を 1 件保存し、終わりに削除する**。論理削除で、変更履歴には残る。途中で失敗して残ったときは、入力済みデータで「スモークテスト」を検索して削除する）、`smoke-02-performance.ts`（初期表示 5 回・自動更新 3 回・推移 3 回・取り込みの実行時間）、`smoke-03-cold-start.ts`（`SMOKE_COLD_START=1` のときだけ動く）。デモデータ（`ROBOT-01`・`SENSOR-01`）がある環境が前提
 - **推移の実測（NFR-3.5）には、1 か月分のデータが要る**。測る前に、`pnpm demo-data reset --yes` → `pnpm demo-data seed --days 30`（上の「デモデータの投入とリセット」）で、30 日分にする。測ったあとは、`reset --yes` → `seed` で、既定（3 日分）に戻す。評価する人が使っている間は、行わない
-- コールドスタートの実測は、API の Lambda が停止した状態が要る。**60 分以上、環境にアクセスしない**状態にしてから、`smoke-03` だけを実行する（ほかのテストを先に実行すると、温まる）。Lambda の停止の時期は、AWS が決めるため、確実ではない。Lambda 側の起動の時間（Init Duration）は、CloudWatch Logs で見る（operations.md 7.7）。**判定は、1 回目（コールドスタート）が 6 秒以内、2 回目（ウォーム）が 3 秒以内**（NFR-3.4。Issue #168）
+- コールドスタートの実測は、API の Lambda が停止した状態が要る。**60 分以上、環境にアクセスしない**状態にしてから、`smoke-03` だけを実行する（ほかのテストを先に実行すると、温まる）。Lambda の停止の時期は、AWS が決めるため、確実ではない。Lambda 側の起動の時間（Init Duration）は、CloudWatch Logs で見る（operations.md 7.7）。**判定は、1 回目（コールドスタート）が 6 秒以内、2 回目（ウォーム）が 3 秒以内**（NFR-3.4）
 - 出力: `./test-result/smoketest.result.log`（操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計、取り込みの実行時間。環境の URL・ユーザーは、載せない）、`./test-result/smoke/`（HTML レポート。Git 管理外）。時間は、**端末のブラウザから見た時間**（端末と環境の間の通信を含む）
 - 許容時間は `tests/stress/support/limits.ts`（負荷テストと同じ。NFR-3.x）。超えた操作があると、テストは失敗する。倍率の環境変数 `STRESS_LIMIT_FACTOR` も、同じように使える（NFR の確認は、既定の 1）
 - 構成の詳細は dev_spec.md 6.6
-- **状態: 実行済み**（2026-10-21。AWS の評価環境。スモークテスト・初期表示・自動更新・推移・取り込みの実行時間。結果は test.spec.md 13.3・`test-result/smoketest.result.log`）。コールドスタート（`smoke-03`）も、実行済み（2026-10-21。コールドは、次の操作可能まで 3.21 秒で、通常の 3 秒を約 0.2 秒超過。コールドスタートの許容（6 秒以内）の範囲内。2026-10-28 に、NFR-3.4 に明記し、対策はしないと決めた。test.spec.md 13.3・Issue #168）
+- **状態: 実行済み**（2026-10-21。AWS の評価環境。スモークテスト・初期表示・自動更新・推移・取り込みの実行時間。結果は test.spec.md 13.3・`test-result/smoketest.result.log`）。コールドスタート（`smoke-03`）も、実行済み（2026-10-21。コールドは、次の操作可能まで 3.21 秒で、通常の 3 秒を約 0.2 秒超過。コールドスタートの許容（6 秒以内）の範囲内。2026-10-28 に、NFR-3.4 に明記し、対策はしないと決めた。test.spec.md 13.3）
 
-### 認証の確認（評価環境。Issue #243〜#245。D-44・D-45）
+### 認証の確認（評価環境。D-44・D-45）
 
 Cognito を偽にした自動テストでは確かめられない、実際の経路（CloudFront・API の Lambda・Cognito・DynamoDB）での動きを、確かめる。**手動で実行する**（CI には載せない）。性能の実測（`pnpm test:smoke`）とは、設定を分けている（`playwright.smoke-auth.config.ts`。結果ログ `test-result/smoketest.result.log` を上書きしない）。
 
@@ -406,7 +406,7 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - **確認する内容**（`tests/smoke/auth/auth-01-password-change.ts`）: 管理者が決めたパスワードで、最初にログインすると、変更が必要（ほかの API は 403 `PASSWORD_CHANGE_REQUIRED`）→ 現在のパスワードの誤りは 400 → 本人が変更すると、新しいセッションが返り、変更が必要な旨が外れる → 古いセッション（変更に使った端末・別の端末）のアクセストークン・リフレッシュトークンは、すぐに使えなくなる → 管理者が決めたパスワードでは、ログインできない → 管理者が再設定したパスワードも、一時のもの（管理者自身のセッションは、そのまま）→ 変更履歴に、パスワードの変更が残り、パスワードは残らない。これで、Lambda の IAM の権限（`AdminSetUserPassword`・`AdminInitiateAuth`・`AdminUserGlobalSignOut`）が足りること、Cognito が、全セッションの失効を、すぐに反映することを確かめる
 - **環境に書き込む**: 確認用のユーザー（`smoke-pw-<乱数>`）を 1 人登録し、終わりに削除する（変更履歴には残る）。途中で失敗しても、削除を試みる。削除できなかったときは、ユーザーの画面で、`smoke-pw-` で始まるユーザーを削除する
 - **任意: ログインの失敗の制限（D-44）の確認**: `$env:SMOKE_LOGIN_LIMIT = '<回数>'` を指定すると、その回数の失敗のあと、429 になることを確かめる（存在しないユーザーの失敗を、接続元ごとに数える）。**この端末の接続元が、制限の時間（既定 15 分）、ログインできなくなる**ため、最後に行う（確認用のユーザーの削除のあと）。回数を変えて確かめるには、GitHub の Environment（development）の変数 `SFM_LOGIN_FAILURE_LIMIT`・`SFM_LOGIN_FAILURE_WINDOW_MINUTES` を設定し、「Deploy development」を実行したあと、同じ回数を `SMOKE_LOGIN_LIMIT` に指定する。確認したら、変数を消して（既定の 5 回 / 15 分に戻す）、もう一度デプロイする
-- **状態**: ローカル（メモリ・ローカル認証。`LOGIN_FAILURE_LIMIT=3`）で、テストの論理は確認済み（2026-11-02。2 件成功）。**AWS の評価環境での 1 回目（2026-11-02。ユーザーが実行）で、不具合を見つけた**: パスワード変更の直後に返した、新しいセッションのアクセストークンが、401 になった（Cognito が、全セッションの失効と同じ秒に発行したトークンも、失効として扱うと推定）。新しいセッションが有効になるまで、間隔を置いて、ログインし直す修正を入れた（dev_spec.md 4章。偽の Cognito に、同じ秒の失効を再現するオプションを加えて、再現・回帰のテストにした）。**修正後の再実行（2026-11-02。ユーザーが実行。PR #277 のデプロイ後）で、1 件目が成功**（1 passed・1 skipped。9.8 秒。確認した内容: 管理者が決めたパスワードの強制変更・本人による変更・古いセッションの失効・再設定後の一時のパスワード・変更履歴にパスワードを残さないこと。これで、Lambda の IAM の権限が足りること、Cognito が全セッションの失効を反映することを、確認した）。**2 件目（ログインの失敗の制限）も、AWS で確認済み**（2026-11-02。ユーザーが実行）: 既定（失敗 5 回 / 15 分。`SMOKE_LOGIN_LIMIT=5`）で、2 passed。**制限値の変更も確認済み**: GitHub の Environment（development）の変数 `SFM_LOGIN_FAILURE_LIMIT=3`・`SFM_LOGIN_FAILURE_WINDOW_MINUTES=1` を設定して「Deploy development」を実行 → `SMOKE_LOGIN_LIMIT=3` で、2 passed（3 回の失敗のあと、429）。確認後、変数を削除し、再デプロイして、既定（5 回 / 15 分）に戻した
+- **状態**: ローカル（メモリ・ローカル認証。`LOGIN_FAILURE_LIMIT=3`）で、テストの論理は確認済み（2026-11-02。2 件成功）。**AWS の評価環境での 1 回目（2026-11-02。ユーザーが実行）で、不具合を見つけた**: パスワード変更の直後に返した、新しいセッションのアクセストークンが、401 になった（Cognito が、全セッションの失効と同じ秒に発行したトークンも、失効として扱うと推定）。新しいセッションが有効になるまで、間隔を置いて、ログインし直す修正を入れた（dev_spec.md 4章。偽の Cognito に、同じ秒の失効を再現するオプションを加えて、再現・回帰のテストにした）。**修正後の再実行（2026-11-02。ユーザーが実行。その修正のデプロイ後）で、1 件目が成功**（1 passed・1 skipped。9.8 秒。確認した内容: 管理者が決めたパスワードの強制変更・本人による変更・古いセッションの失効・再設定後の一時のパスワード・変更履歴にパスワードを残さないこと。これで、Lambda の IAM の権限が足りること、Cognito が全セッションの失効を反映することを、確認した）。**2 件目（ログインの失敗の制限）も、AWS で確認済み**（2026-11-02。ユーザーが実行）: 既定（失敗 5 回 / 15 分。`SMOKE_LOGIN_LIMIT=5`）で、2 passed。**制限値の変更も確認済み**: GitHub の Environment（development）の変数 `SFM_LOGIN_FAILURE_LIMIT=3`・`SFM_LOGIN_FAILURE_WINDOW_MINUTES=1` を設定して「Deploy development」を実行 → `SMOKE_LOGIN_LIMIT=3` で、2 passed（3 回の失敗のあと、429）。確認後、変数を削除し、再デプロイして、既定（5 回 / 15 分）に戻した
 
 ## CI（GitHub Actions）
 
@@ -425,8 +425,8 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 
 - 実行環境は、ubuntu-24.04（GitHub Actions のランナー。`ubuntu-latest` は、Ubuntu 26 へ移行するため、固定している）・Node.js 24・`packageManager` に指定した pnpm。E2E・負荷テストは、Playwright の公式のコンテナ（`mcr.microsoft.com/playwright:v<版>-noble`。ブラウザとシステムのライブラリを含む。ダイジェストで固定）で実行する。Playwright の版（`package.json`・`pnpm-lock.yaml`）を上げるときは、`.github/workflows/ci.yml` のコンテナの版とダイジェストも、合わせて更新する（合っていないと、`e2e-shard` ジョブの「Playwright の版を確かめる」が失敗して知らせる）
 - 手元（Windows）では実行しないファイル権限のテスト（2 件）は、CI（Linux）で実行される
-- CI の `stress` ジョブは、`STRESS_LIMIT_FACTOR=1.5`（許容時間を 1.5 倍）で実行する。GitHub のランナーは、CPU の速さが実行のたびに違い、同時 10 人の保存（UC-06）が、許容 3 秒付近（約 2〜3.5 秒）で、超えたり超えなかったりしたため（PR #58）。NFR の値そのものは、変えていない
-- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得だけで 20 分近くかかったため、使わない（Issue #185）。**取得したフォントは、`actions/cache` に保存する**（Issue #322。GitHub の障害で、フォントの取得が失敗し、E2E・負荷テストの全ジョブが、テストの前に止まったため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
+- CI の `stress` ジョブは、`STRESS_LIMIT_FACTOR=1.5`（許容時間を 1.5 倍）で実行する。GitHub のランナーは、CPU の速さが実行のたびに違い、同時 10 人の保存（UC-06）が、許容 3 秒付近（約 2〜3.5 秒）で、超えたり超えなかったりしたため。NFR の値そのものは、変えていない
+- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得だけで 20 分近くかかったため、使わない。**取得したフォントは、`actions/cache` に保存する**（GitHub の障害で、フォントの取得が失敗し、E2E・負荷テストの全ジョブが、テストの前に止まったため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
 - 失敗したときの E2E のスクリーンショット・トレース・エラーの文脈（シャードごと。`e2e-failure-<番号>`）と、負荷テストの結果ログは、Actions の成果物（Artifacts）から取得できる。CI では、E2E の動画を撮らない（手元は、常に撮る）
 
 ## 環境変数
