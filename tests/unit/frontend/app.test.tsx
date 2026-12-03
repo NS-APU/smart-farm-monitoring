@@ -479,8 +479,8 @@ describe('共通のヘッダー・ナビゲーション', () => {
     renderApp();
 
     expect(await screen.findByText('農作業者A')).toBeDefined();
-    // 対象は、ダッシュボードの中の「対象のハウス」（ハウスだけ。ロボット・センサーは、選択肢にない）
-    const select = await screen.findByLabelText<HTMLSelectElement>('対象のハウス');
+    // 対象は、ダッシュボードの中の「対象」（ハウスだけ。ロボット・センサーは、選択肢にない）
+    const select = await screen.findByLabelText<HTMLSelectElement>('対象');
     await waitFor(() => {
       expect(select.options).toHaveLength(1);
     });
@@ -592,7 +592,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     expect(
       await screen.findByText('設備が登録されていません。設備を登録してください'),
     ).toBeDefined();
-    expect(screen.queryByLabelText('対象のハウス')).toBeNull();
+    expect(screen.queryByLabelText('対象')).toBeNull();
     expect(screen.queryByLabelText('対象の設備')).toBeNull();
   });
 });

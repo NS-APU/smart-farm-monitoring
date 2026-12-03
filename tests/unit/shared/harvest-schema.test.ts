@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  HARVEST_CHART_RECENT_DAYS,
   HARVEST_DAILY_WINDOW_DAYS,
   HARVEST_FORECAST_MIN_DAYS,
   HARVEST_FORECAST_WINDOW_DAYS,
@@ -122,6 +123,13 @@ describe('収穫の情報（ダッシュボードの応答）のスキーマ', (
     ['見込みを出せない理由が不正', { forecastUnavailable: 'UNKNOWN' }],
     ['見込みの日数が 0', { forecast: { monthCount: 1, dailyAverage: 1, basisDays: 0 } }],
     ['台数が負', { unavailableRobotCount: -1 }],
+    ['日ごとの系列の日付の形式が違う', { daily: [{ date: '10/9', count: 1, isManual: false }] }],
+    ['日ごとの系列の収穫数が負', { daily: [{ date: '2026-10-09', count: -1, isManual: false }] }],
+    [
+      '日ごとの系列の収穫数が小数',
+      { daily: [{ date: '2026-10-09', count: 0.5, isManual: false }] },
+    ],
+    ['日ごとの系列に、手動の印がない', { daily: [{ date: '2026-10-09', count: 1 }] }],
   ])('拒否する: %s', (_name, override) => {
     expect(HarvestInfoSchema.safeParse({ ...harvestInfo(), ...override }).success).toBe(false);
   });
@@ -129,6 +137,25 @@ describe('収穫の情報（ダッシュボードの応答）のスキーマ', (
   it('見込みの定数: 昨日までの直近 7 日の日平均で、使える日が 3 日未満なら出さない（ADR-0028 の D-3）', () => {
     expect(HARVEST_FORECAST_WINDOW_DAYS).toBe(7);
     expect(HARVEST_FORECAST_MIN_DAYS).toBe(3);
+  });
+
+  it('日ごとの系列（daily）は、日付・収穫数（記録のない日は null）・手動の日の印を持つ。持たない応答（以前の応答）は、空の配列として読む（後方互換）', () => {
+    const series = [
+      { date: '2026-10-08', count: null, isManual: false },
+      { date: '2026-10-09', count: 0, isManual: true },
+    ];
+    expect(HarvestInfoSchema.parse(harvestInfo({ daily: series })).daily).toEqual(series);
+
+    const legacy: Record<string, unknown> = { ...harvestInfo() };
+    delete legacy.daily;
+    expect(HarvestInfoSchema.parse(legacy).daily).toEqual([]);
+    const legacyDashboard: Record<string, unknown> = { ...dashboard({ harvest: harvestInfo() }) };
+    legacyDashboard.harvest = legacy;
+    expect(DashboardResponseSchema.parse(legacyDashboard).harvest?.daily).toEqual([]);
+  });
+
+  it('本日のタイルの棒グラフの日数は 7 日（今日を含む）', () => {
+    expect(HARVEST_CHART_RECENT_DAYS).toBe(7);
   });
 
   it('ダッシュボードの応答に、収穫の情報を持てる。以前の応答（持たない）は、null として読む（後方互換）', () => {

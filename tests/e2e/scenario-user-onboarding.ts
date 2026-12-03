@@ -92,7 +92,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-01: Aが、Bの登録した構成を、ダッシュボード（ハウスは10観点）と、観点の詳細（ロボットを、対象の設備に選ぶ）で確認する
     await page.goto('/');
-    await expect(page.getByLabel('対象のハウス')).toContainText('B新設ハウス');
+    await expect(page.getByLabel(/^対象(?!の)/)).toContainText('B新設ハウス');
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
     await page.goto('/viewpoints/harvestSpeed');
     await page.getByLabel('対象の設備').selectOption('ROBOT-N');

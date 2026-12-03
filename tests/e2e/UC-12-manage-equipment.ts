@@ -185,8 +185,8 @@ test.describe('基本フロー: ハウスを登録し、ロボット・環境セ
 
     // ダッシュボードは、ハウス単位（対象のハウスは、ハウスだけ）。ロボットは、観点の詳細の「対象の設備」で選ぶ
     await goToMenu(page, 'ダッシュボード');
-    await expect(page.getByLabel('対象のハウス').locator('option')).toHaveText(['Aハウス']);
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-A');
+    await expect(page.getByLabel(/^対象(?!の)/).locator('option')).toHaveText(['Aハウス']);
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-A');
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
     await page.goto('/viewpoints/harvestSpeed');
     const equipmentSelect = page.getByRole('main').getByLabel('対象の設備');
@@ -1043,7 +1043,7 @@ test.describe('閲覧の割り当て（ハウスごと）。Issue #330。ADR-001
     // 一般ユーザー（別のブラウザ）: 設備の選択は、ハウス2（と配下）だけ。ハウス1 は、存在しないものとして扱う（404）
     const general = await newUserSession(browser, testInfo, 'general');
     await openAs(general.page, '/', GENERAL);
-    const houses = general.page.getByLabel('対象のハウス');
+    const houses = general.page.getByLabel(/^対象(?!の)/);
     await expect(houses).toContainText('ハウス2');
     await expect(houses).not.toContainText('ハウス1');
     await general.page.goto('/viewpoints/harvestSpeed');

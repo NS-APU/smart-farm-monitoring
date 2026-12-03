@@ -141,8 +141,8 @@ export const MESSAGES = {
     breakdownShare: (percent: number) => `${percent}%`,
     /** 行の説明（読み上げ用。見えない）。該当する観点の名前を並べる。 */
     breakdownDescription: (names: readonly string[]) => `該当する観点: ${names.join('、')}`,
-    /** ダッシュボードの対象（ハウス単位）。ヘッダーの「対象の設備」から移した（Issue #355）。 */
-    targetFacility: '対象のハウス',
+    /** ダッシュボードの対象（ハウス単位）の欄の名前（ラベル・読み上げ名）。ヘッダーの「対象の設備」から移した（Issue #355）。簡略に「対象」（#619 の論点 6）。 */
+    targetFacility: '対象',
     /** ダッシュボードの期間の欄の名前（視点〔短期・長期〕は、ない）。 */
     periodShort: '期間',
     refresh: '更新',
@@ -152,8 +152,14 @@ export const MESSAGES = {
     horizonLong: '長期',
     period: '期間',
     periodDays: { 1: '直近 24 時間', 7: '直近7日', 30: '直近30日', 60: '直近60日', 90: '直近90日' },
-    /** 見出しの帯の名前（既定は閉。見出し行に、最終のデータ取得・最終の評価を示し、開くと、更新の仕組みの説明を示す。#603）。 */
+    /**
+     * 見出しの帯の名前（見出し行に、最終のデータ取得・最終の評価〔囲み〕と、警告のバッジを示す。開くと、データの状態の通知〔コールアウト〕と、更新の仕組みの説明を示す。
+     * 既定は、警告がなければ閉、あれば開。#603・#619）。
+     */
     dataInfo: 'データの情報',
+    /** 見出し行の警告バッジ（アイコン＋短い文言。警告ごと。情報の通知〔手動のみの運用・未取得〕には付けない。#619 の論点 6）。 */
+    dataStaleBadge: '古いデータあり',
+    evaluationStaleBadge: '評価が更新されていない',
     /** 「推奨アクション」の帯（ADR-0028 の D-2。Issue #606）。重点 2 観点のうち、異常・注意のものだけを、項目として示す。 */
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
@@ -171,6 +177,14 @@ export const MESSAGES = {
     harvestMonth: '今月の収穫量',
     /** 本日の記録がないとき（値は「—」。0 では代用しない）の小さな注記。 */
     harvestTodayEmpty: '本日の記録がありません',
+    /** ミニ棒グラフ（#619 の論点 5）。題名は見える。読み上げ用の表の名前にもなる。 */
+    harvestChartRecentTitle: '直近 7 日の日ごとの収穫数',
+    harvestChartMonthTitle: '今月の日ごとの収穫数',
+    harvestChartToday: '今日',
+    harvestChartDate: '日付',
+    harvestChartCount: '収穫数',
+    harvestChartMissing: '記録なし',
+    harvestChartManual: '（手動入力）',
     harvestForecastLabel: '今月の見込み',
     harvestForecastBasis: '（直近 7 日の日平均が続いた場合）',
     harvestForecastUnavailable: '（データが足りないため）',

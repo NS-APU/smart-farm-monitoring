@@ -358,7 +358,7 @@ describe('観点の詳細のドロワー: フォーカスと、ドロワーの�
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('対象のハウス').value).toBe('HOUSE-02');
+      expect(screen.getByLabelText<HTMLSelectElement>('対象').value).toBe('HOUSE-02');
     });
     // 次に、別のカードを開くと、ロボットでなく、ハウスの詳細になる
     const reopened = await openDrawer('収穫速度');

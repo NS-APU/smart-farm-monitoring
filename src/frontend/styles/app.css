@@ -938,7 +938,7 @@ input:not([type='radio']) {
 
 /*
  * 「収穫の情報」の帯（Issue #607）。本日・今月の収穫量の 2 つのタイル。収穫量は判定ではないため、状態の色は使わず、中立の面・枠・文字の色にする
- * （アイコンなし）。広い幅は横に 2 つ、900px 以下は縦に 1 列（下の @media）。
+ * （アイコンと、ミニ棒グラフも、中立。#619 の論点 5）。広い幅は横に 2 つ、900px 以下は縦に 1 列（下の @media）。
  */
 .harvest-tiles {
   display: grid;
@@ -964,6 +964,104 @@ input:not([type='radio']) {
 .harvest-label {
   color: var(--color-muted);
   font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* タイルの見出し: 中立の色の丸いアイコンと、ラベル */
+.harvest-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.harvest-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-viewpoint-icon-bg);
+  color: var(--color-viewpoint-icon);
+}
+
+/*
+ * ミニ棒グラフ（自前の SVG）。棒は中立（過去の日は控えめな線の色、今日は文字の色の濃い塗り＋枠）。記録のない日は棒なし、0 の日は低い枠だけの印、
+ * 手動入力の日は破線の枠。ラベル（日・「今日」）は SVG の外に置く（文字の大きさが、幅で変わらないように）。
+ */
+.harvest-chart {
+  min-width: 0;
+  margin: 8px 0 0;
+}
+
+.harvest-chart-title {
+  margin-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+/* 日数が少ないとき（月初）に、棒が広がりすぎないよう、幅の上限を、日数に応じて付ける（インラインの max-width）。ラベルも、同じ幅 */
+.harvest-chart-plot {
+  min-width: 0;
+}
+
+.harvest-chart svg {
+  display: block;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+
+.harvest-chart-baseline {
+  stroke: var(--color-border-control);
+  stroke-width: 1;
+}
+
+.harvest-bar {
+  fill: var(--color-chart-axis);
+}
+
+.harvest-bar-zero {
+  fill: none;
+  stroke: var(--color-chart-axis);
+  stroke-width: 1.5;
+}
+
+.harvest-bar-manual {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.harvest-bar-today {
+  fill: var(--color-text);
+  stroke: var(--color-text);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.harvest-chart-labels {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.harvest-chart-labels-each {
+  display: grid;
+  gap: 0;
+  text-align: center;
+}
+
+.harvest-chart-labels-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.harvest-chart-label-today {
+  color: var(--color-text);
   font-weight: 700;
 }
 

@@ -140,7 +140,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       'ダッシュボード（SC-02）',
       'dashboardInitial',
       {
-        act: () => page.getByLabel('対象のハウス').selectOption(id),
+        act: () => page.getByLabel(/^対象(?!の)/).selectOption(id),
         respond: () => expectDashboardShown(page, name),
       },
     );

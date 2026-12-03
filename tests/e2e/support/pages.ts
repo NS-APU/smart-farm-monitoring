@@ -107,7 +107,7 @@ export async function expectHeaderIntact(page: Page): Promise<void> {
 }
 
 /**
- * 画面の中の「対象のハウス」「対象の設備」の選択（長い設備名の選択肢を持つ）が、ラベルを潰さず、ページの幅の中に収まる
+ * 画面の中の「対象」「対象の設備」の選択（長い設備名の選択肢を持つ）が、ラベルを潰さず、ページの幅の中に収まる
  * （以前は、ヘッダーにあった。Issue #355）。
  */
 export async function expectEquipmentFieldIntact(page: Page): Promise<void> {
