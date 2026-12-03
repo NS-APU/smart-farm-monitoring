@@ -35,7 +35,7 @@ import { viewpointSourceItemKeys } from './viewpoints/source-items.ts';
 export const SHORT_HORIZON_HOURS = 24;
 
 /**
- * 「現在」（短期の評価）だけを、手動入力の保存の直後に同期して評価するときに、読む観測値の日数（#591）。
+ * 「現在」（短期の評価）だけを、手動入力の保存の直後に同期して評価するときに、読む観測値の日数。
  * 短期の窓は直近 24 時間だが、累積の項目の基準（窓の直前の値）は、取得元（自動取り込み・手動入力）ごとに、使える品質の最新の値を使う。
  * 24 時間分だけを読むと、基準が、全期間を読んだ評価（定期の評価）と違うことがあるため、7 日分を読む（7 日の範囲の中の基準は、同じ規則で求まる。
  * 7 日より前の基準は、設備・項目ごとの最新の値〔取得元・品質を問わない〕。評価が 90 日を読むときの、90 日より前の基準と同じ扱い）。
@@ -97,7 +97,7 @@ export interface ScopeEvaluationInput {
   readonly coverageSlotMinutes: number;
   /**
    * 評価する視点。省略すると、短期・長期のすべて。`['SHORT']` なら、短期だけ（短期を持つ観点だけ結果が出る）。
-   * 手動入力の保存の直後に、「現在」（短期の評価）だけを、同期して評価するために使う（#591）。
+   * 手動入力の保存の直後に、「現在」（短期の評価）だけを、同期して評価するために使う。
    */
   readonly horizons?: readonly Horizon[] | undefined;
   /** 「現在」の、最新の値の古さの上限。省略すると、24 時間の窓（手動入力だけの設備・ハウス自身の観測値）。 */
@@ -228,7 +228,7 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
       });
       let basisObservedAt = basisObservedAtOf(definition, measures);
       // 古さの上限を超えて、使える値がないとき（自動取り込みの対象の設備）は、状態を「不明」のままにして（古い値で判定しない。判定の印も付けない）、
-      // 本日（日本時間の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）。本日の記録がなければ、今までどおり
+      // 本日（日本時間の 0 時から）の最新の値を、表示用に返す。本日の記録がなければ、今までどおり
       if (
         window.shortWindow === 'LATEST' &&
         autoOnly &&

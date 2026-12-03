@@ -62,7 +62,7 @@ async function runIngestionApi(
 }
 
 /**
- * 新しいデータになるファイルを置く（取り込みのログは、新しいデータがあった実行・失敗だけ残す。空振りは残さない。Issue #201）。
+ * 新しいデータになるファイルを置く（取り込みのログは、新しいデータがあった実行・失敗だけ残す。空振りは残さない）。
  * 値を変えると、変わった観測値になり、ログが 1 件増える。
  * 同じ名前のファイルを、内容だけ変えて、置き直す（HTTP は、1 設備 = 1 ファイル。同じパスの上書き）。
  */
@@ -321,7 +321,7 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
   });
 });
 
-test.describe('失敗の行に、設備名と、その設備のファイルのパスを示す（管理者のみ。Issue #164。SC-11-6 の残り）', () => {
+test.describe('失敗の行に、設備名と、その設備のファイルのパスを示す（管理者のみ。SC-11-6 の残り）', () => {
   const BROKEN_PATH = '/robot/robot-sample-003-broken.json';
 
   test('失敗の行に、設備名と、設備のファイルのパス（現在の設定）を示す。接続先のホスト名は示さない。成功の行には、ファイルのパスを示さない', async ({
@@ -535,7 +535,7 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
   });
 });
 
-test.describe('設備ごとの最終の実行（空振りは、ログに残さない。Issue #201）', () => {
+test.describe('設備ごとの最終の実行（空振りは、ログに残さない）', () => {
   test('新しいデータがない実行は、ログを増やさず、設備ごとの最終の実行（日時・結果）だけを更新する。最後にデータが取れた日時は、そのまま', async ({
     page,
     request,
@@ -552,7 +552,7 @@ test.describe('設備ごとの最終の実行（空振りは、ログに残さ�
     await expect(logRows(page)).toHaveCount(1);
     const robot = page.getByTestId('equipment-run-ROBOT-01');
     await expect(robot).toContainText('収穫ロボット1');
-    // 設備ごとの表は、列が増えた（Issue #367）ため、列の位置ではなく、列の見出し（data-label）で引く
+    // 設備ごとの表は、列が増えたため、列の位置ではなく、列の見出し（data-label）で引く
     await expect(robot.locator('td[data-label="最終の実行（結果）"]')).toContainText(
       '2026/10/09 12:05:00',
     );
@@ -617,7 +617,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await expect(queueCount(page, 'HELD')).not.toHaveText('0');
     await expect(queueCount(page, 'SENT')).toHaveText('0');
     await expect(logRows(page).first().locator('.log-result')).toHaveText('成功');
-    // 連携の説明に、保留になる場合（停止中・接続先が未設定・無効）と、復旧後に送ること・期限を示す（#164 SC-11-10）
+    // 連携の説明に、保留になる場合（停止中・接続先が未設定・無効）と、復旧後に送ること・期限を示す（SC-11-10）
     await expect(page.getByTestId('federation-section')).toContainText(
       '農業情報基盤が停止中、または接続先が未設定・無効のときも、保留になります',
     );
@@ -666,7 +666,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await expect(queueCount(page, 'SENT')).not.toHaveText('0');
   });
 
-  test('連携の記録が21件あると、1ページ目に20件、2ページ目に1件を表示する（1ページ 20 件。Issue #201）', async ({
+  test('連携の記録が21件あると、1ページ目に20件、2ページ目に1件を表示する（1ページ 20 件）', async ({
     page,
     request,
   }) => {
@@ -731,7 +731,7 @@ test.describe('代替フロー: 失敗や保留が続く場合は、設定の見
   });
 });
 
-test.describe('ハウス別の記録（一般ユーザー向け。Issue #332。ADR-0013。FR-9.8）', () => {
+test.describe('ハウス別の記録（一般ユーザー向け。ADR-0013。FR-9.8）', () => {
   test('一般ユーザーには、割り当てたハウスの取り込み・連携の記録だけを示す。設定・接続先・失敗の理由・連携キューの件数は、示さない', async ({
     page,
     request,
@@ -781,7 +781,7 @@ test.describe('ハウス別の記録（一般ユーザー向け。Issue #332。A
   });
 });
 
-test.describe('設備ごとの接続と状況の表（SC-11。Issue #367。ADR-0026）', () => {
+test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () => {
   interface SettingsResponse {
     sources: {
       sourceId: string;

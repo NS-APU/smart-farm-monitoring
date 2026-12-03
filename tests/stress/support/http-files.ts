@@ -1,9 +1,9 @@
 /**
- * 負荷テストの、HTTP のファイルサーバー（Issue #344。ADR-0025）。取り込み（JB-01）の HTTP アダプタが接続する先を、テストのプロセスの中
+ * 負荷テストの、HTTP のファイルサーバー（ADR-0025）。取り込み（JB-01）の HTTP アダプタが接続する先を、テストのプロセスの中
  * （127.0.0.1。空きポート。tests/support/http-file-server.ts）に立てる。バックエンドは、別のプロセス（stress-server.ts。
  * `HTTP_FILE_SOURCE_ALLOW_PRIVATE=true`）で、そのサーバーに接続する。
  * - `useHttpFiles`: サーバーを立て（なければ）、空（ファイルなし・停止なし）にする
- * - 接続は、設備ごと（Issue #367。ADR-0026）: 設備に、その接続（HTTP・127.0.0.1・このサーバーのポート・認証なし）を、`PUT /ingestion/equipment/:id/connection` で保存する
+ * - 接続は、設備ごと（ADR-0026）: 設備に、その接続（HTTP・127.0.0.1・このサーバーのポート・認証なし）を、`PUT /ingestion/equipment/:id/connection` で保存する
  *   シードの設備は、初めて置くときに 1 回、大量の取り込み用の設備は、作るときに保存する
  * - 設備ごとに 1 ファイル（ADR-0023）。シードの設備（ロボット・センサー）は、`putSeededFiles` が、設備の `sourceFilePath` を設定して置く
  * - 大量の取り込みは、専用のハウスの配下に、設備を追加して（`createBulkEquipment`）、設備ごとに 1 ファイルを置く。ハウスごと削除して戻す
@@ -38,7 +38,7 @@ async function ensureServer(): Promise<HttpFileServer> {
   return serverPromise;
 }
 
-/** 設備の接続（HTTP・127.0.0.1・テスト用サーバーのポート・認証なし）を、API で保存する（設備ごとの接続。Issue #367）。 */
+/** 設備の接続（HTTP・127.0.0.1・テスト用サーバーのポート・認証なし）を、API で保存する（設備ごとの接続）。 */
 async function connectEquipment(
   request: APIRequestContext,
   userId: string,
@@ -152,7 +152,7 @@ export async function putSeededFiles(
         throw new Error(`設備が見つかりません: ${target.equipmentId}`);
       }
       await assignFilePath(request, userId, item, path);
-      // 取得には、設備ごとの接続が要る（Issue #367）
+      // 取得には、設備ごとの接続が要る
       await connectEquipment(request, userId, server, target.equipmentId);
       assigned.add(target.equipmentId);
     }

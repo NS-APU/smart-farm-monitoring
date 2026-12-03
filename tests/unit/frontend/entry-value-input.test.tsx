@@ -45,7 +45,7 @@ function renderInput(item: ItemDefinition, text: string, onChange = vi.fn()) {
   return onChange;
 }
 
-describe('データ入力の数値の項目（EntryValueInput。Issue #361）', () => {
+describe('データ入力の数値の項目（EntryValueInput）', () => {
   it('範囲の目安のない項目は、数値の欄だけを出す（スライダー・範囲の表示はない）', () => {
     const onChange = renderInput(PLAIN_ITEM, '5');
 

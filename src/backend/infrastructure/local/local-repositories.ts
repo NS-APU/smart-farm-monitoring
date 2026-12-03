@@ -39,7 +39,7 @@ export interface LocalRepositories {
 }
 
 export interface LocalRepositoriesOptions extends LocalStoreOptions {
-  /** 時計。渡したときだけ、ログ類の期限切れ（90 日。Issue #230）を、読み書きのときに消す。 */
+  /** 時計。渡したときだけ、ログ類の期限切れ（90 日）を、読み書きのときに消す。 */
   readonly clock?: ClockPort | undefined;
 }
 

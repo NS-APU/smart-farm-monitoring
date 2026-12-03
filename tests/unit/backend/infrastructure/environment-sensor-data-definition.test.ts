@@ -1,5 +1,5 @@
 /**
- * 環境センサーのデータ定義（確定。docs/10_design/data/environment-sensor-data-definition.md。Issue #300・#302）の確認。
+ * 環境センサーのデータ定義（確定。docs/10_design/data/environment-sensor-data-definition.md）の確認。
  * 文書の項目の表・サンプル（合成データ）が、実際の形式定義（`environment-sensor-json`）・項目の定義（範囲・単位）と
  * 食い違わないこと、文書のサンプルが取り込めることを確かめる。実データは使わない。
  */

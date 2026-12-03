@@ -1,6 +1,6 @@
 /**
  * メトリクス（算出値）と、判断基準の指標に使う値の表示情報（data-dictionary.md 6章）。
- * 算出式・判断基準は docs/10_design/viewpoint/ にあり、ここでは名前・単位・桁数・画面の説明（用語辞書。Issue #154）を持つ。
+ * 算出式・判断基準は docs/10_design/viewpoint/ にあり、ここでは名前・単位・桁数・画面の説明（用語辞書）を持つ。
  */
 
 import { findItemDefinition } from './items.ts';

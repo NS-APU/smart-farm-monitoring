@@ -123,7 +123,7 @@ describe('観測値の Repository（索引・キャッシュ）', () => {
   });
 });
 
-describe('取り込み済みファイルの記録（ファイルごとに最新の 1 件。Issue #201。以前は、内容のハッシュの索引〔V-082〕）', () => {
+describe('取り込み済みファイルの記録（ファイルごとに最新の 1 件。以前は、内容のハッシュの索引〔V-082〕）', () => {
   const record = (fileId: string, contentHash: string, result: 'SUCCESS' | 'FAILURE') => ({
     sourceId: 'robot',
     fileId,

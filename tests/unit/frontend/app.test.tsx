@@ -75,7 +75,7 @@ function fillLogin(userId: string, password: string) {
 const dashboardCalls = (calls: readonly FakeRequest[]) =>
   calls.filter((call) => call.path === '/dashboard');
 
-// 評価が更新されていない警告（Issue #158）が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
+// 評価が更新されていない警告が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
 pinClockToDashboardFixture();
 
 beforeEach(() => {
@@ -212,7 +212,7 @@ describe('ログイン（UC-13。SC-01）', () => {
     const { session, calls } = renderApp({ handler });
     await screen.findByText('農作業者A');
 
-    // ログアウトは、ヘッダーのユーザーメニューの中（Issue #353）
+    // ログアウトは、ヘッダーのユーザーメニューの中
     fireEvent.click(screen.getByRole('button', { name: /^ログイン中のユーザー/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'ログアウト' }));
 
@@ -233,7 +233,7 @@ describe('ログイン（UC-13。SC-01）', () => {
   });
 });
 
-describe('ログイン後の戻り先（Issue #460。SC-01）', () => {
+describe('ログイン後の戻り先（SC-01）', () => {
   const origin = window.location.origin;
   // バックスラッシュ（1 文字）
   const BACKSLASH = String.fromCharCode(92);
@@ -346,7 +346,7 @@ describe('ログイン後の戻り先（Issue #460。SC-01）', () => {
   });
 });
 
-describe('ログイン画面の文言（Issue #157。SC-01-1・01-2・01-5）', () => {
+describe('ログイン画面の文言（SC-01-1・01-2・01-5）', () => {
   const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください';
   const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください';
   const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです';
@@ -475,7 +475,7 @@ describe('ログイン画面の文言（Issue #157。SC-01-1・01-2・01-5）', 
 });
 
 describe('共通のヘッダー・ナビゲーション', () => {
-  it('ヘッダーは、未読の件数・メニュー・ユーザー名を表示する。対象のハウス・最終のデータ取得日時は、ダッシュボードの中に表示する（Issue #355）', async () => {
+  it('ヘッダーは、未読の件数・メニュー・ユーザー名を表示する。対象のハウス・最終のデータ取得日時は、ダッシュボードの中に表示する', async () => {
     renderApp();
 
     expect(await screen.findByText('農作業者A')).toBeDefined();
@@ -520,7 +520,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     await screen.findByText('閲覧者B');
 
     expect(screen.queryByRole('link', { name: 'ユーザー' })).toBeNull();
-    // 通知は、メニューでなく、ヘッダーのアイコンから開く（Issue #351）
+    // 通知は、メニューでなく、ヘッダーのアイコンから開く
     expect(screen.getByRole('link', { name: /^未読の通知/ })).toBeDefined();
   });
 
@@ -617,7 +617,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     // ステータスコードは、カテゴリ名ではなく名称で表示する
     expect(within(speed).getByText('収穫中')).toBeDefined();
     expect(within(speed).getByText('カスタムの判断基準')).toBeDefined();
-    // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションの帯と、観点の詳細で読む。#619 の #10）
+    // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションの帯と、観点の詳細で読む）
     expect(within(speed).queryByText(/推奨アクション/)).toBeNull();
     const safety = screen.getByRole('heading', { name: '安全性' }).closest('li');
     if (safety === null) {
@@ -625,7 +625,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     }
     // 欠損は「—」で表示する（0 にしない）
     expect(within(safety).getByText('—')).toBeDefined();
-    // 判定の対象期間は、「期間の評価」の見出しに示し、カードには示さない（#604）
+    // 判定の対象期間は、「期間の評価」の見出しに示し、カードには示さない
     expect(
       within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
     ).toBe('期間の評価（直近7日。満足度は直近30日）');
@@ -680,7 +680,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(await screen.findByText('（古い）')).toBeDefined();
   });
 
-  it('古い設備があれば、警告に、その設備の名前を示す（最大 3 つ。それ以上は「ほか N 件」。どの設備かの設計は #158）', async () => {
+  it('古い設備があれば、警告に、その設備の名前を示す（最大 3 つ。それ以上は「ほか N 件」）', async () => {
     const stale = (index: number) => ({
       equipmentId: toEquipmentId(`ROBOT-${String(index)}`),
       name: `ロボット${String(index)}`,
@@ -736,7 +736,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(await screen.findByText('未取得')).toBeDefined();
   });
 
-  it('手動のみの運用（自動取り込みが有効でない）は、「古い」「未取得」の警告を出さず、取得日時の欄に「最終の手動入力」の日時を示し、案内とデータ入力への導線を表示する（Issue #202）', async () => {
+  it('手動のみの運用（自動取り込みが有効でない）は、「古い」「未取得」の警告を出さず、取得日時の欄に「最終の手動入力」の日時を示し、案内とデータ入力への導線を表示する', async () => {
     renderApp({
       scenario: {
         dashboard: () =>
@@ -845,7 +845,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
   });
 });
 
-describe('ログイン: パスワード欄・初期フォーカス（Issue #157。SC-01-4）', () => {
+describe('ログイン: パスワード欄・初期フォーカス（SC-01-4）', () => {
   it('開いたとき、ユーザーIDの欄にフォーカスがある', async () => {
     renderApp({ session: null, path: '/login' });
 

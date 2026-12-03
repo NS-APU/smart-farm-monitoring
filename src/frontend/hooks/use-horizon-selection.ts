@@ -1,6 +1,6 @@
 /**
  * 期間の選択を、URL のクエリで保持する（再読み込み・画面の移動でも保たれる。functional-specification.md 1.2「一覧」と同じ方針）。
- * 期間以外のクエリ（ダッシュボードの、観点の詳細のドロワーを開く `viewpoint` など）は、切り替えても、消さずに引き継ぐ（Issue #357）。
+ * 期間以外のクエリ（ダッシュボードの、観点の詳細のドロワーを開く `viewpoint` など）は、切り替えても、消さずに引き継ぐ。
  */
 
 import { useCallback } from 'react';
@@ -31,8 +31,8 @@ export interface PeriodSelection {
 }
 
 /**
- * 期間だけの選択を、URL のクエリ（`periodDays`）で保持する（ダッシュボード・観点の詳細。視点〔短期・長期〕の切り替えは、ない。
- * Issue #355・#591）。古い URL の `horizon` は、読まず、期間を選んだときに外れる。
+ * 期間だけの選択を、URL のクエリ（`periodDays`）で保持する（ダッシュボード・観点の詳細。視点〔短期・長期〕の切り替えは、ない）。
+ * 古い URL の `horizon` は、読まず、期間を選んだときに外れる。
  */
 export function usePeriodSelection(
   defaultPeriodDays: PeriodDays = DEFAULT_PERIOD_DAYS,

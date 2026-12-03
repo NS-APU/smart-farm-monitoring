@@ -35,7 +35,7 @@ import { changePasswordViaUi, loginViaUi, resetBackend } from './support/helpers
 import { shot } from './support/viewpoint-scenarios.ts';
 
 const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません';
-// ロック時の文言: 待ち時間は、設定の時間（既定は 15 分）から作る。解除できないときは、管理者に連絡する旨を添える（Issue #157。SC-01-3）
+// ロック時の文言: 待ち時間は、設定の時間（既定は 15 分）から作る。解除できないときは、管理者に連絡する旨を添える（SC-01-3）
 const LOCKED_MESSAGE =
   'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください';
 const EXPIRED_MESSAGE = 'セッションの有効期限が切れました。もう一度ログインしてください';
@@ -54,7 +54,7 @@ async function submitLogin(page: Page, userId: string, password: string): Promis
   await page.getByRole('button', { name: 'ログイン' }).click();
 }
 
-/** ページの読み込みごとに、`history.replaceState` で移った先（パス・クエリ）を記録する（ログイン後の遷移が、1 か所だけであることの確認。Issue #460）。 */
+/** ページの読み込みごとに、`history.replaceState` で移った先（パス・クエリ）を記録する（ログイン後の遷移が、1 か所だけであることの確認）。 */
 async function trackHistoryReplacements(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const record: string[] = [];
@@ -124,7 +124,7 @@ test.describe('基本フロー: ログインし、利用し、ログアウトす
     expect(page.url()).not.toContain(E2E_USER.password);
   });
 
-  test('ログイン画面を開くと、ユーザーIDの欄にフォーカスがある。パスワードは、既定で非表示で、表示切替で、表示・非表示を切り替えられる（Issue #157。SC-01-4）', async ({
+  test('ログイン画面を開くと、ユーザーIDの欄にフォーカスがある。パスワードは、既定で非表示で、表示切替で、表示・非表示を切り替えられる（SC-01-4）', async ({
     page,
   }) => {
     await page.goto('/login');
@@ -156,7 +156,7 @@ test.describe('基本フロー: ログインし、利用し、ログアウトす
     await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
   });
 
-  test('ログイン画面は、システムの目的を 1 行で示し、パスワードを忘れたときは管理者に連絡する旨を示す。連絡先の具体的な名前・メールアドレス・電話番号は、書かない（Issue #157。SC-01-2・SC-01-5）', async ({
+  test('ログイン画面は、システムの目的を 1 行で示し、パスワードを忘れたときは管理者に連絡する旨を示す。連絡先の具体的な名前・メールアドレス・電話番号は、書かない（SC-01-2・SC-01-5）', async ({
     page,
   }) => {
     await page.goto('/login');
@@ -185,7 +185,7 @@ test.describe('基本フロー: ログインし、利用し、ログアウトす
     await expect(page.getByTestId('user-name')).toHaveText(E2E_USER.userName);
   });
 
-  test('スマートフォン幅（375px）でも、パスワードの表示切替のボタンは、画面の幅に収まり、指で押せる大きさ（44px 以上）である（Issue #157）', async ({
+  test('スマートフォン幅（375px）でも、パスワードの表示切替のボタンは、画面の幅に収まり、指で押せる大きさ（44px 以上）である', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 667 });
@@ -398,7 +398,7 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
     await expect(page.getByRole('heading', { name: '通知', level: 1 })).toBeVisible();
   });
 
-  test('保護された画面（クエリなし）へのアクセスは、ログイン後に、その画面へ戻り、ダッシュボードを経由しない（Issue #460）', async ({
+  test('保護された画面（クエリなし）へのアクセスは、ログイン後に、その画面へ戻り、ダッシュボードを経由しない', async ({
     page,
   }) => {
     await trackHistoryReplacements(page);
@@ -416,7 +416,7 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
     ]);
   });
 
-  /** ブラウザの解釈で、別のオリジンや、ログイン画面になりうる値（Issue #460）。バックスラッシュは、1 文字。 */
+  /** ブラウザの解釈で、別のオリジンや、ログイン画面になりうる値。バックスラッシュは、1 文字。 */
   const backslash = String.fromCharCode(92);
   const unsafe: readonly { name: string; next: string }[] = [
     { name: '別のサイト（https://…）', next: 'https://evil.example/phish' },
@@ -454,7 +454,7 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
     });
   }
 
-  test('ログイン済みでログイン画面を開くと、ダッシュボードへ、1 回だけ移る（戻り先があれば、そこへ）（Issue #460）', async ({
+  test('ログイン済みでログイン画面を開くと、ダッシュボードへ、1 回だけ移る（戻り先があれば、そこへ）', async ({
     page,
   }) => {
     await page.goto('/login');
@@ -537,7 +537,7 @@ test.describe('代替フロー: セッションの有効期限が切れた場合
     await page.getByRole('link', { name: /^未読の通知/ }).click();
 
     await expect(page.getByRole('heading', { name: 'ログイン', level: 2 })).toBeVisible();
-    // 期限切れで戻されたときは、戻り先（next）に加えて、理由（reason=expired）が付き、その旨を示す（Issue #157。SC-01-1）
+    // 期限切れで戻されたときは、戻り先（next）に加えて、理由（reason=expired）が付き、その旨を示す（SC-01-1）
     await expect(page).toHaveURL(/\/login\?next=%2Fnotifications&reason=expired$/);
     await expect(page.getByText(EXPIRED_MESSAGE)).toBeVisible();
     await loginViaUi(page);
@@ -546,7 +546,7 @@ test.describe('代替フロー: セッションの有効期限が切れた場合
     expect(new URL(page.url()).search).toBe('');
   });
 
-  test('期限切れで戻されたあと、ログイン画面を再読み込みしても、理由を示し続ける。ログイン後にログアウトしたときは、示さない（Issue #157。SC-01-1）', async ({
+  test('期限切れで戻されたあと、ログイン画面を再読み込みしても、理由を示し続ける。ログイン後にログアウトしたときは、示さない（SC-01-1）', async ({
     page,
     request,
   }) => {
@@ -569,7 +569,7 @@ test.describe('代替フロー: セッションの有効期限が切れた場合
     expect(page.url()).not.toContain('reason=');
   });
 
-  test('最初の訪問（未認証で、保護された画面・ログイン画面を開く）と、ログアウトのあとは、期限切れの理由を示さない。許可しない理由の印は、無視する（Issue #157。SC-01-1）', async ({
+  test('最初の訪問（未認証で、保護された画面・ログイン画面を開く）と、ログアウトのあとは、期限切れの理由を示さない。許可しない理由の印は、無視する（SC-01-1）', async ({
     page,
   }) => {
     await page.goto('/notifications');
@@ -672,7 +672,7 @@ test.describe('ログアウト: セッションを破棄する', () => {
   });
 });
 
-test.describe('管理者が決めたパスワードは、一時のもの。本人が最初のログインで変更する（Issue #245。D-45。FR-9.4・FR-9.7）', () => {
+test.describe('管理者が決めたパスワードは、一時のもの。本人が最初のログインで変更する（D-45。FR-9.4・FR-9.7）', () => {
   const TEMPORARY = USER_B.password;
   const OWN = 'Own-Passw0rd-1';
   const heading = (page: Page) => page.getByRole('heading', { name: 'パスワードの変更', level: 1 });
@@ -715,7 +715,7 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await expect(heading(page)).toHaveCount(0);
   });
 
-  test('パスワードの変更の画面の 3 つの欄（現在・新しい・確認）に、表示切替がある。既定は非表示で、欄ごとに切り替わる（Issue #157。SC-01-4）', async ({
+  test('パスワードの変更の画面の 3 つの欄（現在・新しい・確認）に、表示切替がある。既定は非表示で、欄ごとに切り替わる（SC-01-4）', async ({
     page,
     request,
   }) => {

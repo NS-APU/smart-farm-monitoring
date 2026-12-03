@@ -82,7 +82,7 @@ export const MESSAGES = {
     unreadNotifications: '未読の通知',
     lastReceived: '最終のデータ取得',
     notReceived: '未取得',
-    /** 手動のみの運用（自動取り込みが有効でない）のヘッダー。最終の手動入力の日時（Issue #202）。 */
+    /** 手動のみの運用（自動取り込みが有効でない）のヘッダー。最終の手動入力の日時。 */
     lastManualInput: '最終の手動入力',
     noManualInput: 'まだありません',
     stale: '古い',
@@ -91,7 +91,7 @@ export const MESSAGES = {
     userMenu: 'ユーザー',
     logout: 'ログアウト',
   },
-  /** ヘッダーのテーマのメニュー（Issue #352）。 */
+  /** ヘッダーのテーマのメニュー。 */
   theme: {
     label: 'テーマ',
     system: 'システム',
@@ -112,10 +112,10 @@ export const MESSAGES = {
   },
   dashboard: {
     title: 'ダッシュボード',
-    // 区画の見出しは、見分けがつく名前にする（Issue #356）: 「現在」（重点 2 観点のカード）／「期間の評価」（先頭に状態ごとの内訳、続いて 10 観点のカード。#604・#605）
-    /** 「現在」セクションの見出しの帯（重点 2 観点の大きなカード。#604・#619）。 */
+    // 区画の見出しは、見分けがつく名前にする: 「現在」（重点 2 観点のカード）／「期間の評価」（先頭に状態ごとの内訳、続いて 10 観点のカード）
+    /** 「現在」セクションの見出しの帯（重点 2 観点の大きなカード）。 */
     currentTitle: '現在',
-    /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない。#604）。 */
+    /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない）。 */
     periodTitle: '期間の評価',
     /** 見出しの対象期間。期間を選んでいないときは、既定の期間と、満足度の期間（違うため）。選んだときは、選んだ期間だけ。 */
     periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
@@ -127,12 +127,12 @@ export const MESSAGES = {
     unknownGuide: 'データ入力・取り込みを確認する',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
-    /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。#605。見える見出しはない。#619）。表の名前（読み上げ用。見えない）。総数を含める。 */
+    /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。見える見出しはない）。表の名前（読み上げ用。見えない）。総数を含める。 */
     breakdownCaption: (total: number) => `状態ごとの観点の数（全 ${total} 観点）`,
     breakdownColumnStatus: '状態',
     breakdownColumnCount: '件数',
     breakdownColumnShare: '割合',
-    /** 状態の意味の列（STATUS_MEANINGS。「状態の見かた」の代わり。#619）。 */
+    /** 状態の意味の列（STATUS_MEANINGS。「状態の見かた」の代わり）。 */
     breakdownColumnMeaning: '意味',
     /** ドーナツの中央の、総数の下の小さな単位。 */
     breakdownCenterUnit: '観点',
@@ -141,7 +141,7 @@ export const MESSAGES = {
     breakdownShare: (percent: number) => `${percent}%`,
     /** 行の説明（読み上げ用。見えない）。該当する観点の名前を並べる。 */
     breakdownDescription: (names: readonly string[]) => `該当する観点: ${names.join('、')}`,
-    /** ダッシュボードの対象（ハウス単位）の欄の名前（ラベル・読み上げ名）。ヘッダーの「対象の設備」から移した（Issue #355）。簡略に「対象」（#619 の論点 6）。 */
+    /** ダッシュボードの対象（ハウス単位）の欄の名前（ラベル・読み上げ名）。ヘッダーの「対象の設備」から移した。簡略に「対象」。 */
     targetFacility: '対象',
     /** ダッシュボードの期間の欄の名前（視点〔短期・長期〕は、ない）。 */
     periodShort: '期間',
@@ -154,13 +154,13 @@ export const MESSAGES = {
     periodDays: { 1: '直近 24 時間', 7: '直近7日', 30: '直近30日', 60: '直近60日', 90: '直近90日' },
     /**
      * 見出しの帯の名前（見出し行に、最終のデータ取得・最終の評価〔囲み〕と、警告のバッジを示す。開くと、データの状態の通知〔コールアウト〕と、更新の仕組みの説明を示す。
-     * 既定は、警告がなければ閉、あれば開。#603・#619）。
+     * 既定は、警告がなければ閉、あれば開）。
      */
     dataInfo: 'データの情報',
-    /** 見出し行の警告バッジ（アイコン＋短い文言。警告ごと。情報の通知〔手動のみの運用・未取得〕には付けない。#619 の論点 6）。 */
+    /** 見出し行の警告バッジ（アイコン＋短い文言。警告ごと。情報の通知〔手動のみの運用・未取得〕には付けない）。 */
     dataStaleBadge: '古いデータあり',
     evaluationStaleBadge: '評価が更新されていない',
-    /** 「推奨アクション」の帯（ADR-0028 の D-2。Issue #606）。重点 2 観点のうち、異常・注意のものだけを、項目として示す。 */
+    /** 「推奨アクション」の帯（ADR-0028 の D-2）。重点 2 観点のうち、異常・注意のものだけを、項目として示す。 */
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
     actionScope: { current: '現在', period: '期間の評価' },
@@ -171,13 +171,13 @@ export const MESSAGES = {
     /** 0 件で、判定できていない重点観点があるとき、同じ行の末尾に添える（観点名は、「・」でつなぐ）。 */
     actionsUnknownViewpoints: (names: readonly string[]) =>
       `（判定できていない観点: ${names.join('・')}）`,
-    /** 「収穫の情報」の帯（ADR-0028 の D-3。Issue #607）。タイルは、本日・今月の収穫量（単位は、収穫数の項目の定義の単位）。 */
+    /** 「収穫の情報」の帯（ADR-0028 の D-3）。タイルは、本日・今月の収穫量（単位は、収穫数の項目の定義の単位）。 */
     harvestInfo: '収穫の情報',
     harvestToday: '本日の収穫量',
     harvestMonth: '今月の収穫量',
     /** 本日の記録がないとき（値は「—」。0 では代用しない）の小さな注記。 */
     harvestTodayEmpty: '本日の記録がありません',
-    /** ミニ棒グラフ（#619 の論点 5）。題名は見える。読み上げ用の表の名前にもなる。 */
+    /** ミニ棒グラフ。題名は見える。読み上げ用の表の名前にもなる。 */
     harvestChartRecentTitle: '直近 7 日の日ごとの収穫数',
     harvestChartMonthTitle: '今月の日ごとの収穫数',
     harvestChartToday: '今日',
@@ -198,7 +198,7 @@ export const MESSAGES = {
     freshnessStale: 'データが古くなっています。取り込みの状況を確認してください',
     freshnessManual:
       '自動取り込みが有効でないため、手動入力のデータで評価しています。「古い」「未取得」の警告は、出しません',
-    /** 古い設備の名前（先頭の 3 つ。残りは「ほか N 件」）。全件は、開くと示す一覧（staleEquipmentList）に出す（Issue #158。ADR-0016 の D-12）。 */
+    /** 古い設備の名前（先頭の 3 つ。残りは「ほか N 件」）。全件は、開くと示す一覧（staleEquipmentList）に出す（ADR-0016 の D-12）。 */
     staleEquipment: (names: readonly string[], rest: number) =>
       `古い設備: ${names.map((name) => `「${name}」`).join('')}${rest > 0 ? `ほか ${String(rest)} 件` : ''}`,
     staleEquipmentList: (count: number) => `古い設備の一覧（${String(count)} 件）`,
@@ -206,14 +206,14 @@ export const MESSAGES = {
     staleEquipmentLastReceived: '最終の受信日時',
     staleEquipmentThreshold: '基準（分）',
     staleEquipmentMinutes: (minutes: number) => `${String(minutes)} 分`,
-    /** 評価が更新されていない警告（Issue #158。SC-02-6）。評価のジョブが止まると、古い状態が、現在のものに見えるため。 */
+    /** 評価が更新されていない警告（SC-02-6）。評価のジョブが止まると、古い状態が、現在のものに見えるため。 */
     evaluationStale: (evaluatedAt: string) =>
       `評価が更新されていません（最終の評価: ${evaluatedAt}）。評価の処理が止まっている可能性があり、表示のステータスは、現在の状態と違うことがあります`,
     /** 「データの情報」の帯の、「最終の評価」の説明（ADR-0014。手動入力の保存後の反映の遅れを含む）。 */
     evaluatedAtHintName: '最終の評価',
     evaluatedAtHint: (staleMinutes: number) =>
       `ステータスは、${String(EVALUATION_INTERVAL_MINUTES)} 分ごとの定期の評価で更新されます。手動入力を保存しても、ステータスへの反映に、最大 ${String(EVALUATION_INTERVAL_MINUTES)} 分かかることがあります。${String(staleMinutes)} 分以上更新されないときは、警告を出します`,
-    /** 「データの情報」の帯の、「最終のデータ取得」の説明（Issue #158。SC-11-9。ADR-0016 の D-11・D-12）。 */
+    /** 「データの情報」の帯の、「最終のデータ取得」の説明（SC-11-9。ADR-0016 の D-11・D-12）。 */
     lastReceivedHintName: '最終のデータ取得',
     lastReceivedHint: (refreshSeconds: number) =>
       `画面は、${String(refreshSeconds)} 秒ごとに更新されますが、新しいデータが増えるのは、設備ごとの取得間隔ごとです（取得間隔は、ハウス・設備の画面で設定します）。取り込み画面の「自動取り込みを有効にする」を外すと、手動のみの運用になり、「データが古い」の警告は出なくなります`,
@@ -231,7 +231,7 @@ export const MESSAGES = {
     goDataEntry: 'データ入力へ',
     goIngestion: '取り込みへ',
   },
-  /** ヘルプヒント（「?」）と、折りたたみ式の凡例（Issue #154）。 */
+  /** ヘルプヒント（「?」）と、折りたたみ式の凡例。 */
   help: {
     /** ヘルプヒントのボタンの名前（読み上げ）。対象の名前を含める。 */
     hintLabel: (name: string) => `${name}の説明`,
@@ -248,7 +248,7 @@ export const MESSAGES = {
   viewpoint: {
     breadcrumb: 'パンくず',
     backToDashboard: 'ダッシュボード',
-    /** ダッシュボードから開く、観点の詳細の右からのドロワー（Issue #357）。 */
+    /** ダッシュボードから開く、観点の詳細の右からのドロワー。 */
     drawer: {
       label: (viewpointName: string) => `${viewpointName}の詳細`,
       close: '観点の詳細を閉じる',
@@ -264,13 +264,13 @@ export const MESSAGES = {
     diagnosis: '診断結果',
     diagnosticMessage: '診断メッセージ',
     recommendedAction: '推奨アクション',
-    /** 診断結果の 2 つの欄（FR-5.6。#591）。 */
+    /** 診断結果の 2 つの欄（FR-5.6）。 */
     currentTitle: '現在',
     /** 「現在」の見出しに添える、観点ごとの基準（ADR-0028 の D-1）。収穫速度・環境適応性は最新の値（記録の時刻つき）。 */
     currentTitleWithBasis: (basis: string) => `現在 ─ ${basis}`,
     currentBasisLatest: (recordedTime: string | null) =>
       recordedTime === null ? '最新の値' : `最新の値（${recordedTime} の記録）`,
-    /** 古さの上限を超えた「現在」の値の注記（状態は「不明」のまま、本日の最新の値を、判定の印なしで示す。#619 の論点 7）。 */
+    /** 古さの上限を超えた「現在」の値の注記（状態は「不明」のまま、本日の最新の値を、判定の印なしで示す）。 */
     currentStaleValueNote: (recordedTime: string) =>
       `この値は ${recordedTime} の記録です（古いため、状態は判定していません）`,
     /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
@@ -287,7 +287,7 @@ export const MESSAGES = {
       'データ不足のため評価できません。次の画面で、データの取得・入力を確認してください',
     notApplicable: 'ハウスまたは対象の設備を選び直してください',
     /**
-     * 評価しない設備を選んでいるときの案内（Issue #156）。観点の名称が分かるときは、名称を添える。
+     * 評価しない設備を選んでいるときの案内。観点の名称が分かるときは、名称を添える。
      * evaluatedBy: その観点を評価する設備の種類の表示名（ハウスを除く。ロボット・センサー）。空なら、ハウスだけで評価する。
      */
     notApplicableEvaluatedBy: (

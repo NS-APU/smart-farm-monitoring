@@ -1,6 +1,6 @@
 /**
  * 認証・資格情報（AuthPort・CredentialPort）の契約テスト。ローカルの実装と、Cognito の実装（偽の Cognito。実際の AWS には、
- * 接続しない）に、同じシナリオを適用する（Issue #74。ADR-0008）。ログイン・更新・ログアウト・トークンの検証・セッションの失効・
+ * 接続しない）に、同じシナリオを適用する（ADR-0008）。ログイン・更新・ログアウト・トークンの検証・セッションの失効・
  * ログインの試行回数の制限・ユーザー管理（作成・パスワードの再設定・削除）が、どちらでも、同じ振る舞いになることを確かめる。
  * 実装ごとに違う振る舞い（本人のパスワードの再設定で、現在のセッションを残すか）は、末尾に、実装ごとに書く。
  */
@@ -132,7 +132,7 @@ function cognitoFactory(name: string, revokeSameSecond: boolean): Factory {
 }
 
 const COGNITO: Factory = cognitoFactory('Cognito（偽）', false);
-/** 全セッションの失効と同じ秒に発行したトークンも、失効として扱う Cognito（実際の挙動。Issue #245）。 */
+/** 全セッションの失効と同じ秒に発行したトークンも、失効として扱う Cognito（実際の挙動）。 */
 const COGNITO_SAME_SECOND: Factory = cognitoFactory('Cognito（偽。同じ秒の失効あり）', true);
 
 const FACTORIES: readonly Factory[] = [LOCAL, COGNITO];
@@ -472,7 +472,7 @@ describe('実装ごとに違う振る舞い（ADR-0008）', () => {
   });
 
   describe.each([LOCAL, COGNITO_SAME_SECOND])(
-    '管理者が決めたパスワードは、一時のもの。本人が変更する（Issue #245。D-45。$name）',
+    '管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name）',
     ({ create }) => {
       const TEMPORARY = 'Dummy-Passw0rd-temp';
       const OWN = 'Dummy-Passw0rd-own';

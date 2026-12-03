@@ -1,4 +1,4 @@
-/** Web Push の本文（通知の見出し・本文・識別子。Issue #241）の単体テスト。形式は、共有のスキーマ（PushPayloadSchema）に合わせる。 */
+/** Web Push の本文（通知の見出し・本文・識別子）の単体テスト。形式は、共有のスキーマ（PushPayloadSchema）に合わせる。 */
 
 import { describe, expect, it } from 'vitest';
 import { PushPayloadSchema, type Notification } from '@smart-farm/shared/schemas/notification';
@@ -44,7 +44,7 @@ describe('buildPushPayload', () => {
   });
 });
 
-describe('buildPushPayload: 評価の種類（Issue #608）', () => {
+describe('buildPushPayload: 評価の種類', () => {
   it('本文の先頭近くにある評価の種類（［現在］・［期間の評価］）は、上限を超えて切り詰めても、残る', () => {
     const message = `【異常】収穫精度（ロボット1）［現在］: ${'あ'.repeat(PUSH_MESSAGE_MAX_LENGTH)}`;
 
@@ -55,7 +55,7 @@ describe('buildPushPayload: 評価の種類（Issue #608）', () => {
   });
 });
 
-describe('buildTestPushPayload（テスト通知の本文。#159 SC-15-2）', () => {
+describe('buildTestPushPayload（テスト通知の本文。SC-15-2）', () => {
   it('見出しは「テスト通知」。通知の識別子は、固定の `test`（通知の記録に結び付かない）。共有のスキーマ（PushPayloadSchema）に適合する', () => {
     const payload = buildTestPushPayload();
 

@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤の復旧後の連携（#195 の #203。ADR-0016 の D-06）の結合テスト。
+ * 農業情報基盤の復旧後の連携（ADR-0016 の D-06）の結合テスト。
  * 送信に成功したら、溜まった保留・失敗の項目の次の試行を、すぐ（今）に戻す（1 回の成功につき、最大でバッチの件数）。
  */
 
@@ -55,7 +55,7 @@ async function enqueue(service: ReturnType<typeof setup>['service'], refs: reado
   }
 }
 
-describe('送信に成功したら、溜まった項目を、すぐ送る（#203）', () => {
+describe('送信に成功したら、溜まった項目を、すぐ送る', () => {
   it('停止の間に保留になった項目は、復旧後の最初の成功の直後の実行で、再試行の間隔を待たずに送る', async () => {
     const { clock, service, sent, setDown } = setup();
     await enqueue(service, ['a', 'b']);

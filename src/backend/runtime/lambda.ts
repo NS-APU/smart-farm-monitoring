@@ -22,7 +22,7 @@ type LambdaHandler = ReturnType<typeof handle>;
 /** テストで、組み立てを差し替えるための依存。 */
 export interface LambdaHandlerDeps {
   readonly createContainer?: typeof createContainer;
-  /** オリジンの秘密を、Secrets Manager から読む関数（テストで、偽物に差し替える。Issue #102）。 */
+  /** オリジンの秘密を、Secrets Manager から読む関数（テストで、偽物に差し替える）。 */
   readonly readOriginSecret?: OriginSecretReader;
 }
 
@@ -38,7 +38,7 @@ export function createLambdaHandler(
 
   async function initialize(): Promise<LambdaHandler> {
     const config = parseLambdaConfig(env);
-    // 本番の API は、関数の URL の直接の呼び出しを拒否する（秘密のヘッダーの検証。Issue #102）。設定がないまま、黙って無効にならないよう、起動しない
+    // 本番の API は、関数の URL の直接の呼び出しを拒否する（秘密のヘッダーの検証）。設定がないまま、黙って無効にならないよう、起動しない
     if (config.mode === 'production' && config.originVerifyArn === undefined) {
       throw new ConfigError('本番の API の Lambda では、環境変数 ORIGIN_VERIFY_ARN が必須です');
     }

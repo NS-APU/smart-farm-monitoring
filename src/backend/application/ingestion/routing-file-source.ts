@@ -1,5 +1,5 @@
 /**
- * HTTP のファイルサーバーのファイルソース（Issue #172・#119・#344・#367。ADR-0022・ADR-0023・ADR-0025・ADR-0026）。
+ * HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0023・ADR-0025・ADR-0026）。
  * 接続設定（HTTP）に従い、秘密情報（SecretPort）から認証のヘッダーを組み立て、**設備ごとのファイルパス**（設備の `sourceFilePath`）に、
  * 接続テスト・一覧（メタデータ）・取得のリクエストを送る。取り込み元の種別（ロボット・センサー）に合う、有効な設備が対象。
  * 接続は、**設備ごと**だけ（認証情報も、設備ごと）。接続がない設備は、「接続先が設定されていません」の失敗にする
@@ -47,7 +47,7 @@ export interface HttpFileClient {
 
 export interface RoutingFileSourceDeps {
   readonly ingestionSettings: Pick<IngestionSettings, 'listSources'>;
-  /** 設備ごとの接続（Issue #367。ADR-0026）。設備に接続がなければ、「接続先が設定されていません」の失敗にする。 */
+  /** 設備ごとの接続（ADR-0026）。設備に接続がなければ、「接続先が設定されていません」の失敗にする。 */
   readonly equipmentConnections: Pick<EquipmentConnections, 'list'>;
   readonly equipment: Pick<EquipmentRepository, 'list'>;
   readonly secrets: SecretPort;
@@ -118,7 +118,7 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
 
   /**
    * 取得の対象（取り込み元の種別に合う、有効な設備の、ファイルパスと、解決した接続）。設備 ID の順。
-   * `paths` を指定すると、そのパスの設備だけ（設備ごとの取得間隔。Issue #197）。設備ごとの接続は、1 回の操作で 1 回だけ読む。
+   * `paths` を指定すると、そのパスの設備だけ（設備ごとの取得間隔）。設備ごとの接続は、1 回の操作で 1 回だけ読む。
    */
   async function targetsOf(source: HttpSource, paths?: readonly string[]): Promise<Target[]> {
     const wanted = paths === undefined ? undefined : new Set(paths);

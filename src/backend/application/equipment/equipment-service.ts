@@ -56,13 +56,13 @@ export interface EquipmentService {
 
 export interface EquipmentServiceDeps {
   readonly equipment: EquipmentRepository;
-  /** 削除した設備のデータ上の識別子を残す（Issue #231）。 */
+  /** 削除した設備のデータ上の識別子を残す。 */
   readonly settings: SettingsRepository;
-  /** 設備の名前・ID を、連携キューに積む（登録・修正のとき。Issue #177。ADR-0024）。 */
+  /** 設備の名前・ID を、連携キューに積む（登録・修正のとき。ADR-0024）。 */
   readonly federation: Pick<FederationService, 'enqueue'>;
-  /** 設備のデータの削除を依頼する（D-28。Issue #229）。 */
+  /** 設備のデータの削除を依頼する（D-28）。 */
   readonly deletion: Pick<EquipmentDeletionService, 'request' | 'isDeleting'>;
-  /** 設備を削除したとき、その設備ごとの接続を削除する（Issue #367。ADR-0026。省略は、何もしない）。 */
+  /** 設備を削除したとき、その設備ごとの接続を削除する（ADR-0026。省略は、何もしない）。 */
   readonly equipmentConnections?: Pick<EquipmentConnections, 'remove'>;
   readonly audit: AuditService;
   readonly evaluation: EvaluationService;
@@ -264,7 +264,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         target.equipmentType === 'FACILITY'
           ? (await repository.list()).filter((item) => item.facilityId === equipmentId)
           : [];
-      // 取り込みで、削除済みの設備のレコードを、別に数えるため、データ上の識別子を残す（設備の記録が消えても〔#229〕、判定できる）
+      // 取り込みで、削除済みの設備のレコードを、別に数えるため、データ上の識別子を残す（設備の記録が消えても、判定できる）
       await recordDeletedExternalIds(settingsRepository, [target, ...children], clock.now());
       for (const equipment of [target, ...children]) {
         await repository.save({ ...equipment, isDeleted: true });

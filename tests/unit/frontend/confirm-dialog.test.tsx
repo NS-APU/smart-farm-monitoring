@@ -1,5 +1,5 @@
 /**
- * 確認のダイアログ（ConfirmDialog。Issue #153）の、対象の項目（ラベルと値）と、影響の説明（注記）の単体テスト。
+ * 確認のダイアログ（ConfirmDialog）の、対象の項目（ラベルと値）と、影響の説明（注記）の単体テスト。
  * フォーカス・キーボード操作は、accessibility.test.tsx。
  */
 
@@ -16,7 +16,7 @@ const BASE = {
   onCancel: () => undefined,
 } as const;
 
-describe('確認のダイアログ: 対象の項目と影響の説明（#153）', () => {
+describe('確認のダイアログ: 対象の項目と影響の説明', () => {
   it('対象の項目（ラベルと値）を、渡した順に、定義リスト（dt・dd）で示す', () => {
     render(
       <ConfirmDialog
@@ -71,7 +71,7 @@ describe('確認のダイアログ: 対象の項目と影響の説明（#153）'
   });
 });
 
-describe('確認のダイアログ: 名前を入力して確認する（D-28。#229）', () => {
+describe('確認のダイアログ: 名前を入力して確認する（D-28）', () => {
   const CONFIRMATION = {
     label: '確認のため、ハウスの名前を入力してください',
     expected: '第1ハウス',

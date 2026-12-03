@@ -72,7 +72,7 @@ describe('GitHub Actions の OIDC のスタック', () => {
   });
 
   it('主体（sub）の接頭辞を指定すると、不変の ID の形式（組織・リポジトリの ID を含む）を条件にできる', () => {
-    // GitHub の新しい既定では、トークンの sub は、リポジトリの名前ではなく、ID を含む形になる（Issue #87）
+    // GitHub の新しい既定では、トークンの sub は、リポジトリの名前ではなく、ID を含む形になる
     build({ subjectPrefix: 'repo:example-org@111/example-repo@222' }).hasResourceProperties(
       'AWS::IAM::Role',
       {
@@ -123,7 +123,7 @@ describe('GitHub Actions の OIDC のスタック', () => {
     ]);
   });
 
-  it('ロールは、開発サイトと本番サイトの 2 つ（Issue #117）。本番のロールを引き受けられるのは、Environment「production」のジョブだけ', () => {
+  it('ロールは、開発サイトと本番サイトの 2 つ。本番のロールを引き受けられるのは、Environment「production」のジョブだけ', () => {
     const template = build();
     template.resourceCountIs('AWS::IAM::Role', 2);
     template.hasResourceProperties('AWS::IAM::Role', {

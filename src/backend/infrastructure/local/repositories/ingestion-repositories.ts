@@ -65,7 +65,7 @@ export interface LocalIngestionRepository {
 }
 
 /**
- * 取り込みログの期限切れ（90 日。Issue #230）は、時計を渡したときだけ、読み書きのときに消す
+ * 取り込みログの期限切れ（90 日）は、時計を渡したときだけ、読み書きのときに消す
  * （DynamoDB 実装は、TTL で消える。時計がないと、固定の日付のデータを使うテストが、時間の経過で壊れるため、消さない）。
  */
 export function createIngestionRepository(
@@ -103,7 +103,7 @@ export function createIngestionRepository(
 
   const repository: IngestionRepository = {
     findIngestedFile(sourceId, fileId, contentHash) {
-      // 同じ識別子の、最新の版が、同じハッシュなら、取り込み済み（結果を問わない。Issue #201）
+      // 同じ識別子の、最新の版が、同じハッシュなら、取り込み済み（結果を問わない）
       const latest = ingestedFiles.get(`${sourceId}#${fileId}`);
       return Promise.resolve(latest?.contentHash === contentHash ? latest : undefined);
     },
@@ -228,7 +228,7 @@ const SentPurgedSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
-/** 連携ログ・送信済みの連携項目の期限切れ（90 日。Issue #230）は、取り込みログと同じく、時計を渡したときだけ消す。 */
+/** 連携ログ・送信済みの連携項目の期限切れ（90 日）は、取り込みログと同じく、時計を渡したときだけ消す。 */
 export function createFederationRepository(
   store: LocalStore,
   clock?: ClockPort,

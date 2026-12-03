@@ -1,5 +1,5 @@
 /**
- * 取り込みのテストの、HTTP のファイルサーバー（Issue #344。ADR-0025）の準備。モックのファイルサーバー（`context.placeFile`・`placeFixture`・
+ * 取り込みのテストの、HTTP のファイルサーバー（ADR-0025）の準備。モックのファイルサーバー（`context.placeFile`・`placeFixture`・
  * `faults.fileServer`）の置き換え。
  * - `useHttpFileServer(context)`: テスト用の HTTP サーバー（http-file-server.ts）を立てる。接続は、**設備ごと**（ADR-0026。共通の接続はない）で、
  *   ファイルのパスを設備に設定するとき（`files.*`）に、その設備の接続を、そのサーバー（127.0.0.1。HTTP・認証なし）にする。コンテキストは、`HTTP_FILE_SOURCE_ALLOW_PRIVATE=true` で作る（`HTTP_FILES_ENV`。

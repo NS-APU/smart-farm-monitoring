@@ -66,7 +66,7 @@ jobs:
       # - タグではなく、ダイジェスト（内容のハッシュ）で固定する（タグは、あとから別のイメージに付け替えられるため）。
       #   更新するときは、新しいタグのダイジェストに差し替える（`public.ecr.aws/aws-dynamodb-local/aws-dynamodb-local` で確認）。
       # - 取得先は、3 つ。ECR Public の匿名の取得には、GitHub のランナーの共有の IP からの取得量の上限があり、
-      #   `toomanyrequests: Data limit exceeded` で失敗することがある（Issue #95 の PR で発生）。同じダイジェストのため、
+      #   `toomanyrequests: Data limit exceeded` で失敗することがある（ある PR で発生した）。同じダイジェストのため、
       #   どこから取得しても、同じ内容。上から順に、各 3 回まで試す。
       - name: DynamoDB Local を起動する
         run: |
@@ -119,7 +119,7 @@ jobs:
   #
   # E2E は、4 つに分けて（シャード）、別のランナーで並行して実行する。各シャードは、自分のサーバー（Vite・バックエンド）を起動する
   # ため、状態は共有しない。ブラウザとシステムのライブラリは、Playwright の公式のコンテナ（ダイジェストで固定）に入っているため、
-  # `apt` を使わない（Ubuntu のミラーが遅いと、導入だけで 20 分以上かかったため。Issue #185）。
+  # `apt` を使わない（Ubuntu のミラーが遅いと、導入だけで 20 分以上かかったため）。
   # Playwright の版（package.json・pnpm-lock.yaml）を上げるときは、下のコンテナの版とダイジェストも、合わせて更新する
   # （合っていないと、下の「Playwright の版を確かめる」のステップが、失敗して知らせる）。
   e2e-shard:

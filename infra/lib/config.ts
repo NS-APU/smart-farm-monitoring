@@ -1,17 +1,17 @@
 /**
  * IaC の設定（環境変数）。アカウント ID・ドメイン名・ホストゾーン名は、リポジトリに書かず、環境変数で渡す。
  * - AWS のアカウント: CDK が、認証（プロファイル・OIDC のロール）から、CDK_DEFAULT_ACCOUNT に設定する
- * - SFM_ENVIRONMENT: サイトの環境（development（既定）・production。Issue #117。ADR-0013）。スタックの名前・タグ・構成が変わる。
+ * - SFM_ENVIRONMENT: サイトの環境（development（既定）・production。ADR-0013）。スタックの名前・タグ・構成が変わる。
  *   開発サイトの既存の名前（SfmData・SfmEvaluation）は、変えない
  * - SFM_DOMAIN_NAME・SFM_HOSTED_ZONE_NAME: 独自のサブドメインを使うときだけ、2 つとも指定する
  * - SFM_LOGIN_FAILURE_LIMIT・SFM_LOGIN_FAILURE_WINDOW_MINUTES: 接続元ごとのログインの失敗の制限（失敗の回数・時間（分））。
  *   API の Lambda の環境変数 LOGIN_FAILURE_LIMIT・LOGIN_FAILURE_WINDOW_MINUTES になる。指定しなければ、5 回 / 15 分
- *   （Issue #244。D-44）。値を変えるときは、環境変数を指定して、デプロイし直す（コードの変更は、要らない）
- * - SFM_WEB_PUSH_PUBLIC_KEY・SFM_WEB_PUSH_SUBJECT: Web Push の実配信（#241。ADR-0019 の D-36）。2 つとも指定したときだけ、
+ *   （D-44）。値を変えるときは、環境変数を指定して、デプロイし直す（コードの変更は、要らない）
+ * - SFM_WEB_PUSH_PUBLIC_KEY・SFM_WEB_PUSH_SUBJECT: Web Push の実配信（ADR-0019 の D-36）。2 つとも指定したときだけ、
  *   API・ジョブの Lambda の環境変数 WEB_PUSH_DELIVERY=vapid・WEB_PUSH_PUBLIC_KEY・WEB_PUSH_SUBJECT になる。
  *   公開鍵は、VAPID の公開鍵（公開の値）。連絡先は、アプリの https の URL（個人のメールアドレスは使わない）。
  *   秘密鍵は、ここには指定しない（パラメータストアの `<環境のパス>web-push/vapid-private-key`。手順は、operations.md）
- * - SFM_FILE_SERVER_RESERVED_CONCURRENCY: 自前のファイルサーバー（#298。ADR-0027）の関数の、同時実行数の上限（1〜1000）。
+ * - SFM_FILE_SERVER_RESERVED_CONCURRENCY: 自前のファイルサーバー（ADR-0027）の関数の、同時実行数の上限（1〜1000）。
  *   指定しなければ、10。アカウントの Lambda の同時実行数の上限が小さいと、設定できない（デプロイが失敗する）。その場合は、
  *   上限を確認して、この値を調整する（手順は、operations.md）
  */
@@ -28,7 +28,7 @@ export const REGION = 'ap-northeast-1';
 export const CERTIFICATE_REGION = 'us-east-1';
 export const GITHUB_REPOSITORY = 'NS-APU/smart-farm-monitoring';
 /**
- * GitHub の OIDC トークンの `sub` の接頭辞（不変の ID の形式。Issue #87）。
+ * GitHub の OIDC トークンの `sub` の接頭辞（不変の ID の形式）。
  * このリポジトリは、GitHub の新しい既定（`use_immutable_subject: true`）で、`sub` が、名前ではなく、組織・リポジトリの
  * ID を含む形（`<この接頭辞>:environment:<Environment 名>`）になる。リポジトリの名前変更・移管による、なりすましを防げる。
  * 組織・リポジトリの ID は、公開の情報（秘密ではない）。確認方法:

@@ -275,7 +275,7 @@ describe('通知の規則', () => {
     expect(message).toBe('【注意】収穫精度（収穫ロボット1）［現在］: 収穫精度: 注意。');
   });
 
-  describe('通知の評価の種類の選び方（Issue #608。ADR-0028 の D-1）', () => {
+  describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
     it('「現在」だけが、通知するステータスなら、「現在」', () => {
       expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');
     });
@@ -312,7 +312,7 @@ describe('取り込んだ値の品質の判定', () => {
     expect(classifyValue('statusCode', 'RUNNING', context)).toEqual({ quality: 'VALID' });
   });
 
-  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い。#192）', () => {
+  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い）', () => {
     expect(classifyValue('harvestSecondsPerFruit', 301, context)).toEqual({ quality: 'VALID' });
     expect(classifyValue('harvestSecondsPerFruit', 3600, context)).toEqual({ quality: 'VALID' });
   });

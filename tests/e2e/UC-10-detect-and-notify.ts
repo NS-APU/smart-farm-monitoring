@@ -353,7 +353,7 @@ test.describe('通知の単位は、設備（D-19 の論点 3。ハウスの集�
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(environmentRows(page)).toContainText('環境センサー2');
     // ハウスの結果（最も悪い設備の結果）は、通知せず、ダッシュボードに示す。どの設備かが、診断メッセージの先頭に入る
-    // （診断メッセージは、カードには出さず、観点の詳細で読む。#619）
+    // （診断メッセージは、カードには出さず、観点の詳細で読む）
     await openAs(page, '/');
     const card = page.getByTestId('period-environmentalAdaptability');
     await expect(card.locator('.status-badge')).toContainText('異常');
@@ -566,7 +566,7 @@ test.describe('基本フロー: ロボットの異常も、栽培環境の異常
       expect(robot).toHaveLength(1);
       expect(robot[0]?.status).toBe(item.level);
       expect(robot[0]?.message).toContain(`【${item.expected}】収穫精度（収穫ロボット1）`);
-      // 収穫精度は、「現在」を持たない（#619 の論点 1）。通知は、「期間の評価」だけで判定し、本文もそれを示す
+      // 収穫精度は、「現在」を持たない。通知は、「期間の評価」だけで判定し、本文もそれを示す
       expect(robot[0]?.message).toContain('［期間の評価］');
       expect(robot[0]?.message).not.toContain('［現在］');
       expect(robot[0]?.readState).toBe('UNREAD');

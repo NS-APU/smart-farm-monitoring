@@ -1,7 +1,7 @@
 /**
  * 認証の状態（セッション）と、API クライアントの提供。
  * 未認証のアクセスは、ログイン画面へ誘導する（FR-9.1）。セッションの有効期限が切れた場合は、再ログインを求める
- * （ログイン画面は、期限切れの理由を示す。Issue #157。SC-01-1）。
+ * （ログイン画面は、期限切れの理由を示す。SC-01-1）。
  */
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';

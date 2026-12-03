@@ -119,7 +119,7 @@ describe('保存後の評価の対象', () => {
     const context = await setup();
     const { entry } = await context.container.manualEntryService.create(input(ROBOT_ID), ACTOR);
 
-    // ハウスに入力できるカテゴリは、満足度情報だけ（Issue #360）。対象とカテゴリを変える修正
+    // ハウスに入力できるカテゴリは、満足度情報だけ。対象とカテゴリを変える修正
     await context.container.manualEntryService.update(
       entry.entryId,
       {
@@ -139,7 +139,7 @@ describe('保存後の評価の対象', () => {
   });
 });
 
-describe('保存の応答を遅くしないため、DynamoDB への往復を直列にしない（Issue #79）', () => {
+describe('保存の応答を遅くしないため、DynamoDB への往復を直列にしない', () => {
   const ACTOR = toUserId('test-actor');
 
   /** 呼び出しの重なりの最大数を数える（重なりを確かめるため、各呼び出しを、少し遅らせる）。 */

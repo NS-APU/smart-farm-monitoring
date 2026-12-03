@@ -81,7 +81,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const banner = page.getByRole('banner');
   const menu = (name: string) =>
     page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name, exact: true });
-  // 観点の詳細は、ダッシュボードの上の右からのドロワーに開く（Issue #357）。ダッシュボードへ戻るのは、ドロワーを閉じる操作
+  // 観点の詳細は、ダッシュボードの上の右からのドロワーに開く。ダッシュボードへ戻るのは、ドロワーを閉じる操作
   const drawerClose = () =>
     page.getByRole('dialog').getByRole('button', { name: '観点の詳細を閉じる' });
   const backToDashboard = (): Promise<unknown> =>
@@ -132,7 +132,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     },
   );
   await screenshot(page, '01-dashboard-house1');
-  // 対象のハウス（ダッシュボードはハウス単位。ロボット・センサーは、観点の詳細の「対象の設備」で選ぶ。Issue #355）
+  // 対象のハウス（ダッシュボードはハウス単位。ロボット・センサーは、観点の詳細の「対象の設備」で選ぶ）
   const switchHouse = async (id: string, name: string, what: string): Promise<void> => {
     await m(
       'UC-01',
@@ -249,7 +249,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       await screenshot(page, '05-trend-30days');
     }
   }
-  // 視点（短期・長期）の切り替えは、ない。「現在」（短期の評価）は、診断の欄に、常に並んで示される（#591）
+  // 視点（短期・長期）の切り替えは、ない。「現在」（短期の評価）は、診断の欄に、常に並んで示される
   await m(
     'UC-03',
     '「現在」と「期間の評価」を並べて確認する',
@@ -271,7 +271,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await backToDashboard();
 
-  // 他の設備の観点の詳細（ロボット・センサー）: 観点の詳細を開いてから、「対象の設備」に選ぶ（Issue #355）
+  // 他の設備の観点の詳細（ロボット・センサー）: 観点の詳細を開いてから、「対象の設備」に選ぶ
   await m('UC-02', '観点「耐久性」の詳細を開く', '観点の詳細（SC-03）', 'screen', {
     act: () => page.getByTestId('period-durability').getByRole('heading').getByRole('link').click(),
     respond: () => expectDetailShown(page),
@@ -353,7 +353,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   // ---------------------------------------------------------------------------------------------
   // UC-20 計測データ（約60万件）の一覧
   // ---------------------------------------------------------------------------------------------
-  // 日時順（既定）は、1 回の計測ごとの行（measurement-row）。値・カテゴリの順は、項目ごとの行（observation-row。#363）
+  // 日時順（既定）は、1 回の計測ごとの行（measurement-row）。値・カテゴリの順は、項目ごとの行（observation-row）
   const measurementRows = rowsOf(page, 'measurement-row');
   await m('UC-20', 'メニューから「計測データ」を開く', '計測データ（SC-09）', 'screen', {
     act: () => menu('計測データ').click(),
@@ -419,7 +419,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     },
     respond: () => expectListShown(page, 'measurement-row'),
   });
-  // 値・カテゴリの順の並べ替えと、キーワード検索は、期間（31 日以内）が必須（#91）のため、ここまで、直近 30 日の期間を指定したまま計測した
+  // 値・カテゴリの順の並べ替えと、キーワード検索は、期間（31 日以内）が必須のため、ここまで、直近 30 日の期間を指定したまま計測した
   await m('UC-20', '期間の絞り込みを解除する', '計測データ（SC-09）', 'screen', {
     act: async () => {
       await page.getByLabel('期間（開始日）').fill('');
@@ -818,13 +818,13 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     ['robot', 'ロボットデータ'],
     ['environment-sensor', '環境センサーデータ'],
   ] as const) {
-    // 取得間隔・接続は、設備ごとの設定（Issue #197・#367）。この画面では、自動取り込みの有効／無効（変えずに）の保存を押す
+    // 取得間隔・接続は、設備ごとの設定。この画面では、自動取り込みの有効／無効（変えずに）の保存を押す
     await m('UC-15', `${name}の「設定を保存」を押す`, '取り込み（SC-11）', 'operation', {
       act: () => sourceCard(id).getByRole('button', { name: '設定を保存' }).click(),
       respond: () => expect(result(id)).toHaveText('設定を保存しました'),
     });
   }
-  // 接続テストは、設備ごとの表の「接続テスト」（Issue #367）。シードの最初のロボットで行う
+  // 接続テストは、設備ごとの表の「接続テスト」。シードの最初のロボットで行う
   const firstRobotId = seededUnits()[0]?.robot.equipmentId ?? '';
   await m(
     'UC-15',
@@ -904,7 +904,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   // UC-16 取り込みのログ・連携の状況の絞り込み・ページ送り
   const logs = page.getByTestId('ingestion-logs');
   await m('UC-16', '取り込みのログを、設備（ロボット）で絞り込む', '取り込み（SC-11）', 'screen', {
-    // 取り込み元の選択は、設備の選択に変わった（Issue #201）。設備の絞り込みは、その設備の取り込み元の失敗も含む
+    // 取り込み元の選択は、設備の選択に変わった。設備の絞り込みは、その設備の取り込み元の失敗も含む
     act: () => logs.getByLabel('設備', { exact: true }).selectOption('ROBOT-01'),
     respond: async () => {
       await expect(loadingView(page)).toHaveCount(0);
@@ -1017,7 +1017,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       respond: () => expectDetailShown(page),
     },
   );
-  // 通知の「詳細を確認」は、ダッシュボード上のドロワーで開く（#159 の SC-05-6）。メニューへ移る前に、閉じる
+  // 通知の「詳細を確認」は、ダッシュボード上のドロワーで開く（SC-05-6）。メニューへ移る前に、閉じる
   await page.keyboard.press('Escape');
   await m('UC-22', '通知の一覧に戻る（メニュー）', '通知（SC-05）', 'screen', {
     act: () => page.getByRole('link', { name: /^未読の通知/ }).click(),
@@ -1059,7 +1059,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       },
     });
   }
-  // 未読が 100 件以上のとき、バッジは「99+」のまま変わらないため、実際の件数を持つ、リンクの名前（「未読の通知: N件」）で確かめる（Issue #351）
+  // 未読が 100 件以上のとき、バッジは「99+」のまま変わらないため、実際の件数を持つ、リンクの名前（「未読の通知: N件」）で確かめる
   const unreadLink = page.getByRole('link', { name: /^未読の通知/ });
   const unreadBefore = (await unreadLink.getAttribute('aria-label')) ?? '';
   await m('UC-22', '先頭の通知の「既読にする」を押す', '通知（SC-05）', 'operation', {
@@ -1109,7 +1109,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     },
   });
   await screenshot(page, '14-equipment');
-  // 登録は、表の上のボタンで開くダイアログで行う（#364。成功すると閉じる）。ボタンを押す操作は、計測しない
+  // 登録は、表の上のボタンで開くダイアログで行う（成功すると閉じる）。ボタンを押す操作は、計測しない
   await page.getByRole('button', { name: 'ハウスの登録' }).click();
   await facilityForm.getByLabel('設備ID').fill('HOUSE-ADDED');
   await facilityForm.getByLabel('名称').fill('負荷試験の追加ハウス');
@@ -1152,7 +1152,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .filter({ hasText: 'ROBOT-ADDED' })
         .getByRole('button', { name: '修正' })
         .click(),
-    // 設備のダイアログは、「取り込み元の接続」の欄の読み込み（取り込みの取得）まで含めて、表示できたとする（Issue #367）
+    // 設備のダイアログは、「取り込み元の接続」の欄の読み込み（取り込みの取得）まで含めて、表示できたとする
     respond: async () => {
       await expect(page.getByTestId('equipment-edit')).toBeVisible();
       await expect(page.getByTestId('equipment-connection')).toBeVisible();
@@ -1164,7 +1164,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
     respond: () => expect(equipmentNotice).toHaveText('修正しました'),
   });
-  // 設備ごとの接続（Issue #367）: 修正のダイアログで、取り込み元の接続（ホスト名・ポート）を入力して保存する（設備を保存してから、接続を保存する）
+  // 設備ごとの接続: 修正のダイアログで、取り込み元の接続（ホスト名・ポート）を入力して保存する（設備を保存してから、接続を保存する）
   await equipmentRows
     .filter({ hasText: 'ROBOT-ADDED' })
     .getByRole('button', { name: '修正' })

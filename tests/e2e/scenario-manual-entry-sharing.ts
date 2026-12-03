@@ -32,7 +32,7 @@ import { userLabelText, itemListQuery } from './support/pages.ts';
 import { expandPanel } from './support/helpers.ts';
 
 const notificationRows = (page: Page) => page.getByTestId('notification-row');
-/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定。Issue #363）。 */
+/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定）。 */
 const observationRows = (page: Page) => page.getByTestId('observation-row');
 const measurementRows = (page: Page) => page.getByTestId('measurement-row');
 const entryRows = (page: Page) => page.getByTestId('entry-row');

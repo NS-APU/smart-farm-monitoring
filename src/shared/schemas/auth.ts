@@ -10,7 +10,7 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 /**
  * リフレッシュトークンの上限（V-009。巨大な入力を、検証せずに拒否する）。ローカル認証のトークンは 43 文字程度だが、
- * Cognito のリフレッシュトークンは 1,000 文字を超える（長さは固定ではない）ため、余裕を持たせる（Issue #95）。
+ * Cognito のリフレッシュトークンは 1,000 文字を超える（長さは固定ではない）ため、余裕を持たせる。
  */
 export const REFRESH_TOKEN_MAX_LENGTH = 4096;
 

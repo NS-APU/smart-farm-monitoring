@@ -1,5 +1,5 @@
 /**
- * 設備のデータの削除（D-28。Issue #229）に使う、Repository の削除用のメソッドの契約テスト。
+ * 設備のデータの削除（D-28）に使う、Repository の削除用のメソッドの契約テスト。
  * 実装（メモリ・ファイル永続化・DynamoDB）ごとに、同じ振る舞いを確かめる。削除は、対象の設備のデータだけに作用し、
  * 残すもの（取り込みログ・通知・設備の変更履歴など）と、ほかの設備のデータは、残る。
  */
@@ -252,7 +252,7 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     await expect(evaluations.deleteByEquipment(ROBOT_ID)).resolves.toBeUndefined();
   });
 
-  it('評価結果: 設備の日ごとの収穫数（Issue #607。評価結果とは別の項目）も削除する。ほかの設備は、残る', async () => {
+  it('評価結果: 設備の日ごとの収穫数（評価結果とは別の項目）も削除する。ほかの設備は、残る', async () => {
     const { evaluations } = create();
     for (const equipmentId of [ROBOT_ID, SENSOR_ID]) {
       await evaluations.saveDailyHarvest({

@@ -114,7 +114,7 @@ export async function apiOk<Body = unknown>(
 }
 
 /**
- * 設備（ロボット・センサー）の取得間隔（分）を、API で設定する（Issue #197。取得間隔は、設備ごとの設定）。
+ * 設備（ロボット・センサー）の取得間隔（分）を、API で設定する（取得間隔は、設備ごとの設定）。
  * 修正は、設備の項目を置き換えるため、現在の値を読み、取得間隔だけを変えて、送る。
  */
 export async function setEquipmentInterval(
@@ -176,7 +176,7 @@ export async function advanceMinutes(request: APIRequestContext, minutes: number
 }
 
 /**
- * 管理者が決めたパスワードで、最初にログインした利用者が、パスワードの変更を済ませた状態にする（Issue #245。D-45）。
+ * 管理者が決めたパスワードで、最初にログインした利用者が、パスワードの変更を済ませた状態にする（D-45）。
  * 管理者が決めたパスワードは、一時のもの（変更するまで、ほかの操作ができない）。パスワードを、一度、別のものに変え、
  * もとのパスワードに戻す（新しいパスワードは、現在と同じにはできないため）。終わると、変更が必要な旨は外れ、パスワードは、`user.password`。
  * ログインの強制そのものを確かめるテスト以外で、登録した利用者を、そのまま使うための補助。
@@ -227,7 +227,7 @@ export async function addUserWithTemporaryPassword(
 
 /**
  * 対象の設備を指定しないときの、手動入力の設備: 環境情報はセンサー、満足度情報はハウス、そのほかはロボット
- * （手動入力のカテゴリは、対象の設備の種別に合うものだけ受ける。Issue #360）。
+ * （手動入力のカテゴリは、対象の設備の種別に合うものだけ受ける）。
  */
 export function defaultEntryEquipmentId(category: string): string {
   if (category === 'ENVIRONMENT') {
@@ -376,7 +376,7 @@ export async function openAs(
  * 狭い幅（900px 以下）では、メニューは「☰ で開く引き出し」のため、メニューが見えていないときだけ、☰ で先に開く（広い幅は、既定で開いている）。
  */
 export async function goToMenu(page: Page, name: string): Promise<void> {
-  // サイドメニューが閉じていれば（狭い幅の引き出し・広い幅で閉じているとき）、☰ で開く（Issue #354）。
+  // サイドメニューが閉じていれば（狭い幅の引き出し・広い幅で閉じているとき）、☰ で開く。
   // 見えているかではなく、☰ の状態（aria-expanded）で判断する（ログイン直後は、画面の描画前で、『見えない』と誤って判断し、開いているメニューを閉じてしまうため。☰ が現れるまで待つ）
   const toggle = page.getByRole('button', { name: 'メニューの開閉' });
   if ((await toggle.getAttribute('aria-expanded')) === 'false') {
@@ -389,7 +389,7 @@ export async function goToMenu(page: Page, name: string): Promise<void> {
 }
 
 /**
- * ヘッダーのユーザーメニュー（ユーザーアイコン・ユーザー名・ロールのボタン）を開き、メニューを返す（Issue #353）。
+ * ヘッダーのユーザーメニュー（ユーザーアイコン・ユーザー名・ロールのボタン）を開き、メニューを返す。
  * ユーザー名の変更・パスワードの変更・通知の設定・テーマ・ログアウトは、このメニューの中にある。
  */
 export async function openUserMenu(page: Page): Promise<Locator> {
@@ -414,7 +414,7 @@ export async function logout(page: Page): Promise<void> {
 }
 
 /**
- * 通知の一覧を開く。通知は、メニューでなく、ヘッダーの通知のアイコン（リンクの名前は「未読の通知: N件」）から開く（Issue #351）。
+ * 通知の一覧を開く。通知は、メニューでなく、ヘッダーの通知のアイコン（リンクの名前は「未読の通知: N件」）から開く。
  * ヘッダーは、狭い幅でも見えているため、メニューの引き出しを開く必要はない。
  */
 export async function goToNotifications(page: Page): Promise<void> {

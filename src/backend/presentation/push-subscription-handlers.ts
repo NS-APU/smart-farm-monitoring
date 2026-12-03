@@ -27,7 +27,7 @@ export function createPushSubscriptionHandlers(
       await deps.pushSubscriptionService.subscribe(actorOf(c), input.endpoint, input.keys);
       return c.body(null, 204);
     },
-    // この端末へのテスト通知（自分の購読だけ。1 分に 1 回まで。通知の記録は作らない。#159 SC-15-2）
+    // この端末へのテスト通知（自分の購読だけ。1 分に 1 回まで。通知の記録は作らない。SC-15-2）
     async 'POST /push-subscription/test'(c) {
       const input = await parseJsonBody(c, PushTestRequestSchema);
       await deps.pushSubscriptionService.sendTest(actorOf(c), input.endpoint);

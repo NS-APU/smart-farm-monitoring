@@ -193,7 +193,7 @@ function summarizePeriod(cards: readonly ViewpointCard[]): StatusCounts {
 }
 
 /**
- * データの新しさを、設備ごとに判定する（Issue #198。ADR-0016 の D-12）。設備（ハウスなら配下のロボット・センサー）の、
+ * データの新しさを、設備ごとに判定する（ADR-0016 の D-12）。設備（ハウスなら配下のロボット・センサー）の、
  * 最終の受信日時が、その設備の基準（取得間隔 × 倍数、最低 3 分）を超えて古ければ、その設備は古い。1 つでも古ければ STALE。
  * まだデータのない設備は、判定しない（どの設備にもデータがなければ、NONE）。
  */
@@ -292,7 +292,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
           .sort()
           .at(-1) ?? null;
       // データの新しさは、ロボット・センサーからの自動取り込みで、設備ごとに判定する（手動入力で、供給の停止が隠れないように。V-024）。
-      // 自動取り込みの対象でない設備（取り込み元が無効・取得先がない）は、判定しない。対象が 1 つもなければ、手動のみの運用（Issue #202）
+      // 自動取り込みの対象でない設備（取り込み元が無効・取得先がない）は、判定しない。対象が 1 つもなければ、手動のみの運用
       const members = allEquipment.filter(
         (item) =>
           !item.isDeleted &&

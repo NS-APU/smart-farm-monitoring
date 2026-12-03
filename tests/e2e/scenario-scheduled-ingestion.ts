@@ -62,7 +62,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     await addUser(request, USER_B);
     await alignBrowserClock(page);
 
-    // UC-12: 利用者Aが、設備ごとの取得間隔を設定する（ロボット 15 分・環境センサー 5 分。#197）。取り込みの設定の画面には、取得間隔の入力欄がない
+    // UC-12: 利用者Aが、設備ごとの取得間隔を設定する（ロボット 15 分・環境センサー 5 分）。取り込みの設定の画面には、取得間隔の入力欄がない
     await setEquipmentInterval(request, ROBOT_ID, 15);
     await setEquipmentInterval(request, SENSOR_ID, 5);
     await openAs(page, '/');
@@ -96,7 +96,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     await expect(staleWarning(b.page)).toHaveCount(0);
     await shot(b.page, testInfo, 'scenario-scheduled-b-fresh');
 
-    // UC-01: 新しいデータがないまま、設備ごとの基準（取得間隔 × 3。ロボット 45 分・センサー 15 分。#198）を超えると、「データが古い」旨が表示される
+    // UC-01: 新しいデータがないまま、設備ごとの基準（取得間隔 × 3。ロボット 45 分・センサー 15 分）を超えると、「データが古い」旨が表示される
     await advanceMinutes(request, 46);
     await b.page.reload();
     await expect(staleWarning(b.page)).toBeVisible();
@@ -133,7 +133,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     expect(await logCount(request, 'robot')).toBe(robotLogsBefore);
     expect(await logCount(request, 'environment-sensor')).toBeGreaterThan(1);
 
-    // UC-01: センサーは新しいデータが入ったが、ロボットは取り込まれていないため、設備のいずれかが古ければ警告（#198）。センサーは、古い設備に含まれない
+    // UC-01: センサーは新しいデータが入ったが、ロボットは取り込まれていないため、設備のいずれかが古ければ警告。センサーは、古い設備に含まれない
     await b.page.reload();
     await expect(staleWarning(b.page)).toBeVisible();
     await expect(b.page.getByTestId('stale-equipment')).toContainText('古い設備');

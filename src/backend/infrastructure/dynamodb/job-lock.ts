@@ -1,5 +1,5 @@
 /**
- * ジョブの排他（リース式ロック）の DynamoDB 実装（JobLockPort。Issue #76。ADR-0011）。Lambda の複数の実行環境で、排他する。
+ * ジョブの排他（リース式ロック）の DynamoDB 実装（JobLockPort。ADR-0011）。Lambda の複数の実行環境で、排他する。
  *
  * 項目: `JOBLOCK` / `{ロックの名前}`、`owner` = 取得した実行の識別子、`expiresAt` = ロックの期限（エポックミリ秒）、
  * `ttl` = 項目が不要になる時刻（エポック秒。TTL の設定で、自動で消える。期限の 1 時間後）。

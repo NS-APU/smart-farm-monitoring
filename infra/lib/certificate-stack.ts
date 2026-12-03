@@ -1,6 +1,6 @@
 /**
  * CloudFront 用の証明書（ACM）のスタック。CloudFront は、us-east-1 の証明書しか使えないため、別のスタックにする。
- * 独自のサブドメインを使うときだけ作る（Issue #71）。DNS 検証は、Route 53 のホストゾーンに、自動でレコードを作る。
+ * 独自のサブドメインを使うときだけ作る。DNS 検証は、Route 53 のホストゾーンに、自動でレコードを作る。
  */
 
 import { Stack, type StackProps } from 'aws-cdk-lib';

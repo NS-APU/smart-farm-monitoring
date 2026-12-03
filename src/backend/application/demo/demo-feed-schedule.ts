@@ -1,6 +1,6 @@
 /**
  * デモ用の合成データ（擬似のロボット・環境センサー）の配信の定数。HTTP 配信の Lambda（runtime/demo-feed-http-lambda.ts）・デモの取り込みを
- * 配信に向ける処理（runtime/demo-feed-connection.ts）・IaC（infra/lib/evaluation-stack.ts）が、同じ値を使う（Issue #344。ADR-0025）。
+ * 配信に向ける処理（runtime/demo-feed-connection.ts）・IaC（infra/lib/evaluation-stack.ts）が、同じ値を使う（ADR-0025）。
  * IaC から読み込まれるため、依存を持たない。
  */
 
@@ -15,7 +15,7 @@ export const DEMO_FEED_SOURCE_IDS = ['robot', 'environment-sensor'] as const;
 export type DemoFeedSourceId = (typeof DEMO_FEED_SOURCE_IDS)[number];
 
 /**
- * デモ用の HTTP 配信（Issue #344。ADR-0025）が返す、取り込み元ごとのファイルのパス。デモの設備の `sourceFilePath` と、
+ * デモ用の HTTP 配信（ADR-0025）が返す、取り込み元ごとのファイルのパス。デモの設備の `sourceFilePath` と、
  * 配信のハンドラ（runtime/demo-feed-http-lambda.ts）が、同じ値を使う。
  */
 export const DEMO_FEED_FILE_PATHS: Readonly<Record<DemoFeedSourceId, string>> = {

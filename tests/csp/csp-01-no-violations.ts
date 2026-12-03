@@ -1,5 +1,5 @@
 /**
- * 画面の CSP の確認（Issue #127。`pnpm test:csp`）。本番と同じ成果物（vite build）の画面に、CloudFront の応答ヘッダーポリシーと同じ CSP
+ * 画面の CSP の確認（`pnpm test:csp`）。本番と同じ成果物（vite build）の画面に、CloudFront の応答ヘッダーポリシーと同じ CSP
  * （infra/lib/content-security-policy.ts）を付けて、主な画面を一巡し、CSP の違反が出ないことを確かめる。
  *
  * - CSP は、画面（HTML）の応答に付ける（CloudFront が、静的配信の応答に付けるのと同じ）。API・画面のファイル・サービスワーカーも、通常どおり動く

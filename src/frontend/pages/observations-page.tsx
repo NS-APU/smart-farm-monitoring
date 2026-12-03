@@ -202,12 +202,12 @@ export function ObservationsPage(): ReactNode {
   const { cursor } = paging;
   const fromIso = jstDateToIso(from, 'start');
   const toIso = jstDateToIso(to, 'end');
-  // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。#91・SC-09-3）。
+  // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。
   // 足りないときは、案内を示し、API を呼ばない
   const periodMissing =
     requiresListPeriod({ sort, keyword, problemOnly }) &&
     checkListPeriod({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
-  // 日時順は、1 回の計測ごとの一覧（Issue #363）。カテゴリ・値の順は、項目ごとの一覧
+  // 日時順は、1 回の計測ごとの一覧。カテゴリ・値の順は、項目ごとの一覧
   const measurementMode = sort === 'observedAt';
   const fetchPage = useCallback(async (): Promise<ListResult> => {
     if (periodMissing) {

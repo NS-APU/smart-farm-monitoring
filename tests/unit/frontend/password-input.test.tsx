@@ -1,5 +1,5 @@
 /**
- * パスワード欄の共通部品（`PasswordInput`。Issue #157 の SC-01-4）の単体テスト。
+ * パスワード欄の共通部品（`PasswordInput`。SC-01-4）の単体テスト。
  * 表示切替（aria-pressed・aria-label・既定は非表示）と、Caps Lock の注意（キー入力で確認・読み上げ）を確かめる。
  * ブラウザでの Caps Lock の状態は、再現できないため、`getModifierState` に答えるキーイベント（`modifierCapsLock`）で確かめる。
  */

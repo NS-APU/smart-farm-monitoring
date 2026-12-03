@@ -95,7 +95,7 @@ export interface UserServiceDeps {
   /** 新しいセッションが有効になるのを待つ間隔（ミリ秒）の待ち。既定は、実際の待ち（テストで差し替える）。 */
   readonly delay?: (milliseconds: number) => Promise<void>;
   readonly pushSubscriptions: PushSubscriptionRepository;
-  /** ユーザーを削除したときに、閲覧の割り当て（ハウスごと）から外す（Issue #330）。 */
+  /** ユーザーを削除したときに、閲覧の割り当て（ハウスごと）から外す。 */
   readonly facilityAccess: FacilityAccessRepository;
 }
 

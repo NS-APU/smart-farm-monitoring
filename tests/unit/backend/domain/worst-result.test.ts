@@ -108,7 +108,7 @@ describe('ハウスの結果: 配下の設備の最も悪い結果（D-19）', (
 
     const [house] = aggregate([member('収穫ロボット1', [only])]);
 
-    // 設備名の項目（#606）は、候補が 1 つなので null（ほかの項目は、その設備の結果と同じ）
+    // 設備名の項目は、候補が 1 つなので null（ほかの項目は、その設備の結果と同じ）
     expect(house).toEqual({
       ...only,
       equipmentId: HOUSE,
@@ -207,7 +207,7 @@ describe('ハウスの「不明」の理由の集約（ADR-0028 の D-1）', () 
   });
 });
 
-describe('ハウスの「不明」の結果: 古い値の表示（#619 の論点 7）', () => {
+describe('ハウスの「不明」の結果: 古い値の表示', () => {
   /** 古さの上限を超えた「現在」: 状態は「不明」（データ不足）。値は、本日の最新の記録（表示用）。判定の印はない。 */
   const stale = (equipmentId: string, observedAt: string | null, value: number | null) =>
     result(equipmentId, 'UNKNOWN', {
@@ -281,7 +281,7 @@ describe('ハウスの「不明」の結果: 古い値の表示（#619 の論点
   });
 });
 
-describe('ハウスの結果: 悪い設備の名前（`worstEquipmentName`。#606）', () => {
+describe('ハウスの結果: 悪い設備の名前（`worstEquipmentName`）', () => {
   it('悪い設備を選び、候補が複数のとき、その設備名を持たせる。診断メッセージの先頭の（設備名）も、そのまま残す', () => {
     const [house] = aggregate([
       member('収穫ロボット1', [result('R1', 'NORMAL')]),

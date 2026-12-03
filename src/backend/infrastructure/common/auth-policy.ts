@@ -5,7 +5,7 @@
 
 export const ACCESS_TOKEN_TTL_MINUTES = 30;
 export const REFRESH_TOKEN_TTL_DAYS = 7;
-/** 接続元ごとのログインの失敗の制限の、既定の値（失敗 5 回 / 15 分。環境変数で変えられる。Issue #244。D-44）。 */
+/** 接続元ごとのログインの失敗の制限の、既定の値（失敗 5 回 / 15 分。環境変数で変えられる。D-44）。 */
 export const LOGIN_FAILURE_LIMIT = 5;
 export const LOGIN_FAILURE_WINDOW_MINUTES = 15;
 /**
@@ -33,7 +33,7 @@ export const LOGIN_FAILED_MESSAGE = 'ユーザーIDまたはパスワードが�
 export const SESSION_INVALID_MESSAGE = 'セッションが無効です。もう一度ログインしてください';
 /**
  * 接続元ごとのロック（失敗の回数が、上限に達した）の文言。待ち時間は、設定の時間（LOGIN_FAILURE_WINDOW_MINUTES）から作る
- * （Issue #157。SC-01-3。FR-9.2）。連絡先は、具体的な名前を書かず、「管理者」とする。
+ * （SC-01-3。FR-9.2）。連絡先は、具体的な名前を書かず、「管理者」とする。
  */
 export function loginLockedMessage(
   policy: LoginFailurePolicy = DEFAULT_LOGIN_FAILURE_POLICY,

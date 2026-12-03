@@ -186,7 +186,7 @@ describe('認証（UC-13）', () => {
     expect(otherClient.status).toBe(200);
   });
 
-  it('ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（Issue #157。SC-01-3）', async () => {
+  it('ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（SC-01-3）', async () => {
     const context = await createTestContext();
     const attempt = (password: string) =>
       context.app.request('/api/v1/auth/login', json({ userId: TEST_USER.userId, password }));
@@ -206,7 +206,7 @@ describe('認証（UC-13）', () => {
     });
   });
 
-  it('ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（Issue #157。SC-01-3）', async () => {
+  it('ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3）', async () => {
     const context = await createTestContext({
       env: { LOGIN_FAILURE_LIMIT: '2', LOGIN_FAILURE_WINDOW_MINUTES: '30' },
     });
@@ -333,7 +333,7 @@ describe('認証・認可（全ルート）', () => {
   const fill = (path: string) => path.replace(/:[A-Za-z]+/g, 'x');
   const protectedRoutes = ROUTE_TABLE.filter((spec) => spec.access !== 'PUBLIC');
 
-  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test。Issue #159）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile。Issue #245・#115）・閲覧の割り当て（GET・PUT /facility-access。Issue #330）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos。Issue #239）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs。Issue #332）・連携先の設定（GET・PUT /federation/settings・POST /federation/test。Issue #177）・計測単位の観測値の一覧（GET /observations/measurements。Issue #363）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test。Issue #367）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file。Issue #565）・未登録のコード値の一覧（GET /status-codes/unregistered。Issue #158）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview。Issue #165）を網羅している（重複なし）', () => {
+  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし）', () => {
     const keys = ROUTE_TABLE.map(routeKey);
 
     expect(new Set(keys).size).toBe(keys.length);
@@ -354,7 +354,7 @@ describe('認証・認可（全ルート）', () => {
     expect(keys).toContain('DELETE /ingestion/equipment/:equipmentId/connection');
     expect(keys).toContain('PUT /ingestion/equipment/:equipmentId/credentials');
     expect(keys).toContain('POST /ingestion/equipment/:equipmentId/test');
-    // 画面から、取り込み用のファイルを置く（検査と置く。Issue #565）
+    // 画面から、取り込み用のファイルを置く（検査と置く）
     expect(keys).toContain('POST /ingestion/equipment/:equipmentId/source-file/check');
     expect(keys).toContain('PUT /ingestion/equipment/:equipmentId/source-file');
     expect(keys).toContain('POST /notifications/:notificationId/memos');
@@ -742,7 +742,7 @@ describe('通知（UC-05, UC-22）', () => {
     expect(readList.items.map((item) => item.notificationId)).toEqual([first?.notificationId]);
   });
 
-  it('一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す（#240）', async () => {
+  it('一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す', async () => {
     const context = await withNotifications();
     const token = await context.login();
     const until = '2099-01-01T00:00:00.000Z';

@@ -26,7 +26,7 @@ const PRODUCTION_ADAPTERS = {
 };
 
 describe('実行設定（環境変数）', () => {
-  it('画面から置くファイルの保管先のバケット（HOSTED_FILE_SERVER_BUCKET。#565）は、省略できる。形式が正しくない名前は、エラー', () => {
+  it('画面から置くファイルの保管先のバケット（HOSTED_FILE_SERVER_BUCKET）は、省略できる。形式が正しくない名前は、エラー', () => {
     expect(parseConfig({}).hostedFileServerBucket).toBeUndefined();
     expect(
       parseConfig({ HOSTED_FILE_SERVER_BUCKET: 'dummy-bucket-1' }).hostedFileServerBucket,
@@ -197,7 +197,7 @@ describe('実行設定（環境変数）', () => {
     expect(() => parseConfig({ EVALUATION_ON_WRITE: 'async' })).toThrow('EVALUATION_ON_WRITE');
   });
 
-  describe('ログインの失敗の制限（接続元ごと。Issue #244。D-44）', () => {
+  describe('ログインの失敗の制限（接続元ごと。D-44）', () => {
     it('既定は、失敗 5 回 / 15 分（従来の値）', () => {
       expect(parseConfig({}).loginFailurePolicy).toEqual({ limit: 5, windowMinutes: 15 });
     });
@@ -244,7 +244,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('連携の破棄の期限（FEDERATION_EXPIRY_DAYS。#204）', () => {
+  describe('連携の破棄の期限（FEDERATION_EXPIRY_DAYS）', () => {
     it('既定は 30 日。環境変数で変えられる', () => {
       expect(parseConfig({}).federationExpiryDays).toBe(30);
       expect(parseConfig({ FEDERATION_EXPIRY_DAYS: '7' }).federationExpiryDays).toBe(7);
@@ -270,7 +270,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('ファイル単位の失敗の通知（INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED。#236。ADR-0019 の D-37）', () => {
+  describe('ファイル単位の失敗の通知（INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED。ADR-0019 の D-37）', () => {
     it('既定は、通知する。false を指定すると、通知しない', () => {
       expect(parseConfig({}).ingestionFileFailureNotificationEnabled).toBe(true);
       expect(
@@ -280,7 +280,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('取り込みの計測日時の未来の許容（INGESTION_FUTURE_TOLERANCE_MINUTES。#200。ADR-0016 の D-13）', () => {
+  describe('取り込みの計測日時の未来の許容（INGESTION_FUTURE_TOLERANCE_MINUTES。ADR-0016 の D-13）', () => {
     it('既定は 5 分。分で指定できる（0〜60）', () => {
       expect(parseConfig({}).ingestionFutureToleranceMinutes).toBe(5);
       expect(
@@ -306,7 +306,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('農業情報基盤との連携の方式（FEDERATION_MODE。#177。ADR-0024）', () => {
+  describe('農業情報基盤との連携の方式（FEDERATION_MODE。ADR-0024）', () => {
     it('既定は mock（モック。ローカル・テスト）。ngsi-ld を指定すると、NGSI-LD のアダプタを使う', () => {
       expect(parseConfig({}).federationMode).toBe('mock');
       expect(parseConfig({ FEDERATION_MODE: 'ngsi-ld' }).federationMode).toBe('ngsi-ld');
@@ -317,7 +317,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('Web Push の実配信（WEB_PUSH_DELIVERY・WEB_PUSH_SUBJECT。#241。ADR-0019 の D-36）', () => {
+  describe('Web Push の実配信（WEB_PUSH_DELIVERY・WEB_PUSH_SUBJECT。ADR-0019 の D-36）', () => {
     const VAPID = {
       WEB_PUSH_DELIVERY: 'vapid',
       WEB_PUSH_PUBLIC_KEY: 'dummy-public-key',
@@ -375,7 +375,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('ファイルサーバー（HTTP）の内部のアドレスの許可（HTTP_FILE_SOURCE_ALLOW_PRIVATE。#172。ADR-0022）', () => {
+  describe('ファイルサーバー（HTTP）の内部のアドレスの許可（HTTP_FILE_SOURCE_ALLOW_PRIVATE。ADR-0022）', () => {
     it('既定は、拒否（SSRF の対策）', () => {
       expect(parseConfig({}).httpFileSourceAllowPrivate).toBe(false);
       expect(
@@ -404,7 +404,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('秘密情報の保管（CREDENTIAL_STORE・CREDENTIAL_PATH_PREFIX。#206。D-55）', () => {
+  describe('秘密情報の保管（CREDENTIAL_STORE・CREDENTIAL_PATH_PREFIX。D-55）', () => {
     it('既定は、メモリ（ローカル・テスト）。接頭辞は、なし', () => {
       expect(parseConfig({}).secrets).toEqual({ provider: 'memory' });
     });
@@ -515,7 +515,7 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
-  describe('利用者の IP のヘッダー（CLIENT_IP_HEADER。Issue #100）', () => {
+  describe('利用者の IP のヘッダー（CLIENT_IP_HEADER）', () => {
     it('既定は指定なし。指定したヘッダー名は、小文字にして読み込む', () => {
       expect(parseConfig({}).clientIpHeader).toBeUndefined();
       expect(parseConfig({ CLIENT_IP_HEADER: 'X-Sfm-Viewer-Ip' }).clientIpHeader).toBe(
@@ -531,7 +531,7 @@ describe('実行設定（環境変数）', () => {
     );
   });
 
-  describe('秘密のヘッダーの検証（ORIGIN_VERIFY_SECRET。Issue #102）', () => {
+  describe('秘密のヘッダーの検証（ORIGIN_VERIFY_SECRET）', () => {
     const SECRET = 'dummyOriginSecret0123456789abcdefABCDEF0123456789';
 
     it('既定は指定なし（検証しない）。指定した値を、そのまま読み込む', () => {

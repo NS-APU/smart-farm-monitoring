@@ -1,7 +1,7 @@
 /**
- * デモの取り込みを、デモ用の HTTP 配信（Issue #344。ADR-0025）に向ける（`pnpm demo-data use-http-feed`・`seed --url`）。
+ * デモの取り込みを、デモ用の HTTP 配信（ADR-0025）に向ける（`pnpm demo-data use-http-feed`・`seed --url`）。
  * - 接続先の URL（HTTP 配信の Function URL。SfmEvaluation の出力 `DemoFeedUrl`）を、デモの設備（ロボット・環境センサー）ごとの
- *   接続（Issue #367。ADR-0026。HTTP。認証なし）にする
+ *   接続（ADR-0026。HTTP。認証なし）にする
  * - デモの設備（ロボット・環境センサー）に、取得するファイルのパス（`sourceFilePath`）を設定する（すでにあれば、そのまま）
  * 何度実行しても、同じ結果になる。接続先は、リポジトリに書かない（運用者が、環境変数・引数で渡す）。
  */

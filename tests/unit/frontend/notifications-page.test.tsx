@@ -21,7 +21,7 @@ const FAILURE = notification({
   readState: 'READ',
 });
 
-/** サーバーが通知を読み込んだ時点（一括既読の until に使う。#240）。 */
+/** サーバーが通知を読み込んだ時点（一括既読の until に使う）。 */
 const AS_OF = '2026-10-09T03:00:00.000Z';
 
 function listOf(items: ReturnType<typeof notification>[], nextCursor: string | null = null) {
@@ -80,7 +80,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     expect(rows[4]?.textContent).toContain('ROBOT-99');
   });
 
-  it('連携の期限切れの通知は、種別「連携の期限切れ」で表示し、種別の絞り込みにも選べる（#204）', async () => {
+  it('連携の期限切れの通知は、種別「連携の期限切れ」で表示し、種別の絞り込みにも選べる', async () => {
     renderApp('/notifications', {
       'GET /notifications': listOf([
         notification({
@@ -106,7 +106,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     expect(options).toContain('連携の期限切れ');
   });
 
-  it('対象は、ハウスの名称にする。設備の列に、ロボット・環境センサーの名称を示す（ハウスの通知・設備のない通知は「—」）（Issue #362）', async () => {
+  it('対象は、ハウスの名称にする。設備の列に、ロボット・環境センサーの名称を示す（ハウスの通知・設備のない通知は「—」）', async () => {
     renderApp('/notifications', {
       'GET /notifications': listOf([
         notification({ notificationId: 'n-h' as never, equipmentId: 'HOUSE-01' as never }),
@@ -131,7 +131,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     expect([cells(4)[3], cells(4)[4]]).toEqual(['—', 'ROBOT-99']);
   });
 
-  it('親のハウスの名称が分からない設備は、対象に、親のハウスの ID を示す（#362）', async () => {
+  it('親のハウスの名称が分からない設備は、対象に、親のハウスの ID を示す', async () => {
     renderApp('/notifications', {
       'GET /equipment': () =>
         jsonResponse({

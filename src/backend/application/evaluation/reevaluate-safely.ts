@@ -29,7 +29,7 @@ export async function reevaluateSafely(
 }
 
 /**
- * 設備・ステータスコード・判断基準の変更の後に、全設備の評価を更新する（Issue #404。ADR-0014）。
+ * 設備・ステータスコード・判断基準の変更の後に、全設備の評価を更新する（ADR-0014）。
  * `deferred` では、評価を実行せず、定期の評価（JB-02）に任せる。応答の評価の状態を返す。
  */
 export async function reevaluateAllOnWrite(

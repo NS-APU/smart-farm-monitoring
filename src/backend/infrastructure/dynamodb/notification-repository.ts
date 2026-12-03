@@ -5,10 +5,10 @@
  * - ポインタ: `NID#{通知ID}`（通知のソートキー）、`DEDUP#{重複抑制のキー}`（最新の通知のソートキー）。強い整合で引く
  * - 既読: `READ#{利用者}` / `{通知ID}`。通知の総数（`NOTIF_TOTAL`）と、利用者ごとの既読数（`READ#{利用者}`）は、
  *   カウンターで持つ。未読の件数は、その差（全件を数えない）。利用者が作られる前の通知も、未読に数える
- * - ハウスごとのカウンター（Issue #331）: ハウスの通知の総数（`NFTOTAL#{ハウス}`）と、利用者ごとの、そのハウスの通知の既読数
+ * - ハウスごとのカウンター: ハウスの通知の総数（`NFTOTAL#{ハウス}`）と、利用者ごとの、そのハウスの通知の既読数
  *   （`NFREAD#{ハウス}#{利用者}`）。閲覧範囲が限られる利用者の未読の件数は、割り当てたハウスの、その差の合計（全件を数えない）。
  *   全設備を閲覧できる利用者は、全体のカウンターの差（従来どおり）。通知の `facilityId`（作成時に固定）がない通知は、数えない
- * - 取り込みの失敗の項目（#589。D-38）: `NFAIL#{重複抑制のキー}` / `S`（属性 `keys`。すでに通知した失敗の項目。回復したら削除）。強い整合で引く
+ * - 取り込みの失敗の項目（D-38）: `NFAIL#{重複抑制のキー}` / `S`（属性 `keys`。すでに通知した失敗の項目。回復したら削除）。強い整合で引く
  * - 通知の作成日時は、変えない（ソートキーに入っているため、更新では、作成時のソートキーを使う）
  */
 
@@ -59,11 +59,11 @@ const failureKeysPartition = (dedupKey: string): string => `NFAIL#${dedupKey}`;
 const FAILURE_KEYS_SORT_KEY = 'S';
 const readPartition = (userId: string): string => `READ#${userId}`;
 const readCounter = (userId: string): string => `READ#${userId}`;
-/** ハウスごとのカウンター（Issue #331）。 */
+/** ハウスごとのカウンター。 */
 const facilityTotalCounter = (facilityId: string): string => `NFTOTAL#${facilityId}`;
 const facilityReadCounter = (facilityId: string, userId: string): string =>
   `NFREAD#${facilityId}#${userId}`;
-/** 通知のメモ（#239）: `NMEMO#{通知ID}` / `{作成日時}#{メモID}`（入力の古い順に Query）。件数は、カウンター `NMEMO#{通知ID}`。 */
+/** 通知のメモ: `NMEMO#{通知ID}` / `{作成日時}#{メモID}`（入力の古い順に Query）。件数は、カウンター `NMEMO#{通知ID}`。 */
 const memoPartition = (notificationId: string): string => `NMEMO#${notificationId}`;
 const memoCounter = (notificationId: string): string => `NMEMO#${notificationId}`;
 
@@ -428,7 +428,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
     async markAllRead(userId, filter, readAt) {
       const unread = await unreadIn(userId, filter);
       // ハウスごとに、まとめて既読にする。トランザクションは、すべて同じカウンター（利用者の既読数）を更新するため、
-      // 並列にせず、順に実行する（並列にすると、同じ項目への同時のトランザクションが競合して取り消される。#590）
+      // 並列にせず、順に実行する（並列にすると、同じ項目への同時のトランザクションが競合して取り消される）
       const byFacility = new Map<string | undefined, string[]>();
       for (const { notificationId, facilityId } of unread) {
         byFacility.set(facilityId, [...(byFacility.get(facilityId) ?? []), notificationId]);

@@ -29,7 +29,7 @@ export function pathParam(
   return value;
 }
 
-/** 操作者（ログイン中の利用者）の閲覧範囲（Issue #330）。管理者は全設備、一般は割り当てたハウスと配下の設備。 */
+/** 操作者（ログイン中の利用者）の閲覧範囲。管理者は全設備、一般は割り当てたハウスと配下の設備。 */
 export function scopeOfRequest(
   c: Context<AppEnv>,
   deps: Pick<ApiDeps, 'facilityScope'>,

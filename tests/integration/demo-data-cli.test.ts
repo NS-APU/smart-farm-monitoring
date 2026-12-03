@@ -1,5 +1,5 @@
 /**
- * 評価環境のデモデータを、投入・リセットするコマンド（`pnpm demo-data`。Issue #77。ADR-0012）の結合テスト。
+ * 評価環境のデモデータを、投入・リセットするコマンド（`pnpm demo-data`。ADR-0012）の結合テスト。
  * DynamoDB は DynamoDB Local（実際の AWS には、接続しない）。
  */
 
@@ -120,7 +120,7 @@ describe('pnpm demo-data seed', () => {
   });
 
   it.each(['seed', 'reset'])(
-    '本番サイト（SFM_ENVIRONMENT=production）では、%s を実行しない（何も投入・削除せず、終了コード 1。Issue #117）',
+    '本番サイト（SFM_ENVIRONMENT=production）では、%s を実行しない（何も投入・削除せず、終了コード 1）',
     async (command) => {
       const database = createDynamoTestDatabase();
       await database.ready;
@@ -162,7 +162,7 @@ describe('pnpm demo-data seed', () => {
   });
 });
 
-describe('pnpm demo-data use-http-feed（デモ用の HTTP 配信。Issue #344。ADR-0025）', () => {
+describe('pnpm demo-data use-http-feed（デモ用の HTTP 配信。ADR-0025）', () => {
   const FEED_URL = 'https://demo-feed.example.com/';
   const APPLIED = '取り込みを、デモ用の HTTP 配信に向けました';
 
@@ -197,7 +197,7 @@ describe('pnpm demo-data use-http-feed（デモ用の HTTP 配信。Issue #344�
     ]);
   });
 
-  it('設備ごとの接続も、デモの設備（ロボット・環境センサー）に保存する。何度実行しても、同じ（Issue #367。ADR-0026）', async () => {
+  it('設備ごとの接続も、デモの設備（ロボット・環境センサー）に保存する。何度実行しても、同じ（ADR-0026）', async () => {
     const { run, container } = await setup();
     await run(['seed']);
 
@@ -355,7 +355,7 @@ describe('pnpm demo-data reset', () => {
     expect(await lock.tryAcquire('job:JB-04', 600_000)).toBeNull();
   });
 
-  it('未登録のコード値の記録（UNREGSC。Issue #158）も、消す（残すパーティションに含めない）', async () => {
+  it('未登録のコード値の記録（UNREGSC）も、消す（残すパーティションに含めない）', async () => {
     const { run, container } = await seeded();
     await container.repositories.unregisteredStatusCodes.record(
       'ERR_X',
@@ -371,7 +371,7 @@ describe('pnpm demo-data reset', () => {
     expect(await container.repositories.unregisteredStatusCodes.list()).toEqual([]);
   });
 
-  it('日ごとの収穫数（HARVDAY。Issue #607）も、消す（投入の評価が書いたものが、コードの変更なしで、消える）', async () => {
+  it('日ごとの収穫数（HARVDAY）も、消す（投入の評価が書いたものが、コードの変更なしで、消える）', async () => {
     const { run, container } = await seeded();
     const robot = toEquipmentId('ROBOT-01');
     expect(KEPT_PARTITIONS).not.toContain('HARVDAY');

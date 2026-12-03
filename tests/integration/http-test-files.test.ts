@@ -1,5 +1,5 @@
 /**
- * 取り込みのテスト用の、HTTP のファイルサーバーの補助（tests/support/http-file-server.ts・http-test-files.ts。Issue #344。ADR-0025）のテスト。
+ * 取り込みのテスト用の、HTTP のファイルサーバーの補助（tests/support/http-file-server.ts・http-test-files.ts。ADR-0025）のテスト。
  * サーバーの動作（HEAD・GET・更新日時・404・停止・遅延・拒否）と、設備へのファイルのパスの設定（1 設備 = 1 ファイル）、取り込みの通し。
  */
 

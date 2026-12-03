@@ -1,5 +1,5 @@
 /**
- * オリジンの秘密（CloudFront が、API のオリジンへの呼び出しに付ける秘密のヘッダーの値）を、Secrets Manager から読む（Issue #102。ADR-0010 の追記）。
+ * オリジンの秘密（CloudFront が、API のオリジンへの呼び出しに付ける秘密のヘッダーの値）を、Secrets Manager から読む（ADR-0010 の追記）。
  * API の Lambda が、コールドスタートの 1 回だけ、環境変数の ARN（ORIGIN_VERIFY_ARN。秘密の値ではない）で読む。
  * 秘密の値を、Lambda の環境変数（設定）に持たない。
  *

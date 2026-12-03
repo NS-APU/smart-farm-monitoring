@@ -60,7 +60,7 @@ export interface RequestOptions {
   readonly body?: unknown;
   /**
    * 文字列を、そのまま本文にして送る（`Content-Type: application/json`。JSON.stringify しない）。ファイルの内容そのものを送る API
-   * （取り込み用のファイルを置く操作。Issue #565）に使う。`body` と同時には指定しない。
+   * （取り込み用のファイルを置く操作）に使う。`body` と同時には指定しない。
    */
   readonly textBody?: string;
   /** 認証トークンを付けない（ログイン・更新）。 */
@@ -214,7 +214,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (response.status === 401 && requestOptions.anonymous !== true && accessToken !== undefined) {
       // ほかの要求が、すでにセッションを更新していたら（現在のトークンが、この要求に使ったトークンと違う）、更新しない。
       // 更新を重ねると、サーバーが、直前に発行したトークンを無効にし、そのトークンで再試行している要求が、401 になる。
-      // 更新が終わったあとに、遅れて 401 が届く場合に起きる（Issue #60）。
+      // 更新が終わったあとに、遅れて 401 が届く場合に起きる。
       const latestToken = options.session.get()?.accessToken;
       const alreadyRefreshed = latestToken !== undefined && latestToken !== accessToken;
       if (alreadyRefreshed || (await refreshSessionOnce())) {

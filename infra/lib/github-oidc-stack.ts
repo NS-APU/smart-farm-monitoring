@@ -1,8 +1,8 @@
 /**
- * GitHub Actions から AWS へ、一時的な認証（OIDC）でデプロイするための、プロバイダーとロールのスタック。Issue #71。
+ * GitHub Actions から AWS へ、一時的な認証（OIDC）でデプロイするための、プロバイダーとロールのスタック。
  * 長期のアクセスキーを、GitHub にも、リポジトリにも置かない（security.md）。
  *
- * - ロールは、サイトの環境（開発・本番。Issue #117。ADR-0013）ごとに 1 つ。ロールを引き受けられるのは、このリポジトリの、
+ * - ロールは、サイトの環境（開発・本番。ADR-0013）ごとに 1 つ。ロールを引き受けられるのは、このリポジトリの、
  *   対応する GitHub の Environment（development・production）で動くジョブだけ（開発サイトのジョブは、本番のロールを引き受けられない）。
  *   Environment に、承認者・ブランチの制限を設定すると、デプロイを、さらに絞れる
  * - ロールの権限は、CDK のデプロイ用ロール（cdk bootstrap が作る `cdk-<qualifier>-*`）を、引き受けることだけ
@@ -21,9 +21,9 @@ import {
 import { type Construct } from 'constructs';
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
-/** 開発サイトのロールの名前（Issue #71 から。変えない）。 */
+/** 開発サイトのロールの名前（変えない）。 */
 export const DEPLOY_ROLE_NAME = 'sfm-github-actions-deploy';
-/** 本番サイトのロールの名前（Issue #117）。 */
+/** 本番サイトのロールの名前。 */
 export const PRODUCTION_DEPLOY_ROLE_NAME = 'sfm-github-actions-deploy-production';
 
 export interface DeployRoleSpec {

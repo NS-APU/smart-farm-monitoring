@@ -1,5 +1,5 @@
 /**
- * 通知のメモ（Issue #239。ADR-0019 の D-42）の結合テスト（API）。
+ * 通知のメモ（ADR-0019 の D-42）の結合テスト（API）。
  * 利用者が、通知にメモ（自由記述）を追記できる。共有（全員が読める）・追記のみ（編集・削除はない）。入力者と日時を持つ。
  * 書ける人は、手動入力ができる人と同じ権限（manual-entry:write）。農業情報基盤には送らない。
  */
@@ -25,7 +25,7 @@ function send(context: TestContext, method: string, path: string, body?: unknown
 }
 
 /**
- * 3 ロールの設定。評価者・閲覧者にも、全設備の閲覧（equipment:view-all。Issue #331）を加える
+ * 3 ロールの設定。評価者・閲覧者にも、全設備の閲覧（equipment:view-all）を加える
  * （取り込み失敗の通知は、ハウスに属さないため、全設備を閲覧できる利用者だけが、閲覧・メモできる）。
  */
 const ROLES_JSON = JSON.stringify(
@@ -42,7 +42,7 @@ const ROLES_JSON = JSON.stringify(
 );
 const ROLES_ENV = { ROLE_DEFINITIONS_JSON: ROLES_JSON, INITIAL_USER_ROLE: 'admin' };
 
-/** 通知ごとに、別の失敗の項目にする（同じ項目は、再通知しないため。#589）。 */
+/** 通知ごとに、別の失敗の項目にする（同じ項目は、再通知しないため）。 */
 let failureSeq = 0;
 
 /** 通知を 1 件作って（取り込み失敗の通知）、その識別子を返す。 */

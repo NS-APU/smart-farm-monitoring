@@ -238,7 +238,7 @@ describe('本人によるパスワードの変更（変更が必要でない利�
   });
 });
 
-describe('パスワードの変更: 3 つの欄の表示切替・Caps Lock の注意（Issue #157。SC-01-4）', () => {
+describe('パスワードの変更: 3 つの欄の表示切替・Caps Lock の注意（SC-01-4）', () => {
   it('現在・新しい・新しい（確認）の 3 欄に、表示切替がある。既定は非表示で、欄ごとに切り替わる', async () => {
     renderApp();
     await screen.findByRole('heading', { name: 'パスワードの変更', level: 1 });

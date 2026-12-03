@@ -31,7 +31,7 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
-/** 登録のフォーム。登録は、ダイアログで行う（#366）。表の上のボタンで開いて、フォームを返す。 */
+/** 登録のフォーム。登録は、ダイアログで行う。表の上のボタンで開いて、フォームを返す。 */
 function openAddForm(): HTMLElement {
   fireEvent.click(screen.getByRole('button', { name: 'ステータスコードの登録' }));
   return screen.getByTestId('status-code-add');
@@ -274,7 +274,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     expect(callsOf(calls, 'DELETE', '/status-codes/FALLEN')).toHaveLength(1);
   });
 
-  it('削除の確認は、対象（コード値・名称）と、影響（次の評価から反映・過去の評価は保持・影響する観点）の静的な説明を示す（#153。SC-12-2・SC-12-3）', async () => {
+  it('削除の確認は、対象（コード値・名称）と、影響（次の評価から反映・過去の評価は保持・影響する観点）の静的な説明を示す（SC-12-2・SC-12-3）', async () => {
     renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
     const rows = await screen.findAllByTestId('status-code-row');
 
@@ -289,7 +289,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     ]);
   });
 
-  it('カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、修正のダイアログのカテゴリの欄に常に示す。登録のダイアログには、示さない（#153。SC-12-3）', async () => {
+  it('カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、修正のダイアログのカテゴリの欄に常に示す。登録のダイアログには、示さない（SC-12-3）', async () => {
     renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
     const rows = await screen.findAllByTestId('status-code-row');
 
@@ -324,7 +324,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 });
 
-describe('ステータスコードの表の、狭い幅のカード（#151。SC-12）', () => {
+describe('ステータスコードの表の、狭い幅のカード（SC-12）', () => {
   it('各セルが、同じ列の見出しを、カードの項目名（data-label）として持つ', async () => {
     renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
     await screen.findAllByTestId('status-code-row');
@@ -333,7 +333,7 @@ describe('ステータスコードの表の、狭い幅のカード（#151。SC-
   });
 });
 
-describe('ステータスコード: 登録・修正は、ダイアログで行う（Issue #366）', () => {
+describe('ステータスコード: 登録・修正は、ダイアログで行う', () => {
   it('表の上に、「ステータスコードの登録」のボタンがあり、押すまで、登録のフォームは出ない。キャンセル・Esc で閉じる', async () => {
     renderApp('/settings/status-codes');
     await screen.findAllByTestId('status-code-row');
@@ -374,7 +374,7 @@ describe('ステータスコード: 登録・修正は、ダイアログで行�
   });
 });
 
-describe('ステータスコード: 未登録のコード値の一覧（SC-12-5。Issue #158）', () => {
+describe('ステータスコード: 未登録のコード値の一覧（SC-12-5）', () => {
   const UNREGISTERED = {
     items: [
       {

@@ -330,7 +330,7 @@ describe('基本構成（ハウス 1・ロボット 1・センサー 1）では�
         {
           ...member,
           equipmentId: FACILITY_ID,
-          // 候補が 1 つ（基本構成）のため、悪い設備の名前（#606）は null。ほかの項目は、設備の結果と同じ
+          // 候補が 1 つ（基本構成）のため、悪い設備の名前は null。ほかの項目は、設備の結果と同じ
           worstEquipmentName: null,
         },
       );
@@ -550,7 +550,7 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
   });
 });
 
-describe('ハウスの結果の悪い設備の名前（#606）', () => {
+describe('ハウスの結果の悪い設備の名前', () => {
   it('複数のロボットのうち悪いロボットの名前を、ハウスの結果に持たせ、ダッシュボードの応答（API）で、「現在」にも返す。ロボット自身の結果には持たせない', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([

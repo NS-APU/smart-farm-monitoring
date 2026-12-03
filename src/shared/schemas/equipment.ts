@@ -42,7 +42,7 @@ const SOURCE_FILE_PATH_RULE_ISSUE = {
   path: ['sourceFilePath'],
 };
 
-/** 取得間隔（分）。候補は EQUIPMENT_INTERVAL_MINUTES_OPTIONS（Issue #197。D-11）。 */
+/** 取得間隔（分）。候補は EQUIPMENT_INTERVAL_MINUTES_OPTIONS（D-11）。 */
 export const EquipmentIntervalSchema = z.union(
   EQUIPMENT_INTERVAL_MINUTES_OPTIONS.map((minutes) => z.literal(minutes)),
   { error: '取得間隔は、1・5・10・15・30・60 分から選んでください' },
@@ -81,9 +81,9 @@ export const EquipmentSchema = z
     facilityId: EquipmentIdSchema.optional(),
     /** ファイルサーバーのデータ上の識別子との対応。 */
     externalId: ExternalIdSchema.optional(),
-    /** ファイルサーバー（HTTP）の、取得するファイルのパス（ロボット・センサーだけ。Issue #119。ADR-0023）。 */
+    /** ファイルサーバー（HTTP）の、取得するファイルのパス（ロボット・センサーだけ。ADR-0023）。 */
     sourceFilePath: FilePathSchema.optional(),
-    /** 取り込みの取得間隔（分。ロボット・センサーだけ。Issue #197。ADR-0016 の D-11）。省略は、種別ごとの既定（DEFAULT_INTERVAL_MINUTES_BY_TYPE）。 */
+    /** 取り込みの取得間隔（分。ロボット・センサーだけ。ADR-0016 の D-11）。省略は、種別ごとの既定（DEFAULT_INTERVAL_MINUTES_BY_TYPE）。 */
     intervalMinutes: EquipmentIntervalSchema.optional(),
     isDeleted: z.boolean(),
     createdAt: IsoDateTimeSchema,
@@ -116,7 +116,7 @@ export function effectiveIntervalMinutes(equipment: {
 
 /**
  * 設備の「データが古い」の基準（分）。その設備の取得間隔 × 倍数（既定 3）、ただし最低 `MIN_STALE_THRESHOLD_MINUTES`（3 分）。
- * ハウスは、基準を持たない（配下の設備で判定する）（undefined）。Issue #198。ADR-0016 の D-12。
+ * ハウスは、基準を持たない（配下の設備で判定する）（undefined）。ADR-0016 の D-12。
  */
 export function staleThresholdMinutesOf(
   equipment: {
@@ -143,7 +143,7 @@ export const EquipmentTreeResponseSchema = z.object({
 export type EquipmentTreeResponse = z.infer<typeof EquipmentTreeResponseSchema>;
 
 /**
- * GET /equipment/deletions の応答: 削除中の設備（D-28。Issue #229）。設備を削除すると、設備はすぐ一覧から外れ、データの削除は、
+ * GET /equipment/deletions の応答: 削除中の設備（D-28）。設備を削除すると、設備はすぐ一覧から外れ、データの削除は、
  * ジョブが行う。削除が終わるまで、ここに出る。失敗（FAILED）しても、ジョブが、次の実行で、続きから削除する。
  */
 export const EquipmentDeletionListItemSchema = z.object({

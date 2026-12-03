@@ -150,7 +150,7 @@ describe('ユーザー削除・パスワード再設定とセッション（V-00
   });
 });
 
-describe('ログインの試行回数の制限は、環境変数で変えられる（Issue #244。D-44）', () => {
+describe('ログインの試行回数の制限は、環境変数で変えられる（D-44）', () => {
   const OTHER = { 'x-forwarded-for': '198.51.100.1' };
 
   it('LOGIN_FAILURE_LIMIT=2・LOGIN_FAILURE_WINDOW_MINUTES=1: 2 回の失敗で拒否（429）し、1 分後に、再び試行できる', async () => {
@@ -234,7 +234,7 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
     expect(blocked.status).toBe(429);
   });
 
-  it('接続元のヘッダー（CLIENT_IP_HEADER）を指定したとき、そのヘッダーの IP を接続元にする。X-Forwarded-For が変わっても、回避できない（Issue #100）', async () => {
+  it('接続元のヘッダー（CLIENT_IP_HEADER）を指定したとき、そのヘッダーの IP を接続元にする。X-Forwarded-For が変わっても、回避できない', async () => {
     const context = await createTestContext({
       env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', TRUSTED_PROXY_HOPS: '1' },
     });
@@ -299,7 +299,7 @@ describe('入力の長さの上限（V-009）', () => {
     expect(longRefresh.status).toBe(400);
   });
 
-  it('リフレッシュトークンは、4096 文字まで、検証に進む（Cognito のトークンは、1,000 文字を超える。Issue #95）', async () => {
+  it('リフレッシュトークンは、4096 文字まで、検証に進む（Cognito のトークンは、1,000 文字を超える）', async () => {
     const context = await createTestContext();
     const refresh = (refreshToken: string) =>
       context.app.request('/api/v1/auth/refresh', {

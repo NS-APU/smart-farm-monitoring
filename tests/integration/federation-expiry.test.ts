@@ -1,5 +1,5 @@
 /**
- * 連携の破棄の期限（#195 の #204。ADR-0016 の D-06）の結合テスト。
+ * 連携の破棄の期限（ADR-0016 の D-06）の結合テスト。
  * 期限（設定値。既定 30 日）を過ぎた未送信の項目は、送らずに破棄し（状態「期限切れ」）、連携のログに「期限切れ」で記録して、通知する。
  */
 
@@ -91,7 +91,7 @@ async function logs(context: Context) {
   return (await context.repositories.federation.listLogs({ limit: 20 })).items;
 }
 
-describe('破棄の期限（#204）', () => {
+describe('破棄の期限', () => {
   it('期限（既定 30 日）を過ぎた項目は、送らずに破棄し、連携のログに「期限切れ」で記録して、通知する', async () => {
     const context = setup();
     await enqueue(context, 'old');

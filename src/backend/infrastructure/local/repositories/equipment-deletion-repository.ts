@@ -1,4 +1,4 @@
-/** 設備の削除の要求（D-28。Issue #229）の Repository（ローカル実装）。 */
+/** 設備の削除の要求（D-28）の Repository（ローカル実装）。 */
 
 import {
   EquipmentDeletionSchema,

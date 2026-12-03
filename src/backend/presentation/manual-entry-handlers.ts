@@ -36,7 +36,7 @@ const AuditLogQuerySchema = PageQuerySchema.extend({
   operation: z.enum(AUDIT_OPERATIONS).optional(),
   actor: UserIdSchema.optional(),
   targetType: z.enum(AUDIT_TARGET_TYPES).optional(),
-  /** 対象の ID（その対象の履歴だけを返す。#155）。 */
+  /** 対象の ID（その対象の履歴だけを返す）。 */
   targetId: z.string().min(1).max(200).optional(),
   from: IsoDateTimeSchema.optional(),
   to: IsoDateTimeSchema.optional(),

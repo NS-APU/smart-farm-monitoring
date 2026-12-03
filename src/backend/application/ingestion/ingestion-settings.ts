@@ -1,5 +1,5 @@
 /**
- * 取り込み設定（取り込み元ごとの有効／無効。接続・認証情報は、設備ごと。#367）。認証情報の値は持たない（NFR-5.4）。
+ * 取り込み設定（取り込み元ごとの有効／無効。接続・認証情報は、設備ごと）。認証情報の値は持たない（NFR-5.4）。
  * 設定の変更（UC-15）は IngestionAdminService が行い、ここに保存する。保存がなければ、既定の取り込み元を返す。
  */
 
@@ -26,7 +26,7 @@ export function sourceDisplayName(sourceId: string): string {
 }
 
 /**
- * 以前の設定に保存された FormatProfile の識別子と、いまの識別子（Issue #174。環境センサーを CSV から JSON に置き換えた）。
+ * 以前の設定に保存された FormatProfile の識別子と、いまの識別子（環境センサーを CSV から JSON に置き換えた）。
  * 保存済みの設定を、読み出すときに読み替える（保存の移行は、要らない）。
  */
 const LEGACY_PROFILE_IDS: Readonly<Record<string, string>> = {

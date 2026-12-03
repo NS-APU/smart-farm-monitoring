@@ -51,7 +51,7 @@ describe('manualItemsOfCategory', () => {
   });
 });
 
-describe('自動取り込みの項目を、手動でも入力できる（予備の入口。#192。ADR-0016 の D-10）', () => {
+describe('自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10）', () => {
   it('稼働情報の 4 項目と、収穫情報の収穫数・1 果実あたりの収穫時間を、手動入力の項目にする', () => {
     expect(manualItemsOfCategory('OPERATION').map((definition) => definition.itemKey)).toEqual([
       'operatingHours',
@@ -185,7 +185,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
     ).toContain('category');
   });
 
-  describe('ステータスコード（文字列の項目。#192 の PR 2。ステータスのカテゴリ）', () => {
+  describe('ステータスコード（文字列の項目。ステータスのカテゴリ）', () => {
     const status = (value: unknown) =>
       validateManualEntry(draft({ category: 'STATUS', items: { statusCode: value } }), NOW);
 
@@ -345,7 +345,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
   });
 });
 
-describe('対象の設備の種別ごとの、手動入力のカテゴリ（Issue #360）', () => {
+describe('対象の設備の種別ごとの、手動入力のカテゴリ', () => {
   it('ハウスは満足度情報だけ、環境センサーは環境情報だけ、ロボットは、環境情報・満足度情報以外（手動入力のカテゴリの順）', () => {
     expect(manualCategoriesOfEquipmentType('FACILITY')).toEqual(['SATISFACTION']);
     expect(manualCategoriesOfEquipmentType('SENSOR')).toEqual(['ENVIRONMENT']);

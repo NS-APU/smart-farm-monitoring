@@ -153,7 +153,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     request,
   }) => {
     await prepareApp(request);
-    // 取得間隔は、設備ごとの設定（#197。既定は、環境センサー 5 分）。この検証は、15 分にする
+    // 取得間隔は、設備ごとの設定（既定は、環境センサー 5 分）。この検証は、15 分にする
     await setEquipmentInterval(request, SENSOR_ID, 15);
     await placeFile(request, 'environment-sensor', 'sensor.json', sensorJson(row(22)));
     await runJob(request, 'JB-01');
@@ -282,7 +282,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
 });
 
 test.describe('代替フロー: 同じファイルを重複して取り込まない', () => {
-  test('同じファイルは、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない。同じ名前で内容が変わったファイルは、新しい版として取り込む（二重に数えない。#201）', async ({
+  test('同じファイルは、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない。同じ名前で内容が変わったファイルは、新しい版として取り込む（二重に数えない）', async ({
     page,
     request,
   }) => {
@@ -338,7 +338,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
 
     await expect(first).toContainText('取得しました（一部成功）');
     await expect(first).toContainText('ファイル 2 件、取り込み 4 件');
-    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ（Issue #201）
+    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ
     await expect(
       logRows(page).filter({ hasText: '1件のファイルを取り込めませんでした' }),
     ).toHaveCount(1);

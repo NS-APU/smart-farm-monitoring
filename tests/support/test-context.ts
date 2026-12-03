@@ -55,7 +55,7 @@ export interface TestContextOptions {
   readonly webPushSender?: WebPushSender;
   /** 農業情報基盤への送信の偽物（FEDERATION_MODE=ngsi-ld のとき、実際の接続の代わりに使う）。 */
   readonly federationTransport?: NgsiLdTransport;
-  /** ファイルを置く保管先の差し替え（障害の再現）。null は、保管先が設定されていない状態（#565）。省略は、メモリの保管先。 */
+  /** ファイルを置く保管先の差し替え（障害の再現）。null は、保管先が設定されていない状態。省略は、メモリの保管先。 */
   readonly hostedFileStore?: HostedFileStorePort | null;
 }
 
@@ -115,7 +115,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
 }
 
 /**
- * 管理者が登録した利用者は、最初のログインで、パスワードの変更が必要になる（Issue #245。D-45）。パスワードの変更とは別の
+ * 管理者が登録した利用者は、最初のログインで、パスワードの変更が必要になる（D-45）。パスワードの変更とは別の
  * 振る舞い（ロール・セッションなど）を確かめるテストが、登録した利用者で、そのまま操作できるよう、変更済みの利用者として扱う。
  * 変更の強制そのものは、password-change.test.ts で確かめる。
  */

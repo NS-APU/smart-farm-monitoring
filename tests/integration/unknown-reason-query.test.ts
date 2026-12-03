@@ -1,6 +1,6 @@
 /**
  * 「不明」の理由（`unknownReason`）と、「現在」の基準の時刻（`basisObservedAt`）を、API（ダッシュボード・観点の詳細）で返す結合テスト
- * （Issue #608。ADR-0028 の D-1）。以前に保存した結果（項目がない）の「不明」は、データ不足として返す。
+ * （ADR-0028 の D-1）。以前に保存した結果（項目がない）の「不明」は、データ不足として返す。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -41,7 +41,7 @@ function result(
 
 /**
  * 保存済みの結果（手で作る）。収穫速度の「現在」は待てば解消する理由（累積が 0 で比が算出できない）、環境適応性の「現在」は最新の値、
- * 「期間の評価」の「不明」は、以前の保存（項目なし）。収穫精度の「現在」は、以前に保存した結果（収穫精度は、「現在」を持たなくなった。#619 の論点 1）。
+ * 「期間の評価」の「不明」は、以前の保存（項目なし）。収穫精度の「現在」は、以前に保存した結果（収穫精度は、「現在」を持たなくなった）。
  */
 async function setup(): Promise<TestContext> {
   const context = await withEquipment();
@@ -87,7 +87,7 @@ async function setup(): Promise<TestContext> {
   return context;
 }
 
-/** 環境適応性の「現在」を、古さの上限を超えて、本日の最新の値を表示用に返した結果（状態は不明のまま。判定の印はない。#619 の論点 7）に差し替える。 */
+/** 環境適応性の「現在」を、古さの上限を超えて、本日の最新の値を表示用に返した結果（状態は不明のまま。判定の印はない）に差し替える。 */
 async function setupStale(): Promise<TestContext> {
   const context = await setup();
   await context.container.repositories.evaluations.saveLatest(

@@ -88,7 +88,7 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
     await expect(state(page)).toContainText('有効');
   });
 
-  test('有効にすると、購読の宛先に加えて、暗号鍵（p256dh・auth）を、サーバーへ送る（本文つきの配信のため。#241）', async ({
+  test('有効にすると、購読の宛先に加えて、暗号鍵（p256dh・auth）を、サーバーへ送る（本文つきの配信のため）', async ({
     page,
     request,
   }) => {
@@ -259,7 +259,7 @@ test.describe('配信の失敗と再送（UC-10・UC-24 の通知の配信）', 
     await expect(page.getByTestId('notification-row')).toHaveCount(created.length);
   });
 
-  test('配信の再送は、1 分から倍々の間隔で、通知を作ってから 1 時間まで。1 時間を過ぎた通知は、復旧しても、配信されない（Issue #237）', async ({
+  test('配信の再送は、1 分から倍々の間隔で、通知を作ってから 1 時間まで。1 時間を過ぎた通知は、復旧しても、配信されない', async ({
     page,
     request,
   }) => {
@@ -301,7 +301,7 @@ test.describe('配信の失敗と再送（UC-10・UC-24 の通知の配信）', 
     expect((await pushStatus(request)).isSubscribed).toBe(false);
     await page.reload();
     await expect(state(page)).toContainText('無効');
-    // 通知が止まったことを、設定画面を開いたときに伝える（#159 SC-15-6）
+    // 通知が止まったことを、設定画面を開いたときに伝える（SC-15-6）
     await expect(page.getByTestId('push-invalidated')).toContainText(
       '無効になりました。もう一度有効にしてください',
     );
@@ -392,7 +392,7 @@ test.describe('端末・利用者ごとの購読', () => {
   });
 });
 
-test.describe('iPhone・iPad の Safari のタブでの案内（#159 SC-15-8。#154 の SC-15-4 と同一）', () => {
+test.describe('iPhone・iPad の Safari のタブでの案内（SC-15-8。SC-15-4 と同一）', () => {
   const GUIDANCE = 'ホーム画面に追加して、アイコンから開き直してください';
   const GENERIC = 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます';
 
@@ -467,7 +467,7 @@ test.describe('iPhone・iPad の Safari のタブでの案内（#159 SC-15-8。#
   });
 });
 
-test.describe('テスト通知（#159 SC-15-2）: 自分のこの端末へだけ、1 分に 1 回まで', () => {
+test.describe('テスト通知（SC-15-2）: 自分のこの端末へだけ、1 分に 1 回まで', () => {
   const sendTest = (page: Page) => page.getByRole('button', { name: 'テスト通知を送る' });
 
   test('有効にすると、「テスト通知を送る」を押せる。この端末の購読へ送り、通知の一覧（通知の記録）には出ない', async ({

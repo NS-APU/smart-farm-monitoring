@@ -1,6 +1,6 @@
 /**
  * Cognito の認証の組み立て（container.ts）・最初のユーザーを作るコマンド・ログインの試行回数の制限（DynamoDB）の、結合テスト
- * （Issue #74。ADR-0008）。DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
+ * （ADR-0008）。DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -52,7 +52,7 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(await throttle.isLocked('203.0.113.11')).toBe(false);
   });
 
-  it('制限の回数・時間は、設定で変えられる（失敗 2 回 / 3 分）。既定の 5 回 / 15 分には、よらない（Issue #244）', async () => {
+  it('制限の回数・時間は、設定で変えられる（失敗 2 回 / 3 分）。既定の 5 回 / 15 分には、よらない', async () => {
     const database = createDynamoTestDatabase();
     await database.ready;
     const clock = createControllableClock(new Date('2026-10-09T03:00:00.000Z'));
@@ -206,7 +206,7 @@ describe('Cognito の認証の組み立てと、最初のユーザーを作る�
     }
   });
 
-  it('実際の Cognito に近い長さのトークンで、API のログイン・更新・認証つきの呼び出しができる（Issue #95）', async () => {
+  it('実際の Cognito に近い長さのトークンで、API のログイン・更新・認証つきの呼び出しができる', async () => {
     const { env, ready } = environment();
     await ready;
     const fake = fakeCognito();
@@ -246,7 +246,7 @@ describe('Cognito の認証の組み立てと、最初のユーザーを作る�
     }
   });
 
-  it('接続元ごとのロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（Issue #157。SC-01-3）', async () => {
+  it('接続元ごとのロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3）', async () => {
     const { env, ready } = environment({
       LOGIN_FAILURE_LIMIT: '2',
       LOGIN_FAILURE_WINDOW_MINUTES: '30',

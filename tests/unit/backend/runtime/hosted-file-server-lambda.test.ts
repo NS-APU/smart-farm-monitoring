@@ -1,5 +1,5 @@
 /**
- * 自前のファイルサーバー（Issue #298。ADR-0027）の Lambda の入り口（Function URL のイベントの変換・環境変数の読み取り）の単体テスト。
+ * 自前のファイルサーバー（ADR-0027）の Lambda の入り口（Function URL のイベントの変換・環境変数の読み取り）の単体テスト。
  * 中核（createHostedFileServer）の動作は、`hosted-file-server.test.ts`。ここでは、イベント・レスポンスの対応だけを確かめる。
  */
 

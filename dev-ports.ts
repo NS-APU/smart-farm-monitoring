@@ -3,7 +3,7 @@
  * バックエンドのポートは、バックエンドの既定の PORT（src/backend/runtime/config.ts）と同じ値にする。
  *
  * 環境変数 `E2E_PORT_OFFSET`（0 以上の整数。既定 0）を指定すると、2 つのポートに、同じ値を足す。E2E を複数のインスタンスで
- * 並列に実行する（`pnpm test:e2e:parallel`。Issue #519）とき、インスタンスごとにポートを分けるために使う。
+ * 並列に実行する（`pnpm test:e2e:parallel`）とき、インスタンスごとにポートを分けるために使う。
  */
 
 const DEFAULT_BACKEND_PORT = 8787;

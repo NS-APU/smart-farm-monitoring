@@ -1,4 +1,4 @@
-/** 取り込みでの、未登録のコード値の記録（SC-12-5。#158）。1 回の取り込みの集計を、コード値ごとに 1 回ずつ更新する。上限は、domain 側。 */
+/** 取り込みでの、未登録のコード値の記録（SC-12-5）。1 回の取り込みの集計を、コード値ごとに 1 回ずつ更新する。上限は、domain 側。 */
 
 import { errorLogFields } from '../error-fields.ts';
 import type { ClockPort } from '../ports/clock-port.ts';

@@ -2,7 +2,7 @@
  * 共通のレイアウト（functional-specification.md 2.3。ui-design-guidelines.md 8 章）。
  * 左のサイドメニュー（アイコン + 文字）と、上部のバー（☰・タイトル・通知のアイコンと未読の件数のバッジ・ユーザーメニュー）。
  * 対象の設備の選択・最終のデータ取得日時は、ヘッダーに置かず、各画面の中に置く（設備の選択は、ダッシュボード・観点の詳細・満足度の詳細。
- * 最終のデータ取得日時は、ダッシュボード。Issue #355）。
+ * 最終のデータ取得日時は、ダッシュボード）。
  * 狭い幅（900px 以下）では、メニューを、☰ で開閉する引き出しにする。メニューの項目・名前・遷移先は、変えない。
  */
 
@@ -37,7 +37,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 /** 「設定」の下にまとめる項目（機能仕様書 2.3）。 */
 const SETTINGS_ITEMS: readonly NavItem[] = [
   { to: PATHS.settingsEquipment, label: MESSAGES.nav.equipment, icon: 'nav-equipment' },
-  // 取り込みの参照権限がない利用者（一般）には、閲覧できるハウスの記録だけを示す（Issue #332）。メニューは、全員に表示する
+  // 取り込みの参照権限がない利用者（一般）には、閲覧できるハウスの記録だけを示す。メニューは、全員に表示する
   { to: PATHS.settingsIngestion, label: MESSAGES.nav.ingestion, icon: 'nav-ingestion' },
   { to: PATHS.settingsStatusCodes, label: MESSAGES.nav.statusCodes, icon: 'nav-status-codes' },
   {
@@ -94,7 +94,7 @@ function NotificationLink(): ReactNode {
 }
 
 /**
- * メニューの項目が、現在の画面か。パスの前方一致（区切りの `/` の単位。入力データ一覧・変更履歴でも「データ入力」を強調する。Issue #155）。
+ * メニューの項目が、現在の画面か。パスの前方一致（区切りの `/` の単位。入力データ一覧・変更履歴でも「データ入力」を強調する）。
  * ダッシュボード（`/`）は、すべてのパスの前方になるため、完全一致のみ。
  */
 function isCurrentPath(itemPath: string, pathname: string): boolean {
@@ -186,7 +186,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
   const narrow = useNarrowViewport();
   // 引き出しを開いた状況（画面・幅）を覚える。画面を移動したとき・幅が変わったときは、状況が合わなくなり、閉じた扱いになる
   const [opened, setOpened] = useState<{ pathname: string; narrow: boolean } | null>(null);
-  // 広い幅で、サイドメニューを閉じているか（既定は、開いている。保存しない。Issue #354）
+  // 広い幅で、サイドメニューを閉じているか（既定は、開いている。保存しない）
   const [collapsed, setCollapsed] = useState(false);
   const sidebarCollapsed = !narrow && collapsed;
   const sidebarRef = useRef<HTMLElement>(null);

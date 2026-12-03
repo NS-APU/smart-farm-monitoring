@@ -76,7 +76,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す（#619）
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
     await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
     await expect(
       b.page.getByTestId('action-environmentalAdaptability').locator('.action-item-text'),

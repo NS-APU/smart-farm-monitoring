@@ -114,7 +114,7 @@ export function listObservations(api: ApiClient, params: ObservationListParams) 
   });
 }
 
-/** 計測単位の一覧の条件（日時順だけ。Issue #363）。 */
+/** 計測単位の一覧の条件（日時順だけ）。 */
 export interface MeasurementListParams {
   readonly equipmentId?: string;
   readonly category?: string;

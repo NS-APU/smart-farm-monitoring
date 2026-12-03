@@ -122,7 +122,7 @@ test.describe('基本フロー: 入力済みデータの一覧を開く', () => 
 
     await openList(page);
 
-    // メニューの現在地: 入力データ一覧（/data-entry/list）でも、「データ入力」を強調する（Issue #155 の SC-COM-4）
+    // メニューの現在地: 入力データ一覧（/data-entry/list）でも、「データ入力」を強調する（SC-COM-4）
     await expect(
       page.getByRole('navigation', { name: 'メニュー' }).locator('[aria-current="page"]'),
     ).toHaveText(['データ入力']);
@@ -543,7 +543,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await shot(page, testInfo, 'uc18-edited-result');
   });
 
-  test('修正の後も、自動取り込みの値がある期間の合計の項目（収穫数）は、評価に使われない旨を、データ入力と同じ部品で示す（D-26。Issue #162 の SC-06-5）', async ({
+  test('修正の後も、自動取り込みの値がある期間の合計の項目（収穫数）は、評価に使われない旨を、データ入力と同じ部品で示す（D-26。SC-06-5）', async ({
     page,
     request,
   }) => {
@@ -726,7 +726,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await rows(page).first().getByRole('button', { name: '削除' }).click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('入力データを削除しますか');
     await expect(page.getByTestId('confirm-dialog')).toContainText('一覧と集計の対象から外れます');
-    // 対象（計測日時・設備名・項目と値）を示し、元に戻す操作がないことを明記する（#153）
+    // 対象（計測日時・設備名・項目と値）を示し、元に戻す操作がないことを明記する
     await expect(page.getByTestId('confirm-dialog')).toContainText('収穫ロボット1');
     await expect(page.getByTestId('confirm-dialog')).toContainText('緊急停止回数: 1回');
     await expect(page.getByTestId('confirm-dialog')).toContainText(
@@ -826,7 +826,7 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
 
     await openHistory(page, '?targetType=manual-entry');
 
-    // メニューの現在地: 変更履歴（/data-entry/history）でも、「データ入力」を強調する（Issue #155 の SC-COM-4）
+    // メニューの現在地: 変更履歴（/data-entry/history）でも、「データ入力」を強調する（SC-COM-4）
     await expect(
       page.getByRole('navigation', { name: 'メニュー' }).locator('[aria-current="page"]'),
     ).toHaveText(['データ入力']);
@@ -983,7 +983,7 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await expect(auditRows(page).first()).toContainText('ステータスコード');
     await expect(auditRows(page).first()).toContainText('STANDBY');
     await auditRows(page).first().locator('summary').nth(1).click();
-    // 変更後の列（変更後の内容。項目ごとの区切りに分かれる。Issue #190）
+    // 変更後の列（変更後の内容。項目ごとの区切りに分かれる）
     await expect(
       auditRows(page)
         .first()
@@ -1050,7 +1050,7 @@ test.describe('シナリオ: 利用者Aが入力し、利用者Bが修正し、�
   });
 });
 
-test.describe('変更履歴への導線（#155。SC-07-10・SC-08-4）', () => {
+test.describe('変更履歴への導線（SC-07-10・SC-08-4）', () => {
   test('一覧の各行の「履歴」から、その入力だけの変更履歴を開く。チップ「対象: …」で示し、解除すると、同じ種類の全体に戻る。対象を絞った表示は、「更新」で取り直す', async ({
     page,
     request,
@@ -1184,7 +1184,7 @@ test.describe('権限: 変更する権限・履歴を参照する権限のない
   });
 });
 
-test.describe('入力者・変更者の表示名（Issue #154 の SC-07-7）', () => {
+test.describe('入力者・変更者の表示名（SC-07-7）', () => {
   test('入力者・変更者は、現在のユーザー名で「ユーザー名（ID）」と表示する。ユーザー名を変えると、過去の入力・履歴も新しい名前になる。削除した利用者は、ID だけ', async ({
     page,
     request,
@@ -1456,7 +1456,7 @@ test.describe('事後条件: 変更履歴の変更前後の値に、項目の値
   });
 });
 
-/** 変更履歴の、変更点の印（Issue #190。SC-08-5）の確認。広い幅・タブレット幅・スマートフォン幅（900px 以下は、1 件ごとのカード）。 */
+/** 変更履歴の、変更点の印（SC-08-5）の確認。広い幅・タブレット幅・スマートフォン幅（900px 以下は、1 件ごとのカード）。 */
 for (const viewport of VIEWPORTS) {
   test.describe(`${viewport.name}: 変更履歴の変更点の印（SC-08-5）`, () => {
     /** 印のタグが、文字・太字・枠線を持つ（色だけに頼っていない）。 */

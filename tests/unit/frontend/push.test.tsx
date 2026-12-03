@@ -17,7 +17,7 @@ const PUBLIC_KEY = 'ZHVtbXktcHVibGljLWtleQ';
 interface FakeSubscription {
   readonly endpoint: string;
   unsubscribe: () => Promise<boolean>;
-  /** ブラウザの購読の JSON（宛先と、暗号鍵 p256dh・auth。#241）。鍵を返さない購読もある。 */
+  /** ブラウザの購読の JSON（宛先と、暗号鍵 p256dh・auth）。鍵を返さない購読もある。 */
   toJSON: () => { endpoint?: string; keys?: Record<string, string> };
 }
 
@@ -121,7 +121,7 @@ describe('createBrowserPush（ブラウザの Web Push の窓口）', () => {
     expect(await createBrowserPush(fakeEnvironment().env).currentEndpoint()).toBeUndefined();
   });
 
-  it('購読する: サービスワーカーを登録し、公開鍵で購読して、宛先と暗号鍵（p256dh・auth）を返す（#241）', async () => {
+  it('購読する: サービスワーカーを登録し、公開鍵で購読して、宛先と暗号鍵（p256dh・auth）を返す', async () => {
     const { env, subscribe, register } = fakeEnvironment();
 
     const result = await createBrowserPush(env).subscribe(PUBLIC_KEY);
@@ -188,7 +188,7 @@ const USER_AGENTS = {
     'Mozilla/5.0 (Linux; Android 14; Dummy) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36',
 } as const;
 
-describe('createBrowserPush: ホーム画面に追加する案内が要るか（needsHomeScreen。#159 SC-15-8）', () => {
+describe('createBrowserPush: ホーム画面に追加する案内が要るか（needsHomeScreen。SC-15-8）', () => {
   /** Push API を持たない（Safari のタブ）環境。ホーム画面から開いている環境は、withPushManager で作る。 */
   function iosEnvironment(
     navigatorFields: {
@@ -312,7 +312,7 @@ interface FakePushOptions {
   subscribeFails?: boolean;
   /** 購読が暗号鍵を返さない。 */
   withoutKeys?: boolean;
-  /** iOS・iPadOS の Safari のタブで開いている（ホーム画面に追加して開き直す必要がある。#159 SC-15-8）。 */
+  /** iOS・iPadOS の Safari のタブで開いている（ホーム画面に追加して開き直す必要がある。SC-15-8）。 */
   needsHomeScreen?: boolean;
 }
 
@@ -591,7 +591,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 });
 
-describe('通知の設定: iPhone・iPad のタブでの案内（#159 SC-15-8）', () => {
+describe('通知の設定: iPhone・iPad のタブでの案内（SC-15-8）', () => {
   it('iOS・iPadOS の Safari のタブで開いているときは、「ホーム画面に追加して、アイコンから開き直してください」と案内する。有効にできない', async () => {
     renderApp(
       '/settings/push',
@@ -625,7 +625,7 @@ describe('通知の設定: iPhone・iPad のタブでの案内（#159 SC-15-8）
   });
 });
 
-describe('通知の設定: 購読が無効になったときの案内（#159 SC-15-6）', () => {
+describe('通知の設定: 購読が無効になったときの案内（SC-15-6）', () => {
   it('購読が無効になっている（isInvalidated）ときは、「無効になりました。もう一度有効にしてください」と示す。状態は「無効」で、有効にできる', async () => {
     renderApp(
       '/settings/push',
@@ -692,7 +692,7 @@ describe('通知の設定: 購読が無効になったときの案内（#159 SC-
   });
 });
 
-describe('通知の設定: テスト通知（#159 SC-15-2）', () => {
+describe('通知の設定: テスト通知（SC-15-2）', () => {
   const MINE = 'https://push.example.invalid/mine';
   const SUBSCRIBED = { ...AVAILABLE, isSubscribed: true };
 

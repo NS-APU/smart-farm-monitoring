@@ -179,7 +179,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
       updateCriteria(api, props.viewpointId, parsed.data, props.etag),
     );
     if (result.ok) {
-      // 評価が定期の評価に任されるとき（DEFERRED）は、現在の評価を更新したとは言わない（ADR-0014。#404）
+      // 評価が定期の評価に任されるとき（DEFERRED）は、現在の評価を更新したとは言わない（ADR-0014）
       props.onChanged(
         result.value.evaluation === 'DEFERRED'
           ? withEvaluationNote(MESSAGES.form.saved, 'DEFERRED')

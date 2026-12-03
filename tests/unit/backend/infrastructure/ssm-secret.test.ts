@@ -1,5 +1,5 @@
 /**
- * パラメータストア（SecureString）の SecretPort（Issue #206。D-55）の単体テスト。
+ * パラメータストア（SecureString）の SecretPort（D-55）の単体テスト。
  * 実際の AWS には接続せず、クライアントの偽物で、送るコマンドの内容・キャッシュ・取り直し・値が出ないことを確かめる。
  */
 
@@ -313,7 +313,7 @@ describe('パラメータストアの SecretPort: 失敗と、値が出ないこ
   });
 });
 
-describe('パラメータストアの SecretPort: 削除（設備の削除。D-28。Issue #229）', () => {
+describe('パラメータストアの SecretPort: 削除（設備の削除。D-28）', () => {
   it('参照名に、パスの接頭辞をつけて削除し、以降は未設定になる。キャッシュに残った値も、返さない', async () => {
     const { fake, port } = setup(existing());
     await port.get('file-server/robot');

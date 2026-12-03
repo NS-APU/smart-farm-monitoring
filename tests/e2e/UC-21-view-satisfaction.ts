@@ -86,7 +86,7 @@ async function openSatisfaction(page: Page, query = ''): Promise<void> {
 }
 
 const overallScore = (page: Page) => page.getByTestId('overall-score');
-// 全画面のページは h1、ドロワー（Issue #357）は h2 の見出しに、ステータスがある
+// 全画面のページは h1、ドロワーは h2 の見出しに、ステータスがある
 const overallBadge = (page: Page) =>
   page
     .getByRole('heading', { level: 1 })
@@ -121,7 +121,7 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
       .click();
     await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
 
-    // 2. 各観点の満足度を、レーダーチャートで表示する（満足度の詳細は、ダッシュボードの上の右からのドロワーに開く。Issue #357）
+    // 2. 各観点の満足度を、レーダーチャートで表示する（満足度の詳細は、ダッシュボードの上の右からのドロワーに開く）
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);
     await expect(page.getByRole('dialog', { name: '満足度の詳細' })).toBeVisible();
     await expect(overallScore(page)).toHaveText('4.0');
@@ -487,7 +487,7 @@ test.describe('対象の設備', () => {
 
     await page.getByRole('main').getByLabel('対象の設備').selectOption('ROBOT-01');
 
-    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨を示す（#156）
+    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨を示す
     await expect(page.getByTestId('not-applicable')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この観点（満足度）は、ハウスの評価です（ロボットでは評価しません）',
@@ -500,7 +500,7 @@ test.describe('対象の設備', () => {
     await expect(overallScore(page)).toHaveText('4.0');
   });
 
-  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、満足度を表示できる（#156）', async ({
+  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、満足度を表示できる', async ({
     page,
     request,
   }) => {
