@@ -2,7 +2,7 @@
 
 目的: 本システムで、人（農作業者）がどの場面で、何を確認・判断・入力し、システムがそれをどう支えるかを示す。異常の発生から、通知、確認、復旧、記録、評価への反映までの流れ（異常のライフサイクル）と、人が関与する機能の設計方針を定める。
 
-> 元になった文書: [goals.md](../../00_project/goals.md)、[project-overview.md](../../00_project/project-overview.md)、[use-cases.md](../requirements/use-cases.md)、[functional-requirements.md](../requirements/functional-requirements.md)、[evaluation.md](../viewpoint/evaluation.md)、[architecture.md](./architecture.md)。未確定の事項は `TODO:` と確認事項の番号（rfp.md の Q-xxx）で示す。
+> 元になった文書: [goals.md](../../00_project/goals.md)、[project-overview.md](../../00_project/project-overview.md)、[use-cases.md](../requirements/use-cases.md)、[functional-requirements.md](../requirements/functional-requirements.md)、[evaluation.md](../viewpoint/evaluation.md)、[architecture.md](./architecture.md)。未確定の事項は `TODO:` と確認事項の番号（[open-questions.md](../requirements/open-questions.md) の Q-xxx）で示す。
 
 ## 1. HITL の位置づけ
 

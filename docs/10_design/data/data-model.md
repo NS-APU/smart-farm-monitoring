@@ -5,7 +5,7 @@
 > **位置づけ**
 > - 論理モデルは、要件（FR）にもとづく。物理設計は、DynamoDB を採用する前提（[ADR-0002](../adr/0002-deployment-serverless.md)、[ADR-0005](../adr/0005-tech-stack.md)）で、FR-6.5（推移のグラフ）などのアクセスパターンを検証して、[ADR-0007](../adr/0007-dynamodb-table-design.md) で決めた（2026-10-15）
 > - DB へのアクセスは、Repository のポートを介して行い、ドメインのコードに DynamoDB の型を出さない（[ADR-0001](../adr/0001-modular-monolith-ports-and-adapters.md)）。そのため、物理設計を変えても、論理モデルは変わらない
-> - 未確定の事項は `TODO:` と確認事項の番号（rfp.md の Q-xxx）で示す
+> - 未確定の事項は `TODO:` と確認事項の番号（[open-questions.md](../requirements/open-questions.md) の Q-xxx）で示す
 
 ## 1. 論理モデル
 

@@ -4,7 +4,7 @@
 
 > **基準の位置づけ（全観点共通）**
 > - 判断基準の数値は、構想時のプロトタイピング要件（`work/functional.requirements.md`）の既定値を仮に採用したもの。出典・実測などの根拠は未確認で、確定値ではない
-> - 既定値・算出式は暫定で、運用しながら、評価関係者に確認して見直す。算出式は、観点の詳細画面に、暫定であることとあわせて表示する（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。実装は #220。[rfp.md](../requirements/rfp.md) の Q-007。確認事項は #209）
+> - 既定値・算出式は暫定で、運用しながら、評価関係者に確認して見直す。算出式は、観点の詳細画面に、暫定であることとあわせて表示する（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。実装は #220。[open-questions.md](../requirements/open-questions.md) の Q-007。確認事項は #209）
 > - 判断基準は、運用で変更できる（[functional-requirements.md](../requirements/functional-requirements.md) の FR-5.7）。ここに書くのは既定値
 > - データ項目の定義は、データ辞書（[data-dictionary.md](../data/data-dictionary.md)）と整合させる
 > - 用語の「評価指標」は「観点」に統一する

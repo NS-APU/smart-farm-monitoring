@@ -61,5 +61,5 @@
 | 評価の運用面 | データ活用度合い | [operation-health.md](./operation-health.md) |
 | 評価の運用面 | 満足度 | [operation-health.md](./operation-health.md) |
 
-- 各観点のメトリクス・判断基準は、構想時のプロトタイピング要件の既定値を仮に採用した暫定の値で、運用しながら、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[rfp.md](../requirements/rfp.md) の Q-007。確認事項は #209）
+- 各観点のメトリクス・判断基準は、構想時のプロトタイピング要件の既定値を仮に採用した暫定の値で、運用しながら、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[open-questions.md](../requirements/open-questions.md) の Q-007。確認事項は #209）
 - 2025年度のプロトタイプ・メトリクス定義などの成果物は再利用しない（rfp.md 7章）

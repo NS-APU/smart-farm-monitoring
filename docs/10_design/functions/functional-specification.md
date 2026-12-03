@@ -7,7 +7,7 @@
 > - 評価のメトリクス・判断基準は [viewpoint/](../viewpoint/)、データ項目は [data-dictionary.md](../data/data-dictionary.md)、構造は [data-model.md](../data/data-model.md)、処理の流れは [data-flow.md](../data/data-flow.md)、構成は [architecture.md](../architecture/architecture.md) を参照し、ここに重複して書かない
 > - 権限（どの操作を誰ができるか）は、管理者・一般の 2 ロール（決定。[ADR-0013](../adr/0013-environments-and-access-control.md) の表）。**ロールの分割は実装済み**（#115。管理者 `admin`・一般 `general`）。閲覧できる設備の割り当て（#116）は未実装で、それまでは、一般も、全設備を閲覧できる。本書の「権限」列は、ロールごとの可否を示す（「要ログイン」は、権限が不要で、ログインしていれば使える）。操作ごとに権限を設定で割り当てる構造（architecture.md 9章）
 > - 画面の見た目（配色・レイアウトの詳細）は、画面設計で別に定める。本書は、表示項目・操作・検証・振る舞いを定める
-> - 未確定の事項は `TODO:` と確認事項の番号（rfp.md の Q-xxx）で示す
+> - 未確定の事項は `TODO:` と確認事項の番号（[open-questions.md](../requirements/open-questions.md) の Q-xxx）で示す
 
 ## 1. 共通事項
 

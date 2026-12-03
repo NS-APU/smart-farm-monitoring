@@ -30,6 +30,7 @@
 | 変更内容 | 更新するドキュメント |
 |----------|----------------------|
 | 機能の追加・仕様変更 | `10_design/requirements/functional-requirements.md`（必要に応じて `use-cases.md`） |
+| 確認事項の追加・状況の変更 | `10_design/requirements/open-questions.md`（Q 番号は、再利用しない） |
 | 構成・コンポーネント・処理の流れの変更 | `10_design/architecture/architecture.md` / `system-overview.md` / `10_design/data/data-flow.md` |
 | HITL（人の確認・承認フロー）の変更 | `10_design/architecture/human-in-the-loop.md` |
 | 画面・API・処理の振る舞いの変更 | `10_design/functions/functional-specification.md` |

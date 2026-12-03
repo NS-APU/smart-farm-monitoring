@@ -59,7 +59,7 @@ smart-farm-monitoring/
 docs/
 ├── 00_project/       # プロジェクト全般・管理
 ├── 10_design/        # 設計
-│   ├── requirements/   # 要件（RFP・機能・非機能・ユースケース）
+│   ├── requirements/   # 要件（RFP・確認事項・機能・非機能・ユースケース）
 │   ├── architecture/   # アーキテクチャ・システム構成・HITL
 │   ├── data/           # データの流れ・データモデル・データ項目定義・ロボットと環境センサーのデータ定義
 │   ├── functions/      # 機能（画面・API・処理の振る舞い）
@@ -74,7 +74,7 @@ docs/
 | ディレクトリ | 内容 | 置くもの（例） |
 |--------------|------|----------------|
 | [00_project](./) | プロジェクト全般・管理 | 概要、ゴール、用語集、よく使うコマンド、ディレクトリ構成、ドキュメント運用、ドキュメント一覧 |
-| [10_design/requirements](../10_design/requirements/) | 要件（何を作るか） | RFP、機能要件、非機能要件、ユースケース |
+| [10_design/requirements](../10_design/requirements/) | 要件（何を作るか） | RFP、確認事項、機能要件、非機能要件、ユースケース |
 | [10_design/architecture](../10_design/architecture/) | 基本設計・構成（どう作るか） | システム全体像、アーキテクチャ設計（設計時）、実装に基づくアーキテクチャ（as-built） |
 | [10_design/data](../10_design/data/) | データ設計 | データの流れ、データモデル、データ項目定義、ロボットと環境センサーのデータ定義 |
 | [10_design/functions](../10_design/functions/) | 機能ごとの仕様（各機能がどう動くか） | 機能仕様書 |
