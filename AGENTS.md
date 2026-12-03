@@ -123,6 +123,7 @@
 - 設定ファイル（CI、認証、インフラ）の変更
 
 ### 絶対にしないこと
+- ADR 以外の docs、コード・テスト・設定のコメント・テスト名に、Issue 番号（#NNN）を書かない。Issue を見なくても意味が通る文にし、決定の根拠は ADR を示す（Issue・PR・コミットでの参照はよい。ルールの詳細は [documentation-guidelines.md](docs/00_project/documentation-guidelines.md)・[coding-standards.md](docs/20_development/coding-standards.md)）
 - 秘密情報（APIキー、パスワード、トークン）のコード・ログ・コミットへの混入
 - `.env` など機密ファイルの読み取り・出力
 - ユーザーの開発サーバー（ポート 8787・5173）を止めること。動作確認・E2E は、別の空きポートで行い、止めるのは、自分が起動したプロセスだけにする（ポート番号から探して kill しない）
