@@ -176,10 +176,10 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
     expect(screen.getByLabelText<HTMLSelectElement>('期間').value).toBe('7');
   });
 
-  it('「対象のハウス」は、ハウスだけを選べる（ロボット・センサーは、選択肢にない）。選ぶと、そのハウスで取得し直す', async () => {
+  it('「対象」は、ハウスだけを選べる（ロボット・センサーは、選択肢にない）。選ぶと、そのハウスで取得し直す', async () => {
     const { calls } = renderPath('/', { equipment: () => jsonResponse(twoFacilityTree()) });
     await screen.findByRole('heading', { name: '安全性' });
-    const select = screen.getByLabelText<HTMLSelectElement>('対象のハウス');
+    const select = screen.getByLabelText<HTMLSelectElement>('対象');
     await waitFor(() => {
       expect(select.options).toHaveLength(2);
     });
@@ -214,11 +214,11 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
       }),
     );
 
-    expect(await screen.findByLabelText<HTMLSelectElement>('対象のハウス')).toBeDefined();
+    expect(await screen.findByLabelText<HTMLSelectElement>('対象')).toBeDefined();
     await waitFor(() => {
       expect(dashboardCalls(calls).at(-1)?.query.get('equipmentId')).toBe('HOUSE-02');
     });
-    expect(screen.getByLabelText<HTMLSelectElement>('対象のハウス').value).toBe('HOUSE-02');
+    expect(screen.getByLabelText<HTMLSelectElement>('対象').value).toBe('HOUSE-02');
 
     // 選択は、そのハウスにそろう: カードから開く観点の詳細は、ロボットでなく、ダッシュボードの示すハウスの詳細
     const [cardLink] = within(cardOf('安全性')).getAllByRole('link');

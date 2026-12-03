@@ -23,6 +23,12 @@ export const HARVEST_FORECAST_WINDOW_DAYS = 7;
 /** 今月の見込みを出すために必要な、日平均に使える日数（記録のある日）の下限。これ未満は、見込みを出さない。 */
 export const HARVEST_FORECAST_MIN_DAYS = 3;
 
+/**
+ * 「収穫の情報」の「本日」のタイルのミニ棒グラフの日数（今日を含む直近の日数。#619 の論点 5）。
+ * ダッシュボードの応答の日ごとの系列（`daily`）は、今月の初日と、この日数の最初の日のうち、早いほうから今日まで。
+ */
+export const HARVEST_CHART_RECENT_DAYS = 7;
+
 /** 今月の見込みを出せない理由。 */
 export const HARVEST_FORECAST_UNAVAILABLE_REASONS = ['INSUFFICIENT_DAYS'] as const;
 export type HarvestForecastUnavailableReason =

@@ -1879,7 +1879,7 @@ sequenceDiagram
   DQ->>REP: equipment.get と listLatest と<br>receivedAtByEquipment 設備ごと
   DQ->>DQ: 観点ごとに短期と長期を合成<br>データの新しさを設備ごとに判定
   DQ->>REP: evaluations.listDailyHarvest<br>対象のロボット 1 回 ロボットがなければ読まない
-  DQ->>DQ: summarizeHarvest で収穫の情報 harvest<br>手動のみの運用の戻り値にも同じ値
+  DQ->>DQ: summarizeHarvest で収穫の情報 harvest<br>日ごとの系列 daily を含む<br>手動のみの運用の戻り値にも同じ値
   DQ-->>APP: DashboardResponse<br>評価はこの呼び出しでは行わない
   APP->>APP: jsonWithEtag 本文の SHA-256 を<br>ETag にする
   alt If-None-Match が一致

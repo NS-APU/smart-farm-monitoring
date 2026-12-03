@@ -106,7 +106,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     // 詳細へのリンクは、題名の 1 つだけ
     await expect(card(page, 'harvestAccuracy').locator('h3').getByRole('link')).toHaveCount(1);
     // 対象のハウスと、最終の評価日時
-    await expect(page.getByLabel('対象のハウス')).toHaveValue(HOUSE_ID);
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue(HOUSE_ID);
     await expect(page.getByTestId('dashboard-meta')).toContainText('最終の評価: 2026/10/09 12:00');
     await shot(page, testInfo, 'dashboard-mixed');
   });
@@ -339,7 +339,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
 });
 
 test.describe('基本フロー 3: 対象のハウスを選んで状態を確認する。ロボット・センサーの状態は、観点の詳細で確認する（Issue #355）', () => {
-  test('ダッシュボードはハウス単位: 「対象のハウス」は、ハウスだけを選べ、10 観点を示す（ヘッダーに、対象の設備の選択はない）', async ({
+  test('ダッシュボードはハウス単位: 「対象」は、ハウスだけを選べ、10 観点を示す（ヘッダーに、対象の設備の選択はない）', async ({
     page,
     request,
   }, testInfo) => {
@@ -348,7 +348,7 @@ test.describe('基本フロー 3: 対象のハウスを選んで状態を確認�
     await openDashboard(page);
 
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
-    const select = page.getByLabel('対象のハウス');
+    const select = page.getByLabel(/^対象(?!の)/);
     await expect(select.locator('option')).toHaveText(['ハウス1']);
     await expect(select).toHaveValue(HOUSE_ID);
     await expect(page.getByRole('banner').getByLabel('対象の設備')).toHaveCount(0);
@@ -419,7 +419,7 @@ test.describe('基本フロー 3: 対象のハウスを選んで状態を確認�
       .getByRole('link', { name: 'ダッシュボード' })
       .click();
 
-    await expect(page.getByLabel('対象のハウス')).toHaveValue(HOUSE_ID);
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue(HOUSE_ID);
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
   });
 });
@@ -700,10 +700,16 @@ test.describe('代替フロー: データがまだ取り込まれていない・
 
     await openDashboard(page);
 
-    const notice = page.getByText(
+    // 未取得（情報の通知）は、「データの情報」の帯の中のコールアウト。警告ではないため、帯は既定で閉じ、バッジもない（#619）
+    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-data-info').locator('.band-badge')).toHaveCount(0);
+    await openDataInfoBand(page);
+    const notice = page.getByTestId('freshness-none');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(
       'データがまだ取り込まれていません。データ入力または取り込み設定を確認してください',
     );
-    await expect(notice).toBeVisible();
+    await expect(notice).toHaveClass(/notice-info/);
     await expect(page.getByText('最終のデータ取得:')).toBeVisible();
     await expect(page.getByTestId('data-status')).toContainText('未取得');
     await expect(dashboardPeriod(page, 'harvestAccuracy').locator('.diagnostic')).toContainText(
@@ -714,10 +720,12 @@ test.describe('代替フロー: データがまだ取り込まれていない・
     await shot(page, testInfo, 'dashboard-none');
 
     // 導線: データ入力・取り込み設定
-    await page.locator('.notice').getByRole('link', { name: 'データ入力へ' }).click();
+    await notice.getByRole('link', { name: 'データ入力へ' }).click();
     await expect(page).toHaveURL(/\/data-entry$/);
     await page.goBack();
-    await page.locator('.notice').getByRole('link', { name: '取り込みへ' }).click();
+    // 戻ると、帯の開閉は、既定（閉）に戻る
+    await openDataInfoBand(page);
+    await page.getByTestId('freshness-none').getByRole('link', { name: '取り込みへ' }).click();
     await expect(page).toHaveURL(/\/settings\/ingestion$/);
   });
 
@@ -732,7 +740,7 @@ test.describe('代替フロー: データがまだ取り込まれていない・
 
     await expect(page.getByText('設備が登録されていません。設備を登録してください')).toBeVisible();
     // 設備がなければ、対象のハウスの選択でなく、設備の登録の案内を示す
-    await expect(page.getByLabel('対象のハウス')).toHaveCount(0);
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-no-equipment');
     await page.locator('main').getByRole('link', { name: '設備' }).click();
     await expect(page).toHaveURL(/\/settings\/equipment$/);
@@ -774,10 +782,17 @@ test.describe('代替フロー: データがまだ取り込まれていない・
 
       const warning = page.getByRole('alert').filter({ hasText: 'データが古くなっています' });
       if (item.stale) {
+        // 警告は、「データの情報」の帯の中。警告があるときは、既定で開くため、見える。見出し行に、バッジも出る（#619）
         await expect(warning).toBeVisible();
+        await expect(page.getByTestId('band-data-info')).toHaveAttribute('open', '');
+        await expect(page.getByTestId('band-data-info').locator('summary').first()).toContainText(
+          '古いデータあり',
+        );
         await expect(page.getByTestId('data-status')).toContainText('（古い）');
       } else {
         await expect(warning).toHaveCount(0);
+        await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
+        await expect(page.getByTestId('data-info-badge-stale')).toHaveCount(0);
         await expect(page.getByTestId('data-status')).not.toContainText('古い');
       }
       await expect(page.getByTestId('data-status')).toContainText('最終のデータ取得');
@@ -816,6 +831,12 @@ test.describe('設備ごとの「古い」の基準（取得間隔 × 3、最低
     await expect(warning).toBeVisible();
     await expect(page.getByTestId('stale-equipment')).toContainText('収穫ロボット1');
     await expect(page.getByTestId('stale-equipment')).not.toContainText('環境センサー1');
+    // 警告の文と、古い設備の名前は、別の行（つながって見えない。#619）
+    const messageBox = await warning.locator('.stale-message').boundingBox();
+    const namesBox = await page.getByTestId('stale-equipment').boundingBox();
+    expect(namesBox?.y ?? 0).toBeGreaterThanOrEqual(
+      (messageBox?.y ?? 0) + (messageBox?.height ?? 0) - 1,
+    );
     // 警告の文は先頭の設備名だけ。開くと、設備名・最終の受信日時・基準（分）の一覧を示す（#158。ADR-0016 の D-12）
     const details = page.getByTestId('stale-equipment-details');
     await expect(details).not.toHaveAttribute('open', '');
@@ -933,6 +954,15 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     await expect(warning).toContainText(
       '評価が更新されていません（最終の評価: 2026/10/09 12:00:00）',
     );
+    // 画面を開いたあとに出た警告では、「データの情報」の帯は、閉じたまま。見出し行のバッジで分かる。帯を開くと、警告が見える（#619）
+    const band = page.getByTestId('band-data-info');
+    await expect(band).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('data-info-badge-evaluation')).toHaveText(
+      '評価が更新されていない',
+    );
+    await expect(warning).toBeHidden();
+    await openDataInfoBand(page);
+    await expect(warning).toBeVisible();
     await shot(page, testInfo, 'dashboard-evaluation-stale');
 
     // 評価が動く（定期の評価 JB-02）と、最終の評価が更新され、警告は消える
@@ -940,6 +970,7 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     await page.getByRole('button', { name: '更新' }).click();
     await expect(page.getByTestId('dashboard-meta')).toContainText('最終の評価: 2026/10/09 12:15');
     await expect(warning).toHaveCount(0);
+    await expect(page.getByTestId('data-info-badge-evaluation')).toHaveCount(0);
   });
 
   test('「データの情報」の帯を開くと、「最終の評価」「最終のデータ取得」の説明（反映の遅れ・画面の更新と取得間隔の違い）を、本文で示す', async ({
@@ -952,9 +983,13 @@ test.describe('評価の鮮度の警告（評価の間隔 5 分 × 3 = 15 分。
     await seed(request, mixedScenario());
     await openDashboard(page);
 
-    // 説明は、「データの情報」の帯の中（既定は閉）にある。閉じている間は見えず、開くと見える。「?」のボタンは、ない
+    // 説明は、「データの情報」の帯の中にある。閉じている間は見えず、開くと見える。「?」のボタンは、ない
+    // （この設定では、データが古いという警告があるため、帯は既定で開く。いったん閉じて、確かめる。#619）
     const evaluated = page.getByTestId('data-info-note-evaluated');
     const received = page.getByTestId('data-info-note-received');
+    await expect(page.getByTestId('band-data-info')).toHaveAttribute('open', '');
+    await page.getByTestId('band-data-info').locator('summary').first().click();
+    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
     await expect(evaluated).toBeHidden();
     await expect(received).toBeHidden();
     await openDataInfoBand(page);
@@ -1005,6 +1040,11 @@ test.describe('手動のみの運用（自動取り込みが有効でない間�
     // 手動のみの運用（自動取り込みを無効）: 警告せず、最終の手動入力を示す
     await setEnabled(false);
     await openDashboard(page);
+    // 情報の通知は、「データの情報」の帯の中（警告ではないため、既定は閉。バッジもない。#619）
+    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
+    await expect(page.getByTestId('band-data-info').locator('.band-badge')).toHaveCount(0);
+    await openDataInfoBand(page);
+    await expect(page.getByTestId('freshness-manual')).toBeVisible();
     await expect(page.getByTestId('freshness-manual')).toContainText('自動取り込みが有効でない');
     await expect(
       page.getByRole('alert').filter({ hasText: 'データが古くなっています' }),
@@ -1381,7 +1421,7 @@ for (const viewport of [
   { name: 'タブレット幅（768px）', width: 768, height: 1024 },
   { name: 'スマートフォン幅（375px）', width: 375, height: 800 },
 ]) {
-  test(`長い設備名（200 文字）のハウスでも、「対象のハウス」・期間・更新が、ページの幅に収まり、ラベルが潰れない（${viewport.name}）`, async ({
+  test(`長い設備名（200 文字）のハウスでも、「対象」・期間・更新が、ページの幅に収まり、ラベルが潰れない（${viewport.name}）`, async ({
     page,
     request,
   }, testInfo) => {
@@ -1394,9 +1434,9 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await openDashboard(page);
 
-    await page.getByLabel('対象のハウス').selectOption('HOUSE-LONG');
+    await page.getByLabel(/^対象(?!の)/).selectOption('HOUSE-LONG');
 
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-LONG');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-LONG');
     await expectEquipmentFieldIntact(page);
     await expectNoHorizontalScroll(page);
     const controls = await page
@@ -1551,7 +1591,7 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     await expect(page.getByTestId('band-current')).toHaveAttribute('open', '');
   });
 
-  test('警告は、「データの情報」の帯の外で、帯が閉じていても表示される', async ({
+  test('警告（評価が更新されていない）があるとき、「データの情報」の帯は、既定で開き、警告は帯の中のコールアウト（枠・アイコン・背景）。見出し行に、バッジと、囲みの最終のデータ取得・最終の評価が出る（#619）', async ({
     page,
     request,
   }, testInfo) => {
@@ -1562,14 +1602,82 @@ test.describe('見出しの帯と開閉、「データの情報」の帯（#603�
     await setClock(request, later);
     await openDashboard(page, '', later);
 
+    const band = page.getByTestId('band-data-info');
+    await expect(band).toHaveAttribute('open', '');
     const warning = page.getByTestId('evaluation-stale');
     await expect(warning).toBeVisible();
-    await expect(page.getByTestId('band-data-info')).not.toHaveAttribute('open', '');
-    expect(await page.getByTestId('band-data-info').locator('[role="alert"]').count()).toBe(0);
+    await expect(warning).toHaveAttribute('role', 'alert');
+    // 警告は、帯の中（本文）にあり、帯の外（上）にはない
+    await expect(
+      band.getByTestId('band-data-info-body').getByTestId('evaluation-stale'),
+    ).toBeVisible();
+    // コールアウト: 枠・アイコン・警告の背景
+    await expect(warning.locator('svg')).toBeVisible();
+    expect(await warning.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe(
+      '1px',
+    );
+    const background = await warning.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    expect(background).not.toBe('rgba(0, 0, 0, 0)');
+    // 見出し行: 見出し・バッジ（アイコン＋文言）・囲みの最終のデータ取得／最終の評価
+    const summary = band.locator('summary').first();
+    await expect(summary.getByRole('heading', { level: 2, name: 'データの情報' })).toBeVisible();
+    const badge = summary.getByTestId('data-info-badge-evaluation');
+    await expect(badge).toHaveText('評価が更新されていない');
+    await expect(badge.locator('svg')).toBeVisible();
+    await expect(summary.getByTestId('data-info-badge-stale')).toHaveCount(0);
+    const meta = summary.getByTestId('dashboard-meta');
+    await expect(meta).toContainText('最終の評価: 2026/10/09 12:00');
+    expect(await meta.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
+    // 通知の下に、更新の仕組みの説明（ヘルプヒント）
+    const noteBox = await page.getByTestId('data-info-note-received').boundingBox();
     const warningBox = await warning.boundingBox();
-    const bandBox = await page.getByTestId('band-data-info').boundingBox();
-    expect((warningBox?.y ?? 0) + (warningBox?.height ?? 0)).toBeLessThanOrEqual(bandBox?.y ?? 0);
+    expect(noteBox?.y ?? 0).toBeGreaterThanOrEqual(
+      (warningBox?.y ?? 0) + (warningBox?.height ?? 0),
+    );
     await shot(page, testInfo, 'dashboard-bands-warning');
+  });
+
+  test('警告が 2 種そろうとき（データが古い・評価が更新されていない）、バッジは 2 つ。コールアウトも 2 つ（古い設備の一覧つき）で、帯の中にある', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await assignPlaceholderPaths(request);
+    await seed(request, mixedScenario());
+    const later = new Date(NOW.getTime() + 60 * 60_000);
+    await setClock(request, later);
+    await openDashboard(page, '', later);
+
+    const band = page.getByTestId('band-data-info');
+    await expect(band).toHaveAttribute('open', '');
+    await expect(band.locator('summary .band-badge')).toHaveText([
+      '古いデータあり',
+      '評価が更新されていない',
+    ]);
+    await expect(band.locator('.data-info-callouts > .notice-warning')).toHaveCount(2);
+    await expect(band.locator('.data-info-callouts [role="alert"]')).toHaveCount(2);
+    await expect(band.getByTestId('stale-equipment-details')).toBeVisible();
+    // 帯の外には、警告がない
+    await expect(page.locator('main [role="alert"]')).toHaveCount(2);
+    await shot(page, testInfo, 'dashboard-bands-warnings-both');
+  });
+
+  test('見出し行の囲み（最終のデータ取得／最終の評価）は、警告がなくても、帯が閉じていても見える', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await openDashboard(page);
+
+    const band = page.getByTestId('band-data-info');
+    await expect(band).not.toHaveAttribute('open', '');
+    await expect(band.locator('summary .band-badge')).toHaveCount(0);
+    const meta = page.getByTestId('dashboard-meta');
+    await expect(meta).toBeVisible();
+    expect(await meta.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
   });
 
   test('スマートフォン幅（375px）でも、帯の見出し行が、ページの幅に収まり、横スクロールが出ない（開いたときも）', async ({
@@ -1660,6 +1768,105 @@ test.describe('「収穫の情報」の帯（Issue #607 段階 B。ADR-0028 の 
     await expect(band.getByTestId('harvest-forecast')).toHaveText(
       '今月の見込み —（データが足りないため）',
     );
+    // 記録が 1 日もないときは、ミニ棒グラフを出さない（アイコンは出る）
+    await expect(band.getByTestId('harvest-today-chart')).toHaveCount(0);
+    await expect(band.getByTestId('harvest-month-chart')).toHaveCount(0);
+    await expect(band.locator('.harvest-tile-head svg')).toHaveCount(2);
+  });
+
+  test('各タイルに、アイコンと、ミニ棒グラフ（本日: 直近 7 日、今月: 今月の日。今日まで）が出る。今日の棒は、色に加えて、ラベル「今日」でも強調され、数値の文字の説明（表）がある（#619 の論点 5）', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await openDashboard(page);
+
+    const band = page.getByTestId('band-harvest');
+    await expect(band.getByTestId('harvest-today').locator('.harvest-tile-head svg')).toBeVisible();
+    await expect(band.getByTestId('harvest-month').locator('.harvest-tile-head svg')).toBeVisible();
+
+    const week = band.getByTestId('harvest-today-chart');
+    const monthChart = band.getByTestId('harvest-month-chart');
+    await expect(week).toBeVisible();
+    await expect(monthChart).toBeVisible();
+    await expect(week.getByText('直近 7 日の日ごとの収穫数').first()).toBeVisible();
+    await expect(monthChart.getByText('今月の日ごとの収穫数').first()).toBeVisible();
+    // 記録のある日だけ棒（5 日分のデータ。10/4〜10/9 の 6 日）。今日の棒は 1 本で、ラベル「今日」がある
+    await expect(week.locator('svg rect.harvest-bar')).toHaveCount(6);
+    await expect(monthChart.locator('svg rect.harvest-bar')).toHaveCount(6);
+    for (const chart of [week, monthChart]) {
+      await expect(chart.locator('rect.harvest-bar-today')).toHaveCount(1);
+      await expect(chart.locator('.harvest-chart-label-today')).toContainText('今日');
+    }
+    await expect(week.locator('.harvest-chart-labels > span')).toHaveText([
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '今日',
+    ]);
+    await expect(monthChart.locator('.harvest-chart-labels > span')).toHaveText([
+      '10/1',
+      '今日 10/9',
+    ]);
+    // 数値の文字の説明（読み上げ用の表）: 日付と数。記録のない日は「記録なし」
+    const weekTable = week.getByRole('table', { name: '直近 7 日の日ごとの収穫数' });
+    await expect(weekTable.getByRole('row')).toHaveCount(1 + 7);
+    await expect(weekTable.getByRole('row').nth(1)).toContainText('10/3');
+    await expect(weekTable.getByRole('row').nth(1)).toContainText('記録なし');
+    await expect(weekTable.getByRole('row').last()).toContainText('10/9（今日）');
+    await expect(weekTable.getByRole('row').last()).toContainText('個');
+    await expect(
+      monthChart.getByRole('table', { name: '今月の日ごとの収穫数' }).getByRole('row'),
+    ).toHaveCount(1 + 9);
+    // 棒は、タイルの中に収まる
+    for (const [chart, tile] of [
+      [week, band.getByTestId('harvest-today')],
+      [monthChart, band.getByTestId('harvest-month')],
+    ] as const) {
+      const tileBox = await tile.boundingBox();
+      const svgBox = await chart.locator('svg').boundingBox();
+      expect(svgBox?.x ?? -1).toBeGreaterThanOrEqual(tileBox?.x ?? 0);
+      expect((svgBox?.x ?? 0) + (svgBox?.width ?? 0)).toBeLessThanOrEqual(
+        (tileBox?.x ?? 0) + (tileBox?.width ?? 0),
+      );
+    }
+    await shot(page, testInfo, 'dashboard-harvest-chart');
+
+    // ダークテーマでも、棒・ラベルが読める（色の値は、トークン）
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(week.locator('rect.harvest-bar-today')).toBeVisible();
+    await shot(page, testInfo, 'dashboard-harvest-chart-dark');
+  });
+
+  test('スマートフォン幅（375px）でも、ミニ棒グラフとラベルが、タイルの幅に収まり、横スクロールが出ない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await openDashboard(page);
+
+    for (const [chartId, tileId] of [
+      ['harvest-today-chart', 'harvest-today'],
+      ['harvest-month-chart', 'harvest-month'],
+    ] as const) {
+      const tile = await page.getByTestId(tileId).boundingBox();
+      const labels = page.getByTestId(chartId).locator('.harvest-chart-labels > span');
+      for (let index = 0; index < (await labels.count()); index += 1) {
+        const box = await labels.nth(index).boundingBox();
+        expect(box?.x ?? -1).toBeGreaterThanOrEqual((tile?.x ?? 0) - 1);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+          (tile?.x ?? 0) + (tile?.width ?? 0) + 1,
+        );
+      }
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'dashboard-harvest-chart-375');
   });
 
   test('スマートフォン幅（375px）では、2 つのタイルが縦に並び、ページの幅に収まって、横スクロールが出ない。広い幅では、横に並ぶ', async ({

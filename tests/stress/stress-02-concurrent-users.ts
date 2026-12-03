@@ -121,7 +121,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
         'ダッシュボード（SC-02）',
         'dashboardInitial',
         {
-          act: () => page.getByLabel('対象のハウス').selectOption(equipment[0] ?? ''),
+          act: () => page.getByLabel(/^対象(?!の)/).selectOption(equipment[0] ?? ''),
           respond: () => expectDashboardShown(page, equipment[1]),
         },
       );
@@ -131,7 +131,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
         'ダッシュボード（SC-02）',
         'dashboardInitial',
         {
-          act: () => page.getByLabel('対象のハウス').selectOption('HOUSE-01'),
+          act: () => page.getByLabel(/^対象(?!の)/).selectOption('HOUSE-01'),
           respond: () => expectDashboardShown(page, '負荷試験ハウス1'),
         },
       );

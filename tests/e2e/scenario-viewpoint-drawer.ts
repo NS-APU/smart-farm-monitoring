@@ -138,7 +138,7 @@ test.describe('閉じる（ダッシュボードの位置・状態が保たれ�
     await expect(page).toHaveURL(/\/\?periodDays=30$/);
     expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore)).toBeLessThan(2);
     await expect(page.getByLabel('期間').first()).toHaveValue('30');
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-01');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-01');
     await expect(link).toBeFocused();
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
   });
@@ -268,7 +268,7 @@ test.describe('ドロワーの中の操作とフォーカス', () => {
     );
     await dialog.getByRole('button', { name: '観点の詳細を閉じる' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-01');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-01');
   });
 });
 

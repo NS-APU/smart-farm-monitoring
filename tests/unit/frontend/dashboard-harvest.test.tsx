@@ -176,8 +176,7 @@ describe('「収穫の情報」の帯: タイルと見込み', () => {
     // 2 つのタイルは、1 つの一覧（横に並べる）に入っている
     expect(today.parentElement).toBe(month.parentElement);
     expect(today.parentElement?.classList.contains('harvest-tiles')).toBe(true);
-    // 状態の色（状態の枠・タイル）ではなく、中立。アイコンは足さない
-    expect(band.querySelector('.harvest-tile svg')).toBeNull();
+    // 状態の色（状態の枠・タイル）ではなく、中立（アイコン・グラフは、中立の色。#619 の論点 5）
     expect(band.querySelector('[class*="status-border"], [class*="breakdown-"]')).toBeNull();
   });
 
@@ -263,6 +262,165 @@ describe('「収穫の情報」の帯: タイルと見込み', () => {
     expect(within(band).getByTestId('harvest-today-value').textContent).toBe('—');
     expect(within(band).getByTestId('harvest-today-empty')).toBeDefined();
     expect(within(band).getByTestId('harvest-month-value').textContent).toBe('900');
+  });
+});
+
+describe('「収穫の情報」の帯: アイコンとミニ棒グラフ（#619 の論点 5）', () => {
+  const day = (date: string, count: number | null, isManual = false) => ({ date, count, isManual });
+
+  it('本日のタイルと今月のタイルに、それぞれ 1 つ、アイコン（収穫・カレンダー）を、ラベルの隣に示す。アイコンは、読み上げの対象から外す（意味は、ラベルが持つ）', async () => {
+    renderApp('/', route(harvestInfo()));
+    const band = await harvestBand();
+
+    const today = within(band).getByTestId('harvest-today');
+    const month = within(band).getByTestId('harvest-month');
+    expect(today.querySelectorAll('.harvest-tile-head svg')).toHaveLength(1);
+    expect(month.querySelectorAll('.harvest-tile-head svg')).toHaveLength(1);
+    expect(today.querySelector('.harvest-tile-head svg')?.getAttribute('data-icon')).toBe(
+      'harvest',
+    );
+    expect(month.querySelector('.harvest-tile-head svg')?.getAttribute('data-icon')).toBe(
+      'calendar',
+    );
+    expect(today.querySelector('.harvest-tile-head svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(textOf(must(today.querySelector('.harvest-tile-head')))).toBe('本日の収穫量');
+    expect(textOf(must(month.querySelector('.harvest-tile-head')))).toBe('今月の収穫量');
+  });
+
+  it('本日のタイルは直近 7 日（今日を含む）、今月のタイルは今月の日（今日まで）の棒を示す。今日の棒は、どちらも 1 本', async () => {
+    renderApp('/', route(harvestInfo()));
+    const band = await harvestBand();
+
+    const week = within(band).getByTestId('harvest-today-chart');
+    const monthChart = within(band).getByTestId('harvest-month-chart');
+    expect(week.closest('[data-testid="harvest-today"]')).not.toBeNull();
+    expect(monthChart.closest('[data-testid="harvest-month"]')).not.toBeNull();
+    expect(
+      [...week.querySelectorAll('svg rect.harvest-bar')].map((bar) =>
+        bar.getAttribute('data-date'),
+      ),
+    ).toEqual([
+      '2026-10-03',
+      '2026-10-04',
+      '2026-10-05',
+      '2026-10-06',
+      '2026-10-07',
+      '2026-10-08',
+      '2026-10-09',
+    ]);
+    expect(monthChart.querySelectorAll('svg rect.harvest-bar')).toHaveLength(9);
+    for (const chart of [week, monthChart]) {
+      expect(chart.querySelectorAll('rect.harvest-bar-today')).toHaveLength(1);
+      expect(chart.querySelector('.harvest-chart-label-today')?.textContent).toContain('今日');
+    }
+    expect(within(week).getByText('直近 7 日の日ごとの収穫数').tagName).toBe('FIGCAPTION');
+    expect(within(monthChart).getByText('今月の日ごとの収穫数').tagName).toBe('FIGCAPTION');
+  });
+
+  it('月初（前月にまたがる）: 本日のタイルは前月の日も含めて 7 日、今月のタイルは今月の日だけ。記録のない日は棒がなく、表には「記録なし」', async () => {
+    renderApp(
+      '/',
+      route(
+        harvestInfo({
+          date: '2026-10-02',
+          todayCount: 30,
+          monthCount: 80,
+          daily: [
+            day('2026-09-26', null),
+            day('2026-09-27', null),
+            day('2026-09-28', 10),
+            day('2026-09-29', null),
+            day('2026-09-30', null),
+            day('2026-10-01', 50),
+            day('2026-10-02', 30),
+          ],
+        }),
+      ),
+    );
+    const band = await harvestBand();
+
+    const dates = (testId: string) =>
+      [...within(band).getByTestId(testId).querySelectorAll('svg rect.harvest-bar')].map((bar) =>
+        bar.getAttribute('data-date'),
+      );
+    expect(dates('harvest-today-chart')).toEqual(['2026-09-28', '2026-10-01', '2026-10-02']);
+    expect(dates('harvest-month-chart')).toEqual(['2026-10-01', '2026-10-02']);
+    expect(
+      within(within(band).getByTestId('harvest-today-chart')).getAllByRole('row'),
+    ).toHaveLength(1 + 7);
+    expect(
+      within(within(band).getByTestId('harvest-today-chart')).getAllByText('記録なし'),
+    ).toHaveLength(4);
+  });
+
+  it('数値の文字の説明（読み上げ用の表）に、日付と数を示す。手動の日は「（手動入力）」。手動の棒は、枠の形でも区別する', async () => {
+    renderApp(
+      '/',
+      route(
+        harvestInfo({
+          daily: [day('2026-10-08', 4400, true), day('2026-10-09', 4320)],
+          manualDates: ['2026-10-08'],
+        }),
+      ),
+    );
+    const band = await harvestBand();
+
+    const chart = within(band).getByTestId('harvest-today-chart');
+    const table = within(chart).getByRole('table', { name: '直近 7 日の日ごとの収穫数' });
+    const rows = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => [
+        textOf(within(row).getByRole('rowheader')),
+        textOf(within(row).getByRole('cell')),
+      ]);
+    expect(rows).toEqual([
+      ['10/8', '4,400 個（手動入力）'],
+      ['10/9（今日）', '4,320 個'],
+    ]);
+    expect(chart.querySelectorAll('rect.harvest-bar-manual')).toHaveLength(1);
+  });
+
+  it('日ごとの系列がない（以前の応答・記録が 1 日もない）ときは、グラフを出さない。値・アイコン・注記は、そのまま', async () => {
+    renderApp('/', route(harvestInfo({ daily: [] })));
+    const band = await harvestBand();
+
+    expect(within(band).queryByTestId('harvest-today-chart')).toBeNull();
+    expect(within(band).queryByTestId('harvest-month-chart')).toBeNull();
+    expect(within(band).getByTestId('harvest-today-value').textContent).toBe('4,320');
+    expect(band.querySelectorAll('.harvest-tile-head svg')).toHaveLength(2);
+  });
+
+  it('本日の記録がなく（値は「—」）、ほかの日の記録があるとき: 本日の棒はなく、ほかの日の棒を示す（今日のラベルは残る）', async () => {
+    renderApp(
+      '/',
+      route(
+        harvestInfo({
+          todayCount: null,
+          daily: [day('2026-10-07', 20), day('2026-10-08', 40), day('2026-10-09', null)],
+        }),
+      ),
+    );
+    const band = await harvestBand();
+
+    const chart = within(band).getByTestId('harvest-today-chart');
+    expect(chart.querySelectorAll('rect.harvest-bar')).toHaveLength(2);
+    expect(chart.querySelector('rect.harvest-bar-today')).toBeNull();
+    expect(chart.querySelector('.harvest-chart-label-today')?.textContent).toBe('今日');
+    expect(within(band).getByTestId('harvest-today-value').textContent).toBe('—');
+  });
+
+  it('一部のロボットのデータが古いときの注記は、そのまま（グラフにも当てはまる。注記は、タイルの下の 1 か所）', async () => {
+    renderApp('/', route(harvestInfo({ robotCount: 2, unavailableRobotCount: 1 })));
+    const band = await harvestBand();
+
+    const notes = within(band).getAllByTestId('harvest-notes');
+    expect(notes).toHaveLength(1);
+    expect(textOf(must(notes[0]))).toBe('※ 2 台中 1 台のデータが古いため、少ない可能性があります');
+    expect(
+      must(band.querySelector('.harvest-tiles')).compareDocumentPosition(must(notes[0])) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
 

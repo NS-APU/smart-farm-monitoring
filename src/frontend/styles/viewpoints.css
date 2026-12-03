@@ -582,12 +582,46 @@
   font-size: 1.05rem;
 }
 
-/* 見出し行に添える内容（「データの情報」の、最終のデータ取得・最終の評価）。狭い幅では、見出しの下に折り返す */
+/* 見出し行に添える内容（「データの情報」の、警告のバッジと、囲みの最終のデータ取得・最終の評価）。狭い幅では、見出しの下に折り返す */
 .section-band-extra {
+  display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
   min-width: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+/* 最終のデータ取得・最終の評価の囲み（枠線＋淡い中立の背景） */
+.band-meta {
+  display: inline-block;
+  min-width: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* 警告のバッジ（アイコン＋短い文言。色だけに頼らない）。警告の色（既存のトークン） */
+.band-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--status-caution-main);
+  border-radius: 999px;
+  background: var(--status-caution-soft);
+  color: var(--status-caution-soft-on);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.band-badge > .icon {
+  flex: none;
 }
 
 .section-band > summary:focus-visible {
@@ -597,6 +631,34 @@
 
 .section-band > .collapsible-body {
   margin-top: 12px;
+}
+
+/*
+ * 「データの情報」の通知のコールアウト（警告 2 種・情報 2 種）。枠・アイコン・背景。警告は警告の色（枠も）、情報は中立の枠。
+ * 通知の色・背景は、既存の notice-warning・notice-info（app.css）。区画の中では、余白を、コールアウトの間の間隔にそろえる。
+ */
+.data-info-callouts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.data-info-callouts > .notice {
+  margin: 0;
+}
+
+.data-info-callouts > .notice-warning {
+  border: 1px solid var(--status-caution-main);
+}
+
+.data-info-callouts > .notice-info {
+  border: 1px solid var(--color-border-control);
+}
+
+/* 古い設備の警告: 警告の文と、古い設備の名前は、別の行にする */
+.stale-equipment-names {
+  display: block;
+  margin-top: 4px;
 }
 
 /* 「データの情報」の中身: 更新の仕組みの説明（項目の名前と、説明文） */
@@ -1193,4 +1255,9 @@
   .diagnosis-blocks {
     grid-template-columns: 1fr;
   }
+}
+
+/* 「（古い）」が、狭い幅で、途中で折り返さない */
+.data-status strong {
+  white-space: nowrap;
 }

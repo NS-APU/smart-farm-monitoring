@@ -5,16 +5,19 @@
  * - 今月の見込み: 昨日までの今月の累計 + 今日から月末までの日数（今日を含む）× 直近 7 日（昨日まで）の日平均。
  *   今日の実績は、日の途中で値が揺れないように、見込みに使わない。見込みが今月の実績より小さいときは、実績を見込みとして示す（実績があるときだけ）。
  *   今月の記録がなくても、前月の窓に有効な日が 3 日以上あれば、出す（月初）
+ * - 日ごとの系列（`daily`）: ミニ棒グラフ用に、同じ集計から、日ごとの合計を、今月の初日（と直近 7 日の早いほう）から今日まで並べる。記録のない日は null
  * - 日平均: ハウスの日ごとの合計（その日に記録のあるロボットの合計）の平均。記録が 1 台もない日は平均から除き、記録があって 0 の日は 0 として入れる
  */
 
 import {
+  HARVEST_CHART_RECENT_DAYS,
   HARVEST_FORECAST_MIN_DAYS,
   HARVEST_FORECAST_WINDOW_DAYS,
 } from '@smart-farm/shared/constants/harvest';
 import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import type {
   DailyHarvestRecord,
+  HarvestDailyPoint,
   HarvestForecast,
   HarvestInfo,
 } from '@smart-farm/shared/schemas/harvest';
@@ -93,6 +96,30 @@ function forecastOf(
   };
 }
 
+/**
+ * 日ごとの系列（ミニ棒グラフ用）。今月の初日と、今日から 6 日前（直近 7 日。今日を含む）の早いほうから、今日まで、1 日ずつ。
+ * 範囲に記録のある日が 1 日もなければ、空（グラフを出さない）。
+ */
+function dailySeriesOf(
+  houseDays: ReadonlyMap<string, Readonly<HouseDay>>,
+  now: Date,
+): HarvestDailyPoint[] {
+  const today = jstDateKey(now);
+  const monthStart = `${jstMonthKey(now)}-01`;
+  const recentStart = addJstDays(today, -(HARVEST_CHART_RECENT_DAYS - 1));
+  const start = monthStart < recentStart ? monthStart : recentStart;
+  const series: HarvestDailyPoint[] = [];
+  for (let date = start; date <= today; date = addJstDays(date, 1)) {
+    const houseDay = houseDays.get(date);
+    series.push({
+      date,
+      count: houseDay === undefined ? null : houseDay.count,
+      isManual: houseDay?.hasManual ?? false,
+    });
+  }
+  return series.some((point) => point.count !== null) ? series : [];
+}
+
 export function summarizeHarvest(input: SummarizeHarvestInput): HarvestInfo {
   const { robotIds, staleRobotIds, now } = input;
   const today = jstDateKey(now);
@@ -119,6 +146,7 @@ export function summarizeHarvest(input: SummarizeHarvestInput): HarvestInfo {
       .sort(),
     forecast,
     forecastUnavailable: forecast === null ? 'INSUFFICIENT_DAYS' : null,
+    daily: dailySeriesOf(houseDays, now),
     robotCount: robotIds.length,
     unavailableRobotCount: robotIds.filter(
       (robotId) =>

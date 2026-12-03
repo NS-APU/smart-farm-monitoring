@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DashboardResponseSchema } from '@smart-farm/shared/schemas/evaluation';
 import { toEquipmentId, type EquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
-import type { DailyHarvestDay } from '@smart-farm/shared/schemas/harvest';
+import type { DailyHarvestDay, HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import { MS_PER_HOUR } from '@smart-farm/shared/time';
 import {
   FACILITY_ID,
@@ -71,6 +71,14 @@ async function addSecondRobot(context: TestContext): Promise<void> {
   await context.container.repositories.equipment.save(robot);
 }
 
+/** 応答の収穫の情報（null でないこと）。 */
+function harvestOf(body: { readonly harvest: HarvestInfo | null }): HarvestInfo {
+  if (body.harvest === null) {
+    throw new Error('テストの前提: 収穫の情報がある');
+  }
+  return body.harvest;
+}
+
 const get = (context: TestContext, equipmentId: EquipmentId = FACILITY_ID) =>
   context.container.dashboardQuery.get({ equipmentId, horizon: 'LONG', periodDays: 7 });
 
@@ -95,6 +103,15 @@ describe('ハウスを選んだとき: 配下のロボットの合計', () => {
       manualDates: [],
       forecast: { monthCount: 3000, dailyAverage: 100, basisDays: 7 },
       forecastUnavailable: null,
+      // 日ごとの系列: 今月の初日（10/1。記録なしは null）から今日まで。ハウスの合計
+      daily: [
+        ...Array.from({ length: 8 }, (_, index) => ({
+          date: `2026-10-0${String(index + 1)}`,
+          count: index === 0 ? null : 100,
+          isManual: false,
+        })),
+        { date: '2026-10-09', count: 45, isManual: false },
+      ],
       robotCount: 2,
       // ロボット 2 台とも、自動取り込みの対象ではなく（手動のみの運用）、記録がある
       unavailableRobotCount: 0,
@@ -129,9 +146,41 @@ describe('ハウスを選んだとき: 配下のロボットの合計', () => {
       manualDates: [],
       forecast: null,
       forecastUnavailable: 'INSUFFICIENT_DAYS',
+      // 記録が 1 日もないときは、系列は空（グラフを出さない）
+      daily: [],
       robotCount: 1,
       unavailableRobotCount: 1,
     });
+  });
+
+  it('日ごとの系列は、本日・今月と同じ集計（合計・手動の日）で、応答のスキーマを通る。以前の応答（系列なし）も読める', async () => {
+    const context = await setup();
+    await addSecondRobot(context);
+    await saveHarvest(context, ROBOT_ID, [
+      day('2026-10-07', 10),
+      day('2026-10-08', 20, 'MANUAL'),
+      day('2026-10-09', 30),
+    ]);
+    await saveHarvest(context, ROBOT_B_ID, [day('2026-10-08', 5), day('2026-10-09', 1)]);
+
+    const response = await get(context);
+    const parsed = DashboardResponseSchema.parse(JSON.parse(JSON.stringify(response)));
+    const daily = harvestOf(parsed).daily;
+
+    expect(daily.slice(-3)).toEqual([
+      { date: '2026-10-07', count: 10, isManual: false },
+      { date: '2026-10-08', count: 25, isManual: true },
+      { date: '2026-10-09', count: 31, isManual: false },
+    ]);
+    expect(daily.reduce((total, point) => total + (point.count ?? 0), 0)).toBe(
+      harvestOf(parsed).monthCount,
+    );
+    expect(harvestOf(parsed).manualDates).toEqual(['2026-10-08']);
+
+    // 系列を持たない以前の応答は、空の配列として読む
+    const legacy = JSON.parse(JSON.stringify(response)) as { harvest: Record<string, unknown> };
+    delete legacy.harvest.daily;
+    expect(harvestOf(DashboardResponseSchema.parse(legacy)).daily).toEqual([]);
   });
 
   it('手動入力の日（今月）と、本日が手動かを返す', async () => {

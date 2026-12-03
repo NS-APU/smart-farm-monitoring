@@ -450,14 +450,14 @@ test.describe('通知から観点のドロワーへ移る（#159 の SC-05-6）'
     await expect(page).toHaveURL(/\/\?viewpoint=environmentalAdaptability$/);
     await expect(drawer.getByLabel('対象の設備')).toHaveValue('SENSOR-02');
     // ダッシュボード（背面）の対象のハウスは、ハウス2。ハウス2 の評価（40℃ の異常）を示す
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-02');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-02');
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
     // 閉じても、対象のハウスは、ハウス2 のまま
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-02');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-02');
   });
 });
 

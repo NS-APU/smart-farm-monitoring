@@ -113,6 +113,7 @@ describe('summarizeHarvest: 本日・今月の収穫数', () => {
       manualDates: [],
       forecast: null,
       forecastUnavailable: 'INSUFFICIENT_DAYS',
+      daily: [],
       robotCount: 2,
       unavailableRobotCount: 2,
     });
@@ -341,5 +342,126 @@ describe('summarizeHarvest: 少なく出ている可能性のあるロボット�
       todayCount: null,
       monthCount: null,
     });
+  });
+});
+
+describe('summarizeHarvest: 日ごとの系列（daily。収穫の情報のミニ棒グラフ。#619 の論点 5）', () => {
+  it('今月の初日と、今日から 6 日前の早いほうから今日まで、日付の昇順に、1 日ずつ並べる（月の途中: 今月の初日から）', () => {
+    const info = summarize([record(R1, [day(oct(2), 10), day(oct(9), 40)])]);
+
+    expect(info.daily.map((point) => point.date)).toEqual(
+      Array.from({ length: 9 }, (_, index) => oct(index + 1)),
+    );
+  });
+
+  it('月の後半は、今日から 6 日前（直近 7 日。今日を含む）からではなく、今月の初日から今日まで（最大 31 件）', () => {
+    const info = summarize([record(R1, [day('2026-10-30', 10), day('2026-10-31', 4)])], {
+      now: new Date('2026-10-31T03:00:00Z'),
+    });
+
+    expect(info.daily).toHaveLength(31);
+    expect(info.daily[0]?.date).toBe('2026-10-01');
+    expect(info.daily.at(-1)?.date).toBe('2026-10-31');
+  });
+
+  it('月初は、前月にまたがって、直近 7 日（今日を含む）まで返す（今日が 10/2 なら 9/26〜10/2）', () => {
+    const info = summarize([record(R1, [day('2026-09-28', 10), day(oct(1), 7), day(oct(2), 3)])], {
+      now: new Date('2026-10-02T03:00:00Z'),
+    });
+
+    expect(info.daily.map((point) => point.date)).toEqual([
+      '2026-09-26',
+      '2026-09-27',
+      '2026-09-28',
+      '2026-09-29',
+      '2026-09-30',
+      oct(1),
+      oct(2),
+    ]);
+    expect(info.daily.map((point) => point.count)).toEqual([null, null, 10, null, null, 7, 3]);
+  });
+
+  it('月の初日（今日が 10/1）は、前月の 6 日前から今日まで（7 件）', () => {
+    const info = summarize([record(R1, [day(oct(1), 5)])], {
+      now: new Date('2026-10-01T03:00:00Z'),
+    });
+
+    expect(info.daily).toHaveLength(7);
+    expect(info.daily[0]?.date).toBe('2026-09-25');
+    expect(info.daily.at(-1)).toEqual({ date: oct(1), count: 5, isManual: false });
+  });
+
+  it('日の値は、ハウスの合計（その日に記録のあるロボットの合計）。本日・今月と同じ集計', () => {
+    const info = summarize([
+      record(R1, [day(oct(7), 100), day(oct(8), 50), day(oct(9), 40)]),
+      record(R2, [day(oct(8), 10), day(oct(9), 5)]),
+    ]);
+
+    const byDate = new Map(info.daily.map((point) => [point.date, point.count]));
+    expect(byDate.get(oct(7))).toBe(100);
+    expect(byDate.get(oct(8))).toBe(60);
+    expect(byDate.get(oct(9))).toBe(45);
+    expect(byDate.get(oct(9))).toBe(info.todayCount);
+    const monthTotal = info.daily
+      .filter((point) => point.date.startsWith('2026-10'))
+      .reduce((total, point) => total + (point.count ?? 0), 0);
+    expect(monthTotal).toBe(info.monthCount);
+  });
+
+  it('記録のない日は、0 でなく null（欠け）。記録があって 0 の日は 0', () => {
+    const info = summarize([record(R1, [day(oct(5), 0), day(oct(8), 12)])]);
+
+    const byDate = new Map(info.daily.map((point) => [point.date, point.count]));
+    expect(byDate.get(oct(4))).toBeNull();
+    expect(byDate.get(oct(5))).toBe(0);
+    expect(byDate.get(oct(6))).toBeNull();
+    expect(byDate.get(oct(8))).toBe(12);
+    expect(byDate.get(oct(9))).toBeNull();
+  });
+
+  it('その日に 1 台でも取得元が手動なら、isManual は true（手動の日。ほかの日は false）', () => {
+    const info = summarize([
+      record(R1, [day(oct(7), 10), day(oct(8), 10)]),
+      record(R2, [day(oct(8), 5, 'MANUAL')]),
+    ]);
+
+    const manual = new Map(info.daily.map((point) => [point.date, point.isManual]));
+    expect(manual.get(oct(7))).toBe(false);
+    expect(manual.get(oct(8))).toBe(true);
+    expect(manual.get(oct(9))).toBe(false);
+    // 記録のない日は、手動でもない
+    expect(manual.get(oct(3))).toBe(false);
+  });
+
+  it('今月の手動の日（manualDates）と、系列の isManual が、今月の範囲で一致する', () => {
+    const info = summarize([record(R1, [day(oct(3), 1, 'MANUAL'), day(oct(6), 2, 'MANUAL')])]);
+
+    expect(
+      info.daily
+        .filter((point) => point.isManual && point.date.startsWith('2026-10'))
+        .map((point) => point.date),
+    ).toEqual(info.manualDates);
+  });
+
+  it('保存の対象のロボット以外の記録は、系列にも含めない', () => {
+    const info = summarize([record(R1, [day(oct(9), 7)]), record(R2, [day(oct(9), 100)])], {
+      robotIds: [R1],
+    });
+
+    expect(info.daily.at(-1)).toEqual({ date: oct(9), count: 7, isManual: false });
+  });
+
+  it('範囲の中に記録が 1 日もなければ、空の配列（棒グラフを出さない）。範囲の外（古い日）の記録は、系列に出さない', () => {
+    expect(summarize([record(R2, [])], { robotIds: [R1, R2] }).daily).toEqual([]);
+    expect(summarize([], { robotIds: [] }).daily).toEqual([]);
+    const old = summarize([record(R1, [day('2026-09-10', 9)])]);
+    expect(old.daily).toEqual([]);
+  });
+
+  it('記録のある日が、窓（38 日）の中の前月にだけあっても、範囲（今月の初日と 6 日前の早いほう）の外は含めない', () => {
+    const info = summarize([record(R1, [day('2026-09-20', 9), day(oct(9), 1)])]);
+
+    expect(info.daily.map((point) => point.date)).not.toContain('2026-09-20');
+    expect(info.daily).toHaveLength(9);
   });
 });

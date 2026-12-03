@@ -148,7 +148,7 @@ export function equipmentTree(): EquipmentTreeResponse {
   };
 }
 
-/** ハウスが 2 つ（HOUSE-01・HOUSE-02。それぞれ、配下にロボットを持つ）。ダッシュボードの「対象のハウス」の確認用。 */
+/** ハウスが 2 つ（HOUSE-01・HOUSE-02。それぞれ、配下にロボットを持つ）。ダッシュボードの「対象」の確認用。 */
 export function twoFacilityTree(): EquipmentTreeResponse {
   const createdAt = '2026-10-01T00:00:00.000Z';
   const base = equipmentTree();
@@ -254,6 +254,12 @@ export function harvestInfo(overrides: Partial<HarvestInfo> = {}): HarvestInfo {
     manualDates: [],
     forecast: { monthCount: 144400, dailyAverage: 4500, basisDays: 7 },
     forecastUnavailable: null,
+    // 今月の初日（10/1）から今日（10/9）まで。合計は、monthCount（38,000）と一致する
+    daily: [4000, 4200, 4100, 4300, 4200, 4400, 4180, 4300, 4320].map((count, index) => ({
+      date: `2026-10-0${String(index + 1)}`,
+      count,
+      isManual: false,
+    })),
     robotCount: 2,
     unavailableRobotCount: 0,
     ...overrides,

@@ -31,6 +31,20 @@ export const DailyHarvestRecordSchema = z.object({
 });
 export type DailyHarvestRecord = z.infer<typeof DailyHarvestRecordSchema>;
 
+/**
+ * 日ごとの系列の 1 日分（ミニ棒グラフ。#619 の論点 5）。ハウスの合計（その日に記録のあるロボットの合計）。
+ * 本日・今月と同じ集計で、日ごとに手動入力を優先した値（ロボットごとの日ごとの値。ADR-0028 の D-4）の合計。
+ */
+export const HarvestDailyPointSchema = z.object({
+  /** JST の暦日（YYYY-MM-DD）。 */
+  date: z.iso.date(),
+  /** その日の収穫数の合計。その日に記録のあるロボットが 1 台もなければ null（欠け。0 とは区別する）。 */
+  count: z.number().int().nonnegative().nullable(),
+  /** その日の値に、手動入力が含まれるか（1 台でも、その日の取得元が手動）。 */
+  isManual: z.boolean(),
+});
+export type HarvestDailyPoint = z.infer<typeof HarvestDailyPointSchema>;
+
 /** 今月の見込み（直近 7 日〔昨日まで〕の日平均が続いた場合）。 */
 export const HarvestForecastSchema = z.object({
   /** 今月の見込みの収穫数（四捨五入。今月の実績より小さいときは、実績）。 */
@@ -60,6 +74,11 @@ export const HarvestInfoSchema = z.object({
   forecast: HarvestForecastSchema.nullable(),
   /** 見込みを出せない理由。出せているときは null。 */
   forecastUnavailable: z.enum(HARVEST_FORECAST_UNAVAILABLE_REASONS).nullable(),
+  /**
+   * 日ごとの系列（日付の昇順）。今月の初日と、今日から 6 日前（直近 7 日）の早いほうから、今日まで。最大 31 件。
+   * 範囲に記録が 1 日もなければ空。以前の応答（持たない）も、空として読む（画面は、棒グラフを出さない）。
+   */
+  daily: z.array(HarvestDailyPointSchema).default([]),
   /** 対象のロボットの台数。 */
   robotCount: z.number().int().nonnegative(),
   /** データが古い、または記録がないロボットの台数（少なく出ている可能性がある台数）。 */
