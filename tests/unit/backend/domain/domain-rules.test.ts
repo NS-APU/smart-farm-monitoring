@@ -23,6 +23,7 @@ import {
   buildStatusChangeMessage,
   isStatusChangeNotificationUnit,
   isWithinSuppression,
+  selectStatusChangeHorizon,
 } from '../../../../src/backend/domain/notification-rules.ts';
 import { describeRobotState } from '../../../../src/backend/domain/status-code.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
@@ -247,18 +248,50 @@ describe('通知の規則', () => {
     expect(isWithinSuppression(new Date('2026-10-09T02:00:00Z'), now, 60)).toBe(false);
   });
 
-  it('通知には、ステータス・観点名・対象の設備・診断メッセージを含める', () => {
+  it('通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める。評価の種類は、設備名のあと（本文の先頭近く）に置く', () => {
     const message = buildStatusChangeMessage({
       viewpointName: '安全性',
       equipmentName: '収穫ロボット1',
       status: 'ERROR',
+      horizon: 'LONG',
       diagnosticMessage: '安全性: 異常。',
     });
 
-    expect(message).toBe('【異常】安全性（収穫ロボット1）: 安全性: 異常。');
+    expect(message).toBe('【異常】安全性（収穫ロボット1）［期間の評価］: 安全性: 異常。');
     expect(buildIngestionFailureMessage('robot', '接続できません')).toBe(
       '【データ取得失敗】robot: 接続できません',
     );
+  });
+
+  it('「現在」の評価で出た通知は、評価の種類を「現在」と示す', () => {
+    const message = buildStatusChangeMessage({
+      viewpointName: '収穫精度',
+      equipmentName: '収穫ロボット1',
+      status: 'CAUTION',
+      horizon: 'SHORT',
+      diagnosticMessage: '収穫精度: 注意。',
+    });
+
+    expect(message).toBe('【注意】収穫精度（収穫ロボット1）［現在］: 収穫精度: 注意。');
+  });
+
+  describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
+    it('「現在」だけが、通知するステータスなら、「現在」', () => {
+      expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');
+    });
+
+    it('「期間の評価」だけが、通知するステータスなら、「期間の評価」（「現在」が、より良い・不明のとき）', () => {
+      expect(selectStatusChangeHorizon('ERROR', 'NORMAL')).toBe('LONG');
+      expect(selectStatusChangeHorizon('CAUTION', 'UNKNOWN')).toBe('LONG');
+    });
+
+    it('「現在」と「期間の評価」が同じ悪さのときは、「現在」を選ぶ（推奨アクションの帯と同じ）', () => {
+      expect(selectStatusChangeHorizon('CAUTION', 'CAUTION')).toBe('SHORT');
+    });
+
+    it('「現在」を持たない観点（短期の結果がない）は、常に「期間の評価」', () => {
+      expect(selectStatusChangeHorizon('ERROR', null)).toBe('LONG');
+    });
   });
 });
 
@@ -279,7 +312,7 @@ describe('取り込んだ値の品質の判定', () => {
     expect(classifyValue('statusCode', 'RUNNING', context)).toEqual({ quality: 'VALID' });
   });
 
-  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い。#192）', () => {
+  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い）', () => {
     expect(classifyValue('harvestSecondsPerFruit', 301, context)).toEqual({ quality: 'VALID' });
     expect(classifyValue('harvestSecondsPerFruit', 3600, context)).toEqual({ quality: 'VALID' });
   });

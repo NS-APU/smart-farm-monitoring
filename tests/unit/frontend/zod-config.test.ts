@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 /**
- * 画面の Zod の設定（Issue #127）。画面には CSP（`unsafe-eval` なし）が付く。Zod は、起動時に `new Function` が使えるかを試し、
+ * 画面の Zod の設定。画面には CSP（`unsafe-eval` なし）が付く。Zod は、起動時に `new Function` が使えるかを試し、
  * CSP のもとでは、例外を捕まえて動くが、ブラウザが CSP の違反として報告する。`jitless` にすると、この確認を省く（検証は、同じ結果）。
  */
 describe('画面の Zod の設定（CSP のもとで、eval を試さない）', () => {

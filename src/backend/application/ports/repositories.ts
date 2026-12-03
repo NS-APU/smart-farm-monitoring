@@ -24,6 +24,7 @@ import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
+import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
 import type {
   FacilityFederationLog,
   FacilityIngestionLog,
@@ -82,7 +83,7 @@ export interface StatusCodeRepository {
 }
 
 /**
- * 未登録のコード値の記録（SC-12-5。Issue #158）。コード値ごとに 1 件（件数・最終の日時）。記録は、削除しない
+ * 未登録のコード値の記録（SC-12-5）。コード値ごとに 1 件（件数・最終の日時）。記録は、削除しない
  * （登録済みかどうかは、読むときに、ステータスコードの定義と照らす）。記録の上限は、呼び出し側（取り込み）が守る。
  */
 export interface UnregisteredStatusCodeRepository {
@@ -160,8 +161,8 @@ export interface ObservationRepository {
   ): Promise<Date | null>;
   /**
    * 設備ごとの最終のデータ取得日時（設備 ID → 受信日時の最大）。データのない設備は含めない。`autoImportOnly` は、自動取り込みのみ
-   * （手動入力・論理削除を除く）。設備ごとの「古い」の基準の判定に使う（Issue #198。ADR-0016 の D-12）。
-   * `manualOnly` は、手動入力のみ（論理削除を除く。最終の手動入力の日時。手動のみの運用の表示に使う。Issue #202）。
+   * （手動入力・論理削除を除く）。設備ごとの「古い」の基準の判定に使う（ADR-0016 の D-12）。
+   * `manualOnly` は、手動入力のみ（論理削除を除く。最終の手動入力の日時。手動のみの運用の表示に使う）。
    */
   receivedAtByEquipment(
     equipmentIds: readonly EquipmentId[],
@@ -172,7 +173,7 @@ export interface ObservationRepository {
 export interface EvaluationRepository {
   /**
    * 観点・設備・視点・期間ごとの最新の評価結果を、上書き保存する。保存済みの結果の評価の日時（`evaluatedAt`）が、これより新しいときは、
-   * 保存しない（遅れて終わった古い評価が、新しい結果を上書きしないため。同じ日時は、上書きする。#591）。
+   * 保存しない（遅れて終わった古い評価が、新しい結果を上書きしないため。同じ日時は、上書きする）。
    */
   saveLatest(result: EvaluationResult): Promise<void>;
   getLatest(
@@ -193,17 +194,26 @@ export interface EvaluationRepository {
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
   ): Promise<StatusChangeEntry[]>;
-  /** 設備の最新の評価結果と、ステータスの変化（最終・履歴）を、すべて削除する（設備の削除。D-28）。 */
+  /**
+   * ロボットの日ごとの収穫数（ADR-0028 の D-4）を、上書き保存する。保存済みの更新日時（`updatedAt`）が、これより新しいときは、
+   * 保存しない（遅れて終わった古い評価が、新しい値を上書きしないため。同じ日時は、上書きする）。評価結果とは、別の項目。
+   */
+  saveDailyHarvest(record: DailyHarvestRecord): Promise<void>;
+  /** ロボットの日ごとの収穫数。保存がなければ undefined（直前の保存を読むため、強い整合）。 */
+  getDailyHarvest(equipmentId: EquipmentId): Promise<DailyHarvestRecord | undefined>;
+  /** 指定した設備の、日ごとの収穫数（保存のある設備だけ。指定した順。画面の表示に使う読み取りで、結果整合でよい）。 */
+  listDailyHarvest(equipmentIds: readonly EquipmentId[]): Promise<DailyHarvestRecord[]>;
+  /** 設備の最新の評価結果と、ステータスの変化（最終・履歴）、日ごとの収穫数を、すべて削除する（設備の削除。D-28）。 */
   deleteByEquipment(equipmentId: EquipmentId): Promise<void>;
 }
 
 export interface NotificationListFilter {
   readonly kind?: NotificationKind;
   readonly readState?: ReadState;
-  /** この日時以前（ちょうどを含む）に作成された通知だけ。一括既読が、画面を読み込んだあとに届いた通知を、既読にしないための上限（#240）。 */
+  /** この日時以前（ちょうどを含む）に作成された通知だけ。一括既読が、画面を読み込んだあとに届いた通知を、既読にしないための上限。 */
   readonly until?: Date;
   /**
-   * 閲覧範囲（Issue #331）: 指定したハウスの通知だけ（ハウスに属さない通知は、含めない）。空は、何も含めない。省略は、すべての通知（全設備を閲覧できる利用者）。
+   * 閲覧範囲: 指定したハウスの通知だけ（ハウスに属さない通知は、含めない）。空は、何も含めない。省略は、すべての通知（全設備を閲覧できる利用者）。
    */
   readonly facilityIds?: readonly EquipmentId[];
 }
@@ -213,14 +223,14 @@ export interface NotificationWithReadState {
   readonly isRead: boolean;
 }
 
-/** 状態変化の通知の、設備・観点・作成日時（通知の経過を導出するとき、同じ設備・観点の「次の通知」を探すために使う。Issue #238）。 */
+/** 状態変化の通知の、設備・観点・作成日時（通知の経過を導出するとき、同じ設備・観点の「次の通知」を探すために使う）。 */
 export interface StatusChangeNotificationTime {
   readonly equipmentId: EquipmentId;
   readonly viewpointId: ViewpointId;
   readonly createdAt: string;
 }
 
-/** 通知のハウスの補完・ハウスごとのカウンターの再集計の結果（移行コマンド。Issue #331）。 */
+/** 通知のハウスの補完・ハウスごとのカウンターの再集計の結果（移行コマンド）。 */
 export interface FacilityIndexRebuildResult {
   /** 確認した通知の数。 */
   readonly notifications: number;
@@ -236,7 +246,7 @@ export interface FacilityIndexRebuildResult {
 export interface NotificationRepository {
   add(notification: Notification): Promise<void>;
   /**
-   * 保守（移行コマンドだけが使う。Issue #331）: ハウス（`facilityId`）のない通知に、`facilityOf` で求めたハウスを補い、ハウスごとのカウンター
+   * 保守（移行コマンドだけが使う）: ハウス（`facilityId`）のない通知に、`facilityOf` で求めたハウスを補い、ハウスごとのカウンター
    * （通知の総数・`userIds` の利用者ごとの既読数）を、通知・既読の記録から再集計する（絶対値で書くため、何度実行しても同じ）。
    * `dryRun` なら、書き込まず、件数だけを返す。
    */
@@ -248,7 +258,7 @@ export interface NotificationRepository {
   get(notificationId: NotificationId): Promise<Notification | undefined>;
   findLatestByDedupKey(dedupKey: string): Promise<Notification | undefined>;
   /**
-   * 取り込みの失敗・停止の通知で、すでに通知した「失敗の項目」（`dedupKey` ごと。ADR-0019 の D-38。#589）。なければ空。
+   * 取り込みの失敗・停止の通知で、すでに通知した「失敗の項目」（`dedupKey` ごと。ADR-0019 の D-38）。なければ空。
    * 同じ項目が続く間は、再通知しない。回復したら、項目を消す。
    */
   getIngestionFailureKeys(dedupKey: string): Promise<readonly string[]>;
@@ -261,7 +271,7 @@ export interface NotificationRepository {
     page: PageRequest,
   ): Promise<Page<NotificationWithReadState>>;
   /**
-   * 未読の件数。`facilityIds` を指定すると、そのハウスの通知だけ（ハウスごとのカウンターの合計。Issue #331）。省略は、すべての通知。
+   * 未読の件数。`facilityIds` を指定すると、そのハウスの通知だけ（ハウスごとのカウンターの合計）。省略は、すべての通知。
    */
   unreadCount(userId: UserId, facilityIds?: readonly EquipmentId[]): Promise<number>;
   /** 既読にする。通知がなければ false。 */
@@ -271,7 +281,7 @@ export interface NotificationRepository {
   /** 絞り込みの範囲（`until` 以前を含む）の未読を、すべて既読にする。新しく既読にした件数を返す。 */
   markAllRead(userId: UserId, filter: NotificationListFilter, readAt: Date): Promise<number>;
   update(notification: Notification): Promise<void>;
-  /** メモを追記する（追記のみ。編集・削除はない。ADR-0019 の D-42。#239）。通知の存在は、呼び出し側が確かめる。 */
+  /** メモを追記する（追記のみ。編集・削除はない。ADR-0019 の D-42）。通知の存在は、呼び出し側が確かめる。 */
   addMemo(memo: NotificationMemo): Promise<void>;
   /** 通知のメモ。入力の古い順（同じ日時は、メモの識別子の順）。なければ空。 */
   listMemos(notificationId: NotificationId): Promise<NotificationMemo[]>;
@@ -299,13 +309,13 @@ export interface IngestionRepository {
   recordFile(record: IngestedFileRecord): Promise<void>;
   addLog(log: IngestionLog): Promise<void>;
   /**
-   * 取り込みログを、新しい順に返す（並べ替えは、ない）。絞り込み（Issue #201。ADR-0016 の D-48）:
+   * 取り込みログを、新しい順に返す（並べ替えは、ない）。絞り込み（ADR-0016 の D-48）:
    * 取り込み元（`sourceId`）、設備（`equipment`。その設備のログと、`sourceId` を指定すれば、その取り込み元の、設備に結びつかないログ）、
    * 結果（`SUCCESS`＝成功、`FAILURE`＝失敗。一部成功〔PARTIAL。取り込めなかったものがある〕を含む）、期間（開始日時。両端を含む）。
    */
   listLogs(filter: IngestionLogFilter, page: PageRequest): Promise<Page<IngestionLog>>;
   /**
-   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（Issue #332。一般ユーザー向け）。
+   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。
    * ハウスの内訳がないログ（接続の失敗・以前のログなど）は、含めない。ハウスの指定が空なら、空。
    */
   listFacilityLogs(
@@ -314,12 +324,12 @@ export interface IngestionRepository {
   ): Promise<Page<FacilityIngestionLog>>;
   /**
    * 取り込み元の直近の開始日時（設備が 1 つもない取り込み元の、取得間隔の判定に使う）。`recordSourceStarted` で記録した値。
-   * 一度もなければ null。ログの追加では、変わらない（空振りは、ログに残さないため。Issue #201）。
+   * 一度もなければ null。ログの追加では、変わらない（空振りは、ログに残さないため）。
    */
   lastStartedAt(sourceId: string): Promise<Date | null>;
   /** 取り込み元の直近の開始日時を記録する。新しい日時のときだけ、更新する（古い日時で戻さない）。 */
   recordSourceStarted(sourceId: string, at: Date): Promise<void>;
-  /** 設備ごとの、取り込みの最終の実行（設備 ID → 状態。記録のない設備は含まない。取得間隔の判定・SC-11 の最終の実行。Issue #197・#201）。 */
+  /** 設備ごとの、取り込みの最終の実行（設備 ID → 状態。記録のない設備は含まない。取得間隔の判定・SC-11 の最終の実行）。 */
   listEquipmentRuns(): Promise<ReadonlyMap<string, EquipmentRunState>>;
   /**
    * 設備ごとの最終の実行を記録する（設備ごとに 1 件を上書き。1 回の実行につき、設備ごとに 1 回の書き込み）。新しい開始日時のときだけ
@@ -346,7 +356,7 @@ export interface IngestionLogFilter {
   readonly to?: Date | undefined;
 }
 
-/** 設備ごとの、取り込みの最終の実行（Issue #201）。 */
+/** 設備ごとの、取り込みの最終の実行。 */
 export interface EquipmentRunState {
   readonly startedAt: Date;
   readonly finishedAt: Date;
@@ -376,7 +386,7 @@ export interface FederationRepository {
   update(item: FederationItem): Promise<void>;
   addLog(entry: FederationLog): Promise<void>;
   listLogs(page: PageRequest): Promise<Page<FederationLog>>;
-  /** 指定したハウスの連携の記録（ログの facilities の内訳）を、新しい順に返す（Issue #332。一般ユーザー向け）。 */
+  /** 指定したハウスの連携の記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。 */
   listFacilityLogs(
     facilityIds: readonly string[],
     page: PageRequest,
@@ -441,7 +451,7 @@ export interface UserRepository {
   delete(userId: UserId): Promise<void>;
 }
 
-/** 閲覧の割り当て（ハウスごと。Issue #330）。一覧は、ハウスの識別子の順。 */
+/** 閲覧の割り当て（ハウスごと）。一覧は、ハウスの識別子の順。 */
 export interface FacilityAccessRepository {
   list(): Promise<FacilityAccessRecord[]>;
   get(facilityId: EquipmentId): Promise<FacilityAccessRecord | undefined>;
@@ -460,7 +470,7 @@ export interface PushSubscriptionRepository {
   deleteByUser(userId: UserId): Promise<void>;
 }
 
-/** 設備の削除の要求（D-28。Issue #229）。キーは、削除を指示した設備の ID。 */
+/** 設備の削除の要求（D-28）。キーは、削除を指示した設備の ID。 */
 export interface EquipmentDeletionRepository {
   get(equipmentId: EquipmentId): Promise<EquipmentDeletion | undefined>;
   /** 要求の一覧（設備の ID の順）。 */

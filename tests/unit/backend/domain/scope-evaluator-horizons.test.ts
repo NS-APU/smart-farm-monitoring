@@ -1,5 +1,5 @@
 /**
- * 評価の単位の評価（`evaluateScope`）で、評価する視点（`horizons`）を、短期だけに絞ったときの確認（Issue #591。手動入力の保存の直後に、
+ * 評価の単位の評価（`evaluateScope`）で、評価する視点（`horizons`）を、短期だけに絞ったときの確認（手動入力の保存の直後に、
  * 「現在」＝短期の評価だけを、同期で行うため）。
  * - 短期だけに絞った結果は、全視点の結果のうち、短期のものと、すべての項目が一致する
  * - 短期の評価は、直近 7 日（`CURRENT_EVALUATION_READ_DAYS`）の観測値と、7 日より前の累積の基準（設備・項目ごとの最新の値）だけで決まり、
@@ -166,7 +166,7 @@ describe('評価する視点を、短期だけに絞る（horizons）', () => {
   );
 
   it.each([1, 2, 3, 4, 5, 6])(
-    '観測値が 7 日より前にもあるとき、7 日の範囲の中の観測値だけが、短期の窓に入る（短期の窓は、直近 24 時間のまま。データセット %i）',
+    '観測値が 7 日より前にもあるとき、7 日の範囲の中の観測値だけが、短期の窓に入る（短期の窓は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない。データセット %i）',
     (seed) => {
       const observations = generate(seed, 800, 40);
       const cutoff = new Date(NOW.getTime() - CURRENT_EVALUATION_READ_DAYS * 24 * MS_PER_HOUR);
@@ -178,14 +178,17 @@ describe('評価する視点を、短期だけに絞る（horizons）', () => {
         horizons: ['SHORT'],
       });
 
-      // 判定の対象期間は、直近 24 時間
-      expect(
-        shortRead.every(
-          (draft) =>
-            draft.evaluatedTo.getTime() - draft.evaluatedFrom.getTime() === 24 * MS_PER_HOUR,
-        ),
-      ).toBe(true);
-      expect(shortRead.length).toBeGreaterThan(0);
+      // 判定の対象期間は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない
+      const spanHours = (viewpointId: string) =>
+        shortRead
+          .filter((draft) => draft.viewpointId === viewpointId)
+          .map(
+            (draft) => (draft.evaluatedTo.getTime() - draft.evaluatedFrom.getTime()) / MS_PER_HOUR,
+          );
+      expect(spanHours('harvestAccuracy')).toEqual([]);
+      expect(spanHours('harvestSpeed')).toEqual([24]);
+      expect(spanHours('environmentalAdaptability')).toEqual([24]);
+      expect(shortRead).toHaveLength(2);
     },
   );
 });

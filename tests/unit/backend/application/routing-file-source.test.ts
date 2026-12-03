@@ -1,6 +1,6 @@
 /**
- * HTTP のファイルサーバーのファイルソース（Issue #172・#367。ADR-0022・ADR-0025・ADR-0026）の単体テスト。
- * 設備ごとの接続・認証情報（秘密情報）から認証のヘッダーを組み立て、設備ごとのファイルパス（ADR-0023。Issue #119）で、
+ * HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025・ADR-0026）の単体テスト。
+ * 設備ごとの接続・認証情報（秘密情報）から認証のヘッダーを組み立て、設備ごとのファイルパス（ADR-0023）で、
  * 接続テスト・一覧・取得をする。接続のない設備・取り込み元の設定がない場合の扱いも検証する。
  */
 
@@ -343,7 +343,7 @@ describe('接続方式 HTTP: 一覧', () => {
     expect(files[2]?.modifiedAt.toISOString()).toBe('2026-10-09T02:00:00.000Z');
   });
 
-  it('ファイルパスを指定すると、その設備のファイルだけを問い合わせて、返す（設備ごとの取得間隔のため。#197）。指定のない設備のファイルは、問い合わせない', async () => {
+  it('ファイルパスを指定すると、その設備のファイルだけを問い合わせて、返す（設備ごとの取得間隔のため）。指定のない設備のファイルは、問い合わせない', async () => {
     const statted: string[] = [];
     const { port } = build({
       sources: [source('robot')],
@@ -592,7 +592,7 @@ describe('接続方式 HTTP: 取得', () => {
   });
 });
 
-describe('設備ごとの接続（Issue #367。ADR-0026）', () => {
+describe('設備ごとの接続（ADR-0026）', () => {
   const NONE = { ...HTTP_CONNECTION, authMethod: 'NONE' } as const;
   const BEARER = { ...HTTP_CONNECTION, authMethod: 'BEARER' } as const;
   const connectionOf = (

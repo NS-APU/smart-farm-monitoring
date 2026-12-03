@@ -1,5 +1,5 @@
 /**
- * 既存ユーザーのロールの移行コマンド（`pnpm migrate-user-roles`。Issue #115。ADR-0013）の結合テスト。
+ * 既存ユーザーのロールの移行コマンド（`pnpm migrate-user-roles`。ADR-0013）の結合テスト。
  * ロールを「農作業者（worker）」の 1 種類から、「管理者・一般」の 2 種類に分けたため、既存のユーザーのロールを、新しいロールに移す。
  * DynamoDB は DynamoDB Local（実際の AWS には、接続しない）。
  */

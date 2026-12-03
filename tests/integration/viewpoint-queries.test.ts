@@ -413,7 +413,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
   );
 });
 
-describe('観点の詳細の「現在」の指標（#591。FR-5.6）', () => {
+describe('観点の詳細の「現在」の指標（FR-5.6）', () => {
   /** 温度: 直近の値は 40℃（異常）、その前の 4 回は 20℃。期間（7 日）の平均は 24℃（正常）。 */
   async function seedSpike(context: Context): Promise<void> {
     await seed(context, [
@@ -895,7 +895,8 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
       { equipmentId: ROBOT_ID, itemKey: 'missedFruitCount', value: 0, observedAt: at },
     ]);
 
-    const series = await seriesOf(context, 'horizon=SHORT', 'harvestAccuracy');
+    // 収穫精度は、「現在」（短期）を持たない。直近 24 時間（長期）の、1 時間ごとの推移
+    const series = await seriesOf(context, 'horizon=LONG&periodDays=1', 'harvestAccuracy');
 
     const rate = series.metrics.find((metric) => metric.metricId === 'marketableFruitRatePercent');
     expect(rate?.points.filter((point) => point.value !== null)).toEqual([
@@ -910,7 +911,13 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     ]);
   });
 
-  it.each(['costEfficiency', 'durability', 'satisfaction', 'dataUtilization'] as const)(
+  it.each([
+    'harvestAccuracy',
+    'costEfficiency',
+    'durability',
+    'satisfaction',
+    'dataUtilization',
+  ] as const)(
     '短期評価を持たない観点（%s）は、短期を指定しても長期の推移（日ごと）を返し、短期のフィードバックは null',
     async (viewpointId) => {
       const context = await setup();
@@ -1028,7 +1035,7 @@ describe('ダッシュボードのメトリクスごとの判定（UC-01。FR-6.
   });
 });
 
-describe('ダッシュボードの「現在」と「期間」（#591。FR-5.6）', () => {
+describe('ダッシュボードの「現在」と「期間」（FR-5.6）', () => {
   /** 温度: 直近の値は 40℃（異常）、その前の 4 回は 20℃。期間（7 日）の平均は 24℃（正常）。 */
   async function seedSpike(context: Context): Promise<void> {
     await seed(context, [
@@ -1159,7 +1166,7 @@ describe('観測値の一覧（元データ。GET /observations）', () => {
     return ObservationListResponseSchema.parse(body);
   }
 
-  /** 値・カテゴリの順、キーワード検索で必須の期間（31 日以内。#91）。データ（1〜5 時間前）を含む 7 日間。 */
+  /** 値・カテゴリの順、キーワード検索で必須の期間（31 日以内）。データ（1〜5 時間前）を含む 7 日間。 */
   const PERIOD = `from=${encodeURIComponent(hoursAgo(7 * 24))}&to=${encodeURIComponent(hoursAgo(0))}`;
 
   it('設備を省略すると全設備、ハウスは配下のロボット・センサーを含み、ロボットはそのロボットのみ。新しい順', async () => {
@@ -1266,7 +1273,7 @@ describe('観測値の一覧（元データ。GET /observations）', () => {
     expect(result.items[0]?.itemKey).toBe(firstItem);
   });
 
-  describe('並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須（#91）', () => {
+  describe('並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須', () => {
     const start = '2020-01-01T00:00:00.000Z';
     const end = (days: number, extraMs = 0) =>
       new Date(Date.parse(start) + days * 86_400_000 + extraMs).toISOString();

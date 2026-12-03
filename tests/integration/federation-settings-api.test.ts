@@ -1,5 +1,5 @@
 /**
- * 連携先の設定の API（SC-11。UC-15。ADR-0024。Issue #177 の PR 3）の結合テスト。
+ * 連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。
  * GET・PUT /federation/settings、POST /federation/test。接続先は書き込み専用（応答・変更履歴に出さない）。
  * 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
  */

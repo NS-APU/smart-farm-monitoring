@@ -95,7 +95,7 @@ describe('評価環境のスタック: 画面の配信（S3 + CloudFront）', ()
       },
     });
     template.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
-    // 画面のバケットだけが、中身ごと削除される（ファイルサーバーのモックのバケットは、#344 の PR 3a で廃止した。ADR-0025）
+    // 画面のバケットだけが、中身ごと削除される（ファイルサーバーのモックのバケットは、廃止した。ADR-0025）
     template.resourceCountIs('Custom::S3AutoDeleteObjects', 1);
     template.hasResourceProperties('AWS::S3::BucketPolicy', {
       PolicyDocument: {
@@ -151,7 +151,7 @@ describe('評価環境のスタック: 画面の配信（S3 + CloudFront）', ()
     expect(SPA_REWRITE_CODE).toContain("indexOf('.') === -1");
   });
 
-  it('API の入口で、利用者の IP を、専用のヘッダーに上書きで入れる（利用者が同名のヘッダーを付けても、無効）（Issue #100）', () => {
+  it('API の入口で、利用者の IP を、専用のヘッダーに上書きで入れる（利用者が同名のヘッダーを付けても、無効）', () => {
     const { template } = plainStack();
     template.hasResourceProperties('AWS::CloudFront::Function', {
       FunctionCode: VIEWER_IP_CODE,
@@ -189,7 +189,7 @@ describe('評価環境のスタック: 画面の配信（S3 + CloudFront）', ()
     });
   });
 
-  it('画面のファイルは、2 つに分けて配置する。ハッシュ付きの assets/ は、長期のキャッシュ（immutable）、それ以外（index.html・sw.js・manifest）は、毎回、更新を確認する（no-cache）。Issue #323', () => {
+  it('画面のファイルは、2 つに分けて配置する。ハッシュ付きの assets/ は、長期のキャッシュ（immutable）、それ以外（index.html・sw.js・manifest）は、毎回、更新を確認する（no-cache）', () => {
     const { template } = plainStack();
     const deployments = Object.entries(
       template.findResources('Custom::CDKBucketDeployment') as Record<
@@ -246,7 +246,7 @@ function directivesOf(policy: string): Map<string, string[]> {
   );
 }
 
-describe('評価環境のスタック: 画面の配信ヘッダー（CSP・frame-ancestors。Issue #127）', () => {
+describe('評価環境のスタック: 画面の配信ヘッダー（CSP・frame-ancestors）', () => {
   const SECURITY_HEADERS_POLICY_ID = '67f7725c-6f97-4210-82d7-5512b31e9d03';
 
   it('CSP は、画面が動く最小の許可（同じオリジンだけ）。スクリプトのインライン・eval を許さず、インラインのスタイルは、style 属性だけに限る。埋め込みは許さない', () => {
@@ -328,7 +328,7 @@ describe('評価環境のスタック: API（Lambda の関数の URL）', () => 
     const apiBehavior = {
       ViewerProtocolPolicy: 'https-only',
       AllowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE'],
-      // 利用者の IP を、ヘッダーに入れる（Issue #100）
+      // 利用者の IP を、ヘッダーに入れる
       FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' })],
     };
     template.hasResourceProperties('AWS::CloudFront::Distribution', {
@@ -354,14 +354,14 @@ describe('評価環境のスタック: API（Lambda の関数の URL）', () => 
     template.hasResource('AWS::Logs::LogGroup', { DeletionPolicy: 'Delete' });
   });
 
-  it('ログは、すべてのロググループで、30 日で自動削除し、スタックを消すと一緒に消す（画面の配置の補助の Lambda を含む。Issue #80）', () => {
+  it('ログは、すべてのロググループで、30 日で自動削除し、スタックを消すと一緒に消す（画面の配置の補助の Lambda を含む）', () => {
     const { template } = plainStack();
     const logGroups = Object.values(template.findResources('AWS::Logs::LogGroup')) as {
       DeletionPolicy?: string;
       Properties: { RetentionInDays?: number };
     }[];
 
-    // API・ジョブ（Issue #76）・デモ用の HTTP 配信（Issue #344）・画面の配置（BucketDeployment）の補助の 4 つ（S3 に置くデモ用 Lambda のロググループは、#344 の PR 3a で廃止した）。増えたときは、保持期間を絞り忘れていないか確認する
+    // API・ジョブ・デモ用の HTTP 配信・画面の配置（BucketDeployment）の補助の 4 つ（S3 に置くデモ用 Lambda のロググループは、廃止した）。増えたときは、保持期間を絞り忘れていないか確認する
     expect(logGroups).toHaveLength(4);
     for (const logGroup of logGroups) {
       expect(logGroup.Properties.RetentionInDays).toBe(30);
@@ -402,7 +402,7 @@ function roleStatements(template: Template, functionId = 'ApiFunction'): PolicyS
     .flatMap(([, policy]) => policy.Properties.PolicyDocument.Statement);
 }
 
-describe('評価環境のスタック: 関数の URL への直接の呼び出しの防止（秘密のヘッダー。Issue #102。ADR-0010）', () => {
+describe('評価環境のスタック: 関数の URL への直接の呼び出しの防止（秘密のヘッダー。ADR-0010）', () => {
   it('Secrets Manager に、秘密の値を自動生成する（英数字だけ・64 文字。名前は固定せず、スタックの作り直しで、衝突しない）。値は、リポジトリ・テンプレートに、書かない', () => {
     const { template } = plainStack();
 
@@ -500,7 +500,7 @@ describe('評価環境のスタック: 関数の URL への直接の呼び出し
   });
 });
 
-describe('評価環境のスタック: API はバックエンド本体（Issue #75。ADR-0009）', () => {
+describe('評価環境のスタック: API はバックエンド本体（ADR-0009）', () => {
   function environmentOf(template: Template): Record<string, unknown> {
     const resources = template.toJSON().Resources as Record<
       string,
@@ -525,7 +525,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
       CLIENT_IP_HEADER: 'x-sfm-viewer-ip',
       LOG_LEVEL: 'info',
     });
-    // 関数の URL は、X-Forwarded-For を切り詰めるため、段数による識別は、使わない（Issue #100）
+    // 関数の URL は、X-Forwarded-For を切り詰めるため、段数による識別は、使わない
     expect(environment).not.toHaveProperty('TRUSTED_PROXY_HOPS');
     expect(CLIENT_IP_HEADER).toBe('x-sfm-viewer-ip');
     for (const name of [
@@ -538,7 +538,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     }
   });
 
-  it('API の環境変数: ログインの失敗の制限（接続元ごと）は、既定で、失敗 5 回 / 15 分。ジョブの Lambda には、持たない（Issue #244。D-44）', () => {
+  it('API の環境変数: ログインの失敗の制限（接続元ごと）は、既定で、失敗 5 回 / 15 分。ジョブの Lambda には、持たない（D-44）', () => {
     const { template } = plainStack();
     const withSetting = Object.values(
       template.findResources('AWS::Lambda::Function') as Record<
@@ -560,7 +560,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     );
   });
 
-  it('API の環境変数: ログインの失敗の制限は、スタックの引数（デプロイ時の指定）で変えられる。コードの変更は、要らない（Issue #244）', () => {
+  it('API の環境変数: ログインの失敗の制限は、スタックの引数（デプロイ時の指定）で変えられる。コードの変更は、要らない', () => {
     const app = newApp();
     const stack = new EvaluationStack(app, 'Evaluation', {
       frontendAssetPath: frontendAssets(),
@@ -574,7 +574,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     });
   });
 
-  it('API の環境変数 EVALUATION_ON_WRITE は deferred（手動入力の保存・削除の応答の前に、評価しない。Issue #123。ADR-0014）。ジョブの Lambda には、持たない', () => {
+  it('API の環境変数 EVALUATION_ON_WRITE は deferred（手動入力の保存・削除の応答の前に、評価しない。ADR-0014）。ジョブの Lambda には、持たない', () => {
     const { template } = plainStack();
     const environment = environmentOf(template);
     const withSetting = Object.values(
@@ -594,7 +594,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     );
   });
 
-  it('環境変数: 秘密情報の保管先は、パラメータストア（環境ごとのパスの接頭辞）。API とジョブの両方に、同じ設定を持つ（#206。D-55）', () => {
+  it('環境変数: 秘密情報の保管先は、パラメータストア（環境ごとのパスの接頭辞）。API とジョブの両方に、同じ設定を持つ（D-55）', () => {
     const dev = plainStack();
     const app = newApp();
     const production = new EvaluationStack(app, 'Evaluation', {
@@ -626,7 +626,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     }
   });
 
-  it('環境変数: 農業情報基盤との連携は、NGSI-LD のアダプタ（FEDERATION_MODE=ngsi-ld）。API（設定・接続の確認）とジョブ（送信）の両方に持つ（#177。ADR-0024）', () => {
+  it('環境変数: 農業情報基盤との連携は、NGSI-LD のアダプタ（FEDERATION_MODE=ngsi-ld）。API（設定・接続の確認）とジョブ（送信）の両方に持つ（ADR-0024）', () => {
     const { template } = plainStack();
     const functions = Object.values(
       template.findResources('AWS::Lambda::Function') as Record<
@@ -643,7 +643,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     }
   });
 
-  it('IAM（API）: パラメータストアは、環境のパスの下だけ（読み取り・書き込み）。復号・暗号化は、SSM 経由の利用に限る。ワイルドカードの全リソースはない（#206）', () => {
+  it('IAM（API）: パラメータストアは、環境のパスの下だけ（読み取り・書き込み）。復号・暗号化は、SSM 経由の利用に限る。ワイルドカードの全リソースはない', () => {
     const { template } = plainStack();
     const statements = roleStatements(template);
     const actionsOf = (statement: PolicyStatementJson): string[] => [statement.Action].flat();
@@ -671,7 +671,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
     }
   });
 
-  it('IAM（ジョブ）: パラメータストアは、環境のパスの下の読み取りと、設備ごとの認証情報（file-server/equipment/）の削除だけ。書き込み・ほかの秘密情報の削除はない（#206・#229）', () => {
+  it('IAM（ジョブ）: パラメータストアは、環境のパスの下の読み取りと、設備ごとの認証情報（file-server/equipment/）の削除だけ。書き込み・ほかの秘密情報の削除はない', () => {
     const { template } = plainStack();
     const statements = roleStatements(template, 'JobFunction');
     const actions = statements.flatMap((statement) => [statement.Action].flat());
@@ -738,7 +738,7 @@ describe('評価環境のスタック: API はバックエンド本体（Issue #
   });
 });
 
-describe('評価環境のスタック: ジョブを EventBridge から Lambda で実行する（Issue #76。ADR-0011）', () => {
+describe('評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011）', () => {
   interface FunctionJson {
     Type: string;
     Properties: {
@@ -864,7 +864,7 @@ describe('評価環境のスタック: ジョブを EventBridge から Lambda �
     );
 
     // 許可する操作は、DynamoDB の必要な操作と、秘密情報（パラメータストア）の読み取り・復号と、設備ごとの認証情報の削除だけ
-    // （ファイルサーバーは HTTP のため、S3 の権限はない。ADR-0025）（Cognito・書き込みはない。パラメータストアの書き込みは、API だけ。#206・#229）
+    // （ファイルサーバーは HTTP のため、S3 の権限はない。ADR-0025）（Cognito・書き込みはない。パラメータストアの書き込みは、API だけ）
     expect(actions.sort()).toEqual(
       [
         ...DYNAMODB_ACTIONS,
@@ -889,7 +889,7 @@ describe('評価環境のスタック: ジョブを EventBridge から Lambda �
   });
 });
 
-describe('評価環境のスタック: デモ用の HTTP ファイル配信（Issue #344。ADR-0025）', () => {
+describe('評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025）', () => {
   interface HttpFunctionJson {
     Properties: {
       Environment?: { Variables: Record<string, unknown> };
@@ -1053,7 +1053,7 @@ describe('評価環境のスタック: ドメインと出力', () => {
   });
 });
 
-describe('評価環境のスタック: 画面から置くファイルの保管先（Issue #565。ADR-0027）', () => {
+describe('評価環境のスタック: 画面から置くファイルの保管先（ADR-0027）', () => {
   /** ファイルサーバーのスタックのバケットを渡した、評価環境のスタック（別のスタックのバケットを参照する）。 */
   function withFileServer(): { template: Template; fileServer: Stack } {
     const app = newApp();

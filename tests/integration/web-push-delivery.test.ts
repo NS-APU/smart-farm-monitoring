@@ -1,5 +1,5 @@
 /**
- * Web Push の実配信（Issue #241。ADR-0019 の D-36・D-38）の結合テスト。
+ * Web Push の実配信（ADR-0019 の D-36・D-38）の結合テスト。
  * 設定（WEB_PUSH_DELIVERY=vapid）で、ダミーの代わりに、実配信のアダプタを組み立てる。プッシュサービスへの送信は、偽物に差し替える。
  * 通知を作って配信すると、購読ごとに送られ、結果（配信できた・購読が無効・失敗）が、配信の状態に反映されることを確かめる。
  * あわせて、購読の登録が、暗号鍵（keys）を保存すること、ログに秘密情報が出ないことを確かめる。
@@ -61,7 +61,7 @@ async function subscribe(context: TestContext, endpoint = ENDPOINT): Promise<str
   return pushSubscriptionId(USER, endpoint);
 }
 
-/** 通知ごとに、別の失敗の項目にする（同じ項目は、再通知しないため。#589）。 */
+/** 通知ごとに、別の失敗の項目にする（同じ項目は、再通知しないため）。 */
 let failureSeq = 0;
 
 function createNotification(context: TestContext) {
@@ -294,7 +294,7 @@ describe('既定（WEB_PUSH_DELIVERY=dummy）', () => {
   });
 });
 
-describe('テスト通知（POST /push-subscription/test。#159 SC-15-2）', () => {
+describe('テスト通知（POST /push-subscription/test。SC-15-2）', () => {
   it('実配信（vapid）では、この端末の宛先・鍵へ、テスト通知の本文を、短い有効期限で送る。通知の記録は作らない。ダミーには、送らない', async () => {
     const { context, requests } = await setup();
     await subscribe(context);

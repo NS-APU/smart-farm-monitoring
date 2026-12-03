@@ -1,4 +1,4 @@
-/** ローカル・テスト用の SecretPort（メモリ・環境変数。Issue #206）の単体テスト。パラメータストアの実装と、同じ契約を満たす。 */
+/** ローカル・テスト用の SecretPort（メモリ・環境変数）の単体テスト。パラメータストアの実装と、同じ契約を満たす。 */
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -97,7 +97,7 @@ describe('環境変数の SecretPort', () => {
   });
 });
 
-describe('SecretPort の削除（設備の削除。D-28。Issue #229）', () => {
+describe('SecretPort の削除（設備の削除。D-28）', () => {
   it('メモリ: 削除すると未設定になる。未設定の削除は、成功する', async () => {
     const secrets = createMemorySecretPort({ 'file-server/robot': DUMMY_VALUE });
 

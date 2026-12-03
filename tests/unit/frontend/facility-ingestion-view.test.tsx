@@ -10,7 +10,7 @@ import {
 } from '../../support/management-frontend.ts';
 
 /**
- * 取り込み・連携のハウス別の記録（一般ユーザー向け。Issue #332。ADR-0013）。
+ * 取り込み・連携のハウス別の記録（一般ユーザー向け。ADR-0013）。
  * 取り込みの参照権限（ingestion:read）がない利用者に、閲覧できるハウスの分だけを見せる。
  * 設定・接続先・認証情報・失敗の理由・全体の件数・連携キューの件数は、表示しない（取得もしない）。
  */
@@ -61,7 +61,7 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
-describe('取り込み・連携のハウス別の記録（一般ユーザー向け。#332）', () => {
+describe('取り込み・連携のハウス別の記録（一般ユーザー向け）', () => {
   it('取りこみの参照権限がなければ、ハウス別の記録を表示する。ハウス名・取り込み元・結果・件数を示す', async () => {
     renderApp('/settings/ingestion', facilityRoutes(), { login: READ_ONLY_LOGIN });
 
@@ -84,7 +84,7 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     expect(federationRows[1]?.textContent).toContain('保留');
   });
 
-  it('失敗の行にも、設備のファイルのパス・設備の識別子・失敗の理由は、示さない（ハウス名・取り込み元・結果だけ。#164）', async () => {
+  it('失敗の行にも、設備のファイルのパス・設備の識別子・失敗の理由は、示さない（ハウス名・取り込み元・結果だけ）', async () => {
     renderApp('/settings/ingestion', facilityRoutes(), { login: READ_ONLY_LOGIN });
 
     const rows = await screen.findAllByTestId('facility-ingestion-row');

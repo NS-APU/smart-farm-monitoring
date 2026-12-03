@@ -33,7 +33,7 @@ export const ObservationSchema = z.object({
 export type Observation = z.infer<typeof ObservationSchema>;
 
 /**
- * 手動入力の「評価に使われるか」（D-26。Issue #162）。合計（累積）の項目は、評価の期間に、同じ設備・項目の自動取り込みの値があれば、
+ * 手動入力の「評価に使われるか」（D-26）。合計（累積）の項目は、評価の期間に、同じ設備・項目の自動取り込みの値があれば、
  * 自動だけを使い、手動入力は使われない。保存・修正の応答（項目ごと）と、計測データの一覧（行ごと。SC-09-4）が使う。
  * - `used`: いずれかの評価の期間（短期視点・長期視点の各期間）で、評価に使われるか
  * - `autoPriorityPeriods`: 自動取り込みの値を使うため、この入力が使われない評価の期間（短期は `periodDays` が null）。なければ空
@@ -70,7 +70,7 @@ export const ObservationListResponseSchema = z.object({
 export type ObservationListResponse = z.infer<typeof ObservationListResponseSchema>;
 
 /**
- * 1 回の計測（設備・計測日時・取得元〔手動入力は、1 回の入力〕）の観測値のまとまり（Issue #363）。
+ * 1 回の計測（設備・計測日時・取得元〔手動入力は、1 回の入力〕）の観測値のまとまり。
  * 取り込みの 1 レコード・手動入力の 1 回の入力は、項目ごとの観測値に展開されて保存される。一覧では、その 1 回の計測を 1 行にまとめる。
  */
 export const MeasurementSchema = z.object({
@@ -86,7 +86,7 @@ export const MeasurementSchema = z.object({
 });
 export type Measurement = z.infer<typeof MeasurementSchema>;
 
-/** GET /observations/measurements の応答（計測単位の一覧。日時順だけ。FR-6.8。Issue #363）。 */
+/** GET /observations/measurements の応答（計測単位の一覧。日時順だけ。FR-6.8）。 */
 export const MeasurementListResponseSchema = z.object({
   items: z.array(MeasurementSchema),
   /** 次のページの開始位置（このページの最後の計測の日時）。最後のページは null。 */

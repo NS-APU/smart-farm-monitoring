@@ -1,9 +1,9 @@
 /**
  * SC-03 観点の詳細（UC-02・UC-03・UC-04。FR-5、FR-6.4、6.5、6.10）。
  * 診断結果（ステータス・診断メッセージ・推奨アクション・判定の対象期間）、根拠のメトリクス、判断基準、推移、元データを示す。
- * 期間は URL のクエリで保持する。視点（短期・長期）の切り替えはない（「現在」と「期間の評価」を、並べて示す。FR-5.6。#591）。
+ * 期間は URL のクエリで保持する。視点（短期・長期）の切り替えはない（「現在」と「期間の評価」を、並べて示す。FR-5.6）。
  * 満足度は、専用の詳細（SC-04）へ移る。
- * 全画面のページ（`/viewpoints/:viewpointId`）と、ダッシュボードの右からのドロワー（Issue #357。`variant="drawer"`）の両方で使う。
+ * 全画面のページ（`/viewpoints/:viewpointId`）と、ダッシュボードの右からのドロワー（`variant="drawer"`）の両方で使う。
  * ドロワーでは、パンくずを出さず（閉じる操作は、ドロワーが持つ）、見出しは h2（ページの h1 は、ダッシュボード）。
  */
 
@@ -172,7 +172,7 @@ export function ViewpointDetailView(props: {
           {heading}
         </Heading>
       </div>
-      {/* 対象の設備（ハウス・ロボット・センサー）の選択。以前は、ヘッダーにあった（Issue #355） */}
+      {/* 対象の設備（ハウス・ロボット・センサー）の選択。以前は、ヘッダーにあった */}
       <div className="page-controls">
         <EquipmentSelect label={MESSAGES.layout.equipment} />
         <HorizonControls

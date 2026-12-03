@@ -1,7 +1,7 @@
 /**
  * 手動入力の保存・修正・削除の後の結果: 結果と、更新後の関連観点のステータス（FR-4.1.5。修正・削除の後も同じ。D-27）。
- * 結果の通知（`ResultNotice`）と同じく、`role="status"` で読み上げ、表示されたとき（保存のたび）に、画面内へスクロールする。フォーカスは動かさない（Issue #150。SC-06-3）。
- * 保存・修正の結果には、評価に使われない項目（自動取り込みの値がある期間の、合計の項目の手動入力。D-26）を一覧する（保存はできている。Issue #162 の SC-06-5）。
+ * 結果の通知（`ResultNotice`）と同じく、`role="status"` で読み上げ、表示されたとき（保存のたび）に、画面内へスクロールする。フォーカスは動かさない（SC-06-3）。
+ * 保存・修正の結果には、評価に使われない項目（自動取り込みの値がある期間の、合計の項目の手動入力。D-26）を一覧する（保存はできている。SC-06-5）。
  */
 
 import type { ReactNode } from 'react';
@@ -22,7 +22,7 @@ import { StatusBadge } from './status-badge.tsx';
 export type ManualEntryResultKind = 'saved' | 'updated' | 'deleted';
 
 /**
- * 評価の状態（DONE: 全期間を更新した／CURRENT: 「現在」だけ更新した。「期間の評価」は定期の評価で更新する〔#591〕／
+ * 評価の状態（DONE: 全期間を更新した／CURRENT: 「現在」だけ更新した。「期間の評価」は定期の評価で更新する／
  * DEFERRED: 定期の評価で更新する）ごとの、説明の文。評価の状態がなければ、DONE。
  */
 const LEADS = {
@@ -102,7 +102,7 @@ export function ManualEntryResult(props: {
           {response.viewpointStatuses.map((item) => (
             <li key={item.viewpointId} data-testid={`related-${item.viewpointId}`}>
               <Link to={PATHS.viewpoint(item.viewpointId)}>{item.name}</Link>
-              {/* 「現在」と「期間の評価」を、別々に示す（短期と長期の「悪い方」には、合成しない。#591）。短期を持たない観点は、「期間の評価」だけ */}
+              {/* 「現在」と「期間の評価」を、別々に示す（短期と長期の「悪い方」には、合成しない）。短期を持たない観点は、「期間の評価」だけ */}
               {item.current === null ? null : (
                 <span
                   className="related-status"

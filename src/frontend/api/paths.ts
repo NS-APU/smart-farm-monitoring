@@ -20,14 +20,14 @@ export const API_PATHS = {
   statusCode: (code: string) => `/status-codes/${segment(code)}`,
   user: (userId: string) => `/users/${segment(userId)}`,
   ingestionRun: (sourceId: string) => `/ingestion/${segment(sourceId)}/run`,
-  /** 設備ごとの接続（Issue #367。ADR-0026）。 */
+  /** 設備ごとの接続（ADR-0026）。 */
   ingestionEquipmentConnection: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/connection`,
   ingestionEquipmentCredentials: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/credentials`,
   ingestionEquipmentTest: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/test`,
-  /** 取り込み用のファイルを置く（Issue #565。ADR-0027）。検査だけ（保存しない）と、置く。 */
+  /** 取り込み用のファイルを置く（ADR-0027）。検査だけ（保存しない）と、置く。 */
   ingestionSourceFileCheck: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/source-file/check`,
   ingestionSourceFile: (equipmentId: string) =>

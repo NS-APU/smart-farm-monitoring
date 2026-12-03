@@ -35,7 +35,7 @@ export const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
 };
 
 /**
- * 手動入力で選べるカテゴリ（FR-4.1）。自動取り込みの項目も、すべて、手動で入力できる（予備の入口。ADR-0016 の D-10。#192）。
+ * 手動入力で選べるカテゴリ（FR-4.1）。自動取り込みの項目も、すべて、手動で入力できる（予備の入口。ADR-0016 の D-10）。
  * ステータスの項目（ステータスコード）は、文字列で、登録済みのコードから選ぶ。
  */
 export const MANUAL_INPUT_CATEGORIES: readonly Category[] = [
@@ -51,7 +51,7 @@ export const MANUAL_INPUT_CATEGORIES: readonly Category[] = [
 ];
 
 /**
- * 対象の設備の種別ごとに、手動入力で選べるカテゴリ（Issue #360）。
+ * 対象の設備の種別ごとに、手動入力で選べるカテゴリ。
  * - ハウス: 満足度情報だけ（満足度は、ハウスの評価）
  * - ロボット: 環境情報以外
  * - 環境センサー: 環境情報だけ

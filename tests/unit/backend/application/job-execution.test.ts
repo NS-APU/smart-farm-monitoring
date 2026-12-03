@@ -32,7 +32,7 @@ function setup(run: JobRunner['run'] = () => Promise.resolve(DELIVERY)) {
   return { runner, lock: createInMemoryJobLock(clock), ...recordingLogger() };
 }
 
-describe('ジョブの排他の実行（Issue #76）', () => {
+describe('ジョブの排他の実行', () => {
   it('ロックを取れたら、ジョブを実行して、結果を返す。終わったら、ロックを解放する', async () => {
     const { runner, lock, logger } = setup();
 

@@ -37,7 +37,7 @@ export interface AppSettings {
     readonly maxFileBytes: number;
     /**
      * ファイル単位の失敗（読み取り不可・形式違い・大きすぎる）を、取り込み失敗として通知するか（V-017）。
-     * 既定は通知する（ADR-0019 の D-37。#236）。形式違い・不正な値も、取り込みログに記録したうえで、取り込み失敗として通知する。
+     * 既定は通知する（ADR-0019 の D-37）。形式違い・不正な値も、取り込みログに記録したうえで、取り込み失敗として通知する。
      * 通知しない運用にしたい場合は、設定（INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED）で切り替えられる。
      */
     readonly notifyFileFailures: boolean;

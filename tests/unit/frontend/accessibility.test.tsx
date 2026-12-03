@@ -206,17 +206,17 @@ describe('画面のタイトル・見出し・通知の件数（V-154・V-163・
     });
   });
 
-  it('ダッシュボードに、観点の一覧の見出し（h2）がある。件数の意味は、見えない文字で補う', async () => {
+  it('ダッシュボードに、区画の見出し（h2）がある。状態ごとの観点の数は、見える見出しを持たず、表の名前（見えない文字）に総数を補う', async () => {
     renderApp();
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(screen.getByRole('heading', { level: 2, name: '状態ごとの観点の数' })).toBeDefined();
-    expect(screen.getByRole('heading', { level: 2, name: '観点別の状態' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: '現在' })).toBeDefined();
     expect(
-      screen.getByRole('heading', { level: 2, name: '観点ごとの診断と推奨アクション' }),
+      screen.getByRole('heading', { level: 2, name: '期間の評価（直近7日。満足度は直近30日）' }),
     ).toBeDefined();
-    expect(screen.getByTestId('summary-period-NORMAL').textContent).toContain('正常の観点の数');
+    expect(screen.getByRole('table', { name: '状態ごとの観点の数（全 3 観点）' })).toBeDefined();
   });
 
   it('評価しない観点（NOT_FOUND）を開いても、見出し・パンくずに、観点の名称を表示する', async () => {

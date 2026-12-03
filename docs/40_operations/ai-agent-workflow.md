@@ -11,13 +11,13 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 | プロジェクトの ID | `gh project view 2 --owner NS-APU --format json --jq .id` |
 | フィールドの ID・Status の選択肢（Backlog・Ready・In progress・In review・Done） | `gh project field-list 2 --owner NS-APU --format json` |
 | Sprint の反復の ID | `gh api graphql -f query='query { node(id:"<Sprint のフィールド ID>") { ... on ProjectV2IterationField { configuration { iterations { id title startDate } } } } }'` |
-| Issue 番号から、項目の ID | `gh project item-list 2 --owner NS-APU --limit 300 --format json --jq '.items[] | select(.content.number==<番号>) | .id'` |
+| Issue 番号から、項目の ID | `gh project item-list 2 --owner NS-APU --limit 1000 --format json --jq '.items[] | select(.content.number==<番号>) | .id'` |
 | Issue をプロジェクトに追加 | `gh project item-add 2 --owner NS-APU --url <Issue の URL>` |
 | Status を変更 | `gh project item-edit --id <項目の ID> --project-id <プロジェクトの ID> --field-id <Status のフィールド ID> --single-select-option-id <選択肢の ID>` |
 | Sprint を設定 | `gh project item-edit --id <項目の ID> --project-id <プロジェクトの ID> --field-id <Sprint のフィールド ID> --iteration-id <反復の ID>` |
 
 - Status は、着手で In progress、PR 作成で In review、マージ確認後に完了条件を確認して Done（Issue を閉じる）。作業の区切りごとに、`item-list` で実際の Status を確認する。
-- **Issue を起票してプロジェクトに追加したら、一覧に出るかを、1 回確認する**（`item-list`）。GitHub の不具合で、Issue 側は「登録済み」なのに、一覧に出ないことがある。出ないときは、API で直そうとせず（削除 → 再追加は効かない）、ユーザーに、Web 画面（Issue の右側の Projects）で、プロジェクトを外して再追加するよう依頼する。再追加の後に、Sprint・Status を確認し、必要なら設定し直す。
+- **Issue を起票してプロジェクトに追加したら、一覧に出るかを、1 回確認する**（`item-list`）。`item-list` は、`--limit` までの件数しか返さない。項目の総数が `--limit` を超えると、新しい Issue が一覧に出ない（Issue 側は「登録済み」なのに、出ない）。出ないときは、まず `--limit` を増やす（総数は、`--format json --jq .totalCount` で確認する。コマンドの `--limit` は、総数より大きくする）。増やしても出ない場合だけ、API で直そうとせず（削除 → 再追加は効かない）、ユーザーに、Web 画面（Issue の右側の Projects）で、プロジェクトを外して再追加するよう依頼する。再追加の後に、Sprint・Status を確認し、必要なら設定し直す。
 - `item-list` などの GraphQL を、繰り返し呼ばない（レート制限に当たる）。待つときは、条件を 1 つ確認して、間隔を空ける。
 - Sprint のプランニングの Issue には、作業時間・日ごとの進め方・事情を書かない。
 

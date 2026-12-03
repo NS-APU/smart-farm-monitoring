@@ -1,6 +1,6 @@
 /*
  * 画面の基本スタイル。状態は色・形・塗り方・文字で示す（NFR-7.2）。PC・タブレット・スマートフォンの幅でも使える（NFR-7.3）。
- * 色の値は docs/10_design/functions/ui-design-guidelines.md 5 章に従う。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う（Issue #352）。
+ * 色の値は docs/10_design/functions/ui-design-guidelines.md 5 章に従う。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う。
  * 状態の色（--status-*）は、状態の表示にだけ使う。観点の種類・装飾・リンクには使わない。
  */
 :root {
@@ -313,7 +313,7 @@ input:not([type='radio']) {
 /*
  * 共通のレイアウト: 左のサイドメニュー + 上部のバー + 本文（ui-design-guidelines.md 8 章）。
  * ☰（ヘッダーの左。画面の幅に関わらず表示）で、サイドメニューを開閉する。狭い幅（900px 以下。use-narrow-viewport.ts と同じ値）では、メニューは引き出し、
- * 広い幅では、閉じると本文が全幅になる（閉じている間は、hidden で、見えず、キーボードの移動の対象にもならない。Issue #354）。
+ * 広い幅では、閉じると本文が全幅になる（閉じている間は、hidden で、見えず、キーボードの移動の対象にもならない）。
  */
 .app-shell {
   display: flex;
@@ -449,7 +449,7 @@ input:not([type='radio']) {
   padding: 10px var(--space);
 }
 
-/* 設備の選択（ダッシュボード・観点の詳細・満足度の詳細。以前は、ヘッダーにあった。Issue #355） */
+/* 設備の選択（ダッシュボード・観点の詳細・満足度の詳細。以前は、ヘッダーにあった） */
 .equipment-field {
   display: flex;
   align-items: center;
@@ -713,92 +713,506 @@ input:not([type='radio']) {
   color: var(--status-unknown-on);
 }
 
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  list-style: none;
-  margin: 0 0 var(--space);
-  padding: 0;
-}
-
 /*
- * サマリーのタイル: アイコン + 大きな数 + 状態名。異常だけを塗りつぶし、強い色を異常に絞る。
- * 不明は、塗りなし + 破線の枠（色の差に頼らず、塗り方でも区別する）。
+ * 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。ADR-0028 の D-2）。見える見出しはない（表の名前は、読み上げ用の caption）。
+ * 色は、既存の状態のトークンだけを使う（新しい色は足さない）。扇形に文字は載せず、状態名・件数・割合・意味は表に載せる（色が見えなくても読める）。
+ * 不明は、斜線で塗る（色の差だけに頼らない）。ドーナツが左・表が右（表は、残りの幅いっぱいに広げ、意味の列が折り返して広がる）。900px 以下は縦並び（ドーナツが上。下の @media）。
  */
-.summary-tile {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas:
-    'icon count'
-    'icon label';
-  column-gap: 12px;
+.breakdown {
+  display: flex;
   align-items: center;
-  justify-items: start;
-  padding: 12px 14px;
-  border: 2px solid var(--color-border);
+  gap: 24px 32px;
+  margin: 0 0 var(--space);
+  padding: var(--space);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
-.summary-tile .icon {
-  grid-area: icon;
+.breakdown-donut {
+  flex: none;
+  width: 160px;
+  height: 160px;
 }
 
-.summary-count {
-  grid-area: count;
+/* 扇形のあいだの区切り線は、面の色の枠線（隣り合う扇形が、色の差だけで区別されないように） */
+.breakdown-segment {
+  stroke: var(--color-surface);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+
+.breakdown-segment-normal {
+  fill: var(--status-normal-main);
+}
+
+.breakdown-segment-caution {
+  fill: var(--status-caution-main);
+}
+
+.breakdown-segment-error {
+  fill: var(--status-error-main);
+}
+
+/* 不明の扇形の塗りは、斜線のパターン（fill は、要素の属性で、パターンを指す） */
+.breakdown-hatch-ground {
+  fill: var(--status-unknown-soft);
+}
+
+.breakdown-hatch-line {
+  stroke: var(--status-unknown-main);
+  stroke-width: 3;
+}
+
+/* 強調: ホバー・フォーカスした状態の扇形を保ち、ほかを薄くする（同じ状態の表の行も強調する） */
+.breakdown[data-active] .breakdown-segment:not(.is-active) {
+  opacity: 0.4;
+}
+
+.breakdown-segment.is-active {
+  stroke-width: 3;
+}
+
+.breakdown-total {
+  fill: var(--color-text);
+  font-size: 36px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-total-unit {
+  fill: var(--color-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.breakdown-table {
+  flex: 1 1 0;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+.breakdown-table th,
+.breakdown-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.breakdown-table thead th {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.breakdown-table .breakdown-number {
+  min-width: 4rem;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 意味の列: 折り返して広がる（長い文は、行の高さが増える）。状態・件数・割合は、折り返さない */
+.breakdown-table .breakdown-meaning {
+  overflow-wrap: anywhere;
+}
+
+.breakdown-table tbody .breakdown-meaning {
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.breakdown-row {
+  cursor: pointer;
+}
+
+.breakdown-row.is-active {
+  background: var(--color-surface-muted);
+}
+
+/* 行の先頭の列は、吹き出しの基準の位置（行の下に出す） */
+.breakdown-status-cell {
+  position: relative;
+}
+
+.breakdown-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.breakdown-status-normal {
+  color: var(--status-normal-text);
+}
+
+.breakdown-status-caution {
+  color: var(--status-caution-text);
+}
+
+.breakdown-status-error {
+  color: var(--status-error-text);
+}
+
+.breakdown-status-unknown {
+  color: var(--status-unknown-text);
+}
+
+/* 行の色の見本（扇形と同じ塗り。不明は斜線） */
+.breakdown-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.breakdown-swatch-normal {
+  background: var(--status-normal-main);
+}
+
+.breakdown-swatch-caution {
+  background: var(--status-caution-main);
+}
+
+.breakdown-swatch-error {
+  background: var(--status-error-main);
+}
+
+.breakdown-swatch-unknown {
+  border: 1px solid var(--status-unknown-main);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--status-unknown-main) 0 2px,
+    var(--status-unknown-soft) 2px 5px
+  );
+}
+
+/*
+ * 吹き出し: 該当する観点の名前の一覧だけ。行の下に出す（広い幅・狭い幅とも）。行の中にあるため、マウスを行から吹き出しへ動かしても消えない。
+ * 幅は、画面からはみ出さない（左端は、行の先頭の列。右へ、最大 280px か、画面の幅から余白を引いた幅）。枠の色は、その状態の色。
+ */
+.breakdown-popover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 10em;
+  max-width: min(280px, calc(100vw - 48px));
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 2px solid var(--color-border-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.breakdown-popover-normal {
+  border-color: var(--status-normal-main);
+}
+
+.breakdown-popover-caution {
+  border-color: var(--status-caution-main);
+}
+
+.breakdown-popover-error {
+  border-color: var(--status-error-main);
+}
+
+.breakdown-popover-unknown {
+  border-color: var(--status-unknown-main);
+}
+
+.breakdown-popover ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.breakdown-popover p {
+  margin: 0;
+}
+
+/*
+ * 「収穫の情報」の帯。本日・今月の収穫量の 2 つのタイル。収穫量は判定ではないため、状態の色は使わず、中立の面・枠・文字の色にする
+ * （アイコンと、ミニ棒グラフも、中立）。広い幅は横に 2 つ、900px 以下は縦に 1 列（下の @media）。
+ */
+.harvest-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.harvest-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.harvest-label {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* タイルの見出し: 中立の色の丸いアイコンと、ラベル */
+.harvest-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.harvest-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-viewpoint-icon-bg);
+  color: var(--color-viewpoint-icon);
+}
+
+/*
+ * ミニ棒グラフ（自前の SVG）。棒は中立（過去の日は控えめな線の色、今日は文字の色の濃い塗り＋枠）。記録のない日は棒なし、0 の日は低い枠だけの印、
+ * 手動入力の日は破線の枠。ラベル（日・「今日」）は SVG の外に置く（文字の大きさが、幅で変わらないように）。
+ */
+.harvest-chart {
+  min-width: 0;
+  margin: 8px 0 0;
+}
+
+.harvest-chart-title {
+  margin-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+/* 日数が少ないとき（月初）に、棒が広がりすぎないよう、幅の上限を、日数に応じて付ける（インラインの max-width）。ラベルも、同じ幅 */
+.harvest-chart-plot {
+  min-width: 0;
+}
+
+.harvest-chart svg {
+  display: block;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+
+.harvest-chart-baseline {
+  stroke: var(--color-border-control);
+  stroke-width: 1;
+}
+
+.harvest-bar {
+  fill: var(--color-chart-axis);
+}
+
+.harvest-bar-zero {
+  fill: none;
+  stroke: var(--color-chart-axis);
+  stroke-width: 1.5;
+}
+
+.harvest-bar-manual {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.harvest-bar-today {
+  fill: var(--color-text);
+  stroke: var(--color-text);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.harvest-chart-labels {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.harvest-chart-labels-each {
+  display: grid;
+  gap: 0;
+  text-align: center;
+}
+
+.harvest-chart-labels-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.harvest-chart-label-today {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* 値（数字）を大きく、単位を小さく。長い数字は、単位を折り返して、タイルの幅に収める */
+.harvest-reading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  min-width: 0;
+}
+
+.harvest-number {
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
-.summary-label {
-  grid-area: label;
+.harvest-unit {
   font-size: 0.85rem;
+}
+
+.harvest-note-small,
+.harvest-forecast {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.harvest-forecast-value {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 注記（手動入力・データが古い）。タイルの下に、1 か所にまとめる */
+.harvest-notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.harvest-notes li {
+  overflow-wrap: anywhere;
+}
+
+/* 推奨アクションの帯。項目は縦に並べた行。左に状態の色の太い線（4px。既存の status-border-* の色）、異常の項目だけ薄い塗り（status-border-error の塗り）。
+   観点名のリンクの当たり範囲は、::after で項目全体に広げる（リンクの入れ子にしない）。項目のリンクは、観点名の 1 つだけ（「対応の結果を記録する」は、観点の詳細に残る）。 */
+.action-items {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.action-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--space);
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 8px var(--space);
+}
+
+.action-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.action-item-link {
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.summary-normal {
-  background: var(--status-normal-tile);
-  border-color: var(--status-normal-main);
-  color: var(--status-normal-tile-on);
+/* 観点名のリンクの疑似要素が、項目全体を覆う。フォーカスの枠も、項目全体に出す */
+.action-item-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
 }
 
-.summary-caution {
-  background: var(--status-caution-tile);
-  border-color: var(--status-caution-main);
-  color: var(--status-caution-tile-on);
+.action-item-link:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
-.summary-error {
-  background: var(--status-error-tile);
-  border-color: var(--status-error-main);
-  color: var(--status-error-tile-on);
+.action-item-link:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-surface);
 }
 
-.summary-unknown {
-  background: var(--status-unknown-tile);
-  border: 2px dashed var(--status-unknown-main);
-  color: var(--status-unknown-tile-on);
+.action-item-scope {
+  color: var(--color-muted);
+  font-size: 0.85rem;
 }
 
+.action-item-target {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.action-item-text {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ダッシュボードのカード。「現在」は、重点 2 観点の大きなカード（広い幅で 2 列、900px 以下で 1 列）、「期間の評価」は、10 観点の小さなカード（2 列 × 5 行に固定。600px 未満は 1 列） */
+.current-cards,
 .viewpoint-cards {
   display: grid;
-  /* 10観点が2列で割り切れ、最後の1枚が余る場合は、横いっぱいに広げる */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.viewpoint-card:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+.current-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.viewpoint-card {
+.viewpoint-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.result-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-left-width: 8px;
@@ -826,21 +1240,88 @@ input:not([type='radio']) {
   border-color: var(--status-unknown-main);
 }
 
+/*
+ * カードの主要な指標: 各メトリクスは、枠線＋淡い中立の背景の小さなカード（ミニカード。.metric-card）。
+ * 上段（dt）に指標名（左）とヘルプヒント（右上）、下段（dd）に判定の印・値（大）・単位（小）。判定の印と値の色は状態の色のまま、枠・背景は中立（色だけに頼らない）。
+ * 「現在」のカードの値は、「期間の評価」より一段大きい。
+ * ミニカードは、2 列の格子（カードの幅が、1 列 8.5rem に満たないほど狭いときと、600px 未満の画面は 1 列）。
+ */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(8.5rem, calc((100% - 8px) / 2)), 1fr));
   gap: 8px;
-  margin: 12px 0;
+  margin: 8px 0;
 }
 
-.metrics dt {
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+/* 上段: 指標名は左、ヘルプヒントは右上（折り返しても、右上に残る） */
+.metric-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 22px;
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+}
+
+.metric-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.metric-card-head .help-hint {
+  flex: none;
+  margin-left: 0;
 }
 
 .metrics dd {
   margin: 0;
   font-weight: 700;
+}
+
+.result-card .metric-value {
+  flex-wrap: wrap;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.current-card .metric-value {
+  font-size: 2rem;
+}
+
+.metric-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metric-unit {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* ステータスコードの名前は、数値ではなく文字のため、値より小さくする */
+.metric-name {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.current-card .metric-name {
+  font-size: 1.25rem;
 }
 
 .diagnostic,
@@ -857,31 +1338,42 @@ input:not([type='radio']) {
   font-size: 0.85rem;
 }
 
-/* カードの区画（「現在」「期間」）。値・状態・診断・推奨アクションは、区画ごとに、1 回の評価の結果だけから示す（#591） */
-.card-section {
-  border-top: 1px solid var(--color-border);
-  margin-top: 12px;
+/* カードの下の小さな行（評価の時刻）は、カードの下端にそろえる（同じ行のカードで、位置がそろう） */
+.result-card .evaluated-at {
+  margin-top: auto;
   padding-top: 8px;
 }
 
-.card-section-head {
+.result-card .evaluated-at + .custom-criteria {
+  margin-top: 0;
+}
+
+/* 「現在」のカードの、基準の小見出し（本日・最新の値） */
+.card-basis {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+/* 古さの上限を超えた「現在」の値の注記（値の近く。計測時刻と、状態を判定していない理由） */
+.card-stale-note {
+  margin: 0 0 8px;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+/* 不明（データ不足）のカードの案内 */
+.card-guide {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-  font-size: 1rem;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 0.85rem;
 }
 
-.card-section .metrics {
-  margin: 8px 0;
-}
-
-/* 状態ごとの観点の数の見出し（「現在」「期間」） */
-.summary-scope {
-  margin: 12px 0 4px;
-  font-size: 1rem;
+.card-guide span {
+  color: var(--color-muted);
 }
 
 /* 画面の操作の行（対象の設備・期間・更新）。下端をそろえる */
@@ -912,7 +1404,26 @@ input:not([type='radio']) {
   cursor: progress;
 }
 
-/* 観点別の状態の表（ダッシュボード。1 行に 1 観点: 観点名・状態）。Issue #356 */
+.horizon-controls {
+  margin-bottom: 0;
+}
+
+/* 手動の更新（ダッシュボード）。更新中は、押せない（aria-disabled。フォーカスを保つため、disabled にしない） */
+.refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface);
+  color: var(--color-primary-ink);
+  border-color: var(--color-border-control);
+}
+
+.refresh-button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* 観点別の状態の表（ダッシュボード。1 行に 1 観点: 観点名・状態） */
 .status-table {
   width: 100%;
   max-width: 36rem;
@@ -1114,7 +1625,7 @@ input:not([type='radio']) {
   font-size: 1.5rem;
 }
 
-/* システムの目的の 1 行（Issue #157。SC-01-5）。狭い幅では、折り返して中央に置く */
+/* システムの目的の 1 行（SC-01-5）。狭い幅では、折り返して中央に置く */
 .login-purpose {
   margin: 0;
   max-width: 420px;
@@ -1169,9 +1680,62 @@ input:not([type='radio']) {
   color: var(--status-error-text);
 }
 
-@media (max-width: 720px) {
+/* 狭い幅（900px 以下）: 「現在」は 1 列、「期間の評価」は 2 列（600px 未満は 1 列。広い幅から 2 列 × 5 行のまま）。「収穫の情報」のタイルは、縦に 1 列。状態ごとの観点の数の内訳は、縦並び（ドーナツが上）。表示の順は、DOM の順のまま */
+@media (max-width: 900px) {
+  .breakdown {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .breakdown-donut {
+    align-self: center;
+  }
+
+  .breakdown-table {
+    flex: none;
+    width: 100%;
+  }
+
+  .harvest-tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .current-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 599px) {
   .viewpoint-cards {
     grid-template-columns: 1fr;
+  }
+
+  /* ミニカードは、1 列（ヘルプヒントは、右上のまま） */
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+
+  /* 内訳の表: 意味の列が読めるよう、余白を詰める（折り返して、横スクロールなし） */
+  .breakdown {
+    padding: 12px;
+  }
+
+  .breakdown-table th,
+  .breakdown-table td {
+    padding: 8px 6px;
+  }
+
+  .breakdown-table .breakdown-number {
+    min-width: 3rem;
+  }
+
+  .breakdown-table .breakdown-status {
+    gap: 6px;
+  }
+
+  /* 色の見本は、狭い幅では省く（状態は、アイコンと文字でも示す。意味の列の幅を確保する） */
+  .breakdown-swatch {
+    display: none;
   }
 }
 
@@ -1276,7 +1840,7 @@ input:not([type='radio']) {
 }
 
 /*
- * 観点の詳細の、右からのドロワー（ダッシュボードの上に重ねる。Issue #357。components/viewpoint-drawer.tsx）。
+ * 観点の詳細の、右からのドロワー（ダッシュボードの上に重ねる。components/viewpoint-drawer.tsx）。
  * 幅は min(880px, 100vw)。900px 以下は、全画面。高さは、画面いっぱい（dvh は、スマートフォンのブラウザのアドレスバーの出入りに追従する）。
  */
 .drawer-scrim {
@@ -1340,7 +1904,7 @@ input:not([type='radio']) {
   cursor: not-allowed;
 }
 
-/* 「対応の結果を記録する」（異常・注意の観点のカード・詳細。SC-02-10） */
+/* 「対応の結果を記録する」（異常・注意の観点の詳細。SC-02-10） */
 .record-response {
   margin: 8px 0 0;
 }

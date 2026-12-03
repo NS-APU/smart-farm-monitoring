@@ -195,7 +195,7 @@ export interface Container {
   readonly facilityAccessService: FacilityAccessService;
   readonly facilityScope: FacilityScopeService;
   readonly ingestionAdminService: IngestionAdminService;
-  /** 連携先の設定（SC-11。接続先は書き込み専用）。Issue #177。 */
+  /** 連携先の設定（SC-11。接続先は書き込み専用）。 */
   readonly federationAdminService: FederationAdminService;
   readonly facilityLogService: FacilityLogService;
   readonly pushSubscriptionService: PushSubscriptionService;
@@ -205,17 +205,17 @@ export interface Container {
   readonly notificationService: NotificationService;
   readonly evaluationService: EvaluationService;
   readonly ingestionService: IngestionService;
-  /** 農業情報基盤との連携（連携キューへの追加・送信。Issue #177）。 */
+  /** 農業情報基盤との連携（連携キューへの追加・送信）。 */
   readonly federationService: FederationService;
   readonly ingestionSettings: IngestionSettings;
-  /** 設備ごとのファイルサーバーの接続（Issue #367。ADR-0026）。 */
+  /** 設備ごとのファイルサーバーの接続（ADR-0026）。 */
   readonly equipmentConnections: EquipmentConnections;
   readonly jobRunner: JobRunner;
-  /** ジョブの排他（EventBridge からの起動。ジョブの Lambda が使う。Issue #76）。 */
+  /** ジョブの排他（EventBridge からの起動。ジョブの Lambda が使う）。 */
   readonly jobLock: JobLockPort;
   /** 秘密情報の保管先（接続先の認証情報・Web Push の秘密鍵。値は、ログ・画面・履歴に出さない）。 */
   readonly secrets: SecretPort;
-  /** 画面から置く、取り込み用のファイルの保管先（#565。ADR-0027）。本番で、バケットが未設定のときは、undefined（機能なし）。 */
+  /** 画面から置く、取り込み用のファイルの保管先（ADR-0027）。本番で、バケットが未設定のときは、undefined（機能なし）。 */
   readonly hostedFileStore: HostedFileStorePort | undefined;
   readonly scheduler: Scheduler;
   /** 開発用の操作（時計・モック・リセット）。環境変数 DEV_API_ENABLED で明示した場合だけ有効（既定・本番では undefined）。 */
@@ -224,7 +224,7 @@ export interface Container {
   readonly trustedProxyHops: number;
   /** 利用者の IP が入っているヘッダーの名前（接続元の識別）。 */
   readonly clientIpHeader: string | undefined;
-  /** CloudFront が付ける秘密のヘッダーの値（関数の URL の直接の呼び出しの拒否。未指定は検証しない。Issue #102）。 */
+  /** CloudFront が付ける秘密のヘッダーの値（関数の URL の直接の呼び出しの拒否。未指定は検証しない）。 */
   readonly originVerifySecret: string | undefined;
   /** 初期データ・最初のユーザー・（指定なら）デモデータを用意する。起動時に1度呼ぶ。 */
   initialize(): Promise<void>;
@@ -245,7 +245,7 @@ export interface ContainerOverrides {
   readonly webPushSender?: WebPushSender;
   /** 農業情報基盤への送信（テストで、偽物に差し替える。FEDERATION_MODE=ngsi-ld のとき使う）。 */
   readonly federationTransport?: NgsiLdTransport;
-  /** 画面から置くファイルの保管先（テストで、差し替える。null は、保管先が設定されていない状態。#565）。 */
+  /** 画面から置くファイルの保管先（テストで、差し替える。null は、保管先が設定されていない状態）。 */
   readonly hostedFileStore?: HostedFileStorePort | null;
 }
 
@@ -320,7 +320,7 @@ function buildDynamoStorage(
 }
 
 function buildLocalStorage(config: AppConfig, logger: Logger, clock: ClockPort): Storage {
-  // 時計を渡し、ログ類の期限切れ（90 日。#230）を、DynamoDB の TTL と同じく、消す
+  // 時計を渡し、ログ類の期限切れ（90 日）を、DynamoDB の TTL と同じく、消す
   const { repositories, store } = createLocalRepositories(
     config.persistence === 'file'
       ? {
@@ -393,7 +393,7 @@ function buildAdapters(
     federation: createMockFederation({ faults: faults.federation, clock }),
     webPush: createDummyWebPush({ faults: faults.webPush }),
   };
-  // 秘密情報の保管先: パラメータストア（本番・開発サイト）、または、メモリ（ローカル・テスト）。使う場所は、#119・#207・#241 など
+  // 秘密情報の保管先: パラメータストア（本番・開発サイト）、または、メモリ（ローカル・テスト）。使う場所は、HTTP の取り込み・認証情報の登録・Web Push など
   // メモリの保管先は、開発用のリセットで消すため、変数に持つ（パラメータストアのときは、使わない）
   const memorySecrets = createMemorySecretPort();
   const secrets: SecretPort =
@@ -440,7 +440,7 @@ function buildAdapters(
   const federationTransport =
     overrides.federationTransport ??
     createHttpNgsiLdTransport({ allowPrivateAddresses: config.httpFileSourceAllowPrivate });
-  // 画面から置くファイルの保管先（#565）: バケットがあれば S3、なければ、本番は機能なし・それ以外はメモリ。テストの差し替えが優先
+  // 画面から置くファイルの保管先: バケットがあれば S3、なければ、本番は機能なし・それ以外はメモリ。テストの差し替えが優先
   const hostedFileStore: HostedFileStorePort | undefined =
     overrides.hostedFileStore === null
       ? undefined
@@ -522,6 +522,7 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     settings: settings.federation,
     logger,
   });
+  const ingestionSettings = createIngestionSettings(repositories.settings);
   const evaluationService = createEvaluationService({
     repositories,
     criteria,
@@ -529,10 +530,10 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     federation,
     clock,
     settings,
+    ingestionSettings,
     logger,
   });
-  const ingestionSettings = createIngestionSettings(repositories.settings);
-  // HTTP のファイルサーバーのファイルソース（設備ごとのファイルパスで、接続テスト・一覧・取得。Issue #172・#119）
+  // HTTP のファイルサーバーのファイルソース（設備ごとのファイルパスで、接続テスト・一覧・取得）
   const allowPrivateAddresses = config.httpFileSourceAllowPrivate;
   const equipmentConnections = createEquipmentConnections(repositories.settings);
   const routedFileSource = createRoutingFileSource({

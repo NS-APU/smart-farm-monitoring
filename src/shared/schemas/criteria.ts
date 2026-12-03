@@ -155,7 +155,7 @@ export const CriteriaViewSchema = ViewpointCriteriaSchema.extend({
   usesStatusIndicator: z.boolean(),
   /**
    * 最終変更者の表示名。読み取り時に、現在のユーザー名から付ける（保存しない。削除済みの利用者は、項目を出さない。
-   * 画面は、「ユーザー名（ID）」で表示する。Issue #154 の SC-07-7）。
+   * 画面は、「ユーザー名（ID）」で表示する。SC-07-7）。
    */
   updatedByName: z.string().optional(),
 });

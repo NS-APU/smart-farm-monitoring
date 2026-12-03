@@ -1,6 +1,6 @@
 /**
  * 観点の詳細: 根拠のメトリクス（FR-6.4）。ダッシュボードに出さないメトリクスを含む全メトリクスの値と、指標ごとの判定を、
- * 「現在」（短期の評価。水準の指標は直近値）と「期間の評価」（長期の評価。水準の指標は平均）の列で、別々に示す（短期を持つ観点だけ「現在」の列がある。#591）。
+ * 「現在」（短期の評価。水準の指標は直近値）と「期間の評価」（長期の評価。水準の指標は平均）の列で、別々に示す（短期を持つ観点だけ「現在」の列がある）。
  * ステータスコードは、カテゴリ名ではなく、名称で示す（メンテナンス性。functional-specification.md 3.2）。
  */
 
@@ -12,7 +12,8 @@ import type {
   ViewpointDetailResponse,
 } from '@smart-farm/shared/schemas/evaluation';
 import { MESSAGES } from '../i18n/messages.ts';
-import { currentTitle, periodTitle } from './diagnosis-section.tsx';
+import { currentTitle } from './current-title.ts';
+import { periodTitle } from './diagnosis-section.tsx';
 import { MetricLabel } from './metric-label.tsx';
 import { StatusBadge } from './status-badge.tsx';
 
@@ -59,7 +60,9 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
         <thead>
           <tr>
             <th scope="col">{MESSAGES.viewpoint.metric}</th>
-            {currentRows === null ? null : <th scope="col">{currentTitle()}</th>}
+            {currentRows === null ? null : (
+              <th scope="col">{currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}</th>
+            )}
             <th scope="col">{periodTitle(detail.periodDays)}</th>
           </tr>
         </thead>

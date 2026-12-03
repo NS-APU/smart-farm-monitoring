@@ -129,7 +129,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     await expect(log.locator('td').nth(6)).toHaveText('0');
     await shot(page, testInfo, 'uc08-ingestion');
 
-    // ログから、取得したデータ（計測データの一覧）へ移れる（Issue #363）。自動取り込み・実行の日付で絞られ、1 回の計測ごとに示す
+    // ログから、取得したデータ（計測データの一覧）へ移れる。自動取り込み・実行の日付で絞られ、1 回の計測ごとに示す
     await log.getByRole('link', { name: '一覧で見る' }).click();
     await expect(page).toHaveURL(
       /\/observations\?source=AUTO_IMPORT&equipmentId=[A-Za-z0-9-]+&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/,
@@ -154,7 +154,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
 
     // 4. 評価が更新される（ハウスの収穫速度: 36秒/果実・走行停止率 2% → 正常）
     expect(await dashboardStatus(page, 'harvestSpeed')).toBe('正常');
-    await expect(page.getByTestId('card-harvestSpeed')).toContainText('36.0秒/果実');
+    await expect(page.getByTestId('period-harvestSpeed')).toContainText('36.0秒/果実');
   });
 
   test('ロボットのファイルは、設備ごとのファイルのパスで、登録されたロボットと、そのロボットが属するハウスに対応づけて保存される（複数のハウス・ロボット）', async ({
@@ -251,7 +251,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     request,
   }) => {
     await prepareApp(request);
-    // 取得間隔は、設備ごとの設定（#197。既定は、ロボット 1 分）。この検証は、15 分にする
+    // 取得間隔は、設備ごとの設定（既定は、ロボット 1 分）。この検証は、15 分にする
     await setEquipmentInterval(request, ROBOT_ID, 15);
     await placeFile(request, 'robot', 'robot.json', robotJson(speedRecord('RUNNING')));
 
@@ -282,7 +282,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     request,
   }) => {
     await prepareApp(request);
-    // 取得間隔は、設備ごとの設定（#197）。ロボットは、15 分にする
+    // 取得間隔は、設備ごとの設定。ロボットは、15 分にする
     await setEquipmentInterval(request, ROBOT_ID, 15);
     await placeFile(request, 'robot', 'a.json', robotJson(speedRecord('RUNNING')));
 
@@ -302,7 +302,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
 });
 
 test.describe('代替フロー: 同じファイルを重複して取り込まない', () => {
-  test('同じファイルを、もう一度取得しても、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない（#201）', async ({
+  test('同じファイルを、もう一度取得しても、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない', async ({
     page,
     request,
   }) => {
@@ -406,7 +406,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     const first = await runNow(page, 'robot');
     await expect(first).toContainText('取得しました（一部成功）');
     await expect(first).toContainText('ファイル 2 件、取り込み 7 件');
-    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ（Issue #201）
+    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ
     await expect(
       logRows(page).filter({ hasText: '1件のファイルを取り込めませんでした' }),
     ).toHaveCount(1);
@@ -566,7 +566,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     expect(logs.items[0]?.attempts).toBe(3);
     // 他の機能への影響がない
     await page.goto('/');
-    await expect(page.getByTestId('card-harvestSpeed')).toBeVisible();
+    await expect(page.getByTestId('period-harvestSpeed')).toBeVisible();
     await page.goto('/data-entry');
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await page.goto('/notifications');
@@ -684,7 +684,7 @@ test.describe('API でも確認する（取り込みの結果）', () => {
   });
 });
 
-test.describe('設備ごとの接続: 1 つのファイルサーバーの停止が、ほかの設備の取り込みを止めない（Issue #367。ADR-0026）', () => {
+test.describe('設備ごとの接続: 1 つのファイルサーバーの停止が、ほかの設備の取り込みを止めない（ADR-0026）', () => {
   /** 2 つ目のロボットが接続する、別のファイルサーバー（テストのプロセスの中）。 */
   let second: HttpFileServer;
 
@@ -740,7 +740,7 @@ test.describe('設備ごとの接続: 1 つのファイルサーバーの停止�
     await expect(equipmentData(page, 'ROBOT-01')).toHaveText('2026/10/09 12:00:00');
     await expect(equipmentData(page, 'ROBOT-02')).toHaveText('—');
     // 失敗の設備のログは、設備ごと。理由（エラー内容の欄）は、固定の文言（接続先・ファイルのパスを含まない）。
-    // 行には、設備のファイルのパス（現在の設定）を、設備の列に示す（Issue #164）。接続先のホスト名は、行のどこにも示さない
+    // 行には、設備のファイルのパス（現在の設定）を、設備の列に示す。接続先のホスト名は、行のどこにも示さない
     const failure = logRows(page).filter({ hasText: SECOND_ROBOT_NAME });
     await expect(failure).toHaveCount(1);
     await expect(failure).toHaveAttribute('data-result', 'FAILURE');

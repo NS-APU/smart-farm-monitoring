@@ -1,5 +1,5 @@
 /**
- * Web Push の本文（通知の見出し・本文・識別子）を組み立てる（Issue #241。形式は PushPayloadSchema・sw.js と同じ）。
+ * Web Push の本文（通知の見出し・本文・識別子）を組み立てる（形式は PushPayloadSchema・sw.js と同じ）。
  * 機密を含めない。メッセージは、送信の上限に収まるよう切り詰める。
  */
 

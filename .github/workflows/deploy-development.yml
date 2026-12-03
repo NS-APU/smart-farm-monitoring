@@ -1,17 +1,17 @@
-# 開発サイト（現在の評価環境）のデプロイ（Issue #71・#117。docs/00_project/commands.md「評価環境（IaC）」）。本番サイトは、deploy-production.yml
-# - トリガ: develop への push（自動。Issue #89。ADR-0013）と、手動実行（workflow_dispatch）。
+# 開発サイト（現在の評価環境）のデプロイ（docs/00_project/commands.md「評価環境（IaC）」）。本番サイトは、deploy-production.yml
+# - トリガ: develop への push（自動。ADR-0013）と、手動実行（workflow_dispatch）。
 #   develop には、PR の CI（必須チェック。ブランチの保護）が成功した内容だけが入るため、CI の完了は待たず、push で動かす
 #   （CI は pull_request でだけ動くため、workflow_run は使えない）。
 #   手動で別のブランチを確認している間に develop が更新されると、確認中の内容が置き換わる（上書きを避ける仕組みは入れない。手順で注意する）
 # - AWS へは、OIDC の一時的な認証で入る（長期のアクセスキーを使わない）。ロールの ARN は、GitHub の Environment「development」の
 #   シークレット AWS_DEPLOY_ROLE_ARN に設定する（ロールは infra/lib/github-oidc-stack.ts で作る。手順は commands.md）
-# - Environment「development」で、デプロイできるブランチ（develop・feature/*・release/*・hotfix/*。PR の前の動作確認のため。Issue #131）を制限している。
+# - Environment「development」で、デプロイできるブランチ（develop・feature/*・release/*・hotfix/*。PR の前の動作確認のため）を制限している。
 #   「Use workflow from」で選んだブランチを、そのままデプロイする（ロールの信頼ポリシーも、この Environment を条件にしている。
 #   本番サイトの Environment「production」のジョブは、このロールを引き受けられない）
 # - 独自のサブドメインを使うときは、Environment の変数 SFM_DOMAIN_NAME・SFM_HOSTED_ZONE_NAME を設定する（2 つとも。未設定なら cloudfront.net）
-# - ログインの失敗の制限（接続元ごと）を変えるときは、Environment の変数 SFM_LOGIN_FAILURE_LIMIT（1〜100）・SFM_LOGIN_FAILURE_WINDOW_MINUTES（1〜1440 分）を設定する（未設定なら、5 回 / 15 分。Issue #244）
-# - 自前のファイルサーバー（#298）の関数の、同時実行数の上限を変えるときは、Environment の変数 SFM_FILE_SERVER_RESERVED_CONCURRENCY（1〜1000）を設定する（未設定なら、10。アカウントの上限が小さいと、デプロイが失敗する。operations.md）
-# - Web Push の実配信（#241）を使うときは、Environment の変数 SFM_WEB_PUSH_PUBLIC_KEY（VAPID の公開鍵。公開の値）・SFM_WEB_PUSH_SUBJECT（連絡先。アプリの https の URL）を設定する（2 つとも。未設定なら、ダミー）。秘密鍵は、変数にせず、パラメータストアに置く（operations.md 8.6）
+# - ログインの失敗の制限（接続元ごと）を変えるときは、Environment の変数 SFM_LOGIN_FAILURE_LIMIT（1〜100）・SFM_LOGIN_FAILURE_WINDOW_MINUTES（1〜1440 分）を設定する（未設定なら、5 回 / 15 分）
+# - 自前のファイルサーバーの関数の、同時実行数の上限を変えるときは、Environment の変数 SFM_FILE_SERVER_RESERVED_CONCURRENCY（1〜1000）を設定する（未設定なら、10。アカウントの上限が小さいと、デプロイが失敗する。operations.md）
+# - Web Push の実配信を使うときは、Environment の変数 SFM_WEB_PUSH_PUBLIC_KEY（VAPID の公開鍵。公開の値）・SFM_WEB_PUSH_SUBJECT（連絡先。アプリの https の URL）を設定する（2 つとも。未設定なら、ダミー）。秘密鍵は、変数にせず、パラメータストアに置く（operations.md 8.6）
 name: Deploy development
 
 on:
@@ -54,7 +54,7 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-northeast-1
-      # 認証に失敗したときだけ、GitHub が発行する OIDC トークンのクレームを表示する（診断用。Issue #87）。
+      # 認証に失敗したときだけ、GitHub が発行する OIDC トークンのクレームを表示する（診断用）。
       # AWS のロールの信頼ポリシー（infra/lib/github-oidc-stack.ts）の条件（aud・sub）と、見比べる。トークン自体は表示しない。
       - name: OIDC トークンのクレームの表示（認証の失敗時のみ）
         if: failure() && steps.aws-auth.outcome == 'failure'
@@ -69,13 +69,13 @@ jobs:
           "
       - name: デプロイ（CDK）
         env:
-          # 開発サイトのスタック（SfmData・SfmFileServer・SfmEvaluation）を作る（Issue #117・#298）
+          # 開発サイトのスタック（SfmData・SfmFileServer・SfmEvaluation）を作る
           SFM_ENVIRONMENT: development
           SFM_DOMAIN_NAME: ${{ vars.SFM_DOMAIN_NAME }}
           SFM_HOSTED_ZONE_NAME: ${{ vars.SFM_HOSTED_ZONE_NAME }}
           SFM_LOGIN_FAILURE_LIMIT: ${{ vars.SFM_LOGIN_FAILURE_LIMIT }}
           SFM_LOGIN_FAILURE_WINDOW_MINUTES: ${{ vars.SFM_LOGIN_FAILURE_WINDOW_MINUTES }}
-          # 自前のファイルサーバー（#298）の関数の、同時実行数の上限（未設定は、10。operations.md）
+          # 自前のファイルサーバーの関数の、同時実行数の上限（未設定は、10。operations.md）
           SFM_FILE_SERVER_RESERVED_CONCURRENCY: ${{ vars.SFM_FILE_SERVER_RESERVED_CONCURRENCY }}
           SFM_WEB_PUSH_PUBLIC_KEY: ${{ vars.SFM_WEB_PUSH_PUBLIC_KEY }}
           SFM_WEB_PUSH_SUBJECT: ${{ vars.SFM_WEB_PUSH_SUBJECT }}

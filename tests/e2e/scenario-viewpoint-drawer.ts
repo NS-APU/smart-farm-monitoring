@@ -1,11 +1,11 @@
 /**
- * シナリオ: 観点の詳細を、ダッシュボードの上に、右からのドロワーで開く（Issue #357）。
- * - ダッシュボードのカード・観点別の状態の表から開く。URL は `/?viewpoint=観点`（再読み込み・共有でも開く。「戻る」で閉じる）
+ * シナリオ: 観点の詳細を、ダッシュボードの上に、右からのドロワーで開く。
+ * - ダッシュボードのカード（「期間の評価」・「現在」）から開く。URL は `/?viewpoint=観点`（再読み込み・共有でも開く。「戻る」で閉じる）
  * - ダッシュボードは、描画したまま保つ。閉じたあとも、スクロール位置・選んだ期間・対象のハウスが保たれる
  * - 閉じる: ✕・Esc・背面を押す・ブラウザの「戻る」。閉じたら、開いたカードのリンクにフォーカスが戻る
  * - 幅は min(880px, 100vw)。900px 以下は、全画面。開いている間は、フォーカスをドロワーの中に閉じ込め、本文のスクロールを固定する
  * - 前の観点・次の観点（SC-03-6）: ダッシュボードの観点の並びで切り替える。最初・最後は片方が無効。履歴は積まない
- * - 直接 URL（/viewpoints/…）は、従来どおり、全画面のページ。通知の「詳細を確認」は、ドロワーで開く（#159 の SC-05-6）
+ * - 直接 URL（/viewpoints/…）は、従来どおり、全画面のページ。通知の「詳細を確認」は、ドロワーで開く（SC-05-6）
  *
  * 確認できないこと（E2E の限界）: 実機（スマートフォン）の、ブラウザのアドレスバーの出入りに、ドロワーの高さが追従すること（`100dvh`）、
  * 実際のスクリーンリーダーの読み上げ。
@@ -62,15 +62,13 @@ test.describe('開く', () => {
     await shot(page, testInfo, 'drawer-desktop');
   });
 
-  test('観点別の状態の表の行・満足度のカードからも開く（満足度は、満足度の詳細）', async ({
-    page,
-  }) => {
+  test('「現在」のカード・満足度のカードからも開く（満足度は、満足度の詳細）', async ({ page }) => {
     await openDashboard(page);
 
-    await page.getByTestId('status-row-safety').getByRole('link').click();
-    await expect(drawer(page, '安全性の詳細')).toBeVisible();
+    await page.getByTestId('current-harvestSpeed').getByRole('link', { name: '収穫速度' }).click();
+    await expect(drawer(page, '収穫速度の詳細')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(drawer(page, '安全性の詳細')).toHaveCount(0);
+    await expect(drawer(page, '収穫速度の詳細')).toHaveCount(0);
 
     await cardLink(page, 'satisfaction').click();
     const dialog = drawer(page, '満足度の詳細');
@@ -140,7 +138,7 @@ test.describe('閉じる（ダッシュボードの位置・状態が保たれ�
     await expect(page).toHaveURL(/\/\?periodDays=30$/);
     expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore)).toBeLessThan(2);
     await expect(page.getByLabel('期間').first()).toHaveValue('30');
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-01');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-01');
     await expect(link).toBeFocused();
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
   });
@@ -245,7 +243,7 @@ test.describe('ドロワーの中の操作とフォーカス', () => {
     await expect(page.getByLabel('期間').first()).toHaveValue('30');
 
     // 診断は、「現在」と「期間の評価」を並べて示す（視点の切り替えは、ない）
-    await expect(dialog.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(dialog.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(dialog.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(dialog.getByRole('radio', { name: '短期' })).toHaveCount(0);
     await expect(dialog).toBeVisible();
@@ -270,7 +268,7 @@ test.describe('ドロワーの中の操作とフォーカス', () => {
     );
     await dialog.getByRole('button', { name: '観点の詳細を閉じる' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByLabel('対象のハウス')).toHaveValue('HOUSE-01');
+    await expect(page.getByLabel(/^対象(?!の)/)).toHaveValue('HOUSE-01');
   });
 });
 

@@ -102,7 +102,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('22.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('22.0℃');
   });
 
   const evaluations: readonly { name: string; temperature: number; status: string }[] = [
@@ -153,7 +153,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     request,
   }) => {
     await prepareApp(request);
-    // 取得間隔は、設備ごとの設定（#197。既定は、環境センサー 5 分）。この検証は、15 分にする
+    // 取得間隔は、設備ごとの設定（既定は、環境センサー 5 分）。この検証は、15 分にする
     await setEquipmentInterval(request, SENSOR_ID, 15);
     await placeFile(request, 'environment-sensor', 'sensor.json', sensorJson(row(22)));
     await runJob(request, 'JB-01');
@@ -240,15 +240,15 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
 
     // 評価は、ハウスごとに行われる（ハウス1: 22℃ → 正常、ハウス2: 40℃ → 異常）
     await page.goto('/');
-    await page.getByLabel('対象のハウス').selectOption({ label: 'ハウス1' });
+    await page.getByLabel(/^対象(?!の)/).selectOption({ label: 'ハウス1' });
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await page.getByLabel('対象のハウス').selectOption({ label: 'ハウス2' });
+    await page.getByLabel(/^対象(?!の)/).selectOption({ label: 'ハウス2' });
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('40.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('40.0℃');
   });
 
   test('追加のデータを取り込むたびに、評価が更新される（22℃ の正常から、新しい 40℃ の異常へ）', async ({
@@ -282,7 +282,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
 });
 
 test.describe('代替フロー: 同じファイルを重複して取り込まない', () => {
-  test('同じファイルは、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない。同じ名前で内容が変わったファイルは、新しい版として取り込む（二重に数えない。#201）', async ({
+  test('同じファイルは、取り込まない。名前を変えた同じ内容のファイルは、別のファイルとして読むが、同じ値は保存しない。同じ名前で内容が変わったファイルは、新しい版として取り込む（二重に数えない）', async ({
     page,
     request,
   }) => {
@@ -338,7 +338,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
 
     await expect(first).toContainText('取得しました（一部成功）');
     await expect(first).toContainText('ファイル 2 件、取り込み 4 件');
-    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ（Issue #201）
+    // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ
     await expect(
       logRows(page).filter({ hasText: '1件のファイルを取り込めませんでした' }),
     ).toHaveCount(1);
@@ -542,7 +542,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText('22.0℃');
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText('22.0℃');
   });
 
   test('空のファイルは、形式違いとして失敗にする', async ({ page, request }) => {
@@ -630,7 +630,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（失敗）');
 
     await page.goto('/');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toBeVisible();
+    await expect(page.getByTestId('period-environmentalAdaptability')).toBeVisible();
     await page.goto('/data-entry');
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await page.goto('/notifications');

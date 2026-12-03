@@ -1,24 +1,31 @@
 /**
  * 評価の単位の評価（`evaluateScope`）の、計算の高速化（窓ごとの観測値の解釈・累積の項目の基準の引き直しをやめた）が、結果を変えないことの確認
- * （Issue #165 の PR 3。負荷テストの同時の保存の応答時間）。
+ * （負荷テストの同時の保存の応答時間）。
  * 基準: 窓ごとに、観測値を絞り込み、`aggregateMeasures` の `observations`・`priorObservations`（窓ごとに、全件を解釈し直す経路。推移〔series〕と同じ）で
  * 集計する、変更前の `evaluateScope` と同じ手順。複数のデータセット（合成データ。同じ計測日時の重なり・手動入力と自動取り込みの重なり・論理削除・
  * 品質・遅れて受信した値・値の減少〔リセット〕・期間より前の基準・ステータスコード・満足度）で、診断の全項目が一致すること。
  */
 
 import { describe, expect, it } from 'vitest';
-import { CUMULATIVE_ITEM_KEYS, isCumulativeItem } from '@smart-farm/shared/constants/items';
+import {
+  CUMULATIVE_ITEM_KEYS,
+  STATUS_CODE_ITEM_KEY,
+  isCumulativeItem,
+} from '@smart-farm/shared/constants/items';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { MS_PER_HOUR } from '@smart-farm/shared/time';
+import { MS_PER_HOUR, startOfJstDay } from '@smart-farm/shared/time';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
 import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engine.ts';
+import type { Measures } from '../../../../src/backend/domain/evaluation/definition.ts';
 import { aggregateMeasures } from '../../../../src/backend/domain/evaluation/measures.ts';
 import {
   evaluateScope,
+  basisObservedAtOf,
   evaluationWindows,
+  windowStart,
   type EvaluationDraft,
   type ScopeEvaluationInput,
 } from '../../../../src/backend/domain/evaluation/scope-evaluator.ts';
@@ -46,28 +53,70 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
   for (const viewpointId of input.viewpointIds) {
     const definition = getViewpointDefinition(viewpointId);
     const criteria = input.criteriaOf(viewpointId);
-    for (const window of evaluationWindows(definition.hasShortHorizon)) {
-      const from = new Date(nowMs - window.hours * MS_PER_HOUR);
-      const { within, prior } = around(from.getTime(), nowMs);
-      const measures = aggregateMeasures({
-        observations: within,
-        priorObservations: prior,
-        horizon: window.horizon,
-        from,
-        to: input.now,
-        statusCodes: input.statusCodes,
-        expectedStreams: input.expectedStreams,
-        coverageSlotMinutes: input.coverageSlotMinutes,
-      });
+    for (const window of evaluationWindows(definition.shortWindow?.kind ?? null)) {
+      const from = windowStart(window, input.now, input.shortBasis ?? {});
+      const aggregateFrom = (fromDate: Date): Measures => {
+        const { within, prior } = around(fromDate.getTime(), nowMs);
+        return aggregateMeasures({
+          observations: within,
+          priorObservations: prior,
+          horizon: window.horizon,
+          ...(window.shortWindow === 'LATEST'
+            ? {
+                latest: {
+                  snapshotItemKeys: definition.requiredInputs.filter(isCumulativeItem),
+                  autoOnly: input.shortBasis?.staleLimitMinutes !== undefined,
+                },
+              }
+            : {}),
+          from: fromDate,
+          to: input.now,
+          statusCodes: input.statusCodes,
+          expectedStreams: input.expectedStreams,
+          coverageSlotMinutes: input.coverageSlotMinutes,
+        });
+      };
+      const measures = aggregateFrom(from);
+      let evaluation = evaluateHorizon({ definition, measures, criteria, horizon: window.horizon });
+      let basisObservedAt = basisObservedAtOf(definition, measures);
+      // 古さの上限を超えたとき（自動取り込みの対象の設備）は、本日の最新の値を、表示用に返す。窓ごとに全件を解釈し直して求める
+      const dayStart = startOfJstDay(input.now);
+      if (
+        window.shortWindow === 'LATEST' &&
+        input.shortBasis?.staleLimitMinutes !== undefined &&
+        evaluation.status === 'UNKNOWN' &&
+        evaluation.unknownReason === 'DATA_SHORTAGE' &&
+        dayStart.getTime() < from.getTime()
+      ) {
+        const today = aggregateFrom(dayStart);
+        const valuesObservedMs = Object.fromEntries(
+          Object.entries(today.latestObservedMs ?? {}).filter(
+            ([itemKey]) => itemKey !== STATUS_CODE_ITEM_KEY,
+          ),
+        );
+        const todayObservedAt = basisObservedAtOf(definition, {
+          ...today,
+          latestObservedMs: valuesObservedMs,
+        });
+        if (todayObservedAt !== null) {
+          evaluation = {
+            ...evaluation,
+            metrics: definition.computeMetrics(today.values),
+            indicatorStatuses: {},
+          };
+          basisObservedAt = todayObservedAt;
+        }
+      }
       drafts.push({
         viewpointId,
         horizon: window.horizon,
         periodDays: window.periodDays,
-        evaluation: evaluateHorizon({ definition, measures, criteria }),
+        evaluation,
         evaluatedFrom: from,
         evaluatedTo: input.now,
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
+        basisObservedAt,
       });
     }
   }
@@ -195,6 +244,17 @@ describe('評価の単位の評価（evaluateScope）の高速化は、結果を
       );
     },
   );
+
+  it('「現在」の最新の値に古さの上限（自動取り込みの対象の設備）があっても、一致する（累積の値は、自動だけ）', () => {
+    for (const seed of [21, 22, 23]) {
+      const input: ScopeEvaluationInput = {
+        ...inputOf(seed, { count: 1500, baselineCount: 60, viewpointIds: VIEWPOINT_IDS }),
+        shortBasis: { staleLimitMinutes: 6 * 60 },
+      };
+
+      expect(evaluateScope(input)).toEqual(referenceEvaluateScope(input));
+    }
+  });
 
   it('観測値がない・期間外だけ・基準がない場合でも、一致する', () => {
     const empty = inputOf(11, { count: 0, baselineCount: 0, viewpointIds: VIEWPOINT_IDS });

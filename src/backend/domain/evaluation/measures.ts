@@ -11,6 +11,8 @@
  *   取得元は、評価の期間（短期 24 時間・長期の各期間）ごと、設備・項目ごとに決める（期間によって、取得元が変わりうる。例: 24 時間は自動なし→手動、
  *   7 日は自動あり→自動）。期間の直前の値（基準）も、選んだ取得元の値だけから選ぶ
  * - 状態値（LEVEL）: 短期は最新値、長期は平均。ステータス: 短期は最新、長期は最も悪いカテゴリ
+ * - 最新の値で評価する短期（収穫速度・環境適応性。`latest`）: 累積の項目は、増分ではなく、同じ記録（同じ設備・同じ計測日時）の最新の累積値
+ *   （ADR-0028 の D-1）
  * - 評価（RATING。満足度）: 各入力者の期間内の最新の入力を取り、入力者の平均を取る（1 人 1 票。短期・長期とも）
  * - 未取得の項目は、結果に含めない（0 で代用しない）
  */
@@ -35,6 +37,17 @@ export interface ExpectedStreams {
   readonly sensor: boolean;
 }
 
+/**
+ * 最新の値で評価する短期（ADR-0028 の D-1）の指定。窓（古さの上限）は、呼び出し側が、点の範囲で決める。
+ * 累積の項目は、増分の合計にせず、`snapshotItemKeys` がそろった記録（同じ設備・同じ計測日時）のうち、最新のものの累積値にする。
+ */
+export interface LatestInput {
+  /** 同じ記録からそろえる累積の項目（収穫速度の、収穫稼働時間・走行停止時間・収穫数）。空なら、累積の項目は求めない。 */
+  readonly snapshotItemKeys: readonly string[];
+  /** 累積の値に、自動取り込みの値だけを使うか（自動取り込みの対象の設備。手動を混ぜない。D-26）。false は、窓の中に自動があれば自動、なければ手動。 */
+  readonly autoOnly: boolean;
+}
+
 export interface AggregationInput {
   /** 期間（from〜to）の観測値。`usablePoints` を渡すときは、不要（渡さなければ、ここから、使える点を選ぶ）。 */
   readonly observations?: readonly Observation[];
@@ -46,6 +59,8 @@ export interface AggregationInput {
   /** 累積の項目の基準（`latestBaselineObservations` の結果から作る、基準のキー → 値）。省略すると、`priorObservations` から求める。 */
   readonly baselines?: ReadonlyMap<string, number>;
   readonly horizon: Horizon;
+  /** 最新の値で評価する短期。省略すると、窓の中の値を、視点（短期・長期）の規則で集計する。 */
+  readonly latest?: LatestInput;
   /** 集計期間の開始・終了（終了は評価時刻）。 */
   readonly from: Date;
   readonly to: Date;
@@ -112,7 +127,9 @@ function equipmentItemKey(observation: { equipmentId: string; itemKey: string })
 }
 
 /** 累積の項目の基準を引く単位（設備・項目・取得元。取得元を混ぜない）。 */
-function baselineKey(observation: Pick<Observation, 'equipmentId' | 'itemKey' | 'source'>): string {
+export function baselineKey(
+  observation: Pick<Observation, 'equipmentId' | 'itemKey' | 'source'>,
+): string {
   return `${equipmentItemKey(observation)}#${observation.source}`;
 }
 
@@ -362,6 +379,20 @@ function aggregateNumericItem(
 }
 
 /**
+ * 累積の値の増分の合計。計測日時の順の値を、直前の値（最初は基準）との差で足す。値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする
+ * （D-26）。評価の期間の値と、日ごとの収穫数（ADR-0028 の D-3）が、同じ規則を使う。
+ */
+export function cumulativeIncrement(sortedValues: readonly number[], baseline: number): number {
+  let total = 0;
+  let previous = baseline;
+  for (const value of sortedValues) {
+    total += value >= previous ? value - previous : value;
+    previous = value;
+  }
+  return total;
+}
+
+/**
  * 累積の項目の期間の値: 期間内の増分の合計（D-26）。設備ごとに、計測日時の順に、直前の値（期間の最初は、基準。なければ 0）との差を足す。
  * 値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする。
  */
@@ -398,20 +429,77 @@ function aggregateCumulativeItem(
     }
     // 基準は、使う取得元（自動があれば自動、なければ手動）の値だけから選ぶ
     const source = autoKeys.has(`${equipmentId}#${itemKey}`) ? 'AUTO_IMPORT' : 'MANUAL';
-    let previous = baselines.get(`${equipmentId}#${itemKey}#${source}`) ?? 0;
-    for (const { value } of group) {
-      total += value >= previous ? value - previous : value;
-      previous = value;
-    }
+    total += cumulativeIncrement(
+      group.map((point) => point.value),
+      baselines.get(`${equipmentId}#${itemKey}#${source}`) ?? 0,
+    );
   }
   return normalizeMetric(total);
+}
+
+/**
+ * 最新の累積値（同じ記録の、そろった項目の値。設備ごとに、最新の、そろった記録を選び、設備の値を足す）。
+ * 最新の記録に欠けがあれば、その前の、そろった記録を使う（項目を、別々の記録から混ぜない）。そろった記録がなければ undefined。
+ */
+function latestCumulativeRecord(
+  usable: readonly Point[],
+  latest: LatestInput,
+): { readonly values: Record<string, number>; readonly observedMs: number } | undefined {
+  const itemKeys = new Set(latest.snapshotItemKeys);
+  const candidates = usable.filter(
+    ({ observation }) => typeof observation.value === 'number' && itemKeys.has(observation.itemKey),
+  );
+  const source =
+    latest.autoOnly || candidates.some(({ observation }) => observation.source === 'AUTO_IMPORT')
+      ? 'AUTO_IMPORT'
+      : 'MANUAL';
+  // 設備 → 計測日時 → 項目 → 値
+  const records = new Map<string, Map<number, Map<string, number>>>();
+  for (const { observation, observedMs } of candidates) {
+    if (observation.source !== source || typeof observation.value !== 'number') {
+      continue;
+    }
+    const byTime = records.get(observation.equipmentId) ?? new Map<number, Map<string, number>>();
+    const items = byTime.get(observedMs) ?? new Map<string, number>();
+    items.set(observation.itemKey, observation.value);
+    byTime.set(observedMs, items);
+    records.set(observation.equipmentId, byTime);
+  }
+  const totals: Record<string, number> = {};
+  let newestMs: number | undefined;
+  for (const byTime of records.values()) {
+    const completeTimes = [...byTime]
+      .filter(([, items]) => items.size === itemKeys.size)
+      .map(([observedMs]) => observedMs);
+    if (completeTimes.length === 0) {
+      continue;
+    }
+    const observedMs = Math.max(...completeTimes);
+    const items = byTime.get(observedMs);
+    if (items === undefined) {
+      continue;
+    }
+    for (const [itemKey, value] of items) {
+      totals[itemKey] = (totals[itemKey] ?? 0) + value;
+    }
+    newestMs = Math.max(newestMs ?? observedMs, observedMs);
+  }
+  if (newestMs === undefined) {
+    return undefined;
+  }
+  return {
+    values: Object.fromEntries(
+      Object.entries(totals).map(([key, total]) => [key, normalizeMetric(total)]),
+    ),
+    observedMs: newestMs,
+  };
 }
 
 function resolveStatus(
   horizon: Horizon,
   points: readonly Point[],
   statusCodes: ReadonlyMap<string, StatusCodeDefinition>,
-): StatusDetail | null {
+): { readonly detail: StatusDetail; readonly observedMs: number } | null {
   const resolved: { point: Point; detail: StatusDetail }[] = [];
   for (const point of points) {
     const definition =
@@ -431,7 +519,7 @@ function resolveStatus(
   let candidates = resolved;
   if (horizon === 'LONG') {
     // 引数の展開（Math.max(...配列)）は、点が約 12 万件を超えると、呼び出しのスタックが足りず失敗する
-    // （ロボットが 1 分間隔の 90 日分。Issue #266）。件数に依存しないよう、ループで求める
+    // （ロボットが 1 分間隔の 90 日分）。件数に依存しないよう、ループで求める
     let worstSeverity = Number.NEGATIVE_INFINITY;
     for (const { detail } of resolved) {
       worstSeverity = Math.max(worstSeverity, STATUS_SEVERITY[detail.category]);
@@ -441,7 +529,10 @@ function resolveStatus(
     );
   }
   const latest = latestOf(candidates.map(({ point }) => point));
-  return candidates.find(({ point }) => point === latest)?.detail ?? null;
+  const chosen = candidates.find(({ point }) => point === latest);
+  return chosen === undefined
+    ? null
+    : { detail: chosen.detail, observedMs: chosen.point.observedMs };
 }
 
 function slotIndex(startMs: number, observedMs: number, slotMs: number, slotCount: number): number {
@@ -527,9 +618,15 @@ export function aggregateMeasures(input: AggregationInput): Measures {
       ),
     );
   const values: Record<string, number> = {};
+  // 最新の値で使った値の、項目ごとの計測日時（短期・LATEST だけ）
+  const latestObservedMs: Record<string, number> = {};
   for (const [itemKey, points] of pointsByItem) {
     const definition = findItemDefinition(itemKey);
     if (definition === undefined || definition.aggregation === 'STATUS') {
+      continue;
+    }
+    // 最新の値で評価するときは、累積の項目を、増分にしない（下で、同じ記録の最新の累積値を求める）
+    if (definition.aggregation === 'CUMULATIVE' && input.latest !== undefined) {
       continue;
     }
     const aggregated =
@@ -538,6 +635,21 @@ export function aggregateMeasures(input: AggregationInput): Measures {
         : aggregateNumericItem(definition.aggregation, input.horizon, points);
     if (aggregated !== undefined) {
       values[itemKey] = aggregated;
+      if (input.latest !== undefined && definition.aggregation === 'LEVEL') {
+        latestObservedMs[itemKey] = points.reduce(
+          (newest, { observedMs }) => Math.max(newest, observedMs),
+          Number.NEGATIVE_INFINITY,
+        );
+      }
+    }
+  }
+  if (input.latest !== undefined && input.latest.snapshotItemKeys.length > 0) {
+    const record = latestCumulativeRecord(usable, input.latest);
+    if (record !== undefined) {
+      Object.assign(values, record.values);
+      for (const itemKey of Object.keys(record.values)) {
+        latestObservedMs[itemKey] = record.observedMs;
+      }
     }
   }
 
@@ -545,10 +657,17 @@ export function aggregateMeasures(input: AggregationInput): Measures {
     Object.assign(values, computeCoverage(usable, input));
   }
 
-  const status = resolveStatus(
+  const resolved = resolveStatus(
     input.horizon,
     pointsByItem.get(STATUS_CODE_ITEM_KEY) ?? [],
     input.statusCodes,
   );
-  return { values, status };
+  if (input.latest !== undefined && resolved !== null) {
+    latestObservedMs[STATUS_CODE_ITEM_KEY] = resolved.observedMs;
+  }
+  return {
+    values,
+    status: resolved?.detail ?? null,
+    ...(input.latest === undefined ? {} : { latestObservedMs }),
+  };
 }

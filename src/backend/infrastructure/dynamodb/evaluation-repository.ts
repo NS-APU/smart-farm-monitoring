@@ -1,15 +1,17 @@
-/** 評価結果（最新）と、観点の最終ステータスの変化の Repository（DynamoDB 実装）。 */
+/** 評価結果（最新）と、観点の最終ステータスの変化・日ごとの収穫数の Repository（DynamoDB 実装）。 */
 
 import {
   EvaluationResultSchema,
   type EvaluationResult,
 } from '@smart-farm/shared/schemas/evaluation';
+import { DailyHarvestRecordSchema } from '@smart-farm/shared/schemas/harvest';
 import { StatusChangeEntrySchema } from '../../application/ports/records.ts';
 import type { EvaluationRepository } from '../../application/ports/repositories.ts';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { instantKey } from './keys.ts';
 import { mainAggregate } from './main-table.ts';
 import {
+  batchGetItems,
   batchWriteItems,
   putItemIf,
   queryAll,
@@ -24,10 +26,14 @@ const evaluationSortKey = (
 const lastChangePartition = (equipmentId: string): string => `SCLAST#${equipmentId}`;
 const historyPartition = (equipmentId: string, viewpointId: string): string =>
   `SCH#${equipmentId}#${viewpointId}`;
+// 日ごとの収穫数は、評価結果の PK（EVAL#）に足さない（`listLatest` が、同じ PK の全項目を評価結果として解釈するため）
+const dailyHarvestPartition = (equipmentId: string): string => `HARVDAY#${equipmentId}`;
+const DAILY_HARVEST_SORT_KEY = 'DAYS';
 
 export function createEvaluationRepository(db: Database): EvaluationRepository {
   const evaluations = mainAggregate(db, EvaluationResultSchema);
   const changes = mainAggregate(db, StatusChangeEntrySchema);
+  const dailyHarvests = mainAggregate(db, DailyHarvestRecordSchema);
 
   return {
     async saveLatest(result) {
@@ -47,6 +53,44 @@ export function createEvaluationRepository(db: Database): EvaluationRepository {
           values: { ':evaluatedAt': result.evaluatedAt },
         },
       );
+    },
+    async saveDailyHarvest(record) {
+      // 保存済みの更新日時が、これより新しければ、保存しない（`saveLatest` と同じ。同じ日時は、上書きする）
+      await putItemIf(
+        db,
+        db.tables.main,
+        {
+          pk: dailyHarvestPartition(record.equipmentId),
+          sk: DAILY_HARVEST_SORT_KEY,
+          data: record,
+        },
+        {
+          expression: 'attribute_not_exists(pk) OR #data.#updatedAt <= :updatedAt',
+          names: { '#data': 'data', '#updatedAt': 'updatedAt' },
+          values: { ':updatedAt': record.updatedAt },
+        },
+      );
+    },
+    getDailyHarvest: (equipmentId) =>
+      dailyHarvests.get(dailyHarvestPartition(equipmentId), DAILY_HARVEST_SORT_KEY),
+    async listDailyHarvest(equipmentIds) {
+      const unique = [...new Set(equipmentIds)];
+      const items = await batchGetItems(
+        db,
+        db.tables.main,
+        unique.map((equipmentId) => ({
+          pk: dailyHarvestPartition(equipmentId),
+          sk: DAILY_HARVEST_SORT_KEY,
+        })),
+        { consistent: false },
+      );
+      const records = new Map(
+        items.map((item) => {
+          const record = dailyHarvests.parse(item);
+          return [record.equipmentId, record] as const;
+        }),
+      );
+      return unique.flatMap((equipmentId) => records.get(equipmentId) ?? []);
     },
     getLatest: (equipmentId, viewpointId, horizon, periodDays) =>
       evaluations.get(
@@ -79,11 +123,11 @@ export function createEvaluationRepository(db: Database): EvaluationRepository {
       const keys = (
         await Promise.all(partitions.map((partition) => queryAll(db, db.tables.main, partition)))
       ).flat();
-      await batchWriteItems(
-        db,
-        db.tables.main,
-        keys.map((item) => ({ delete: { pk: item.pk, sk: item.sk } })),
-      );
+      await batchWriteItems(db, db.tables.main, [
+        ...keys.map((item) => ({ delete: { pk: item.pk, sk: item.sk } })),
+        // 日ごとの収穫数（1 項目。キーが決まっているため、探さずに削除する）
+        { delete: { pk: dailyHarvestPartition(equipmentId), sk: DAILY_HARVEST_SORT_KEY } },
+      ]);
     },
   };
 }

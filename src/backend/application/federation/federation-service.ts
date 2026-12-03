@@ -6,7 +6,7 @@
  * 次の試行を、すぐ（今）に戻して、積んだ順に送る（1 回の成功につき、最大でバッチの件数。ADR-0016 の D-06。dev_spec.md 4章）。
  * 積んでから破棄の期限（設定値。既定 30 日）を過ぎても送れていない項目は、送らずに破棄し（状態「期限切れ」）、
  * 連携のログに記録して、通知する（ADR-0016 の D-06）。期限は、次の試行の日時が来た項目を取り出したときに確かめる。
- * 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）に収まるよう、複数の項目に分けて積む（#205）。
+ * 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）に収まるよう、複数の項目に分けて積む。
  */
 
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
@@ -45,7 +45,7 @@ export interface FederationService {
   /** 送信してよい項目を、まとめて送る（JB-03）。 */
   runPending(): Promise<FederationRunSummary>;
   /**
-   * 設備（削除済みを除く）の名前・ID を、すべて連携キューに積む（連携を設定した初回。Issue #177。ADR-0024）。
+   * 設備（削除済みを除く）の名前・ID を、すべて連携キューに積む（連携を設定した初回。ADR-0024）。
    * 設備の登録・修正のときは、設備のサービスが、その設備だけを積む。積んだ件数を返す。
    */
   enqueueAllEquipment(): Promise<number>;
@@ -53,7 +53,7 @@ export interface FederationService {
 
 export interface FederationServiceDeps {
   readonly federation: FederationRepository;
-  /** 送るデータの設備から、ハウスを決める（#332）。 */
+  /** 送るデータの設備から、ハウスを決める。 */
   readonly equipment: Pick<EquipmentRepository, 'get' | 'list'>;
   readonly notifications: Pick<NotificationService, 'notifyFederationExpired'>;
   readonly port: FederationPort;
@@ -164,7 +164,7 @@ export function createFederationService(deps: FederationServiceDeps): Federation
   return {
     async enqueue(input) {
       const now = clock.now().toISOString();
-      // 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）を超えないよう、複数の項目に分ける（#205）
+      // 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）を超えないよう、複数の項目に分ける
       for (const part of splitObservationPayload(input.targetRef, input.payload)) {
         const facilityIds = await facilityIdsOf(part.payload);
         await federation.enqueue({

@@ -7,6 +7,7 @@
 import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type {
   EvaluationStatus,
+  Horizon,
   NotificationKind,
   ReadState,
 } from '@smart-farm/shared/constants/status';
@@ -70,6 +71,8 @@ export interface StatusChangeNotificationInput {
   readonly equipment: Equipment;
   readonly viewpointId: ViewpointId;
   readonly status: EvaluationStatus;
+  /** どちらの評価で出た通知か。本文に示す。診断メッセージは、その評価のもの。 */
+  readonly horizon: Horizon;
   readonly diagnosticMessage: string;
 }
 
@@ -88,7 +91,7 @@ export interface NotificationService {
   /**
    * 取り込みの失敗（再試行後）、または、データ取得の停止（situation: 'STOPPED'。新しいデータが届かない）の通知を作る。
    * `failureKeys` は、いま失敗している項目（種類・設備・理由。`ingestionFailureKey`）。すでに通知した項目だけなら、作らず、null を返す
-   * （同じ失敗が続く間は、再通知しない。ADR-0019 の D-38。#589）。新しい項目があれば、通知を作り、その項目を記録する。
+   * （同じ失敗が続く間は、再通知しない。ADR-0019 の D-38）。新しい項目があれば、通知を作り、その項目を記録する。
    * 失敗と停止は、別々に数える。
    */
   notifyIngestionFailure(input: {
@@ -99,7 +102,7 @@ export interface NotificationService {
     failureKeys: readonly string[];
   }): Promise<Notification | null>;
   /**
-   * 回復した失敗の項目を、記録から消す（回復のあとの失敗を、新しい出来事として通知するため。D-38。#589）。
+   * 回復した失敗の項目を、記録から消す（回復のあとの失敗を、新しい出来事として通知するため。D-38）。
    * `activeKeys` は、いま失敗している項目（消さない）。`covers` は、今回調べた範囲の項目か（省略は、すべて）。
    * 調べた範囲で失敗していない項目を、回復とみなす。記録が変わらなければ、書き込まない。
    */
@@ -117,7 +120,7 @@ export interface NotificationService {
   /**
    * 通知にメモ（自由記述）を追記する（ADR-0019 の D-42。共有・追記のみ）。入力者と日時を記録する。通知がなければ undefined。
    * 農業情報基盤には送らない。変更履歴（監査ログ）にも載せない（メモ自体が、入力者と日時の記録）。
-   * 応答には、入力者の表示名（現在のユーザー名。保存しない）を付ける（Issue #154 の SC-07-7）。
+   * 応答には、入力者の表示名（現在のユーザー名。保存しない）を付ける（SC-07-7）。
    */
   addMemo(
     notificationId: NotificationId,
@@ -132,7 +135,7 @@ export interface NotificationService {
   ): Promise<NotificationMemoView[] | undefined>;
   /**
    * 閲覧範囲（`scope`。省略は、すべての通知）: 一覧・未読の件数・既読・一括既読・メモは、閲覧できるハウスの通知だけ。
-   * 範囲外・ハウスに属さない通知（全設備を閲覧できない利用者）は、存在しないものとして扱う（Issue #331）。
+   * 範囲外・ハウスに属さない通知（全設備を閲覧できない利用者）は、存在しないものとして扱う。
    */
   list(
     userId: UserId,
@@ -174,9 +177,9 @@ export interface NotificationServiceDeps {
   /** 状態の変化の履歴（通知の経過・回復日時の導出に使う。ADR-0019 の D-42）。 */
   readonly evaluations: Pick<EvaluationRepository, 'listStatusChanges'>;
   readonly pushSubscriptions: PushSubscriptionRepository;
-  /** メモの入力者の表示名（現在のユーザー名）の解決に使う（Issue #154 の SC-07-7）。 */
+  /** メモの入力者の表示名（現在のユーザー名）の解決に使う（SC-07-7）。 */
   readonly users: Pick<UserRepository, 'list'>;
-  /** Web Push の宛先（通知のハウスを閲覧できる利用者。Issue #331）。 */
+  /** Web Push の宛先（通知のハウスを閲覧できる利用者）。 */
   readonly recipients: NotificationRecipients;
   readonly webPush: NotifierPort;
   readonly clock: ClockPort;
@@ -408,13 +411,14 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         kind: 'STATUS_CHANGE',
         viewpointId: input.viewpointId,
         equipmentId: input.equipment.equipmentId,
-        // 閲覧範囲のハウス（作成時に固定する。ハウス自身は、その ID。Issue #331）
+        // 閲覧範囲のハウス（作成時に固定する。ハウス自身は、その ID）
         facilityId: input.equipment.facilityId ?? input.equipment.equipmentId,
         status: input.status,
         message: buildStatusChangeMessage({
           viewpointName,
           equipmentName: input.equipment.name,
           status: input.status,
+          horizon: input.horizon,
           diagnosticMessage: input.diagnosticMessage,
         }),
         dedupKey: buildStatusChangeDedupKey(
@@ -566,7 +570,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         // 配信の対象は、最初の配信の実行時点の、有効な購読。購読ごとの状態を持たない以前の形式の失敗は、配信せずに、終了させる
         const isLegacyFailure =
           notification.webPushDeliveries === undefined && legacyWebPush?.result === 'FAILURE';
-        // 配信の宛先は、通知のハウスを閲覧できる利用者の購読だけ（ハウスに属さない通知は、全設備を閲覧できる利用者だけ。Issue #331）
+        // 配信の宛先は、通知のハウスを閲覧できる利用者の購読だけ（ハウスに属さない通知は、全設備を閲覧できる利用者だけ）
         const allowed =
           notification.webPushDeliveries === undefined && !isLegacyFailure
             ? await recipients.recipientsOf(notification.facilityId)

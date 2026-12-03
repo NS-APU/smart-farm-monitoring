@@ -41,6 +41,12 @@ export function formatDateTimeJst(iso: string | null | undefined): string {
   return formatWith(DATE_TIME_FORMAT, iso);
 }
 
+/** 日時の、日本時間の時刻を「12:34」の形式にする。欠損・解釈できない日時は「—」。 */
+export function formatTimeJst(iso: string | null | undefined): string {
+  const parts = iso === null || iso === undefined ? undefined : jstParts(iso);
+  return parts === undefined ? MESSAGES.common.missingValue : parts.time;
+}
+
 /** 日時を「2026/10/09 12:34」の形式（日本時間。秒は省く）にする。欠損は「—」。ダッシュボードの、判定の対象期間に使う。 */
 export function formatDateTimeMinutesJst(iso: string | null | undefined): string {
   return formatWith(DATE_TIME_MINUTES_FORMAT, iso);
@@ -101,4 +107,21 @@ export function formatFileSize(bytes: number): string {
     return `${(bytes / BYTES_PER_KIB).toFixed(1)} KiB`;
   }
   return `${(bytes / (BYTES_PER_KIB * BYTES_PER_KIB)).toFixed(1)} MiB`;
+}
+
+const COUNT_FORMAT = new Intl.NumberFormat('ja-JP');
+
+/** 個数を、3 桁区切りにする（収穫量。4,320）。 */
+export function formatCount(value: number): string {
+  return COUNT_FORMAT.format(value);
+}
+
+const DATE_KEY_PATTERN = /^\d{4}-(\d{2})-(\d{2})$/;
+
+/** 暦日（YYYY-MM-DD）を、「12/9」の形（月・日。0 を埋めない）にする。解釈できない値は「—」。 */
+export function formatMonthDay(dateKey: string): string {
+  const match = DATE_KEY_PATTERN.exec(dateKey);
+  return match === null
+    ? MESSAGES.common.missingValue
+    : `${String(Number(match[1]))}/${String(Number(match[2]))}`;
 }

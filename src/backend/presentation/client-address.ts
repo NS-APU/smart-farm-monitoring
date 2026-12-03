@@ -4,7 +4,7 @@
  *   信頼するプロキシの段数（`TRUSTED_PROXY_HOPS`）を指定した場合だけ、末尾から数えた値（信頼するプロキシが付けた値）を使う
  *   （先頭の値は、クライアントの申告のため使わない。V-007）。
  * - 関数の URL は、`X-Forwarded-For` を最初の 1 つ（クライアントが付けられる値）に切り詰めるため、CloudFront を経由する構成では、
- *   段数で識別できない。代わりに、CloudFront の Function が利用者の IP を入れるヘッダー（`CLIENT_IP_HEADER`）を使う（Issue #100）。
+ *   段数で識別できない。代わりに、CloudFront の Function が利用者の IP を入れるヘッダー（`CLIENT_IP_HEADER`）を使う。
  *   値は、IP として正しいときだけ使う（CloudFront を経由しない呼び出しでは、クライアントが値を付けられる）。
  * - 接続元は、実行形態ごとに取り方が異なる: Node サーバーは、接続情報（conninfo）、Lambda は、イベントの `sourceIp`。
  *   取得できない場合は undefined（呼び出し側が、ユーザーID単位に切り替える。V-008）。

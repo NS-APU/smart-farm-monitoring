@@ -1,5 +1,5 @@
 /**
- * 取り込みログのハウス別の内訳（Issue #332。ADR-0013。一般ユーザーに、閲覧できるハウスの分だけを見せるため）の結合テスト。
+ * 取り込みログのハウス別の内訳（ADR-0013。一般ユーザーに、閲覧できるハウスの分だけを見せるため）の結合テスト。
  * 取り込みの結果を、ハウスごとに記録する。ハウスに結びつけられない結果（接続の失敗・設備に結びつかないファイルの失敗）は、記録しない
  * （全設備を閲覧できる利用者だけが、全体のログで見る）。
  */
@@ -113,7 +113,7 @@ async function robotLogs(repositories: ReturnType<typeof build>['repositories'])
   return (await repositories.ingestion.listLogs({ sourceId: 'robot' }, { limit: 20 })).items;
 }
 
-/** ロボットの取り込みの、ハウスごとの内訳（設備ごとのログ〔Issue #201〕の内訳を、ハウスごとに合わせる）。 */
+/** ロボットの取り込みの、ハウスごとの内訳（設備ごとのログの内訳を、ハウスごとに合わせる）。 */
 async function facilitiesOfRobotLogs(repositories: ReturnType<typeof build>['repositories']) {
   const page = await repositories.ingestion.listLogs({ sourceId: 'robot' }, { limit: 20 });
   const byFacility = new Map<string, { facilityId: string; result: string; recordCount: number }>();
@@ -128,7 +128,7 @@ async function facilitiesOfRobotLogs(repositories: ReturnType<typeof build>['rep
   return [...byFacility.values()];
 }
 
-describe('取り込みログのハウス別の内訳（#332）', () => {
+describe('取り込みログのハウス別の内訳', () => {
   it('2 つのハウスの設備のファイル（設備ごとに 1 ファイル）があれば、ハウスごとに、取り込んだ件数を記録する', async () => {
     const { service, repositories } = build({
       files: { [ROBOT_FILE]: 'OK', [ROBOT_2_FILE]: 'OK' },
@@ -196,7 +196,7 @@ describe('取り込みログのハウス別の内訳（#332）', () => {
 
     await service.runSource('robot');
 
-    // 設備に結びつかないため、取り込み元単位のログ（設備の指定なし。Issue #201）
+    // 設備に結びつかないため、取り込み元単位のログ（設備の指定なし）
     const logs = await robotLogs(repositories);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ result: 'FAILURE', filesProcessed: 1 });
@@ -216,7 +216,7 @@ describe('取り込みログのハウス別の内訳（#332）', () => {
     expect(logs[0]?.facilities ?? []).toEqual([]);
   });
 
-  it('新しいファイルがない取り込み（0 件）は、ログに残さない（ハウスの内訳もない。Issue #201）', async () => {
+  it('新しいファイルがない取り込み（0 件）は、ログに残さない（ハウスの内訳もない）', async () => {
     const { service, repositories } = build({ files: {} });
     await seedEquipment(repositories);
 

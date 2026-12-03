@@ -7,7 +7,7 @@
  *               3. システムが、短期・中長期の視点でフィードバックを提示する
  *   代替フロー  短期評価を持たない観点では、短期のフィードバックは表示しない
  *
- * 値の同値分割: 視点（短期・当日・7・30・60・90日）、データの状態（全区間にある・途中に欠損・1区間のみ・なし）、
+ * 値の同値分割: 視点（短期・直近 24 時間・7・30・60・90日）、データの状態（全区間にある・途中に欠損・1区間のみ・なし）、
  * 区間の境界（日本時間 0:00）、観点（状態値の平均・割合の指標）、ステータスの変化（変化なし・1回・複数回）。
  */
 
@@ -116,13 +116,13 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
 
     // 1. 農作業者が、ダッシュボードで、期間（直近30日）を選び、観点（環境適応性）を選ぶ
     await gotoAuthenticated(page, '/?periodDays=30');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toBeVisible();
+    await expect(page.getByTestId('period-environmentalAdaptability')).toBeVisible();
     await page
-      .getByTestId('card-environmentalAdaptability')
+      .getByTestId('period-environmentalAdaptability')
       .locator('h3')
       .getByRole('link')
       .click();
-    // ダッシュボードの上の右からのドロワーに開く（Issue #357）。選んだ期間を引き継ぐ。全画面のページへ移って確認する
+    // ダッシュボードの上の右からのドロワーに開く。選んだ期間を引き継ぐ。全画面のページへ移って確認する
     await expect(page).toHaveURL(/\/\?viewpoint=environmentalAdaptability&periodDays=30$/);
     await page.getByRole('dialog').getByRole('link', { name: 'ページで開く' }).click();
     await expect(page).toHaveURL(/\/viewpoints\/environmentalAdaptability\?periodDays=30$/);
@@ -136,7 +136,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await expect(page.getByTestId('status-history')).toBeVisible();
     // 3. システムが、「期間の評価」のフィードバックと、「現在」のフィードバックを、並べて提示する
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(page.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(page.getByTestId('diagnosis-current')).toContainText('正常');
     // 視点（短期・長期）の切り替えは、ない
     await expect(page.getByRole('radio', { name: '短期' })).toHaveCount(0);
@@ -176,7 +176,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
   });
 });
 
-test.describe('期間（短期・当日・直近7・30・60・90日）の選択', () => {
+test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）の選択', () => {
   test('短期は、直近24時間の1時間ごとのグラフで、横軸は日本時間の時刻', async ({
     page,
     request,
@@ -210,7 +210,10 @@ test.describe('期間（短期・当日・直近7・30・60・90日）の選択'
     await shot(page, testInfo, 'trend-short-hourly');
   });
 
-  test('当日（1日）も、1時間ごとのグラフで、期間の平均値を表示する', async ({ page, request }) => {
+  test('直近 24 時間（1日）も、1時間ごとのグラフで、期間の平均値を表示する', async ({
+    page,
+    request,
+  }) => {
     await prepare(request);
     await seed(request, environmentData({ temperature: 22 }, 5));
 
@@ -290,7 +293,7 @@ test.describe('期間（短期・当日・直近7・30・60・90日）の選択'
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(trend(page)).toContainText('推移の期間: 2026/09/10 00:00:00');
 
-    await page.getByLabel('期間').selectOption({ label: '当日' });
+    await page.getByLabel('期間').selectOption({ label: '直近 24 時間' });
     await expect(page).toHaveURL(/periodDays=1$/);
     await expect(trend(page)).toContainText('（1時間ごと）');
   });
@@ -524,7 +527,7 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     const short = page.getByTestId('diagnosis-current');
     const long = page.getByTestId('diagnosis-period');
-    await expect(short).toContainText('現在（直近24時間）');
+    await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('環境適応性: 異常。温度 40.0℃（異常）');
     await expect(short).toContainText('対応が必要な状態です');

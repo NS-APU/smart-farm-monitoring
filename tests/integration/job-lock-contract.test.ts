@@ -1,5 +1,5 @@
 /**
- * ジョブの排他（JobLockPort）の契約テスト（Issue #76。ADR-0011）。メモリの実装と、DynamoDB の実装（DynamoDB Local）に、
+ * ジョブの排他（JobLockPort）の契約テスト（ADR-0011）。メモリの実装と、DynamoDB の実装（DynamoDB Local）に、
  * 同じシナリオを適用する。DynamoDB は、条件つきの書き込みで、同時に取りに来ても、1 つだけが成功することを確認する。
  */
 

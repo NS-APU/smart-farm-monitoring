@@ -37,8 +37,8 @@ describe('評価の対象を絞る実行（evaluateAffected）', () => {
     ]);
 
     expect(summary.equipmentEvaluated).toBe(2);
-    expect(await savedCount(context, ROBOT_ID)).toBe(40);
-    expect(await savedCount(context, FACILITY_ID)).toBe(56);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 
@@ -50,7 +50,7 @@ describe('評価の対象を絞る実行（evaluateAffected）', () => {
     ]);
 
     expect(summary.equipmentEvaluated).toBe(1);
-    expect(await savedCount(context, FACILITY_ID)).toBe(56);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, ROBOT_ID)).toBe(0);
   });
 
@@ -110,8 +110,8 @@ describe('保存後の評価の対象', () => {
 
     await context.container.manualEntryService.create(input(ROBOT_ID), ACTOR);
 
-    expect(await savedCount(context, ROBOT_ID)).toBe(40);
-    expect(await savedCount(context, FACILITY_ID)).toBe(56);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 
@@ -119,7 +119,7 @@ describe('保存後の評価の対象', () => {
     const context = await setup();
     const { entry } = await context.container.manualEntryService.create(input(ROBOT_ID), ACTOR);
 
-    // ハウスに入力できるカテゴリは、満足度情報だけ（Issue #360）。対象とカテゴリを変える修正
+    // ハウスに入力できるカテゴリは、満足度情報だけ。対象とカテゴリを変える修正
     await context.container.manualEntryService.update(
       entry.entryId,
       {
@@ -134,12 +134,12 @@ describe('保存後の評価の対象', () => {
     );
     await context.container.manualEntryService.delete(entry.entryId, ACTOR);
 
-    expect(await savedCount(context, ROBOT_ID)).toBe(40);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
     expect(await savedCount(context, SENSOR_ID)).toBe(0);
   });
 });
 
-describe('保存の応答を遅くしないため、DynamoDB への往復を直列にしない（Issue #79）', () => {
+describe('保存の応答を遅くしないため、DynamoDB への往復を直列にしない', () => {
   const ACTOR = toUserId('test-actor');
 
   /** 呼び出しの重なりの最大数を数える（重なりを確かめるため、各呼び出しを、少し遅らせる）。 */
@@ -175,8 +175,8 @@ describe('保存の応答を遅くしないため、DynamoDB への往復を直�
 
     expect(save.maxInFlight()).toBeGreaterThan(1);
     expect(read.maxInFlight()).toBeGreaterThan(1);
-    expect(await savedCount(context, ROBOT_ID)).toBe(40);
-    expect(await savedCount(context, FACILITY_ID)).toBe(56);
+    expect(await savedCount(context, ROBOT_ID)).toBe(36);
+    expect(await savedCount(context, FACILITY_ID)).toBe(52);
   });
 
   it('手動入力の保存後の、関連する観点の最新の結果の読み出しを、並列に行う。観点の順は、変わらない', async () => {

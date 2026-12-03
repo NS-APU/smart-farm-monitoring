@@ -41,7 +41,7 @@ import { locatorOf, rowBy } from './support/pages.ts';
 const rows = locatorOf('user-row');
 const rowOf = rowBy('user-row', 'data-user-id');
 const addForm = (page: Page) => page.getByTestId('user-add');
-/** ユーザーの登録は、ダイアログで行う（Issue #366）。表の上のボタンで開く。 */
+/** ユーザーの登録は、ダイアログで行う。表の上のボタンで開く。 */
 async function openAddUser(page: Page): Promise<void> {
   if (await addForm(page).isVisible()) {
     return;
@@ -111,7 +111,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await shot(page, testInfo, 'uc14-list');
   });
 
-  test('登録のダイアログのパスワード欄は、既定で非表示で、表示切替で、表示・非表示を切り替えられる（Issue #157。SC-01-4）', async ({
+  test('登録のダイアログのパスワード欄は、既定で非表示で、表示切替で、表示・非表示を切り替えられる（SC-01-4）', async ({
     page,
     request,
   }) => {
@@ -161,7 +161,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await openAddUser(page);
     await expect(addForm(page).getByLabel('パスワード')).toHaveValue('');
     // 登録したユーザーが、別のブラウザで、そのパスワードでログインできる（UC-13）。管理者が決めたパスワードは、一時のもの
-    // （最初のログインでは、パスワードの変更の画面だけが表示される。変更すると、使える。Issue #245。D-45）
+    // （最初のログインでは、パスワードの変更の画面だけが表示される。変更すると、使える。D-45）
     const other = await newUserSession(browser, testInfo, 'new-user');
     await tryLogin(other.page, { userId: 'worker-new', password: 'Abcdef12' });
     await expect(
@@ -192,7 +192,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await expect(notice(page)).toHaveText('登録しました');
     await expect(rowOf(page, 'viewer-new')).toContainText('閲覧者');
 
-    // 管理者が決めたパスワードの変更を済ませて（Issue #245。D-45）、権限の確認に進む
+    // 管理者が決めたパスワードの変更を済ませて（D-45）、権限の確認に進む
     await settlePassword(request, { userId: 'viewer-new', password: 'Abcdef12' });
     const other = await newUserSession(browser, testInfo, 'viewer');
     await tryLogin(other.page, { userId: 'viewer-new', password: 'Abcdef12' });
@@ -255,7 +255,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
       'ユーザーIDまたはパスワードが正しくありません',
     );
     await tryLogin(other.page, { userId: USER_B.userId, password: 'Changed-Pw1' });
-    // 管理者が再設定したパスワードも、一時のもの: 変更するまで、ほかの操作はできない（Issue #245。D-45）
+    // 管理者が再設定したパスワードも、一時のもの: 変更するまで、ほかの操作はできない（D-45）
     await expect(
       other.page.getByRole('heading', { name: 'パスワードの変更', level: 1 }),
     ).toBeVisible();
@@ -275,7 +275,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
 
     await rowOf(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーを削除しますか');
-    // 対象（ユーザー名・ユーザーID）と、購読・セッションも削除される旨を示す（#153）
+    // 対象（ユーザー名・ユーザーID）と、購読・セッションも削除される旨を示す
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userName);
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userId);
     await expect(page.getByTestId('confirm-dialog')).toContainText('Web Push 通知の購読');
@@ -531,7 +531,7 @@ test.describe('権限: ユーザーを管理する権限のない利用者（閲
       'ユーザーを管理する権限がありません',
     );
     await expect(rows(page)).toHaveCount(0);
-    // 登録のボタンも、フォームも、ない（Issue #366）
+    // 登録のボタンも、フォームも、ない
     await expect(page.getByRole('button', { name: 'ユーザーの登録' })).toHaveCount(0);
     await expect(addForm(page)).toHaveCount(0);
     await shot(page, testInfo, 'uc14-forbidden');
@@ -547,7 +547,7 @@ test.describe('権限: ユーザーを管理する権限のない利用者（閲
   });
 });
 
-test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・権限の分割（Issue #115。ADR-0013。FR-9.5・FR-9.7）', () => {
+test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・権限の分割（ADR-0013。FR-9.5・FR-9.7）', () => {
   test('一般には、メニューに「ユーザー」を表示せず、直接開いても権限がない旨を示す。「取り込み」は、閲覧できるハウスの記録だけを示す。管理用の API は、サーバー側でも拒否し、手動入力はできる', async ({
     page,
     request,
@@ -620,7 +620,7 @@ test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・
   });
 });
 
-test.describe('閲覧できるハウスがない一般ユーザー（閲覧の割り当て。Issue #330。ADR-0013。FR-9.8。割り当ての操作は、UC-12 の設備管理）', () => {
+test.describe('閲覧できるハウスがない一般ユーザー（閲覧の割り当て。ADR-0013。FR-9.8。割り当ての操作は、UC-12 の設備管理）', () => {
   test('割り当てがない一般ユーザーは、何も閲覧できず、閲覧できるハウスがない旨が示される。範囲外の設備への手動入力も、できない（404）', async ({
     page,
     request,

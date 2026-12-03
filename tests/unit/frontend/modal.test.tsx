@@ -40,7 +40,7 @@ afterEach(() => {
   document.body.className = '';
 });
 
-describe('フォームを入れるダイアログ（Modal。Issue #364〜#366）', () => {
+describe('フォームを入れるダイアログ（Modal）', () => {
   it('role=dialog・aria-modal で、見出し（h2）が名前になる。✕（閉じる）がある', () => {
     render(<Harness />);
 

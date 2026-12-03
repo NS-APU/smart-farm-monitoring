@@ -32,7 +32,7 @@ import { userLabelText, itemListQuery } from './support/pages.ts';
 import { expandPanel } from './support/helpers.ts';
 
 const notificationRows = (page: Page) => page.getByTestId('notification-row');
-/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定。Issue #363）。 */
+/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定）。 */
 const observationRows = (page: Page) => page.getByTestId('observation-row');
 const measurementRows = (page: Page) => page.getByTestId('measurement-row');
 const entryRows = (page: Page) => page.getByTestId('entry-row');
@@ -124,9 +124,11 @@ test.describe('シナリオ: 手動入力のデータの共有・修正・削除
     // UC-01: Aが、ダッシュボードで、状態の改善（異常 → 正常）を確認する
     await page.goto('/');
     await expect(environmentBadge(page)).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText(
-      '推奨アクション: 現在の状態を維持し',
+    // 正常になった観点は、推奨アクションの帯の項目から外れる（カードに、推奨アクションは出さない）
+    await expect(page.getByTestId('period-environmentalAdaptability')).not.toContainText(
+      '推奨アクション',
     );
+    await expect(page.getByTestId('action-environmentalAdaptability')).toHaveCount(0);
 
     // UC-20: Aが、一覧で、修正後の値を確認する（値は1件のまま。元の値は残らない）
     await goToMenu(page, '計測データ');

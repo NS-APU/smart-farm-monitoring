@@ -17,9 +17,10 @@ import {
   pickAll,
 } from './helpers.ts';
 
+// 収穫精度は、「現在」（短期の評価）を持たない。傷つけた果実数・誤収穫数・取り残し数が、人の入力で、
+// ロボット・センサーの連携だけでは決まらないため、「期間の評価」だけで判定する
 export const harvestAccuracy = defineViewpoint({
   id: 'harvestAccuracy',
-  hasShortHorizon: true,
   judgedIndicators: ['marketableFruitRatePercent', 'recognitionAccuracyPercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
@@ -50,7 +51,8 @@ export const harvestAccuracy = defineViewpoint({
 
 export const harvestSpeed = defineViewpoint({
   id: 'harvestSpeed',
-  hasShortHorizon: true,
+  // 比（平均処理時間・走行停止率）は、最新の累積値から求める（増分の比ではない）
+  shortWindow: { kind: 'LATEST' },
   judgedIndicators: ['travelStoppedRatePercent', 'averageSecondsPerFruit'],
   usesStatusIndicator: true,
   allowsPartialJudgement: false,
@@ -76,9 +78,9 @@ export const harvestSpeed = defineViewpoint({
   },
 });
 
+// 操作性・メンテナンス性・安全性も、「現在」（短期の評価）を持たない（ADR-0028 の D-1。通知は、期間の評価だけで判定する）
 export const operability = defineViewpoint({
   id: 'operability',
-  hasShortHorizon: true,
   judgedIndicators: ['operationStepCount', 'operationMinutes', 'operationErrorRatePercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
@@ -110,7 +112,6 @@ export const operability = defineViewpoint({
 
 export const maintainability = defineViewpoint({
   id: 'maintainability',
-  hasShortHorizon: true,
   judgedIndicators: ['mttrHours'],
   usesStatusIndicator: true,
   allowsPartialJudgement: false,
@@ -146,8 +147,7 @@ function operatingCostYen(values: Readonly<Record<string, number>>): number | nu
 
 export const costEfficiency = defineViewpoint({
   id: 'costEfficiency',
-  // MTBF・稼働率は長い期間の指標のため、短期評価を持たない（Q-009 の暫定）
-  hasShortHorizon: false,
+  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない
   judgedIndicators: [
     'marketableFruitRatePercent',
     'averageSecondsPerFruit',
@@ -218,7 +218,6 @@ export const costEfficiency = defineViewpoint({
 
 export const safety = defineViewpoint({
   id: 'safety',
-  hasShortHorizon: true,
   judgedIndicators: ['emergencyStopPerHour', 'nearMissPerHour'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
@@ -242,8 +241,7 @@ export const safety = defineViewpoint({
 
 export const durability = defineViewpoint({
   id: 'durability',
-  // MTBF・稼働率は長い期間の指標のため、短期評価を持たない（Q-009 の暫定）
-  hasShortHorizon: false,
+  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない
   judgedIndicators: ['mtbfHours', 'availabilityPercent'],
   usesStatusIndicator: true,
   allowsPartialJudgement: false,

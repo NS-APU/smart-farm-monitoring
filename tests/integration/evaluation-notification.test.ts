@@ -56,7 +56,7 @@ async function setup() {
 
 type Context = Awaited<ReturnType<typeof setup>>;
 
-/** ロボット・センサーの取得間隔を、15 分にする（設備ごとの設定。Issue #197。「データが古い」の基準は、取得間隔 × 3）。 */
+/** ロボット・センサーの取得間隔を、15 分にする（設備ごとの設定。「データが古い」の基準は、取得間隔 × 3）。 */
 async function useFifteenMinuteIntervals(context: Context): Promise<void> {
   for (const equipment of equipmentSet()) {
     if (equipment.equipmentType !== 'FACILITY') {
@@ -81,12 +81,13 @@ describe('評価（JB-02）', () => {
 
     const summary = await context.container.evaluationService.evaluateAll('DEV');
 
-    // ハウス: 短期6 + 長期 10×5、ロボット: 短期5 + 長期 7×5、センサー: 短期1 + 長期 1×5
-    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 56 + 40 + 6 });
+    // 「現在」（短期）を持つのは、重点 2 観点だけ（ADR-0028 の D-1。収穫精度は、持たない）。
+    // ハウス: 短期2（収穫速度・環境適応性）+ 長期 10×5、ロボット: 短期1（収穫速度）+ 長期 7×5、センサー: 短期1 + 長期 1×5
+    expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 52 + 36 + 6 });
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
-      56,
+      52,
     );
-    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(40);
+    expect(await context.container.repositories.evaluations.listLatest(ROBOT_ID)).toHaveLength(36);
     expect(await context.container.repositories.evaluations.listLatest(SENSOR_ID)).toHaveLength(6);
   });
 
@@ -203,11 +204,12 @@ describe('評価（JB-02）', () => {
 
     await context.container.evaluationService.evaluateAll('DEV');
 
+    // 収穫精度は「現在」を持たないため、「期間の評価」（直近 7 日）で確かめる
     const result = await context.container.repositories.evaluations.getLatest(
       ROBOT_ID,
       'harvestAccuracy',
-      'SHORT',
-      null,
+      'LONG',
+      7,
     );
     // 収穫数 = 自動だけの 2,400（手動を混ぜると 4,200）。損傷率 = 240 ÷ 2,400
     expect(result?.metrics.damagedFruitRatePercent).toBe(10);
@@ -248,8 +250,8 @@ describe('評価（JB-02）', () => {
     const result = await context.container.repositories.evaluations.getLatest(
       ROBOT_ID,
       'harvestAccuracy',
-      'SHORT',
-      null,
+      'LONG',
+      7,
     );
     // 収穫数 = 手動の増分の合計 250（100 + 150）。損傷率 = 25 ÷ 250
     expect(result?.metrics.damagedFruitRatePercent).toBe(10);
@@ -301,8 +303,10 @@ describe('評価（JB-02）', () => {
       clock: context.clock,
       settings: {
         defaultIngestionIntervalMinutes: 15,
+        staleAfterIntervals: DEFAULT_APP_SETTINGS.staleAfterIntervals,
         notification: DEFAULT_APP_SETTINGS.notification,
       },
+      ingestionSettings: context.container.ingestionSettings,
       logger: NULL_LOGGER,
     });
 
@@ -375,7 +379,7 @@ describe('異常検知と通知（UC-10）', () => {
       viewpointId: 'environmentalAdaptability',
       status: 'CAUTION',
     });
-    expect(forSensor?.message).toContain('【注意】環境適応性（テストセンサー）');
+    expect(forSensor?.message).toContain('【注意】環境適応性（テストセンサー）［現在］');
     expect(forSensor?.message).toContain('温度 30.0℃（注意）');
     expect(forSensor?.deliveries.map((delivery) => [delivery.channel, delivery.result])).toEqual([
       ['IN_APP', 'SUCCESS'],
@@ -419,7 +423,7 @@ describe('異常検知と通知（UC-10）', () => {
     ).toHaveLength(1);
   });
 
-  describe('通知の条件（Issue #236。D-37・D-38・D-42）', () => {
+  describe('通知の条件（D-37・D-38・D-42）', () => {
     /** 観測の日時は固定（同じ日時の値を上書きして、状態を切り替える。直近 24 時間・7 日の窓に入る）。 */
     const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
 
@@ -526,6 +530,103 @@ describe('異常検知と通知（UC-10）', () => {
     });
   });
 
+  describe('通知の本文の評価の種類（ADR-0028 の D-1）', () => {
+    /** センサーの環境適応性の通知（ハウスの集約の結果は通知しない）。 */
+    async function sensorNotification(context: Context) {
+      return (await notificationsOf(context)).find(
+        (item) =>
+          item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+      );
+    }
+
+    it('「現在」だけが悪いとき（期間の評価は正常）は、［現在］と、「現在」の診断メッセージ', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(22, new Date(TEST_NOW.getTime() - 5 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 4 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
+        temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('CAUTION');
+      expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(notification?.message).toContain('温度 30.0℃（注意）');
+    });
+
+    it('「期間の評価」だけが悪いとき（「現在」は正常）は、［期間の評価］と、「期間の評価」の診断メッセージ', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(60, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('ERROR');
+      expect(notification?.message).toContain(
+        '【異常】環境適応性（テストセンサー）［期間の評価］: ',
+      );
+      expect(notification?.message).toContain('温度 41.0℃（異常）');
+    });
+
+    it('同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(32, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
+        temperature(28, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('CAUTION');
+      expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(notification?.message).toContain('温度 28.0℃（注意）');
+      const longResult = await context.container.repositories.evaluations.getLatest(
+        SENSOR_ID,
+        'environmentalAdaptability',
+        'LONG',
+        7,
+      );
+      expect(longResult?.diagnosticMessage).toContain('温度 30.0℃（注意）');
+      const queued = await context.container.repositories.federation.listDue(
+        new Date(TEST_NOW.getTime() + 1000),
+        1000,
+      );
+      const payload = queued.find(
+        (item) => item.targetRef === `${SENSOR_ID}#environmentalAdaptability`,
+      )?.payload;
+      expect(payload).toMatchObject({
+        status: 'CAUTION',
+        metrics: longResult?.metrics,
+        diagnosticMessage: longResult?.diagnosticMessage,
+        recommendedAction: longResult?.recommendedAction,
+        evaluatedAt: longResult?.evaluatedAt,
+      });
+    });
+
+    it('「現在」を持たない観点（7 観点）は、常に［期間の評価］', async () => {
+      const context = await setup();
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      // ロボットのデータがなく取得の割合が低いため、データ活用度合い（ハウス）が「異常」になる
+      const notification = (await notificationsOf(context)).find(
+        (item) => item.viewpointId === 'dataUtilization',
+      );
+      expect(notification?.message).toContain('［期間の評価］: ');
+      expect(notification?.message).not.toContain('［現在］');
+    });
+  });
+
   it('正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）', async () => {
     const context = await setup();
 
@@ -620,7 +721,7 @@ describe('通知の一覧・既読（UC-05, UC-22）', () => {
   });
 });
 
-describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。Issue #237。ADR-0019 の D-38）', () => {
+describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-38）', () => {
   const MINUTE_MS = 60_000;
 
   async function withSubscriptions(subscriptionIds: readonly string[] = ['s-1']) {
@@ -1158,7 +1259,7 @@ describe('ダッシュボード（UC-01）', () => {
     ]);
   });
 
-  describe('手動のみの運用（自動取り込みが有効でない間。Issue #202。ADR-0016 の D-12）', () => {
+  describe('手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12）', () => {
     const minutesAgo = (minutes: number) =>
       new Date(TEST_NOW.getTime() - minutes * 60_000).toISOString();
     const autoData = (equipmentId: typeof ROBOT_ID, itemKey: string, minutes: number) =>
@@ -1358,7 +1459,7 @@ describe('ダッシュボード（UC-01）', () => {
     });
   });
 
-  describe('設備ごとの「古い」の基準（Issue #198。ADR-0016 の D-12）', () => {
+  describe('設備ごとの「古い」の基準（ADR-0016 の D-12）', () => {
     const minutesAgo = (minutes: number) =>
       new Date(TEST_NOW.getTime() - minutes * 60_000).toISOString();
     const robotData = (minutes: number) =>
@@ -1650,7 +1751,7 @@ function createSteppingClock(context: Context) {
   };
 }
 
-describe('通知の経過・回復日時（Issue #238。ADR-0019 の D-42）', () => {
+describe('通知の経過・回復日時（ADR-0019 の D-42）', () => {
   /** 観測の日時は固定（同じ日時の値を上書きして、状態を切り替える）。 */
   const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
   const MINUTE_MS = 60_000;

@@ -1,5 +1,5 @@
 /**
- * ダッシュボード（SC-02）のデータ・評価の鮮度の表示（Issue #158 の PR1。D-12・SC-02-6・SC-11-9）の単体テスト。
+ * ダッシュボード（SC-02）のデータ・評価の鮮度の表示（D-12・SC-02-6・SC-11-9）の単体テスト。
  * - 古い設備の一覧（開くと、設備名・最終の受信日時・基準〔分〕）
  * - 評価が更新されていないときの警告（評価の間隔 5 分 × 3 = 15 分。境界の 14 分 59 秒・15 分・16 分）
  * - 最終の評価・最終のデータ取得のヘルプヒント
@@ -145,28 +145,24 @@ describe('評価の鮮度の警告（SC-02-6。評価の間隔 5 分 × 3 = 15 �
   });
 });
 
-describe('ヘルプヒント（SC-02-6・SC-11-9。D-11）', () => {
-  it('「最終の評価」の横のヒントは、評価が定期（5 分ごと）に更新され、反映が最大 5 分遅れること、15 分以上更新されないと警告を出すことを説明する', async () => {
+describe('更新の仕組みの説明（「データの情報」の帯を開くと示す。SC-02-6・SC-11-9。D-11）', () => {
+  it('「最終の評価」の説明は、評価が定期（5 分ごと）に更新され、反映が最大 5 分遅れること、15 分以上更新されないと警告を出すことを説明する', async () => {
     setNow(60);
     renderApp('/', { 'GET /dashboard': () => jsonResponse(dashboard()) });
     await screen.findByTestId('dashboard-meta');
 
-    fireEvent.click(screen.getByRole('button', { name: '最終の評価の説明' }));
-
-    const note = screen.getByRole('note').textContent;
+    const note = screen.getByTestId('data-info-note-evaluated').textContent;
     expect(note).toContain('5 分ごと');
     expect(note).toContain('最大 5 分');
     expect(note).toContain('15 分以上');
   });
 
-  it('「最終のデータ取得」の横のヒントは、画面は 10 秒ごとに更新されるが、新しいデータが増えるのは取得間隔ごとであることと、自動取り込みを外した影響を説明する', async () => {
+  it('「最終のデータ取得」の説明は、画面は 10 秒ごとに更新されるが、新しいデータが増えるのは取得間隔ごとであることと、自動取り込みを外した影響を説明する', async () => {
     setNow(60);
     renderApp('/', { 'GET /dashboard': () => jsonResponse(dashboard()) });
     await screen.findByTestId('dashboard-meta');
 
-    fireEvent.click(screen.getByRole('button', { name: '最終のデータ取得の説明' }));
-
-    const note = screen.getByRole('note').textContent;
+    const note = screen.getByTestId('data-info-note-received').textContent;
     expect(note).toContain('10 秒ごとに更新');
     expect(note).toContain('取得間隔ごと');
     expect(note).toContain('自動取り込みを有効にする');
@@ -186,8 +182,8 @@ describe('ヘルプヒント（SC-02-6・SC-11-9。D-11）', () => {
     });
     await screen.findByTestId('dashboard-meta');
 
-    expect(screen.queryByRole('button', { name: '最終のデータ取得の説明' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '最終の手動入力の説明' }));
-    expect(screen.getByRole('note').textContent).toContain('手動入力');
+    expect(screen.getByTestId('data-info-note-received').textContent).toContain('最終の手動入力');
+    expect(screen.getByTestId('data-info-note-received').textContent).not.toContain('取得間隔ごと');
+    expect(screen.getByTestId('data-info-note-received').textContent).toContain('手動入力');
   });
 });

@@ -181,7 +181,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('card-environmentalAdaptability')).toContainText(
+    await expect(page.getByTestId('period-environmentalAdaptability')).toContainText(
       'カスタムの判断基準',
     );
   });
@@ -215,7 +215,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(
       page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    await expect(page.getByTestId('card-environmentalAdaptability')).not.toContainText(
+    await expect(page.getByTestId('period-environmentalAdaptability')).not.toContainText(
       'カスタムの判断基準',
     );
   });
@@ -725,7 +725,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     expect(versions).toEqual(['CUSTOM-1→DEFAULT', 'DEFAULT→CUSTOM-1']);
   });
 
-  test('編集画面の「変更履歴を見る」から、その観点の判断基準の変更履歴だけを開く（#155。SC-13-6）', async ({
+  test('編集画面の「変更履歴を見る」から、その観点の判断基準の変更履歴だけを開く（SC-13-6）', async ({
     page,
     request,
   }, testInfo) => {
@@ -815,7 +815,7 @@ test.describe('権限: 編集する権限のない利用者（閲覧者）は、
     await expect(
       card(page, 'marketableFruitRatePercent').getByLabel('注意下限（未満で注意）'),
     ).toHaveAttribute('readonly', '');
-    // 変更履歴の権限がないため、「変更履歴を見る」も示さない（#155。SC-13-6）
+    // 変更履歴の権限がないため、「変更履歴を見る」も示さない（SC-13-6）
     await expect(page.getByRole('link', { name: '変更履歴を見る' })).toHaveCount(0);
     await shot(page, testInfo, 'uc19-readonly');
     const login = await request.post('/api/v1/auth/login', {
@@ -961,14 +961,18 @@ for (const viewport of LAYOUT_VIEWPORTS) {
           minWidth: 60,
           maxHeight: 700,
         });
+        // 診断メッセージ（条件名つき）は、観点の詳細で読む（ダッシュボードのカードには出さない）
         await expect(page.getByTestId('diagnostic-message').first()).toBeVisible();
-        await shot(page, testInfo, `uc19-long-detail-${suffix}`);
-
-        // ダッシュボード（SC-01）: 環境適応性のカードの診断メッセージ（条件名つき）
-        await page.goto('/');
-        await expect(page.getByTestId('card-environmentalAdaptability')).toContainText(
+        await expect(page.getByTestId('diagnostic-message').first()).toContainText(
           label.slice(0, 20),
         );
+        await shot(page, testInfo, `uc19-long-detail-${suffix}`);
+
+        // ダッシュボード（SC-01）: 環境適応性のカードは、異常の状態とメトリクスだけで、横にはみ出さない
+        await page.goto('/');
+        await expect(
+          page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
+        ).toContainText('異常');
         await expectNoPageOverflow(page);
         await shot(page, testInfo, `uc19-long-dashboard-${suffix}`);
 
@@ -1020,7 +1024,7 @@ for (const viewport of LAYOUT_VIEWPORTS) {
   });
 }
 
-test.describe('閾値のスライダー・帯・現在値と変更後の値（Issue #358。全観点で共通の部品）', () => {
+test.describe('閾値のスライダー・帯・現在値と変更後の値（全観点で共通の部品）', () => {
   const slider = (page: Page, indicator: string, name: string) =>
     card(page, indicator).getByRole('slider', { name });
   const meta = (page: Page, indicator: string, index: number) =>
@@ -1129,7 +1133,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（Is
     }
   });
 
-  test('下限型の満足度（総合満足度）も、同じ部品で編集できる。満足度の詳細から入り、スライダーで注意下限を 3.5 にすると、総合満足度 3.9 は正常になる（Issue #359）', async ({
+  test('下限型の満足度（総合満足度）も、同じ部品で編集できる。満足度の詳細から入り、スライダーで注意下限を 3.5 にすると、総合満足度 3.9 は正常になる', async ({
     page,
     request,
   }, testInfo) => {
@@ -1219,7 +1223,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（Is
   }
 });
 
-test.describe('閾値の既定値の併記（SC-13-3。Issue #165）', () => {
+test.describe('閾値の既定値の併記（SC-13-3）', () => {
   const defaults = (page: Page, indicator: string) =>
     card(page, indicator).getByTestId('threshold-default');
   const meta = (page: Page, indicator: string, index: number) =>
@@ -1306,7 +1310,7 @@ test.describe('閾値の既定値の併記（SC-13-3。Issue #165）', () => {
     await expect(page.locator('.threshold-default-changed')).toHaveCount(0);
   });
 
-  test('満足度（総合満足度）の判断基準にも、単位なしで既定を示し、変更済みを強調する（Issue #359 の部品と共通）', async ({
+  test('満足度（総合満足度）の判断基準にも、単位なしで既定を示し、変更済みを強調する（部品と共通）', async ({
     page,
     request,
   }) => {
@@ -1343,7 +1347,7 @@ test.describe('閾値の既定値の併記（SC-13-3。Issue #165）', () => {
   });
 });
 
-test.describe('影響の確認（SC-13-2。Issue #165。ADR-0017 の D-24）', () => {
+test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
   const previewButton = (page: Page) => page.getByRole('button', { name: '影響を確認' });
   const previewNotice = (page: Page) => page.getByTestId('criteria-preview-notice');
   const row = (page: Page, equipmentId: string) =>

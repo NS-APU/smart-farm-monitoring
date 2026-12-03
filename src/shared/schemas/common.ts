@@ -14,6 +14,7 @@ import {
   OBSERVATION_SOURCES,
   PERIOD_DAYS_OPTIONS,
   READ_STATES,
+  UNKNOWN_REASONS,
 } from '../constants/status.ts';
 import { CATEGORIES } from '../constants/items.ts';
 import { VIEWPOINT_IDS } from '../constants/viewpoints.ts';
@@ -49,6 +50,7 @@ export type NotificationId = z.infer<typeof NotificationIdSchema>;
 
 export const ViewpointIdSchema = z.enum(VIEWPOINT_IDS);
 export const EvaluationStatusSchema = z.enum(EVALUATION_STATUSES);
+export const UnknownReasonSchema = z.enum(UNKNOWN_REASONS);
 export const JudgedStatusSchema = z.enum(JUDGED_STATUSES);
 export const HorizonSchema = z.enum(HORIZONS);
 /** 長期視点の期間（日）。PERIOD_DAYS_OPTIONS から導出する。 */

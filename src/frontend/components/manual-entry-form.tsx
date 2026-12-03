@@ -106,7 +106,7 @@ function categoryOf(value: string): Category | undefined {
 const STATUS_CODE_REFRESH_MS = 60_000;
 
 /**
- * 文字列の項目（ステータスコード）の入力欄。登録済み（削除していない）のコードから、名称（コード）で選ぶ（#192）。
+ * 文字列の項目（ステータスコード）の入力欄。登録済み（削除していない）のコードから、名称（コード）で選ぶ。
  * この欄を表示している間だけ、ステータスコードの一覧を取得する。修正で、すでに登録のないコードが入っているときは、その値も選択肢に残す（保存のとき、API が拒否する）。
  */
 function StatusCodeField(props: {
@@ -192,7 +192,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     }
   }, [focusRequest]);
 
-  // 選べるカテゴリは、対象の設備の種別で決まる（Issue #360）。修正では、その入力のカテゴリも残す（対象を変えない間）
+  // 選べるカテゴリは、対象の設備の種別で決まる。修正では、その入力のカテゴリも残す（対象を変えない間）
   function selectableCategoriesOf(targetId: string): readonly Category[] | undefined {
     const type = equipmentList.find((item) => item.equipmentId === targetId)?.equipmentType;
     if (type === undefined) {
@@ -393,7 +393,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
               </p>
             </div>
           )}
-          {/* 満足度の 9 観点は、広い幅では、3 つずつ（3 列）、狭い幅では、1 列に並べる（#361） */}
+          {/* 満足度の 9 観点は、広い幅では、3 つずつ（3 列）、狭い幅では、1 列に並べる */}
           <div
             className={selectedCategory === 'SATISFACTION' ? 'satisfaction-grid-frame' : undefined}
           >

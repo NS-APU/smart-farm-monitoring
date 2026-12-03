@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤の連携の context（JSON-LD。独自の型・属性の定義。ADR-0024。Issue #177）の確認。
+ * 農業情報基盤の連携の context（JSON-LD。独自の型・属性の定義。ADR-0024）の確認。
  * context は、このリポジトリに置き、GitHub の raw の URL を、設定の context URL にする（機密情報を含まない）。
  */
 

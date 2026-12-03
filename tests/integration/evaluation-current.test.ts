@@ -1,5 +1,5 @@
 /**
- * 「現在」（短期の評価）だけの同期評価（`evaluateCurrent`。Issue #591）の結合テスト。
+ * 「現在」（短期の評価）だけの同期評価（`evaluateCurrent`）の結合テスト。
  * 手動入力の保存の直後（AWS の `EVALUATION_ON_WRITE=deferred`）に、影響する設備とハウスの、短期の評価だけを、直近 7 日の観測値で行う。
  * - 短期の結果は、全期間を読む定期の評価（`evaluateAll`）の、短期の結果と一致する
  * - 保存するのは、短期の結果だけ（長期の結果は、触らない）。ハウスの結果は、配下の設備の短期の結果の最悪
@@ -163,10 +163,16 @@ describe('「現在」（短期の評価）だけの同期評価', () => {
       results.every((result) => result.horizon === 'SHORT' && result.periodDays === null),
     ).toBe(true);
     const viewpoints = new Set(results.map((result) => result.viewpointId));
-    for (const notShort of ['costEfficiency', 'durability', 'dataUtilization', 'satisfaction']) {
+    for (const notShort of [
+      'harvestAccuracy',
+      'costEfficiency',
+      'durability',
+      'dataUtilization',
+      'satisfaction',
+    ]) {
       expect(viewpoints.has(notShort as never)).toBe(false);
     }
-    expect(viewpoints.has('harvestAccuracy')).toBe(true);
+    expect(viewpoints.has('harvestSpeed')).toBe(true);
     expect(viewpoints.has('environmentalAdaptability')).toBe(true);
   });
 

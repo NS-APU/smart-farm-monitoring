@@ -1,6 +1,6 @@
 /**
- * ダッシュボードから開く、観点の詳細の右からのドロワー（Issue #357。UC-01・UC-02。SC-02・SC-03・SC-04）の単体テスト。
- * 開く（カード・観点別の状態の表）・URL（`/?viewpoint=観点`）・閉じる（✕・Esc・背面・戻る）・フォーカス・ダッシュボードの保持・
+ * ダッシュボードから開く、観点の詳細の右からのドロワー（UC-01・UC-02。SC-02・SC-03・SC-04）の単体テスト。
+ * 開く（「期間の評価」「現在」のカード）・URL（`/?viewpoint=観点`）・閉じる（✕・Esc・背面・戻る）・フォーカス・ダッシュボードの保持・
  * ドロワーの中の操作（期間・視点・対象の設備）を確認する。API はスタブ（tests/support）。
  */
 
@@ -64,10 +64,13 @@ const dashboardCalls = (calls: readonly FakeRequest[]) =>
 const detailCalls = (calls: readonly FakeRequest[], id = 'safety') =>
   calls.filter((call) => call.path === `/viewpoints/${id}`);
 
-/** ダッシュボードのカードの題名のリンク。 */
+/** ダッシュボードの、「期間の評価」のカードの題名のリンク（重点 2 観点は、「現在」のカードにも、同じ名前の見出しがある）。 */
 function cardLink(name: string): HTMLElement {
-  const card = screen.getByRole('heading', { name, level: 3 }).closest('li');
-  if (card === null) {
+  const card = screen
+    .getAllByRole('heading', { name, level: 3 })
+    .map((heading) => heading.closest('li'))
+    .find((item) => item?.classList.contains('viewpoint-card'));
+  if (card === undefined || card === null) {
     throw new Error('テストの前提: カードがある');
   }
   const [link] = within(card).getAllByRole('link');
@@ -102,14 +105,16 @@ describe('観点の詳細のドロワー: 開く', () => {
     expect(detailCalls(calls)).not.toHaveLength(0);
   });
 
-  it('観点別の状態の表の行を選んでも、同じドロワーが開く。満足度は、満足度の詳細がドロワーに開く', async () => {
+  it('「現在」のカードの題名を選んでも、同じドロワーが開く。満足度は、満足度の詳細がドロワーに開く', async () => {
     renderPath('/');
     await screen.findByRole('heading', { name: '安全性', level: 3 });
 
-    fireEvent.click(within(screen.getByTestId('status-row-safety')).getByRole('link'));
-    const safety = await screen.findByRole('dialog', { name: '安全性の詳細' });
-    expect(safety).toBeDefined();
-    fireEvent.click(within(safety).getByRole('button', { name: '観点の詳細を閉じる' }));
+    fireEvent.click(
+      within(screen.getByTestId('current-harvestSpeed')).getByRole('link', { name: '収穫速度' }),
+    );
+    const speed = await screen.findByRole('dialog', { name: '収穫速度の詳細' });
+    expect(window.location.search).toBe('?viewpoint=harvestSpeed');
+    fireEvent.click(within(speed).getByRole('button', { name: '観点の詳細を閉じる' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -126,11 +131,11 @@ describe('観点の詳細のドロワー: 開く', () => {
   it('ダッシュボードは、描画したまま保つ（作り直さない）。ドロワーの見出しは h2（ページの h1 は、ダッシュボード）', async () => {
     renderPath('/');
     await screen.findByRole('heading', { name: '安全性', level: 3 });
-    const before = screen.getByTestId('card-safety');
+    const before = screen.getByTestId('period-safety');
 
     const dialog = await openDrawer();
 
-    expect(screen.getByTestId('card-safety')).toBe(before);
+    expect(screen.getByTestId('period-safety')).toBe(before);
     expect(screen.getByRole('heading', { level: 1, name: 'ダッシュボード' })).toBeDefined();
     expect(within(dialog).queryByRole('heading', { level: 1 })).toBeNull();
     expect(
@@ -353,7 +358,7 @@ describe('観点の詳細のドロワー: フォーカスと、ドロワーの�
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('対象のハウス').value).toBe('HOUSE-02');
+      expect(screen.getByLabelText<HTMLSelectElement>('対象').value).toBe('HOUSE-02');
     });
     // 次に、別のカードを開くと、ロボットでなく、ハウスの詳細になる
     const reopened = await openDrawer('収穫速度');

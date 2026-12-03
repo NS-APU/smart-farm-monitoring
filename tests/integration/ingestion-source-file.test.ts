@@ -1,5 +1,5 @@
 /**
- * ブラウザから、設備ごとの取り込み用のファイルを置く機能（Issue #565。UC-15。SC-11。ADR-0027）の結合テスト。
+ * ブラウザから、設備ごとの取り込み用のファイルを置く機能（UC-15。SC-11。ADR-0027）の結合テスト。
  * `POST /ingestion/equipment/{id}/source-file/check`（検査だけ。保存しない）と、`PUT /ingestion/equipment/{id}/source-file`（検査して置く）。
  * 本文は、ファイルそのもの（JSON のテキスト。上限は、API の本文の上限と同じ 1 MiB）。管理者（`ingestion:configure`）だけ。
  * 置いたファイルは、ロボットの `PUT` と同じ場所（設備の `sourceFilePath`）に入り、取り込みが、そのまま読める。

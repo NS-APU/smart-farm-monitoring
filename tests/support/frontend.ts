@@ -11,6 +11,7 @@ import type {
   ViewpointCard,
 } from '@smart-farm/shared/schemas/evaluation';
 import type { EquipmentTreeResponse } from '@smart-farm/shared/schemas/equipment';
+import type { HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import type { SessionAccess } from '../../src/frontend/api/client.ts';
 
 export interface FakeRequest {
@@ -147,7 +148,7 @@ export function equipmentTree(): EquipmentTreeResponse {
   };
 }
 
-/** ハウスが 2 つ（HOUSE-01・HOUSE-02。それぞれ、配下にロボットを持つ）。ダッシュボードの「対象のハウス」の確認用。 */
+/** ハウスが 2 つ（HOUSE-01・HOUSE-02。それぞれ、配下にロボットを持つ）。ダッシュボードの「対象」の確認用。 */
 export function twoFacilityTree(): EquipmentTreeResponse {
   const createdAt = '2026-10-01T00:00:00.000Z';
   const base = equipmentTree();
@@ -228,7 +229,7 @@ function countStatuses(statuses: readonly EvaluationStatus[]): StatusCounts {
 
 /**
  * 現在の時刻（Date だけ。タイマーは、そのまま）を、`dashboard()` の最終の評価（2026-10-09T03:00:00Z）の 5 分後に固定する
- * （各テストの前後で。評価が更新されていない警告〔最終の評価から 15 分以上。Issue #158〕が、実際の現在の時刻で出ないように）。
+ * （各テストの前後で。評価が更新されていない警告〔最終の評価から 15 分以上〕が、実際の現在の時刻で出ないように）。
  */
 export function pinClockToDashboardFixture(): void {
   beforeEach(() => {
@@ -238,6 +239,31 @@ export function pinClockToDashboardFixture(): void {
   afterEach(() => {
     vi.useRealTimers();
   });
+}
+
+/**
+ * 収穫の情報（`harvest`）の見本。2026-10-09 の昼（今日 = 2026-10-09）に、ロボット 2 台が記録のある、手動入力を含まない状態。
+ * `dashboard()` の既定は null（帯を出さない）のため、収穫の情報を試すテストが、これを指定する。
+ */
+export function harvestInfo(overrides: Partial<HarvestInfo> = {}): HarvestInfo {
+  return {
+    date: '2026-10-09',
+    todayCount: 4320,
+    todayIsManual: false,
+    monthCount: 38000,
+    manualDates: [],
+    forecast: { monthCount: 144400, dailyAverage: 4500, basisDays: 7 },
+    forecastUnavailable: null,
+    // 今月の初日（10/1）から今日（10/9）まで。合計は、monthCount（38,000）と一致する
+    daily: [4000, 4200, 4100, 4300, 4200, 4400, 4180, 4300, 4320].map((count, index) => ({
+      date: `2026-10-0${String(index + 1)}`,
+      count,
+      isManual: false,
+    })),
+    robotCount: 2,
+    unavailableRobotCount: 0,
+    ...overrides,
+  };
 }
 
 export function dashboard(overrides: Partial<DashboardResponse> = {}): DashboardResponse {
@@ -278,6 +304,8 @@ export function dashboard(overrides: Partial<DashboardResponse> = {}): Dashboard
       viewpoints.flatMap((item) => (item.current === null ? [] : [item.current.status])),
     ),
     periodSummary: countStatuses(viewpoints.map((item) => item.statuses.long)),
+    // 収穫の情報は、指定がなければ、なし（帯を出さない）
+    harvest: null,
     ...overrides,
     viewpoints,
   };

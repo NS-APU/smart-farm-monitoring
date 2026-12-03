@@ -12,6 +12,7 @@ import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engin
 import {
   CUSTOM_CRITERIA_NOTE,
   UNKNOWN_ACTION,
+  UNKNOWN_WAIT_ACTION,
 } from '../../../../src/backend/domain/evaluation/messages.ts';
 import {
   getViewpointDefinition,
@@ -510,13 +511,17 @@ describe('観点ごとの評価（viewpoint/ の判断基準）', () => {
     expect(VIEWPOINT_DEFINITIONS.map((definition) => definition.id)).toEqual([...VIEWPOINT_IDS]);
   });
 
-  it('短期評価を持たない観点は、MTBF・稼働率・連携率・満足度に基づく4観点（暫定）', () => {
+  it('短期評価（「現在」）を持つ観点は、重点 2 観点だけ。ほかの 8 観点は、持たない（ADR-0028 の D-1）', () => {
     const withoutShort = VIEWPOINT_DEFINITIONS.filter(
       (definition) => !definition.hasShortHorizon,
     ).map((definition) => definition.id);
 
     expect(withoutShort).toEqual([
+      'harvestAccuracy',
+      'operability',
+      'maintainability',
       'costEfficiency',
+      'safety',
       'dataUtilization',
       'durability',
       'satisfaction',
@@ -703,5 +708,65 @@ describe('診断メッセージと推奨アクション', () => {
     });
 
     expect(result.status).toBe('ERROR');
+  });
+});
+
+describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
+  it('必要な項目が未取得なら、データ不足', () => {
+    const result = evaluate('safety', { emergencyStopCount: 1 });
+
+    expect(result.unknownReason).toBe('DATA_SHORTAGE');
+  });
+
+  it('観測値が 1 つも取得できていなければ、データ不足', () => {
+    const result = evaluate('environmentalAdaptability', {});
+
+    expect(result.status).toBe('UNKNOWN');
+    expect(result.unknownReason).toBe('DATA_SHORTAGE');
+  });
+
+  it('判断基準が未設定なら、データ不足（これまでの診断メッセージは「データ不足のため」）', () => {
+    const result = evaluateHorizon({
+      definition: getViewpointDefinition('safety'),
+      measures: { values: SAFETY_BASE, status: null },
+      criteria: { ...getDefaultCriteria('safety'), criteria: [] },
+    });
+
+    expect(result.unknownReason).toBe('DATA_SHORTAGE');
+  });
+
+  describe('分母が 0 で算出できないとき', () => {
+    const evaluateSafetyWithoutDenominator = (horizon?: 'SHORT' | 'LONG') =>
+      evaluateHorizon({
+        definition: getViewpointDefinition('safety'),
+        measures: { values: { ...SAFETY_BASE, operatingHours: 0 }, status: null },
+        criteria: getDefaultCriteria('safety'),
+        ...(horizon === undefined ? {} : { horizon }),
+      });
+
+    it('短期（「現在」）は、待てば解消する（累積のリセットの直後など）。診断メッセージは、データ不足とは言わない', () => {
+      const result = evaluateSafetyWithoutDenominator('SHORT');
+
+      expect(result.status).toBe('UNKNOWN');
+      expect(result.unknownReason).toBe('BELOW_MIN_COUNT');
+      expect(result.diagnosticMessage).not.toContain('データ不足');
+      expect(result.diagnosticMessage).toContain('算出できない指標');
+      // データの入力・取り込みでは解消しないため、確認を促さない
+      expect(result.recommendedAction).toBe(UNKNOWN_WAIT_ACTION);
+    });
+
+    it('長期、または視点を指定しないときは、データ不足（これまでの診断メッセージのまま）', () => {
+      for (const horizon of ['LONG', undefined] as const) {
+        const result = evaluateSafetyWithoutDenominator(horizon);
+
+        expect(result.status).toBe('UNKNOWN');
+        expect(result.unknownReason).toBe('DATA_SHORTAGE');
+        expect(result.diagnosticMessage).toContain('データ不足のため評価できません');
+      }
+    });
+  });
+
+  it('「不明」以外の結果は、理由を持たない（null）', () => {
+    expect(evaluate('safety', SAFETY_BASE).unknownReason).toBeNull();
   });
 });

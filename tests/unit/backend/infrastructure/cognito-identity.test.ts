@@ -112,7 +112,7 @@ describe('Cognito の実装（ログイン）', () => {
     expect(recorded).toEqual([]);
   });
 
-  it('接続元ごとのロック: 待ち時間（設定の時間。指定がなければ 15 分）と、管理者に連絡する旨を示す（Issue #157。SC-01-3）', async () => {
+  it('接続元ごとのロック: 待ち時間（設定の時間。指定がなければ 15 分）と、管理者に連絡する旨を示す（SC-01-3）', async () => {
     const locked: LoginThrottlePort = {
       isLocked: () => Promise.resolve(true),
       recordFailure: () => Promise.resolve(),
@@ -129,7 +129,7 @@ describe('Cognito の実装（ログイン）', () => {
     });
   });
 
-  it('接続元ごとのロックの待ち時間は、設定の時間から作る（45 分に変えたら、45 分）（Issue #157。SC-01-3）', async () => {
+  it('接続元ごとのロックの待ち時間は、設定の時間から作る（45 分に変えたら、45 分）（SC-01-3）', async () => {
     const clock = createControllableClock(NOW);
     const fake = createFakeCognito({
       userPoolId: 'pool-1',
@@ -160,7 +160,7 @@ describe('Cognito の実装（ログイン）', () => {
     });
   });
 
-  it('Cognito の呼び出しの上限のメッセージは、待ち時間を示さない（設定の時間とは、無関係）。管理者に連絡する旨を示す（Issue #157。SC-01-3）', async () => {
+  it('Cognito の呼び出しの上限のメッセージは、待ち時間を示さない（設定の時間とは、無関係）。管理者に連絡する旨を示す（SC-01-3）', async () => {
     const { fake, identity } = await seeded();
     fake.failNext('AdminInitiateAuthCommand', cognitoError('TooManyRequestsException'));
 

@@ -9,7 +9,7 @@
  *   事前条件    満足度が入力されている（UC-06・UC-07。満足度以外の各観点に対する 1〜5 スター）
  *
  * 値の同値分割: 総合満足度（9観点の平均。小数第1位）の判定（4.0以上 正常／3.0以上4.0未満 注意／3.0未満 異常。境界: 4.0・3.0・3.9・2.9）、
- * 入力の状態（すべて入力・一部が未入力・まったく未入力）、スター（1〜5 の境界）、期間（当日・7・30・60・90日。期間外の入力は使わない）、
+ * 入力の状態（すべて入力・一部が未入力・まったく未入力）、スター（1〜5 の境界）、期間（直近 24 時間・7・30・60・90日。期間外の入力は使わない）、
  * 入力の回数（1回・複数回の平均）、利用者（入力する人・見る人。別のブラウザ）。
  * 関連するユースケース: UC-07（満足度の入力）、UC-01（ダッシュボードのカードから）、UC-19（判断基準の変更）、UC-10（満足度の通知）。
  */
@@ -86,7 +86,7 @@ async function openSatisfaction(page: Page, query = ''): Promise<void> {
 }
 
 const overallScore = (page: Page) => page.getByTestId('overall-score');
-// 全画面のページは h1、ドロワー（Issue #357）は h2 の見出しに、ステータスがある
+// 全画面のページは h1、ドロワーは h2 の見出しに、ステータスがある
 const overallBadge = (page: Page) =>
   page
     .getByRole('heading', { level: 1 })
@@ -119,9 +119,9 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
       .getByTestId('entry-result')
       .getByRole('link', { name: 'ダッシュボードで確認' })
       .click();
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
 
-    // 2. 各観点の満足度を、レーダーチャートで表示する（満足度の詳細は、ダッシュボードの上の右からのドロワーに開く。Issue #357）
+    // 2. 各観点の満足度を、レーダーチャートで表示する（満足度の詳細は、ダッシュボードの上の右からのドロワーに開く）
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);
     await expect(page.getByRole('dialog', { name: '満足度の詳細' })).toBeVisible();
     await expect(overallScore(page)).toHaveText('4.0');
@@ -370,7 +370,7 @@ test.describe('スター（1〜5）の境界と、入力の回数・期間', () 
     await expect(overallBadge(page)).toContainText('注意');
   });
 
-  test('期間（当日・7日・30日…）を選ぶと、その期間の入力だけで集計する（期間外の入力は使わない）', async ({
+  test('期間（直近 24 時間・7日・30日…）を選ぶと、その期間の入力だけで集計する（期間外の入力は使わない）', async ({
     page,
     request,
   }) => {
@@ -392,7 +392,7 @@ test.describe('スター（1〜5）の境界と、入力の回数・期間', () 
     await expect(page).not.toHaveURL(/periodDays/);
     await expect(overallScore(page)).toHaveText('4.0');
 
-    await page.getByLabel('期間').selectOption({ label: '当日' });
+    await page.getByLabel('期間').selectOption({ label: '直近 24 時間' });
     await expect(page).toHaveURL(/periodDays=1/);
     await expect(overallScore(page)).toHaveText('3.0');
     await page.getByLabel('期間').selectOption({ label: '直近7日' });
@@ -421,16 +421,14 @@ test.describe('満足度の既定の期間は 30 日（D-18）: ダッシュボ�
 
     const satisfaction = page.getByTestId('period-satisfaction');
     await expect(satisfaction.locator('.status-badge')).toContainText('正常');
-    // 判定の対象期間は、分まで。満足度の期間が、共通の期間（満足度を除く観点で同じ）と違うので、満足度のカードにだけ示す
-    await expect(satisfaction.locator('.evaluated-period').first()).toContainText(
-      '2026/09/09 12:00 〜 2026/10/09 12:00',
+    // 判定の対象期間は、「期間の評価」の見出しに示す（満足度の期間が、ほかと違うので、その旨も）。カードごとには示さない
+    await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
+      '期間の評価（直近7日。満足度は直近30日）',
     );
+    await expect(satisfaction.locator('.evaluated-period')).toHaveCount(0);
     await expect(page.getByTestId('period-safety').locator('.evaluated-period')).toHaveCount(0);
-    await expect(page.getByTestId('evaluated-period-common')).toContainText(
-      '2026/10/02 12:00 〜 2026/10/09 12:00',
-    );
 
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
 
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);
     await expect(overallScore(page)).toHaveText('5.0');
@@ -456,7 +454,7 @@ test.describe('満足度の既定の期間は 30 日（D-18）: ダッシュボ�
     await expect(page.getByTestId('period-satisfaction').locator('.status-badge')).toContainText(
       '不明',
     );
-    await page.getByTestId('card-satisfaction').locator('h3').getByRole('link').click();
+    await page.getByTestId('period-satisfaction').locator('h3').getByRole('link').click();
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction&periodDays=7$/);
     await expect(overallBadge(page)).toContainText('不明');
   });
@@ -489,7 +487,7 @@ test.describe('対象の設備', () => {
 
     await page.getByRole('main').getByLabel('対象の設備').selectOption('ROBOT-01');
 
-    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨を示す（#156）
+    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨を示す
     await expect(page.getByTestId('not-applicable')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この観点（満足度）は、ハウスの評価です（ロボットでは評価しません）',
@@ -502,7 +500,7 @@ test.describe('対象の設備', () => {
     await expect(overallScore(page)).toHaveText('4.0');
   });
 
-  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、満足度を表示できる（#156）', async ({
+  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、満足度を表示できる', async ({
     page,
     request,
   }) => {

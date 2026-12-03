@@ -1,5 +1,5 @@
 /**
- * ロール（管理者・一般）ごとの認可と、本人によるユーザー名の編集の結合テスト（Issue #115。ADR-0013。FR-9.5・FR-9.6・FR-9.7。UC-14）。
+ * ロール（管理者・一般）ごとの認可と、本人によるユーザー名の編集の結合テスト（ADR-0013。FR-9.5・FR-9.6・FR-9.7。UC-14）。
  * 既定のロール（`admin`＝全権限、`general`＝手動入力のみ）で、Hono アプリ（app.request）から確かめる。
  * 一般が使えない操作は、ルート一覧（route-table.ts）から導き、増えたルートも、自動で確かめる。
  */
@@ -123,7 +123,7 @@ describe('ロールごとの認可（既定のロール。ADR-0013）', () => {
     });
   });
 
-  it('取り込みの設定・状況・ログと、連携のログの閲覧は、管理者のみ（ADR-0013。一般への開放は、設備ごとに絞れるようになってから。#116）', async () => {
+  it('取り込みの設定・状況・ログと、連携のログの閲覧は、管理者のみ（ADR-0013。一般への開放は、設備ごとに絞れるようになってから）', async () => {
     const context = await createTestContext();
     const generalToken = await general(context);
 
@@ -134,7 +134,7 @@ describe('ロールごとの認可（既定のロール。ADR-0013）', () => {
     }
   });
 
-  it('一般は、割り当てられたハウスのダッシュボード・設備・通知・観測値を閲覧でき、手動入力の一覧も読める（割り当ては、Issue #330）', async () => {
+  it('一般は、割り当てられたハウスのダッシュボード・設備・通知・観測値を閲覧でき、手動入力の一覧も読める（割り当ては）', async () => {
     const context = await withEquipment();
     const generalToken = await general(context);
     await context.container.repositories.facilityAccess.save({

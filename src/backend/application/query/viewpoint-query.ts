@@ -36,7 +36,11 @@ import { resolveEvaluationScope } from '../evaluation/scope.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
-import { findHorizonResults, selectDisplayedResult } from './evaluation-selection.ts';
+import {
+  findHorizonResults,
+  selectDisplayedResult,
+  unknownReasonFields,
+} from './evaluation-selection.ts';
 
 export interface ViewpointQueryParams {
   readonly equipmentId: EquipmentId;
@@ -81,6 +85,7 @@ function toDiagnosis(result: EvaluationResult): HorizonDiagnosis {
     evaluatedFrom: result.evaluatedFrom,
     evaluatedTo: result.evaluatedTo,
     evaluatedAt: result.evaluatedAt,
+    ...unknownReasonFields(result),
   };
 }
 

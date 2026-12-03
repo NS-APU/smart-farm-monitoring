@@ -24,10 +24,12 @@ import type {
   StatusCounts,
   ViewpointCard,
 } from '@smart-farm/shared/schemas/evaluation';
+import type { HarvestInfo } from '@smart-farm/shared/schemas/harvest';
 import { MS_PER_MINUTE, toIsoOrNull } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import type { ViewpointDefinition } from '../../domain/evaluation/definition.ts';
 import { UNKNOWN_ACTION } from '../../domain/evaluation/messages.ts';
+import { summarizeHarvest } from '../../domain/harvest/harvest-summary.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
@@ -36,7 +38,12 @@ import { requireActiveEquipment } from '../equipment/require-active-equipment.ts
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
-import { findHorizonResults, selectDisplayedResult } from './evaluation-selection.ts';
+import {
+  findHorizonResults,
+  selectDisplayedResult,
+  unknownReasonFields,
+  worstEquipmentNameOf,
+} from './evaluation-selection.ts';
 
 export interface DashboardParams {
   readonly equipmentId: EquipmentId;
@@ -76,6 +83,10 @@ function buildUnevaluatedCard(meta: ViewpointMeta): ViewpointCard {
     horizonUsed: 'LONG',
     evaluatedAt: null,
     current: null,
+    // 評価がまだない観点の「不明」は、データの入力・取り込みで解消するため、データ不足
+    unknownReason: 'DATA_SHORTAGE',
+    basisObservedAt: null,
+    worstEquipmentName: null,
   };
 }
 
@@ -108,6 +119,8 @@ function buildCurrent(
     evaluatedTo: shortResult.evaluatedTo,
     evaluatedAt: shortResult.evaluatedAt,
     isCustomCriteria: shortResult.isCustomCriteria,
+    ...unknownReasonFields(shortResult),
+    worstEquipmentName: worstEquipmentNameOf(shortResult),
   };
 }
 
@@ -147,6 +160,9 @@ function buildCard(
     horizonUsed,
     evaluatedAt: longResult.evaluatedAt,
     current: buildCurrent(definition, shortResult),
+    ...unknownReasonFields(longResult),
+    // 「期間」の推奨アクションの対象（カードの値・診断は表示する視点の結果だが、ダッシュボードは長期で示すため、長期の結果の設備名）
+    worstEquipmentName: worstEquipmentNameOf(longResult),
   };
 }
 
@@ -177,7 +193,7 @@ function summarizePeriod(cards: readonly ViewpointCard[]): StatusCounts {
 }
 
 /**
- * データの新しさを、設備ごとに判定する（Issue #198。ADR-0016 の D-12）。設備（ハウスなら配下のロボット・センサー）の、
+ * データの新しさを、設備ごとに判定する（ADR-0016 の D-12）。設備（ハウスなら配下のロボット・センサー）の、
  * 最終の受信日時が、その設備の基準（取得間隔 × 倍数、最低 3 分）を超えて古ければ、その設備は古い。1 つでも古ければ STALE。
  * まだデータのない設備は、判定しない（どの設備にもデータがなければ、NONE）。
  */
@@ -220,6 +236,34 @@ function judgeFreshness(
   };
 }
 
+/**
+ * 収穫の情報（ADR-0028 の D-3）。対象のロボットは、ハウスなら配下のロボット、ロボットならそのロボット。ロボットがなければ（センサー・
+ * ロボットのいないハウス）null。日ごとの収穫数は、保存済みの値を 1 回で読む（この呼び出しで集計し直さない）。
+ * 古いロボットは、データの新しさの判定（自動取り込みの対象だけ。手動のみの運用は、判定しないため、空）から求める。
+ */
+async function buildHarvest(
+  evaluations: DashboardQueryDeps['repositories']['evaluations'],
+  members: readonly Equipment[],
+  staleEquipment: DashboardResponse['staleEquipment'],
+  now: Date,
+): Promise<HarvestInfo | null> {
+  const robotIds = members
+    .filter((item) => item.equipmentType === 'ROBOT')
+    .map((item) => item.equipmentId);
+  if (robotIds.length === 0) {
+    return null;
+  }
+  const records = await evaluations.listDailyHarvest(robotIds);
+  return summarizeHarvest({
+    records: new Map(records.map((record) => [record.equipmentId, record])),
+    robotIds,
+    staleRobotIds: new Set(
+      staleEquipment.map((item) => item.equipmentId).filter((id) => robotIds.includes(id)),
+    ),
+    now,
+  });
+}
+
 /** 日時のうち、最も新しいもの。なければ null。 */
 function latestOfDates(dates: readonly Date[]): Date | null {
   return dates.reduce<Date | null>(
@@ -248,7 +292,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
           .sort()
           .at(-1) ?? null;
       // データの新しさは、ロボット・センサーからの自動取り込みで、設備ごとに判定する（手動入力で、供給の停止が隠れないように。V-024）。
-      // 自動取り込みの対象でない設備（取り込み元が無効・取得先がない）は、判定しない。対象が 1 つもなければ、手動のみの運用（Issue #202）
+      // 自動取り込みの対象でない設備（取り込み元が無効・取得先がない）は、判定しない。対象が 1 つもなければ、手動のみの運用
       const members = allEquipment.filter(
         (item) =>
           !item.isDeleted &&
@@ -275,6 +319,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
           currentSummary: summarizeCurrent(cards),
           periodSummary: summarizePeriod(cards),
           viewpoints: cards,
+          harvest: await buildHarvest(repositories.evaluations, members, [], now),
         };
       }
       const receivedAt = await repositories.observations.receivedAtByEquipment(
@@ -301,6 +346,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
         currentSummary: summarizeCurrent(cards),
         periodSummary: summarizePeriod(cards),
         viewpoints: cards,
+        harvest: await buildHarvest(repositories.evaluations, members, staleEquipment, now),
       };
     },
   };

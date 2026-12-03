@@ -1,5 +1,5 @@
 /**
- * 設備・ステータスコード・判断基準の保存後のメッセージの出し分け（Issue #404。ADR-0014 の対象の拡張）。
+ * 設備・ステータスコード・判断基準の保存後のメッセージの出し分け（ADR-0014 の対象の拡張）。
  * 応答の評価の状態が `DEFERRED`（AWS）のときは、評価の更新が定期の評価で行われ、反映に数分かかる旨を示す。
  * `DONE`（ローカル・E2E）・項目なしのときは、従来どおり。
  */
@@ -195,7 +195,7 @@ describe('ステータスコードの保存後のメッセージ（SC-12）', ()
   });
 });
 
-describe('判断基準の保存後のメッセージ（SC-13。#158 の SC-13-8）', () => {
+describe('判断基準の保存後のメッセージ（SC-13。SC-13-8）', () => {
   const PATH = '/viewpoints/environmentalAdaptability/criteria';
   const BASE = {
     ...getDefaultCriteria('environmentalAdaptability'),

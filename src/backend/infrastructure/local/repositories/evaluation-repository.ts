@@ -1,9 +1,10 @@
-/** 評価結果（最新）と、観点の最終ステータスの変化の Repository（ローカル実装）。 */
+/** 評価結果（最新）と、観点の最終ステータスの変化・日ごとの収穫数の Repository（ローカル実装）。 */
 
 import {
   EvaluationResultSchema,
   type EvaluationResult,
 } from '@smart-farm/shared/schemas/evaluation';
+import { DailyHarvestRecordSchema } from '@smart-farm/shared/schemas/harvest';
 import {
   StatusChangeEntrySchema,
   type StatusChangeEntry,
@@ -30,6 +31,11 @@ export function createEvaluationRepository(store: LocalStore): EvaluationReposit
     StatusChangeEntrySchema,
     statusChangeHistoryKey,
   );
+  const dailyHarvests = store.collection(
+    'dailyHarvests',
+    DailyHarvestRecordSchema,
+    (item) => item.equipmentId,
+  );
 
   return {
     saveLatest(result) {
@@ -40,6 +46,19 @@ export function createEvaluationRepository(store: LocalStore): EvaluationReposit
       }
       return Promise.resolve();
     },
+    saveDailyHarvest(record) {
+      // 保存済みの更新日時が、これより新しければ、保存しない（同じ日時は、上書きする）
+      const existing = dailyHarvests.get(record.equipmentId);
+      if (existing === undefined || existing.updatedAt <= record.updatedAt) {
+        dailyHarvests.put(record);
+      }
+      return Promise.resolve();
+    },
+    getDailyHarvest: (equipmentId) => Promise.resolve(dailyHarvests.get(equipmentId)),
+    listDailyHarvest: (equipmentIds) =>
+      Promise.resolve(
+        [...new Set(equipmentIds)].flatMap((equipmentId) => dailyHarvests.get(equipmentId) ?? []),
+      ),
     getLatest: (equipmentId, viewpointId, horizon, periodDays) =>
       Promise.resolve(
         evaluations.get(`${equipmentId}#${viewpointId}#${horizon}#${periodDays ?? 0}`),
@@ -76,6 +95,7 @@ export function createEvaluationRepository(store: LocalStore): EvaluationReposit
           statusChangeHistory.delete(statusChangeHistoryKey(item));
         }
       }
+      dailyHarvests.delete(equipmentId);
       return Promise.resolve();
     },
   };

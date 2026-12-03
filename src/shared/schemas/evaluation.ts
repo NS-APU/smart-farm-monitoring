@@ -8,9 +8,11 @@ import {
   IsoDateTimeSchema,
   JudgedStatusSchema,
   PeriodDaysSchema,
+  UnknownReasonSchema,
   ViewpointIdSchema,
 } from './common.ts';
 import { ViewpointCriteriaSchema } from './criteria.ts';
+import { HarvestInfoSchema } from './harvest.ts';
 
 export const MetricValuesSchema = z.record(z.string(), z.number().nullable());
 export type MetricValues = z.infer<typeof MetricValuesSchema>;
@@ -40,19 +42,36 @@ export const EvaluationResultSchema = z.object({
   evaluatedFrom: IsoDateTimeSchema,
   evaluatedTo: IsoDateTimeSchema,
   evaluatedAt: IsoDateTimeSchema,
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。以前に保存した結果には、項目がない（省略。理由が分からない「不明」は、
+   * データ不足として扱う）。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /**
+   * 「現在」（収穫速度・環境適応性。最新の値で評価する）の、使った最新の値の計測日時（画面が、取得時刻を示す）。
+   * 古さの上限を超えて、状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返したときは、その値の計測日時。
+   * 「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
+   */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /**
+   * ハウスの結果のうち、悪い設備の名前（推奨アクションの帯の「対象: 設備名」）。悪い設備を選んだ（「不明」を除いて選んだ）うえで、
+   * 候補が複数のときだけ、その設備名。ほかは null（単独の設備の結果・すべて「不明」・候補が 1 つ）。以前に保存した結果には、項目がない（省略。null として扱う）。
+   * 診断メッセージの先頭の `（設備名）` は、これとは別に残す。
+   */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type EvaluationResult = z.infer<typeof EvaluationResultSchema>;
 
 /**
  * データの新しさ: FRESH（新しい）／STALE（古い）／NONE（未取得）／MANUAL（手動のみの運用。選んだ設備〔ハウスなら配下〕に、
- * 自動取り込みの対象がない。警告せず、最終の手動入力を示す。Issue #202）。
+ * 自動取り込みの対象がない。警告せず、最終の手動入力を示す）。
  */
 export const DATA_FRESHNESS_VALUES = ['FRESH', 'STALE', 'NONE', 'MANUAL'] as const;
 export type DataFreshness = (typeof DATA_FRESHNESS_VALUES)[number];
 
 /**
  * 「現在」: 観点の短期の評価（直近 24 時間。温度などの水準は直近値、ステータスコードは最新のコード）の結果。
- * 値・状態・診断・推奨アクションは、短期の 1 回の評価から作る（「期間」の結果と混ぜない）。評価の時刻は、「期間」と別に持つ（FR-5.6。#591）。
+ * 値・状態・診断・推奨アクションは、短期の 1 回の評価から作る（「期間」の結果と混ぜない）。評価の時刻は、「期間」と別に持つ（FR-5.6）。
  */
 export const CurrentResultSchema = z.object({
   status: EvaluationStatusSchema,
@@ -67,6 +86,18 @@ export const CurrentResultSchema = z.object({
   /** この結果を評価した日時（「期間」の評価の日時とは、別）。 */
   evaluatedAt: IsoDateTimeSchema,
   isCustomCriteria: z.boolean(),
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。画面は、データの入力・取り込みへの案内を、データ不足のときだけ出す。
+   * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /**
+   * 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。
+   * 古さの上限を超えて、表示用に本日の最新の値を返したとき（状態は「不明」。判定の印はない）は、その値の計測日時。
+   */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 悪い設備の名前（「現在」の結果のもの。設備が複数のときだけ。ほかは null。省略は、古いサーバーの応答）。 */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type CurrentResult = z.infer<typeof CurrentResultSchema>;
 
@@ -103,8 +134,14 @@ export const ViewpointCardSchema = z.object({
   horizonUsed: HorizonSchema,
   /** 「期間」（上の値・診断・推奨アクション。選んだ期間の評価）を評価した日時。評価前の観点は null。 */
   evaluatedAt: IsoDateTimeSchema.nullable(),
-  /** 「現在」（短期の評価）。短期を持たない観点、または、短期の評価がまだない観点は null（FR-5.6。#591）。 */
+  /** 「現在」（短期の評価）。短期を持たない観点、または、短期の評価がまだない観点は null（FR-5.6）。 */
   current: CurrentResultSchema.nullable(),
+  /** 「期間」（長期の結果）の「不明」の理由。評価前の観点の「不明」は、データ不足。 */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /** 「期間」（長期の結果）の、最新の値の計測日時。長期の評価は最新の値を使わないため、通常は null。 */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 「期間」（長期の結果）の、悪い設備の名前（設備が複数のときだけ。ほかは null。評価前の観点は null。省略は、古いサーバーの応答）。 */
+  worstEquipmentName: z.string().nullable().optional(),
 });
 export type ViewpointCard = z.infer<typeof ViewpointCardSchema>;
 
@@ -120,12 +157,12 @@ export const DashboardResponseSchema = z.object({
   dataFreshness: z.enum(DATA_FRESHNESS_VALUES),
   /**
    * 最終の手動入力の日時（入力・修正した日時。手動入力の論理削除を除く）。手動のみの運用（`dataFreshness` が MANUAL）のときだけ持つ。
-   * 手動入力がまだなければ null（Issue #202）。
+   * 手動入力がまだなければ null。
    */
   lastManualInputAt: IsoDateTimeSchema.nullable().default(null),
   /**
    * 古い設備（選んだ設備。ハウスなら配下のロボット・センサー）。設備ごとの基準（取得間隔 × 3、最低 3 分）を超えて、新しい計測値がない設備
-   * （Issue #198。ADR-0016 の D-12）。まだデータのない設備は含めない。1 件でもあれば、`dataFreshness` は STALE。
+   * （ADR-0016 の D-12）。まだデータのない設備は含めない。1 件でもあれば、`dataFreshness` は STALE。
    */
   staleEquipment: z.array(
     z.object({
@@ -144,6 +181,11 @@ export const DashboardResponseSchema = z.object({
   /** 「期間」（選んだ期間の評価）の観点の数。 */
   periodSummary: StatusCountsSchema,
   viewpoints: z.array(ViewpointCardSchema),
+  /**
+   * 収穫の情報（本日・今月の収穫数と今月の見込み。ADR-0028 の D-3）。ハウスは配下のロボットの合計、ロボットはそのロボット。
+   * センサー、または、ロボットのいないハウスは null（帯を出さない）。以前の応答（持たない）も、null として読む。
+   */
+  harvest: HarvestInfoSchema.nullable().default(null),
 });
 export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;
 
@@ -165,6 +207,13 @@ export const HorizonDiagnosisSchema = z.object({
   evaluatedFrom: IsoDateTimeSchema,
   evaluatedTo: IsoDateTimeSchema,
   evaluatedAt: IsoDateTimeSchema,
+  /**
+   * 「不明」の理由の種類（ADR-0028 の D-1）。「不明」以外は null。画面は、データの入力・取り込みへの案内を、データ不足のときだけ出す。
+   * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
+   */
+  unknownReason: UnknownReasonSchema.nullable().optional(),
+  /** 「現在」（収穫速度・環境適応性）の、使った最新の値の計測日時（古さの上限を超えて、表示用に返した本日の最新の値を含む）。それ以外・使える値がないときは null。 */
+  basisObservedAt: IsoDateTimeSchema.nullable().optional(),
 });
 export type HorizonDiagnosis = z.infer<typeof HorizonDiagnosisSchema>;
 
@@ -210,7 +259,7 @@ export const ViewpointDetailResponseSchema = z.object({
   metrics: z.array(MetricRowSchema),
   /**
    * 「現在」（短期の評価）の、全メトリクス（`metrics` と同じ行・順。値と指標の判定は、短期の結果）。
-   * 短期を持たない観点、短期の評価がまだない観点は null（FR-5.6。#591）。
+   * 短期を持たない観点、短期の評価がまだない観点は null（FR-5.6）。
    */
   currentMetrics: z.array(MetricRowSchema).nullable(),
   /** 判定に使う判断基準（既定値、または変更後）。 */

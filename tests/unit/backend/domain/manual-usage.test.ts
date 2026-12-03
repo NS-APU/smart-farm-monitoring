@@ -1,7 +1,7 @@
 /**
  * 手動入力が、評価に使われるかの判定（D-26。純粋関数）の単体テスト。
  * 合計（累積）の項目は、評価の期間に自動取り込みの値が 1 件でもあれば、自動だけを使い、手動入力は使わない。
- * 保存の応答（項目ごとの「評価に使われるか」）と、計測データの「評価に使われていません」の印（#162）が使う。
+ * 保存の応答（項目ごとの「評価に使われるか」）と、計測データの「評価に使われていません」の印が使う。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -322,6 +322,67 @@ describe('手動入力が評価に使われるかの判定（評価のすべて�
       'USED',
       'USED',
       'USED',
+    ]);
+    expect(result?.usedInAnyPeriod).toBe(true);
+  });
+});
+
+describe('「現在」（短期）の判定の対象は、「現在」を持つ重点 2 観点の項目だけ（ADR-0028 の D-1。24 時間の窓の近似）', () => {
+  it('重点 2 観点の項目（収穫数・環境センサーの項目・ステータスコードなど）は、短期の期間でも判定する', () => {
+    const harvest = cumulative('MANUAL', 450, '02:00');
+    const temperature = observation({
+      equipmentId: SENSOR_ID,
+      itemKey: 'temperatureCelsius',
+      value: 20,
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+    const status = observation({
+      itemKey: 'statusCode',
+      value: 'RUNNING',
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+
+    const results = judgeManualUsageInEvaluationPeriods([harvest, temperature, status], NOW);
+
+    expect(results).toHaveLength(3);
+    for (const result of results) {
+      expect(result.periods[0]).toMatchObject({ horizon: 'SHORT', periodDays: null, used: true });
+    }
+  });
+
+  it('収穫精度だけの項目（傷つけた果実数・誤収穫数・取り残し数）は、「現在」を持たないため、短期の期間の判定を持たない（長期の期間だけ）', () => {
+    const results = judgeManualUsageInEvaluationPeriods(
+      ['damagedFruitCount', 'wrongHarvestCount', 'missedFruitCount'].map((itemKey) =>
+        observation({ itemKey, value: 1, source: 'MANUAL', observedAt: at('02:00') }),
+      ),
+      NOW,
+    );
+
+    expect(results).toHaveLength(3);
+    for (const result of results) {
+      expect(result.periods.map(({ horizon }) => horizon)).not.toContain('SHORT');
+      expect(result.periods).toHaveLength(5);
+    }
+  });
+
+  it('「現在」を持たない観点だけの項目（操作時間・故障回数・緊急停止回数など）は、短期の期間の判定を持たない（長期の期間だけ）', () => {
+    const operation = observation({
+      itemKey: 'operationMinutes',
+      value: 9,
+      source: 'MANUAL',
+      observedAt: at('02:00'),
+    });
+
+    const [result] = judgeManualUsageInEvaluationPeriods([operation], NOW);
+
+    expect(result?.periods.map(({ horizon, periodDays }) => [horizon, periodDays])).toEqual([
+      ['LONG', 1],
+      ['LONG', 7],
+      ['LONG', 30],
+      ['LONG', 60],
+      ['LONG', 90],
     ]);
     expect(result?.usedInAnyPeriod).toBe(true);
   });

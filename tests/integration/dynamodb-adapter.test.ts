@@ -409,7 +409,7 @@ describe('観測値（DynamoDB）', () => {
 
 /**
  * 実際の DynamoDB と同じように、進行中のトランザクションと同じ項目に触れる別のトランザクションを、
- * `TransactionConflict`（`TransactionCanceledException`）で取り消すクライアント（DynamoDB Local は、これを再現しない。#590）。
+ * `TransactionConflict`（`TransactionCanceledException`）で取り消すクライアント（DynamoDB Local は、これを再現しない）。
  * `failNext(count)` を呼ぶと、そのあとのトランザクションを、count 回、競合で取り消す（一時的な競合の再現）。
  */
 type DocumentClient = ReturnType<typeof createDocumentClient>;
@@ -557,7 +557,7 @@ describe('通知（DynamoDB）', () => {
     expect(await notifications.unreadCount(OTHER_USER)).toBe(0);
   });
 
-  describe('既読の同時のトランザクションの競合（TransactionConflict。#590）', () => {
+  describe('既読の同時のトランザクションの競合（TransactionConflict）', () => {
     async function conflictingSetup() {
       const database = createDynamoTestDatabase();
       await database.ready;
@@ -744,7 +744,7 @@ describe('連携（DynamoDB）', () => {
     );
   });
 
-  it('次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない。#203）', async () => {
+  it('次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない）', async () => {
     const database = createDynamoTestDatabase();
     await database.ready;
     const { federation } = createDynamoRepositories({
@@ -801,7 +801,7 @@ describe('連携（DynamoDB）', () => {
     expect(second.nextCursor).toBeNull();
   });
 
-  describe('保存期間（TTL。90 日。ADR-0018 の D-30。#230）', () => {
+  describe('保存期間（TTL。90 日。ADR-0018 の D-30）', () => {
     const NINETY_DAYS_SECONDS = 90 * 24 * 60 * 60;
     const seconds = (iso: string): number => Date.parse(iso) / 1000;
 
@@ -902,7 +902,7 @@ describe('取り込み（DynamoDB）', () => {
     attempts: 1,
   });
 
-  it('取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない。Issue #201）', async () => {
+  it('取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない）', async () => {
     const database = createDynamoTestDatabase();
     await database.ready;
     const { ingestion } = createDynamoRepositories({
@@ -932,7 +932,7 @@ describe('取り込み（DynamoDB）', () => {
     expect(await ingestion.findIngestedFile('robot', 'c.json', 'h3')).toBeUndefined();
   });
 
-  it('取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする（Issue #201）', async () => {
+  it('取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする', async () => {
     const { ingestion } = await setup();
 
     await ingestion.recordSourceStarted('robot', new Date('2026-10-09T02:00:00.000Z'));
@@ -1055,7 +1055,7 @@ describe('変更履歴・手動入力（DynamoDB）', () => {
 
     expect(await ids('desc')).toEqual(['a-5', 'a-3', 'a-1']);
     expect(await ids('asc')).toEqual(['a-1', 'a-3', 'a-5']);
-    // 対象の ID（#155）: 読んだ後に絞る。対象の履歴が少なくても、ページを送れる
+    // 対象の ID: 読んだ後に絞る。対象の履歴が少なくても、ページを送れる
     await auditLogs.add({
       auditId: 'a-6',
       operation: 'DELETE',

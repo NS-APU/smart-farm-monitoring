@@ -103,7 +103,7 @@ test.describe('基本フロー: 判断基準に照らして判定し、注意・
     await expect(sensor).toHaveCount(1);
     await expect(sensor).toContainText('状態の悪化');
     await expect(sensor.locator('.status-badge')).toContainText('異常');
-    await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）');
+    await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）［現在］');
     await expect(sensor).toContainText('温度 40.0℃（異常）、湿度 60.0%（正常）');
     await expect(sensor).toHaveAttribute('data-read-state', 'UNREAD');
     await expect(unreadBadge(page)).not.toHaveText('0');
@@ -348,15 +348,18 @@ test.describe('通知の単位は、設備（D-19 の論点 3。ハウスの集�
 
     const notifications = await environmentNotifications(request);
     expect(notifications.map((item) => item.equipmentId)).toEqual(['SENSOR-02']);
-    expect(notifications[0]?.message).toContain('【異常】環境適応性（環境センサー2）');
+    expect(notifications[0]?.message).toContain('【異常】環境適応性（環境センサー2）［現在］');
     await openNotifications(page);
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(environmentRows(page)).toContainText('環境センサー2');
     // ハウスの結果（最も悪い設備の結果）は、通知せず、ダッシュボードに示す。どの設備かが、診断メッセージの先頭に入る
+    // （診断メッセージは、カードには出さず、観点の詳細で読む）
     await openAs(page, '/');
     const card = page.getByTestId('period-environmentalAdaptability');
     await expect(card.locator('.status-badge')).toContainText('異常');
-    await expect(card.locator('.diagnostic')).toContainText('（環境センサー2）');
+    await expect(card.locator('.diagnostic')).toHaveCount(0);
+    await card.locator('h3').getByRole('link').click();
+    await expect(page.getByTestId('diagnosis')).toContainText('（環境センサー2）');
   });
 });
 
@@ -429,7 +432,7 @@ test.describe('入口: 手動入力（SC-06）の画面で保存すると、評�
     const unreadRows = page.locator('[data-testid="notification-row"][data-read-state="UNREAD"]');
     await expect(environmentRows(page)).toHaveCount(1);
     await expect(unreadBadge(page)).toHaveText(String(await unreadRows.count()));
-    await expect(mainArea(page)).toContainText('【異常】環境適応性（環境センサー1）');
+    await expect(mainArea(page)).toContainText('【異常】環境適応性（環境センサー1）［現在］');
     await shot(page, testInfo, 'uc10-notifications-from-entry');
   });
 
@@ -563,6 +566,9 @@ test.describe('基本フロー: ロボットの異常も、栽培環境の異常
       expect(robot).toHaveLength(1);
       expect(robot[0]?.status).toBe(item.level);
       expect(robot[0]?.message).toContain(`【${item.expected}】収穫精度（収穫ロボット1）`);
+      // 収穫精度は、「現在」を持たない。通知は、「期間の評価」だけで判定し、本文もそれを示す
+      expect(robot[0]?.message).toContain('［期間の評価］');
+      expect(robot[0]?.message).not.toContain('［現在］');
       expect(robot[0]?.readState).toBe('UNREAD');
       await alignBrowserClock(page);
       await openAs(page, '/notifications');
@@ -634,11 +640,12 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
     request,
   }) => {
     await prepareApp(request);
+    // 「現在」の最新の値は、古さの上限（環境センサーの既定の取得間隔 5 分 × 3 = 15 分）の内の値だけを使う。計測は、12 分前・6 分前
     await placeFile(
       request,
       'environment-sensor',
       'sensor.json',
-      sensorJson({ hoursAgo: 2, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({ hoursAgo: 0.2, temperature: 20, humidity: 60, illuminance: 30000, co2: 900 }),
     );
     await apiOk(request, 'POST', '/ingestion/environment-sensor/run');
     expect(await environmentNotifications(request)).toHaveLength(0);
@@ -648,7 +655,7 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
       request,
       'environment-sensor',
       'sensor.json',
-      sensorJson({ hoursAgo: 1, temperature: 28, humidity: 60, illuminance: 30000, co2: 900 }),
+      sensorJson({ hoursAgo: 0.1, temperature: 28, humidity: 60, illuminance: 30000, co2: 900 }),
     );
     await apiOk(request, 'POST', '/ingestion/environment-sensor/run');
 

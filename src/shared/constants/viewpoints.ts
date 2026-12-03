@@ -50,6 +50,29 @@ export function findViewpointMeta(viewpointId: string): ViewpointMeta | undefine
   return VIEWPOINT_BY_ID.get(viewpointId);
 }
 
+/**
+ * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。画面が、「現在」の見出しの基準（最新の値）を示すために使う。
+ * 「現在」を持たない観点は、キーがない。観点の定義（backend の `shortWindow`）と一致することを、テストで確かめる。
+ * - LATEST: 最新の値
+ * 収穫精度の「本日」の窓（CALENDAR_DAY）は、収穫精度の「現在」をやめたため、なくした。
+ */
+export type ShortWindowKind = 'LATEST';
+
+export const SHORT_WINDOW_KIND_BY_VIEWPOINT: Readonly<
+  Partial<Record<ViewpointId, ShortWindowKind>>
+> = {
+  harvestSpeed: 'LATEST',
+  environmentalAdaptability: 'LATEST',
+};
+
+/**
+ * 重点 2 観点（収穫速度・環境適応性。表示順）。「現在」（短期の評価）を持つ観点で、ダッシュボードの「現在」セクションに、
+ * 大きなカードで示す（ADR-0028 の D-1）。「現在」の窓を持つ観点の定義から導く。
+ */
+export const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOINT_IDS.filter(
+  (id) => SHORT_WINDOW_KIND_BY_VIEWPOINT[id] !== undefined,
+);
+
 /** 満足度の入力対象となる観点（満足度以外の9観点）。 */
 export const SATISFACTION_TARGET_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOINT_IDS.filter(
   (id) => id !== 'satisfaction',

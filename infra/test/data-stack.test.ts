@@ -139,7 +139,7 @@ function resourcesOfType(type: string): PoolResource[] {
   return Object.values(resources).filter((resource) => resource.Type === type);
 }
 
-describe('データ（Cognito）のスタック（Issue #74。ADR-0008）', () => {
+describe('データ（Cognito）のスタック（ADR-0008）', () => {
   it('ユーザープールは 1 つ。管理者だけが、ユーザーを作る（自己登録・メール・MFA・パスワードの回復なし）。ユーザー名は、大文字・小文字を区別する', () => {
     const [pool, ...rest] = resourcesOfType('AWS::Cognito::UserPool');
 

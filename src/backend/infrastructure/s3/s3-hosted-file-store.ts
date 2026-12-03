@@ -1,5 +1,5 @@
 /**
- * 自前のファイルサーバー（Issue #298。ADR-0027）の、S3 の保管先（HostedFileStorePort の実装）。
+ * 自前のファイルサーバー（ADR-0027）の、S3 の保管先（HostedFileStorePort の実装）。
  * 設備ごとのファイルパス（`/robot/<設備>/latest.json` など）を、バケットの `files/` の下の、同じパスのオブジェクトとして置く。
  * `PutObject` は、同じキーの置き換えが原子的で、書き換えの途中のファイルを、読み手に見せない（データ定義 6 章の、望ましい書き換え方式）。
  * ファイルがないときは、`HeadObject` は `NotFound`、`GetObject` は `NoSuchKey` を返す（実行ロールに、バケットの `s3:ListBucket` がないと、

@@ -78,12 +78,12 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
 
     // 1. 評価観点を選ぶ（環境適応性: 異常）
     await page
-      .getByTestId('card-environmentalAdaptability')
+      .getByTestId('period-environmentalAdaptability')
       .locator('h3')
       .getByRole('link')
       .click();
 
-    // ダッシュボードの上の右からのドロワーに開く（Issue #357）。ここでは、全画面のページで、内容を確認する
+    // ダッシュボードの上の右からのドロワーに開く。ここでは、全画面のページで、内容を確認する
     await expect(page.getByRole('dialog', { name: /環境適応性/ })).toBeVisible();
     await page.getByRole('dialog').getByRole('link', { name: 'ページで開く' }).click();
     await expect(page).toHaveURL(/\/viewpoints\/environmentalAdaptability/);
@@ -165,7 +165,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
 
     const short = page.getByTestId('diagnosis-current');
     const long = page.getByTestId('diagnosis-period');
-    await expect(short).toContainText('現在（直近24時間）');
+    await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('判定の対象期間: 2026/10/08 12:00:00 〜 2026/10/09 12:00:00');
     await expect(long).toContainText('期間の評価（直近7日）');
@@ -438,7 +438,7 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この設備では評価しない観点です',
     );
-    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨と、ハウスへの切り替えを示す（#156）
+    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨と、ハウスへの切り替えを示す
     await expect(page.getByTestId('not-applicable')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この観点（収穫精度）は、ロボットとハウスで評価します（センサーでは評価しません）',
@@ -453,7 +453,7 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     ).toContainText('収穫ロボット1');
   });
 
-  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、観点の詳細を表示できる（#156）', async ({
+  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、観点の詳細を表示できる', async ({
     page,
     request,
   }) => {
@@ -1020,7 +1020,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     );
     await expect(page.getByRole('radio', { name: '短期' })).toHaveCount(0);
     await expect(page.getByRole('radio', { name: '長期' })).toHaveCount(0);
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在（直近24時間）');
+    await expect(page.getByTestId('diagnosis-current')).toContainText('現在 ─ 最新の値');
     await expect(
       page
         .getByTestId('diagnosis-current')
@@ -1030,7 +1030,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     await expect(page).not.toHaveURL(/periodDays|horizon/);
   });
 
-  test('期間を選ぶと、その期間の平均で診断する（当日・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、直近 24 時間', async ({
+  test('期間を選ぶと、その期間の平均で診断する（直近 24 時間・7・30日で、正常 → 注意に変わる）。「現在」は、期間によらず、最新の値', async ({
     page,
     request,
   }) => {
@@ -1046,7 +1046,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     );
     await openDetail(page, 'environmentalAdaptability', '?periodDays=1');
     await expectMetric(page, 'temperatureCelsius', { value: '20.0℃', judgement: '正常' });
-    await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（当日）');
+    await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近 24 時間）');
 
     await page.getByLabel('期間').selectOption({ label: '直近7日' });
     await expectMetric(page, 'temperatureCelsius', { value: '20.0℃', judgement: '正常' });

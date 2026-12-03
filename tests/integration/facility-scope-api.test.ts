@@ -1,5 +1,5 @@
 /**
- * 閲覧系の API の、閲覧範囲（割り当てたハウス）による絞り込みの結合テスト（Issue #330。ADR-0013。FR-9.8）。
+ * 閲覧系の API の、閲覧範囲（割り当てたハウス）による絞り込みの結合テスト（ADR-0013。FR-9.8）。
  * 一般ユーザー（ロール general）は、割り当てられたハウス（配下のロボット・センサーを含む）だけを閲覧できる。範囲外の設備は、存在しないもの
  * （404）として扱い、設備の有無を漏らさない。割り当てがない一般ユーザーは、何も閲覧できない。管理者は、全設備。
  * 対象: 設備の階層・ダッシュボード・観点の詳細・推移・観測値・手動入力（一覧・登録・修正・削除）。
@@ -274,7 +274,7 @@ describe('手動入力（一覧・登録・修正・削除）', () => {
     await expectNotFound(await call('PUT', otherEntryId, entryBody(ROBOT_2_ID)));
     await expectNotFound(await call('PUT', ownEntryId, entryBody(ROBOT_2_ID)));
     await expectNotFound(await call('DELETE', otherEntryId));
-    // 削除は、保存と同じ形（評価の状態・関連観点のステータス）を返す（200。Issue #150）
+    // 削除は、保存と同じ形（評価の状態・関連観点のステータス）を返す（200）
     const deleted = await call('DELETE', ownEntryId);
     expect(deleted.status).toBe(200);
     expect(await deleted.json()).toMatchObject({ entry: { entryId: ownEntryId, isDeleted: true } });

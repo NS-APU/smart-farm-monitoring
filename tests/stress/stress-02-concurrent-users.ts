@@ -121,7 +121,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
         'ダッシュボード（SC-02）',
         'dashboardInitial',
         {
-          act: () => page.getByLabel('対象のハウス').selectOption(equipment[0] ?? ''),
+          act: () => page.getByLabel(/^対象(?!の)/).selectOption(equipment[0] ?? ''),
           respond: () => expectDashboardShown(page, equipment[1]),
         },
       );
@@ -131,7 +131,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
         'ダッシュボード（SC-02）',
         'dashboardInitial',
         {
-          act: () => page.getByLabel('対象のハウス').selectOption('HOUSE-01'),
+          act: () => page.getByLabel(/^対象(?!の)/).selectOption('HOUSE-01'),
           respond: () => expectDashboardShown(page, '負荷試験ハウス1'),
         },
       );
@@ -146,7 +146,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
           {
             act: () =>
               page
-                .getByTestId(`card-${viewpoint.id}`)
+                .getByTestId(`period-${viewpoint.id}`)
                 .getByRole('heading')
                 .getByRole('link')
                 .click(),
@@ -174,7 +174,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
           respond: () => expectDetailShown(page),
         },
       );
-      // 観点の詳細のドロワーを閉じる（次は、メニューで移る。ドロワーを開いたままでは、メニューを押せない。Issue #357）
+      // 観点の詳細のドロワーを閉じる（次は、メニューで移る。ドロワーを開いたままでは、メニューを押せない）
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await m(
@@ -197,7 +197,7 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
         'screen',
         {
           act: async () => {
-            // 値の順の並べ替えは、期間（31 日以内）が必須（#91）。直近 30 日を指定する
+            // 値の順の並べ替えは、期間（31 日以内）が必須。直近 30 日を指定する
             await page
               .getByLabel('期間（開始日）')
               .fill(jstInput(new Date(Date.now() - 30 * 86_400_000)).slice(0, 10));

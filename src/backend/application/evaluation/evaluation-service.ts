@@ -6,6 +6,10 @@
  * 定期（データ途絶の確認）、初期データの投入後、開発用 API からの再評価。
  */
 
+import {
+  HARVEST_CURRENT_UPDATE_DAYS,
+  HARVEST_DAILY_WINDOW_DAYS,
+} from '@smart-farm/shared/constants/harvest';
 import { CUMULATIVE_ITEM_KEYS } from '@smart-farm/shared/constants/items';
 import {
   defaultPeriodDays,
@@ -16,21 +20,32 @@ import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
 import { PERIOD_DAYS_OPTIONS, type Horizon } from '@smart-farm/shared/constants/status';
 import type { EquipmentId } from '@smart-farm/shared/schemas/common';
-import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import { staleThresholdMinutesOf, type Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
-import { MS_PER_DAY } from '@smart-farm/shared/time';
+import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
+import { MS_PER_DAY, toIsoOrNull } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import {
   CURRENT_EVALUATION_READ_DAYS,
   evaluateScope,
   type EvaluationDraft,
+  type ShortBasis,
 } from '../../domain/evaluation/scope-evaluator.ts';
+import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
+import {
+  computeDailyHarvest,
+  harvestRangeStart,
+  mergeDailyHarvestDays,
+} from '../../domain/harvest/daily-harvest.ts';
 import { aggregateWorstResults } from '../../domain/evaluation/worst-result.ts';
 import {
   isNotifiableStatusChange,
   isStatusChangeNotificationUnit,
+  selectStatusChangeHorizon,
 } from '../../domain/notification-rules.ts';
+import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
+import type { IngestionSettings } from '../ingestion/ingestion-settings.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import { errorLogFields } from '../error-fields.ts';
 import type { Logger } from '../ports/logger-port.ts';
@@ -107,7 +122,7 @@ export interface EvaluationService {
     equipmentIds: readonly EquipmentId[],
   ): Promise<EvaluationRunSummary>;
   /**
-   * 指定した設備と、その設備を含むハウスの、「現在」（短期の評価）だけを評価し、短期の結果だけを保存する（Issue #591）。
+   * 指定した設備と、その設備を含むハウスの、「現在」（短期の評価）だけを評価し、短期の結果だけを保存する。
    * 手動入力の保存の直後（AWS の `EVALUATION_ON_WRITE=deferred`）に、同期して実行する。読む観測値は、直近 7 日分（定期の評価は 90 日分）。
    * 長期の結果（「期間の評価」）は、触らない（定期の評価が更新する）。状態の変化の処理（通知・連携・変化の記録）は、行わない
    * （同じ回の長期の結果を起点にするため。定期の評価に任せる）。結果の保存は、評価の日時が新しいときだけ（古い評価が、新しい結果を上書きしない）。
@@ -128,7 +143,13 @@ export interface EvaluationServiceDeps {
   readonly notifications: NotificationService;
   readonly federation: FederationService;
   readonly clock: ClockPort;
-  readonly settings: Pick<AppSettings, 'defaultIngestionIntervalMinutes' | 'notification'>;
+  /** 「現在」の、最新の値の古さの上限（設備の「データが古い」の基準）に、取得間隔の倍数（`staleAfterIntervals`）を使う。 */
+  readonly settings: Pick<
+    AppSettings,
+    'defaultIngestionIntervalMinutes' | 'staleAfterIntervals' | 'notification'
+  >;
+  /** 設備が、自動取り込みの対象か（取り込み元の有効・取得先）の判定に使う。 */
+  readonly ingestionSettings: Pick<IngestionSettings, 'listSources'>;
   readonly logger: Logger;
 }
 
@@ -154,7 +175,17 @@ function toResult(
     evaluatedFrom: draft.evaluatedFrom.toISOString(),
     evaluatedTo: draft.evaluatedTo.toISOString(),
     evaluatedAt: evaluatedAt.toISOString(),
+    unknownReason: evaluation.unknownReason,
+    basisObservedAt: toIsoOrNull(draft.basisObservedAt),
   };
+}
+
+/**
+ * 保存済みの結果のうち、読んで使うもの。「現在」（短期）を持たない観点の短期の結果（以前の評価が保存した分。削除せず、残してある）は、
+ * 除く（ハウスの集約・状態の変化の判定が、使わない。ADR-0028 の D-1）。
+ */
+function hasCurrentEvaluation(result: EvaluationResult): boolean {
+  return result.horizon === 'LONG' || getViewpointDefinition(result.viewpointId).hasShortHorizon;
 }
 
 /** 指定した設備と、それを含むハウスを、設備の登録の順に返す。 */
@@ -206,7 +237,26 @@ function shouldShareReads(targets: readonly Equipment[]): boolean {
 }
 
 export function createEvaluationService(deps: EvaluationServiceDeps): EvaluationService {
-  const { repositories, criteria, notifications, federation, clock, settings, logger } = deps;
+  const {
+    repositories,
+    criteria,
+    notifications,
+    federation,
+    clock,
+    settings,
+    ingestionSettings,
+    logger,
+  } = deps;
+
+  /**
+   * 「現在」の、最新の値の古さの上限。自動取り込みの対象の設備は、その設備の「データが古い」の基準。手動入力だけの設備・ハウスは、上限がない
+   * （24 時間の窓。ハウスは、配下の結果から求め、配下にない観点だけ、自身の観測値で評価する）。
+   */
+  function shortBasisOf(equipment: Equipment, sources: readonly IngestionSource[]): ShortBasis {
+    return isAutoIngestionTarget(equipment, sources)
+      ? { staleLimitMinutes: staleThresholdMinutesOf(equipment, settings.staleAfterIntervals) }
+      : {};
+  }
 
   /**
    * 評価の単位の観測値を読む。`shared` があれば、設備ごとに読み、同じ回の中で、同じ設備を読み直さない
@@ -260,9 +310,10 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   ): Promise<EvaluationResult[]> {
     const members = await Promise.all(
       memberEquipmentOf(house, allEquipment).map(async (member) => {
-        const results =
+        const results = (
           evaluatedInRun.get(member.equipmentId) ??
-          (await repositories.evaluations.listLatest(member.equipmentId));
+          (await repositories.evaluations.listLatest(member.equipmentId))
+        ).filter(hasCurrentEvaluation);
         return {
           equipmentName: member.name,
           results:
@@ -276,6 +327,52 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   }
 
   /**
+   * ロボットの日ごとの収穫数を、評価で読んだ観測値から作り直して保存する（ADR-0028 の D-4）。評価のジョブ・取り込みのあと・手動入力の保存の直後・
+   * デモの投入が、すべて、ロボットの評価を通るため、ここ 1 か所に置く。
+   * 通常の評価は、窓（38 日）の全体を作り直す。「現在」だけの評価は、読んだ 7 日分から、直近の日だけを再計算して、保存済みの日と合わせる。
+   * 保存済みの項目がなければ、書かない（7 日分だけの項目は、今月を少なく見せるため。最初の通常の評価が、38 日分を作る）。
+   * 書き込みの失敗は、評価を失敗にしない（収穫量は、評価の結果の補助の値。次の評価が、作り直す）。
+   */
+  async function saveDailyHarvest(
+    equipment: Equipment,
+    reads: ObservationReads,
+    now: Date,
+    days: number,
+  ): Promise<void> {
+    try {
+      const isFullWindow = days >= HARVEST_DAILY_WINDOW_DAYS;
+      // 窓の全体を作り直すときは、保存済みの日を使わない（読み取りを省く）
+      const existing = isFullWindow
+        ? undefined
+        : await repositories.evaluations.getDailyHarvest(equipment.equipmentId);
+      if (!isFullWindow && existing === undefined) {
+        return;
+      }
+      const recomputed = computeDailyHarvest({
+        equipmentId: equipment.equipmentId,
+        ...reads,
+        now,
+        days,
+      });
+      await repositories.evaluations.saveDailyHarvest({
+        equipmentId: equipment.equipmentId,
+        days: mergeDailyHarvestDays(
+          existing?.days ?? [],
+          recomputed,
+          harvestRangeStart(now, days),
+          now,
+        ),
+        updatedAt: now.toISOString(),
+      });
+    } catch (error) {
+      logger.error('日ごとの収穫数の保存に失敗しました', {
+        equipmentId: equipment.equipmentId,
+        ...errorLogFields(error),
+      });
+    }
+  }
+
+  /**
    * 設備の観点（短期・長期の各期間）を評価し、結果を保存する。設備（ロボット・センサー）は、その設備の観測値だけで評価する。
    * ハウスは、ロボットの観点・環境適応性を、配下の設備の最も悪い結果にし、運用面の観点（データ活用度合い・満足度）を、
    * ハウスと配下の観測値で評価する（D-19）。
@@ -286,12 +383,18 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     evaluatedInRun: ReadonlyMap<EquipmentId, readonly EvaluationResult[]>,
     statusCodes: ReadonlyMap<string, StatusCodeDefinition>,
     criteriaMap: ReadonlyMap<ViewpointId, ViewpointCriteria>,
+    sources: readonly IngestionSource[],
     now: Date,
     shared: SharedReads | undefined,
-    /** 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価（#591）は、短期だけを、直近 7 日分。 */
-    mode: { readonly horizons?: readonly Horizon[]; readonly readDays: number } = {
-      readDays: LONGEST_PERIOD_DAYS,
-    },
+    /**
+     * 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価は、短期だけを、直近 7 日分。
+     * `harvestDays` は、日ごとの収穫数（ロボット）を再計算する日数（今日を含む）。
+     */
+    mode: {
+      readonly horizons?: readonly Horizon[];
+      readonly readDays: number;
+      readonly harvestDays: number;
+    } = { readDays: LONGEST_PERIOD_DAYS, harvestDays: HARVEST_DAILY_WINDOW_DAYS },
   ): Promise<EvaluationResult[]> {
     const scope = resolveEvaluationScope(equipment, allEquipment);
     const aggregated =
@@ -326,12 +429,21 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       expectedStreams: scope.expectedStreams,
       coverageSlotMinutes: settings.defaultIngestionIntervalMinutes,
       horizons: mode.horizons,
+      shortBasis: shortBasisOf(equipment, sources),
     });
 
     const results = [...aggregated, ...drafts.map((draft) => toResult(draft, equipment, now))];
     // 結果は、観点・期間ごとに別のキーで、互いに独立のため、並列に保存する（1件ずつ待つと、DynamoDB への往復が、
-    // 結果の数だけ直列になり、手動入力・取り込みの保存の応答が遅くなる。Issue #79）
+    // 結果の数だけ直列になり、手動入力・取り込みの保存の応答が遅くなる）
     await Promise.all(results.map((result) => repositories.evaluations.saveLatest(result)));
+    if (equipment.equipmentType === 'ROBOT') {
+      await saveDailyHarvest(
+        equipment,
+        { observations, baselineObservations },
+        now,
+        mode.harvestDays,
+      );
+    }
     return results;
   }
 
@@ -341,7 +453,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
    * 判定して、通知する（D-37・D-38・D-42）。通知の単位は、設備（ハウスの集約の結果は通知しない。ADR-0019 の「通知の単位」）。
    * 通知しない変化も、連携キューへの積み込みと、状態の変化の記録は行う。
    * 順序は、通知の作成 → 連携キューへの積み込み → 状態の変化の記録。**記録を、完了の印として、最後に行う**。
-   * どれかが失敗したら、記録しないため、次の評価で、同じ変化として再試行される（通知・連携が、永久に失われない。Issue #561）。
+   * どれかが失敗したら、記録しないため、次の評価で、同じ変化として再試行される（通知・連携が、永久に失われない）。
    * 記録の前に、通知・連携が済んでいる場合は、再試行で、通知・連携の項目が重複しうる（取りこぼしより重複を許容する。
    * 連携の重複は、ADR-0016 の D-06・ADR-0024 の 5 章のとおり、受け入れる）。
    */
@@ -357,7 +469,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       (result) =>
         result.horizon === 'LONG' && result.periodDays === defaultPeriodDays(result.viewpointId),
     );
-    // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む（Issue #79）。
+    // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む。
     // 通知・連携・変化の記録は、観点の順に、1件ずつ行う（通知・連携の順序と重複の抑制を、変えない）
     const previousChanges = await Promise.all(
       defaultLongResults.map((longResult) =>
@@ -392,14 +504,23 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
             now,
             recurrenceMinutes: settings.notification.recurrenceAfterNormalMinutes,
           });
+        // 連携は、同じ悪さのときに「期間の評価」を送る（従来どおり）。「現在」の指標は、本日・最新の値に変わったため、
+        // 外部に渡す指標の意味を変えない。通知（下）は、同じ悪さのとき「現在」を選ぶ（推奨アクションの帯と同じ。ADR-0028 の D-1）
         const basis =
           [longResult, shortResult].find((result) => result?.status === status) ?? longResult;
         if (notifiable) {
+          const notificationHorizon = selectStatusChangeHorizon(
+            status,
+            shortResult?.status ?? null,
+          );
+          const notificationBasis =
+            notificationHorizon === 'SHORT' && shortResult !== undefined ? shortResult : longResult;
           await notifications.notifyStatusChange({
             equipment,
             viewpointId,
             status,
-            diagnosticMessage: basis.diagnosticMessage,
+            horizon: notificationHorizon,
+            diagnosticMessage: notificationBasis.diagnosticMessage,
           });
           notified += 1;
         }
@@ -445,6 +566,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     const statusCodeList = await repositories.statusCodes.list({ includeDeleted: true });
     const statusCodes = new Map(statusCodeList.map((definition) => [definition.code, definition]));
     const criteriaMap = await criteria.getAllEffective();
+    const sources = await ingestionSettings.listSources();
 
     let resultsSaved = 0;
     let statusChanges = 0;
@@ -462,6 +584,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           evaluatedInRun,
           statusCodes,
           criteriaMap,
+          sources,
           now,
           sharedReads,
         );
@@ -504,7 +627,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   }
 
   /**
-   * 「現在」だけの評価（#591）。`execute` と同じく、配下の設備を先に評価し、ハウスは、そのあとに、配下の設備の短期の結果から求める。
+   * 「現在」だけの評価。`execute` と同じく、配下の設備を先に評価し、ハウスは、そのあとに、配下の設備の短期の結果から求める。
    * 状態の変化の処理は、行わない。
    */
   async function executeCurrent(
@@ -519,7 +642,12 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     const statusCodeList = await repositories.statusCodes.list({ includeDeleted: true });
     const statusCodes = new Map(statusCodeList.map((definition) => [definition.code, definition]));
     const criteriaMap = await criteria.getAllEffective();
-    const mode = { horizons: ['SHORT'] as const, readDays: CURRENT_EVALUATION_READ_DAYS };
+    const sources = await ingestionSettings.listSources();
+    const mode = {
+      horizons: ['SHORT'] as const,
+      readDays: CURRENT_EVALUATION_READ_DAYS,
+      harvestDays: HARVEST_CURRENT_UPDATE_DAYS,
+    };
 
     let resultsSaved = 0;
     const failures: unknown[] = [];
@@ -534,6 +662,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           evaluatedInRun,
           statusCodes,
           criteriaMap,
+          sources,
           now,
           sharedReads,
           mode,

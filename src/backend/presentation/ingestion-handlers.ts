@@ -17,7 +17,7 @@ import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
 import { parseInput, parseJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 
-/** 取り込みログの絞り込み（Issue #201）。結果: SUCCESS＝成功、FAILURE＝失敗（一部成功を含む）。期間: 開始日時（両端を含む）。 */
+/** 取り込みログの絞り込み。結果: SUCCESS＝成功、FAILURE＝失敗（一部成功を含む）。期間: 開始日時（両端を含む）。 */
 const IngestionLogQuerySchema = PageQuerySchema.extend({
   sourceId: z.string().min(1).max(100).optional(),
   equipmentId: z.string().min(1).max(100).optional(),
@@ -35,7 +35,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       const input = await parseJsonBody(c, IngestionSettingsUpdateRequestSchema);
       return c.json(await deps.ingestionAdminService.update(input, actorOf(c)));
     },
-    // 設備ごとの接続（Issue #367。ADR-0026）
+    // 設備ごとの接続（ADR-0026）
     async 'PUT /ingestion/equipment/:equipmentId/connection'(c) {
       const equipmentId = parseInput(EquipmentIdSchema, pathParam(c, 'equipmentId'));
       const input = await parseJsonBody(c, EquipmentConnectionUpdateSchema);
@@ -64,7 +64,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       const equipmentId = parseInput(EquipmentIdSchema, pathParam(c, 'equipmentId'));
       return c.json(await deps.ingestionAdminService.testEquipmentConnection(equipmentId));
     },
-    // 画面から、設備ごとの取り込み用のファイルを置く（Issue #565。ADR-0027）。本文は、ファイルそのもの（JSON のテキスト）
+    // 画面から、設備ごとの取り込み用のファイルを置く（ADR-0027）。本文は、ファイルそのもの（JSON のテキスト）
     async 'POST /ingestion/equipment/:equipmentId/source-file/check'(c) {
       const equipmentId = parseInput(EquipmentIdSchema, pathParam(c, 'equipmentId'));
       return c.json(
@@ -95,7 +95,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
         }),
       );
     },
-    // 連携先の設定（接続先は書き込み専用。ADR-0024。Issue #177）
+    // 連携先の設定（接続先は書き込み専用。ADR-0024）
     async 'GET /federation/settings'(c) {
       return c.json(await deps.federationAdminService.describe());
     },
@@ -110,7 +110,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       const query = parseQuery(c, PageQuerySchema);
       return c.json(await deps.ingestionAdminService.listFederationLogs(query));
     },
-    // ハウス別の記録（一般ユーザー向け。閲覧できるハウスの分だけ。Issue #332）
+    // ハウス別の記録（一般ユーザー向け。閲覧できるハウスの分だけ）
     async 'GET /ingestion/facility-logs'(c) {
       const query = parseQuery(c, PageQuerySchema);
       return c.json(

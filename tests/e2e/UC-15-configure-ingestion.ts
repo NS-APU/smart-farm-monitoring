@@ -4,12 +4,12 @@
  * ユースケースシナリオ（use-cases.md）:
  *   基本フロー  1. 農作業者が、取り込みの設定（接続先、認証情報）を入力する（接続・取得間隔は、設備ごとの設定。UC-12・UC-15 のファイルサーバー接続の E2E）
  *               2. システムが、設定を保存する
- *               3. 農作業者が、接続テストを実行し、結果を確認する（SC-11 の設備ごとの表。Issue #367）
+ *               3. 農作業者が、接続テストを実行し、結果を確認する（SC-11 の設備ごとの表）
  *               4. 農作業者が、必要に応じて、手動で即時に取得する
  *   代替フロー  接続テストに失敗した場合は、失敗した旨を表示する（内部情報は表示しない。NFR-5.6）。設定の値が不正な場合は、保存しない
  *   事後条件    取り込みの設定が保存されている。以降の自動取り込み（UC-08、UC-09）に使われる
  *
- * 値の同値分割: 取り込み元の設定の変更（API。有効／無効だけ。接続は設備ごと〔Issue #367〕のため、接続・接続先の参照名は持たない。
+ * 値の同値分割: 取り込み元の設定の変更（API。有効／無効だけ。接続は設備ごとのため、接続・接続先の参照名は持たない。
  * 正常・取り込み元が存在しない・重複・有効／無効が真偽値でない・空の一覧・旧項目の接続先の参照名〔無視〕）、
  * 有効／無効、接続テスト（設備ごと。成功・ファイルサーバー停止・接続先が未設定・ファイルのパスなし）、即時取得（成功・一部成功・失敗・二重実行）、
  * 権限（設定・実行できる・参照のみ）。
@@ -74,7 +74,7 @@ test.describe('基本フロー: 取り込み元ごとの設定を入力・保存
     ] as const) {
       const card = sourceCard(page, sourceId);
       await expect(card.getByRole('heading', { name: SOURCE_NAMES[sourceId] })).toBeVisible();
-      // 取得間隔は、設備ごとの設定（設備管理。#197）。この画面には、入力欄を出さず、案内を示す
+      // 取得間隔は、設備ごとの設定（設備管理）。この画面には、入力欄を出さず、案内を示す
       await expect(card.getByLabel('取得間隔')).toHaveCount(0);
       await expect(page.getByTestId(`interval-moved-${sourceId}`)).toHaveText(
         '取得間隔は、設備ごとに、設備管理で設定します',
@@ -449,14 +449,14 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
     request,
   }) => {
     await prepareApp(request);
-    // 取得間隔は、設備ごとの設定（#197）。ロボットを 1 時間にする（環境センサーは、既定の 5 分）
+    // 取得間隔は、設備ごとの設定。ロボットを 1 時間にする（環境センサーは、既定の 5 分）
     await setEquipmentInterval(request, ROBOT_ID, 60);
     // 定期の取り込みの対象は、ファイルのパスを持つ設備（ADR-0023）。ロボット・環境センサーに、ファイルを置く
     await placeFixture(request, 'robot', 'robot/robot-sample-001.json');
     await placeFixture(request, 'environment-sensor', 'environment-sensor/sensor-sample-001.json');
     await openIngestion(page);
 
-    // 新しいデータがない実行は、取り込みのログに残さない（Issue #201）ため、取り込み元ごとの「最終の実行」で、実行したかを確かめる
+    // 新しいデータがない実行は、取り込みのログに残さないため、取り込み元ごとの「最終の実行」で、実行したかを確かめる
     await runJob(request, 'JB-01');
     await advanceMinutes(request, 30);
     await runJob(request, 'JB-01');

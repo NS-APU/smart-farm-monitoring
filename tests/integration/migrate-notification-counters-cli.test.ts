@@ -1,5 +1,5 @@
 /**
- * 既存の通知の移行コマンド（`pnpm migrate-notification-counters`。Issue #331。ADR-0013・ADR-0019 の D-41）の結合テスト。
+ * 既存の通知の移行コマンド（`pnpm migrate-notification-counters`。ADR-0013・ADR-0019 の D-41）の結合テスト。
  * 通知に、閲覧範囲のハウス（facilityId）がなかった以前の通知に、ハウスを補い、ハウスごとのカウンター（通知の総数・利用者ごとの既読数）を
  * 再集計する。DynamoDB は DynamoDB Local（実際の AWS には、接続しない）。
  */

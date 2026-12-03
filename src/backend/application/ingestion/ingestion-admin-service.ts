@@ -1,6 +1,6 @@
 /**
  * 取り込み設定・状況のユースケース（UC-15、UC-16。FR-1.4〜1.8、FR-8.3）。
- * 取り込み元ごとの有効／無効の設定、設備ごとの接続・認証情報（Issue #367。ADR-0026。取得間隔は、設備ごと）、設定と状況（解釈に使う仕様の版・状態、最終の取得）、
+ * 取り込み元ごとの有効／無効の設定、設備ごとの接続・認証情報（ADR-0026。取得間隔は、設備ごと）、設定と状況（解釈に使う仕様の版・状態、最終の取得）、
  * 取り込みのログと連携の結果の参照。認証情報の値は、扱わない・返さない（NFR-5.4）。
  */
 
@@ -54,7 +54,7 @@ export interface IngestionAdminService {
   describe(): Promise<IngestionSettingsResponse>;
   update(input: IngestionSettingsUpdateRequest, actor: UserId): Promise<IngestionSettingsResponse>;
   /**
-   * 設備ごとの接続を保存する（Issue #367。ADR-0026）。ロボット・センサーだけ。内部のアドレスは拒否する。
+   * 設備ごとの接続を保存する（ADR-0026）。ロボット・センサーだけ。内部のアドレスは拒否する。
    * 認証情報の値は、含めない（`setEquipmentCredentials` で、別に登録する）。
    */
   setEquipmentConnection(
@@ -76,7 +76,7 @@ export interface IngestionAdminService {
   /** 設備 1 つの接続テスト（設備がなければ NOT_FOUND）。 */
   testEquipmentConnection(equipmentId: EquipmentId): Promise<ConnectionTestResponse>;
   /**
-   * 設備のファイルを、置く前に検査する（取り込みと同じ解釈。何も保存しない。Issue #565）。設備がなければ NOT_FOUND。
+   * 設備のファイルを、置く前に検査する（取り込みと同じ解釈。何も保存しない）。設備がなければ NOT_FOUND。
    * ハウス・ファイルのパスがない設備は、検証エラー。内容が置けないときは、ok: false と理由を返す（エラーにしない）。
    */
   checkSourceFile(equipmentId: EquipmentId, content: string): Promise<SourceFileInspection>;
@@ -107,10 +107,10 @@ export interface IngestionAdminService {
 
 export interface IngestionAdminServiceDeps {
   readonly ingestionSettings: IngestionSettings;
-  /** 設備ごとの接続（Issue #367。ADR-0026）。 */
+  /** 設備ごとの接続（ADR-0026）。 */
   readonly equipmentConnections: EquipmentConnections;
   readonly ingestion: IngestionRepository;
-  /** 設備（取り込み元の最終の実行を、その種別の設備の最終の実行から求める。Issue #201）。 */
+  /** 設備（取り込み元の最終の実行を、その種別の設備の最終の実行から求める）。 */
   readonly equipment: Pick<EquipmentRepository, 'list' | 'get'>;
   readonly federation: FederationRepository;
   readonly ingestionService: Pick<
@@ -121,12 +121,12 @@ export interface IngestionAdminServiceDeps {
   readonly audit: AuditService;
   /** 秘密情報の保管先（認証情報の値の保存と、状態の確認）。 */
   readonly secrets: SecretPort;
-  /** 画面から置くファイルの保管先（Issue #565）。未設定は、置く機能が使えない（SERVICE_UNAVAILABLE）。 */
+  /** 画面から置くファイルの保管先。未設定は、置く機能が使えない（SERVICE_UNAVAILABLE）。 */
   readonly hostedFileStore?: HostedFileStorePort | undefined;
   readonly clock: ClockPort;
   /** 保管先の失敗の記録用（エラーの種類の名前だけを出す。内容・パスは出さない）。 */
   readonly logger?: Logger | undefined;
-  /** 接続設定の接続先が、許可されるか（内部のアドレスを拒否する。Issue #172）。省略は、すべて許可。 */
+  /** 接続設定の接続先が、許可されるか（内部のアドレスを拒否する）。省略は、すべて許可。 */
   readonly isConnectionAllowed?: (connection: FileServerConnection) => boolean;
   /** 「データが古い」の基準の倍数（STALE_AFTER_INTERVALS。ダッシュボードと同じ）。設備ごとの基準（分）を返すのに使う。 */
   readonly staleAfterIntervals: number;
@@ -240,7 +240,7 @@ export function createIngestionAdminService(
 
   async function describe(): Promise<IngestionSettingsResponse> {
     const sources = await ingestionSettings.listSources();
-    // 取り込み元の最終の実行・最終の成功は、その種別の設備の、最終の実行から求める（設備ごとに持つ。Issue #201）
+    // 取り込み元の最終の実行・最終の成功は、その種別の設備の、最終の実行から求める（設備ごとに持つ）
     const [equipment, runs, ownConnections] = await Promise.all([
       equipmentRepository.list(),
       ingestion.listEquipmentRuns(),

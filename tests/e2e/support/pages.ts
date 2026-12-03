@@ -17,24 +17,24 @@ export function rowBy(testId: string, attribute: string): (page: Page, value: st
   return (page, value) => page.locator(`[data-testid="${testId}"][${attribute}="${value}"]`);
 }
 
-/** ダッシュボードの観点のカード。 */
+/** ダッシュボードの観点のカード（「期間の評価」セクションのカード。10 観点すべてにある）。 */
 export function dashboardCard(page: Page, viewpointId: string): Locator {
-  return page.getByTestId(`card-${viewpointId}`);
+  return page.getByTestId(`period-${viewpointId}`);
 }
 
-/** ダッシュボードのカードの「期間の評価」の区画（長期の評価。状態・指標・診断・推奨アクション・評価の時刻）。 */
+/** ダッシュボードの「期間の評価」のカード（長期の評価。状態・指標・診断・推奨アクション・評価の時刻）。`dashboardCard` と同じ。 */
 export function dashboardPeriod(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`period-${viewpointId}`);
 }
 
-/** ダッシュボードのカードの「現在」の区画（短期の評価。短期を持たない観点には、ない）。 */
+/** ダッシュボードの「現在」のカード（短期の評価。重点 2 観点だけにある）。 */
 export function dashboardCurrent(page: Page, viewpointId: string): Locator {
   return page.getByTestId(`current-${viewpointId}`);
 }
 
 /**
  * ダッシュボードを開く（ログインしていなければ、ログインする）。ブラウザの時計は、サーバーの固定した時計に揃える
- * （評価が更新されていない警告〔最終の評価から 15 分以上。#158〕は、ブラウザの時計と比べるため）。揃える時刻を指定すれば、その時刻にする。
+ * （評価が更新されていない警告〔最終の評価から 15 分以上〕は、ブラウザの時計と比べるため）。揃える時刻を指定すれば、その時刻にする。
  */
 export async function openDashboard(page: Page, query = '', at?: Date): Promise<void> {
   await alignBrowserClock(page, at);
@@ -54,7 +54,7 @@ export async function openIngestion(
 
 /**
  * 計測データの一覧の条件に、「項目ごと」の一覧にする指定を足す（並べ替えを「カテゴリ」にする）。
- * 一覧は、日時順（既定）だと、1 回の計測ごとにまとめる（Issue #363）。項目ごとの内容を確認するテストは、この指定で、項目ごとの一覧にする。
+ * 一覧は、日時順（既定）だと、1 回の計測ごとにまとめる。項目ごとの内容を確認するテストは、この指定で、項目ごとの一覧にする。
  * 並べ替え・期間（31 日以内。日本時間の日付）の指定がなければ、足す（期間は、固定の現在時刻〔2026-10-09〕までの 30 日）。
  */
 export function itemListQuery(query = ''): string {
@@ -107,8 +107,8 @@ export async function expectHeaderIntact(page: Page): Promise<void> {
 }
 
 /**
- * 画面の中の「対象のハウス」「対象の設備」の選択（長い設備名の選択肢を持つ）が、ラベルを潰さず、ページの幅の中に収まる
- * （以前は、ヘッダーにあった。Issue #355）。
+ * 画面の中の「対象」「対象の設備」の選択（長い設備名の選択肢を持つ）が、ラベルを潰さず、ページの幅の中に収まる
+ * （以前は、ヘッダーにあった）。
  */
 export async function expectEquipmentFieldIntact(page: Page): Promise<void> {
   const label = await page.locator('.equipment-field > span').first().boundingBox();
@@ -120,7 +120,7 @@ export async function expectEquipmentFieldIntact(page: Page): Promise<void> {
 }
 
 /**
- * 入力者・変更者の表示（「ユーザー名（ID）」。Issue #154 の SC-07-7）。括弧で閉じるため、`e2e-user` が `e2e-user-b` に一致しない。
+ * 入力者・変更者の表示（「ユーザー名（ID）」。SC-07-7）。括弧で閉じるため、`e2e-user` が `e2e-user-b` に一致しない。
  */
 export function userLabelText(user: {
   readonly userId: string;

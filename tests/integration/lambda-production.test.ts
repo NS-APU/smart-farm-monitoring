@@ -1,5 +1,5 @@
 /**
- * Lambda のハンドラを、本番の設定（APP_MODE=production・DynamoDB・Cognito）で動かす結合テスト（Issue #75。ADR-0009）。
+ * Lambda のハンドラを、本番の設定（APP_MODE=production・DynamoDB・Cognito）で動かす結合テスト（ADR-0009）。
  * DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
  * CloudFront → 関数の URL → Lambda の経路の、X-Forwarded-For の扱い（TRUSTED_PROXY_HOPS=2）も確かめる。
  */
@@ -22,7 +22,7 @@ afterAll(dropDynamoTestTables);
 const PASSWORD = 'Dummy-Passw0rd-1';
 // インフラ（evaluation-stack.ts の CLIENT_IP_HEADER）と同じ値。CloudFront Function が、利用者の IP を入れる
 const CLIENT_IP_HEADER = 'x-sfm-viewer-ip';
-// CloudFront が、オリジンへの呼び出しに付ける秘密のヘッダーの値（Issue #102）。API の Lambda は、環境変数の ARN から、実行時に Secrets Manager で読む
+// CloudFront が、オリジンへの呼び出しに付ける秘密のヘッダーの値。API の Lambda は、環境変数の ARN から、実行時に Secrets Manager で読む
 const ORIGIN_SECRET = 'dummyOriginSecret0123456789abcdefABCDEF0123456789';
 const ORIGIN_SECRET_ARN =
   'arn:aws:secretsmanager:ap-northeast-1:111111111111:secret:SfmOriginSecret-AbCdEf';
@@ -195,7 +195,7 @@ describe('Lambda のハンドラ（本番の設定: DynamoDB・Cognito）', () =
     expect(JSON.parse(equipment.body)).toMatchObject({ facilities: [] });
   });
 
-  it('ログインの試行回数の制限は、環境変数（LOGIN_FAILURE_LIMIT・LOGIN_FAILURE_WINDOW_MINUTES）で変えられる。本番の組み立て（DynamoDB・Cognito）でも、効く（Issue #244）', async () => {
+  it('ログインの試行回数の制限は、環境変数（LOGIN_FAILURE_LIMIT・LOGIN_FAILURE_WINDOW_MINUTES）で変えられる。本番の組み立て（DynamoDB・Cognito）でも、効く', async () => {
     const { call } = await productionHandler({
       LOGIN_FAILURE_LIMIT: '2',
       LOGIN_FAILURE_WINDOW_MINUTES: '30',
@@ -214,7 +214,7 @@ describe('Lambda のハンドラ（本番の設定: DynamoDB・Cognito）', () =
     expect(blocked.statusCode).toBe(429);
   });
 
-  it('ログインの試行回数の制限は、利用者の IP（CloudFront Function が入れるヘッダー）ごと。関数の URL が切り詰める X-Forwarded-For・エッジごとに変わる接続元には、よらない（Issue #100）', async () => {
+  it('ログインの試行回数の制限は、利用者の IP（CloudFront Function が入れるヘッダー）ごと。関数の URL が切り詰める X-Forwarded-For・エッジごとに変わる接続元には、よらない', async () => {
     const { call } = await productionHandler();
     // 関数の URL は、X-Forwarded-For を、最初の 1 つ（利用者が付けられる値）に切り詰める。接続元（sourceIp）は、CloudFront のエッジの IP で、リクエストごとに変わる
     const login = (password: string, viewerIp: string, edgeIp: string) =>
@@ -235,7 +235,7 @@ describe('Lambda のハンドラ（本番の設定: DynamoDB・Cognito）', () =
     expect(otherViewer.statusCode).toBe(200);
   });
 
-  it('関数の URL の直接の呼び出し（秘密のヘッダーなし）は、/health・ログインを含めて 403。利用者の IP のヘッダーを偽装しても、ログインの制限を回避できない（Issue #102）', async () => {
+  it('関数の URL の直接の呼び出し（秘密のヘッダーなし）は、/health・ログインを含めて 403。利用者の IP のヘッダーを偽装しても、ログインの制限を回避できない', async () => {
     const { call, callDirect } = await productionHandler();
     const direct = (password: string, viewerIp: string) =>
       callDirect('POST', '/api/v1/auth/login', {
@@ -271,7 +271,7 @@ describe('Lambda のハンドラ（本番の設定: DynamoDB・Cognito）', () =
     expect(reads).toEqual([]);
   });
 
-  it('秘密は、環境変数の ARN から、実行時に Secrets Manager で読む。コールドスタートの 1 回だけで、以後の呼び出しでは、読み直さない（Issue #102）', async () => {
+  it('秘密は、環境変数の ARN から、実行時に Secrets Manager で読む。コールドスタートの 1 回だけで、以後の呼び出しでは、読み直さない', async () => {
     const { call, reads } = await productionHandler();
 
     await call('GET', '/health');

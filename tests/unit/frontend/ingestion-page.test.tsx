@@ -153,7 +153,7 @@ function card(sourceId: string): HTMLElement {
 }
 
 describe('取り込み（UC-15・UC-16。SC-11）', () => {
-  it('取り込み元ごとに、有効の設定と、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、最終の成功は、ない（#367）', async () => {
+  it('取り込み元ごとに、有効の設定と、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、最終の成功は、ない', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot = await screen.findByTestId('source-robot');
@@ -169,7 +169,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(within(robot).queryByRole('button', { name: '認証情報を保存' })).toBeNull();
     expect(screen.queryByTestId('last-success-robot')).toBeNull();
     expect(robot.textContent).not.toContain('最終の成功');
-    // 取得間隔は、設備ごとの設定（設備管理。Issue #197）。この画面には、入力欄を出さず、案内を示す
+    // 取得間隔は、設備ごとの設定（設備管理）。この画面には、入力欄を出さず、案内を示す
     expect(within(robot).queryByLabelText('取得間隔', { exact: false })).toBeNull();
     expect(screen.getByTestId('interval-moved-robot').textContent).toBe(
       '取得間隔は、設備ごとに、設備管理で設定します',
@@ -196,7 +196,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     ).toBe(true);
   });
 
-  it('連携の記録の「期限切れ」（破棄の期限を過ぎて破棄した）と、連携キューの期限切れの件数を表示する（#204）', async () => {
+  it('連携の記録の「期限切れ」（破棄の期限を過ぎて破棄した）と、連携キューの期限切れの件数を表示する', async () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
@@ -252,7 +252,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-HELD').textContent).toContain('4');
   });
 
-  describe('失敗の行の設備とファイルのパス（#164 SC-11-6 の残り）', () => {
+  describe('失敗の行の設備とファイルのパス（SC-11-6 の残り）', () => {
     function failureRoutes(items: Record<string, unknown>[]): Routes {
       return baseRoutes({
         'GET /ingestion/logs': () => jsonResponse({ items, nextCursor: null }),
@@ -372,7 +372,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
   });
 
-  it('連携の結果の語は、連携キューの状態の語と同じ（送信済み・失敗・保留・期限切れ。#164 SC-11-4）', async () => {
+  it('連携の結果の語は、連携キューの状態の語と同じ（送信済み・失敗・保留・期限切れ。SC-11-4）', async () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
@@ -401,7 +401,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-EXPIRED').textContent).toContain('期限切れ');
   });
 
-  it('連携キューの「送信済み」は、90 日で消えた分を含む累計であることを示す（D-30。#230）', async () => {
+  it('連携キューの「送信済み」は、90 日で消えた分を含む累計であることを示す（D-30）', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const sent = await screen.findByTestId('queue-SENT');
@@ -411,7 +411,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-HELD').textContent).not.toContain('累計');
   });
 
-  it('連携の説明に、保留になる場合（農業情報基盤の停止中、接続先が未設定・無効）と、復旧後に送ること・期限を示す（#164 SC-11-10）', async () => {
+  it('連携の説明に、保留になる場合（農業情報基盤の停止中、接続先が未設定・無効）と、復旧後に送ること・期限を示す（SC-11-10）', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const section = await screen.findByTestId('federation-section');
@@ -450,7 +450,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(labelsOf(federationRow).every((label) => label !== null && label !== '')).toBe(true);
   });
 
-  it('取り込みのログから、取得したデータ（計測データの一覧）へ移れる。設備・自動取り込み・実行の日付（日本時間）で絞る。取得件数が 0 の実行は、リンクを出さない（Issue #363）', async () => {
+  it('取り込みのログから、取得したデータ（計測データの一覧）へ移れる。設備・自動取り込み・実行の日付（日本時間）で絞る。取得件数が 0 の実行は、リンクを出さない', async () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
@@ -499,7 +499,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     );
   });
 
-  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みの設定・ログ・連携のログを取得せず、ハウス別の記録を表示する（#332）', async () => {
+  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みの設定・ログ・連携のログを取得せず、ハウス別の記録を表示する', async () => {
     const { calls } = renderApp(
       '/settings/ingestion',
       baseRoutes({
@@ -549,7 +549,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(within(robotRun).getByRole('button', { name: '即時取得' })).toBeDefined();
   });
 
-  it('設定の保存: 自動取り込みの有効／無効だけを送る。接続・接続設定の参照名・取得間隔は送らない（#367。共通の接続の廃止）', async () => {
+  it('設定の保存: 自動取り込みの有効／無効だけを送る。接続・接続設定の参照名・取得間隔は送らない（共通の接続の廃止）', async () => {
     const { calls } = renderApp(
       '/settings/ingestion',
       baseRoutes({ 'PUT /ingestion/settings': () => jsonResponse(SETTINGS) }),
@@ -597,7 +597,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(within(robot).getByRole('checkbox').getAttribute('aria-describedby')).toBe(impact.id);
   });
 
-  it('即時取得: 削除済みの設備のレコードがあれば、「削除済みの設備の記録 N 件」を、読み取れなかった記録と別に示す（0 件のときは示さない。Issue #231）', async () => {
+  it('即時取得: 削除済みの設備のレコードがあれば、「削除済みの設備の記録 N 件」を、読み取れなかった記録と別に示す（0 件のときは示さない）', async () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
@@ -977,7 +977,7 @@ function settingsRoutes(
   });
 }
 
-describe('SC-11: 設備ごとの接続と状況の表（Issue #367。ADR-0026）', () => {
+describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
   it('取り込み元ごとに、設備ごとの表を示す: 設備名・ファイルのパス・接続先・認証情報の状態・最終の実行・結果・最後にデータが取れた日時', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 

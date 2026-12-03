@@ -1,5 +1,5 @@
 /**
- * 設備ごとのファイルサーバーの接続（Issue #367。ADR-0026。UC-12・UC-15）の管理 API・管理サービスの結合テスト。
+ * 設備ごとのファイルサーバーの接続（ADR-0026。UC-12・UC-15）の管理 API・管理サービスの結合テスト。
  * - `PUT・DELETE /ingestion/equipment/{equipmentId}/connection`・`PUT .../credentials`・`POST .../test`
  * - `GET /ingestion/settings` の設備ごとの項目（ファイルのパス・接続・認証情報の状態）
  * - 設備の削除で、設備ごとの接続も削除する。認証情報の値は、応答・ログ・変更履歴に残さない（NFR-5.4）

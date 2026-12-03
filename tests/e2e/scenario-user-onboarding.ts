@@ -46,7 +46,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-14: Aが、利用者B（管理者）を登録する。まだログインしていないので「未ログイン」
     await goToMenu(page, 'ユーザー');
-    // ユーザーの登録は、ダイアログで行う（Issue #366）
+    // ユーザーの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ユーザーの登録' }).click();
     const addForm = page.getByTestId('user-add');
     await addForm.getByLabel('ユーザーID').fill(USER_B.userId);
@@ -74,7 +74,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-12: Bが、ハウスとロボットを登録する
     await goToMenu(b.page, 'ハウス・設備');
-    // ハウス・ロボットの登録は、ダイアログで行う（Issue #364）
+    // ハウス・ロボットの登録は、ダイアログで行う
     await b.page.getByRole('button', { name: 'ハウスの登録' }).click();
     await facilityForm(b.page).getByLabel('設備ID').fill('HOUSE-N');
     await facilityForm(b.page).getByLabel('名称').fill('B新設ハウス');
@@ -92,7 +92,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-01: Aが、Bの登録した構成を、ダッシュボード（ハウスは10観点）と、観点の詳細（ロボットを、対象の設備に選ぶ）で確認する
     await page.goto('/');
-    await expect(page.getByLabel('対象のハウス')).toContainText('B新設ハウス');
+    await expect(page.getByLabel(/^対象(?!の)/)).toContainText('B新設ハウス');
     await expect(page.locator('.viewpoint-card')).toHaveCount(10);
     await page.goto('/viewpoints/harvestSpeed');
     await page.getByLabel('対象の設備').selectOption('ROBOT-N');

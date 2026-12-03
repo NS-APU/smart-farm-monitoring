@@ -377,6 +377,7 @@ export function satisfactionData(scores: readonly (number | null)[], hours = 1):
 /** 重なりを調べる要素のグループ。 */
 const NO_OVERLAP_SELECTORS = [
   '.viewpoint-card',
+  '.current-card',
   '.summary li',
   '.panel',
   '.horizon-card',
@@ -538,7 +539,7 @@ export async function expectCleanLayout(page: Page): Promise<void> {
 }
 
 /**
- * 右からのドロワー（Issue #357）のスライドインが終わるのを待つ。
+ * 右からのドロワーのスライドインが終わるのを待つ。
  * 途中は、パネルが画面の外にあり、位置・はみ出しの確認が不安定になる（遅い環境で起きる）。ドロワーがなければ、すぐ戻る。
  */
 export async function waitForDrawerSettled(page: Page): Promise<void> {

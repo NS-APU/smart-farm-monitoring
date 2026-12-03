@@ -1,9 +1,9 @@
 /**
  * SC-11 取り込み（UC-15、UC-16。FR-1.4〜1.8、FR-8.3）。取り込み元ごとの有効／無効の設定、即時取得（実行中は二重実行を防ぐ）、
- * 設備ごとの接続と状況の表（接続先・認証情報の状態・最後にデータが取れた日時・停止中・設備だけの接続テスト。Issue #367）、
+ * 設備ごとの接続と状況の表（接続先・認証情報の状態・最後にデータが取れた日時・停止中・設備だけの接続テスト）、
  * 解釈に使っている仕様の版と状態、取り込みのログ、農業情報基盤への連携の状況（送信済み・失敗・保留・期限切れ）。接続・認証情報の入力は、設備のダイアログ（SC-10）で行う。
  * 認証情報は、画面に表示しない。設定・実行の権限（ingestion:configure・ingestion:run）がなければ、参照のみ。
- * 設定の権限がある利用者は、ファイルのパスがある設備に、ブラウザから、取り込み用のファイルを置ける（「ファイルを置く」。Issue #565。
+ * 設定の権限がある利用者は、ファイルのパスがある設備に、ブラウザから、取り込み用のファイルを置ける（「ファイルを置く」。
  * ダイアログは SourceFileDialog。置いたあとは、結果を通知し、「今すぐ取り込む」（即時取得と同じ処理）へ導く。自動では取り込まない）。
  */
 
@@ -88,7 +88,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
     Readonly<Record<string, EquipmentTestResult | undefined>>
   >({});
   const [isEnabled, setIsEnabled] = useState(source.isEnabled);
-  /** 「ファイルを置く」のダイアログを開いている設備（Issue #565）。 */
+  /** 「ファイルを置く」のダイアログを開いている設備。 */
   const [placing, setPlacing] = useState<
     { readonly equipmentId: string; readonly name: string; readonly path: string } | undefined
   >(undefined);
@@ -341,7 +341,7 @@ function LogTable(props: {
   readonly paging: CursorPaging;
   /**
    * 設備の識別子 → 名前・ファイルのパス（設備の状況の応答から。現在の設定）。応答を取得するまでは、undefined。
-   * 一覧にない設備は、削除済みの設備として示す（Issue #164）。
+   * 一覧にない設備は、削除済みの設備として示す。
    */
   readonly equipment: ReadonlyMap<string, LogEquipment> | undefined;
 }): ReactNode {
@@ -514,10 +514,10 @@ function FederationTable(props: {
 
 /**
  * 取り込みの設定・状況・ログ。閲覧の権限（ingestion:read）がない利用者（一般）には、閲覧できるハウスの、取り込み・連携の記録だけを示す
- * （設定・接続先・失敗の理由・全体の件数は、取得も表示もしない。ADR-0013。Issue #332）。
+ * （設定・接続先・失敗の理由・全体の件数は、取得も表示もしない。ADR-0013）。
  */
 /**
- * 取り込みのログから、取得したデータ（計測データの一覧）へのリンク（Issue #363）。設備（あれば）・自動取り込み・
+ * 取り込みのログから、取得したデータ（計測データの一覧）へのリンク。設備（あれば）・自動取り込み・
  * 実行の期間（日本時間の日付）で絞る。一覧は日付単位の絞り込みのため、同じ日の、ほかの取り込みのデータも含む。
  */
 function loggedDataPath(log: IngestionLog): string {
@@ -542,7 +542,7 @@ function IngestionContent(): ReactNode {
   const canRun = usePermission('ingestion:run');
   const canOpenEquipment = usePermission('equipment:manage');
   const query = useQueryParams();
-  // ログの絞り込み（設備・結果・期間〔日本時間の日付〕。条件は URL に反映する。Issue #201）
+  // ログの絞り込み（設備・結果・期間〔日本時間の日付〕。条件は URL に反映する）
   const logEquipment = query.get('equipment');
   const logResultFilter = query.get('result');
   const logFrom = query.get('from');

@@ -90,7 +90,7 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
-/** 削除の応答（200。保存と同じ形。entry は、削除済みの入力。Issue #150）。 */
+/** 削除の応答（200。保存と同じ形。entry は、削除済みの入力）。 */
 const DELETED = { ...SAVED, entry: manualEntry({ isDeleted: true }) };
 
 /** SC-07 の修正・削除の結果の、見出し（「修正しました」「削除しました」）。 */
@@ -136,7 +136,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     await screen.findByRole('button', { name: '保存する' });
     expect(screen.queryByTestId('entry-items')).toBeNull();
 
-    // カテゴリは、対象の設備の種別に合うものだけ選べる（Issue #360）。ロボットを選んでから、カテゴリを選ぶ
+    // カテゴリは、対象の設備の種別に合うものだけ選べる。ロボットを選んでから、カテゴリを選ぶ
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
 
@@ -154,7 +154,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     ).toBe('');
   });
 
-  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜300）を示す（#192）', async () => {
+  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜300）を示す', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
@@ -382,13 +382,14 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect(scroll.mock.contexts[1]).toBe(screen.getByTestId('entry-result'));
   });
 
-  describe('保存の結果: 評価に使われない項目を示す（D-26。Issue #162 の SC-06-5）', () => {
+  describe('保存の結果: 評価に使われない項目を示す（D-26。SC-06-5）', () => {
     const ALL_AUTO = [
       { horizon: 'SHORT', periodDays: null },
       { horizon: 'LONG', periodDays: 1 },
       { horizon: 'LONG', periodDays: 7 },
     ];
-    const NOT_USED_SENTENCE = 'この期間は自動取り込みの値を使うため、この入力は評価に使われません';
+    const NOT_USED_SENTENCE =
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）';
 
     async function saveWith(response: Record<string, unknown>): Promise<HTMLElement> {
       renderApp('/data-entry', {
@@ -492,7 +493,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     });
   });
 
-  describe('ステータスコード（文字列の項目）は、登録済みのコードから選ぶ（#192 の PR 2）', () => {
+  describe('ステータスコード（文字列の項目）は、登録済みのコードから選ぶ', () => {
     it('ステータスのカテゴリで、登録済みのコードを、名称（コード）の選択肢で示す（削除済みは、出ない）。選んだコードを、文字列で送る', async () => {
       const { calls } = renderApp('/data-entry', {
         'GET /status-codes': () =>
@@ -587,7 +588,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     },
   );
 
-  it('関連する観点のステータスは、「現在」と「期間の評価」を別々に示す（短期と長期の悪い方に合成しない）。短期を持たない観点は、「期間の評価」だけ。まだ評価がなければ、その旨（#591）', async () => {
+  it('関連する観点のステータスは、「現在」と「期間の評価」を別々に示す（短期と長期の悪い方に合成しない）。短期を持たない観点は、「期間の評価」だけ。まだ評価がなければ、その旨', async () => {
     renderApp('/data-entry', {
       'POST /manual-entries': () =>
         jsonResponse(
@@ -1025,7 +1026,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
   });
 
-  describe('修正は、ダイアログで行う（Issue #150。SC-07-2）', () => {
+  describe('修正は、ダイアログで行う（SC-07-2）', () => {
     it('「修正」で、ダイアログ（名前は「入力内容の修正」）が開き、表の上のパネルは出ない。入力内容を表示する', async () => {
       renderApp('/data-entry/list', listRoutes());
       const button = await screen.findByRole('button', { name: '修正' });
@@ -1092,7 +1093,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
   });
 
-  describe('修正・削除の後は、評価の更新を示す（D-27。Issue #150）', () => {
+  describe('修正・削除の後は、評価の更新を示す（D-27）', () => {
     async function updateEntry(): Promise<HTMLElement> {
       fireEvent.click(await screen.findByRole('button', { name: '修正' }));
       fireEvent.click(
@@ -1130,7 +1131,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       expect(within(result).queryByRole('link', { name: '入力済みデータの一覧へ' })).toBeNull();
     });
 
-    it('修正の後も、評価に使われない項目を、データ入力（SC-06）と同じ部品で示す（Issue #162 の SC-06-5）', async () => {
+    it('修正の後も、評価に使われない項目を、データ入力（SC-06）と同じ部品で示す（SC-06-5）', async () => {
       const unused = [{ horizon: 'SHORT', periodDays: null }];
       renderApp('/data-entry/list', {
         ...listRoutes(),
@@ -1145,7 +1146,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       const result = await updateEntry();
 
       expect(within(result).getByTestId('usage-harvestCount').textContent).toBe(
-        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
       );
     });
 
@@ -1238,7 +1239,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     expect(callsOf(calls, 'DELETE', '/manual-entries/e-1')).toHaveLength(1);
   });
 
-  it('SC-07 の修正・削除の結果（entries-notice）は、role="status"・表示されたときに画面内へスクロールする（Issue #150）', async () => {
+  it('SC-07 の修正・削除の結果（entries-notice）は、role="status"・表示されたときに画面内へスクロールする', async () => {
     const scroll = stubScrollIntoView();
     renderApp('/data-entry/list', {
       'GET /manual-entries': () => jsonResponse({ items: [manualEntry()], nextCursor: null }),
@@ -1268,7 +1269,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     expect(scroll.mock.contexts.at(-1)).toBe(screen.getByTestId('entries-notice'));
   });
 
-  it('削除の確認は、対象（計測日時・設備名・項目と値）を示し、元に戻す操作がないこと（変更履歴には残ること）を明記する（#153。SC-07-5）', async () => {
+  it('削除の確認は、対象（計測日時・設備名・項目と値）を示し、元に戻す操作がないこと（変更履歴には残ること）を明記する（SC-07-5）', async () => {
     renderApp('/data-entry/list', listRoutes([manualEntry()]));
 
     fireEvent.click(await screen.findByRole('button', { name: '削除' }));
@@ -1462,7 +1463,7 @@ describe('変更履歴（UC-18。SC-08）', () => {
     expect(after?.textContent).toContain('2026/10/09 12:00:00');
     expect(after?.textContent).toContain('ROBOT-02');
     expect(after?.textContent).toContain('new-category');
-    // 備考が空になった（なくなった項目）: 変更後は、備考を「なし」の印で示し、空の値は示さない（Issue #190。SC-08-5）
+    // 備考が空になった（なくなった項目）: 変更後は、備考を「なし」の印で示し、空の値は示さない（SC-08-5）
     expect(after?.textContent).toContain('備考なし');
     expect(after?.textContent).not.toContain('修正前の備考');
   });
@@ -1543,7 +1544,7 @@ describe('変更履歴（UC-18。SC-08）', () => {
   });
 });
 
-describe('入力済みデータ・変更履歴の表の、狭い幅のカード（#151。SC-07・SC-08）', () => {
+describe('入力済みデータ・変更履歴の表の、狭い幅のカード（SC-07・SC-08）', () => {
   it('入力済みデータ（SC-07）: 各セルが、同じ列の見出しを、カードの項目名（data-label）として持つ', async () => {
     renderApp('/data-entry/list', listRoutes());
     await screen.findAllByTestId('entry-row');
@@ -1561,7 +1562,7 @@ describe('入力済みデータ・変更履歴の表の、狭い幅のカード�
   });
 });
 
-describe('データ入力: カテゴリは、対象の設備の種別に合うものだけ選べる（Issue #360）', () => {
+describe('データ入力: カテゴリは、対象の設備の種別に合うものだけ選べる', () => {
   function categoryOptions(container: HTMLElement = entryForm()): string[] {
     return within(within(container).getByLabelText('カテゴリ', { exact: false }))
       .getAllByRole('option')
@@ -1672,7 +1673,7 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
   });
 });
 
-describe('データ入力: 数値の項目の、スライダー（Issue #361）', () => {
+describe('データ入力: 数値の項目の、スライダー', () => {
   async function openFailure(): Promise<void> {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });

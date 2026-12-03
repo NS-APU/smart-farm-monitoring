@@ -1,5 +1,5 @@
 /**
- * 設備の削除（D-28。Issue #229。UC-12）の結合テスト: 削除すると、設備はすぐに外れ（削除中）、ジョブ（JB-05）が、
+ * 設備の削除（D-28。UC-12）の結合テスト: 削除すると、設備はすぐに外れ（削除中）、ジョブ（JB-05）が、
  * 設備のデータを削除する。削除が終わった設備の ID は、再登録できる。
  */
 
@@ -83,6 +83,32 @@ describe('設備の削除（UC-12）', () => {
         expect.objectContaining({ deleted: expect.objectContaining({ observations: 1 }) }),
       ]),
     );
+  });
+
+  it('日ごとの収穫数も、ジョブが削除する。削除の中に書かれた分（途中の評価の書き込み）も、掃除の段階で消える', async () => {
+    const context = await withEquipment();
+    const { repositories } = context.container;
+    await repositories.observations.saveMany([
+      observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 12 }),
+    ]);
+    await context.container.evaluationService.evaluateAll('DEV');
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeDefined();
+    await send(context, 'DELETE', `/equipment/${ROBOT_ID}`);
+
+    await context.container.jobRunner.run('JB-05');
+
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+    // 削除の要求の前に始まっていた評価が、あとから書き込んだ、という状況
+    await repositories.evaluations.saveDailyHarvest({
+      equipmentId: ROBOT_ID,
+      days: [{ date: '2026-10-09', count: 1, source: 'AUTO_IMPORT' }],
+      updatedAt: context.clock.now().toISOString(),
+    });
+    context.clock.advance(JOB_LEASE_MS);
+    await context.container.jobRunner.run('JB-05');
+
+    expect(await repositories.evaluations.getDailyHarvest(ROBOT_ID)).toBeUndefined();
+    expect(await repositories.equipment.get(ROBOT_ID)).toBeUndefined();
   });
 
   it('ハウスを削除すると、配下のロボット・センサーも削除する（削除中の一覧には、配下の名前が出る）', async () => {

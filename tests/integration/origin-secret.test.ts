@@ -1,5 +1,5 @@
 /**
- * 関数の URL への直接の呼び出しの防止（Issue #102。ADR-0010 の追記）の結合テスト。
+ * 関数の URL への直接の呼び出しの防止（ADR-0010 の追記）の結合テスト。
  * CloudFront が、オリジンへの呼び出しに、秘密のヘッダー（ORIGIN_SECRET_HEADER）を付け、API が、値を検証する（設定 ORIGIN_VERIFY_SECRET）。
  * 一致しない呼び出し（CloudFront を経由しない直接の呼び出し）は、本文なしの 403 で拒否する。これにより、利用者の IP のヘッダー
  * （CLIENT_IP_HEADER）は、CloudFront の Function が入れた値だけになり、直接の呼び出しで偽装して、ログインの試行回数の制限を回避できない。
@@ -27,7 +27,7 @@ const login = (context: TestContext, headers: Record<string, string>, password: 
     body: JSON.stringify({ userId: TEST_USER.userId, password }),
   });
 
-describe('秘密のヘッダーの検証（ORIGIN_VERIFY_SECRET。Issue #102）', () => {
+describe('秘密のヘッダーの検証（ORIGIN_VERIFY_SECRET）', () => {
   it('秘密が未設定なら、検証しない（ローカル・E2E は、これまでどおり）', async () => {
     const context = await createTestContext();
 

@@ -1,5 +1,5 @@
 /**
- * ファイルを置く保管先（HostedFileStorePort。Issue #565。ADR-0027）の、ローカル・テスト用のメモリ実装。
+ * ファイルを置く保管先（HostedFileStorePort。ADR-0027）の、ローカル・テスト用のメモリ実装。
  * 本番・開発サイトは、S3 の実装（`infrastructure/s3/s3-hosted-file-store.ts`）を使う。
  * 書き込みの日時は、時計から取る（取り込みの「書き換えの直後は、次の周期に回す」の判定が、時計を操作するテストと合うように）。
  */

@@ -169,7 +169,7 @@
 }
 
 /* カードにする表（class="card-table"。各セルに data-label を持つ）: 狭い幅（900px 以下）では、1 行を 1 枚のカードにし、
-   項目名を値の左に置く（見出しの行は、視覚的に隠す）。列が右へ切れて、横スクロールの先にある操作に届かない問題を避ける（#151）。
+   項目名を値の左に置く（見出しの行は、視覚的に隠す）。列が右へ切れて、横スクロールの先にある操作に届かない問題を避ける。
    各表の、最小の幅・折り返し・列ごとの幅の指定（詳しさが上のセレクタ）は、ここで打ち消す */
 @media (max-width: 900px) {
   .data-table.card-table {
@@ -293,7 +293,7 @@
   }
 }
 
-/* 計測データ一覧（SC-09）の、1 回の計測ごとの表（#363）: 項目と値の列は、項目ごとに 1 行で並べ、枠の中で折り返す。
+/* 計測データ一覧（SC-09）の、1 回の計測ごとの表: 項目と値の列は、項目ごとに 1 行で並べ、枠の中で折り返す。
    日時・取得元・状態は折り返さない。表が枠より広い場合は、表の枠の中で横にスクロールする */
 .measurement-table {
   min-width: 860px;
@@ -368,13 +368,21 @@
 /* ダッシュボードのカード */
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   margin-bottom: 8px;
 }
 
 .card-head h3 {
-  margin: 0 auto 0 0;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 状態のバッジは、見出し行の右端（狭いカードでは、折り返して左から） */
+.card-head .status-badge {
+  margin-left: auto;
 }
 
 .metric-value {
@@ -524,6 +532,149 @@
 
 .collapsible-body {
   margin-top: 12px;
+}
+
+/*
+ * 見出しの帯（ダッシュボードの区画）。背景色つきの帯の全体が、開閉の操作になる。
+ * 色は、面の上の控えめな面（背景）・本文（文字）・操作部品の枠（境界）の、既存のトークンだけを使う（淡い背景・濃い文字。
+ * 組み合わせのコントラストは、ライト・ダークとも、design-tokens.test.ts で確認する）。
+ * 色だけに頼らない: 開閉の状態は、見出しの前の矢印の向きと、読み上げ（details の開閉の状態）でも示す。
+ */
+.section-band {
+  margin: 0 0 var(--space);
+}
+
+.section-band > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px var(--space);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-band > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-band > summary::before {
+  content: '';
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+.section-band[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.section-band > summary h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+/* 見出し行に添える内容（「データの情報」の、警告のバッジと、囲みの最終のデータ取得・最終の評価）。狭い幅では、見出しの下に折り返す */
+.section-band-extra {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 最終のデータ取得・最終の評価の囲み（枠線＋淡い中立の背景） */
+.band-meta {
+  display: inline-block;
+  min-width: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* 警告のバッジ（アイコン＋短い文言。色だけに頼らない）。警告の色（既存のトークン） */
+.band-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--status-caution-main);
+  border-radius: 999px;
+  background: var(--status-caution-soft);
+  color: var(--status-caution-soft-on);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.band-badge > .icon {
+  flex: none;
+}
+
+.section-band > summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.section-band > .collapsible-body {
+  margin-top: 12px;
+}
+
+/*
+ * 「データの情報」の通知のコールアウト（警告 2 種・情報 2 種）。枠・アイコン・背景。警告は警告の色（枠も）、情報は中立の枠。
+ * 通知の色・背景は、既存の notice-warning・notice-info（app.css）。区画の中では、余白を、コールアウトの間の間隔にそろえる。
+ */
+.data-info-callouts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.data-info-callouts > .notice {
+  margin: 0;
+}
+
+.data-info-callouts > .notice-warning {
+  border: 1px solid var(--status-caution-main);
+}
+
+.data-info-callouts > .notice-info {
+  border: 1px solid var(--color-border-control);
+}
+
+/* 古い設備の警告: 警告の文と、古い設備の名前は、別の行にする */
+.stale-equipment-names {
+  display: block;
+  margin-top: 4px;
+}
+
+/* 「データの情報」の中身: 更新の仕組みの説明（項目の名前と、説明文） */
+.data-info-notes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+.data-info-notes dt {
+  font-weight: bold;
+}
+
+.data-info-notes dd {
+  margin: 2px 0 0;
 }
 
 /* 値の表（折りたたみ。SC-03-2） */
@@ -795,7 +946,7 @@
   color: var(--status-unknown-text);
 }
 
-/* 評価に使われない手動入力の印（計測データ。D-26。Issue #162）。状態の色は使わず（状態の表示にだけ使う）、破線の枠と文字で示す */
+/* 評価に使われない手動入力の印（計測データ。D-26）。状態の色は使わず（状態の表示にだけ使う）、破線の枠と文字で示す */
 .usage-tag-group {
   display: inline-flex;
   align-items: center;
@@ -945,7 +1096,7 @@
   }
 }
 
-/* ヘルプヒント（「?」。components/help-hint.tsx）と、折りたたみ式の凡例（components/legend.tsx。Issue #154） */
+/* ヘルプヒント（「?」。components/help-hint.tsx）と、折りたたみ式の凡例（components/legend.tsx） */
 .help-hint {
   position: relative;
   display: inline-block;
@@ -1061,7 +1212,7 @@
   margin: 0;
 }
 
-/* 観点の詳細の診断結果: 「現在」と「期間の評価」を、2 つの欄で並べる（広い幅は 2 列、狭い幅は縦に積む。#591） */
+/* 観点の詳細の診断結果: 「現在」と「期間の評価」を、2 つの欄で並べる（広い幅は 2 列、狭い幅は縦に積む） */
 .diagnosis-blocks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1104,4 +1255,9 @@
   .diagnosis-blocks {
     grid-template-columns: 1fr;
   }
+}
+
+/* 「（古い）」が、狭い幅で、途中で折り返さない */
+.data-status strong {
+  white-space: nowrap;
 }

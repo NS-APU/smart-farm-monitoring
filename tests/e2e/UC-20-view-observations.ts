@@ -36,11 +36,11 @@ import {
 
 /** 項目ごとの一覧の行（並べ替えを「カテゴリ」「値」にしたとき）。 */
 const rows = locatorOf('observation-row');
-/** 1 回の計測ごとの一覧の行（日時順。既定。Issue #363）。 */
+/** 1 回の計測ごとの一覧の行（日時順。既定）。 */
 const measurementRows = locatorOf('measurement-row');
 
 /**
- * 計測データの画面を、**項目ごとの一覧**（並べ替え「カテゴリ」）で開く。日時順（既定）は、1 回の計測ごとの一覧になるため（#363）、
+ * 計測データの画面を、**項目ごとの一覧**（並べ替え「カテゴリ」）で開く。日時順（既定）は、1 回の計測ごとの一覧になるため、
  * 項目ごとの内容を確認するテストは、この指定で開く（並べ替え・期間は、条件になければ足す）。
  */
 async function openObservations(page: Page, query = ''): Promise<void> {
@@ -86,7 +86,7 @@ async function column(page: Page, index: number): Promise<string[]> {
   );
 }
 
-/** キーワード・値・カテゴリの順の並べ替えで必須の期間（31 日以内。日本時間の日付）。データ（9 時間前まで）を含む（#91）。 */
+/** キーワード・値・カテゴリの順の並べ替えで必須の期間（31 日以内。日本時間の日付）。データ（9 時間前まで）を含む。 */
 const PERIOD = '?from=2026-10-08&to=2026-10-09';
 
 /** 9カテゴリそれぞれのデータ（自動取り込み・手動入力が混在）。 */
@@ -140,7 +140,7 @@ const NINE_CATEGORIES: readonly SeededObservation[] = [
 ];
 
 test.describe('基本フロー: データの一覧を開き、日時・設備・カテゴリ・項目・値・取得元・状態を確認する', () => {
-  test('メニューの「計測データ」から一覧を開くと、日時の新しい順に、1 回の計測ごとに、日時・設備・カテゴリ・項目と値（単位つき）・取得元・状態を表示する（#363）', async ({
+  test('メニューの「計測データ」から一覧を開くと、日時の新しい順に、1 回の計測ごとに、日時・設備・カテゴリ・項目と値（単位つき）・取得元・状態を表示する', async ({
     page,
     request,
   }, testInfo) => {
@@ -155,7 +155,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
       .click();
 
     await expect(page.getByRole('heading', { name: '計測データ', level: 1 })).toBeVisible();
-    // メニューの現在地: 「計測データ」だけを強調する（Issue #155 の SC-COM-4）
+    // メニューの現在地: 「計測データ」だけを強調する（SC-COM-4）
     await expect(
       page.getByRole('navigation', { name: 'メニュー' }).locator('[aria-current="page"]'),
     ).toHaveText(['計測データ']);
@@ -229,7 +229,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
     await shot(page, testInfo, 'uc20-list');
   });
 
-  test('同じ設備・計測日時・取得元の項目は、1 回の計測として、1 行にまとめる。設備・日時・取得元が違えば、別の行（#363）', async ({
+  test('同じ設備・計測日時・取得元の項目は、1 回の計測として、1 行にまとめる。設備・日時・取得元が違えば、別の行', async ({
     page,
     request,
   }, testInfo) => {
@@ -282,7 +282,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
     await expect(page.getByTestId('observations-mode-note')).toContainText('項目ごとに 1 行');
   });
 
-  test('キーワード・カテゴリで絞ると、一致した項目を含む計測を、全項目で表示する（計測の一部の項目だけにしない）（#363）', async ({
+  test('キーワード・カテゴリで絞ると、一致した項目を含む計測を、全項目で表示する（計測の一部の項目だけにしない）', async ({
     page,
     request,
   }) => {
@@ -513,7 +513,7 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
   });
 });
 
-test.describe('代替フロー: 並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須（#91）', () => {
+test.describe('代替フロー: 並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須', () => {
   const GUIDANCE = '並べ替え・検索は、期間（31 日以内）を指定してください';
 
   test('期間なしで、値の順・カテゴリの順・キーワードを選ぶと、案内を表示し、期間（31 日以内）を指定すると、一覧に戻る。日時順は、期間がなくても全期間を表示する', async ({
@@ -571,7 +571,7 @@ test.describe('代替フロー: 並べ替え（値・カテゴリ）・キーワ
       '/observations?sort=category&from=2026-09-01T00:00:00.000Z&to=2026-10-09T00:00:00.000Z',
     );
     const byTime = await api(request, 'GET', '/observations');
-    // 計測ごとの API も、キーワードは、期間が必須。日時順だけなので、並べ替えの指定はない（#363）
+    // 計測ごとの API も、キーワードは、期間が必須。日時順だけなので、並べ替えの指定はない
     const measurementsKeyword = await api(
       request,
       'GET',
@@ -704,7 +704,7 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
         observedAt: hoursAgo(22 - index),
       })),
     });
-    // 計測の日時がすべて違うため、21 回の計測（1 ページに 20 回の計測。計測ごとの一覧のページ分割。#363）
+    // 計測の日時がすべて違うため、21 回の計測（1 ページに 20 回の計測。計測ごとの一覧のページ分割）
     await openMeasurements(page);
     await expect(measurementRows(page)).toHaveCount(20);
     await expect(page.getByRole('button', { name: '前へ' })).toBeDisabled();
@@ -1003,7 +1003,7 @@ test.describe('他のユースケースとの関連: 入力・取り込み・削
     const { entry } = (await response.json()) as { entry: { entryId: string } };
     await openObservations(page);
     await expect(rows(page)).toHaveCount(2);
-    // 手動入力の行は、取得元の下に、入力データ一覧・変更履歴への導線を持つ（#155。SC-09-5。管理者は、変更履歴も参照できる）
+    // 手動入力の行は、取得元の下に、入力データ一覧・変更履歴への導線を持つ（SC-09-5。管理者は、変更履歴も参照できる）
     for (const text of await column(page, 5)) {
       expect(text).toBe('手動入力入力データを開く履歴');
     }
@@ -1174,7 +1174,7 @@ for (const viewport of OBSERVATION_VIEWPORTS) {
   });
 }
 
-test.describe('データの状態の凡例（SC-09-2。Issue #154）', () => {
+test.describe('データの状態の凡例（SC-09-2）', () => {
   test('「データの状態の見かた」を開くと、有効・欠損・遅延・不正の意味と、評価での扱いが出る。はじめは閉じている', async ({
     page,
     request,
@@ -1205,7 +1205,7 @@ test.describe('データの状態の凡例（SC-09-2。Issue #154）', () => {
   });
 });
 
-test.describe('手動入力の行からの導線（#155。SC-09-5）', () => {
+test.describe('手動入力の行からの導線（SC-09-5）', () => {
   test('手動入力の行の「入力データを開く」で、設備・計測日で絞った入力データ一覧へ、「履歴」で、その入力の変更履歴へ移る。自動取り込みの行には、導線がない', async ({
     page,
     request,
@@ -1251,7 +1251,7 @@ test.describe('手動入力の行からの導線（#155。SC-09-5）', () => {
   });
 });
 
-test.describe('評価に使われていない手動入力の印（SC-09-4。Issue #162）', () => {
+test.describe('評価に使われていない手動入力の印（SC-09-4）', () => {
   test('自動取り込みの値がある期間の、合計の項目の手動入力の行に、「評価に使われていません」を付け、ヘルプヒントで理由を示す。自動取り込みの行・合計でない項目・自動のない項目の手動入力には付けない（計測ごと・項目ごとの両方）', async ({
     page,
     request,
@@ -1300,7 +1300,7 @@ test.describe('評価に使われていない手動入力の印（SC-09-4。Issu
     await expect(page.getByTestId('usage-tag')).toHaveCount(1);
     await harvestItem.getByRole('button', { name: '評価での扱いの説明' }).click();
     await expect(harvestItem.getByRole('note')).toHaveText(
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません',
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
     );
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'uc20-unused-manual-tag');

@@ -75,7 +75,7 @@ function fillLogin(userId: string, password: string) {
 const dashboardCalls = (calls: readonly FakeRequest[]) =>
   calls.filter((call) => call.path === '/dashboard');
 
-// 評価が更新されていない警告（Issue #158）が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
+// 評価が更新されていない警告が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
 pinClockToDashboardFixture();
 
 beforeEach(() => {
@@ -212,7 +212,7 @@ describe('ログイン（UC-13。SC-01）', () => {
     const { session, calls } = renderApp({ handler });
     await screen.findByText('農作業者A');
 
-    // ログアウトは、ヘッダーのユーザーメニューの中（Issue #353）
+    // ログアウトは、ヘッダーのユーザーメニューの中
     fireEvent.click(screen.getByRole('button', { name: /^ログイン中のユーザー/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'ログアウト' }));
 
@@ -233,7 +233,7 @@ describe('ログイン（UC-13。SC-01）', () => {
   });
 });
 
-describe('ログイン後の戻り先（Issue #460。SC-01）', () => {
+describe('ログイン後の戻り先（SC-01）', () => {
   const origin = window.location.origin;
   // バックスラッシュ（1 文字）
   const BACKSLASH = String.fromCharCode(92);
@@ -346,7 +346,7 @@ describe('ログイン後の戻り先（Issue #460。SC-01）', () => {
   });
 });
 
-describe('ログイン画面の文言（Issue #157。SC-01-1・01-2・01-5）', () => {
+describe('ログイン画面の文言（SC-01-1・01-2・01-5）', () => {
   const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください';
   const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください';
   const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです';
@@ -475,12 +475,12 @@ describe('ログイン画面の文言（Issue #157。SC-01-1・01-2・01-5）', 
 });
 
 describe('共通のヘッダー・ナビゲーション', () => {
-  it('ヘッダーは、未読の件数・メニュー・ユーザー名を表示する。対象のハウス・最終のデータ取得日時は、ダッシュボードの中に表示する（Issue #355）', async () => {
+  it('ヘッダーは、未読の件数・メニュー・ユーザー名を表示する。対象のハウス・最終のデータ取得日時は、ダッシュボードの中に表示する', async () => {
     renderApp();
 
     expect(await screen.findByText('農作業者A')).toBeDefined();
-    // 対象は、ダッシュボードの中の「対象のハウス」（ハウスだけ。ロボット・センサーは、選択肢にない）
-    const select = await screen.findByLabelText<HTMLSelectElement>('対象のハウス');
+    // 対象は、ダッシュボードの中の「対象」（ハウスだけ。ロボット・センサーは、選択肢にない）
+    const select = await screen.findByLabelText<HTMLSelectElement>('対象');
     await waitFor(() => {
       expect(select.options).toHaveLength(1);
     });
@@ -493,7 +493,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     expect(screen.getByRole('link', { name: /未読の通知: 2件/ }).getAttribute('href')).toBe(
       '/notifications',
     );
-    expect(await screen.findByText('2026/10/09 11:55:00')).toBeDefined();
+    expect(await screen.findByText('2026/10/09 11:55')).toBeDefined();
     const menu = screen.getByRole('navigation', { name: 'メニュー' });
     expect(
       within(menu)
@@ -520,7 +520,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     await screen.findByText('閲覧者B');
 
     expect(screen.queryByRole('link', { name: 'ユーザー' })).toBeNull();
-    // 通知は、メニューでなく、ヘッダーのアイコンから開く（Issue #351）
+    // 通知は、メニューでなく、ヘッダーのアイコンから開く
     expect(screen.getByRole('link', { name: /^未読の通知/ })).toBeDefined();
   });
 
@@ -592,47 +592,49 @@ describe('共通のヘッダー・ナビゲーション', () => {
     expect(
       await screen.findByText('設備が登録されていません。設備を登録してください'),
     ).toBeDefined();
-    expect(screen.queryByLabelText('対象のハウス')).toBeNull();
+    expect(screen.queryByLabelText('対象')).toBeNull();
     expect(screen.queryByLabelText('対象の設備')).toBeNull();
   });
 });
 
 describe('ダッシュボード（UC-01。SC-02）', () => {
-  it('ステータスごとの件数と、観点のカード（ステータス・メトリクス・診断メッセージ・推奨アクション）を表示する', async () => {
+  it('状態ごとの観点の数（内訳）と、観点のカード（ステータス・メトリクス。診断メッセージ・推奨アクションは、カードにない）を表示する', async () => {
     renderApp();
 
     expect(await screen.findByRole('heading', { name: '安全性' })).toBeDefined();
-    expect(screen.getByTestId('summary-period-NORMAL').textContent).toContain('1');
-    expect(screen.getByTestId('summary-period-CAUTION').textContent).toContain('1');
-    expect(screen.getByTestId('summary-period-ERROR').textContent).toContain('0');
-    expect(screen.getByTestId('summary-period-UNKNOWN').textContent).toContain('1');
-    const speed = screen.getByRole('heading', { name: '収穫速度' }).closest('li');
-    if (speed === null) {
-      throw new Error('テストの前提: カードがある');
-    }
+    // 状態ごとの観点の数（内訳）: 件数（表の行）
+    expect(screen.getByTestId('breakdown-NORMAL').textContent).toContain('1');
+    expect(screen.getByTestId('breakdown-CAUTION').textContent).toContain('1');
+    expect(screen.getByTestId('breakdown-ERROR').textContent).toContain('0');
+    expect(screen.getByTestId('breakdown-UNKNOWN').textContent).toContain('1');
+    // 収穫速度は、重点 2 観点で、「現在」のカードもある。ここでは「期間の評価」のカードを調べる
+    const speed = screen.getByTestId('period-harvestSpeed');
     expect(within(speed).getByText('注意')).toBeDefined();
-    expect(within(speed).getByText('72.0秒/果実')).toBeDefined();
-    expect(within(speed).getByText('2.0%')).toBeDefined();
+    // 値（数値）と単位は、別の要素（数値を大きく、単位を小さく示すため）
+    expect(
+      Array.from(speed.querySelectorAll('.metric-reading')).map((value) => value.textContent),
+    ).toEqual(['72.0秒/果実', '2.0%']);
     // ステータスコードは、カテゴリ名ではなく名称で表示する
     expect(within(speed).getByText('収穫中')).toBeDefined();
     expect(within(speed).getByText('カスタムの判断基準')).toBeDefined();
-    expect(within(speed).getByText(/推奨アクション:/)).toBeDefined();
+    // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションの帯と、観点の詳細で読む）
+    expect(within(speed).queryByText(/推奨アクション/)).toBeNull();
     const safety = screen.getByRole('heading', { name: '安全性' }).closest('li');
     if (safety === null) {
       throw new Error('テストの前提: カードがある');
     }
     // 欠損は「—」で表示する（0 にしない）
     expect(within(safety).getByText('—')).toBeDefined();
-    // 判定の対象期間は、全観点で同じなので、上部に 1 回だけ示し、カードには示さない（Issue #355）
-    expect(screen.getByTestId('evaluated-period-common').textContent).toContain(
-      '2026/10/02 12:00 〜 2026/10/09 12:00',
-    );
+    // 判定の対象期間は、「期間の評価」の見出しに示し、カードには示さない
+    expect(
+      within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
+    ).toBe('期間の評価（直近7日。満足度は直近30日）');
     expect(within(safety).queryByText(/判定の対象期間/)).toBeNull();
     expect(within(safety).queryByText('カスタムの判断基準')).toBeNull();
-    // 詳細は、ドロワーで開く（カードの題名と、観点別の状態の表の、どちらからも。期間を選んでいないので、期間は付けない）
+    // 詳細は、ドロワーで開く（カードの題名から。期間を選んでいないので、期間は付けない）
     expect(
       screen.getAllByRole('link', { name: '安全性' }).map((link) => link.getAttribute('href')),
-    ).toEqual(['/?viewpoint=safety', '/?viewpoint=safety']);
+    ).toEqual(['/?viewpoint=safety']);
   });
 
   it('評価がまだの観点は、判定の対象期間を表示しない。ステータスは色・アイコン・文字で示す', async () => {
@@ -666,7 +668,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
       [...screen.getByLabelText<HTMLSelectElement>('期間').options].map(
         (option) => option.textContent,
       ),
-    ).toEqual(['当日', '直近7日', '直近30日', '直近60日', '直近90日']);
+    ).toEqual(['直近 24 時間', '直近7日', '直近30日', '直近60日', '直近90日']);
   });
 
   it('データが古い場合は、警告を表示し、取得日時の欄にも「古い」と示す', async () => {
@@ -678,7 +680,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(await screen.findByText('（古い）')).toBeDefined();
   });
 
-  it('古い設備があれば、警告に、その設備の名前を示す（最大 3 つ。それ以上は「ほか N 件」。どの設備かの設計は #158）', async () => {
+  it('古い設備があれば、警告に、その設備の名前を示す（最大 3 つ。それ以上は「ほか N 件」）', async () => {
     const stale = (index: number) => ({
       equipmentId: toEquipmentId(`ROBOT-${String(index)}`),
       name: `ロボット${String(index)}`,
@@ -734,7 +736,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(await screen.findByText('未取得')).toBeDefined();
   });
 
-  it('手動のみの運用（自動取り込みが有効でない）は、「古い」「未取得」の警告を出さず、取得日時の欄に「最終の手動入力」の日時を示し、案内とデータ入力への導線を表示する（Issue #202）', async () => {
+  it('手動のみの運用（自動取り込みが有効でない）は、「古い」「未取得」の警告を出さず、取得日時の欄に「最終の手動入力」の日時を示し、案内とデータ入力への導線を表示する', async () => {
     renderApp({
       scenario: {
         dashboard: () =>
@@ -748,13 +750,17 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
       },
     });
 
-    expect(await screen.findByText(/自動取り込みが有効でない/)).toBeDefined();
+    // 同じ文言は、「データの情報」の帯の中の説明にもある。案内の枠で確かめる
+    expect((await screen.findByTestId('freshness-manual')).textContent).toContain(
+      '自動取り込みが有効でない',
+    );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/データがまだ取り込まれていません/)).toBeNull();
     expect(screen.queryByText('（古い）')).toBeNull();
     expect(screen.queryByText('未取得')).toBeNull();
     const header = await screen.findByText(/^最終の手動入力:/);
-    expect(header.closest('.data-status')?.textContent).toContain('2026/10/09 11:30:00');
+    expect(header.closest('.data-status')?.textContent).toContain('2026/10/09 11:30');
+    expect(header.closest('.data-status')?.textContent).not.toContain('11:30:00');
     expect(screen.queryByText(/^最終のデータ取得:/)).toBeNull();
     const links = screen.getAllByRole('link', { name: 'データ入力へ' });
     expect(links.at(-1)?.getAttribute('href')).toBe('/data-entry');
@@ -839,7 +845,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
   });
 });
 
-describe('ログイン: パスワード欄・初期フォーカス（Issue #157。SC-01-4）', () => {
+describe('ログイン: パスワード欄・初期フォーカス（SC-01-4）', () => {
   it('開いたとき、ユーザーIDの欄にフォーカスがある', async () => {
     renderApp({ session: null, path: '/login' });
 

@@ -72,7 +72,7 @@
 |----|------|
 | PR 1 | このADR・設計書、ハンドラ（中核・Lambda の入り口）、S3 の保管先のアダプタ、テスト、依存の追加（IaC なし。動作に影響しない） |
 | PR 2 | IaC（独立したスタック・バケット・関数・Function URL・権限・出力）、運用手順（トークンの生成・登録・ローテーション・接続確認）、IaC のテスト |
-| PR 3（docs のみ） | ユーザーの確認結果の反映（#119・#172・architecture.md 5.1・11.4・rfp.md Q-002）、現地訪問時のチェックリスト |
+| PR 3（docs のみ） | ユーザーの確認結果の反映（#119・#172・architecture.md 5.1・11.4・open-questions.md Q-002）、現地訪問時のチェックリスト |
 
 **PR 2 の実装の補足**: スタックは `infra/lib/file-server-stack.ts`（`SfmFileServer`・`SfmProductionFileServer`。`cdk deploy --all` で、評価環境・データのスタックと一緒に、デプロイされる）。同時実行数の上限は、既定 10 で、環境変数 `SFM_FILE_SERVER_RESERVED_CONCURRENCY`（1〜1000。GitHub の Environment の変数）で変えられる（**アカウントの上限が小さいと、予約できず、デプロイが失敗する**。デプロイの前に、運用者が、確認する。8.11）。バケットは、`files/` を階層にし、本番は RETAIN・スタックの削除の保護。削除は `pnpm --filter @smart-farm/infra run destroy:file-server`。出力は、`HostedFileServerUrl`・`HostedFileServerBucketName`・`HostedFileServerFunctionName`。
 

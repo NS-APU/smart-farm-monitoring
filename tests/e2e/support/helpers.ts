@@ -13,7 +13,7 @@ export async function loginViaUi(
   await page.getByRole('button', { name: 'ログイン' }).click();
 }
 
-/** パスワードの変更の画面で、現在のパスワードと、新しいパスワード（確認も同じ）を入力して、変更する（Issue #245）。 */
+/** パスワードの変更の画面で、現在のパスワードと、新しいパスワード（確認も同じ）を入力して、変更する。 */
 export async function changePasswordViaUi(
   page: Page,
   currentPassword: string,

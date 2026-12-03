@@ -4,7 +4,7 @@
  * （NFR-2.7, NFR-8.2、architecture.md 7章）。
  */
 
-import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import type { ShortWindowKind, ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 
 /** 期間で集計した入力値。取得できていない項目は、キーを持たない（0 で代用しない）。 */
@@ -15,13 +15,30 @@ export interface Measures {
   readonly values: MeasureValues;
   /** ステータスコード（短期は最新、長期は期間内で最も悪いカテゴリ）。未取得は null。 */
   readonly status: StatusDetail | null;
+  /**
+   * 最新の値で評価したとき（短期・LATEST）の、項目ごとの、使った値の計測日時（ミリ秒。ステータスコードは `statusCode`）。
+   * 使った値がない項目は含めない。観点が使う項目の分だけを、取得時刻にする（`scope-evaluator`）。
+   */
+  readonly latestObservedMs?: Readonly<Record<string, number>>;
 }
 
 export type MetricValueMap = Readonly<Record<string, number | null>>;
 
+/**
+ * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1）。定義は、画面と共有する（`shared/constants/viewpoints.ts`）。
+ * - LATEST: 最新の値（収穫速度・環境適応性）。古さの上限は、設備ごと（scope-evaluator の `ShortBasis`）
+ */
+export type { ShortWindowKind };
+
+export interface ShortWindow {
+  readonly kind: ShortWindowKind;
+}
+
 export interface ViewpointDefinition {
   readonly id: ViewpointId;
-  /** 短期評価を持つか（Q-009。暫定の決め方は dev_spec.md 4章）。 */
+  /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1）。 */
+  readonly shortWindow: ShortWindow | null;
+  /** 短期評価を持つか（`shortWindow` から導出する）。 */
   readonly hasShortHorizon: boolean;
   /** 判断基準（criteria の indicator）で判定する指標。 */
   readonly judgedIndicators: readonly string[];
@@ -42,10 +59,20 @@ export interface ViewpointDefinition {
 }
 
 /** 観点の定義の記述。主要メトリクスを省略すると、判定する指標と同じになる（多くの観点で同じ）。 */
-export type ViewpointSpec = Omit<ViewpointDefinition, 'dashboardMetrics'> & {
+export type ViewpointSpec = Omit<
+  ViewpointDefinition,
+  'dashboardMetrics' | 'shortWindow' | 'hasShortHorizon'
+> & {
   readonly dashboardMetrics?: readonly string[];
+  /** 省略すると、短期評価を持たない。 */
+  readonly shortWindow?: ShortWindow;
 };
 
 export function defineViewpoint(spec: ViewpointSpec): ViewpointDefinition {
-  return { ...spec, dashboardMetrics: spec.dashboardMetrics ?? spec.judgedIndicators };
+  return {
+    ...spec,
+    shortWindow: spec.shortWindow ?? null,
+    hasShortHorizon: spec.shortWindow !== undefined,
+    dashboardMetrics: spec.dashboardMetrics ?? spec.judgedIndicators,
+  };
 }

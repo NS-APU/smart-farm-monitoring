@@ -3,7 +3,7 @@
  * 入力 → 検証 → 保存（1回の入力と、項目ごとの観測値）→ 変更履歴 → 評価の更新（→ 通知）。
  * 修正・削除は、論理削除を基本とし、観測値も削除済みにして、集計の対象から外す。
  * 修正・削除の後も、保存後と同じく評価を更新する（暫定。dev_spec.md 4章 No.21）。
- * 一覧の応答には、入力者の表示名（現在のユーザー名。保存しない）を付ける（Issue #154 の SC-07-7）。
+ * 一覧の応答には、入力者の表示名（現在のユーザー名。保存しない）を付ける（SC-07-7）。
  */
 
 import {
@@ -67,7 +67,7 @@ export interface ManualEntryListQuery {
   readonly keyword?: string | undefined;
   readonly category?: Category | undefined;
   readonly equipmentId?: EquipmentId | undefined;
-  /** 閲覧範囲（省略は全設備。Issue #330）。 */
+  /** 閲覧範囲（省略は全設備）。 */
   readonly scope?: EquipmentScope | undefined;
   readonly from?: Date | undefined;
   readonly to?: Date | undefined;
@@ -78,7 +78,7 @@ export interface ManualEntryListQuery {
 }
 
 /**
- * 閲覧範囲（`scope`。省略は全設備。Issue #330）: 範囲外の設備への登録・範囲外の設備の入力の修正・削除・範囲外の設備への付け替えは、存在しないもの（NOT_FOUND）。
+ * 閲覧範囲（`scope`。省略は全設備）: 範囲外の設備への登録・範囲外の設備の入力の修正・削除・範囲外の設備への付け替えは、存在しないもの（NOT_FOUND）。
  * 一覧は、範囲内の設備の入力だけ。範囲内の入力は、他人の入力にも、修正・削除できる（ADR-0013）。
  */
 export interface ManualEntryService {
@@ -93,7 +93,7 @@ export interface ManualEntryService {
     actor: UserId,
     scope?: EquipmentScope,
   ): Promise<ManualEntrySaveResponse>;
-  /** 論理削除する。存在しない（削除済みを含む）場合は NOT_FOUND。応答は、保存・修正と同じ形（entry は、削除済みの入力。Issue #150）。 */
+  /** 論理削除する。存在しない（削除済みを含む）場合は NOT_FOUND。応答は、保存・修正と同じ形（entry は、削除済みの入力）。 */
   delete(entryId: string, actor: UserId, scope?: EquipmentScope): Promise<ManualEntrySaveResponse>;
   list(query: ManualEntryListQuery): Promise<ManualEntryListResponse>;
 }
@@ -158,7 +158,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
   const findActiveEquipment = (equipmentId: EquipmentId): Promise<Equipment> =>
     requireActiveEquipment(repositories.equipment, equipmentId);
 
-  /** 対象の設備の種別に合わないカテゴリは、受けない（Issue #360。新しい入力・対象かカテゴリを変える修正だけ）。 */
+  /** 対象の設備の種別に合わないカテゴリは、受けない（新しい入力・対象かカテゴリを変える修正だけ）。 */
   function assertCategoryFitsEquipment(equipment: Equipment, category: Category): void {
     if (!manualCategoriesOfEquipmentType(equipment.equipmentType).includes(category)) {
       throw validationError([
@@ -172,7 +172,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
 
   async function assertValid(input: ManualEntryInput): Promise<void> {
     const fields = validateManualEntry({ ...input, note: input.note ?? '' }, clock.now());
-    // ステータスコードは、登録済み（削除していない）のコードだけ（#192）。値の形の誤りは、上で検出済み
+    // ステータスコードは、登録済み（削除していない）のコードだけ。値の形の誤りは、上で検出済み
     const statusCode = input.items[STATUS_CODE_ITEM_KEY];
     if (
       typeof statusCode === 'string' &&
@@ -237,7 +237,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
    * 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す。
    * `sync`: 全期間を評価する（`DONE`）。
    * `deferred`: 「現在」（短期の評価）だけを、直近 7 日の観測値で評価する（`CURRENT`）。全期間の評価は、データが増えると、応答が遅くなるため、
-   * しない（「期間の評価」・状態の変化の処理は、定期の評価が行う。ADR-0014。#591）。「現在」の評価に失敗したときは、`DEFERRED`。
+   * しない（「期間の評価」・状態の変化の処理は、定期の評価が行う。ADR-0014）。「現在」の評価に失敗したときは、`DEFERRED`。
    */
   async function reevaluate(affected: readonly EquipmentId[]): Promise<ManualEntryEvaluationState> {
     if (evaluationOnWrite === 'deferred') {
@@ -264,7 +264,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     const equipment = await repositories.equipment.get(entry.equipmentId);
     const facilityId = equipment?.facilityId ?? entry.equipmentId;
     const itemKeys = Object.keys(entry.items);
-    // 観点ごとの、最新の結果の読み出しは、互いに独立のため、並列に行う（観点の順は、保つ。Issue #79）
+    // 観点ごとの、最新の結果の読み出しは、互いに独立のため、並列に行う（観点の順は、保つ）
     const found = await Promise.all(
       VIEWPOINT_IDS.map(async (viewpointId): Promise<ManualEntryViewpointStatus | undefined> => {
         const definition = getViewpointDefinition(viewpointId);
@@ -443,7 +443,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
           .filter((equipment) => equipment.isDeleted)
           .map((equipment) => equipment.equipmentId),
       );
-      // ハウスを指定したときは、配下のロボット・センサーの入力も含める（計測データ〔SC-09〕と同じ。Issue #152）。
+      // ハウスを指定したときは、配下のロボット・センサーの入力も含める（計測データ〔SC-09〕と同じ）。
       // 指定した設備が見つからないときは、その設備の識別子だけで絞る（従来のまま）
       const target =
         query.equipmentId === undefined

@@ -45,7 +45,7 @@ const criterion = (page: Page, indicator: string): Locator =>
 const saveButton = (page: Page): Locator => page.getByRole('button', { name: '保存する' });
 const notice = locatorOf('criteria-notice');
 const cautionCount = async (page: Page): Promise<number> =>
-  Number(await page.getByTestId('summary-period-CAUTION').locator('.summary-count').textContent());
+  Number(await page.getByTestId('breakdown-CAUTION').locator('td').first().textContent());
 
 /** 観点の詳細から、判断基準の編集（SC-13）を開く。 */
 async function openCriteria(page: Page, viewpointId: string): Promise<void> {
@@ -76,9 +76,11 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    await expect(card(b.page, 'environmentalAdaptability')).toContainText(
-      '推奨アクション: 確認が望ましい状態です',
-    );
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
+    await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
+    await expect(
+      b.page.getByTestId('action-environmentalAdaptability').locator('.action-item-text'),
+    ).toContainText('確認が望ましい状態です');
     await expect(dashboardPeriod(b.page, 'satisfaction').locator('.status-badge')).toContainText(
       '注意',
     );
@@ -109,9 +111,9 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('正常');
-    await expect(card(b.page, 'environmentalAdaptability')).toContainText(
-      '推奨アクション: 現在の状態を維持し',
-    );
+    // 正常になった観点は、推奨アクションの帯の項目から外れる（正常の推奨アクションは、観点の詳細で確認する）
+    await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
+    await expect(b.page.getByTestId('action-environmentalAdaptability')).toHaveCount(0);
     await expect(dashboardPeriod(b.page, 'satisfaction').locator('.status-badge')).toContainText(
       '正常',
     );

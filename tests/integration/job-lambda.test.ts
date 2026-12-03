@@ -1,5 +1,5 @@
 /**
- * ジョブの Lambda のハンドラを、本番の設定（APP_MODE=production・DynamoDB・Cognito）で動かす結合テスト（Issue #76。ADR-0011）。
+ * ジョブの Lambda のハンドラを、本番の設定（APP_MODE=production・DynamoDB・Cognito）で動かす結合テスト（ADR-0011）。
  * DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。EventBridge の入力（`{ jobId }`）を渡す。
  * 同じジョブの重複（前回の実行が終わる前の次の起動・複数の実行環境）で、二重に実行しないことを確認する。
  */

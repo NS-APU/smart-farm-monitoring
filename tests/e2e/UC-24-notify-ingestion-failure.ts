@@ -135,7 +135,7 @@ test.describe('取り込み元ごとの通知（取り込み元ごとに独立�
     await expect(failureRows(page).filter({ hasText: '環境センサーデータ' })).toHaveCount(1);
   });
 
-  test('一方の取り込み元だけが失敗する場合（ロボットは接続でき、センサーは形式違いのファイル）、形式違いも、既定で通知する（ADR-0019 の D-37。#236）', async ({
+  test('一方の取り込み元だけが失敗する場合（ロボットは接続でき、センサーは形式違いのファイル）、形式違いも、既定で通知する（ADR-0019 の D-37）', async ({
     page,
     request,
   }) => {
@@ -254,7 +254,7 @@ test.describe('取り込みの失敗が、他の機能の動作を妨げない',
     await apiOk(request, 'POST', '/ingestion/robot/run');
     await alignBrowserClock(page);
     await openAs(page, '/');
-    await expect(page.getByTestId('card-harvestSpeed')).toBeVisible();
+    await expect(page.getByTestId('period-harvestSpeed')).toBeVisible();
 
     // 手動入力は、保存でき、評価が更新される
     await page.goto('/data-entry');
@@ -357,7 +357,7 @@ test.describe('代替フロー: 通知（Web Push）の配信に失敗した場�
     expect(await deliveredPushes(request)).toHaveLength(1);
   });
 
-  test('再送は、1 分から倍々の間隔で、通知を作ってから 1 時間まで。1 時間を過ぎた取り込み失敗の通知は、復旧後も配信されないが、画面内の通知は残る（Issue #237）', async ({
+  test('再送は、1 分から倍々の間隔で、通知を作ってから 1 時間まで。1 時間を過ぎた取り込み失敗の通知は、復旧後も配信されないが、画面内の通知は残る', async ({
     page,
     request,
   }) => {
@@ -391,7 +391,7 @@ test.describe('代替フロー: 通知（Web Push）の配信に失敗した場�
 // ---------------------------------------------------------------------------
 // 画面の幅（1280px・768px・375px）でも、失敗の通知（SC-05）と、失敗の取り込みの状況（SC-11）が、潰れず、はみ出さない（NFR-7.3）。
 // 取り込み元の名称・失敗の理由は、固定の短い文言（取り込み元は「ロボットデータ」「環境センサーデータ」の2つ。取り込み元の追加・名称の変更はない）。
-// 長い値になりうるのは、設備ごとの表のファイルのパス（100 文字。区切りがない。接続先の参照名の入力欄は、設備ごとの接続への移行で、なくなった。Issue #367）と、失敗のログの件数。
+// 長い値になりうるのは、設備ごとの表のファイルのパス（100 文字。区切りがない。接続先の参照名の入力欄は、設備ごとの接続への移行で、なくなった）と、失敗のログの件数。
 // ---------------------------------------------------------------------------
 
 const LONG_FILE_PATH = `/robot/${'LongPathSegment_'.repeat(5)}x.json`;
@@ -498,7 +498,7 @@ for (const viewport of VIEWPORTS) {
         LONG_FILE_PATH.replace('/robot/', '/environment-sensor/'),
       );
       await setFileServerMode(request, 'DOWN');
-      // 1 ページは 20 件（Issue #201）。22 件 + 即時取得 1 件 = 23 件で、2 ページになる
+      // 1 ページは 20 件。22 件 + 即時取得 1 件 = 23 件で、2 ページになる
       for (let index = 0; index < 11; index += 1) {
         await apiOk(request, 'POST', '/ingestion/robot/run');
         await apiOk(request, 'POST', '/ingestion/environment-sensor/run');

@@ -56,7 +56,7 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
   const logRows = page.getByTestId('ingestion-log-row');
 
-  // 取得間隔は、設備ごとの設定（Issue #197。既定: ロボット 1 分・センサー 5 分）。定期取り込みは、時計を 6 分進めて起動する
+  // 取得間隔は、設備ごとの設定（既定: ロボット 1 分・センサー 5 分）。定期取り込みは、時計を 6 分進めて起動する
   // ファイルサーバー（HTTP）は、設備ごとに 1 ファイル（ADR-0023）。大量の取り込み用に、専用のハウスと、その配下のロボット・センサーを追加する
   await useHttpFiles();
   await createBulkEquipment(request, USER, { robots, sensors });
@@ -170,7 +170,7 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     },
   );
   await screenshot(page, '31-dashboard-after-bulk');
-  // 設備ごとの接続と状況の表（Issue #367）: 大量の設備（ロボット・センサー合わせて数十台。シードを含む）の行を示す
+  // 設備ごとの接続と状況の表: 大量の設備（ロボット・センサー合わせて数十台。シードを含む）の行を示す
   const equipmentRunRows = page.locator('[data-testid^="equipment-run-"]');
   await m(
     'UC-16',

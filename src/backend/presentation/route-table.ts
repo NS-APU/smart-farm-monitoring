@@ -107,7 +107,7 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
   { method: 'GET', path: '/audit-logs', access: 'audit:read', useCases: ['UC-18'] },
   // ステータスコード（SC-12）
   { method: 'GET', path: '/status-codes', access: 'LOGIN', useCases: ['UC-17'] },
-  // 未登録のコード値（取り込みで、定義にないコード値として記録した値。SC-12-5。#158）
+  // 未登録のコード値（取り込みで、定義にないコード値として記録した値。SC-12-5）
   {
     method: 'GET',
     path: '/status-codes/unregistered',
@@ -168,7 +168,7 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
     access: 'ingestion:run',
     useCases: ['UC-08', 'UC-09', 'UC-15', 'UC-24'],
   },
-  // 設備ごとの接続（Issue #367。ADR-0026）。パスの段数が、取り込み元のルート（/ingestion/:sourceId/...）と違うため、衝突しない
+  // 設備ごとの接続（ADR-0026）。パスの段数が、取り込み元のルート（/ingestion/:sourceId/...）と違うため、衝突しない
   {
     method: 'PUT',
     path: '/ingestion/equipment/:equipmentId/connection',
@@ -193,7 +193,7 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
     access: 'ingestion:run',
     useCases: ['UC-12', 'UC-15'],
   },
-  // 画面から、設備ごとの取り込み用のファイルを置く（検査と、置く。Issue #565。ADR-0027）。本文は、ファイルそのもの
+  // 画面から、設備ごとの取り込み用のファイルを置く（検査と、置く。ADR-0027）。本文は、ファイルそのもの
   {
     method: 'POST',
     path: '/ingestion/equipment/:equipmentId/source-file/check',
@@ -244,7 +244,7 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
   { method: 'POST', path: '/users', access: 'user:manage', useCases: ['UC-14'] },
   { method: 'PUT', path: '/users/:userId', access: 'user:manage', useCases: ['UC-14'] },
   { method: 'DELETE', path: '/users/:userId', access: 'user:manage', useCases: ['UC-14'] },
-  // 閲覧の割り当て（ハウスごと。SC-14。Issue #330）
+  // 閲覧の割り当て（ハウスごと。SC-14）
   { method: 'GET', path: '/facility-access', access: 'user:manage', useCases: ['UC-14'] },
   {
     method: 'PUT',

@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤への連携のアダプタ（FederationPort。NGSI-LD の upsert。ADR-0024。Issue #177）。
+ * 農業情報基盤への連携のアダプタ（FederationPort。NGSI-LD の upsert。ADR-0024）。
  * 連携キューの項目を、NGSI-LD のエンティティに変換し（domain/ngsi-ld-mapping.ts）、
  * `POST {接続先}/entityOperations/upsert?options=update` で送る（送った属性だけを更新し、ほかの属性を消さない）。
  * 認証は、設けない（ADR-0024）。接続先・テナント・context の URL は、設定（federation-connection-store.ts）から読む。

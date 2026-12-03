@@ -26,12 +26,12 @@ export const loadingView = (page: Page): Locator => page.locator('main [role="st
 export async function expectDashboardShown(page: Page, equipmentName?: string): Promise<void> {
   if (equipmentName !== undefined) {
     // 対象のハウス（ダッシュボードの中の選択。以前は、ヘッダーの「対象の設備」）
-    await expect(page.getByLabel('対象のハウス').locator('option:checked')).toHaveText(
+    await expect(page.getByLabel(/^対象(?!の)/).locator('option:checked')).toHaveText(
       equipmentName,
     );
   }
   await expect(loadingView(page)).toHaveCount(0);
-  await expect(page.getByTestId('summary-period-NORMAL')).toBeVisible();
+  await expect(page.getByTestId('breakdown-NORMAL')).toBeVisible();
   await expect(page.locator('.viewpoint-card').first()).toBeVisible();
 }
 

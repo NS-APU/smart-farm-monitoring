@@ -1,5 +1,5 @@
 /**
- * 認証の確認（サーバーレス環境。`pnpm test:smoke:auth`。Issue #243〜#245。D-44・D-45）: 管理者が決めたパスワードの変更の強制と、
+ * 認証の確認（サーバーレス環境。`pnpm test:smoke:auth`。D-44・D-45）: 管理者が決めたパスワードの変更の強制と、
  * 本人によるパスワード変更を、実際の経路（CloudFront・API の Lambda・Cognito・DynamoDB）で確かめる。
  * Cognito を偽にした自動テスト（`tests/integration/auth-contract.test.ts`）では確かめられない、次の点を見る:
  * IAM の権限（AdminSetUserPassword・AdminInitiateAuth・AdminUserGlobalSignOut）で足りること、

@@ -23,7 +23,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // Zod と、その設定（lib/zod-config.ts。jitless）を、専用のチャンクにまとめる。共有スキーマ（Zod を使う）より先に、設定が実行され、
-        // CSP（unsafe-eval なし）のもとで、Zod が eval を試して、違反として報告されることを防ぐ（Issue #127）
+        // CSP（unsafe-eval なし）のもとで、Zod が eval を試して、違反として報告されることを防ぐ
         manualChunks: (id) =>
           id.includes('/node_modules/zod/') || id.endsWith('/src/frontend/lib/zod-config.ts')
             ? 'zod'

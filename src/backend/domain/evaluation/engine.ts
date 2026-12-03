@@ -17,7 +17,9 @@ import {
 import {
   STATUS_LABELS,
   type EvaluationStatus,
+  type Horizon,
   type JudgedStatus,
+  type UnknownReason,
 } from '@smart-farm/shared/constants/status';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
@@ -31,6 +33,11 @@ export interface HorizonEvaluationInput {
   readonly measures: Measures;
   /** 判定に使う判断基準（既定値、または変更後）。 */
   readonly criteria: ViewpointCriteria;
+  /**
+   * 評価の視点。短期（「現在」）は、分母が 0 で算出できないのを、待てば解消する（累積のリセットの直後）として、
+   * 「不明」の理由を、待てば解消する理由（`BELOW_MIN_COUNT`）にする。長期・省略は、データ不足（ADR-0028 の D-1）。
+   */
+  readonly horizon?: Horizon;
 }
 
 export interface HorizonEvaluation {
@@ -40,6 +47,8 @@ export interface HorizonEvaluation {
   readonly statusDetail: StatusDetail | null;
   readonly diagnosticMessage: string;
   readonly recommendedAction: string;
+  /** 「不明」の理由の種類。「不明」以外は null。 */
+  readonly unknownReason: UnknownReason | null;
 }
 
 function labelOfInput(inputKey: string): string {
@@ -63,6 +72,7 @@ function unknownResult(
   metrics: MetricValueMap,
   indicatorStatuses: Record<string, EvaluationStatus>,
   reason: string,
+  unknownReason: UnknownReason,
   isCustomCriteria: boolean,
 ): HorizonEvaluation {
   return {
@@ -74,10 +84,12 @@ function unknownResult(
       viewpointId: definition.id,
       status: 'UNKNOWN',
       reason,
+      unknownReason,
       details: [],
       isCustomCriteria,
     }),
-    recommendedAction: buildRecommendedAction(definition, 'UNKNOWN'),
+    recommendedAction: buildRecommendedAction(definition, 'UNKNOWN', unknownReason),
+    unknownReason,
   };
 }
 
@@ -136,36 +148,56 @@ function judgeMetrics(
   return judgement;
 }
 
-/** 指標ごとの判定から、最終ステータス（判定できなければ、「不明」の理由）を決める。 */
+/**
+ * 指標ごとの判定から、最終ステータス（判定できなければ、「不明」の理由と種類）を決める。
+ * 分母が 0 で算出できないときは、短期（「現在」）なら、待てば解消する（累積のリセットの直後など）、長期なら、データ不足。それ以外は、データ不足。
+ */
 function decideOutcome(
   judgement: MetricJudgement,
-): { readonly worst: JudgedStatus } | { readonly reason: string } {
+  uncomputableIsTransient: boolean,
+):
+  | { readonly worst: JudgedStatus }
+  | { readonly reason: string; readonly unknownReason: UnknownReason } {
   if (judgement.unconfigured.length > 0) {
-    return { reason: `判断基準が未設定の指標: ${judgement.unconfigured.join('、')}` };
+    return {
+      reason: `判断基準が未設定の指標: ${judgement.unconfigured.join('、')}`,
+      unknownReason: 'DATA_SHORTAGE',
+    };
   }
   if (judgement.uncomputable.length > 0) {
     return {
       reason: `算出できない指標: ${judgement.uncomputable.join('、')}（収穫数や稼働時間が 0 などのため）`,
+      unknownReason: uncomputableIsTransient ? 'BELOW_MIN_COUNT' : 'DATA_SHORTAGE',
     };
   }
   const worst = worstJudgedStatus(judgement.judgements);
-  return worst === null ? { reason: '観測値が1つも取得できていません' } : { worst };
+  return worst === null
+    ? { reason: '観測値が1つも取得できていません', unknownReason: 'DATA_SHORTAGE' }
+    : { worst };
 }
 
 /** 1つの視点（短期または長期）の評価。 */
 export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluation {
-  const { definition, measures, criteria } = input;
+  const { definition, measures, criteria, horizon } = input;
   const isCustomCriteria = !criteria.isDefault;
   const metrics = definition.computeMetrics(measures.values);
 
   const missingInputs = findMissingInputs(definition, measures);
   if (missingInputs.length > 0) {
     const reason = `未取得の項目: ${missingInputs.map(labelOfInput).join('、')}`;
-    return unknownResult(definition, measures, metrics, {}, reason, isCustomCriteria);
+    return unknownResult(
+      definition,
+      measures,
+      metrics,
+      {},
+      reason,
+      'DATA_SHORTAGE',
+      isCustomCriteria,
+    );
   }
 
   const judgement = judgeMetrics(definition, metrics, measures.status, criteria);
-  const outcome = decideOutcome(judgement);
+  const outcome = decideOutcome(judgement, horizon === 'SHORT');
   if ('reason' in outcome) {
     return unknownResult(
       definition,
@@ -173,6 +205,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       metrics,
       judgement.indicatorStatuses,
       outcome.reason,
+      outcome.unknownReason,
       isCustomCriteria,
     );
   }
@@ -190,6 +223,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       isCustomCriteria,
     }),
     recommendedAction: buildRecommendedAction(definition, outcome.worst),
+    unknownReason: null,
   };
 }
 
@@ -214,6 +248,8 @@ export function rejudgeStatus(input: RejudgeInput): EvaluationStatus {
   }
   const outcome = decideOutcome(
     judgeMetrics(input.definition, input.metrics, input.statusDetail, input.criteria),
+    // ステータスだけを使う（「不明」の理由の種類は使わない）
+    false,
   );
   return 'worst' in outcome ? outcome.worst : 'UNKNOWN';
 }

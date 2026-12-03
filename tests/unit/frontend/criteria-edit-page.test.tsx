@@ -468,7 +468,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
   });
 });
 
-describe('判断基準の編集: スライダー・帯・現在値と変更後の値（Issue #358）', () => {
+describe('判断基準の編集: スライダー・帯・現在値と変更後の値', () => {
   const ROUTE = { 'GET /viewpoints/environmentalAdaptability/criteria': () => jsonResponse(BASE) };
 
   function slider(indicator: string, name: string): HTMLInputElement {
@@ -642,7 +642,7 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
 });
 
 describe('判断基準の編集: 単位のない指標（総合満足度）の閾値のラベル', () => {
-  it('単位がなければ、ラベルに、単位の括弧を付けない（Issue #359）', async () => {
+  it('単位がなければ、ラベルに、単位の括弧を付けない', async () => {
     renderApp('/viewpoints/satisfaction/criteria', {
       'GET /viewpoints/satisfaction/criteria': () =>
         jsonResponse({
@@ -675,7 +675,7 @@ describe('判断基準の編集: 単位のない指標（総合満足度）の�
   });
 });
 
-describe('判断基準の編集: 既定値の併記（SC-13-3。Issue #165）', () => {
+describe('判断基準の編集: 既定値の併記（SC-13-3）', () => {
   /** 実際の既定値（観点ごと）に、編集画面の応答の項目を足したもの。 */
   function viewOf(viewpointId: ViewpointId, patch?: (criteria: Criterion[]) => Criterion[]) {
     const defaults = getDefaultCriteria(viewpointId);

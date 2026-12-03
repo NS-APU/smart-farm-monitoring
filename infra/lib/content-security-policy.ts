@@ -1,5 +1,5 @@
 /**
- * 画面（静的ファイル）の配信に付ける CSP（Content-Security-Policy。Issue #127。ADR-0006・security.md）。
+ * 画面（静的ファイル）の配信に付ける CSP（Content-Security-Policy。ADR-0006・security.md）。
  * CloudFront の応答ヘッダーポリシー（evaluation-stack.ts）と、手元の確認（tests/csp/）が、同じ値を使う。
  *
  * 画面が動く最小の許可にする（画面と API は、同じオリジン〔ADR-0006〕。外部のフォント・画像・通信は、使っていない）:

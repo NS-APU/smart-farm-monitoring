@@ -1,6 +1,6 @@
 /**
  * ジョブの実行間隔と、Lambda での実行の時間の定数。ローカルのスケジューラ（scheduler.ts）と、IaC（EventBridge のスケジュール。
- * infra/lib/evaluation-stack.ts）が、同じ値を使う（Issue #76）。IaC から読み込まれるため、依存を持たない。
+ * infra/lib/evaluation-stack.ts）が、同じ値を使う。IaC から読み込まれるため、依存を持たない。
  */
 
 import type { JobId } from './job-runner.ts';
@@ -22,7 +22,7 @@ export const DEFAULT_SCHEDULE: readonly SchedulePlan[] = [
   { jobId: 'JB-05', intervalMinutes: 1 },
 ];
 
-/** ジョブの Lambda のタイムアウト（秒）の初期値。実行時間の実測による調整は、Issue #79。 */
+/** ジョブの Lambda のタイムアウト（秒）の初期値。実行時間の実測による調整は。 */
 export const JOB_LAMBDA_TIMEOUT_SECONDS = 300;
 
 /**

@@ -16,7 +16,7 @@ export interface PushBrowser {
   /** このブラウザが、Web Push（サービスワーカー・Push API・通知）に対応しているか。 */
   isSupported(): boolean;
   /**
-   * 未対応の理由が、「iPhone・iPad の Safari のタブで開いている（ホーム画面に追加したアプリではない）」ことか（#159 SC-15-8。ADR-0019 の D-41）。
+   * 未対応の理由が、「iPhone・iPad の Safari のタブで開いている（ホーム画面に追加したアプリではない）」ことか（SC-15-8。ADR-0019 の D-41）。
    * true なら、画面は、「ホーム画面に追加して、アイコンから開き直してください」と案内する。対応しているときは false。
    */
   needsHomeScreen(): boolean;
@@ -28,7 +28,7 @@ export interface PushBrowser {
   currentEndpoint(): Promise<string | undefined>;
   /**
    * サービスワーカーを登録し、購読して、宛先（endpoint）と暗号鍵（p256dh・auth）を返す。
-   * 鍵は、サーバーが、本文つきで配信するために使う（#241）。ブラウザが返さなければ、鍵なし（本文なしで配信される）。
+   * 鍵は、サーバーが、本文つきで配信するために使う。ブラウザが返さなければ、鍵なし（本文なしで配信される）。
    */
   subscribe(publicKey: string): Promise<PushSubscriptionDetails>;
   /** 購読を解除する。解除した購読の宛先を返す（購読がなければ undefined）。 */

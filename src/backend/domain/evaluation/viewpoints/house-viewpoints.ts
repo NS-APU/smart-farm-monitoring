@@ -15,7 +15,7 @@ const ENVIRONMENT_ITEMS = [
 
 export const environmentalAdaptability = defineViewpoint({
   id: 'environmentalAdaptability',
-  hasShortHorizon: true,
+  shortWindow: { kind: 'LATEST' },
   judgedIndicators: ENVIRONMENT_ITEMS,
   usesStatusIndicator: false,
   // 一部の指標のみ取得できている場合は、取得できた指標だけで判定する（evaluation.md 4章）

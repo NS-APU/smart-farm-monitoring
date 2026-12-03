@@ -1,7 +1,7 @@
 /**
  * SC-04 満足度の詳細（UC-21。FR-6.9）。総合満足度（9観点の平均。小数第1位）と、各観点の満足度（1〜5スター）を
  * レーダーチャートで示す。9観点のいずれかが未入力の場合は「不明」とし、データ入力への導線を示す。
- * 案内の文言は、実態に合わせて 2 つ: 期間内に入力が 1 件もない場合と、一部の観点だけの以前の入力が残っている場合（Issue #160）。
+ * 案内の文言は、実態に合わせて 2 つ: 期間内に入力が 1 件もない場合と、一部の観点だけの以前の入力が残っている場合。
  */
 
 import { useCallback, type ReactNode } from 'react';
@@ -90,7 +90,7 @@ function SatisfactionContent(props: {
             ))}
           </ul>
         )}
-        {/* 総合満足度の判断基準（注意下限・異常下限）は、判断基準の編集（SC-13）で、他の観点と同じ部品で編集する（Issue #359） */}
+        {/* 総合満足度の判断基準（注意下限・異常下限）は、判断基準の編集（SC-13）で、他の観点と同じ部品で編集する */}
         <p className="criteria-edit-row">
           <span
             className={`tag ${detail.criteria.isDefault ? '' : 'tag-changed'}`}
@@ -172,7 +172,7 @@ export function SatisfactionPage(): ReactNode {
 }
 
 /**
- * 満足度の詳細の本体。全画面のページ（`/satisfaction`）と、ダッシュボードの右からのドロワー（`variant="drawer"`。Issue #357）の両方で使う。
+ * 満足度の詳細の本体。全画面のページ（`/satisfaction`）と、ダッシュボードの右からのドロワー（`variant="drawer"`）の両方で使う。
  * ドロワーでは、見出しは h2（ページの h1 は、ダッシュボード）。
  */
 export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }): ReactNode {
@@ -219,7 +219,7 @@ export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }
           {data === undefined ? null : <StatusBadge status={data.status} />}
         </Heading>
       </div>
-      {/* 対象の設備（ハウス・ロボット・センサー）の選択。以前は、ヘッダーにあった（Issue #355） */}
+      {/* 対象の設備（ハウス・ロボット・センサー）の選択。以前は、ヘッダーにあった */}
       <div className="page-controls">
         <EquipmentSelect label={MESSAGES.layout.equipment} />
         <HorizonControls horizon="LONG" periodDays={periodDays} onPeriodChange={setPeriodDays} />

@@ -1,9 +1,9 @@
 /**
- * E2E の、HTTP のファイルサーバー（Issue #344。ADR-0025）の補助。取り込み（JB-01）の HTTP アダプタが接続する先を、テストのプロセスの中（127.0.0.1。空きポート。tests/support/http-file-server.ts）に立てる。
+ * E2E の、HTTP のファイルサーバー（ADR-0025）の補助。取り込み（JB-01）の HTTP アダプタが接続する先を、テストのプロセスの中（127.0.0.1。空きポート。tests/support/http-file-server.ts）に立てる。
  * バックエンドは、別のプロセス（playwright.config.ts の webServer。`HTTP_FILE_SOURCE_ALLOW_PRIVATE=true`）で、そのサーバーに接続する。
  * - `prepareApp`・`prepare`（`/dev/reset`）は、設備ごとの接続を消す（設備も、デモの設備に戻る）。そのため、このファイルの関数は、**呼ばれた時点で、前回の
  *   `prepare` のあとに設定していなければ**、サーバーを空（ファイルなし・停止なし）にする
- * - 接続は、**設備ごと**（Issue #367。ADR-0026）: 設備のファイルのパスを設定するときに、その設備の接続（HTTP・127.0.0.1・このサーバーのポート・
+ * - 接続は、**設備ごと**（ADR-0026）: 設備のファイルのパスを設定するときに、その設備の接続（HTTP・127.0.0.1・このサーバーのポート・
  *   認証なし）も、`PUT /ingestion/equipment/:id/connection` で保存する（`prepare` のたびに消えるため、設備ごとに、その回に保存したかを覚える）
  * - `placeFile`・`placeFixture`: ファイルを置き、**その種別（ロボット・センサー）の設備の `sourceFilePath` を、`/<取り込み元>/<名前>` にする**
  *   （API で設備を修正する）。HTTP は、**1 設備 = 1 ファイル**（ADR-0023）。同じ設備に、別の名前のファイルを置こうとすると、エラー
@@ -173,7 +173,7 @@ export async function placeFile(
   if (equipment.sourceFilePath !== path) {
     await assignFilePath(request, equipment.equipmentId, path);
   }
-  // 取得には、設備ごとの接続が要る（Issue #367）
+  // 取得には、設備ごとの接続が要る
   await connectToServer(request, server, equipment.equipmentId);
   server.put(path, content, {
     modifiedAt: options.modifiedAt,
@@ -208,7 +208,7 @@ export async function assignPlaceholderPaths(request: APIRequestContext): Promis
     if (item.sourceFilePath === undefined) {
       await assignFilePath(request, item.equipmentId, placeholderPath(sourceId, item.equipmentId));
     }
-    // ファイルのパスを持つ設備は、すべて、このサーバーに接続する（設備ごとの接続。Issue #367）
+    // ファイルのパスを持つ設備は、すべて、このサーバーに接続する（設備ごとの接続）
     await connectToServer(request, server, item.equipmentId);
   }
 }

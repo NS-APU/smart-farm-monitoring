@@ -2,8 +2,8 @@
  * SC-12 ステータスコード（UC-17。FR-3）。ロボットのステータスコードの定義（コード値・名称・説明・カテゴリ）の
  * 参照・登録・編集・削除（論理削除。確認を求める）。コード値は一意（重複はエラー）。
  * カテゴリは、収穫速度・メンテナンス性・耐久性の判定に影響する。変更する権限（status-code:manage）がなければ、参照のみ。
- * カテゴリ（正常・注意・異常）の意味と対応の目安は、折りたたみ式の凡例で示す（SC-12-6。Issue #154）。
- * 管理者には、取り込みで記録した未登録のコード値の一覧を、定義の表の下に示し、そこから登録できる（SC-12-5。Issue #158）。
+ * カテゴリ（正常・注意・異常）の意味と対応の目安は、折りたたみ式の凡例で示す（SC-12-6）。
+ * 管理者には、取り込みで記録した未登録のコード値の一覧を、定義の表の下に示し、そこから登録できる（SC-12-5）。
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
@@ -199,7 +199,7 @@ export function StatusCodesPage(): ReactNode {
   const unregistered = usePolling(fetchUnregistered, null);
   const reloadUnregistered = unregistered.reload;
   const [editing, setEditing] = useState<StatusCodeDefinition | undefined>(undefined);
-  // 登録のダイアログ（Issue #366）
+  // 登録のダイアログ
   const [adding, setAdding] = useState(false);
   // 未登録のコード値の一覧の「登録」から開いたときの、その値（SC-12-5）
   const [registering, setRegistering] = useState<UnregisteredStatusCode | undefined>(undefined);

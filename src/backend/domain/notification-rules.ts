@@ -4,7 +4,7 @@
  * - 「不明」は通知せず、状態の変化とみなさない（直前の「不明でない」状態と比べる。D-37）
  * - 「正常が一定時間（既定 15 分）続いたあとの悪化」を、新しい出来事として通知する。短い行き来は、同じ出来事（D-38）。
  *   同じ出来事の中では、それまでに通知した重大度より重いときだけ通知する
- * - 取り込みの失敗・停止の通知は、同じ失敗の項目（種類・設備・理由）が続く間は、再通知しない。新しい項目があるとき、回復のあとの再失敗のときに通知する（D-38。#589）。
+ * - 取り込みの失敗・停止の通知は、同じ失敗の項目（種類・設備・理由）が続く間は、再通知しない。新しい項目があるとき、回復のあとの再失敗のときに通知する（D-38）。
  *   連携の期限切れの通知だけが、同じキーで 60 分に 1 件
  */
 
@@ -12,6 +12,7 @@ import {
   STATUS_LABELS,
   type EquipmentType,
   type EvaluationStatus,
+  type Horizon,
 } from '@smart-farm/shared/constants/status';
 import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import { MS_PER_MINUTE } from '@smart-farm/shared/time';
@@ -50,7 +51,7 @@ const SEVERITY: Readonly<Record<EvaluationStatus, number>> = {
 };
 
 /**
- * 状態の変化を、通知するか（Issue #236。D-37・D-38・D-42）。履歴から、「不明」を除いた時系列で判定する。
+ * 状態の変化を、通知するか（D-37・D-38・D-42）。履歴から、「不明」を除いた時系列で判定する。
  * - 通知の対象は、新しいステータスが「注意」「異常」で、直前（「不明」を除く）より悪化したときだけ。履歴がなければ、通知する
  * - 直前が「正常」で、正常が `recurrenceMinutes` 以上続いていれば、新しい出来事として通知する
  * - それ以外は、同じ出来事の中の変化。出来事の区切りは、`recurrenceMinutes` 以上続いた正常。
@@ -131,7 +132,7 @@ export function buildIngestionFailureDedupKey(
 }
 
 /**
- * 取り込みの失敗・停止の通知の「失敗の項目」のキー（重複の抑制の単位。D-38。Issue #589）。
+ * 取り込みの失敗・停止の通知の「失敗の項目」のキー（重複の抑制の単位。D-38）。
  * 表示の文言（設備の名前・件数）ではなく、種類・設備・理由の区分から作る。同じ項目が続く間は、再通知しない。
  */
 export const ingestionFailureKey = {
@@ -186,16 +187,39 @@ export function isWithinSuppression(
   return now.getTime() - lastCreatedAt.getTime() < suppressionMinutes * MS_PER_MINUTE;
 }
 
+/** 通知の本文に示す、どちらの評価で出た通知かの呼び方（画面の「現在」「期間の評価」と同じ）。 */
+const STATUS_CHANGE_HORIZON_LABELS: Readonly<Record<Horizon, string>> = {
+  SHORT: '現在',
+  LONG: '期間の評価',
+};
+
+/**
+ * 通知のもとにする評価を選ぶ（ADR-0028 の D-1）。通知するステータス（`status`。「現在」「期間の評価」のうち「不明」を除いた悪い方）が
+ * 「現在」のものなら「現在」、そうでなければ「期間の評価」。**同じ悪さのときは「現在」**（画面の推奨アクションの帯と同じ）。
+ * 「現在」を持たない観点は、短期の結果がない（`shortStatus` が null）ため、常に「期間の評価」。
+ */
+export function selectStatusChangeHorizon(
+  status: EvaluationStatus,
+  shortStatus: EvaluationStatus | null,
+): Horizon {
+  return shortStatus === status ? 'SHORT' : 'LONG';
+}
+
 export interface StatusChangeMessageInput {
   readonly viewpointName: string;
   readonly equipmentName: string;
   readonly status: EvaluationStatus;
+  /** どちらの評価で出た通知か（診断メッセージは、その評価のもの）。 */
+  readonly horizon: Horizon;
   readonly diagnosticMessage: string;
 }
 
-/** 通知には、ステータス・観点名・対象の設備・診断メッセージを含める（FR-7.1）。 */
+/**
+ * 通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める（FR-7.1）。
+ * 評価の種類は、Web Push の本文の切り詰め（先頭から）で消えないよう、設備名のあとに置く。
+ */
 export function buildStatusChangeMessage(input: StatusChangeMessageInput): string {
-  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）: ${input.diagnosticMessage}`;
+  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${STATUS_CHANGE_HORIZON_LABELS[input.horizon]}］: ${input.diagnosticMessage}`;
 }
 
 /** 連携の期限切れの通知の重複抑制のキー（種類ごとに 1 つ。60 分に 1 件）。 */

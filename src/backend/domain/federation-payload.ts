@@ -1,5 +1,5 @@
 /**
- * 連携キューの項目の内容の分割（純粋関数。ADR-0016 の D-06。Issue #205）。
+ * 連携キューの項目の内容の分割（純粋関数。ADR-0016 の D-06）。
  * 連携キューの 1 項目は、データベース（DynamoDB）の 1 項目で、上限は約 400 KB。1 つのファイル分の観測値を、そのまま 1 項目に入れると、
  * 観測値が多いファイルで、上限を超えて、積めない。観測値が上限の件数を超える場合は、複数の項目に分ける。
  */
@@ -63,7 +63,7 @@ export function equipmentFederationPayload(
 }
 
 /**
- * 連携の内容（payload）の、送るデータの設備（Issue #332）。評価の項目は `equipmentId`、観測値の項目は `observations[].equipmentId`。
+ * 連携の内容（payload）の、送るデータの設備。評価の項目は `equipmentId`、観測値の項目は `observations[].equipmentId`。
  * 重複は除く。設備を特定できない内容は、空。
  */
 export function equipmentIdsOfPayload(payload: Record<string, unknown>): string[] {

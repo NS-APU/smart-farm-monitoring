@@ -4,7 +4,7 @@ import { VIEWPOINT_IDS } from '../../../../src/shared/constants/viewpoints.ts';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
 
 /**
- * 判断基準の編集（SC-13）のスライダーの範囲の目安（Issue #358）が、すべての既定の判断基準の指標を覆い、
+ * 判断基準の編集（SC-13）のスライダーの範囲の目安が、すべての既定の判断基準の指標を覆い、
  * 既定の閾値が範囲に収まること。新しい指標・既定値を足したときに、範囲の定義の漏れ・ずれに気づくための確認。
  */
 describe('スライダーの範囲の目安は、すべての既定の判断基準を覆う', () => {

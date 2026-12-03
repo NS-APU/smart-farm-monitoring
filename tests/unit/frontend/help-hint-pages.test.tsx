@@ -1,5 +1,5 @@
 /**
- * ヘルプヒント・凡例を置いた画面（ダッシュボード SC-02・観点の詳細 SC-03・計測データ SC-09・データ入力 SC-06。Issue #154 の PR2）の単体テスト。
+ * ヘルプヒント・凡例を置いた画面（ダッシュボード SC-02・観点の詳細 SC-03・計測データ SC-09・データ入力 SC-06）の単体テスト。
  */
 
 import { fireEvent, screen, within } from '@testing-library/react';
@@ -41,7 +41,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
 
   it('走行停止率・MTBF・ステータスなどの指標名の横に、説明を開くボタンがある。押すと、設計の定義にもとづく説明が出る', async () => {
     renderApp('/', routes);
-    await screen.findByTestId('card-harvestSpeed');
+    await screen.findByTestId('period-harvestSpeed');
 
     const stopped = hint('走行停止率の説明');
     expect(stopped.getAttribute('aria-expanded')).toBe('false');
@@ -55,7 +55,7 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
 
   it('指標名（dt）のテキストは、これまでどおり（説明のボタンは、名前に影響しない）', async () => {
     renderApp('/', routes);
-    const speed = await screen.findByTestId('card-harvestSpeed');
+    const speed = await screen.findByTestId('period-harvestSpeed');
 
     const names = Array.from(speed.querySelectorAll('dt')).map(
       (term) => term.firstChild?.textContent,
@@ -79,27 +79,23 @@ describe('ダッシュボード（SC-02-7）: 指標名のヘルプヒント', (
           }),
         ),
     });
-    const environment = await screen.findByTestId('card-environmentalAdaptability');
+    const environment = await screen.findByTestId('period-environmentalAdaptability');
 
     expect(within(environment).queryByRole('button')).toBeNull();
   });
 });
 
-describe('ダッシュボード（SC-02-7）: 状態の凡例', () => {
-  it('「状態の見かた」を開くと、正常・注意・異常・不明の意味を示す。はじめは閉じている', async () => {
+describe('ダッシュボード（SC-02-7）: 状態の凡例は、廃止した（意味は、内訳の表の「意味」の列）', () => {
+  it('「状態の見かた」のボタンは、ない。意味は、内訳の表の行に出ている', async () => {
     renderApp('/', { 'GET /dashboard': () => jsonResponse(dashboard()) });
-    await screen.findByTestId('card-safety');
-    const toggle = screen.getByRole('button', { name: '状態の見かた' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await screen.findByTestId('period-safety');
+
+    expect(screen.queryByRole('button', { name: '状態の見かた' })).toBeNull();
     expect(screen.queryByTestId('status-legend-body')).toBeNull();
-
-    fireEvent.click(toggle);
-
-    const body = screen.getByTestId('status-legend-body');
-    expect(within(body).getByTestId('status-legend-NORMAL').textContent).toContain(
+    expect(screen.getByTestId('breakdown-meaning-NORMAL').textContent).toBe(
       '判断基準を満たしています',
     );
-    expect(within(body).getByTestId('status-legend-UNKNOWN').textContent).toContain(
+    expect(screen.getByTestId('breakdown-meaning-UNKNOWN').textContent).toBe(
       '評価に必要なデータが足りず、評価できません',
     );
   });
@@ -209,7 +205,7 @@ describe('データ入力（SC-06-9）: 入力欄のヘルプヒント', () => {
     ['OPERATION', '収穫稼働時間（時間）', '収穫作業をしていた時間'],
     ['OPERATION', '走行停止時間（時間）', '走行が止まっていた時間'],
   ])(
-    'D-26 の合計の項目（%s の「%s」）: 値の意味（今日これまでの累計）と、自動取り込みの値がある期間は評価に使われないことを示す（#162）',
+    'D-26 の合計の項目（%s の「%s」）: 値の意味（今日これまでの累計）と、自動取り込みの値がある期間は評価に使われないことを示す',
     async (category, label, meaning) => {
       await openForm(category);
 

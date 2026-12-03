@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 日本語のフォント（Noto Sans CJK JP の Regular・Bold）を用意し、ハッシュで検証して、フォントとして入れる（Issue #185・#322）。
+# 日本語のフォント（Noto Sans CJK JP の Regular・Bold）を用意し、ハッシュで検証して、フォントとして入れる。
 # action.yml から呼ぶ。手元では、BASE_URL を差し替えて（file://…）、動作を確かめられる。
 #
 # 環境変数:

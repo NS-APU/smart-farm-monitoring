@@ -1,5 +1,5 @@
 /**
- * FederationPort の契約テスト（ADR-0004・ADR-0024。Issue #177 の PR 1）。
+ * FederationPort の契約テスト（ADR-0004・ADR-0024）。
  * 既存のモックと、NGSI-LD のアダプタ（手元の模擬の基盤〔HTTP サーバー〕に送る）に、同じ契約を適用する。
  * 契約: 送信できる → 成功。停止している → FederationUnavailableError（保留）。受け付けない → FederationRejectedError（失敗）。
  * テストは、模擬の基盤を使い、実際の接続先に依存しない。

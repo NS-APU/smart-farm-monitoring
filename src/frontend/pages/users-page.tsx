@@ -178,7 +178,7 @@ export function UsersPage(): ReactNode {
   );
   const { data, error, reload } = usePolling(fetchList);
   const [editing, setEditing] = useState<PublicUser | undefined>(undefined);
-  // 登録のダイアログ（Issue #366）
+  // 登録のダイアログ
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<PublicUser | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);

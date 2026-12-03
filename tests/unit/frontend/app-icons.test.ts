@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** アプリのアイコン（Issue #326）。タブ・ホーム画面・通知で、同じ絵柄を使う。 */
+/** アプリのアイコン。タブ・ホーム画面・通知で、同じ絵柄を使う。 */
 
 const FRONTEND_DIR = resolve(import.meta.dirname, '../../../src/frontend');
 const PUBLIC_DIR = resolve(FRONTEND_DIR, 'public');

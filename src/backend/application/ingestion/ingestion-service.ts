@@ -92,7 +92,7 @@ const emptyTally = (): Tally => ({
 
 /**
  * 取り込みの実行結果。API の応答（IngestionRunResponse）と同じ形。
- * `deletedEquipmentCount`（削除済みの設備のレコードの数。#231）は、ファイルの中に設備の識別子を持たなくなったため、数えない（常に 0。
+ * `deletedEquipmentCount`（削除済みの設備のレコードの数）は、ファイルの中に設備の識別子を持たなくなったため、数えない（常に 0。
  * 過去のログの表示のために、項目だけ残す）。
  */
 export type IngestionRunSummary = IngestionRunResponse;
@@ -108,12 +108,12 @@ export interface IngestionService {
   runSource(sourceId: string): Promise<IngestionRunSummary>;
   /** 取得間隔が来ている取り込み元を実行する（スケジューラ。JB-01）。 */
   runDueSources(): Promise<IngestionRunSummary[]>;
-  /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス。Issue #367）。設備がなければ NOT_FOUND。 */
+  /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス）。設備がなければ NOT_FOUND。 */
   testEquipmentConnection(equipmentId: string): Promise<ConnectionTestResult>;
   /** 取り込み元が実行中か（二重実行の防止。画面で、実行中を示す）。 */
   isRunning(sourceId: string): boolean;
   /**
-   * ファイルの内容を、取り込みと同じ解釈（FormatProfile・項目の検証）で検査する。**何も保存しない**（置く前の検査。Issue #565）。
+   * ファイルの内容を、取り込みと同じ解釈（FormatProfile・項目の検証）で検査する。**何も保存しない**（置く前の検査）。
    * 読み取れない（形式違い・計測日時がない・空）は、置けない理由（`problems`）に、取り込みで「不正」「欠損」になる項目は、警告（`warnings`。項目名だけ）にする。
    */
   inspectFile(
@@ -146,7 +146,7 @@ export interface IngestionServiceDeps {
 }
 
 /**
- * ファイル一覧の取得結果（再試行の回数つき）。`failures` は、再試行しても、一覧を取得できなかった設備のファイル（Issue #367。ADR-0026）。
+ * ファイル一覧の取得結果（再試行の回数つき）。`failures` は、再試行しても、一覧を取得できなかった設備のファイル（ADR-0026）。
  * 1 つの設備の接続の失敗は、ほかの設備のファイルを止めない。
  */
 type Listing =
@@ -186,9 +186,9 @@ interface FileOutcome {
   readonly rejectedByEquipment: ReadonlyMap<EquipmentId, number>;
   /** どの設備にも結びつかない、取り込めなかった記録の数（計測日時の誤り。失敗したファイルの 1 件も含む）。 */
   readonly unlinkedRejected: number;
-  /** ハウスごとの結果（ファイルに結びつくハウスだけ。#332）。 */
+  /** ハウスごとの結果（ファイルに結びつくハウスだけ）。 */
   readonly facilities: readonly FacilityIngestion[];
-  /** 新しく保存した「不正」の観測値のうち、定義にないステータスコードの値の、コード値ごとの件数（SC-12-5。#158）。 */
+  /** 新しく保存した「不正」の観測値のうち、定義にないステータスコードの値の、コード値ごとの件数（SC-12-5）。 */
   readonly unregisteredStatusCodes: ReadonlyMap<string, number>;
 }
 
@@ -223,7 +223,7 @@ function failedOutcome(
  */
 const DUE_TOLERANCE_MS = 5000;
 
-/** 設備の取得間隔（最終の開始から）が来ているか。記録のない設備は、来ている（Issue #197。D-11）。 */
+/** 設備の取得間隔（最終の開始から）が来ているか。記録のない設備は、来ている（D-11）。 */
 function isIntervalDue(
   equipment: Pick<Equipment, 'equipmentType' | 'intervalMinutes'>,
   startedAt: Date | undefined,
@@ -243,7 +243,7 @@ interface EquipmentIndex {
   /** 設備 → 閲覧範囲のハウス（ロボット・センサーは親のハウス）。 */
   readonly facilityOf: ReadonlyMap<EquipmentId, string>;
   /**
-   * ファイルのパス（設備の sourceFilePath）→ そのファイルの設備（記録の設備・取り込みログの設備。Issue #201）。
+   * ファイルのパス（設備の sourceFilePath）→ そのファイルの設備（記録の設備・取り込みログの設備）。
    * 設備ごとに 1 ファイル（パスは、設備の間で一意。ファイルの中に設備の識別子は持たない）。
    */
   readonly equipmentByFile: ReadonlyMap<string, EquipmentId>;
@@ -679,7 +679,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   }
 
   /**
-   * 実行の結果を、設備ごとの結果と、設備に結びつかない結果に分ける（Issue #201）。
+   * 実行の結果を、設備ごとの結果と、設備に結びつかない結果に分ける。
    * ファイルが 1 つの設備のもの（設備のファイルパス）で、その設備の記録だけを含むときは、ファイルの結果のすべてを、その設備の結果にする。
    * 設備のファイルに、ほかの設備の記録が入る場合は、設備ごとの記録の数だけを、設備の結果にする。
    * 取り込めなかった記録・取り込めなかったファイル（設備が分からない）は、設備に結びつかない結果（取り込み元単位）にする。
@@ -751,7 +751,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   }
 
   /**
-   * 取り込みのログを書く（Issue #201。ADR-0016 の D-48）。新しいデータがあった設備・取り込めなかった設備ごとに、1 件ずつ。
+   * 取り込みのログを書く（ADR-0016 の D-48）。新しいデータがあった設備・取り込めなかった設備ごとに、1 件ずつ。
    * 設備に結びつかない結果（取り込めなかった記録・ファイル）は、取り込み元単位で、1 件。空振り（新しいデータがない成功）は、残さない。
    */
   async function writeRunLogs(
@@ -808,14 +808,14 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   }
 
   /**
-   * 設備ごとの最終の実行を記録する（1 回の実行につき、設備ごとに 1 回の書き込み。Issue #201）。`perEquipment` がなければ、失敗。
+   * 設備ごとの最終の実行を記録する（1 回の実行につき、設備ごとに 1 回の書き込み）。`perEquipment` がなければ、失敗。
    * 設備が 1 つもない取り込み元は、取り込み元ごとの開始日時を、実行の開始のときに記録している。
    */
   async function recordEquipmentRuns(
     members: readonly Equipment[],
     startedAt: Date,
     perEquipment: ReadonlyMap<EquipmentId, Tally> | undefined,
-    /** 接続・認証などで、ファイルの一覧を取得できなかった設備（Issue #367）。最終の実行は、失敗にする。 */
+    /** 接続・認証などで、ファイルの一覧を取得できなかった設備。最終の実行は、失敗にする。 */
     failedEquipmentIds: ReadonlySet<EquipmentId> = new Set(),
   ): Promise<void> {
     const finishedAt = clock.now();
@@ -853,7 +853,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   }
 
   /**
-   * 設備ごとの失敗のログを書く（Issue #367。設備ごとのログ。ADR-0016 の D-48）。理由は、固定の文言（接続先・パス・認証情報を含まない）。
+   * 設備ごとの失敗のログを書く（設備ごとのログ。ADR-0016 の D-48）。理由は、固定の文言（接続先・パス・認証情報を含まない）。
    * 設備の接続の失敗は、同じ取り込み元の、ほかの設備の取り込みを止めない。
    */
   async function writeEquipmentFailureLogs(
@@ -960,7 +960,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     readonly firstFailureKind: FailureKind | undefined;
     /** 観測値を保存した設備（評価し直す設備）。 */
     readonly affectedEquipmentIds: readonly EquipmentId[];
-    /** ハウスごとの結果（#332）。 */
+    /** ハウスごとの結果。 */
     readonly facilities: readonly FacilityIngestion[];
   } {
     const affected = new Set<EquipmentId>();
@@ -995,7 +995,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     };
   }
 
-  /** 1 回の取り込みで保存した、未登録のステータスコードの値を集計して、記録する（SC-12-5。#158。失敗は、取り込みに影響させない）。 */
+  /** 1 回の取り込みで保存した、未登録のステータスコードの値を集計して、記録する（SC-12-5。失敗は、取り込みに影響させない）。 */
   async function recordUnregistered(
     source: IngestionSource,
     outcomes: readonly (FileOutcome | null)[],
@@ -1015,7 +1015,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
   /**
    * 取り込み失敗を通知する。通知の失敗は、取り込みの結果に影響させない（ログに残す）。
-   * `failureKeys` は、いま失敗している項目（同じ項目が続く間は、再通知しない。D-38。#589）。
+   * `failureKeys` は、いま失敗している項目（同じ項目が続く間は、再通知しない。D-38）。
    */
   async function notifyFailureSafely(
     source: IngestionSource,
@@ -1061,7 +1061,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
   /**
    * 新しいデータが届かなくなった設備を、「データ取得の停止」として通知する（V-018。無音の停止の検知）。
-   * 取り込みは、ファイルが0件でも成功になるため、設備ごとの基準（その設備の取得間隔 × 基準の倍数、最低 3 分。Issue #198。
+   * 取り込みは、ファイルが0件でも成功になるため、設備ごとの基準（その設備の取得間隔 × 基準の倍数、最低 3 分。
    * ADR-0016 の D-12）を超えて、新しいデータ（自動取り込みの受信）がない設備を、停止とみなす。一度もデータを取り込んでいない
    * 設備（未取得）は、対象外。通知は、取り込み元ごとに 1 件で、止まった設備の名前をまとめる（重複の抑制は、取り込み元ごと）。
    * 暫定仕様（dev_spec.md 4章）。環境変数 INGESTION_STOP_NOTIFICATION_ENABLED で、無効にできる。
@@ -1087,7 +1087,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     if (sources.length === 0) {
       return;
     }
-    // 自動取り込みの対象でない設備（取得先がない。手動のみの運用）は、対象にしない（Issue #202）
+    // 自動取り込みの対象でない設備（取得先がない。手動のみの運用）は、対象にしない
     const targets = equipment.filter(
       (item) =>
         !item.isDeleted &&
@@ -1111,7 +1111,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
           );
         })
         .sort((left, right) => left.equipmentId.localeCompare(right.equipmentId));
-      // 停止している設備の項目。いま停止していない設備の項目は、回復（新しいデータが届いた）とみなして消す（D-38。#589）
+      // 停止している設備の項目。いま停止していない設備の項目は、回復（新しいデータが届いた）とみなして消す（D-38）
       const activeKeys = new Set(
         stopped.map((item) => ingestionFailureKey.stoppedEquipment(item.equipmentId)),
       );
@@ -1137,7 +1137,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
   /**
    * 取り込み元を 1 回、実行する。`dueEquipmentIds` を指定すると、その設備のファイルだけを取り込む
-   * （設備ごとの取得間隔。Issue #197）。指定がなければ、ファイルのパスを持つ、すべての設備（即時取得）。
+   * （設備ごとの取得間隔）。指定がなければ、ファイルのパスを持つ、すべての設備（即時取得）。
    * 取り込む設備の、開始の日時を記録する（失敗しても、間隔が来るまで、再試行しない）。
    */
   async function runSourceUnlocked(
@@ -1168,7 +1168,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
     const found = await listFilesWithRetry(source.sourceId, paths);
     // 取得の対象のファイルが、すべて、設備ごとの失敗（接続の停止・認証の失敗・未設定）のときは、取り込み元全体の失敗として扱う
-    // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする（Issue #367）
+    // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする
     const failedPaths = new Set(found.ok ? found.failures.map((failure) => failure.path) : []);
     const fetchedPaths = new Set(fetched.flatMap((member) => member.sourceFilePath ?? []));
     const listing: Listing =
@@ -1317,7 +1317,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   }
 
   /**
-   * 取得間隔が来た設備の取り込み（設備ごと。Issue #197）。ファイルのパスを持つ設備（設備ごとに 1 ファイル。ADR-0023）のうち、
+   * 取得間隔が来た設備の取り込み（設備ごと）。ファイルのパスを持つ設備（設備ごとに 1 ファイル。ADR-0023）のうち、
    * 取得間隔が来た設備だけ。来ていなければ、undefined（実行しない）。
    */
   function dueScopeOf(

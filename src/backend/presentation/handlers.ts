@@ -83,7 +83,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
     },
 
     async 'GET /equipment'(c) {
-      // 閲覧できるハウス（と配下）だけ（管理者は全部。Issue #330）
+      // 閲覧できるハウス（と配下）だけ（管理者は全部）
       return c.json(
         filterEquipmentTree(await scopeOfRequest(c, deps), await deps.equipmentService.getTree()),
       );
@@ -144,7 +144,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
       return c.json({ markedCount });
     },
 
-    // 通知のメモ（ADR-0019 の D-42。#239）。追記と一覧のみ（編集・削除はない）
+    // 通知のメモ（ADR-0019 の D-42）。追記と一覧のみ（編集・削除はない）
     async 'POST /notifications/:notificationId/memos'(c) {
       const notificationId = parseInput(NotificationIdSchema, c.req.param('notificationId'));
       const input = await parseJsonBody(c, NotificationMemoInputSchema);

@@ -14,7 +14,7 @@ const css = readFileSync(
   'utf8',
 );
 const DARK_MARKER = '@media (prefers-color-scheme: dark)';
-/** 「ダーク」を選んだとき（Issue #352）。値は、ブラウザの設定がダークのときと、同じにする。 */
+/** 「ダーク」を選んだとき。値は、ブラウザの設定がダークのときと、同じにする。 */
 const DARK_SELECTED_MARKER = ":root[data-theme='dark'] {";
 const LIGHT_SELECTED_MARKER = ":root[data-theme='light'] {";
 
@@ -261,7 +261,7 @@ describe.each(THEMES)('デザイントークン（%s）', (_name, tokens) => {
     }
   });
 
-  it('変更履歴の変更点の印（Issue #190。SC-08-5）: 文字は面の上で 4.5:1 以上、枠は面・タグの面の上で 3:1 以上', () => {
+  it('変更履歴の変更点の印（SC-08-5）: 文字は面の上で 4.5:1 以上、枠は面・タグの面の上で 3:1 以上', () => {
     const text = pick(tokens, 'color-text');
     const mutedSurface = pick(tokens, 'color-surface-muted');
     const border = pick(tokens, 'color-border-control');
@@ -323,7 +323,7 @@ describe('ダークの背景', () => {
   });
 });
 
-describe('テーマの手動の切り替え（Issue #352）: ダークの値は、2 か所で同じ', () => {
+describe('テーマの手動の切り替え: ダークの値は、2 か所で同じ', () => {
   const darkSelectedTokens = parseTokens(css.slice(darkSelectedStart, lightSelectedStart));
   const lightSelectedTokens = parseTokens(css.slice(lightSelectedStart));
 
@@ -347,5 +347,40 @@ describe('テーマの手動の切り替え（Issue #352）: ダークの値は�
 
   it('「ダーク」を選んだときは、color-scheme を dark にする（スクロールバー・入力部品も、ダークにする）', () => {
     expect(css.slice(darkSelectedStart, lightSelectedStart)).toMatch(/color-scheme: dark;/);
+  });
+});
+
+describe('見出しの帯（ダッシュボードの区画）の色', () => {
+  const viewpointsCss = readFileSync(
+    resolve(import.meta.dirname, '../../../src/frontend/styles/viewpoints.css'),
+    'utf8',
+  );
+  const rule = /\.section-band > summary \{([^}]*)\}/.exec(viewpointsCss)?.[1] ?? '';
+
+  it('淡い背景（控えめな面）・濃い文字（本文）・枠（操作部品の枠）の、既存のトークンだけを使う。新しい色の値を直接書かない', () => {
+    expect(rule).toMatch(/background:\s*var\(--color-surface-muted\)/);
+    expect(rule).toMatch(/(^|[\s;])color:\s*var\(--color-text\)/);
+    expect(rule).toMatch(/border:\s*1px solid var\(--color-border-control\)/);
+    expect(rule).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+  });
+
+  describe.each(THEMES)('%s', (_name, tokens) => {
+    it('文字は、帯の背景に対して 4.5:1 以上、枠は、帯の背景・ページの背景に対して 3:1 以上のコントラスト', () => {
+      const back = pick(tokens, 'color-surface-muted');
+      expect(contrast(pick(tokens, 'color-text'), back), '文字 / 帯').toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(pick(tokens, 'color-border-control'), back),
+        '枠 / 帯',
+      ).toBeGreaterThanOrEqual(3);
+      // 見出し行の「（古い）」は、状態の色（注意の文字色）で示す
+      expect(
+        contrast(pick(tokens, 'status-caution-text'), back),
+        '注意の文字 / 帯',
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(pick(tokens, 'color-border-control'), pick(tokens, 'color-bg')),
+        '枠 / ページの背景',
+      ).toBeGreaterThanOrEqual(3);
+    });
   });
 });

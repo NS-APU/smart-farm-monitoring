@@ -35,7 +35,7 @@ import { locatorOf, rowBy, userLabelText } from './support/pages.ts';
 const rows = locatorOf('status-code-row');
 const rowOf = rowBy('status-code-row', 'data-code');
 const addForm = (page: Page) => page.getByTestId('status-code-add');
-/** ステータスコードの登録は、ダイアログで行う（Issue #366）。表の上のボタンで開く。 */
+/** ステータスコードの登録は、ダイアログで行う。表の上のボタンで開く。 */
 async function openAddStatusCode(page: Page): Promise<void> {
   if (await addForm(page).isVisible()) {
     return;
@@ -165,7 +165,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await expect(rows(page)).toHaveCount(9);
     await expect(rowOf(page, 'CHARGING')).toContainText('充電中');
     await expect(rowOf(page, 'CHARGING')).toContainText('充電ステーションで充電している');
-    // 登録に成功すると、ダイアログは閉じる。開き直すと、入力欄は空（Issue #366）
+    // 登録に成功すると、ダイアログは閉じる。開き直すと、入力欄は空
     await expect(addForm(page)).toHaveCount(0);
     await openAddStatusCode(page);
     await expect(addForm(page).getByLabel('コード値')).toHaveValue('');
@@ -184,7 +184,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await rowOf(page, 'LOW_BATTERY').getByRole('button', { name: '修正' }).click();
     const edit = page.getByTestId('status-code-edit');
     await expect(edit.getByLabel('コード値')).toHaveCount(0);
-    // カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、カテゴリの欄に示す（#153）
+    // カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、カテゴリの欄に示す
     await expect(edit.locator('[data-field="category"]')).toContainText(
       'カテゴリを変えると、次の評価から反映されます。過去の評価は、そのまま保持します。影響する観点: 収穫速度・メンテナンス性・耐久性',
     );
@@ -242,7 +242,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await expect(page.getByTestId('confirm-dialog')).toContainText(
       'ステータスコードを削除しますか',
     );
-    // 対象（コード値・名称）と、影響の静的な説明（次の評価から反映・過去の評価は保持・影響する観点）を示す（#153）
+    // 対象（コード値・名称）と、影響の静的な説明（次の評価から反映・過去の評価は保持・影響する観点）を示す
     await expect(page.getByTestId('confirm-dialog')).toContainText('STOPPED');
     await expect(page.getByTestId('confirm-dialog')).toContainText('停止中');
     await expect(page.getByTestId('confirm-dialog')).toContainText('次の評価から反映されます');
@@ -656,7 +656,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await expect(page.getByTestId('period-harvestSpeed').locator('.status-badge')).toContainText(
       '注意',
     );
-    await expect(page.getByTestId('card-harvestSpeed')).toContainText('充電待ち');
+    await expect(page.getByTestId('period-harvestSpeed')).toContainText('充電待ち');
   });
 });
 
@@ -676,7 +676,7 @@ test.describe('権限: 変更する権限のない利用者（閲覧者）は、
     await expect(rows(page)).toHaveCount(8);
     await expect(page.getByRole('button', { name: '修正' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '削除' })).toHaveCount(0);
-    // 登録のボタンも、フォームも、ない（Issue #366）
+    // 登録のボタンも、フォームも、ない
     await expect(page.getByRole('button', { name: 'ステータスコードの登録' })).toHaveCount(0);
     await expect(addForm(page)).toHaveCount(0);
     // 凡例は、参照のみの利用者も開ける
@@ -709,7 +709,7 @@ async function ingestRobotRecords(
   }
 }
 
-test.describe('未登録のコード値（SC-12-5。UC-08 の取り込みの結果を、API で確認する。画面は、次の describe。Issue #158）', () => {
+test.describe('未登録のコード値（SC-12-5。UC-08 の取り込みの結果を、API で確認する。画面は、次の describe）', () => {
   interface UnregisteredItem {
     code: string;
     count: number;
@@ -788,7 +788,7 @@ test.describe('未登録のコード値（SC-12-5。UC-08 の取り込みの結�
   });
 });
 
-test.describe('未登録のコード値の画面（SC-12-5。UC-08 の取り込みの結果を、ステータスコードの画面で確認し、登録する。Issue #158）', () => {
+test.describe('未登録のコード値の画面（SC-12-5。UC-08 の取り込みの結果を、ステータスコードの画面で確認し、登録する）', () => {
   const panel = locatorOf('unregistered-codes');
   const unregisteredRows = locatorOf('unregistered-row');
   const unregisteredRowOf = rowBy('unregistered-row', 'data-code');
@@ -901,7 +901,7 @@ test.describe('未登録のコード値の画面（SC-12-5。UC-08 の取り込�
   });
 });
 
-test.describe('古い画面の部品が取得できない場合（デプロイのあとに、古い画面を使い続けているとき。Issue #323）', () => {
+test.describe('古い画面の部品が取得できない場合（デプロイのあとに、古い画面を使い続けているとき）', () => {
   test('画面の部品の取得に失敗すると、1 回だけ自動で再読み込みし、続けて失敗するときは、「新しい版に更新されました」と、再読み込みのボタンを示す。取得できるようになれば、再読み込みで、画面が開く', async ({
     page,
     request,
@@ -910,7 +910,7 @@ test.describe('古い画面の部品が取得できない場合（デプロイ�
     let blocked = true;
     let attempts = 0;
     // ステータスコードの画面の部品（遅延読み込み）の取得を、失敗させる（削除済みのファイルを取得しようとする状況の再現）
-    // URL は、開発サーバーでは `status-codes-page.tsx`、本番ビルドでは `status-codes-page-<ハッシュ>.js`（Issue #519）
+    // URL は、開発サーバーでは `status-codes-page.tsx`、本番ビルドでは `status-codes-page-<ハッシュ>.js`
     await page.route(/status-codes-page(?:\.tsx|-[\w-]+\.js)/, async (route) => {
       attempts += 1;
       if (blocked) {
