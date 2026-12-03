@@ -2,7 +2,7 @@
 
 目的: データが、取り込みから、蓄積、評価、可視化・通知・連携まで、どう流れるかを示す。各段階の入力・出力・保存先を定め、段階ごとに単体でテストできるようにする（NFR-2.6）。データの構造は [data-model.md](./data-model.md)、項目の定義は [data-dictionary.md](./data-dictionary.md) を参照する。
 
-> 元になった文書: [architecture.md](../architecture/architecture.md)、[functional-requirements.md](../requirements/functional-requirements.md)、[use-cases.md](../requirements/use-cases.md)、[evaluation.md](../viewpoint/evaluation.md)、[human-in-the-loop.md](../architecture/human-in-the-loop.md)。未確定の事項は `TODO:` と確認事項の番号（rfp.md の Q-xxx）で示す。
+> 元になった文書: [architecture.md](../architecture/architecture.md)、[functional-requirements.md](../requirements/functional-requirements.md)、[use-cases.md](../requirements/use-cases.md)、[evaluation.md](../viewpoint/evaluation.md)、[human-in-the-loop.md](../architecture/human-in-the-loop.md)。未確定の事項は `TODO:` と確認事項の番号（[open-questions.md](../requirements/open-questions.md) の Q-xxx）で示す。
 
 ## 1. 全体の流れ
 

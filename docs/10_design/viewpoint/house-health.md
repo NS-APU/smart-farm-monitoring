@@ -3,7 +3,7 @@
 目的: スマートハウスの環境の健全性を評価する観点（環境適応性）と、その判断基準を定める。共通のルールは [evaluation.md](./evaluation.md)、記載形式は [viewpoint-overview.md](./viewpoint-overview.md) を参照する。
 
 > **基準の位置づけ**
-> - 判断基準の数値は、構想時のプロトタイピング要件（`work/functional.requirements.md`）の既定値を仮に採用したもので、根拠は未確認。**暫定の値で運用し**、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[rfp.md](../requirements/rfp.md) の Q-007。確認事項は #209）
+> - 判断基準の数値は、構想時のプロトタイピング要件（`work/functional.requirements.md`）の既定値を仮に採用したもので、根拠は未確認。**暫定の値で運用し**、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[open-questions.md](../requirements/open-questions.md) の Q-007。確認事項は #209）
 > - 判断基準は運用で変更できる（FR-5.7）。ここに書くのは既定値
 
 ## 1. 環境適応性

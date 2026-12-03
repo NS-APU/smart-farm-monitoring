@@ -14,6 +14,7 @@
 | | [documentation-guidelines.md](./documentation-guidelines.md) | ドキュメント運用ルール |
 | | [document-index.md](./document-index.md) | ドキュメント一覧（本書） |
 | [10_design/requirements](../10_design/requirements/) | [rfp.md](../10_design/requirements/rfp.md) | RFP（発注者の要求と要件定義への橋渡し） |
+| | [open-questions.md](../10_design/requirements/open-questions.md) | 確認事項・未確定事項（受注者が付け加えた備忘録。RFP の要求ではない） |
 | | [functional-requirements.md](../10_design/requirements/functional-requirements.md) | 機能要件 |
 | | [non-functional-requirements.md](../10_design/requirements/non-functional-requirements.md) | 非機能要件 |
 | | [use-cases.md](../10_design/requirements/use-cases.md) | ユースケース |

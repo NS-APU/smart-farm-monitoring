@@ -3,7 +3,7 @@
 目的: ロボット・ハウスそのものではなく、評価を支えるデータの整備状況と、利用者の受け止め方を評価する観点（データ活用度合い・満足度）と、その判断基準を定める。共通のルールは [evaluation.md](./evaluation.md)、記載形式は [viewpoint-overview.md](./viewpoint-overview.md) を参照する。
 
 > **基準の位置づけ**
-> - 判断基準の数値は、構想時のプロトタイピング要件（`work/functional.requirements.md`）の既定値を仮に採用したもので、根拠は未確認。**暫定の値で運用し**、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[rfp.md](../requirements/rfp.md) の Q-007。確認事項は #209）
+> - 判断基準の数値は、構想時のプロトタイピング要件（`work/functional.requirements.md`）の既定値を仮に採用したもので、根拠は未確認。**暫定の値で運用し**、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[open-questions.md](../requirements/open-questions.md) の Q-007。確認事項は #209）
 > - 「満足度」は、客観的な評価が難しい「倫理性」に置き換えた観点（RQ-014）。評価方法は、決定済み（[ADR-0017](../adr/0017-evaluation-rules.md)。確認事項は #209。Q-008）
 
 ## 1. データ活用度合い
