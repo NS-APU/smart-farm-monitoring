@@ -1,5 +1,5 @@
 /**
- * テーマ（システム・ライト・ダーク）の設定の読み書きと適用（Issue #352。ui-design-guidelines.md）。
+ * テーマ（システム・ライト・ダーク）の設定の読み書きと適用（ui-design-guidelines.md）。
  * 初期表示用のスクリプト（public/theme-init.js。描画の前に実行して、色のちらつきを防ぐ）が、アプリ本体（lib/theme.ts）と
  * 同じ保存先・同じ値を使うことも確認する。
  */

@@ -32,7 +32,7 @@ export const DailyHarvestRecordSchema = z.object({
 export type DailyHarvestRecord = z.infer<typeof DailyHarvestRecordSchema>;
 
 /**
- * 日ごとの系列の 1 日分（ミニ棒グラフ。#619 の論点 5）。ハウスの合計（その日に記録のあるロボットの合計）。
+ * 日ごとの系列の 1 日分（ミニ棒グラフ）。ハウスの合計（その日に記録のあるロボットの合計）。
  * 本日・今月と同じ集計で、日ごとに手動入力を優先した値（ロボットごとの日ごとの値。ADR-0028 の D-4）の合計。
  */
 export const HarvestDailyPointSchema = z.object({
@@ -57,7 +57,7 @@ export const HarvestForecastSchema = z.object({
 export type HarvestForecast = z.infer<typeof HarvestForecastSchema>;
 
 /**
- * ダッシュボードの「収穫の情報」（ADR-0028 の D-3。Issue #607）。選んだハウス（ロボットを選んだときは、そのロボット）の、
+ * ダッシュボードの「収穫の情報」（ADR-0028 の D-3）。選んだハウス（ロボットを選んだときは、そのロボット）の、
  * 配下のロボットの日ごとの収穫数から求める。記録がないときは null（0 では代用しない）。注記の文章は、画面の辞書で組み立てる。
  */
 export const HarvestInfoSchema = z.object({

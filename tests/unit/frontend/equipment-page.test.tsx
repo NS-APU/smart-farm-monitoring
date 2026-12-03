@@ -22,7 +22,7 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
-/** 登録のフォーム。登録は、ダイアログで行う（#364）。開いていなければ、表の上のボタンで開く。 */
+/** 登録のフォーム。登録は、ダイアログで行う。開いていなければ、表の上のボタンで開く。 */
 function registrationForm(formName: string, buttonName: string): HTMLElement {
   if (screen.queryByRole('form', { name: formName }) === null) {
     fireEvent.click(screen.getByRole('button', { name: buttonName }));
@@ -335,7 +335,7 @@ describe('設備管理（UC-12。SC-10）', () => {
     expect(within(form).queryByLabelText('ファイルパス')).toBeNull();
   });
 
-  it('一覧に、取得間隔を表示する。指定があればその値、なければ種別ごとの既定（ロボット 1 分・環境センサー 5 分）。ハウスは「—」（#197）', async () => {
+  it('一覧に、取得間隔を表示する。指定があればその値、なければ種別ごとの既定（ロボット 1 分・環境センサー 5 分）。ハウスは「—」', async () => {
     const tree = equipmentTree();
     const robot = tree.facilities[0]?.children[0];
     if (robot !== undefined) {
@@ -351,7 +351,7 @@ describe('設備管理（UC-12。SC-10）', () => {
     expect(screen.getByRole('columnheader', { name: '取得間隔' })).toBeDefined();
   });
 
-  it('登録: 取得間隔を選べる（1・5・10・15・30・60 分。既定は、種別ごと）。選べば登録の内容に含め、既定のままなら送らない。登録後は、既定に戻す（#197）', async () => {
+  it('登録: 取得間隔を選べる（1・5・10・15・30・60 分。既定は、種別ごと）。選べば登録の内容に含め、既定のままなら送らない。登録後は、既定に戻す', async () => {
     const { calls } = renderApp('/settings/equipment', {
       'POST /equipment': () => jsonResponse(SAVED_EQUIPMENT, 201),
     });
@@ -412,7 +412,7 @@ describe('設備管理（UC-12。SC-10）', () => {
     });
   });
 
-  it('修正（ロボット）: 取得間隔を変更・既定に戻せる。ハウスには、取得間隔の項目がない（#197）', async () => {
+  it('修正（ロボット）: 取得間隔を変更・既定に戻せる。ハウスには、取得間隔の項目がない', async () => {
     const tree = equipmentTree();
     const robot = tree.facilities[0]?.children[0];
     if (robot !== undefined) {
@@ -631,7 +631,7 @@ describe('設備管理（UC-12。SC-10）', () => {
   });
 });
 
-describe('設備管理: 登録・修正は、ダイアログで行う（Issue #364）', () => {
+describe('設備管理: 登録・修正は、ダイアログで行う', () => {
   it('題名は「ハウス・設備」。表の上に、2 つの登録のボタンがあり、ボタンを押すまで、登録のフォームは出ない', async () => {
     renderApp('/settings/equipment');
     await screen.findAllByTestId('equipment-row');
@@ -693,7 +693,7 @@ describe('設備管理: 登録・修正は、ダイアログで行う（Issue #3
   });
 });
 
-describe('設備管理: 親のハウスの付け替えは、確認を挟んで、影響を示す（Issue #163。SC-10-7）', () => {
+describe('設備管理: 親のハウスの付け替えは、確認を挟んで、影響を示す（SC-10-7）', () => {
   /** ハウスが 2 つ（ハウス1・ハウス2）の階層で、ROBOT-01（ハウス1 の配下）の修正のダイアログを開く。 */
   async function openRobotEdit(calls: ReturnType<typeof renderApp>['calls']): Promise<HTMLElement> {
     const rows = await screen.findAllByTestId('equipment-row');

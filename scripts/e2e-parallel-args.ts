@@ -1,5 +1,5 @@
 /**
- * `pnpm test:e2e:parallel`（e2e-parallel.ts）の引数の解析（Issue #519）。単体テスト（tests/unit/tooling/）のため、実行部と分ける。
+ * `pnpm test:e2e:parallel`（e2e-parallel.ts）の引数の解析。単体テスト（tests/unit/tooling/）のため、実行部と分ける。
  */
 
 export const DEFAULT_SHARDS = 2;

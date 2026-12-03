@@ -150,7 +150,7 @@ export function subscribePush(api: ApiClient, subscription: PushSubscriptionDeta
   return api.command('/push-subscription', { method: 'PUT', body: subscription });
 }
 
-/** この端末（購読の宛先）へ、テスト通知を送る（通知の記録は作らない。1 分に 1 回まで。#159 SC-15-2）。 */
+/** この端末（購読の宛先）へ、テスト通知を送る（通知の記録は作らない。1 分に 1 回まで。SC-15-2）。 */
 export function sendTestPush(api: ApiClient, endpoint: string) {
   return api.command('/push-subscription/test', { method: 'POST', body: { endpoint } });
 }
@@ -209,7 +209,7 @@ export interface AuditLogListParams {
   readonly operation?: AuditOperation;
   readonly actor?: string;
   readonly targetType?: string;
-  /** 対象の ID（その対象の履歴だけを返す。#155）。 */
+  /** 対象の ID（その対象の履歴だけを返す）。 */
   readonly targetId?: string;
   readonly from?: string;
   readonly to?: string;
@@ -320,7 +320,7 @@ export function resetCriteria(api: ApiClient, viewpointId: string, etag: string 
   });
 }
 
-// 閲覧の割り当て（ハウスごと。SC-14。Issue #330）
+// 閲覧の割り当て（ハウスごと。SC-14）
 export function getFacilityAccess(api: ApiClient) {
   return api.request('/facility-access', { schema: FacilityAccessResponseSchema });
 }
@@ -387,7 +387,7 @@ export function updateIngestionSettings(api: ApiClient, input: IngestionSettings
   });
 }
 
-/** 設備ごとの接続を保存する（Issue #367。ADR-0026）。認証情報の値は含めない。 */
+/** 設備ごとの接続を保存する（ADR-0026）。認証情報の値は含めない。 */
 export function saveEquipmentConnection(
   api: ApiClient,
   equipmentId: string,
@@ -430,7 +430,7 @@ export function testEquipmentConnection(api: ApiClient, equipmentId: string) {
 }
 
 /**
- * 取り込み用のファイルを、置く前に検査する（保存しない。Issue #565）。本文は、ファイルの内容そのもの（JSON の包みは付けない）。
+ * 取り込み用のファイルを、置く前に検査する（保存しない）。本文は、ファイルの内容そのもの（JSON の包みは付けない）。
  * 置けない内容は、エラーでなく、`ok: false` と理由（problems）で返る。
  */
 export function checkSourceFile(api: ApiClient, equipmentId: string, content: string) {
@@ -487,7 +487,7 @@ export function listFederationLogs(
   });
 }
 
-/** ハウス別の取り込みの記録（閲覧できるハウスの分だけ。一般ユーザー向け。Issue #332）。 */
+/** ハウス別の取り込みの記録（閲覧できるハウスの分だけ。一般ユーザー向け）。 */
 export function listFacilityIngestionLogs(
   api: ApiClient,
   params: { readonly limit?: number; readonly cursor?: string },
@@ -498,7 +498,7 @@ export function listFacilityIngestionLogs(
   });
 }
 
-/** ハウス別の連携の記録（閲覧できるハウスの分だけ。一般ユーザー向け。Issue #332）。 */
+/** ハウス別の連携の記録（閲覧できるハウスの分だけ。一般ユーザー向け）。 */
 export function listFacilityFederationLogs(
   api: ApiClient,
   params: { readonly limit?: number; readonly cursor?: string },

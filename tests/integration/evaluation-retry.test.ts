@@ -1,5 +1,5 @@
 /**
- * 評価（JB-02）の、状態の変化の通知・連携・記録の失敗と再試行の結合テスト（Issue #561。ADR-0019 の D-37・D-38）。
+ * 評価（JB-02）の、状態の変化の通知・連携・記録の失敗と再試行の結合テスト（ADR-0019 の D-37・D-38）。
  * 状態の変化の記録は、通知・連携のあとに行う（完了の印）。通知・連携・記録のどれかが失敗した評価は、変化を記録せず、
  * 次の評価で再試行する（通知が永久に失われない）。記録の前に、通知・連携が済んでいる場合は、再試行で重複しうる（許容）。
  */
@@ -76,7 +76,7 @@ const sensorStatusChange = (context: Context) =>
     'environmentalAdaptability',
   );
 
-describe('状態の変化の通知・連携・記録の失敗と再試行（Issue #561）', () => {
+describe('状態の変化の通知・連携・記録の失敗と再試行', () => {
   it('通知の作成が失敗した評価の次の評価で、通知が作られる（変化を記録していないため、永久に失われない）', async () => {
     const context = await setup();
     const service = context.container.notificationService;

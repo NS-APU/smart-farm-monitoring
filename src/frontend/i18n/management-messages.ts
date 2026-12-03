@@ -69,10 +69,10 @@ export const MANAGEMENT_MESSAGES = {
     confirmMarkMessage: (count: number) =>
       `未読の通知 ${String(count)} 件を既読にします。この画面に読み込んだ時点より後に届いた通知は、既読にしません。`,
     nothingToMark: '既読にする未読の通知はありません',
-    // 再取得（約 10 秒）で届いた新しい通知は、自動では加えない（#159 の SC-05-10）
+    // 再取得（約 10 秒）で届いた新しい通知は、自動では加えない（SC-05-10）
     newArrivals: (count: number) => `新着あり（${String(count)} 件）。押すと更新します`,
     markedNotice: (count: number) => `${String(count)} 件の通知を既読にしました`,
-    // 経過・回復日時・メモ（#159 の SC-05-1。D-42）
+    // 経過・回復日時・メモ（SC-05-1。D-42）
     notRecovered: '未回復',
     recovered: (time: string, elapsed: string) => `${time} に回復（${elapsed}）`,
     progress: '経過',
@@ -101,7 +101,7 @@ export const MANAGEMENT_MESSAGES = {
     disable: '解除する',
     enabling: '設定中…',
     unsupported: 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます',
-    // iPhone・iPad の Safari のタブ（Web Push は、ホーム画面に追加したアプリとして開いたときだけ使える。#159 SC-15-8）
+    // iPhone・iPad の Safari のタブ（Web Push は、ホーム画面に追加したアプリとして開いたときだけ使える。SC-15-8）
     unsupportedHomeScreen:
       'Safari のタブでは、Web Push 通知を利用できません。ホーム画面に追加して、アイコンから開き直してください。それまでは、画面内の通知のみ利用できます',
     invalidated: '無効になりました。もう一度有効にしてください',
@@ -134,7 +134,7 @@ export const MANAGEMENT_MESSAGES = {
     note: '備考（所感・補足情報）',
     selectPlaceholder: '選択してください',
     statusCodeHint: '登録済みのコードから選択',
-    // 入力欄のヘルプヒント（意味。data-dictionary.md の定義。Issue #154）
+    // 入力欄のヘルプヒント（意味。data-dictionary.md の定義）
     categoryHelp: '入力する情報の種類です。選べるのは、対象の設備に合うカテゴリだけです',
     observedAtHelp: '値を計測した（出来事が起きた）日時です。日本時間で入力します',
     noteHelp: '作業者の所感・補足情報です（任意）',
@@ -144,7 +144,7 @@ export const MANAGEMENT_MESSAGES = {
     savedLead: '入力内容を保存し、評価を更新しました。関連する観点の現在のステータスです',
     savedLeadDeferred:
       '入力内容を保存しました。評価の更新は、定期の評価で行われ、ステータスへの反映には、数分かかります。関連する観点の、前回の評価のステータスです',
-    // 「現在」（短期の評価）だけ、保存の直後に更新した（AWS。#591）。「期間の評価」は、定期の評価で更新する
+    // 「現在」（短期の評価）だけ、保存の直後に更新した（AWS）。「期間の評価」は、定期の評価で更新する
     savedLeadCurrent:
       '入力内容を保存し、「現在」の評価を更新しました。「期間の評価」の更新は、定期の評価で行われ、反映には、数分かかります（表示は、前回の評価）',
     /** 関連する観点のステータスの、2 つの欄の名前（「現在」「期間の評価」）と、「期間の評価」がまだないときの表示。 */
@@ -152,7 +152,7 @@ export const MANAGEMENT_MESSAGES = {
     relatedPeriod: '期間の評価',
     relatedNotEvaluated: 'まだ評価されていません',
     noRelated: '関連する観点の評価は、まだありません',
-    // 評価に使われない項目（D-26。保存・修正の結果。Issue #162 の SC-06-5）。自動取り込みの値がある期間は、合計の項目の手動入力は使われない
+    // 評価に使われない項目（D-26。保存・修正の結果。SC-06-5）。自動取り込みの値がある期間は、合計の項目の手動入力は使われない
     usageTitle: '評価に使われない項目があります（入力は保存されています）',
     usageNotUsed: 'この期間は自動取り込みの値を使うため、この入力は評価に使われません',
     usagePartial: (periods: string) =>
@@ -195,7 +195,7 @@ export const MANAGEMENT_MESSAGES = {
     deleteItems: '項目',
     deleted: '削除しました',
     updated: '修正しました',
-    // 修正・削除の後の結果（評価の更新。D-27。Issue #150）。保存時（entry.savedLead・savedLeadDeferred）に合わせる
+    // 修正・削除の後の結果（評価の更新。D-27）。保存時（entry.savedLead・savedLeadDeferred）に合わせる
     updatedLead: '入力内容を修正し、評価を更新しました。関連する観点の現在のステータスです',
     updatedLeadDeferred:
       '入力内容を修正しました。評価の更新は、定期の評価で行われ、ステータスへの反映には、数分かかります。関連する観点の、前回の評価のステータスです',
@@ -229,7 +229,7 @@ export const MANAGEMENT_MESSAGES = {
     },
     empty: '該当する履歴はありません',
     showDetail: '内容を表示',
-    // 変更点の印（編集の変更前後。#190。SC-08-5）。文字のタグ（色だけに頼らない）
+    // 変更点の印（編集の変更前後。SC-08-5）。文字のタグ（色だけに頼らない）
     diffMarks: { changed: '変更', added: '追加', removed: 'なし' },
     summaryChanged: (labels: readonly string[]) => `変更: ${labels.join('・')}`,
     summaryAdded: (labels: readonly string[]) => `追加: ${labels.join('・')}`,
@@ -274,7 +274,7 @@ export const MANAGEMENT_MESSAGES = {
     metaNote: '備考',
     backToEntries: '入力済みデータへ戻る',
     noPermission: '変更履歴を参照する権限がありません',
-    // 対象の絞り込み（チップ。他の画面の「履歴」「変更履歴を見る」から開く。#155）
+    // 対象の絞り込み（チップ。他の画面の「履歴」「変更履歴を見る」から開く）
     clearTarget: '解除',
     clearTargetLabel: '対象の絞り込みを解除',
     refresh: '更新',
@@ -296,7 +296,7 @@ export const MANAGEMENT_MESSAGES = {
       'データがまだ取り込まれていません。取り込みの状況、またはデータ入力を確認してください',
     goIngestion: '取り込みの状況へ',
     goEntry: 'データ入力へ',
-    // 1 回の計測ごとにまとめる一覧（日時順。Issue #363）
+    // 1 回の計測ごとにまとめる一覧（日時順）
     measurementNote:
       '1 回の計測（設備・計測日時・取得元）を、1 行にまとめて表示します。項目ごとの一覧は、並べ替えを「カテゴリ」「値」にすると表示します',
     itemsNote:
@@ -311,7 +311,7 @@ export const MANAGEMENT_MESSAGES = {
     refreshing: '更新中…',
     manualRefreshNote:
       '「問題あり」の絞り込みは、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
-    // 評価に使われない手動入力の印（D-26。SC-09-4。Issue #162）。理由の文は、保存の結果（entry.usageNotUsed・usagePartial）と同じ
+    // 評価に使われない手動入力の印（D-26。SC-09-4）。理由の文は、保存の結果（entry.usageNotUsed・usagePartial）と同じ
     usageTag: '評価に使われていません',
     usageTagPartial: '一部の評価に使われていません',
     usageHintName: '評価での扱い',
@@ -352,7 +352,7 @@ export const MANAGEMENT_MESSAGES = {
     actions: '操作',
     empty: '設備が登録されていません。ハウスを登録してください',
     deleteTitle: '設備を削除しますか',
-    // 設備を削除すると、設備のデータも削除する（D-28。Issue #229）。ハウスは、名前の入力で確認する
+    // 設備を削除すると、設備のデータも削除する（D-28）。ハウスは、名前の入力で確認する
     deleteMessage:
       '削除すると、この設備の観測値・手動入力・評価結果・状態変化の履歴・取り込みの設定が、すべて削除されます。設備の変更履歴・通知・取り込みログは、残ります',
     deleteFacilityMessage:
@@ -376,7 +376,7 @@ export const MANAGEMENT_MESSAGES = {
       },
       children: (names: readonly string[]) => `配下: ${names.join('、')}`,
     },
-    /** 親のハウスの付け替えの確認（Issue #163。SC-10-7）。閲覧の割り当てはハウス単位（FR-9.8）、通知は作成時のハウスに固定（ADR-0019 D-41）、過去の評価は保持（ADR-0017 D-24）。 */
+    /** 親のハウスの付け替えの確認（SC-10-7）。閲覧の割り当てはハウス単位（FR-9.8）、通知は作成時のハウスに固定（ADR-0019 D-41）、過去の評価は保持（ADR-0017 D-24）。 */
     parentChange: {
       title: '親のハウスを変更しますか',
       message: (from: string, to: string) =>
@@ -512,7 +512,7 @@ export const MANAGEMENT_MESSAGES = {
     deleted: '削除しました',
     impact: 'カテゴリの変更は、評価に反映されます（変更の履歴は変更履歴に残ります）',
     readOnly: 'ステータスコードを変更する権限がありません。参照のみできます',
-    // 未登録のコード値の一覧（管理者のみ。SC-12-5。Issue #158）
+    // 未登録のコード値の一覧（管理者のみ。SC-12-5）
     unregistered: {
       title: '未登録のコード値',
       lead: '取り込んだデータに現れた、ステータスコードの定義にないコード値です（件数の多い順）。削除したコード値も、ここに現れます',
@@ -676,15 +676,15 @@ export const MANAGEMENT_MESSAGES = {
       `ファイル ${String(files)} 件、取り込み ${String(records)} 件、読み取れなかった記録 ${String(rejected)} 件${
         deletedEquipment > 0 ? `、削除済みの設備の記録 ${String(deletedEquipment)} 件` : ''
       }`,
-    /** 削除した設備のレコードの数（棄却数に含めない。Issue #231）。 */
+    /** 削除した設備のレコードの数（棄却数に含めない）。 */
     logDeleted: '削除済みの設備',
     isRunning: '実行中',
     logs: '取り込みのログ',
     logSource: '取り込み元',
     logEquipment: '設備',
-    /** 削除された設備のログ（設備の一覧にない設備。識別子は示さない。Issue #164）。 */
+    /** 削除された設備のログ（設備の一覧にない設備。識別子は示さない）。 */
     logEquipmentDeleted: '（削除済みの設備）',
-    /** 失敗の行の、設備のファイルのパス（ログには記録がないため、設備の現在の設定。管理者のみ。Issue #164）。 */
+    /** 失敗の行の、設備のファイルのパス（ログには記録がないため、設備の現在の設定。管理者のみ）。 */
     logFilePath: (path: string) => `ファイルのパス（現在の設定）: ${path}`,
     logFilePathNone: 'ファイルのパスは未設定です',
     logResultFilterLabels: { SUCCESS: '成功', FAILURE: '失敗' },
@@ -709,7 +709,7 @@ export const MANAGEMENT_MESSAGES = {
     equipmentTest: '接続テスト',
     equipmentTesting: '接続テスト中…',
     equipmentTestLabel: (name: string) => `${name}の接続テスト`,
-    /** ブラウザから、取り込み用のファイルを置く（Issue #565。ADR-0027）。 */
+    /** ブラウザから、取り込み用のファイルを置く（ADR-0027）。 */
     sourceFile: {
       button: 'ファイルを置く',
       buttonLabel: (name: string) => `${name}のファイルを置く`,
@@ -803,7 +803,7 @@ export const MANAGEMENT_MESSAGES = {
     queue: '連携キューの件数',
     queueLabels: {
       PENDING: '待機',
-      // 90 日で消えた分も含む（D-30。#230）
+      // 90 日で消えた分も含む（D-30）
       SENT: '送信済み（累計）',
       FAILED: '失敗',
       HELD: '保留',
@@ -817,7 +817,7 @@ export const MANAGEMENT_MESSAGES = {
     federationEmpty: '連携の記録はありません',
     readOnly: '取り込みを設定・実行する権限がありません。参照のみできます',
     reload: '最新の状況を読み込む',
-    /** 取り込みの参照権限がない利用者（一般）向け。閲覧できるハウスの記録だけ（Issue #332）。 */
+    /** 取り込みの参照権限がない利用者（一般）向け。閲覧できるハウスの記録だけ。 */
     facilityView: {
       title: '取り込み・連携の記録',
       lead: '閲覧できるハウスの、ファイルサーバーからの取り込みと、農業情報基盤への連携の記録です。取り込みの設定・接続先・失敗の理由は、管理者が確認します',

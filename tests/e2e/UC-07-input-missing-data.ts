@@ -88,7 +88,7 @@ test.describe('基本フロー: センサーから取得できない環境の値
     await shot(page, testInfo, 'uc07-saved');
 
     // 4. 手動入力であることを区別できる形で保持する（計測データの一覧の取得元）
-    // 1 回の入力（4 項目）は、1 回の計測として、1 行にまとめて示す（Issue #363）
+    // 1 回の入力（4 項目）は、1 回の計測として、1 行にまとめて示す
     await goToMenu(page, '計測データ');
     const rows = page.getByTestId('measurement-row');
     await expect(rows).toHaveCount(1);
@@ -224,7 +224,7 @@ test.describe('基本フロー: センサーから取得できない環境の値
   }) => {
     await prepareApp(request);
     await openEntry(page);
-    // カテゴリは、対象の設備の種別に合うものだけ選べるため、先に、ロボットを選ぶ（Issue #360）
+    // カテゴリは、対象の設備の種別に合うものだけ選べるため、先に、ロボットを選ぶ
     await fillEntryForm(page, {
       equipment: ROBOT_ID,
       category: 'FAILURE',
@@ -437,7 +437,7 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
 
   /**
    * 果実損傷率を確認する（「期間の評価」の列。`periodDays` は、直近 24 時間〔1〕または直近 7 日〔7〕）。
-   * 収穫精度は、「現在」（短期の評価）を持たない（#619 の論点 1）ため、期間ごとの取得元の違いは、24 時間と 7 日の「期間の評価」で確かめる。
+   * 収穫精度は、「現在」（短期の評価）を持たないため、期間ごとの取得元の違いは、24 時間と 7 日の「期間の評価」で確かめる。
    */
   async function expectDamagedRate(page: Page, periodDays: 1 | 7, value: string): Promise<void> {
     await page.goto(
@@ -693,7 +693,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     });
   }
 
-  // 自動取り込みの項目は、すべて、手動でも入力できる（予備の入口。#192。ADR-0016 の D-10）
+  // 自動取り込みの項目は、すべて、手動でも入力できる（予備の入口。ADR-0016 の D-10）
   const itemInput = (page: Page, key: string) =>
     mainArea(page).locator(`[data-field="items.${key}"] input:not([type="range"])`);
 
@@ -713,7 +713,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await saveEntry(page);
 
     await expect(page.getByTestId('entry-result')).toContainText('保存しました');
-    // 1 回の入力（稼働情報の 4 項目）は、1 回の計測として、1 行にまとめて示す（Issue #363）
+    // 1 回の入力（稼働情報の 4 項目）は、1 回の計測として、1 行にまとめて示す
     await goToMenu(page, '計測データ');
     const rows = page.getByTestId('measurement-row');
     await expect(rows).toHaveCount(1);

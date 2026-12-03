@@ -33,7 +33,7 @@ export function safeNextPath(next: string | null): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-/** ログイン画面へ戻された理由（クエリ `reason`）。許可リストにある値だけを受け付ける（Issue #157。SC-01-1）。 */
+/** ログイン画面へ戻された理由（クエリ `reason`）。許可リストにある値だけを受け付ける（SC-01-1）。 */
 export type LoginReason = 'expired';
 const LOGIN_REASONS: readonly LoginReason[] = ['expired'];
 

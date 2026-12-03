@@ -1,10 +1,10 @@
 /**
- * 「現在」（短期の評価）の窓の種類（Issue #608・#619。ADR-0028 の D-1。evaluation.md 5 章）。
+ * 「現在」（短期の評価）の窓の種類（ADR-0028 の D-1。evaluation.md 5 章）。
  * - 収穫速度: 最新の累積値（収穫稼働時間・走行停止時間・収穫数。同じ記録）から求める比と、最新のステータスコード
  * - 環境適応性: 最新の値
  * - 最新の値の古さの上限は、計測日時から数える。上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、24 時間の窓
- * - 古さの上限を超えたときは、状態は「不明」のまま、本日（JST の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）
- * - 収穫精度・操作性・メンテナンス性・安全性は、「現在」を持たない（#619 の論点 1）
+ * - 古さの上限を超えたときは、状態は「不明」のまま、本日（JST の 0 時から）の最新の値を、表示用に返す
+ * - 収穫精度・操作性・メンテナンス性・安全性は、「現在」を持たない
  */
 
 import { describe, expect, it } from 'vitest';
@@ -131,7 +131,7 @@ describe('「現在」を持つ観点は、重点 2 観点だけ', () => {
   });
 });
 
-describe('収穫精度: 「現在」を持たない（期間の評価だけ。#619 の論点 1）', () => {
+describe('収穫精度: 「現在」を持たない（期間の評価だけ）', () => {
   /** 本日の収穫の観測値（30 個以上。以前の仕組みなら、評価できた量）。 */
   function today(count: number): Observation[] {
     return [
@@ -268,7 +268,7 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
       LIMIT,
     );
 
-    // 状態は「不明」のまま（古い値で、正常と判定しない）。値は、本日の最新の記録を、表示用に返す（#619 の論点 7）
+    // 状態は「不明」のまま（古い値で、正常と判定しない）。値は、本日の最新の記録を、表示用に返す
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
     expect(draft.evaluation.indicatorStatuses).toEqual({});
@@ -475,7 +475,7 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
       LIMIT,
     );
 
-    // 状態は「不明」のまま。値は、本日の最新の記録を、表示用に返す（#619 の論点 7）
+    // 状態は「不明」のまま。値は、本日の最新の記録を、表示用に返す
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
     expect(draft.evaluation.metrics).toMatchObject({ temperatureCelsius: 22 });
@@ -533,7 +533,7 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
   });
 });
 
-describe('古さの上限を超えたときも、本日（日本時間の 0 時から）の最新の値を、表示用に返す（#619 の論点 7）', () => {
+describe('古さの上限を超えたときも、本日（日本時間の 0 時から）の最新の値を、表示用に返す', () => {
   const COMPLETE = { harvestOperatingHours: 10, travelStoppedHours: 0.4, harvestCount: 1000 };
 
   function cumulativeRecord(observedAt: string, values: Record<string, number>): Observation[] {

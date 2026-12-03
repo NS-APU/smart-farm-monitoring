@@ -83,7 +83,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
       .getByRole('link')
       .click();
 
-    // ダッシュボードの上の右からのドロワーに開く（Issue #357）。ここでは、全画面のページで、内容を確認する
+    // ダッシュボードの上の右からのドロワーに開く。ここでは、全画面のページで、内容を確認する
     await expect(page.getByRole('dialog', { name: /環境適応性/ })).toBeVisible();
     await page.getByRole('dialog').getByRole('link', { name: 'ページで開く' }).click();
     await expect(page).toHaveURL(/\/viewpoints\/environmentalAdaptability/);
@@ -438,7 +438,7 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この設備では評価しない観点です',
     );
-    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨と、ハウスへの切り替えを示す（#156）
+    // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨と、ハウスへの切り替えを示す
     await expect(page.getByTestId('not-applicable')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('not-applicable')).toContainText(
       'この観点（収穫精度）は、ロボットとハウスで評価します（センサーでは評価しません）',
@@ -453,7 +453,7 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     ).toContainText('収穫ロボット1');
   });
 
-  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、観点の詳細を表示できる（#156）', async ({
+  test('評価しない設備の案内の「ハウスを表示」で、親のハウスに切り替えて、観点の詳細を表示できる', async ({
     page,
     request,
   }) => {

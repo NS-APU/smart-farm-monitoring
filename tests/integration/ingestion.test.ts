@@ -1,7 +1,7 @@
 /**
  * 取り込み（UC-08, UC-09, UC-15, UC-24。JB-01）の結合テスト。
  * HTTP のテスト用ファイルサーバー（tests/support/http-file-server.ts。設備ごとのファイルパス〔1 設備 = 1 ファイル〕+ 合成データのフィクスチャ。
- * Issue #344。ADR-0025）、メモリ上のデータ、固定した時計を使う。
+ * ADR-0025）、メモリ上のデータ、固定した時計を使う。
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -185,7 +185,7 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     expect(await observationsOf(context)).toHaveLength(7);
   });
 
-  it('同じパスのファイルは、内容が同じなら、再び取り込まない（同じ値の観測値は保存しない）。内容が変わったファイルは新しい版として取り込む（ファイルごとに最新の版の記録。Issue #201）', async () => {
+  it('同じパスのファイルは、内容が同じなら、再び取り込まない（同じ値の観測値は保存しない）。内容が変わったファイルは新しい版として取り込む（ファイルごとに最新の版の記録）', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
     await context.container.ingestionService.runSource('robot');
@@ -442,7 +442,7 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     expect(due.filter((item) => item.targetType === 'OBSERVATION')).toHaveLength(1);
   });
 
-  it('データ定義（確定）の文書のサンプル 1: 7 項目とも、すべて有効な値として保存し、解釈に使った版（確定）を残す（#299・#301）', async () => {
+  it('データ定義（確定）の文書のサンプル 1: 7 項目とも、すべて有効な値として保存し、解釈に使った版（確定）を残す', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-definition-sample-001.json');
 
@@ -476,7 +476,7 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     ]);
   });
 
-  it('データ定義（確定）の文書のサンプル 2: タイムゾーンのない日時は日本時間・null は欠損・省略した項目は保存しない（#299・#301）', async () => {
+  it('データ定義（確定）の文書のサンプル 2: タイムゾーンのない日時は日本時間・null は欠損・省略した項目は保存しない', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-definition-sample-002-partial.json');
 
@@ -618,7 +618,7 @@ describe('UC-09 環境センサーデータの自動取り込み', () => {
     expect(observations[0]?.formatProfileVersion).toBe('environment-sensor-json@1.0.0(CONFIRMED)');
   });
 
-  it('データ定義（確定）の文書のサンプル 1: 4 項目とも、すべて有効な値として保存し、解釈に使った版（確定）を残す（#300・#302）', async () => {
+  it('データ定義（確定）の文書のサンプル 1: 4 項目とも、すべて有効な値として保存し、解釈に使った版（確定）を残す', async () => {
     const context = await setup();
     await context.files.placeFixture(
       'environment-sensor',
@@ -656,7 +656,7 @@ describe('UC-09 環境センサーデータの自動取り込み', () => {
     ]);
   });
 
-  it('データ定義（確定）の文書のサンプル 2: タイムゾーンのない日時は日本時間・null は欠損・省略した項目は保存しない（#300・#302）', async () => {
+  it('データ定義（確定）の文書のサンプル 2: タイムゾーンのない日時は日本時間・null は欠損・省略した項目は保存しない', async () => {
     const context = await setup();
     await context.files.placeFixture(
       'environment-sensor',
@@ -894,7 +894,7 @@ describe('UC-24 取り込み失敗の通知（再試行・単独稼働）', () =
     });
   });
 
-  it('同じ種類の失敗が続く間は、時間がたっても、繰り返し通知しない（D-38。#589）', async () => {
+  it('同じ種類の失敗が続く間は、時間がたっても、繰り返し通知しない（D-38）', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
     context.files.faults.set({ mode: 'DOWN' });
@@ -1036,7 +1036,7 @@ describe('取り込みの実行の制御・設定', () => {
       'environment-sensor',
       'environment-sensor/sensor-sample-001.json',
     );
-    // 取得間隔は、設備ごとの設定（#197）。ロボット・センサーとも、15 分にする（設備ごとの判定は、ingestion-per-equipment.test.ts）
+    // 取得間隔は、設備ごとの設定。ロボット・センサーとも、15 分にする（設備ごとの判定は、ingestion-per-equipment.test.ts）
     for (const item of await context.container.repositories.equipment.list()) {
       if (item.equipmentType !== 'FACILITY') {
         await context.container.repositories.equipment.save({ ...item, intervalMinutes: 15 });
@@ -1079,7 +1079,7 @@ describe('取り込みの実行の制御・設定', () => {
 
     await expect(service.runDueSources()).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
 
-    // センサーは実行した（設備ごとの最終の実行がある。ロボットは、実行の前に失敗したため、ない）。ファイルがなく、新しいデータもないため、ログには残さない（Issue #201）
+    // センサーは実行した（設備ごとの最終の実行がある。ロボットは、実行の前に失敗したため、ない）。ファイルがなく、新しいデータもないため、ログには残さない
     const runs = await repositories.ingestion.listEquipmentRuns();
     expect(runs.has(SENSOR_ID)).toBe(true);
     expect(runs.has(ROBOT_ID)).toBe(false);

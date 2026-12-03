@@ -3,7 +3,7 @@ import { DEV_FRONTEND_PORT } from './dev-ports.ts';
 import base from './playwright.config.ts';
 
 /**
- * Playwright の設定（画面の CSP の確認 `pnpm test:csp`。Issue #127。tests/csp/）。
+ * Playwright の設定（画面の CSP の確認 `pnpm test:csp`。tests/csp/）。
  * - 本番と同じ成果物（vite build）を vite preview で配信し、CSP（infra/lib/content-security-policy.ts。CloudFront の応答ヘッダーポリシーと同じ値）を、
  *   画面の応答に付けて、主な画面を一巡する。CSP の違反が出ないことを確かめる（開発サーバーは、インラインのスクリプトを注入するため、使えない）
  * - バックエンド・ブラウザ・ロケールは、E2E（playwright.config.ts）と同じ。ポート（dev-ports.ts）も同じため、`pnpm test:e2e` と同時に実行しない

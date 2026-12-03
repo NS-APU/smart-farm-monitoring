@@ -29,7 +29,7 @@ describe('parseLimitFactor', () => {
 });
 
 describe('LIMITS（NFR-3.4 初期表示）', () => {
-  it('通常は 3 秒、コールドスタートは、その 2 倍の 6 秒である（NFR-3.4。ADR-0021 の更新メモ・Issue #168）', () => {
+  it('通常は 3 秒、コールドスタートは、その 2 倍の 6 秒である（NFR-3.4。ADR-0021 の更新メモ）', () => {
     expect(LIMITS.dashboardInitial.seconds).toBe(3);
     expect(LIMITS.dashboardColdStart.seconds).toBe(6);
     expect(LIMITS.dashboardColdStart.seconds).toBe(LIMITS.dashboardInitial.seconds * 2);

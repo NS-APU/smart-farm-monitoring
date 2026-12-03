@@ -17,7 +17,7 @@ import {
   pickAll,
 } from './helpers.ts';
 
-// 収穫精度は、「現在」（短期の評価）を持たない（#619 の論点 1）。傷つけた果実数・誤収穫数・取り残し数が、人の入力で、
+// 収穫精度は、「現在」（短期の評価）を持たない。傷つけた果実数・誤収穫数・取り残し数が、人の入力で、
 // ロボット・センサーの連携だけでは決まらないため、「期間の評価」だけで判定する
 export const harvestAccuracy = defineViewpoint({
   id: 'harvestAccuracy',

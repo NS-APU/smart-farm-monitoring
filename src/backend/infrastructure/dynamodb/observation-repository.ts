@@ -349,7 +349,7 @@ export function createObservationRepository(
             observation.source === 'AUTO_IMPORT' && !observation.isDeleted
               ? Math.max(current.auto ?? time, time)
               : current.auto,
-          // 手動入力（論理削除を除く）の最終の受信日時（Issue #202。最終の手動入力）
+          // 手動入力（論理削除を除く）の最終の受信日時（最終の手動入力）
           manual:
             observation.source === 'MANUAL' && !observation.isDeleted
               ? Math.max(current.manual ?? time, time)

@@ -85,7 +85,7 @@ const EnvSchema = z.object({
   /** AWS のリージョン（Lambda では、実行環境が設定する）。 */
   AWS_REGION: z.string().min(1).optional(),
   /**
-   * 秘密情報（接続先の認証情報・Web Push の秘密鍵）の保管先（Issue #206。D-55）。memory = メモリ（ローカル・テスト）、
+   * 秘密情報（接続先の認証情報・Web Push の秘密鍵）の保管先（D-55）。memory = メモリ（ローカル・テスト）、
    * ssm = パラメータストア（SecureString。本番・開発サイト）。名前に SECRET・KEY を含めない（環境変数に、秘密情報を持たない検査のため）
    */
   CREDENTIAL_STORE: z.enum(['memory', 'ssm']).default('memory'),
@@ -96,12 +96,12 @@ const EnvSchema = z.object({
     .optional(),
   SEED_MODE: z.enum(SEED_MODES).default('NONE'),
   /**
-   * 手動入力の保存・修正・削除の応答の前に、評価を再計算するか（Issue #123。ADR-0014）。`sync`（既定。ローカル・E2E）は、再計算する。
+   * 手動入力の保存・修正・削除の応答の前に、評価を再計算するか（ADR-0014）。`sync`（既定。ローカル・E2E）は、再計算する。
    * `deferred`（AWS の Lambda。IaC が指定する）は、再計算せず、定期の評価（JB-02）が更新する。
    */
   EVALUATION_ON_WRITE: z.enum(EVALUATION_ON_WRITE_MODES).default('sync'),
   /**
-   * デモデータ（SEED_MODE=DEMO）の、合成データの日数（Issue #79）。既定は 3 日。1 か月分の推移の表示（NFR-3.5）を
+   * デモデータ（SEED_MODE=DEMO）の、合成データの日数。既定は 3 日。1 か月分の推移の表示（NFR-3.5）を
    * 測るときは、`pnpm demo-data seed --days 30` で指定する（このコマンドが、この設定を渡す）。
    */
   DEMO_SEED_DAYS: z.coerce.number().int().min(1).max(MAX_DEMO_SEED_DAYS).default(3),
@@ -124,7 +124,7 @@ const EnvSchema = z.object({
     .min(MIN_FEDERATION_EXPIRY_DAYS)
     .max(MAX_FEDERATION_EXPIRY_DAYS)
     .default(DEFAULT_FEDERATION_EXPIRY_DAYS),
-  /** 農業情報基盤との連携の方式（mock: モック〔ローカル・テスト〕／ngsi-ld: NGSI-LD のアダプタ。ADR-0024。#177）。 */
+  /** 農業情報基盤との連携の方式（mock: モック〔ローカル・テスト〕／ngsi-ld: NGSI-LD のアダプタ。ADR-0024）。 */
   FEDERATION_MODE: z.enum(FEDERATION_MODES).default('mock'),
   /** ファイル単位の失敗（読み取り不可・形式違い・大きすぎる）も、取り込み失敗として通知するか（V-017。既定は通知する。ADR-0019 の D-37）。 */
   INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED: BooleanFromString.default(true),
@@ -140,12 +140,12 @@ const EnvSchema = z.object({
   /** Web Push の購読に使う公開鍵（VAPID）。未指定なら、Web Push の購読を受け付けない（画面内の通知のみ）。 */
   WEB_PUSH_PUBLIC_KEY: z.string().min(1).optional(),
   /**
-   * Web Push の配信の方式（#241）。dummy（既定）: 実際には送らず、記録だけ（ローカル・テスト）。
+   * Web Push の配信の方式。dummy（既定）: 実際には送らず、記録だけ（ローカル・テスト）。
    * vapid: プッシュサービスへ実際に送る（VAPID。秘密鍵は、秘密情報の web-push/vapid-private-key）。公開鍵・連絡先が必要。
    */
   WEB_PUSH_DELIVERY: z.enum(['dummy', 'vapid']).default('dummy'),
   /**
-   * 画面から、取り込み用のファイルを置く保管先の、S3 のバケット名（Issue #565。ADR-0027。自前のファイルサーバーのバケット）。
+   * 画面から、取り込み用のファイルを置く保管先の、S3 のバケット名（ADR-0027。自前のファイルサーバーのバケット）。
    * 指定すると、S3 に置く。指定しなければ、本番（production）は、この機能を無効にする（置こうとすると、503）。それ以外のモードは、メモリに置く。
    */
   HOSTED_FILE_SERVER_BUCKET: z
@@ -165,7 +165,7 @@ const EnvSchema = z.object({
    */
   DEV_API_ENABLED: BooleanFromString.default(false),
   /**
-   * ファイルサーバー（HTTP）の接続先に、内部のアドレス（ループバック・プライベート・リンクローカル）を許可するか（Issue #172。ADR-0022）。
+   * ファイルサーバー（HTTP）の接続先に、内部のアドレス（ループバック・プライベート・リンクローカル）を許可するか（ADR-0022）。
    * 既定は拒否（SSRF の対策）。ローカル・E2E・テストで、手元の HTTP サーバーに接続するときだけ指定する。本番（production）では、指定にかかわらず拒否。
    */
   HTTP_FILE_SOURCE_ALLOW_PRIVATE: BooleanFromString.default(false),
@@ -176,8 +176,8 @@ const EnvSchema = z.object({
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(MAX_TRUSTED_PROXY_HOPS).default(0),
   /**
    * 利用者の IP が入っているヘッダーの名前（小文字にして使う）。指定すると、そのヘッダーの値（IP として正しいときだけ）を、
-   * 接続元とみなす。CloudFront の Function が入れる（関数の URL は、X-Forwarded-For を切り詰めるため、段数では識別できない。
-   * Issue #100）。CloudFront を経由しない呼び出しでは、利用者が値を付けられる。
+   * 接続元とみなす。CloudFront の Function が入れる（関数の URL は、X-Forwarded-For を切り詰めるため、段数では識別できない）。
+   * CloudFront を経由しない呼び出しでは、利用者が値を付けられる。
    */
   /**
    * 接続元ごとのログインの失敗の制限（FR-9.2。D-44）: 同じ接続元から、LOGIN_FAILURE_WINDOW_MINUTES 分のうちに、失敗が
@@ -202,7 +202,7 @@ const EnvSchema = z.object({
     .toLowerCase()
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'ヘッダー名（英数字とハイフン）で指定してください')
     .optional(),
-  // CloudFront が、オリジンに付ける秘密のヘッダーの値（Issue #102）。ローカル・テストで、値を直接、渡す（Lambda では、使えない）。
+  // CloudFront が、オリジンに付ける秘密のヘッダーの値。ローカル・テストで、値を直接、渡す（Lambda では、使えない）。
   // エラーには、変数の名前だけを出す（値を含めない）
   ORIGIN_VERIFY_SECRET: z
     .string()
@@ -279,7 +279,7 @@ export interface AppConfig {
   readonly webPushDelivery: 'dummy' | 'vapid';
   /** VAPID の連絡先（https の URL）。vapid のときは必ずある。 */
   readonly webPushSubject: string | undefined;
-  /** 画面から置くファイルの保管先の、S3 のバケット名（#565。ADR-0027）。未設定は、本番では機能なし・それ以外はメモリ。 */
+  /** 画面から置くファイルの保管先の、S3 のバケット名（ADR-0027）。未設定は、本番では機能なし・それ以外はメモリ。 */
   readonly hostedFileServerBucket: string | undefined;
   /** 開発用の API（時計・モック・リセット）を有効にするか。環境変数で明示したときだけ有効で、本番では常に無効。 */
   readonly devApiEnabled: boolean;
@@ -290,7 +290,7 @@ export interface AppConfig {
   /** 利用者の IP が入っているヘッダーの名前（小文字。接続元の識別。未指定なら使わない）。 */
   readonly clientIpHeader: string | undefined;
   /**
-   * CloudFront が、オリジンに付ける秘密のヘッダーの値（Issue #102）。指定があれば、API は、値が一致しない呼び出し（関数の URL の直接の呼び出し）を、
+   * CloudFront が、オリジンに付ける秘密のヘッダーの値。指定があれば、API は、値が一致しない呼び出し（関数の URL の直接の呼び出し）を、
    * 403 で拒否する。未指定は、検証しない（ローカル・E2E）。API の Lambda は、本番では必須（lambda.ts）。
    */
   readonly originVerifySecret: string | undefined;
@@ -540,17 +540,17 @@ export function parseLambdaConfig(env: Readonly<Record<string, string | undefine
     );
   }
   if (config.seedMode !== 'NONE') {
-    // 起動のたび（コールドスタートのたび）に、デモデータを投入しない。評価環境のデモデータは、別の入口で投入する（Issue #77）
+    // 起動のたび（コールドスタートのたび）に、デモデータを投入しない。評価環境のデモデータは、別の入口で投入する
     throw new ConfigError(
       'Lambda では、SEED_MODE は使えません（デモデータは、別の入口で投入します）',
     );
   }
-  // 秘密の値は、Lambda の環境変数（設定）に持たない。Secrets Manager の ARN（ORIGIN_VERIFY_ARN）で指定し、実行時に読む（Issue #102）
+  // 秘密の値は、Lambda の環境変数（設定）に持たない。Secrets Manager の ARN（ORIGIN_VERIFY_ARN）で指定し、実行時に読む
   if (config.originVerifySecret !== undefined) {
     throw new ConfigError(
       'Lambda では、ORIGIN_VERIFY_SECRET は使えません（秘密の値は、ORIGIN_VERIFY_ARN の Secrets Manager から、実行時に読みます）',
     );
   }
-  // ジョブは、EventBridge から起動する（Issue #76）。Lambda の中で、タイマーによるスケジューラを動かさない
+  // ジョブは、EventBridge から起動する。Lambda の中で、タイマーによるスケジューラを動かさない
   return { ...config, devApiEnabled: false, schedulerEnabled: false };
 }

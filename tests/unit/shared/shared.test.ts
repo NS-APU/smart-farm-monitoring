@@ -79,7 +79,7 @@ describe('観点の定義', () => {
 });
 
 describe('重点 2 観点（ダッシュボードの「現在」のカード）', () => {
-  it('収穫速度・環境適応性の 2 つで、表示順に並ぶ（収穫精度は、「現在」を持たない。#619 の論点 1）', () => {
+  it('収穫速度・環境適応性の 2 つで、表示順に並ぶ（収穫精度は、「現在」を持たない）', () => {
     expect(KEY_VIEWPOINT_IDS).toEqual(['harvestSpeed', 'environmentalAdaptability']);
   });
 });
@@ -343,7 +343,7 @@ describe('パスワードの条件', () => {
   });
 });
 
-describe('パスワードの変更の入力・認証済みの利用者（Issue #245。D-45）', () => {
+describe('パスワードの変更の入力・認証済みの利用者（D-45）', () => {
   it('パスワードの変更: 現在のパスワードは必須（128 文字まで）。新しいパスワードは、パスワードの条件を満たすこと', () => {
     const valid = { currentPassword: 'Dummy-Passw0rd-1', newPassword: 'Abcdefg1' };
 

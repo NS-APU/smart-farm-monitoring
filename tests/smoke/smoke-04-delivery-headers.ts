@@ -1,6 +1,6 @@
 /**
- * 画面の配信ヘッダーの確認（サーバーレス環境。Issue #127）。CloudFront が付ける応答ヘッダー（CSP・frame-ancestors・X-Frame-Options など）と、
- * S3 のオブジェクトの Cache-Control（Issue #323）を、実際の環境で確かめる。あわせて、実際の画面（ログイン・ダッシュボード）が、
+ * 画面の配信ヘッダーの確認（サーバーレス環境）。CloudFront が付ける応答ヘッダー（CSP・frame-ancestors・X-Frame-Options など）と、
+ * S3 のオブジェクトの Cache-Controlを、実際の環境で確かめる。あわせて、実際の画面（ログイン・ダッシュボード）が、
  * CSP のもとで動き、ブラウザに、CSP の違反が出ないことを確かめる。
  *
  * 読み取りだけ（データを書き込まない）。API は、これまでのマネージドポリシーのまま（API の CSP は、バックエンドが付ける）。
@@ -42,7 +42,7 @@ test('画面の Cache-Control: index.html・sw.js・マニフェスト・アイ�
   const staticFiles = [
     '/sw.js',
     '/manifest.webmanifest',
-    // アプリのアイコン（Issue #326）。favicon.ico は、ブラウザが自動で取得する（403 にならないこと）
+    // アプリのアイコン。favicon.ico は、ブラウザが自動で取得する（403 にならないこと）
     '/icon.svg',
     '/favicon.ico',
     '/apple-touch-icon.png',

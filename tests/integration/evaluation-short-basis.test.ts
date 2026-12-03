@@ -1,9 +1,9 @@
 /**
- * 「現在」（短期の評価）の基準の結合テスト（Issue #608・#619。ADR-0028 の D-1）。
- * - 「現在」を持つのは、重点 2 観点（収穫速度・環境適応性）だけ。収穫精度（#619 の論点 1）・操作性・メンテナンス性・安全性の、以前の保存済みの短期の結果は、
+ * 「現在」（短期の評価）の基準の結合テスト（ADR-0028 の D-1）。
+ * - 「現在」を持つのは、重点 2 観点（収穫速度・環境適応性）だけ。収穫精度・操作性・メンテナンス性・安全性の、以前の保存済みの短期の結果は、
  *   削除せず、読む側で除外する（ハウスの集約・状態の変化の判定。通知に影響しない）
  * - 最新の値の古さの上限は、その設備の「データが古い」の基準（取得間隔 × 設定の倍数、最低 3 分）。計測日時から数える
- * - 古さの上限を超えたときも、状態は「不明」のまま、本日の最新の値を、表示用に返す（#619 の論点 7）
+ * - 古さの上限を超えたときも、状態は「不明」のまま、本日の最新の値を、表示用に返す
  * - 自動取り込みの対象でない設備（手動入力だけ）・ハウス自身の観測値は、24 時間の窓
  */
 
@@ -230,7 +230,7 @@ describe('最新の値の古さの上限（その設備の「データが古い�
 
     const result = await latestShort(context, ROBOT_ID, 'harvestSpeed');
     expect(result).toMatchObject({ status: 'UNKNOWN', unknownReason: 'DATA_SHORTAGE' });
-    // 値は、本日の最新の記録を、表示用に返す（判定の印は付けない。取得時刻は、その記録の計測日時。#619 の論点 7）
+    // 値は、本日の最新の記録を、表示用に返す（判定の印は付けない。取得時刻は、その記録の計測日時）
     expect(result?.metrics).toMatchObject({ averageSecondsPerFruit: 36 });
     expect(result?.indicatorStatuses).toEqual({});
     expect(result?.basisObservedAt).toBe(minutesBefore(4));
@@ -258,7 +258,7 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     expect(await latestShort(context, FACILITY_ID, 'harvestSpeed')).toMatchObject({
       status: 'UNKNOWN',
       unknownReason: 'DATA_SHORTAGE',
-      // 配下のロボットの表示用の値を、そのまま持つ（#619 の論点 7）
+      // 配下のロボットの表示用の値を、そのまま持つ
       metrics: { averageSecondsPerFruit: 36 },
       indicatorStatuses: {},
       basisObservedAt: minutesBefore(4),

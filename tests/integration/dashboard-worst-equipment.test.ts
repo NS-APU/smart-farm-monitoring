@@ -1,5 +1,5 @@
 /**
- * ダッシュボードの応答に、悪い設備の名前（`worstEquipmentName`）を載せる結合テスト（Issue #606。推奨アクションの帯の「対象: 設備名」）。
+ * ダッシュボードの応答に、悪い設備の名前（`worstEquipmentName`）を載せる結合テスト（推奨アクションの帯の「対象: 設備名」）。
  * カードの値は「期間」（長期の結果）から、`current` の値は「現在」（短期の結果）から取る。結果が持たない（以前の保存）・評価前のカードは null。
  */
 
@@ -39,7 +39,7 @@ function result(
 
 /**
  * 保存済みの結果（手で作る）。収穫速度: 「現在」「期間」とも設備名あり（別の名前）。環境適応性: 「現在」は名前なし（null）、「期間」は以前の保存（項目なし）。
- * 収穫精度は、「期間」の結果と、以前に保存した「現在」の結果（収穫精度は、「現在」を持たなくなった。#619 の論点 1。読む側が無視する）。
+ * 収穫精度は、「期間」の結果と、以前に保存した「現在」の結果（収穫精度は、「現在」を持たなくなった。読む側が無視する）。
  */
 async function setup(): Promise<TestContext> {
   const context = await withEquipment();
@@ -93,7 +93,7 @@ async function dashboardOf(context: TestContext) {
   return DashboardResponseSchema.parse(await response.json());
 }
 
-describe('ダッシュボード: 悪い設備の名前（#606）', () => {
+describe('ダッシュボード: 悪い設備の名前', () => {
   it('カードには「期間」（長期の結果）の設備名、current には「現在」（短期の結果）の設備名を返す', async () => {
     const dashboard = await dashboardOf(await setup());
 

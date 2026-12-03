@@ -1,4 +1,4 @@
-/** サーバーレス環境のスモークテストの結果ログの組み立て（tests/smoke/support/smoke-report.ts。Issue #79）。 */
+/** サーバーレス環境のスモークテストの結果ログの組み立て（tests/smoke/support/smoke-report.ts）。 */
 
 import { describe, expect, it } from 'vitest';
 import type { ActionRecord } from '../../stress/support/recorder.ts';

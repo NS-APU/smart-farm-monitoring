@@ -100,7 +100,7 @@ export function fieldError(page: Page, name: string, scope: Locator = mainArea(p
 
 /**
  * 保存後の結果の欄の、観点のステータスを確認する。既定は「期間の評価」。`scope: 'current'` は「現在」（短期の評価。短期を持つ観点だけ）。
- * 「現在」と「期間の評価」は、別々に示す（悪い方への合成はしない。#591）。
+ * 「現在」と「期間の評価」は、別々に示す（悪い方への合成はしない）。
  */
 export async function expectRelatedStatus(
   page: Page,

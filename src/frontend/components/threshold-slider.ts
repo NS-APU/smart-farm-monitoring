@@ -1,5 +1,5 @@
 /**
- * 判断基準の閾値のスライダーの補助（Issue #358）。範囲の決め方と、値の丸め・表示。
+ * 判断基準の閾値のスライダーの補助。範囲の決め方と、値の丸め・表示。
  * 範囲は、指標ごとの目安（shared の `criteria-ranges.ts`）を、現在の入力の値を含むように広げる。
  * 目安のない指標は、入力の値から決める。
  */
@@ -37,7 +37,7 @@ function fallbackRange(values: readonly number[]): ThresholdSliderRange {
 
 /**
  * スライダーの範囲を、入力の値（数値として読めるもの）を含むように、目盛りの単位で広げる（範囲の中なら、そのまま）。
- * データ入力のスライダー（Issue #361）も使う。
+ * データ入力のスライダーも使う。
  */
 export function extendSliderRange(
   base: ThresholdSliderRange,

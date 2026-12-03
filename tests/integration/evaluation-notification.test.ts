@@ -56,7 +56,7 @@ async function setup() {
 
 type Context = Awaited<ReturnType<typeof setup>>;
 
-/** ロボット・センサーの取得間隔を、15 分にする（設備ごとの設定。Issue #197。「データが古い」の基準は、取得間隔 × 3）。 */
+/** ロボット・センサーの取得間隔を、15 分にする（設備ごとの設定。「データが古い」の基準は、取得間隔 × 3）。 */
 async function useFifteenMinuteIntervals(context: Context): Promise<void> {
   for (const equipment of equipmentSet()) {
     if (equipment.equipmentType !== 'FACILITY') {
@@ -81,7 +81,7 @@ describe('評価（JB-02）', () => {
 
     const summary = await context.container.evaluationService.evaluateAll('DEV');
 
-    // 「現在」（短期）を持つのは、重点 2 観点だけ（ADR-0028 の D-1・#619 の論点 1。収穫精度は、持たない）。
+    // 「現在」（短期）を持つのは、重点 2 観点だけ（ADR-0028 の D-1。収穫精度は、持たない）。
     // ハウス: 短期2（収穫速度・環境適応性）+ 長期 10×5、ロボット: 短期1（収穫速度）+ 長期 7×5、センサー: 短期1 + 長期 1×5
     expect(summary).toMatchObject({ equipmentEvaluated: 3, resultsSaved: 52 + 36 + 6 });
     expect(await context.container.repositories.evaluations.listLatest(FACILITY_ID)).toHaveLength(
@@ -204,7 +204,7 @@ describe('評価（JB-02）', () => {
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    // 収穫精度は「現在」を持たない（#619 の論点 1）ため、「期間の評価」（直近 7 日）で確かめる
+    // 収穫精度は「現在」を持たないため、「期間の評価」（直近 7 日）で確かめる
     const result = await context.container.repositories.evaluations.getLatest(
       ROBOT_ID,
       'harvestAccuracy',
@@ -423,7 +423,7 @@ describe('異常検知と通知（UC-10）', () => {
     ).toHaveLength(1);
   });
 
-  describe('通知の条件（Issue #236。D-37・D-38・D-42）', () => {
+  describe('通知の条件（D-37・D-38・D-42）', () => {
     /** 観測の日時は固定（同じ日時の値を上書きして、状態を切り替える。直近 24 時間・7 日の窓に入る）。 */
     const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
 
@@ -530,7 +530,7 @@ describe('異常検知と通知（UC-10）', () => {
     });
   });
 
-  describe('通知の本文の評価の種類（Issue #608。ADR-0028 の D-1）', () => {
+  describe('通知の本文の評価の種類（ADR-0028 の D-1）', () => {
     /** センサーの環境適応性の通知（ハウスの集約の結果は通知しない）。 */
     async function sensorNotification(context: Context) {
       return (await notificationsOf(context)).find(
@@ -721,7 +721,7 @@ describe('通知の一覧・既読（UC-05, UC-22）', () => {
   });
 });
 
-describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。Issue #237。ADR-0019 の D-38）', () => {
+describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-38）', () => {
   const MINUTE_MS = 60_000;
 
   async function withSubscriptions(subscriptionIds: readonly string[] = ['s-1']) {
@@ -1259,7 +1259,7 @@ describe('ダッシュボード（UC-01）', () => {
     ]);
   });
 
-  describe('手動のみの運用（自動取り込みが有効でない間。Issue #202。ADR-0016 の D-12）', () => {
+  describe('手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12）', () => {
     const minutesAgo = (minutes: number) =>
       new Date(TEST_NOW.getTime() - minutes * 60_000).toISOString();
     const autoData = (equipmentId: typeof ROBOT_ID, itemKey: string, minutes: number) =>
@@ -1459,7 +1459,7 @@ describe('ダッシュボード（UC-01）', () => {
     });
   });
 
-  describe('設備ごとの「古い」の基準（Issue #198。ADR-0016 の D-12）', () => {
+  describe('設備ごとの「古い」の基準（ADR-0016 の D-12）', () => {
     const minutesAgo = (minutes: number) =>
       new Date(TEST_NOW.getTime() - minutes * 60_000).toISOString();
     const robotData = (minutes: number) =>
@@ -1751,7 +1751,7 @@ function createSteppingClock(context: Context) {
   };
 }
 
-describe('通知の経過・回復日時（Issue #238。ADR-0019 の D-42）', () => {
+describe('通知の経過・回復日時（ADR-0019 の D-42）', () => {
   /** 観測の日時は固定（同じ日時の値を上書きして、状態を切り替える）。 */
   const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
   const MINUTE_MS = 60_000;

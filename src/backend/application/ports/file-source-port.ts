@@ -18,7 +18,7 @@ export interface FileMeta {
 /** 接続先が利用できない（停止・接続不可・認証失敗など）。再試行の対象。 */
 export class FileSourceUnavailableError extends namedErrorClass('FileSourceUnavailableError') {}
 
-/** 接続先が利用できない理由（Issue #172）。利用者に見せるため、接続先・ファイルパス・認証情報を含めない文言にする。 */
+/** 接続先が利用できない理由。利用者に見せるため、接続先・ファイルパス・認証情報を含めない文言にする。 */
 export const FILE_SOURCE_FAILURE_REASONS = {
   CREDENTIALS_MISSING: '認証情報が設定されていません',
   CREDENTIALS_INVALID: '認証情報の形式が正しくありません',
@@ -49,7 +49,7 @@ export class FileSourceFailure extends FileSourceUnavailableError {
   }
 }
 
-/** ファイルの一覧の取得の指定（Issue #197）。 */
+/** ファイルの一覧の取得の指定。 */
 export interface ListFilesOptions {
   /**
    * 取得するファイルのパス（設備ごとのファイル）。指定すると、そのパスのファイルだけを問い合わせる
@@ -58,7 +58,7 @@ export interface ListFilesOptions {
    */
   readonly paths?: readonly string[] | undefined;
   /**
-   * 設備ごとの失敗の受け取り（Issue #367。ADR-0026）。指定すると、ファイルごとの失敗（接続・認証・未設定など。ファイルが見つからない
+   * 設備ごとの失敗の受け取り（ADR-0026）。指定すると、ファイルごとの失敗（接続・認証・未設定など。ファイルが見つからない
    * 場合を除く）を、投げずに、ここへ渡し、そのファイルを除いて一覧を返す（1 つの設備の接続の失敗が、他の設備の取り込みを止めない）。
    * 指定がなければ、最初の失敗を投げる（これまでの動作）。
    */
@@ -73,7 +73,7 @@ export interface FileListFailure {
 }
 
 export interface FileSourcePort {
-  /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス。Issue #367）。失敗した場合は FileSourceUnavailableError を投げる。 */
+  /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス）。失敗した場合は FileSourceUnavailableError を投げる。 */
   testEquipment(equipmentId: string): Promise<void>;
   /** 取り込み元のファイルの一覧（更新日時の古い順）。 */
   listFiles(sourceId: string, options?: ListFilesOptions): Promise<FileMeta[]>;

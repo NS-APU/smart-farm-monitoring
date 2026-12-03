@@ -1,5 +1,5 @@
 /*
- * E2E を、複数のインスタンスに分けて、並列に実行する（Issue #519）。`pnpm test:e2e:parallel` から使う。
+ * E2E を、複数のインスタンスに分けて、並列に実行する。`pnpm test:e2e:parallel` から使う。
  *
  * 各インスタンスは、自分のバックエンド・フロントエンド（ポートは、環境変数 E2E_PORT_OFFSET で分ける。dev-ports.ts）と、
  * 出力先（test-result/e2e-<ずらした値>/、test-result/playwright-report-<ずらした値>/）を持つ。テストは、テストごとに

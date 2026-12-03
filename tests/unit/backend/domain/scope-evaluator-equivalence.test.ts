@@ -1,6 +1,6 @@
 /**
  * 評価の単位の評価（`evaluateScope`）の、計算の高速化（窓ごとの観測値の解釈・累積の項目の基準の引き直しをやめた）が、結果を変えないことの確認
- * （Issue #165 の PR 3。負荷テストの同時の保存の応答時間）。
+ * （負荷テストの同時の保存の応答時間）。
  * 基準: 窓ごとに、観測値を絞り込み、`aggregateMeasures` の `observations`・`priorObservations`（窓ごとに、全件を解釈し直す経路。推移〔series〕と同じ）で
  * 集計する、変更前の `evaluateScope` と同じ手順。複数のデータセット（合成データ。同じ計測日時の重なり・手動入力と自動取り込みの重なり・論理削除・
  * 品質・遅れて受信した値・値の減少〔リセット〕・期間より前の基準・ステータスコード・満足度）で、診断の全項目が一致すること。
@@ -79,7 +79,7 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
       const measures = aggregateFrom(from);
       let evaluation = evaluateHorizon({ definition, measures, criteria, horizon: window.horizon });
       let basisObservedAt = basisObservedAtOf(definition, measures);
-      // 古さの上限を超えたとき（自動取り込みの対象の設備）は、本日の最新の値を、表示用に返す（#619 の論点 7）。窓ごとに全件を解釈し直して求める
+      // 古さの上限を超えたとき（自動取り込みの対象の設備）は、本日の最新の値を、表示用に返す。窓ごとに全件を解釈し直して求める
       const dayStart = startOfJstDay(input.now);
       if (
         window.shortWindow === 'LATEST' &&

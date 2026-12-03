@@ -122,7 +122,7 @@ export interface EvaluationService {
     equipmentIds: readonly EquipmentId[],
   ): Promise<EvaluationRunSummary>;
   /**
-   * 指定した設備と、その設備を含むハウスの、「現在」（短期の評価）だけを評価し、短期の結果だけを保存する（Issue #591）。
+   * 指定した設備と、その設備を含むハウスの、「現在」（短期の評価）だけを評価し、短期の結果だけを保存する。
    * 手動入力の保存の直後（AWS の `EVALUATION_ON_WRITE=deferred`）に、同期して実行する。読む観測値は、直近 7 日分（定期の評価は 90 日分）。
    * 長期の結果（「期間の評価」）は、触らない（定期の評価が更新する）。状態の変化の処理（通知・連携・変化の記録）は、行わない
    * （同じ回の長期の結果を起点にするため。定期の評価に任せる）。結果の保存は、評価の日時が新しいときだけ（古い評価が、新しい結果を上書きしない）。
@@ -387,7 +387,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     now: Date,
     shared: SharedReads | undefined,
     /**
-     * 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価（#591）は、短期だけを、直近 7 日分。
+     * 評価する視点（省略は、すべて）と、読む観測値の日数。「現在」だけの評価は、短期だけを、直近 7 日分。
      * `harvestDays` は、日ごとの収穫数（ロボット）を再計算する日数（今日を含む）。
      */
     mode: {
@@ -434,7 +434,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
 
     const results = [...aggregated, ...drafts.map((draft) => toResult(draft, equipment, now))];
     // 結果は、観点・期間ごとに別のキーで、互いに独立のため、並列に保存する（1件ずつ待つと、DynamoDB への往復が、
-    // 結果の数だけ直列になり、手動入力・取り込みの保存の応答が遅くなる。Issue #79）
+    // 結果の数だけ直列になり、手動入力・取り込みの保存の応答が遅くなる）
     await Promise.all(results.map((result) => repositories.evaluations.saveLatest(result)));
     if (equipment.equipmentType === 'ROBOT') {
       await saveDailyHarvest(
@@ -453,7 +453,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
    * 判定して、通知する（D-37・D-38・D-42）。通知の単位は、設備（ハウスの集約の結果は通知しない。ADR-0019 の「通知の単位」）。
    * 通知しない変化も、連携キューへの積み込みと、状態の変化の記録は行う。
    * 順序は、通知の作成 → 連携キューへの積み込み → 状態の変化の記録。**記録を、完了の印として、最後に行う**。
-   * どれかが失敗したら、記録しないため、次の評価で、同じ変化として再試行される（通知・連携が、永久に失われない。Issue #561）。
+   * どれかが失敗したら、記録しないため、次の評価で、同じ変化として再試行される（通知・連携が、永久に失われない）。
    * 記録の前に、通知・連携が済んでいる場合は、再試行で、通知・連携の項目が重複しうる（取りこぼしより重複を許容する。
    * 連携の重複は、ADR-0016 の D-06・ADR-0024 の 5 章のとおり、受け入れる）。
    */
@@ -469,7 +469,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       (result) =>
         result.horizon === 'LONG' && result.periodDays === defaultPeriodDays(result.viewpointId),
     );
-    // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む（Issue #79）。
+    // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む。
     // 通知・連携・変化の記録は、観点の順に、1件ずつ行う（通知・連携の順序と重複の抑制を、変えない）
     const previousChanges = await Promise.all(
       defaultLongResults.map((longResult) =>
@@ -627,7 +627,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   }
 
   /**
-   * 「現在」だけの評価（#591）。`execute` と同じく、配下の設備を先に評価し、ハウスは、そのあとに、配下の設備の短期の結果から求める。
+   * 「現在」だけの評価。`execute` と同じく、配下の設備を先に評価し、ハウスは、そのあとに、配下の設備の短期の結果から求める。
    * 状態の変化の処理は、行わない。
    */
   async function executeCurrent(

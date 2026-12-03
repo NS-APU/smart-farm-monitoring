@@ -117,7 +117,7 @@ function stubSource(overrides: Partial<FileSource> = {}): FileSource {
 
 const NEVER = new Promise<never>(() => undefined);
 
-/** 設備の一式を登録し、HTTP のテスト用ファイルサーバーに接続した組み立て（Issue #344）。 */
+/** 設備の一式を登録し、HTTP のテスト用ファイルサーバーに接続した組み立て。 */
 async function setup(env: Record<string, string> = {}): Promise<HttpTestContext> {
   return withHttpFiles({ env });
 }
@@ -146,7 +146,7 @@ describe('取り込み失敗の通知（V-017。FR-7.4）', () => {
     expect(notifications[0]?.message).toContain('形式が仕様と異なる');
   });
 
-  it('既定（設定なし）でも、ファイル単位の失敗（形式違い）を、取り込み失敗として通知する（ADR-0019 の D-37。Issue #236）', async () => {
+  it('既定（設定なし）でも、ファイル単位の失敗（形式違い）を、取り込み失敗として通知する（ADR-0019 の D-37）', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-sample-003-broken.json');
 
@@ -207,7 +207,7 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
   const THRESHOLD_MINUTES = INTERVAL_MINUTES * DEFAULT_APP_SETTINGS.staleAfterIntervals;
 
   async function ingestOnce(context: HttpTestContext) {
-    // 取得間隔は、設備ごとの設定（Issue #197）。停止の基準は、その種別の設備の最長の取得間隔 × 倍数
+    // 取得間隔は、設備ごとの設定。停止の基準は、その種別の設備の最長の取得間隔 × 倍数
     const robot = await context.container.repositories.equipment.get(ROBOT_ID);
     if (robot === undefined) {
       throw new Error('テストの前提');
@@ -235,7 +235,7 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
     expect(stopped[0]?.message).toContain('ロボットデータ');
   });
 
-  it('基準の期間内は通知しない。同じ停止が続く間は、時間がたっても、繰り返し通知しない（D-38。#589）', async () => {
+  it('基準の期間内は通知しない。同じ停止が続く間は、時間がたっても、繰り返し通知しない（D-38）', async () => {
     const context = await setup();
     await ingestOnce(context);
 
@@ -317,13 +317,13 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
   });
 });
 
-describe('データ供給の停止の検知: 設備ごとの基準（Issue #198。ADR-0016 の D-12）', () => {
+describe('データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12）', () => {
   const minutesAgo = (context: TestContext, minutes: number) =>
     new Date(context.clock.now().getTime() - minutes * 60_000).toISOString();
 
   /**
    * 設備のデータを、「分前に受け取った」ことにして保存する（自動取り込み）。HTTP では、設備ごとのファイルのパスがある設備だけが、
-   * 自動取り込みの対象（停止の通知の対象。Issue #202）なので、既定で、パスを設定する（ファイルは置かない。置かれていないファイルは、取り込みの対象外）。
+   * 自動取り込みの対象（停止の通知の対象）なので、既定で、パスを設定する（ファイルは置かない。置かれていないファイルは、取り込みの対象外）。
    * `hasFilePath: false` は、パスのない設備（手動のみの運用）。
    */
   async function receive(
@@ -365,7 +365,7 @@ describe('データ供給の停止の検知: 設備ごとの基準（Issue #198�
     expect(stopped[0]?.message).toContain('テストロボット');
   });
 
-  it('自動取り込みの対象でない設備（HTTP で、設備ごとのファイルパスがない）は、取り込み元が有効でも、停止を通知しない（手動のみの運用。Issue #202）。ファイルパスがあれば、通知する', async () => {
+  it('自動取り込みの対象でない設備（HTTP で、設備ごとのファイルパスがない）は、取り込み元が有効でも、停止を通知しない（手動のみの運用）。ファイルパスがあれば、通知する', async () => {
     const context = await setup();
     const sources = await context.container.ingestionSettings.listSources();
     await context.container.ingestionSettings.saveSources(

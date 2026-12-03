@@ -371,7 +371,7 @@ export function createObservationRepository(
         return Promise.resolve(cached);
       }
       // 自動取り込みのみ（手動入力・削除済みを除く）を指定すると、ロボット・センサーからのデータの新しさを返す。
-      // 手動入力のみ（削除済みを除く）を指定すると、最終の手動入力の日時を返す（Issue #202）
+      // 手動入力のみ（削除済みを除く）を指定すると、最終の手動入力の日時を返す
       const sourceOnly = mode === 'auto' ? 'AUTO_IMPORT' : mode === 'manual' ? 'MANUAL' : undefined;
       const targets =
         sourceOnly === undefined

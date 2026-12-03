@@ -59,12 +59,12 @@ afterEach(() => {
 });
 
 describe('共通のレイアウト', () => {
-  it('メニューは、本文より前にあり、「通知」の項目と件数の印は、メニュー（nav）にない（通知は、ヘッダーから開く。Issue #351）', async () => {
+  it('メニューは、本文より前にあり、「通知」の項目と件数の印は、メニュー（nav）にない（通知は、ヘッダーから開く）', async () => {
     renderApp(3);
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
     await screen.findByRole('heading', { name: '安全性' });
 
-    // メニューの中のリンクは、7 つの項目だけ（Issue #353 で「通知の設定」をユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
+    // メニューの中のリンクは、7 つの項目だけ（「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
     expect(within(menu).getAllByRole('link')).toHaveLength(7);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
@@ -124,7 +124,7 @@ describe('共通のレイアウト', () => {
     expect(link.getAttribute('aria-current')).toBe('page');
   });
 
-  it('ヘッダーの右端は、ユーザーメニュー（テーマの切り替えも、その中）。テーマだけのボタンは、置かない（Issue #353）', async () => {
+  it('ヘッダーの右端は、ユーザーメニュー（テーマの切り替えも、その中）。テーマだけのボタンは、置かない', async () => {
     renderApp(1);
     const header = await screen.findByRole('banner');
 
@@ -138,7 +138,7 @@ describe('共通のレイアウト', () => {
     ).toBeTruthy();
   });
 
-  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 4 項目（「通知の設定」は、ヘッダーのユーザーメニューへ移した。Issue #353）', async () => {
+  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 4 項目（「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -153,7 +153,7 @@ describe('共通のレイアウト', () => {
     ]);
   });
 
-  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込み」は、閲覧できるハウスの記録として表示する（#332）', async () => {
+  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込み」は、閲覧できるハウスの記録として表示する', async () => {
     renderApp(0, {
       ...WORKER_LOGIN,
       user: { ...WORKER_LOGIN.user, permissions: ['manual-entry:write'] },
@@ -175,7 +175,7 @@ describe('共通のレイアウト', () => {
     expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe('ダッシュボード');
   });
 
-  // 現在地の強調は、パスの前方一致（Issue #155 の SC-COM-4）。強調される項目は、常に 1 つだけ（ダッシュボード `/` は、完全一致のみ）
+  // 現在地の強調は、パスの前方一致（SC-COM-4）。強調される項目は、常に 1 つだけ（ダッシュボード `/` は、完全一致のみ）
   it.each([
     ['/data-entry', 'データ入力'],
     ['/data-entry/list', 'データ入力'],
@@ -336,7 +336,7 @@ describe('狭い幅の、メニューの引き出し', () => {
   });
 });
 
-describe('広い幅の、サイドメニューの開閉（Issue #354）', () => {
+describe('広い幅の、サイドメニューの開閉', () => {
   it('既定では開いている。☰ を押すと閉じ（本文が全幅になる）、もう一度押すと開く', async () => {
     stubViewport(false);
     renderApp();
@@ -395,7 +395,7 @@ describe('広い幅の、サイドメニューの開閉（Issue #354）', () => 
   });
 });
 
-describe('ヘッダーの ☰ とタイトル（Issue #354）', () => {
+describe('ヘッダーの ☰ とタイトル', () => {
   it.each([
     ['広い幅', false],
     ['狭い幅', true],
@@ -432,7 +432,7 @@ describe('ヘッダーの ☰ とタイトル（Issue #354）', () => {
   });
 });
 
-describe('サイドメニューの「設定」のアイコン（Issue #354）', () => {
+describe('サイドメニューの「設定」のアイコン', () => {
   it('歯車にする（以前の、太陽に似た絵柄ではない。テーマの「ライト」の太陽と区別できる）', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });

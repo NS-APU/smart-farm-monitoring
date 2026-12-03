@@ -1,5 +1,5 @@
 /**
- * 日ごとの収穫数（ADR-0028 の D-3・D-4。Issue #607）の定数。
+ * 日ごとの収穫数（ADR-0028 の D-3・D-4）の定数。
  */
 
 /**
@@ -24,7 +24,7 @@ export const HARVEST_FORECAST_WINDOW_DAYS = 7;
 export const HARVEST_FORECAST_MIN_DAYS = 3;
 
 /**
- * 「収穫の情報」の「本日」のタイルのミニ棒グラフの日数（今日を含む直近の日数。#619 の論点 5）。
+ * 「収穫の情報」の「本日」のタイルのミニ棒グラフの日数（今日を含む直近の日数）。
  * ダッシュボードの応答の日ごとの系列（`daily`）は、今月の初日と、この日数の最初の日のうち、早いほうから今日まで。
  */
 export const HARVEST_CHART_RECENT_DAYS = 7;

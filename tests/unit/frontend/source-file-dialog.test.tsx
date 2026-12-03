@@ -1,5 +1,5 @@
 /**
- * SC-11 取り込み: ブラウザから、設備ごとの取り込み用のファイルを置く（Issue #565。UC-15。ADR-0027）。
+ * SC-11 取り込み: ブラウザから、設備ごとの取り込み用のファイルを置く（UC-15。ADR-0027）。
  * 設備ごとの表の「ファイルを置く」→ ダイアログ（ファイルの選択 → 内容を確認 → 置く）→ 確認のダイアログ → 結果の通知（即時取得への導線）。
  * ファイルの内容は、合成データだけ。
  */
@@ -164,7 +164,7 @@ const checkButton = (dialog: HTMLElement) =>
 const placeButton = (dialog: HTMLElement) =>
   within(dialog).getByRole<HTMLButtonElement>('button', { name: /^(置く|置いています…)$/ });
 
-describe('SC-11: 「ファイルを置く」ボタンの表示（Issue #565）', () => {
+describe('SC-11: 「ファイルを置く」ボタンの表示', () => {
   it('取り込みの設定の権限（ingestion:configure）があれば、ファイルのパスがある設備（ロボット・センサー）の行にだけ、「ファイルを置く」を出す。パスのない設備には出さない', async () => {
     renderApp('/settings/ingestion', baseRoutes(), { login: ADMIN });
     await screen.findByTestId('source-robot');
@@ -198,7 +198,7 @@ describe('SC-11: 「ファイルを置く」ボタンの表示（Issue #565）',
   });
 });
 
-describe('SC-11: ファイルを置くダイアログ（Issue #565）', () => {
+describe('SC-11: ファイルを置くダイアログ', () => {
   it('role="dialog"・aria-modal で、見出しは「ファイルを置く」。対象の設備名とファイルのパスを示し、ファイルの選択は、.json だけを受け付ける。選ぶまでは、確認・置くを使えない', async () => {
     renderApp('/settings/ingestion', baseRoutes(), { login: ADMIN });
 
@@ -461,7 +461,7 @@ describe('SC-11: ファイルを置くダイアログ（Issue #565）', () => {
   });
 });
 
-describe('SC-11: ファイルを置くダイアログの境界の操作（Issue #565）', () => {
+describe('SC-11: ファイルを置くダイアログの境界の操作', () => {
   it('ファイルの選択を取り消すと（何も選ばない）、前に選んだファイルと確認の結果を消し、確認・置くを使えなくする', async () => {
     renderApp(
       '/settings/ingestion',
@@ -550,7 +550,7 @@ describe('SC-11: ファイルを置くダイアログの境界の操作（Issue 
   });
 });
 
-describe('SC-11: ファイルを置く（確認のダイアログ・結果の通知。Issue #565）', () => {
+describe('SC-11: ファイルを置く（確認のダイアログ・結果の通知）', () => {
   /** 確認のあと、置くを押して、確認のダイアログを開く。 */
   async function openConfirm(
     routes: Routes = {},

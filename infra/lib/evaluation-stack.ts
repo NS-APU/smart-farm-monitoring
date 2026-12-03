@@ -1,19 +1,19 @@
 /**
- * 顧客評価環境（サーバーレス構成）のスタック。Issue #71。
+ * 顧客評価環境（サーバーレス構成）のスタック。
  *
  *   ブラウザ → CloudFront（独自サブドメイン + ACM の証明書。指定がなければ cloudfront.net）
  *                ├─ /*               → S3（画面の SPA。OAC でバケットを非公開にする）
  *                └─ /api/*・/health  → Lambda の関数の URL（API）
  *
  * - 画面と API を同じオリジンにする（CORS が不要。`/api/v1` の相対パスのまま動く）
- * - 関数の URL は、認証なし（NONE）にする。API の認証は、アプリ側（Issue #74 の Cognito）で行う。
+ * - 関数の URL は、認証なし（NONE）にする。API の認証は、アプリ側（Cognito）で行う。
  *   CloudFront の OAC で関数の URL を保護すると、POST・PUT の本文のハッシュ計算が必要になり、画面の POST と合わないため
  * - SPA の深いパス（/viewpoints/xxx など）は、CloudFront Function で index.html へ書き換える。
  *   CloudFront のエラー応答（403・404 → index.html）は、API の 403・404 まで書き換えるため、使わない
  * - 評価環境は、いつでも削除・再作成できる（バケットは、削除時に中身ごと削除する。データは、まだ持たない）
- * - API は、バックエンド本体の Lambda（src/backend/runtime/lambda.ts。Issue #75。ADR-0009）。DynamoDB のテーブルと Cognito の
- *   ユーザープールは、別のスタック（data-stack.ts。Issue #73・#74）にあり、ここから、環境変数と、最小権限の IAM で使う。
- *   EventBridge からのジョブの起動は、Issue #76
+ * - API は、バックエンド本体の Lambda（src/backend/runtime/lambda.ts。ADR-0009）。DynamoDB のテーブルと Cognito の
+ *   ユーザープールは、別のスタック（data-stack.ts）にあり、ここから、環境変数と、最小権限の IAM で使う。
+ *   EventBridge からのジョブの起動は、ADR-0011。
  */
 
 import { join } from 'node:path';
@@ -113,10 +113,10 @@ export const COGNITO_ACTIONS = [
 ] as const;
 
 /**
- * 秘密情報（接続先の認証情報・Web Push の秘密鍵。パラメータストアの SecureString）に使う操作（Issue #206。ADR-0016 の D-55）。
+ * 秘密情報（接続先の認証情報・Web Push の秘密鍵。パラメータストアの SecureString）に使う操作（ADR-0016 の D-55）。
  * 環境ごとのパス（`/sfm/<環境>/`）の下だけ。API の Lambda（画面の登録・接続テスト）は、読み取りと書き込み。
  * ジョブの Lambda（取り込み・連携）は、読み取りだけ。
- * 設備の削除のジョブ（JB-05）は、設備ごとの認証情報（`file-server/equipment/` の下）だけ、削除できる（D-28。#229）。API には、付けない。
+ * 設備の削除のジョブ（JB-05）は、設備ごとの認証情報（`file-server/equipment/` の下）だけ、削除できる（D-28）。API には、付けない。
  */
 export const SSM_API_ACTIONS = ['ssm:GetParameter', 'ssm:PutParameter'] as const;
 export const SSM_JOB_ACTIONS = ['ssm:GetParameter'] as const;
@@ -128,13 +128,13 @@ export const SSM_DELETE_ACTIONS = ['ssm:DeleteParameter'] as const;
 export const KMS_SSM_API_ACTIONS = ['kms:Decrypt', 'kms:Encrypt', 'kms:GenerateDataKey'] as const;
 export const KMS_SSM_JOB_ACTIONS = ['kms:Decrypt'] as const;
 
-/** API の Lambda が、オリジンの秘密（Secrets Manager）に使う操作（読み取りのみ。この秘密だけ。Issue #102）。 */
+/** API の Lambda が、オリジンの秘密（Secrets Manager）に使う操作（読み取りのみ。この秘密だけ）。 */
 export const ORIGIN_SECRET_READ_ACTION = 'secretsmanager:GetSecretValue';
 
 /**
  * 利用者の IP を入れるヘッダーの名前（小文字。API の Lambda の `CLIENT_IP_HEADER`）。関数の URL は、`X-Forwarded-For` を、
  * 最初の 1 つ（クライアントが付けられる値）に切り詰めるため、段数（`TRUSTED_PROXY_HOPS`）では、利用者の IP を識別できない
- * （Issue #100。ADR-0010）。
+ * （ADR-0010）。
  */
 export const CLIENT_IP_HEADER = 'x-sfm-viewer-ip';
 
@@ -160,32 +160,32 @@ export interface EvaluationStackProps extends StackProps {
   /** CloudFront 用の証明書（us-east-1）。domainName を指定するとき、必須。 */
   readonly certificate?: ICertificate;
   /**
-   * 合成データを定期的に生成する Lambda（デモ。Issue #77）を作るか。既定は作る（開発サイト）。
-   * 本番サイト（Issue #117）は、作らない（実データを扱う環境に、合成データを入れない。ADR-0013）。
+   * 合成データを定期的に生成する Lambda（デモ）を作るか。既定は作る（開発サイト）。
+   * 本番サイトは、作らない（実データを扱う環境に、合成データを入れない。ADR-0013）。
    * ファイルサーバーのモックの S3 のバケットは、どちらも作る（Lambda には、ローカルのディレクトリがなく、
-   * 未設定だと、取り込みが失敗し続けるため。本番サイトは、空のまま。実サーバーのアダプタは、Issue #119）
+   * 未設定だと、取り込みが失敗し続けるため。本番サイトは、空のまま。実サーバーのアダプタは）
    */
   readonly includeDemoFeed?: boolean;
   /**
-   * 自前のファイルサーバーのバケット（独立したスタック〔file-server-stack.ts〕のもの。Issue #565。ADR-0027）。指定すると、API の Lambda が、
+   * 自前のファイルサーバーのバケット（独立したスタック〔file-server-stack.ts〕のもの。ADR-0027）。指定すると、API の Lambda が、
    * 画面から取り込み用のファイルを置く（バケットの `files/` の下への PutObject だけ。環境変数 HOSTED_FILE_SERVER_BUCKET）。
    * 指定しなければ、この機能は使えない（置こうとすると、503）。評価環境のスタックが、ファイルサーバーのスタックに依存する（逆は、ない）。
    */
   readonly hostedFileBucket?: IBucket;
   /**
    * 接続元ごとのログインの失敗の制限（API の Lambda の環境変数 LOGIN_FAILURE_LIMIT・LOGIN_FAILURE_WINDOW_MINUTES）。
-   * 既定は、失敗 5 回 / 15 分（Issue #244。D-44）。一部だけを指定すると、残りは、既定の値。
+   * 既定は、失敗 5 回 / 15 分（D-44）。一部だけを指定すると、残りは、既定の値。
    */
   readonly loginFailurePolicy?: Partial<LoginFailurePolicy>;
   /**
-   * Web Push の実配信（#241）。指定すると、API・ジョブの Lambda が、プッシュサービスへ実際に送る（WEB_PUSH_DELIVERY=vapid）。
+   * Web Push の実配信。指定すると、API・ジョブの Lambda が、プッシュサービスへ実際に送る（WEB_PUSH_DELIVERY=vapid）。
    * 公開鍵は、VAPID の公開鍵（公開の値）。連絡先は、アプリの https の URL。秘密鍵は、パラメータストア（SecretPort）に置く。
    * 指定しなければ、ダミー（購読も受け付けない）。
    */
   readonly webPush?: { readonly publicKey: string; readonly subject: string };
   /**
    * サイトの環境（development・production。既定は development）。秘密情報の、パラメータストアのパスの接頭辞
-   * （`/sfm/<環境>/`）になる。環境ごとにパスを分け、開発サイトが、本番サイトの秘密情報を読めないようにする（Issue #206）。
+   * （`/sfm/<環境>/`）になる。環境ごとにパスを分け、開発サイトが、本番サイトの秘密情報を読めないようにする。
    */
   readonly siteEnvironment?: SiteEnvironment;
 }
@@ -218,8 +218,8 @@ export class EvaluationStack extends Stack {
       autoDeleteObjects: true,
     });
 
-    // API（バックエンド本体。Issue #75）。ログの保持期間を絞る（費用。NFR-1.5・NFR-6.3）。
-    // メモリ・タイムアウトは、初期値（Issue #79 の実測で調整する）: CPU はメモリに比例するため 1024 MB、
+    // API（バックエンド本体）。ログの保持期間を絞る（費用。NFR-1.5・NFR-6.3）。
+    // メモリ・タイムアウトは、初期値（実測で調整する）: CPU はメモリに比例するため 1024 MB、
     // タイムアウトは、CloudFront のオリジンの応答の上限（30 秒）の内側
     const { data } = props;
     const credentialPathPrefix = `/sfm/${props.siteEnvironment ?? DEFAULT_SITE_ENVIRONMENT}/`;
@@ -233,14 +233,14 @@ export class EvaluationStack extends Stack {
       COGNITO_CLIENT_ID: data.userPoolClient.userPoolClientId,
       DYNAMODB_OBSERVATIONS_TABLE: data.observationsTable.tableName,
       DYNAMODB_MAIN_TABLE: data.mainTable.tableName,
-      // 秘密情報の保管先（パラメータストア）と、環境ごとのパスの接頭辞。値は、パスの名前で、秘密情報ではない（Issue #206）
+      // 秘密情報の保管先（パラメータストア）と、環境ごとのパスの接頭辞。値は、パスの名前で、秘密情報ではない
       CREDENTIAL_STORE: 'ssm',
       CREDENTIAL_PATH_PREFIX: credentialPathPrefix,
       LOG_LEVEL: 'info',
-      // 農業情報基盤との連携は、NGSI-LD のアダプタ（Issue #177。ADR-0024）。接続先・テナント・context は、画面（SC-11）で設定する。
+      // 農業情報基盤との連携は、NGSI-LD のアダプタ（ADR-0024）。接続先・テナント・context は、画面（SC-11）で設定する。
       // 接続先が未設定のあいだは、連携は保留になる（モックのように、受け取ったことにしない）
       FEDERATION_MODE: 'ngsi-ld',
-      // Web Push の実配信（#241）。公開鍵と連絡先（公開の値）。秘密鍵は、環境変数に持たず、パラメータストアから読む
+      // Web Push の実配信。公開鍵と連絡先（公開の値）。秘密鍵は、環境変数に持たず、パラメータストアから読む
       ...(props.webPush === undefined
         ? {}
         : {
@@ -283,13 +283,13 @@ export class EvaluationStack extends Stack {
         conditions: { StringEquals: { 'kms:ViaService': `ssm.${this.region}.amazonaws.com` } },
       }),
     ];
-    // 関数の URL の直接の呼び出しの防止（Issue #102。ADR-0010）: CloudFront が、オリジンへの呼び出しに、秘密のヘッダーを付け、
+    // 関数の URL の直接の呼び出しの防止（ADR-0010）: CloudFront が、オリジンへの呼び出しに、秘密のヘッダーを付け、
     // API の Lambda が、値を検証する（一致しない呼び出しは、403）。値は、Secrets Manager に、自動生成する（英数字 64 文字。
     // リポジトリ・テンプレートには、書かない。デプロイのときに、動的な参照で、CloudFront の設定と Lambda の環境変数に、同じ値が入る）。
     // 名前は、固定しない（スタックを作り直しても、削除待ちの名前と衝突しない）。スタックの削除で、一緒に消す
     const originSecret = new Secret(this, 'OriginSecret', {
       description:
-        'CloudFront が、API のオリジンへの呼び出しに付ける秘密のヘッダーの値（直接の呼び出しの防止。Issue #102）',
+        'CloudFront が、API のオリジンへの呼び出しに付ける秘密のヘッダーの値（直接の呼び出しの防止）',
       generateSecretString: { passwordLength: 64, excludePunctuation: true },
       removalPolicy: RemovalPolicy.DESTROY,
     });
@@ -301,7 +301,7 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 1024,
       timeout: Duration.seconds(29),
-      // 手動入力の保存・削除の応答の前に、評価を再計算しない（定期の評価 JB-02 が更新する。Issue #123。ADR-0014）
+      // 手動入力の保存・削除の応答の前に、評価を再計算しない（定期の評価 JB-02 が更新する。ADR-0014）
       environment: {
         ...backendEnvironment,
         CLIENT_IP_HEADER,
@@ -323,7 +323,7 @@ export class EvaluationStack extends Stack {
         removalPolicy: RemovalPolicy.DESTROY,
       }),
     });
-    // 秘密の読み取り: この秘密の GetSecretValue だけ（API の Lambda だけ。Issue #102）
+    // 秘密の読み取り: この秘密の GetSecretValue だけ（API の Lambda だけ）
     apiFunction.addToRolePolicy(
       new PolicyStatement({
         actions: [ORIGIN_SECRET_READ_ACTION],
@@ -335,7 +335,7 @@ export class EvaluationStack extends Stack {
     for (const statement of credentialPolicies(SSM_API_ACTIONS, KMS_SSM_API_ACTIONS)) {
       apiFunction.addToRolePolicy(statement);
     }
-    // 画面から置くファイルの保管先（#565）: ファイルサーバーのバケットの `files/` の下への書き込みだけ（読み取り・削除・一覧は、付けない）
+    // 画面から置くファイルの保管先: ファイルサーバーのバケットの `files/` の下への書き込みだけ（読み取り・削除・一覧は、付けない）
     if (props.hostedFileBucket !== undefined) {
       apiFunction.addToRolePolicy(
         new PolicyStatement({
@@ -352,7 +352,7 @@ export class EvaluationStack extends Stack {
     );
     const apiUrl = apiFunction.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
 
-    // ジョブ（JB-01〜JB-05）の Lambda（Issue #76。ADR-0011）。EventBridge の 5 つのルールが、入力 { jobId } で起動する。
+    // ジョブ（JB-01〜JB-05）の Lambda（ADR-0011）。EventBridge の 5 つのルールが、入力 { jobId } で起動する。
     // 認証は使わないため、Cognito の IAM は付けない。同じジョブの重複（前回の実行が終わる前の次の起動）は、
     // DynamoDB のリース式ロックで防ぐ。Lambda の自動の再試行は、しない（失敗は、次の周期で、再び実行される。二重の配信を避ける）
     const jobFunction = new LambdaFunction(this, 'JobFunction', {
@@ -373,7 +373,7 @@ export class EvaluationStack extends Stack {
     for (const statement of credentialPolicies(SSM_JOB_ACTIONS, KMS_SSM_JOB_ACTIONS)) {
       jobFunction.addToRolePolicy(statement);
     }
-    // 設備の削除（JB-05）で、設備ごとの認証情報だけを削除する（連携先・Web Push などの秘密情報は、削除できない。D-28。#229）
+    // 設備の削除（JB-05）で、設備ごとの認証情報だけを削除する（連携先・Web Push などの秘密情報は、削除できない。D-28）
     jobFunction.addToRolePolicy(
       new PolicyStatement({
         actions: [...SSM_DELETE_ACTIONS],
@@ -402,7 +402,7 @@ export class EvaluationStack extends Stack {
       });
     }
 
-    // デモ用の HTTP ファイル配信（Function URL）。開発サイトだけ。本番サイトは、作らない（Issue #117・#344。ADR-0013・ADR-0025）
+    // デモ用の HTTP ファイル配信（Function URL）。開発サイトだけ。本番サイトは、作らない（ADR-0013・ADR-0025）
     const demoFeedUrl = props.includeDemoFeed === false ? undefined : this.createDemoFeedHttp();
 
     const spaRewrite = new CloudFrontFunction(this, 'SpaRewrite', {
@@ -425,12 +425,11 @@ export class EvaluationStack extends Stack {
       originRequestPolicy: OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
       responseHeadersPolicy: ResponseHeadersPolicy.SECURITY_HEADERS,
     };
-    // 画面（静的ファイル）の応答ヘッダー（Issue #127）。マネージドポリシー SECURITY_HEADERS と同じヘッダーに、CSP（frame-ancestors を含む）を加え、
+    // 画面（静的ファイル）の応答ヘッダー。マネージドポリシー SECURITY_HEADERS と同じヘッダーに、CSP（frame-ancestors を含む）を加え、
     // X-Frame-Options を DENY にする（埋め込みを許さない）。API（/api/*・/health）は、これまでのマネージドポリシーのまま
     // （API の応答の CSP は、バックエンドが付ける）
     const staticHeadersPolicy = new ResponseHeadersPolicy(this, 'StaticHeadersPolicy', {
-      comment:
-        '画面の配信: SECURITY_HEADERS と同じヘッダー + CSP・X-Frame-Options DENY（Issue #127）',
+      comment: '画面の配信: SECURITY_HEADERS と同じヘッダー + CSP・X-Frame-Options DENY',
       securityHeadersBehavior: {
         contentSecurityPolicy: {
           contentSecurityPolicy: STATIC_CONTENT_SECURITY_POLICY,
@@ -477,8 +476,8 @@ export class EvaluationStack extends Stack {
     });
 
     // 画面のファイルを配置し、CloudFront のキャッシュを無効化する（デプロイのたびに、最新の画面になる）。
-    // 配置の補助の Lambda のログも、保持期間を絞り、スタックを消すと一緒に消す（CDK の既定は 731 日・残る。Issue #80）。
-    // ブラウザのキャッシュの指定（Cache-Control。Issue #323）のため、2 つに分けて配置する:
+    // 配置の補助の Lambda のログも、保持期間を絞り、スタックを消すと一緒に消す（CDK の既定は 731 日・残る）。
+    // ブラウザのキャッシュの指定（Cache-Control）のため、2 つに分けて配置する:
     // - assets/（ファイル名にハッシュがある。内容が変わればファイル名も変わる）: 長期のキャッシュ（immutable）
     // - それ以外（index.html・sw.js・manifest）: 毎回、更新を確認する（no-cache。ETag で、変わっていなければ 304）。
     //   古い index.html を使い続けて、デプロイで削除された古い部品を取得しにいく（画面が開かない）ことを防ぐ
@@ -531,7 +530,7 @@ export class EvaluationStack extends Stack {
   }
 
   /**
-   * デモ用の HTTP ファイル配信の Lambda と、Function URL（Issue #344。ADR-0025）。取り込み（JB-01）の HTTP アダプタが、設備ごとの
+   * デモ用の HTTP ファイル配信の Lambda と、Function URL（ADR-0025）。取り込み（JB-01）の HTTP アダプタが、設備ごとの
    * `sourceFilePath` に `HEAD`・`GET` する先。リクエストごとに、現在の時刻から、合成データのファイルを作って返す。
    * **権限は付けない**: S3・DynamoDB・Cognito・秘密情報を、使わない（実行ロールの基本の権限〔ログの出力〕だけ）。返すのは、合成データだけ。
    * Function URL は、認証なし（公開の URL）。取り込みの接続先は、公開の FQDN が必要なため（HTTP_FILE_SOURCE_ALLOW_PRIVATE は、

@@ -2,10 +2,10 @@
  * SC-10 設備管理（UC-12。FR-2）。ハウス → ロボット／環境センサーの階層の表示と、登録・変更・削除（論理削除。確認を求める）。
  * 設備IDは一意（重複はエラー）。ロボット・センサーは、ハウスに属する。変更は、取り込み・評価・表示に反映される。
  * 設備を変更する権限（equipment:manage）がなければ、参照のみ。
- * ハウスの行には、ユーザーを管理する権限（user:manage）があれば、閲覧できる一般ユーザーを示し、割り当てる操作を出す（Issue #330。
+ * ハウスの行には、ユーザーを管理する権限（user:manage）があれば、閲覧できる一般ユーザーを示し、割り当てる操作を出す（
  * ハウス側から、一般ユーザーを個別に割り当てる。管理者は、すべてのハウスを閲覧できる）。
  * ロボット・環境センサーの登録・修正のダイアログには、「取り込み元の接続」の欄を持つ（取り込みの参照権限 ingestion:read がある利用者だけ。
- * 設備ごとの接続。Issue #367。ADR-0026）。設備を保存してから、接続を保存する。
+ * 設備ごとの接続。ADR-0026）。設備を保存してから、接続を保存する。
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
@@ -67,7 +67,7 @@ const INGESTION_REFRESH_MS = 60_000;
 /** 削除中の設備の表示を、読み直す間隔（ミリ秒）。削除は、ジョブが 1 分ごとに進める（D-28）。 */
 const DELETIONS_REFRESH_MS = 30_000;
 
-/** 取得間隔の選択（設備ごと。Issue #197）。空は、種別ごとの既定。 */
+/** 取得間隔の選択（設備ごと）。空は、種別ごとの既定。 */
 function IntervalField(props: {
   readonly value: string;
   readonly error: string | undefined;
@@ -479,7 +479,7 @@ interface PendingSave {
 
 /**
  * 設備の修正（名称・データ上の識別子・親のハウス）。設備IDと種別は変更できない。保存は、設備を保存してから、接続（変更があれば）を保存する。
- * 親のハウスを変えるときは、保存の前に、影響を示す確認を挟む（Issue #163。SC-10-7）。キャンセルは、保存せず、修正に戻る。
+ * 親のハウスを変えるときは、保存の前に、影響を示す確認を挟む（SC-10-7）。キャンセルは、保存せず、修正に戻る。
  */
 function EditForm(
   props: FormProps & { readonly equipment: Equipment; readonly onCancel: () => void },
@@ -727,7 +727,7 @@ export function EquipmentPage(): ReactNode {
   const [deleting, setDeleting] = useState<Equipment | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [nextStep, setNextStep] = useState<NextStep | undefined>(undefined);
-  // 取り込み（SC-11）の画面から、設備の修正のダイアログを開くリンク（?edit=設備ID。取り込み元の接続を設定・修正する。Issue #367）
+  // 取り込み（SC-11）の画面から、設備の修正のダイアログを開くリンク（?edit=設備ID。取り込み元の接続を設定・修正する）
   const editParam = query.get('edit');
   const editing =
     editingChosen ??

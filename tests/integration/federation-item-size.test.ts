@@ -1,5 +1,5 @@
 /**
- * 連携キューの 1 項目の大きさ（#195 の #205。ADR-0016 の D-06）の結合テスト。
+ * 連携キューの 1 項目の大きさ（ADR-0016 の D-06）の結合テスト。
  * DynamoDB の 1 項目の上限（約 400 KB）を超える観測値（1 つのファイル分）は、複数の項目に分けて積む。
  */
 
@@ -67,7 +67,7 @@ const enqueueFile = (service: ReturnType<typeof serviceWith>['service'], count: 
     payload: { sourceId: 'robot', fileId: 'big.json', observations: observations(count) },
   });
 
-describe('連携キューの 1 項目の大きさ（#205）', () => {
+describe('連携キューの 1 項目の大きさ', () => {
   it('DynamoDB の 1 項目の上限（約 400 KB）を超える観測値（3,500 件。約 1 MB）も、複数の項目に分けて、積める', async () => {
     const database = createDynamoTestDatabase();
     await database.ready;

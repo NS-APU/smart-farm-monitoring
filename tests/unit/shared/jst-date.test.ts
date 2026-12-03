@@ -1,6 +1,6 @@
 /**
  * 日本時間（JST。UTC+9 固定）の暦日のキー・日数の補助関数（`src/shared/time.ts`）の単体テスト。
- * 日ごとの収穫数（ADR-0028 の D-3・D-4。Issue #607）が、暦日・暦月の区切りに使う。
+ * 日ごとの収穫数（ADR-0028 の D-3・D-4）が、暦日・暦月の区切りに使う。
  */
 
 import { describe, expect, it } from 'vitest';

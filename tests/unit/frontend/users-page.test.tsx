@@ -39,7 +39,7 @@ function routes(extra = {}) {
   return { 'GET /users': () => jsonResponse(USERS), ...extra };
 }
 
-/** 登録のフォーム。登録は、ダイアログで行う（#366）。表の上のボタンで開いて、フォームを返す。 */
+/** 登録のフォーム。登録は、ダイアログで行う。表の上のボタンで開いて、フォームを返す。 */
 function openAddForm(): HTMLElement {
   fireEvent.click(screen.getByRole('button', { name: 'ユーザーの登録' }));
   return screen.getByTestId('user-add');
@@ -282,7 +282,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
   });
 });
 
-describe('ユーザーの削除の確認（#153。SC-14-2）', () => {
+describe('ユーザーの削除の確認（SC-14-2）', () => {
   it('対象（ユーザー名・ユーザーID）を示し、Web Push 通知の購読とログイン中の状態（セッション）も削除される旨を示す。行ごとに、押した行の対象を示す', async () => {
     renderApp('/settings/users', routes());
     const rows = await screen.findAllByTestId('user-row');
@@ -297,7 +297,7 @@ describe('ユーザーの削除の確認（#153。SC-14-2）', () => {
   });
 });
 
-describe('ユーザーの表の、狭い幅のカード（#151。SC-14）', () => {
+describe('ユーザーの表の、狭い幅のカード（SC-14）', () => {
   it('各セルが、同じ列の見出しを、カードの項目名（data-label）として持つ', async () => {
     renderApp('/settings/users', routes());
     await screen.findAllByTestId('user-row');
@@ -306,7 +306,7 @@ describe('ユーザーの表の、狭い幅のカード（#151。SC-14）', () =
   });
 });
 
-describe('ユーザー: 登録・修正は、ダイアログで行う（Issue #366）', () => {
+describe('ユーザー: 登録・修正は、ダイアログで行う', () => {
   it('表の上に、「ユーザーの登録」のボタンがあり、押すまで、登録のフォームは出ない。キャンセル・Esc で閉じる', async () => {
     renderApp('/settings/users', routes());
     await screen.findAllByTestId('user-row');
@@ -342,7 +342,7 @@ describe('ユーザー: 登録・修正は、ダイアログで行う（Issue #3
   });
 });
 
-describe('ユーザー: パスワード欄の表示切替・Caps Lock の注意（Issue #157。SC-01-4）', () => {
+describe('ユーザー: パスワード欄の表示切替・Caps Lock の注意（SC-01-4）', () => {
   it('登録のダイアログのパスワード欄に、表示切替がある（既定は非表示）。押すと表示に切り替わる', async () => {
     renderApp('/settings/users', routes());
     await screen.findAllByTestId('user-row');

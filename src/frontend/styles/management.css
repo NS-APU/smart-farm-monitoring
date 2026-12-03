@@ -47,7 +47,7 @@ textarea {
   font-size: 0.85rem;
 }
 
-/* パスワード欄（PasswordInput。Issue #157）: 入力欄の右に、表示切替のボタン。下に、Caps Lock の注意 */
+/* パスワード欄（PasswordInput）: 入力欄の右に、表示切替のボタン。下に、Caps Lock の注意 */
 .password-field {
   min-width: 0;
 }
@@ -137,7 +137,7 @@ textarea {
 }
 
 /* 判断基準の編集（SC-13）: 指標ごとのフォームが縦に長い（375px で約 2,700px）ため、狭い幅（900px 以下）では、
-   保存・既定値へ戻すボタンを、画面の下に固定する（#151 SC-13-4） */
+   保存・既定値へ戻すボタンを、画面の下に固定する（SC-13-4） */
 @media (max-width: 900px) {
   .criteria-form .form-actions {
     position: sticky;
@@ -298,7 +298,7 @@ textarea {
   align-self: center;
 }
 
-/* 計測データの、手動入力の行の導線（入力データを開く・履歴。#155） */
+/* 計測データの、手動入力の行の導線（入力データを開く・履歴） */
 .source-links {
   display: flex;
   flex-direction: column;
@@ -307,7 +307,7 @@ textarea {
   font-size: 0.875rem;
 }
 
-/* 絞り込み条件のチップ（変更履歴の「対象: …（解除）」。#155） */
+/* 絞り込み条件のチップ（変更履歴の「対象: …（解除）」） */
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -431,7 +431,7 @@ textarea {
   margin: 0 0 var(--space);
 }
 
-/* 確認の対象の項目（ラベルと値）と、影響の説明（#153） */
+/* 確認の対象の項目（ラベルと値）と、影響の説明 */
 .dialog-details {
   margin: 0 0 var(--space);
   padding: 12px;
@@ -472,7 +472,7 @@ textarea {
   gap: 12px;
 }
 
-/* フォームを入れるダイアログ（登録・修正・割り当て。#364〜#366。components/modal.tsx）。確認のダイアログ（.dialog-backdrop。z-index 20）より、前面 */
+/* フォームを入れるダイアログ（登録・修正・割り当て。components/modal.tsx）。確認のダイアログ（.dialog-backdrop。z-index 20）より、前面 */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -556,7 +556,7 @@ textarea {
   vertical-align: top;
 }
 
-/* 通知ごとの、回復日時と、経過・メモの欄（開閉。#159） */
+/* 通知ごとの、回復日時と、経過・メモの欄（開閉） */
 .notification-recovery {
   margin: 0 0 4px;
   font-weight: 600;
@@ -614,7 +614,7 @@ textarea {
 }
 
 /* 通知の表（SC-05）: 長い値（名称 200 文字を含む対象・設備・メッセージ）や狭い幅でも、列が 1 文字幅へ潰れない。
-   列は、日時・種別・観点・対象（ハウス）・設備・ステータス・メッセージ・状態の 8 つ（#362）。
+   列は、日時・種別・観点・対象（ハウス）・設備・ステータス・メッセージ・状態の 8 つ。
    日時・種別・観点・ステータス・状態は折り返さず（最小の幅を保つ）、長くなりうる対象・設備・メッセージだけを、枠の中で折り返す。
    表が枠より広い場合は、表の枠の中で横にスクロールする */
 .notification-table {
@@ -790,7 +790,7 @@ textarea {
   gap: 8px;
 }
 
-/* 保存・修正の結果の、評価に使われない項目（D-26。Issue #162） */
+/* 保存・修正の結果の、評価に使われない項目（D-26） */
 .entry-result .notice ul {
   margin: 4px 0 0;
   padding-left: 1.2em;
@@ -854,7 +854,7 @@ textarea {
   margin: 8px 0;
 }
 
-/* 判断基準の帯（正常・注意・異常の区分。#358）。区分は、色と文字で示す */
+/* 判断基準の帯（正常・注意・異常の区分）。区分は、色と文字で示す */
 .zone-bars {
   display: grid;
   gap: 8px;
@@ -927,7 +927,7 @@ textarea {
   font-size: 0.85rem;
 }
 
-/* 閾値の入力（スライダーと数値の欄。#358） */
+/* 閾値の入力（スライダーと数値の欄） */
 .threshold-input {
   display: flex;
   flex-direction: column;
@@ -1333,7 +1333,7 @@ textarea {
   min-width: 16em;
 }
 
-/* 変更点の印（編集の変更前後。#190。SC-08-5）。文字のタグ + 太字 + 枠線。色だけに頼らない。状態（正常・注意・異常）の色は使わず、
+/* 変更点の印（編集の変更前後。SC-08-5）。文字のタグ + 太字 + 枠線。色だけに頼らない。状態（正常・注意・異常）の色は使わず、
    中立のトークンだけにする（ライト・ダークの両方で、文字 4.5:1・枠 3:1 以上。design-tokens.test.ts）。「なし」は、破線の枠 */
 .diff-mark {
   display: inline-block;
@@ -1432,7 +1432,7 @@ textarea {
   border-radius: 8px;
 }
 
-/* 入力欄のラベルと、ヘルプヒント（「?」）を、1 行に並べる（Issue #154） */
+/* 入力欄のラベルと、ヘルプヒント（「?」）を、1 行に並べる */
 .field-label-row {
   display: flex;
   flex-wrap: wrap;
@@ -1443,7 +1443,7 @@ textarea {
   font-weight: 600;
 }
 
-/* 取り込み（SC-11）の「ファイルを置く」（Issue #565）: ダイアログの中の、選んだファイルと、確認の結果。狭い幅（375px）でも、横にはみ出さない */
+/* 取り込み（SC-11）の「ファイルを置く」: ダイアログの中の、選んだファイルと、確認の結果。狭い幅（375px）でも、横にはみ出さない */
 .source-file-selected {
   margin: 0 0 var(--space);
   overflow-wrap: anywhere;

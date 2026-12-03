@@ -27,7 +27,7 @@ export const DeliverySchema = z.object({
 export type Delivery = z.infer<typeof DeliverySchema>;
 
 /**
- * Web Push の、購読ごとの配信の状態（Issue #237。ADR-0019 の D-38）。
+ * Web Push の、購読ごとの配信の状態（ADR-0019 の D-38）。
  * PENDING（未試行）・FAILURE（失敗。次の試行の日時に再送）・SUCCESS・ABANDONED（断念: 通知を作ってから 1 時間を過ぎた、または、購読が無効になった）。
  */
 export const WEB_PUSH_DELIVERY_RESULTS = ['PENDING', 'SUCCESS', 'FAILURE', 'ABANDONED'] as const;
@@ -51,7 +51,7 @@ export const NotificationSchema = z.object({
   /** 対象の設備。取り込み失敗の通知では、取り込み元（sourceId）を示すため省略できる。 */
   equipmentId: EquipmentIdSchema.optional(),
   /**
-   * 通知を閲覧できる範囲のハウス（Issue #331。ADR-0013）。状態変化の通知は、作成時の設備のハウス（ハウス自身は、その ID）で、固定する
+   * 通知を閲覧できる範囲のハウス（ADR-0013）。状態変化の通知は、作成時の設備のハウス（ハウス自身は、その ID）で、固定する
    * （設備が移動・削除されても、変えない）。取り込みの失敗・取得停止・連携の期限切れは、ハウスに属さないため、なし（全設備を閲覧できる利用者だけ）。
    * 記録にない以前の通知は、移行コマンド（`pnpm migrate-notification-counters`）で補う。
    */
@@ -87,7 +87,7 @@ export const NotificationProgressSchema = z.object({
 export type NotificationProgress = z.infer<typeof NotificationProgressSchema>;
 
 /**
- * 通知のメモ（利用者が入力する自由記述。ADR-0019 の D-42。#239）。共有（全員が読める）・追記のみ（編集・削除はない）。
+ * 通知のメモ（利用者が入力する自由記述。ADR-0019 の D-42）。共有（全員が読める）・追記のみ（編集・削除はない）。
  * 入力者（ユーザー ID）と日時を持つ。農業情報基盤には送らない。
  */
 export const NotificationMemoSchema = z.object({
@@ -101,7 +101,7 @@ export type NotificationMemo = z.infer<typeof NotificationMemoSchema>;
 
 /**
  * 通知のメモの API の応答（追記・一覧）。入力者の表示名（`enteredByName`）を、読み取り時に、現在のユーザー名から付ける
- * （保存しない。削除済みの利用者は、項目を出さない。画面は、「ユーザー名（ID）」で表示する。Issue #154 の SC-07-7）。
+ * （保存しない。削除済みの利用者は、項目を出さない。画面は、「ユーザー名（ID）」で表示する。SC-07-7）。
  */
 export const NotificationMemoViewSchema = NotificationMemoSchema.extend({
   enteredByName: z.string().optional(),
@@ -134,7 +134,7 @@ export const NotificationItemSchema = NotificationSchema.omit({
   webPushDeliveries: true,
 }).extend({
   readState: ReadStateSchema,
-  /** 通知に付いたメモの件数（#239）。 */
+  /** 通知に付いたメモの件数。 */
   memoCount: z.number().int().nonnegative(),
   progress: NotificationProgressSchema.nullable().optional(),
 });
@@ -143,7 +143,7 @@ export type NotificationItem = z.infer<typeof NotificationItemSchema>;
 export const NotificationListResponseSchema = z.object({
   items: z.array(NotificationItemSchema),
   nextCursor: z.string().nullable(),
-  /** サーバーが通知を読み込んだ時点（#240）。画面は、これを一括既読の `until` に使う（以降に届いた通知を、既読にしない）。 */
+  /** サーバーが通知を読み込んだ時点。画面は、これを一括既読の `until` に使う（以降に届いた通知を、既読にしない）。 */
   asOf: IsoDateTimeSchema,
 });
 export type NotificationListResponse = z.infer<typeof NotificationListResponseSchema>;
@@ -152,7 +152,7 @@ export const UnreadCountResponseSchema = z.object({ unreadCount: z.number().int(
 export type UnreadCountResponse = z.infer<typeof UnreadCountResponseSchema>;
 
 /**
- * 一括既読の範囲（#240。ADR-0019 の D-39）。`until`（読み込んだ時点）以前に届いた通知だけが対象。
+ * 一括既読の範囲（ADR-0019 の D-39）。`until`（読み込んだ時点）以前に届いた通知だけが対象。
  * `GET /notifications/unread-count` のクエリ（`kind`・`until`）と、`POST /notifications/read-all` の本文で共通。
  */
 export const NotificationReadRangeSchema = z.object({
@@ -182,7 +182,7 @@ export const PushEndpointSchema = z
   .max(2000);
 
 /**
- * 購読の暗号鍵（#241）。本文つきの Web Push を送るために、ブラウザの購読が持つ公開鍵（p256dh）と認証の秘密（auth）を保存する。
+ * 購読の暗号鍵。本文つきの Web Push を送るために、ブラウザの購読が持つ公開鍵（p256dh）と認証の秘密（auth）を保存する。
  * どちらも base64url。認証の秘密は、購読ごとの値（機密として扱い、ログ・エラー・画面に出さない）。
  */
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -199,7 +199,7 @@ export const PushSubscriptionRequestSchema = z.object({
 });
 export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequestSchema>;
 
-/** POST /push-subscription/test の入力（この端末の購読の宛先。#159 SC-15-2）。 */
+/** POST /push-subscription/test の入力（この端末の購読の宛先。SC-15-2）。 */
 export const PushTestRequestSchema = z.object({ endpoint: PushEndpointSchema });
 export type PushTestRequest = z.infer<typeof PushTestRequestSchema>;
 
@@ -212,7 +212,7 @@ export const PushStatusResponseSchema = z.object({
   /** ログイン中の利用者が、有効な購読を持つか。 */
   isSubscribed: z.boolean(),
   /**
-   * 購読が、配信の結果（購読の解除・期限切れ）で、サーバーに無効にされたか（#159 SC-15-6）。画面は、「無効になりました。もう一度有効にしてください」と示す。
+   * 購読が、配信の結果（購読の解除・期限切れ）で、サーバーに無効にされたか（SC-15-6）。画面は、「無効になりました。もう一度有効にしてください」と示す。
    * 宛先を指定したときは、その端末の購読。指定しないときは、有効な購読がなく、無効にされた購読がある利用者。有効な購読があれば false。
    */
   isInvalidated: z.boolean(),

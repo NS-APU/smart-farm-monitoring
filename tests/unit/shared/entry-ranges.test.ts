@@ -4,7 +4,7 @@ import { manualMaxOf } from '../../../src/shared/constants/items.ts';
 import { MANUAL_INPUT_CATEGORIES, itemsOfCategory } from '../../../src/shared/constants/items.ts';
 
 /**
- * データ入力のスライダーの範囲の目安（Issue #361）が、手動入力できる数値の項目をすべて覆い、
+ * データ入力のスライダーの範囲の目安が、手動入力できる数値の項目をすべて覆い、
  * 保存できる範囲（最小・手動入力の上限）と、食い違わないこと。項目を足したときの、定義の漏れ・ずれを検出する。
  */
 describe('データ入力のスライダーの範囲の目安', () => {

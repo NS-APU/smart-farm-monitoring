@@ -31,7 +31,7 @@ describe('IaC の設定（環境変数）', () => {
     });
   });
 
-  describe('Web Push の実配信（#241。ADR-0019 の D-36）', () => {
+  describe('Web Push の実配信（ADR-0019 の D-36）', () => {
     const PUBLIC_KEY = 'dummy-vapid-public-key';
     const SUBJECT = 'https://monitoring.example.test/';
 
@@ -67,7 +67,7 @@ describe('IaC の設定（環境変数）', () => {
     );
   });
 
-  describe('ログインの失敗の制限（接続元ごと。Issue #244。D-44）', () => {
+  describe('ログインの失敗の制限（接続元ごと。D-44）', () => {
     it('指定しなければ、設定に含めない（アプリの既定の、失敗 5 回 / 15 分）。空白は、未指定として扱う', () => {
       expect(readConfig({})).not.toHaveProperty('loginFailureLimit');
       expect(readConfig({})).not.toHaveProperty('loginFailureWindowMinutes');
@@ -107,7 +107,7 @@ describe('IaC の設定（環境変数）', () => {
     });
   });
 
-  it('サイトの環境（SFM_ENVIRONMENT）は、development（既定）か production。空白は、未指定。それ以外は、エラー（Issue #117）', () => {
+  it('サイトの環境（SFM_ENVIRONMENT）は、development（既定）か production。空白は、未指定。それ以外は、エラー', () => {
     expect(readConfig({ SFM_ENVIRONMENT: 'production' }).environment).toBe('production');
     expect(readConfig({ SFM_ENVIRONMENT: 'development' }).environment).toBe('development');
     expect(readConfig({ SFM_ENVIRONMENT: ' ' }).environment).toBe('development');
@@ -115,7 +115,7 @@ describe('IaC の設定（環境変数）', () => {
     expect(() => readConfig({ SFM_ENVIRONMENT: 'evaluation' })).toThrow('SFM_ENVIRONMENT');
   });
 
-  it('ファイルサーバーの関数の同時実行数の上限（SFM_FILE_SERVER_RESERVED_CONCURRENCY）は、1〜1000 の整数。空白・未指定は、未指定。範囲外・整数でない値は、エラー（Issue #298）', () => {
+  it('ファイルサーバーの関数の同時実行数の上限（SFM_FILE_SERVER_RESERVED_CONCURRENCY）は、1〜1000 の整数。空白・未指定は、未指定。範囲外・整数でない値は、エラー', () => {
     expect(readConfig({}).fileServerReservedConcurrency).toBeUndefined();
     expect(
       readConfig({ SFM_FILE_SERVER_RESERVED_CONCURRENCY: ' ' }).fileServerReservedConcurrency,

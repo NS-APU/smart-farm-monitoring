@@ -1,4 +1,4 @@
-/** サーバーレス環境のスモークテストの、接続先・認証情報の読み取り（tests/smoke/support/smoke-env.ts。Issue #79）。 */
+/** サーバーレス環境のスモークテストの、接続先・認証情報の読み取り（tests/smoke/support/smoke-env.ts）。 */
 
 import { describe, expect, it } from 'vitest';
 import { readSmokeEnv } from '../../smoke/support/smoke-env.ts';

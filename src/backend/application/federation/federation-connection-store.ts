@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤の連携先の設定の保管（ADR-0024。Issue #177）。
+ * 農業情報基盤の連携先の設定の保管（ADR-0024）。
  * - 接続先（エンドポイントの URL）: 書き込み専用の秘密情報（SecretPort の `federation/endpoint`）。値は、状態に含めない・ログに出さない
  * - テナント名・context の URL・有効／無効: 設定の保管（SettingsRepository の `federation.settings`）
  * 設定がなければ、既定（テナント `smart_farm_monitoring`・無効）。

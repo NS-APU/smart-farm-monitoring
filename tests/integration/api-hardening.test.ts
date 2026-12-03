@@ -85,7 +85,7 @@ describe('対象の種類の検証（V-117）', () => {
     expect((await context.request('/audit-logs?targetType=unknown-type')).status).toBe(400);
   });
 
-  it('変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する（#155）', async () => {
+  it('変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する', async () => {
     const context = await createTestContext();
 
     expect((await context.request('/audit-logs?targetType=user&targetId=abc-1')).status).toBe(200);

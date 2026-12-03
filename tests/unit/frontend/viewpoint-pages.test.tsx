@@ -1,5 +1,5 @@
 /**
- * ダッシュボードの操作（対象のハウス・期間・更新）・表示（取得日時・対象期間・状態の表・カード。UC-01・UC-04。Issue #355・#356）、観点の詳細（UC-02・UC-03・UC-04。SC-03）、
+ * ダッシュボードの操作（対象のハウス・期間・更新）・表示（取得日時・対象期間・状態の表・カード。UC-01・UC-04）、観点の詳細（UC-02・UC-03・UC-04。SC-03）、
  * 満足度の詳細（UC-21。SC-04）の画面の単体テスト。API はスタブ（tests/support）。
  */
 
@@ -73,7 +73,7 @@ function renderPath(path: string, scenario: Scenario = {}) {
 const detailCalls = (calls: readonly FakeRequest[]) =>
   calls.filter((call) => call.path === '/viewpoints/environmentalAdaptability');
 
-// 評価が更新されていない警告（Issue #158）が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
+// 評価が更新されていない警告が、フィクスチャの最終の評価に対して、実際の現在の時刻で出ないようにする
 pinClockToDashboardFixture();
 
 beforeEach(() => {
@@ -103,7 +103,7 @@ function must<T>(value: T | null | undefined): T {
   return value;
 }
 
-describe('ダッシュボード: 操作（対象のハウス・期間・更新。Issue #355）', () => {
+describe('ダッシュボード: 操作（対象のハウス・期間・更新）', () => {
   it('視点（短期・長期）の切り替えはなく、長期の評価を、選んだ期間で示す。期間は URL のクエリで保持し、切り替えると、そのクエリで取得し直す', async () => {
     const { calls } = renderPath('/?periodDays=30');
 
@@ -162,7 +162,7 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
     await waitFor(() => {
       expect(dashboardCalls(calls).at(-1)?.query.get('periodDays')).toBe('60');
     });
-    // 観点の詳細は、ドロワーで開く（ダッシュボードの URL に、観点と、選んだ期間を付ける。Issue #357）
+    // 観点の詳細は、ドロワーで開く（ダッシュボードの URL に、観点と、選んだ期間を付ける）
     expect(within(cardOf('満足度')).getAllByRole('link')[0]?.getAttribute('href')).toBe(
       '/?viewpoint=satisfaction&periodDays=60',
     );
@@ -274,7 +274,7 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
   });
 });
 
-describe('ダッシュボード: 表示（Issue #355・#356）', () => {
+describe('ダッシュボード: 表示', () => {
   it('最終のデータ取得日時と最終の評価日時を、ダッシュボードの中に示す（ヘッダーには、示さない）', async () => {
     renderPath('/');
 
@@ -299,7 +299,7 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
     expect(screen.queryByText(/最終の評価/)).toBeNull();
   });
 
-  it('判定の対象期間は、「期間の評価」の見出しに示す（期間を選んでいないとき: 既定の期間と、満足度の期間）。カードごとには示さない（#604）', async () => {
+  it('判定の対象期間は、「期間の評価」の見出しに示す（期間を選んでいないとき: 既定の期間と、満足度の期間）。カードごとには示さない', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -473,8 +473,8 @@ describe('ダッシュボード: 表示（Issue #355・#356）', () => {
   });
 });
 
-describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
-  it('見出し（h2）は、推奨アクション・現在（重点 2 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく。内訳に、見える見出しはない（#619 の #11）', async () => {
+describe('ダッシュボード: 状態の見せ方', () => {
+  it('見出し（h2）は、推奨アクション・現在（重点 2 観点のカード）・期間の評価（先頭に状態ごとの観点の数の内訳、続いて 10 観点のカード。対象期間つき）で、見分けがつく。内訳に、見える見出しはない', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -490,7 +490,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
   });
 
-  it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、「現在」のカードの後ろに、「期間の評価」（先頭に内訳、続いてカード）が並ぶ（#604・#605）', async () => {
+  it('観点別の状態の表は、ない。観点ごとの状態は、カードのバッジ（文字とアイコン）で示し、「現在」のカードの後ろに、「期間の評価」（先頭に内訳、続いてカード）が並ぶ', async () => {
     renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
@@ -516,7 +516,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
     ).toBeTruthy();
   });
 
-  it('カードは、「現在」（短期の評価。重点 2 観点）と「期間の評価」を、別々のカードで示す。値・状態・評価の時刻は、カードごとの 1 回の評価の結果（診断・推奨アクションは、カードに出さない。#619）。悪い方の合成の注記は、ない（#591・#604）', async () => {
+  it('カードは、「現在」（短期の評価。重点 2 観点）と「期間の評価」を、別々のカードで示す。値・状態・評価の時刻は、カードごとの 1 回の評価の結果（診断・推奨アクションは、カードに出さない）。悪い方の合成の注記は、ない', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -615,7 +615,7 @@ describe('ダッシュボード: 状態の見せ方（Issue #356）', () => {
 });
 
 describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
-  it('診断結果は、「現在」（短期の評価）と「期間の評価」（長期の評価）の 2 つの欄で、別々に示す。見出しに、悪い方への合成のステータスは付けない（#591）', async () => {
+  it('診断結果は、「現在」（短期の評価）と「期間の評価」（長期の評価）の 2 つの欄で、別々に示す。見出しに、悪い方への合成のステータスは付けない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const diagnosisPanel = await screen.findByTestId('diagnosis');
@@ -1444,7 +1444,7 @@ describe('観点の詳細: 元データ（UC-02）', () => {
     expect(observationCalls().at(-1)?.query.get('sort')).toBe('value');
   });
 
-  describe('並べ替え（値・カテゴリ）・キーワード検索の期間は、診断期間の終了から 31 日以内（#91）', () => {
+  describe('並べ替え（値・カテゴリ）・キーワード検索の期間は、診断期間の終了から 31 日以内', () => {
     const ninetyDays = () => {
       const long = diagnosis({ evaluatedFrom: '2026-07-11T03:00:00.000Z', periodDays: 90 });
       return jsonResponse(detail({ long, selected: long, periodDays: 90 }));
@@ -1661,7 +1661,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('満足度の詳細');
   });
 
-  it('総合満足度の判断基準の状態（既定値）と、判断基準の編集への入口を示す（Issue #359）。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ', async () => {
+  it('総合満足度の判断基準の状態（既定値）と、判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ', async () => {
     renderPath('/satisfaction', { detail: () => jsonResponse(satisfactionDetail(FULL)) });
 
     const overall = await screen.findByTestId('overall');
@@ -1672,7 +1672,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     );
   });
 
-  it('総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧に示す（Issue #359）', async () => {
+  it('総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧に示す', async () => {
     const changed = {
       ...getDefaultCriteria('satisfaction'),
       version: 'V3',
@@ -1869,7 +1869,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
   });
 });
 
-describe('判断基準の表の、狭い幅のカード（#151。SC-03）', () => {
+describe('判断基準の表の、狭い幅のカード（SC-03）', () => {
   it('各セルが、同じ列の見出しを、カードの項目名（data-label）として持つ（指標の名前は、行の見出しで、題名になる）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
     await screen.findByTestId('criteria');
@@ -1881,7 +1881,7 @@ describe('判断基準の表の、狭い幅のカード（#151。SC-03）', () =
 describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
   const RECORD = '対応の結果を記録する';
 
-  it('ダッシュボードのカード・推奨アクションの帯には出ない（観点の詳細に残る。#619 の #5・#10）。どの状態のカードにも、データ入力へのリンクの「対応の結果を記録する」はない', async () => {
+  it('ダッシュボードのカード・推奨アクションの帯には出ない（観点の詳細に残る）。どの状態のカードにも、データ入力へのリンクの「対応の結果を記録する」はない', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -2007,7 +2007,7 @@ describe('満足度の表の観点名のリンク（SC-04-4。UC-21）', () => {
   });
 });
 
-describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの基準を示す（Issue #608。ADR-0028 の D-1）', () => {
+describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの基準を示す（ADR-0028 の D-1）', () => {
   // 2026-10-09T03:05:00Z = 日本時間 12:05
   const OBSERVED_AT = '2026-10-09T03:05:00.000Z';
 
@@ -2027,7 +2027,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
     });
   }
 
-  it('収穫精度は、「現在」を持たない（#619 の論点 1）。「現在」の欄は「現在の評価はありません」。根拠の指標の表に、「現在」の列がない', async () => {
+  it('収穫精度は、「現在」を持たない。「現在」の欄は「現在の評価はありません」。根拠の指標の表に、「現在」の列がない', async () => {
     renderPath('/viewpoints/harvestAccuracy', {
       detail: () =>
         jsonResponse(
@@ -2129,7 +2129,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
   });
 });
 
-describe('観点の詳細: 古さの上限を超えた「現在」の、古い値の注記（#619 の論点 7）', () => {
+describe('観点の詳細: 古さの上限を超えた「現在」の、古い値の注記', () => {
   // 2026-10-09T03:05:00Z = 日本時間 12:05
   const OBSERVED_AT = '2026-10-09T03:05:00.000Z';
 
@@ -2197,7 +2197,7 @@ describe('観点の詳細: 古さの上限を超えた「現在」の、古い�
   });
 });
 
-describe('観点の詳細: データ入力・取り込みへの案内は、データ不足のときだけ出す（Issue #608。ADR-0028 の D-1）', () => {
+describe('観点の詳細: データ入力・取り込みへの案内は、データ不足のときだけ出す（ADR-0028 の D-1）', () => {
   const BELOW = '収穫速度: 現時点では評価できません。算出できない指標: 平均処理時間';
 
   function shortUnknown(unknownReason?: 'DATA_SHORTAGE' | 'BELOW_MIN_COUNT') {
@@ -2269,8 +2269,8 @@ describe('観点の詳細: データ入力・取り込みへの案内は、デ�
   });
 });
 
-describe('ダッシュボード: 「現在」の見出し（Issue #608）', () => {
-  it('「現在」のカードの小見出しは、最新の値の記録時刻だけを示す。重点 2 観点以外（収穫精度を含む）は、「現在」のカードを作らない。「直近24時間」は出さない（#604・#619）', async () => {
+describe('ダッシュボード: 「現在」の見出し', () => {
+  it('「現在」のカードの小見出しは、最新の値の記録時刻だけを示す。重点 2 観点以外（収穫精度を含む）は、「現在」のカードを作らない。「直近24時間」は出さない', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(

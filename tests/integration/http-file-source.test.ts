@@ -1,5 +1,5 @@
 /**
- * ファイルサーバーの接続設定（HTTP）の結合テスト（Issue #172・#119・#367。ADR-0022・ADR-0023・ADR-0026。UC-15）。
+ * ファイルサーバーの接続設定（HTTP）の結合テスト（ADR-0022・ADR-0023・ADR-0026。UC-15）。
  * 設備ごとの接続の保存（検証・変更履歴）と、接続テスト・取り込み（手元の HTTP サーバー・秘密情報・認証方式・設備ごとのファイルパス）を、API を通して確かめる。
  * 接続・認証情報は、設備ごと（共通の接続・`PUT /ingestion/{sourceId}/credentials`・`POST /ingestion/{sourceId}/test` は、廃止した）。
  * 認証情報は、明らかにダミーとわかる値。内部のアドレスは、既定で拒否する（HTTP_FILE_SOURCE_ALLOW_PRIVATE で、テストだけ許可）。
@@ -400,7 +400,7 @@ describe('接続テスト（HTTP。設備ごと）', () => {
   });
 });
 
-describe('取り込み（HTTP。設備ごとのファイルパス。Issue #119。ADR-0023）', () => {
+describe('取り込み（HTTP。設備ごとのファイルパス。ADR-0023）', () => {
   const ROBOT_FILE = readFileSync(
     new URL('../fixtures/file-server/robot/robot-sample-001.json', import.meta.url),
     'utf8',

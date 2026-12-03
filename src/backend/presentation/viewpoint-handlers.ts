@@ -82,13 +82,13 @@ const ObservationListQuerySchema = PageQuerySchema.extend({
   sort: z.enum(OBSERVATION_SORT_KEYS).default('observedAt'),
   direction: SortDirectionSchema,
 }).superRefine((query, context) => {
-  // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。#91・SC-09-3）
+  // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）
   if (requiresListPeriod({ sort: query.sort, keyword: query.q, problemOnly: query.problemOnly })) {
     refineListPeriod(query, context);
   }
 });
 
-/** GET /observations/measurements の条件（計測単位の一覧。日時順だけ。観点・項目の絞り込みはない。Issue #363）。 */
+/** GET /observations/measurements の条件（計測単位の一覧。日時順だけ。観点・項目の絞り込みはない）。 */
 const MeasurementListQuerySchema = PageQuerySchema.extend({
   equipmentId: EquipmentIdSchema.optional(),
   category: CategorySchema.optional(),
@@ -100,7 +100,7 @@ const MeasurementListQuerySchema = PageQuerySchema.extend({
   includeUsage: IncludeUsageQuerySchema,
   direction: SortDirectionSchema,
 }).superRefine((query, context) => {
-  // キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。#91・SC-09-3）。観測値の一覧と同じ
+  // キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。観測値の一覧と同じ
   if (
     requiresListPeriod({ sort: 'observedAt', keyword: query.q, problemOnly: query.problemOnly })
   ) {

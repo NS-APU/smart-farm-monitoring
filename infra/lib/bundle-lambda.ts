@@ -23,7 +23,7 @@ export function bundledLambdaCode(entry: string): Code {
       image: DockerImage.fromRegistry('public.ecr.aws/docker/library/node:24'),
       // 入口のファイル名を、まとめのオプションに入れる。CDK は、同じディレクトリ・同じオプションのまとめを、使い回す
       // （`tryBundle` の関数は、同じかどうかの判定に含まれない）。入れないと、2 つ目以降の Lambda が、1 つ目のコードで動く
-      // （ジョブの Lambda が、API のコードで動いた。Issue #107）。この値は、まとめの中身には使われない
+      // （ジョブの Lambda が、API のコードで動いた）。この値は、まとめの中身には使われない
       environment: { SFM_BUNDLE_ENTRY: basename(entry) },
       local: {
         tryBundle(outputDir: string): boolean {

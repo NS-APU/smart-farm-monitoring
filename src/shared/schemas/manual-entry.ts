@@ -35,7 +35,7 @@ export function manualItemsOfCategory(category: Category): readonly ItemDefiniti
   return itemsOfCategory(category).filter((item) => item.origins.includes('MANUAL'));
 }
 
-/** 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値。#192）。 */
+/** 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値）。 */
 export const ManualEntryItemsSchema = z.record(
   z.string(),
   z.union([
@@ -67,7 +67,7 @@ export type ManualEntry = z.infer<typeof ManualEntrySchema>;
 
 /**
  * 入力データ一覧の 1 件（API の応答）。入力者の表示名（`enteredByName`）を、読み取り時に、現在のユーザー名から付ける
- * （保存しない。削除済みの利用者は、項目を出さない。画面は、「ユーザー名（ID）」で表示する。Issue #154 の SC-07-7）。
+ * （保存しない。削除済みの利用者は、項目を出さない。画面は、「ユーザー名（ID）」で表示する。SC-07-7）。
  */
 export const ManualEntryListItemSchema = ManualEntrySchema.extend({
   enteredByName: z.string().optional(),
@@ -86,7 +86,7 @@ export const ManualEntryViewpointStatusSchema = z.object({
   name: z.string(),
   /** 短期・長期のうち「不明」を除いた悪い方（通知・連携の基準）。画面は、下の `current`・`period` を、別々に示す。 */
   status: z.enum(EVALUATION_STATUSES),
-  /** 「現在」（短期の評価）のステータス。短期を持たない観点、短期の評価がまだない観点は null（FR-5.6。#591）。 */
+  /** 「現在」（短期の評価）のステータス。短期を持たない観点、短期の評価がまだない観点は null（FR-5.6）。 */
   current: z.enum(EVALUATION_STATUSES).nullable(),
   /** 「期間の評価」（観点の既定の期間の、長期の評価）のステータス。まだなければ null。 */
   period: z.enum(EVALUATION_STATUSES).nullable(),
@@ -95,7 +95,7 @@ export type ManualEntryViewpointStatus = z.infer<typeof ManualEntryViewpointStat
 
 /**
  * 保存の応答の、評価の状態。`DONE`: 保存の前に、全期間の評価を更新した（関連する観点のステータスは、最新）。
- * `CURRENT`: 保存の前に、「現在」（短期の評価）だけを更新した（「期間の評価」は、定期の評価が更新する。反映には、数分かかる。#591）。
+ * `CURRENT`: 保存の前に、「現在」（短期の評価）だけを更新した（「期間の評価」は、定期の評価が更新する。反映には、数分かかる）。
  * `DEFERRED`: 評価は、定期の評価が更新する（ステータスは、前回の評価の値。反映には、数分かかる。ADR-0014）。
  * 項目がなければ、`DONE` とみなす。
  */
@@ -103,7 +103,7 @@ export const MANUAL_ENTRY_EVALUATION_STATES = [...EVALUATION_WRITE_STATES, 'CURR
 export type ManualEntryEvaluationState = (typeof MANUAL_ENTRY_EVALUATION_STATES)[number];
 
 /**
- * 保存・修正の応答の、入力した項目ごとの「評価に使われるか」（D-26。Issue #162 の SC-06-5）。
+ * 保存・修正の応答の、入力した項目ごとの「評価に使われるか」（D-26。SC-06-5）。
  * 合計（累積）の項目は、評価の期間に、同じ設備・項目の自動取り込みの値があれば、自動だけを使い、手動入力は使われない。
  * - `used`: いずれかの評価の期間（短期視点・長期視点の各期間）で、評価に使われるか
  * - `autoPriorityPeriods`: 自動取り込みの値を使うため、この入力が使われない評価の期間（短期は `periodDays` が null）。なければ空

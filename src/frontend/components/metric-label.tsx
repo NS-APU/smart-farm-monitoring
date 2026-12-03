@@ -1,7 +1,7 @@
 /**
- * 指標の名前と、ヘルプヒント（用語辞書。`shared/constants/metrics.ts` の表示名・説明。Issue #154）。
+ * 指標の名前と、ヘルプヒント（用語辞書。`shared/constants/metrics.ts` の表示名・説明）。
  * 説明のない指標は、名前だけを示す。
- * `MetricCardLabel`: ダッシュボードのメトリクスのミニカードの上段（指標名を左、ヘルプヒントを右上に置くため、名前を別の要素にする。#619 の #9）。
+ * `MetricCardLabel`: ダッシュボードのメトリクスのミニカードの上段（指標名を左、ヘルプヒントを右上に置くため、名前を別の要素にする）。
  */
 
 import type { ReactNode } from 'react';

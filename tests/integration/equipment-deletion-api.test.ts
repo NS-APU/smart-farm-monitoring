@@ -1,5 +1,5 @@
 /**
- * 設備の削除（D-28。Issue #229。UC-12）の結合テスト: 削除すると、設備はすぐに外れ（削除中）、ジョブ（JB-05）が、
+ * 設備の削除（D-28。UC-12）の結合テスト: 削除すると、設備はすぐに外れ（削除中）、ジョブ（JB-05）が、
  * 設備のデータを削除する。削除が終わった設備の ID は、再登録できる。
  */
 
@@ -85,7 +85,7 @@ describe('設備の削除（UC-12）', () => {
     );
   });
 
-  it('日ごとの収穫数（Issue #607）も、ジョブが削除する。削除の中に書かれた分（途中の評価の書き込み）も、掃除の段階で消える', async () => {
+  it('日ごとの収穫数も、ジョブが削除する。削除の中に書かれた分（途中の評価の書き込み）も、掃除の段階で消える', async () => {
     const context = await withEquipment();
     const { repositories } = context.container;
     await repositories.observations.saveMany([

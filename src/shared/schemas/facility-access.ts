@@ -1,4 +1,4 @@
-/** 閲覧の割り当て（ハウスごと）のスキーマ（Issue #330。ADR-0013。FR-9.8）。 */
+/** 閲覧の割り当て（ハウスごと）のスキーマ（ADR-0013。FR-9.8）。 */
 
 import { z } from 'zod';
 import { EquipmentIdSchema, UserIdSchema } from './common.ts';

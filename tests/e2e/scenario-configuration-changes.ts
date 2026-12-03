@@ -31,12 +31,12 @@ import { runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
 const speedCard = (page: Page) => page.getByTestId('period-harvestSpeed');
-/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定。Issue #363）。 */
+/** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定）。 */
 const observationRows = (page: Page) => page.getByTestId('observation-row');
 const measurementRows = (page: Page) => page.getByTestId('measurement-row');
 const notificationRows = (page: Page) => page.getByTestId('notification-row');
 const auditRows = (page: Page) => page.getByTestId('audit-row');
-// 観点の詳細の「対象の設備」（ハウス・ロボット・センサーを選べる。以前は、ヘッダーにあった。Issue #355）
+// 観点の詳細の「対象の設備」（ハウス・ロボット・センサーを選べる。以前は、ヘッダーにあった）
 const equipmentSelect = (page: Page) => page.getByRole('main').getByLabel('対象の設備');
 
 test.describe('シナリオ: ステータスコード・設備の構成の変更の反映（UC-17 → UC-15・08 → UC-01・04 → UC-20 → UC-17 → UC-10・22 → UC-12 → UC-20 → UC-12 → UC-18）', () => {
@@ -52,7 +52,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     // UC-17: 利用者Aが、ステータスコード「充電待ち」（注意）を登録する
     await openAs(page, '/');
     await goToMenu(page, 'ステータスコード');
-    // ステータスコードの登録は、ダイアログで行う（Issue #366）
+    // ステータスコードの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ステータスコードの登録' }).click();
     const addForm = page.getByTestId('status-code-add');
     await addForm.getByLabel('コード値').fill('CHARGING_WAIT');
@@ -82,7 +82,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       '注意',
     );
     await expect(speedCard(b.page)).toContainText('充電待ち');
-    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す（#619）
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
     await expect(speedCard(b.page)).not.toContainText('推奨アクション');
     await expect(
       b.page.getByTestId('action-harvestSpeed').locator('.action-item-text'),

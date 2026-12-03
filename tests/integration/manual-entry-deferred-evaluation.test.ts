@@ -1,7 +1,7 @@
 /**
- * 手動入力の保存・修正・削除の応答の前に、評価を再計算するかの設定（`EVALUATION_ON_WRITE`。Issue #123。ADR-0014）の結合テスト。
+ * 手動入力の保存・修正・削除の応答の前に、評価を再計算するかの設定（`EVALUATION_ON_WRITE`。ADR-0014）の結合テスト。
  * `sync`（既定。ローカル・E2E）は、応答の前に、全期間を評価する。`deferred`（AWS の Lambda）は、応答の前に、「現在」（短期の評価）だけを
- * 評価し（Issue #591）、「期間の評価」（長期の評価）と、状態の変化の処理（通知・連携）は、定期の評価（JB-02）が行う。
+ * 評価し、「期間の評価」（長期の評価）と、状態の変化の処理（通知・連携）は、定期の評価（JB-02）が行う。
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ function harvestInput(observedAt: string = new Date(TEST_NOW.getTime() - 3_600_0
   };
 }
 
-/** 環境センサーへの入力（センサーに入力できるカテゴリは、環境情報だけ。Issue #360）。 */
+/** 環境センサーへの入力（センサーに入力できるカテゴリは、環境情報だけ）。 */
 function sensorInput() {
   return {
     equipmentId: SENSOR_ID,
@@ -99,7 +99,7 @@ describe('評価を、保存の応答の前に行う（EVALUATION_ON_WRITE=sync�
   });
 });
 
-describe('「現在」（短期の評価）だけを、保存の応答の前に行う（EVALUATION_ON_WRITE=deferred。AWS。Issue #591）', () => {
+describe('「現在」（短期の評価）だけを、保存の応答の前に行う（EVALUATION_ON_WRITE=deferred。AWS）', () => {
   it('保存・修正・削除で、「現在」だけを評価する（全期間の評価は、しない）。応答の評価の状態は CURRENT。保存するのは、短期の結果だけ', async () => {
     const { context, evaluateAffected, evaluateCurrent } = await setup('deferred');
     const service = context.container.manualEntryService;
@@ -187,7 +187,7 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
     for (const item of after.viewpointStatuses) {
       expect(item.period).not.toBeNull();
     }
-    // 収穫精度は、「現在」を持たない（#619 の論点 1）。「期間の評価」だけ
+    // 収穫精度は、「現在」を持たない。「期間の評価」だけ
     expect(
       after.viewpointStatuses.find((item) => item.viewpointId === 'harvestAccuracy'),
     ).toMatchObject({
@@ -202,11 +202,11 @@ describe('「現在」（短期の評価）だけを、保存の応答の前に�
 
     expect(saved.evaluation).toBe('CURRENT');
     expect(saved.viewpointStatuses).toEqual([]);
-    // ロボットの「現在」は、重点 2 観点のうち、ロボットの 1 観点（収穫速度）だけ（収穫精度は、「現在」を持たない。#619 の論点 1）
+    // ロボットの「現在」は、重点 2 観点のうち、ロボットの 1 観点（収穫速度）だけ（収穫精度は、「現在」を持たない）
     expect(await savedCountOf(context, 'SHORT')).toBe(1);
   });
 
-  it('削除の応答（DELETE。200）にも、評価の状態（CURRENT）と、関連観点のステータスを含める。応答は、共有のスキーマで読める（Issue #150）', async () => {
+  it('削除の応答（DELETE。200）にも、評価の状態（CURRENT）と、関連観点のステータスを含める。応答は、共有のスキーマで読める', async () => {
     const { context } = await setup('deferred');
     const { entry } = await context.container.manualEntryService.create(input(), ACTOR);
     await context.container.evaluationService.evaluateAll('SCHEDULED');

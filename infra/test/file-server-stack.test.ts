@@ -1,5 +1,5 @@
 /**
- * 自前のファイルサーバーのスタック（Issue #298。ADR-0027）のテスト。S3 のバケット・Lambda（Function URL）・権限・環境ごとの違いを確かめる。
+ * 自前のファイルサーバーのスタック（ADR-0027）のテスト。S3 のバケット・Lambda（Function URL）・権限・環境ごとの違いを確かめる。
  * Lambda のコードのまとめ（esbuild）は省く（bundle-lambda.test.ts で確認する）。実際の AWS には、接続しない。
  */
 

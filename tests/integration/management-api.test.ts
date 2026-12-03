@@ -236,7 +236,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     expect(response.status).toBe(status);
   });
 
-  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（300 秒）も保存できる（#192）', async () => {
+  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（300 秒）も保存できる', async () => {
     const context = await withEquipment();
 
     const operation = await createEntry(
@@ -283,7 +283,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     expect(stored.every((item) => item.quality === 'VALID')).toBe(true);
   });
 
-  describe('ステータスコード（文字列の項目）の手動入力（#192 の PR 2。ステータスのカテゴリ）', () => {
+  describe('ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ）', () => {
     const statusBody = (code: unknown, overrides: Partial<ManualEntryInput> = {}) =>
       entryBody({
         category: 'STATUS',
@@ -559,7 +559,7 @@ describe('入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-en
 
   it.each([
     ['カテゴリ', '?category=FAILURE', ['FAILURE']],
-    // ハウスを指定すると、配下のロボット・センサーの入力も含める（Issue #152 の PR1。計測データと同じ）
+    // ハウスを指定すると、配下のロボット・センサーの入力も含める（計測データと同じ）
     [
       '設備（ハウス。配下も含める）',
       `?equipmentId=${FACILITY_ID}`,
@@ -818,7 +818,7 @@ describe('入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-en
 
     const response = await send(context, 'DELETE', `/manual-entries/${entry.entryId}`);
 
-    // 保存・修正と同じ形（評価の状態・関連観点のステータス）を返す。entry は、削除済みの入力（Issue #150）
+    // 保存・修正と同じ形（評価の状態・関連観点のステータス）を返す。entry は、削除済みの入力
     expect(response.status).toBe(200);
     const body = ManualEntrySaveResponseSchema.parse(await response.json());
     expect(body.entry).toMatchObject({ entryId: entry.entryId, isDeleted: true });
@@ -900,7 +900,7 @@ describe('入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-en
       ['期間（開始）', '?from=2026-10-09T03:02:00.000Z', 2],
       ['期間（終了）', '?to=2026-10-09T03:01:00.000Z', 2],
       ['ページ分割', '?limit=3', 3],
-      ['対象の ID（#155）', '?targetType=status-code&targetId=STANDBY', 1],
+      ['対象の ID', '?targetType=status-code&targetId=STANDBY', 1],
       ['対象の ID（該当なし）', '?targetType=status-code&targetId=NO-SUCH', 0],
       ['対象の ID（種類が違う）', '?targetType=criteria&targetId=STANDBY', 0],
     ])('絞り込み: %s', async (_name, query, count) => {
@@ -910,7 +910,7 @@ describe('入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-en
       expect((await logs(context, query)).items).toHaveLength(count);
     });
 
-    it('対象の種類と ID で、その入力の履歴（登録・編集・削除）だけを返す。別の入力の履歴は含めない（#155。SC-07-10）', async () => {
+    it('対象の種類と ID で、その入力の履歴（登録・編集・削除）だけを返す。別の入力の履歴は含めない（SC-07-10）', async () => {
       const context = await withEquipment();
       await prepareLogs(context);
       context.clock.advance(60_000);
@@ -1886,7 +1886,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(body.sources[1]).toMatchObject({ lastStartedAt: null, lastSuccessAt: null });
   });
 
-  it('ロボット（#299・#301）・環境センサー（#300・#302）の形式定義は、ともに「確定」（版 1.0.0）と返す', async () => {
+  it('ロボット・環境センサーの形式定義は、ともに「確定」（版 1.0.0）と返す', async () => {
     const context = await withHttpFiles();
 
     const body = await settings(context);
@@ -1900,7 +1900,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     ]);
   });
 
-  it('最終の実行・最終の成功は、設備ごとの最終の実行から求める。ログに残らない空振りでも更新し、失敗では、最終の成功を更新しない（Issue #201）', async () => {
+  it('最終の実行・最終の成功は、設備ごとの最終の実行から求める。ログに残らない空振りでも更新し、失敗では、最終の成功を更新しない', async () => {
     const context = await withHttpFiles();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
     await send(context, 'POST', '/ingestion/robot/run');
@@ -1942,7 +1942,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(audit.items).toHaveLength(1);
   });
 
-  it('取得間隔は、設備ごとの設定（Issue #197）。以前のクライアントが、取り込み元の取得間隔・接続設定の参照名を送っても、無視して保存し、設定にも応答にも残らない', async () => {
+  it('取得間隔は、設備ごとの設定。以前のクライアントが、取り込み元の取得間隔・接続設定の参照名を送っても、無視して保存し、設定にも応答にも残らない', async () => {
     const context = await withEquipment();
 
     const response = await send(context, 'PUT', '/ingestion/settings', {
@@ -2033,7 +2033,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(unknown.status).toBe(404);
   });
 
-  /** 新しいデータになるファイルを置く（取り込みログは、新しいデータがあった実行だけ残す。Issue #201）。同じパスの上書きで、値を変えると、変わった観測値になる（HTTP は 1 設備 = 1 ファイル）。 */
+  /** 新しいデータになるファイルを置く（取り込みログは、新しいデータがあった実行だけ残す）。同じパスの上書きで、値を変えると、変わった観測値になる（HTTP は 1 設備 = 1 ファイル）。 */
   async function placeNewRobotData(context: HttpTestContext, harvestCount: number): Promise<void> {
     await context.files.placeFile(
       'robot',
@@ -2070,7 +2070,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     const logs = IngestionLogListResponseSchema.parse(
       await (await send(context, 'GET', '/ingestion/logs')).json(),
     );
-    // 1 回目（新しいデータあり）だけ。2 回目（新しいデータなし）は、残さない（Issue #201。ADR-0016 の D-48）
+    // 1 回目（新しいデータあり）だけ。2 回目（新しいデータなし）は、残さない（ADR-0016 の D-48）
     expect(logs.items).toHaveLength(1);
     expect(logs.items[0]).toMatchObject({ sourceId: 'robot', equipmentId: 'ROBOT-T1' });
   });
@@ -2202,7 +2202,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     );
   });
 
-  describe('取り込みログの絞り込み（設備・結果・期間。Issue #201。ADR-0016 の D-48）', () => {
+  describe('取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48）', () => {
     const logsOf = async (context: TestContext, query: string) =>
       IngestionLogListResponseSchema.parse(
         await (await send(context, 'GET', `/ingestion/logs${query}`)).json(),
@@ -2427,7 +2427,7 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
     expect((await send(context, 'PUT', '/push-subscription', body)).status).toBe(400);
   });
 
-  it('購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（#159 SC-15-6）', async () => {
+  it('購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6）', async () => {
     const context = await withEquipment({ env: PUBLIC_KEY_ENV });
     const statusOf = async () =>
       (await (
@@ -2451,7 +2451,7 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
   });
 });
 
-describe('Web Push のテスト通知（UC-23。POST /push-subscription/test。#159 SC-15-2）', () => {
+describe('Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2）', () => {
   const ENDPOINT = 'https://push.example.invalid/endpoint-1';
   const PUBLIC_KEY_ENV = { WEB_PUSH_PUBLIC_KEY: 'dummy-web-push-public-key' };
   const sendTest = (context: TestContext, endpoint = ENDPOINT) =>

@@ -1,5 +1,5 @@
 /**
- * 取り込み・連携のハウス別のログ API（Issue #332。ADR-0013。FR-9.8）の結合テスト。
+ * 取り込み・連携のハウス別のログ API（ADR-0013。FR-9.8）の結合テスト。
  * 一般ユーザーは、割り当てたハウスの分だけを見る。接続先・認証情報・失敗の理由・全体の件数・キューの件数は、返さない。
  * 全体のログ・設定（管理者向け）は、これまでどおり、取り込みの参照権限（管理者のみ）が必要。
  */
@@ -214,7 +214,7 @@ describe('GET /federation/facility-logs（ハウス別の連携の記録）', ()
   });
 });
 
-/** 失敗のログの設備と、その設備のファイルのパス（Issue #164。SC-11-6 の残り）。ファイルのパスは、管理者の画面だけに示す。 */
+/** 失敗のログの設備と、その設備のファイルのパス（SC-11-6 の残り）。ファイルのパスは、管理者の画面だけに示す。 */
 const SECRET_PATH = '/robot/secret-path.json';
 
 async function setupFailureWithFilePath() {
@@ -242,7 +242,7 @@ async function setupFailureWithFilePath() {
   return { context, assigned };
 }
 
-describe('失敗の行の設備とファイルのパス（Issue #164。SC-11-6 の残り）', () => {
+describe('失敗の行の設備とファイルのパス（SC-11-6 の残り）', () => {
   it('一般ユーザーには、失敗の記録に、設備・ファイルのパス・失敗の理由を返さない（ハウスと結果だけ）', async () => {
     const { context, assigned } = await setupFailureWithFilePath();
 

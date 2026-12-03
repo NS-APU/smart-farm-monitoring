@@ -97,8 +97,8 @@ const ApiKeyHeaderNameSchema = z
   .refine((name) => !RESERVED_HEADER_NAMES.has(name.toLowerCase()), 'このヘッダー名は使えません');
 
 /**
- * ファイルサーバーの接続設定（Issue #172。ADR-0022）。認証情報の値（パスワード・トークン・API キー）は持たない。
- * 値は、秘密情報の保管先（SecretPort。Issue #206）に置く（NFR-5.4）。
+ * ファイルサーバーの接続設定（ADR-0022）。認証情報の値（パスワード・トークン・API キー）は持たない。
+ * 値は、秘密情報の保管先（SecretPort）に置く（NFR-5.4）。
  */
 export const FileServerConnectionSchema = z.object({
   type: z.literal('HTTP'),
@@ -135,7 +135,7 @@ export function describeConnectionTarget(
 }
 
 /**
- * 取り込み元の設定（取り込み元ごとの有効／無効）。接続・認証情報は、設備ごと（Issue #367。ADR-0026）。
+ * 取り込み元の設定（取り込み元ごとの有効／無効）。接続・認証情報は、設備ごと（ADR-0026）。
  * 以前に保存された取り込み元の接続（`connection`）・接続設定の参照名（`connectionRef`）は、読み込むときに無視する（共通の接続の廃止）。
  */
 export const IngestionSourceSchema = z.object({
@@ -144,7 +144,7 @@ export const IngestionSourceSchema = z.object({
   /** 解釈に使う FormatProfile の識別子。 */
   profileId: z.string().min(1),
   /**
-   * 取得間隔は、設備ごとの設定（Equipment.intervalMinutes。Issue #197）。以前に保存された取り込み元ごとの取得間隔は、
+   * 取得間隔は、設備ごとの設定（Equipment.intervalMinutes）。以前に保存された取り込み元ごとの取得間隔は、
    * 読み込むときに無視する（移行しない）。
    */
   isEnabled: z.boolean(),
@@ -153,7 +153,7 @@ export type IngestionSource = z.infer<typeof IngestionSourceSchema>;
 
 export const INGESTION_RESULTS = ['SUCCESS', 'PARTIAL', 'FAILURE'] as const;
 
-/** 取り込みのハウスごとの結果（Issue #332）。ハウスに結びつけられた取り込みだけを持つ。 */
+/** 取り込みのハウスごとの結果。ハウスに結びつけられた取り込みだけを持つ。 */
 export const FacilityIngestionSchema = z.object({
   facilityId: z.string(),
   /** そのハウスのファイルに、取り込めなかったものがあれば FAILURE。 */
@@ -166,7 +166,7 @@ export const IngestionLogSchema = z.object({
   logId: z.string(),
   sourceId: z.string(),
   /**
-   * ログの設備（Issue #201。ADR-0016 の D-48）。新しいデータがあった設備・ファイルを取り込めなかった設備ごとに、1 件ずつ残す。
+   * ログの設備（ADR-0016 の D-48）。新しいデータがあった設備・ファイルを取り込めなかった設備ごとに、1 件ずつ残す。
    * 設備に結びつかない結果（接続の失敗・どの設備にも結びつかない記録・以前のログ）は、持たない（取り込み元単位のログ）。
    */
   equipmentId: EquipmentIdSchema.optional(),
@@ -177,7 +177,7 @@ export const IngestionLogSchema = z.object({
   recordCount: z.number().int().nonnegative(),
   rejectedCount: z.number().int().nonnegative(),
   /**
-   * 削除済みの設備のレコードの数（棄却数に含めない。Issue #231。ADR-0018 の D-28）。取り込み元単位のログにだけ、ある場合に持つ
+   * 削除済みの設備のレコードの数（棄却数に含めない。ADR-0018 の D-28）。取り込み元単位のログにだけ、ある場合に持つ
    * （削除済みの設備のレコードだけの実行は、ログを残さない）。以前のログは、持たない。
    */
   deletedEquipmentCount: z.number().int().positive().optional(),
@@ -186,7 +186,7 @@ export const IngestionLogSchema = z.object({
   /** 失敗の内容。秘密情報・内部情報を含めない。 */
   errorMessage: z.string().optional(),
   /**
-   * ハウスごとの結果。一般ユーザーに、閲覧できるハウスの分だけを見せるための内訳（Issue #332）。
+   * ハウスごとの結果。一般ユーザーに、閲覧できるハウスの分だけを見せるための内訳。
    * ハウスに結びつけられない結果（接続の失敗・設備に結びつかないファイルの失敗）は、持たない。以前のログにも、ない。
    */
   facilities: z.array(FacilityIngestionSchema).optional(),
@@ -214,7 +214,7 @@ export type FacilityIngestionLogListResponse = z.infer<
 
 export const FederationItemSchema = z.object({
   federationItemId: z.string(),
-  /** 観測値・評価結果・設備（名前・ID。Issue #177。ADR-0024）。以前の項目に、設備はない。 */
+  /** 観測値・評価結果・設備（名前・ID。ADR-0024）。以前の項目に、設備はない。 */
   targetType: z.enum(['OBSERVATION', 'EVALUATION', 'EQUIPMENT']),
   targetRef: z.string(),
   /** 送るデータのスナップショット（連携キュー。ADR-0004）。 */
@@ -226,12 +226,12 @@ export const FederationItemSchema = z.object({
   updatedAt: IsoDateTimeSchema,
   /** 次に送信を試みてよい日時（再試行の間隔を広げるため）。 */
   nextAttemptAt: IsoDateTimeSchema,
-  /** 送るデータの設備が属するハウス（Issue #332。積むときに決める）。以前の項目には、ない。 */
+  /** 送るデータの設備が属するハウス（積むときに決める）。以前の項目には、ない。 */
   facilityIds: z.array(z.string()).optional(),
 });
 export type FederationItem = z.infer<typeof FederationItemSchema>;
 
-/** 取り込み元の設定の変更（有効／無効。FR-1.4）。接続は設備ごと（Issue #367）、取得間隔も設備ごと（Issue #197）。 */
+/** 取り込み元の設定の変更（有効／無効。FR-1.4）。接続は設備ごと、取得間隔も設備ごと。 */
 export const IngestionSourceUpdateSchema = z.object({
   sourceId: z.string().min(1).max(100),
   isEnabled: z.boolean(),
@@ -268,7 +268,7 @@ function secretTokenSchema(requiredMessage: string) {
 }
 
 /**
- * ファイルサーバーの認証情報の登録（Issue #207。D-47）。書き込み専用で、保存後は、値を再表示しない。
+ * ファイルサーバーの認証情報の登録（D-47）。書き込み専用で、保存後は、値を再表示しない。
  * 認証方式は、保存済みの接続設定と同じでなければならない。値は、SecretPort（file-server/equipment/<設備 ID のハッシュ>）に保存する。
  */
 export const IngestionCredentialsInputSchema = z.discriminatedUnion('authMethod', [
@@ -306,13 +306,13 @@ export const IngestionCredentialStatusSchema = z.object({
 });
 export type IngestionCredentialStatus = z.infer<typeof IngestionCredentialStatusSchema>;
 
-/** 設備ごとの、取り込みの最終の実行（Issue #201）。一度も実行していない設備は、日時・結果が null。 */
+/** 設備ごとの、取り込みの最終の実行。一度も実行していない設備は、日時・結果が null。 */
 export const EquipmentIngestionStatusSchema = z.object({
   equipmentId: EquipmentIdSchema,
   name: z.string(),
   /** 設備のファイルのパス（Equipment.sourceFilePath）。取り込みの対象は、ファイルのパスを持つ設備だけ。 */
   sourceFilePath: z.string().optional(),
-  /** 設備の接続（Issue #367。ADR-0026）。未設定なら、省略（取り込みは「接続先が設定されていません」で失敗する）。 */
+  /** 設備の接続（ADR-0026）。未設定なら、省略（取り込みは「接続先が設定されていません」で失敗する）。 */
   connection: FileServerConnectionSchema.optional(),
   /**
    * 「データが古い（取り込みが停止中）」の基準（分）。その設備の取得間隔 × 倍数（サーバーの設定 `STALE_AFTER_INTERVALS`）、最低 3 分
@@ -338,7 +338,7 @@ export const IngestionSourceStatusSchema = IngestionSourceSchema.extend({
   }),
   lastStartedAt: IsoDateTimeSchema.nullable(),
   lastSuccessAt: IsoDateTimeSchema.nullable(),
-  /** その取り込み元の種別の設備ごとの、最終の実行（設備の一覧の順。Issue #201）。 */
+  /** その取り込み元の種別の設備ごとの、最終の実行（設備の一覧の順）。 */
   equipment: z.array(EquipmentIngestionStatusSchema).default([]),
   isRunning: z.boolean(),
 });
@@ -349,7 +349,7 @@ export const IngestionSettingsResponseSchema = z.object({
 });
 export type IngestionSettingsResponse = z.infer<typeof IngestionSettingsResponseSchema>;
 
-/** PUT /ingestion/equipment/{equipmentId}/connection の入力（設備ごとの接続の保存。Issue #367）。 */
+/** PUT /ingestion/equipment/{equipmentId}/connection の入力（設備ごとの接続の保存）。 */
 export const EquipmentConnectionUpdateSchema = z.object({
   connection: FileServerConnectionSchema,
 });
@@ -373,7 +373,7 @@ export type ConnectionTestResponse = z.infer<typeof ConnectionTestResponseSchema
 export const SOURCE_FILE_MAX_BYTES = 1024 * 1024;
 
 /**
- * 置く前の検査の結果（`POST /ingestion/equipment/{id}/source-file/check`。Issue #565）。取り込みと同じ解釈（FormatProfile・項目の検証）を、保存せずに行う。
+ * 置く前の検査の結果（`POST /ingestion/equipment/{id}/source-file/check`）。取り込みと同じ解釈（FormatProfile・項目の検証）を、保存せずに行う。
  * `problems`（置けない理由）が空でなければ、`ok` は false。`warnings`（置けるが、取り込みで「不正」などになる点）は、項目名だけで、値を含めない。
  */
 export const SourceFileInspectionSchema = z.object({
@@ -403,7 +403,7 @@ export const IngestionRunResponseSchema = z.object({
   filesProcessed: z.number().int().nonnegative(),
   recordCount: z.number().int().nonnegative(),
   rejectedCount: z.number().int().nonnegative(),
-  /** 削除済みの設備のレコードの数（棄却数に含めない。Issue #231）。 */
+  /** 削除済みの設備のレコードの数（棄却数に含めない）。 */
   deletedEquipmentCount: z.number().int().nonnegative().default(0),
   attempts: z.number().int().positive(),
 });
@@ -422,7 +422,7 @@ export const FederationLogSchema = z.object({
   result: z.enum(FEDERATION_RESULTS),
   itemCount: z.number().int().nonnegative(),
   message: z.string().optional(),
-  /** ハウスごとの項目数（Issue #332。一般ユーザーに、閲覧できるハウスの分だけを見せるための内訳）。以前のログには、ない。 */
+  /** ハウスごとの項目数（一般ユーザーに、閲覧できるハウスの分だけを見せるための内訳）。以前のログには、ない。 */
   facilities: z
     .array(z.object({ facilityId: z.string(), itemCount: z.number().int().nonnegative() }))
     .optional(),

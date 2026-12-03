@@ -1,5 +1,5 @@
 /**
- * ローカルで、デモ用の合成データの HTTP 配信を起動する（`pnpm dev:demo-feed`。Issue #344。ADR-0025）。
+ * ローカルで、デモ用の合成データの HTTP 配信を起動する（`pnpm dev:demo-feed`。ADR-0025）。
  * 開発サイトで使う配信（runtime/demo-feed-http-lambda.ts。Lambda の Function URL）と、同じハンドラを、手元の HTTP サーバー
  * （127.0.0.1 だけ。外には公開しない）から返す。ローカルのバックエンド（`pnpm dev:backend`）の取り込みが、実際のファイルサーバーと
  * 同じ手順（設備ごとのファイルパスへの `HEAD`・`GET`）で、デモのデータを取り込む試しに使う（ディレクトリのモックの置き換え）。

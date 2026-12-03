@@ -7,7 +7,7 @@
  *               3. 農作業者が、推奨アクションを参考に、対応を判断する
  *   補足        システムはロボット・ハウスを自動で操作しない。実際の対応は農作業者が行う
  *
- * ダッシュボードのカードには、推奨アクションを出さない（#619）。重点 2 観点（収穫速度・環境適応性）の異常・注意は、推奨アクションの帯に、
+ * ダッシュボードのカードには、推奨アクションを出さない。重点 2 観点（収穫速度・環境適応性）の異常・注意は、推奨アクションの帯に、
  * すべての観点の推奨アクションは、観点の詳細に示す。
  * 値の同値分割: ステータス（正常・注意・異常・不明）、観点（10観点。観点ごとの注意・異常時の文言）、画面（ダッシュボードの推奨アクションの帯・観点の詳細）、
  * 視点（短期・長期）、評価前（評価結果がまだない）。
@@ -138,7 +138,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
       await expect(
         dashboardPeriod(page, 'environmentalAdaptability').locator('.status-badge'),
       ).toContainText(item.status);
-      // カードに、推奨アクションは出さない（#619）。重点観点の異常・注意は、推奨アクションの帯に示す。正常は、帯に項目がない（観点の詳細で読める）
+      // カードに、推奨アクションは出さない。重点観点の異常・注意は、推奨アクションの帯に示す。正常は、帯に項目がない（観点の詳細で読める）
       await expect(
         dashboardPeriod(page, 'environmentalAdaptability').locator('.action'),
       ).toHaveCount(0);
@@ -160,7 +160,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, {});
 
     await openDashboard(page);
-    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む。#604・#619）
+    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toBeVisible();
     await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
     await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
@@ -201,7 +201,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
 });
 
 test.describe('「現在」（短期）と「期間の評価」（長期）に応じた推奨アクション', () => {
-  test('短期が異常・長期が注意のとき、ダッシュボードは、「現在」と「期間の評価」の状態を、別々のカードで示し、推奨アクションの帯は、悪い方（現在）の推奨アクションを示す。観点の詳細は、2 つの欄で並べて示す（視点の切り替えは、ない。#591・#619）', async ({
+  test('短期が異常・長期が注意のとき、ダッシュボードは、「現在」と「期間の評価」の状態を、別々のカードで示し、推奨アクションの帯は、悪い方（現在）の推奨アクションを示す。観点の詳細は、2 つの欄で並べて示す（視点の切り替えは、ない）', async ({
     page,
     request,
   }, testInfo) => {
@@ -260,7 +260,7 @@ test.describe('評価が行われていない（評価前）の観点', () => {
     await expect(dashboardPeriod(page, 'operability').locator('.status-badge')).toContainText(
       '不明',
     );
-    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む。#604・#619）
+    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toContainText(
       '評価がまだ行われていません',
     );
@@ -357,7 +357,7 @@ test.describe('観点ごとの推奨アクション（異常のとき。観点�
       await expect(dashboardPeriod(page, viewpoint.id).locator('.status-badge')).toContainText(
         '異常',
       );
-      // カードに、推奨アクションは出さない（#619）。重点 2 観点だけ、推奨アクションの帯に項目が出る
+      // カードに、推奨アクションは出さない。重点 2 観点だけ、推奨アクションの帯に項目が出る
       await expect(dashboardPeriod(page, viewpoint.id).locator('.action')).toHaveCount(0);
       if (KEY_VIEWPOINT_IDS.includes(viewpoint.id)) {
         await expect(bandAction(page, viewpoint.id)).toHaveText(
@@ -367,7 +367,7 @@ test.describe('観点ごとの推奨アクション（異常のとき。観点�
         await expect(page.getByTestId(`action-${viewpoint.id}`)).toHaveCount(0);
       }
 
-      // カードから観点の詳細（右からのドロワー。Issue #357）を開き、同じ推奨アクションを確認する（満足度は、満足度の詳細がドロワーに開く）
+      // カードから観点の詳細（右からのドロワー）を開き、同じ推奨アクションを確認する（満足度は、満足度の詳細がドロワーに開く）
       await card(page, viewpoint.id).locator('h3').getByRole('link').click();
       if (viewpoint.id === 'satisfaction') {
         await expect(page).toHaveURL(/\/\?viewpoint=satisfaction$/);

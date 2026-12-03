@@ -1,5 +1,5 @@
 /**
- * 取り込み設定の読み出し（Issue #174）の単体テスト。
+ * 取り込み設定の読み出しの単体テスト。
  * 環境センサーの FormatProfile を CSV から JSON に置き換えたため、保存済みの設定の旧い識別子（environment-sensor-csv）を、
  * 読み出すときに、新しい識別子（environment-sensor-json）へ読み替える（保存の移行は、要らない）。
  */
@@ -52,7 +52,7 @@ describe('保存済みの設定の、旧い FormatProfile の識別子の読み�
     expect(sources[1]).toMatchObject({ sourceId: 'environment-sensor', isEnabled: true });
   });
 
-  it('以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと。#197）。保存し直すと、残らない', async () => {
+  it('以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと）。保存し直すと、残らない', async () => {
     const { repositories } = createLocalRepositories();
     await repositories.settings.set(INGESTION_SETTINGS_KEY, [storedSource('robot', 'robot-json')]);
     const settings = createIngestionSettings(repositories.settings);
@@ -66,7 +66,7 @@ describe('保存済みの設定の、旧い FormatProfile の識別子の読み�
     );
   });
 
-  it('以前に保存された、取り込み元の共通の接続（connection）・接続設定の参照名（connectionRef）は、読み込むときに無視する（接続は、設備ごと。#367）。保存し直すと、残らない', async () => {
+  it('以前に保存された、取り込み元の共通の接続（connection）・接続設定の参照名（connectionRef）は、読み込むときに無視する（接続は、設備ごと）。保存し直すと、残らない', async () => {
     const { repositories } = createLocalRepositories();
     await repositories.settings.set(INGESTION_SETTINGS_KEY, [
       {

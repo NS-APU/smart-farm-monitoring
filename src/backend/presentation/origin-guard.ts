@@ -1,5 +1,5 @@
 /**
- * オリジンの検証（Issue #102。ADR-0010 の追記）。API の Lambda の関数の URL は、認証なしで公開され、CloudFront を経由せずに、直接も呼べる。
+ * オリジンの検証（ADR-0010 の追記）。API の Lambda の関数の URL は、認証なしで公開され、CloudFront を経由せずに、直接も呼べる。
  * CloudFront が、オリジンへの呼び出しに、秘密のヘッダー（ORIGIN_SECRET_HEADER）を付け、API が、値を検証する。
  * 一致しない呼び出し（直接の呼び出し）は、本文なしの 403 で拒否する。これにより、CloudFront の Function が入れる利用者の IP のヘッダー
  * （CLIENT_IP_HEADER）は、CloudFront を経由した呼び出しにだけ届き、直接の呼び出しで偽装して、ログインの試行回数の制限（接続元ごと）を回避できない。

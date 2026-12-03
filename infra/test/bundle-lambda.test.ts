@@ -68,7 +68,7 @@ describe('Lambda のコードのバンドル（esbuild の JS API）', () => {
   });
 });
 
-describe('バックエンド本体の Lambda のハンドラ（まとめた結果。Issue #75）', () => {
+describe('バックエンド本体の Lambda のハンドラ（まとめた結果）', () => {
   it('AWS SDK を含む 1 ファイルになり、そのまま実行できる（/health に答える）', () => {
     const bundlePath = bundleBackendHandler();
     const bundled = readFileSync(bundlePath, 'utf8');
@@ -76,7 +76,7 @@ describe('バックエンド本体の Lambda のハンドラ（まとめた結�
     // AWS SDK も、まとめに含める（Lambda の実行環境の SDK の版に、依存しない）
     expect(bundled).toContain('AdminInitiateAuth');
     expect(bundled).toContain('BatchWriteItem');
-    // 大きさの目安（コールドスタートに影響する。実測は、Issue #79）
+    // 大きさの目安（コールドスタートに影響する。実測は）
     expect(statSync(bundlePath).size).toBeLessThan(8 * 1024 * 1024);
 
     // まとめた結果を、別のプロセスで読み込み、ハンドラを呼ぶ（まとめた結果の、解決できない import などを検出する）。
@@ -111,7 +111,7 @@ describe('バックエンド本体の Lambda のハンドラ（まとめた結�
   });
 });
 
-describe('ジョブの Lambda のハンドラ（まとめた結果。Issue #76）', () => {
+describe('ジョブの Lambda のハンドラ（まとめた結果）', () => {
   it('AWS SDK を含む 1 ファイルになり、そのまま実行できる（EventBridge の入力で、ジョブを実行する）', () => {
     const bundlePath = bundleBackendHandler(JOB_HANDLER);
     const bundled = readFileSync(bundlePath, 'utf8');
@@ -149,7 +149,7 @@ describe('ジョブの Lambda のハンドラ（まとめた結果。Issue #76�
   });
 });
 
-describe('API とジョブの Lambda を、1 つの合成に入れたとき（Issue #107）', () => {
+describe('API とジョブの Lambda を、1 つの合成に入れたとき', () => {
   it('それぞれが、別のコードにまとめられる（CDK がまとめを使い回して、ジョブの Lambda が API のコードで動かない）', () => {
     const app = new App();
     const stack = new Stack(app, 'Bundle');
@@ -187,7 +187,7 @@ describe('API とジョブの Lambda を、1 つの合成に入れたとき（Is
   });
 });
 
-describe('自前のファイルサーバーの Lambda のハンドラ（まとめた結果。Issue #298）', () => {
+describe('自前のファイルサーバーの Lambda のハンドラ（まとめた結果）', () => {
   it('S3・パラメータストアの SDK を含む 1 ファイルになり、そのまま読み込める。DynamoDB・Cognito のコードは含まない', () => {
     const bundlePath = bundleBackendHandler(FILE_SERVER_HANDLER);
     const bundled = readFileSync(bundlePath, 'utf8');

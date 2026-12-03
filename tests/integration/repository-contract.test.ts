@@ -134,7 +134,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.equipment.list({ includeDeleted: true })).toHaveLength(2);
   });
 
-  it('設備: ファイルパス（sourceFilePath）も、保存・取得できる（Issue #119）', async () => {
+  it('設備: ファイルパス（sourceFilePath）も、保存・取得できる', async () => {
     const { repositories } = create();
     const robot = equipmentSet()[1];
     if (robot === undefined) {
@@ -169,7 +169,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.statusCodes.list({ includeDeleted: true })).toHaveLength(2);
   });
 
-  describe('未登録のコード値（SC-12-5。Issue #158）', () => {
+  describe('未登録のコード値（SC-12-5）', () => {
     const sortedByCode = <Item extends { readonly code: string }>(items: readonly Item[]) =>
       [...items].sort((left, right) => left.code.localeCompare(right.code));
 
@@ -448,7 +448,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(page.items).toHaveLength(expectedCount);
     });
 
-    it('一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う。Issue #363）', async () => {
+    it('一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う）', async () => {
       const repositories = await seeded();
       const instant = new Date('2026-10-09T02:00:00.000Z');
 
@@ -490,7 +490,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(both.items).toEqual([]);
     });
 
-    it('一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」。#162）', async () => {
+    it('一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」）', async () => {
       const repositories = await seeded();
       const equipmentId = toEquipmentId('ROBOT-CONTRACT');
       const sample = (observedAt: string, overrides: Partial<Parameters<typeof observation>[0]>) =>
@@ -675,7 +675,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await empty.observations.latestReceivedAt()).toBeNull();
     });
 
-    it('設備ごとの最終の手動入力の日時（Issue #202）: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない', async () => {
+    it('設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない', async () => {
       const repositories = await seeded();
       await repositories.observations.saveMany([
         observation({
@@ -704,7 +704,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       });
     });
 
-    it('設備ごとの最終のデータ取得日時（Issue #198）: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる', async () => {
+    it('設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる', async () => {
       const repositories = await seeded();
 
       const auto = await repositories.observations.receivedAtByEquipment(
@@ -727,7 +727,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
-  it('評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立。#591）', async () => {
+  it('評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立）', async () => {
     const { repositories } = create();
     const newer = evaluationResult({ status: 'ERROR', evaluatedAt: '2026-10-09T03:05:00.000Z' });
     const older = evaluationResult({ status: 'NORMAL', evaluatedAt: '2026-10-09T03:00:00.000Z' });
@@ -761,7 +761,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.evaluations.getLatest(ROBOT_ID, 'safety', 'LONG', 7)).toBeDefined();
   });
 
-  it('評価結果: 悪い設備の名前（worstEquipmentName。#606）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める', async () => {
+  it('評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める', async () => {
     const { repositories } = create();
     await repositories.evaluations.saveLatest(
       evaluationResult({ status: 'ERROR', worstEquipmentName: '収穫ロボット2' }),
@@ -834,7 +834,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.evaluations.listStatusChanges(SENSOR_ID, 'safety')).toEqual([]);
   });
 
-  describe('日ごとの収穫数（ADR-0028 の D-4。Issue #607）', () => {
+  describe('日ごとの収穫数（ADR-0028 の D-4）', () => {
     const ROBOT_2_ID = toEquipmentId('ROBOT-T2');
     const record = (
       equipmentId: typeof ROBOT_ID,
@@ -963,7 +963,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       return repositories;
     }
 
-    it('取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除。#589）', async () => {
+    it('取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除）', async () => {
       const { repositories } = create();
       const key = 'INGESTION_FAILURE#robot';
       expect(await repositories.notifications.getIngestionFailureKeys(key)).toEqual([]);
@@ -1083,7 +1083,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await repositories.notifications.unreadCount(USER)).toBe(0);
     });
 
-    it('一括既読は、until 以前（ちょうどを含む）に作成された通知だけを既読にする。範囲の未読の件数と一致する（Issue #240）', async () => {
+    it('一括既読は、until 以前（ちょうどを含む）に作成された通知だけを既読にする。範囲の未読の件数と一致する', async () => {
       const repositories = await seeded();
       const until = new Date('2026-10-09T02:00:00.000Z');
 
@@ -1107,7 +1107,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await repositories.notifications.countUnread(USER, { until })).toBe(0);
     });
 
-    it('範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる（Issue #240）', async () => {
+    it('範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる', async () => {
       const repositories = await seeded();
       await repositories.notifications.markRead(
         NotificationIdSchema.parse('n-1'),
@@ -1131,7 +1131,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ]);
     });
 
-    describe('閲覧範囲（ハウス。Issue #331）', () => {
+    describe('閲覧範囲（ハウス）', () => {
       const HOUSE_1 = toEquipmentId('HOUSE-1');
       const HOUSE_2 = toEquipmentId('HOUSE-2');
       const ids = (page: { items: { notification: Notification }[] }) =>
@@ -1246,7 +1246,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ).toBeUndefined();
     });
 
-    it('通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える（Issue #239）', async () => {
+    it('通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える', async () => {
       const { repositories } = create();
       await repositories.notifications.add(notification('n-1'));
       await repositories.notifications.add(notification('n-2'));
@@ -1285,7 +1285,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await repositories.notifications.memoCounts([])).toEqual(new Map());
     });
 
-    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す（Issue #238）', async () => {
+    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す', async () => {
       const { repositories } = create();
       await repositories.notifications.add(notification('n-1'));
       await repositories.notifications.add(
@@ -1331,7 +1331,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ).toEqual([]);
     });
 
-    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す（Issue #237）', async () => {
+    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す', async () => {
       const { repositories } = create();
       const delivery = (result: 'PENDING' | 'SUCCESS' | 'FAILURE', attempts: number) => [
         { channel: 'WEB_PUSH' as const, result, attempts, updatedAt: '2026-10-09T00:00:00.000Z' },
@@ -1385,7 +1385,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
-  it('取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる（Issue #201）', async () => {
+  it('取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる', async () => {
     const { repositories } = create();
     const base = { sourceId: 'robot', fetchedAt: '2026-10-09T01:00:00.000Z', recordCount: 1 };
     await repositories.ingestion.recordFile({
@@ -1430,7 +1430,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.ingestion.findIngestedFile('robot', 'a.json', 'h1')).toBeUndefined();
   });
 
-  it('取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログ（Issue #201）は、その取り込み元の絞り込みに含まれる', async () => {
+  it('取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる', async () => {
     const { repositories } = create();
     const log = (
       logId: string,
@@ -1482,7 +1482,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(robot.items.map((item) => item.logId)).toEqual(['l-2', 'l-1']);
   });
 
-  it('取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる（Issue #201）', async () => {
+  it('取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる', async () => {
     const { repositories } = create();
     const started = new Date('2026-10-09T00:00:00.000Z');
     await repositories.ingestion.recordEquipmentRuns(
@@ -1585,7 +1585,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(second.nextCursor).toBeNull();
   });
 
-  it('取り込み: 取り込み元の最終の開始日時を、記録・取得できる。古い日時で戻さない。ログの追加では、変わらない（Issue #201）', async () => {
+  it('取り込み: 取り込み元の最終の開始日時を、記録・取得できる。古い日時で戻さない。ログの追加では、変わらない', async () => {
     const { repositories } = create();
     const t1 = new Date('2026-10-09T01:00:00.000Z');
     const t2 = new Date('2026-10-09T02:00:00.000Z');
@@ -1609,7 +1609,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.ingestion.lastStartedAt('none')).toBeNull();
   });
 
-  it('取り込み: 設備ごとの最終の実行（開始・終了・結果・最後の成功・最後にデータが取れた日時）を、上書きで 1 件ずつ記録・取得できる。新しい実行だけで更新し、空の指定は何もしない（Issue #197・#201）', async () => {
+  it('取り込み: 設備ごとの最終の実行（開始・終了・結果・最後の成功・最後にデータが取れた日時）を、上書きで 1 件ずつ記録・取得できる。新しい実行だけで更新し、空の指定は何もしない', async () => {
     const { repositories } = create();
     expect((await repositories.ingestion.listEquipmentRuns()).size).toBe(0);
     const at = (minute: number) => new Date(`2026-10-09T01:0${String(minute)}:00.000Z`);
@@ -1656,7 +1656,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
-  describe('ハウス別のログ（#332。一般ユーザーが、閲覧できるハウスの分だけを見る）', () => {
+  describe('ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る）', () => {
     const ingestionLog = (
       logId: string,
       startedAt: string,
@@ -1870,7 +1870,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
-  it('連携キュー: 期限切れの項目は、送信の対象にも、戻す対象にも含めず、状態ごとの件数に数える（#204）', async () => {
+  it('連携キュー: 期限切れの項目は、送信の対象にも、戻す対象にも含めず、状態ごとの件数に数える', async () => {
     const { repositories } = create();
     const base = {
       targetType: 'EVALUATION' as const,
@@ -1908,7 +1908,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
-  it('連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象。#203）', async () => {
+  it('連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象）', async () => {
     const { repositories } = create();
     const item = (
       id: string,
@@ -2033,7 +2033,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.users.get(toUserId('a-user'))).toBeUndefined();
   });
 
-  it('ユーザー: 「パスワードの変更が必要」の印（mustChangePassword。Issue #245）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー）', async () => {
+  it('ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー）', async () => {
     const { repositories } = create();
     const base = {
       userName: 'u',
@@ -2058,7 +2058,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect((await repositories.users.get(toUserId('legacy')))?.mustChangePassword).toBeUndefined();
   });
 
-  it('閲覧の割り当て（ハウスごと。Issue #330）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す', async () => {
+  it('閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す', async () => {
     const { repositories } = create();
     const record = (facilityId: string, userIds: string[]) => ({
       facilityId: toEquipmentId(facilityId),
@@ -2262,7 +2262,7 @@ describe('ファイル永続化', () => {
     return join(mkdtempSync(join(tmpdir(), 'smart-farm-persist-')), 'nested', 'store.json');
   }
 
-  it('日ごとの収穫数（Issue #607）を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く', async () => {
+  it('日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く', async () => {
     const filePath = newFile();
     const day = { date: '2026-10-09', count: 5, source: 'AUTO_IMPORT' } as const;
     const first = createLocalRepositories({ filePath });

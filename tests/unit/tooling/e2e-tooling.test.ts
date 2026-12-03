@@ -1,5 +1,5 @@
 /**
- * E2E の実行まわり（Issue #519）の単体テスト: ポートのずらし（dev-ports.ts）、実行の設定（e2e-options.ts）、
+ * E2E の実行まわりの単体テスト: ポートのずらし（dev-ports.ts）、実行の設定（e2e-options.ts）、
  * 並列実行の引数の解析（scripts/e2e-parallel-args.ts）。
  */
 

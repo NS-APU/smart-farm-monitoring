@@ -9,7 +9,7 @@
  *   代替フロー  ・構成の変更（追加・変更・削除）も可能とする（削除時の過去データの扱い: 論理削除。データは残り、評価の対象から外れる）
  *               ・同一の識別子を重複して登録しようとした場合は、エラーとする
  *
- * 値の同値分割: 設備の種別（ハウス・ロボット・環境センサー）、設備ID・名称の長さ（空・境界・超過）と文字種、データ上の識別子（なし・あり・重複）、ファイルパス（なし・あり・重複・不正な形式。Issue #119）、取得間隔（既定・1・5・10・15・30・60 分・候補にない値・ハウス。Issue #197）、
+ * 値の同値分割: 設備の種別（ハウス・ロボット・環境センサー）、設備ID・名称の長さ（空・境界・超過）と文字種、データ上の識別子（なし・あり・重複）、ファイルパス（なし・あり・重複・不正な形式）、取得間隔（既定・1・5・10・15・30・60 分・候補にない値・ハウス）、
  * 削除（ロボット・センサー・ハウス（配下ごと）・確認の取り消し）、権限（変更できる・参照のみ）。
  * 関連するユースケース: UC-08・UC-09（構成にもとづく取り込み）、UC-01（表示の対象）、UC-11（連携）、UC-07（入力の対象）、UC-15。
  */
@@ -58,7 +58,7 @@ async function closeDialog(page: Page): Promise<void> {
   }
 }
 
-/** ハウスの登録は、ダイアログで行う（Issue #364）。表の上のボタンで開く。 */
+/** ハウスの登録は、ダイアログで行う。表の上のボタンで開く。 */
 async function openFacilityForm(page: Page): Promise<void> {
   if (await facilityForm(page).isVisible()) {
     return;
@@ -69,7 +69,7 @@ async function openFacilityForm(page: Page): Promise<void> {
 }
 
 const childForm = (page: Page) => page.getByRole('form', { name: 'ロボット・環境センサーを登録' });
-/** ロボット・環境センサーの登録は、ダイアログで行う（Issue #364）。表の上のボタンで開く。 */
+/** ロボット・環境センサーの登録は、ダイアログで行う。表の上のボタンで開く。 */
 async function openChildForm(page: Page): Promise<void> {
   if (await childForm(page).isVisible()) {
     return;
@@ -452,7 +452,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
   });
 });
 
-test.describe('設備ごとの取得間隔（Issue #197。ADR-0016 の D-11）', () => {
+test.describe('設備ごとの取得間隔（ADR-0016 の D-11）', () => {
   /** 一覧の「取得間隔」の列（設備の行の、6 つ目）。 */
   const intervalOf = (page: Page, equipmentId: string) =>
     rowOf(page, equipmentId).locator('td').nth(5);
@@ -666,7 +666,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await expect(page.getByRole('main').getByLabel('対象の設備')).toContainText('改名したロボット');
   });
 
-  test('ロボットを別のハウスへ移せる（親のハウスの変更。確認のダイアログで確定する。Issue #163）', async ({
+  test('ロボットを別のハウスへ移せる（親のハウスの変更。確認のダイアログで確定する）', async ({
     page,
     request,
   }, testInfo) => {
@@ -984,7 +984,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
   });
 });
 
-test.describe('閲覧の割り当て（ハウスごと）。Issue #330。ADR-0013。FR-9.8。ハウス側から、一般ユーザーを個別に割り当てる', () => {
+test.describe('閲覧の割り当て（ハウスごと）。ADR-0013。FR-9.8。ハウス側から、一般ユーザーを個別に割り当てる', () => {
   const house = (page: Page) => rowOf(page, 'HOUSE-01');
   const panel = (page: Page) => page.getByTestId('facility-access');
 
@@ -1017,7 +1017,7 @@ test.describe('閲覧の割り当て（ハウスごと）。Issue #330。ADR-001
 
     // ハウス2 の「閲覧の割り当て」で、一般ユーザーを選んで、保存する
     await rowOf(page, 'HOUSE-02').getByRole('button', { name: '閲覧の割り当て' }).click();
-    // ダイアログ（名前は、ハウス名を含む）に、ユーザーの一覧の表（閲覧・ユーザーID・ユーザー名）がある（Issue #365）
+    // ダイアログ（名前は、ハウス名を含む）に、ユーザーの一覧の表（閲覧・ユーザーID・ユーザー名）がある
     await expect(page.getByRole('dialog', { name: /ハウス2/ })).toBeVisible();
     await expect(panel(page).getByRole('columnheader')).toHaveText([
       '閲覧',
@@ -1092,7 +1092,7 @@ test.describe('権限: 設備を変更する権限のない利用者（閲覧者
     // 閲覧の割り当て（ユーザーを管理する権限が要る）の列・操作も、表示しない
     await expect(page.getByRole('button', { name: '閲覧の割り当て' })).toHaveCount(0);
     await expect(page.getByRole('columnheader', { name: '閲覧できるユーザー' })).toHaveCount(0);
-    // 登録のボタンも、フォームも、ない（Issue #364）
+    // 登録のボタンも、フォームも、ない
     await expect(page.getByRole('button', { name: 'ハウスの登録' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'ロボット・環境センサーの登録' })).toHaveCount(0);
     await expect(facilityForm(page)).toHaveCount(0);
@@ -1125,7 +1125,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
 
     // UC-14: 別の利用者（農作業者B）を登録する
     await goToMenu(page, 'ユーザー');
-    // ユーザーの登録は、ダイアログで行う（Issue #366）
+    // ユーザーの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ユーザーの登録' }).click();
     const userForm = page.getByTestId('user-add');
     await userForm.getByLabel('ユーザーID').fill(USER_B.userId);
@@ -1268,7 +1268,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
   });
 });
 
-test.describe('設備の登録の案内（SC-10-5・SC-10-9。Issue #367）', () => {
+test.describe('設備の登録の案内（SC-10-5・SC-10-9）', () => {
   test('SC-10-5: 設備IDに使える文字の説明を、ハウス・ロボット・環境センサーの登録のダイアログに示す。ファイルのパスの案内も示す。修正のダイアログには、設備IDの入力も説明もない', async ({
     page,
     request,

@@ -15,7 +15,7 @@ import type { FaultController } from './faults.ts';
 
 export interface DummyWebPush extends NotifierPort {
   delivered(): readonly { notificationId: string; subscriptionId: string }[];
-  /** テスト通知（#159 SC-15-2）として送った内容。通知の配信（`delivered`）とは、別に記録する。 */
+  /** テスト通知（SC-15-2）として送った内容。通知の配信（`delivered`）とは、別に記録する。 */
   testDelivered(): readonly { subscriptionId: string }[];
   reset(): void;
 }

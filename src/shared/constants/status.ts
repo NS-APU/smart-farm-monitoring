@@ -10,7 +10,7 @@ export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
  * 「不明」の理由の種類（ADR-0028 の D-1）。画面が、データの入力・取り込みへの案内を、データ不足のときだけ示すために、評価の結果に持たせる。
  * - DATA_SHORTAGE: データ不足（未入力・未取得・古い）。入力・取り込みで解消する
  * - BELOW_MIN_COUNT: 待てば解消する（「現在」の累積が 0 で比が算出できない）。以前は、収穫精度の「現在」の最低件数（本日の収穫数）でも使った。
- *   収穫精度の「現在」をやめた（#619 の論点 1）あとも、以前に保存した結果を読めるよう、値は残す
+ *   収穫精度の「現在」をやめたあとも、以前に保存した結果を読めるよう、値は残す
  */
 export const UNKNOWN_REASONS = ['DATA_SHORTAGE', 'BELOW_MIN_COUNT'] as const;
 export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
@@ -102,18 +102,18 @@ export type FederationStatus = (typeof FEDERATION_STATUSES)[number];
 export const FEDERATION_RESULTS = ['SENT', 'FAILED', 'HELD', 'EXPIRED'] as const;
 export type FederationResult = (typeof FEDERATION_RESULTS)[number];
 
-/** 取り込み元ごとの取得間隔の候補（分）。FR-1.5。設備ごとの取得間隔（下）に置き換える途中（Issue #197）。 */
+/** 取り込み元ごとの取得間隔の候補（分）。FR-1.5。設備ごとの取得間隔（下）に置き換える途中。 */
 export const INGESTION_INTERVAL_MINUTES_OPTIONS = [5, 15, 30, 60, 360, 1440] as const;
 export type IngestionIntervalMinutes = (typeof INGESTION_INTERVAL_MINUTES_OPTIONS)[number];
 
 /**
- * 設備（ロボット・センサー）ごとの取得間隔の候補（分。ロボット・センサー共通。Issue #197。ADR-0016 の D-11）。
+ * 設備（ロボット・センサー）ごとの取得間隔の候補（分。ロボット・センサー共通。ADR-0016 の D-11）。
  * 6 時間・日次は外し、1 分・10 分を加えた。10 秒・30 秒は、見送る（取り込みのジョブの定期起動の最短が 1 分のため）。
  */
 export const EQUIPMENT_INTERVAL_MINUTES_OPTIONS = [1, 5, 10, 15, 30, 60] as const;
 export type EquipmentIntervalMinutes = (typeof EQUIPMENT_INTERVAL_MINUTES_OPTIONS)[number];
 
-/** 「データが古い」の基準の最低値（分。設備ごとの基準 = 取得間隔 × 倍数が、これに満たなければ、これにする。Issue #198。ADR-0016 の D-12）。 */
+/** 「データが古い」の基準の最低値（分。設備ごとの基準 = 取得間隔 × 倍数が、これに満たなければ、これにする。ADR-0016 の D-12）。 */
 export const MIN_STALE_THRESHOLD_MINUTES = 3;
 
 /** 設備の取得間隔を指定しなかったときの、種別ごとの既定（分。ロボット 1 分・環境センサー 5 分。D-11）。 */

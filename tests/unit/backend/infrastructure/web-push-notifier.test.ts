@@ -1,5 +1,5 @@
 /**
- * Web Push の実配信（NotifierPort の実装。Issue #241。ADR-0019 の D-36・D-38）の単体テスト。
+ * Web Push の実配信（NotifierPort の実装。ADR-0019 の D-36・D-38）の単体テスト。
  * 実際のプッシュサービスには送らず、送信の関数の偽物で、送る内容（宛先・本文・有効期限・VAPID）と、結果の扱い
  * （購読が無効・一時的な失敗・秘密鍵の未設定）、秘密情報・宛先がエラーメッセージに出ないことを確かめる。
  */
@@ -251,7 +251,7 @@ describe('Web Push の実配信: 秘密鍵', () => {
   });
 });
 
-describe('Web Push の実配信: テスト通知（deliverTest。#159 SC-15-2）', () => {
+describe('Web Push の実配信: テスト通知（deliverTest。SC-15-2）', () => {
   it('購読の宛先・鍵へ、テスト通知の本文を送る。通知の記録（通知の識別子）は、持たない。VAPID と有効期限を付ける', async () => {
     const { notifier, requests } = setup();
 

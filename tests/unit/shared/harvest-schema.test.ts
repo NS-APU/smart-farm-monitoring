@@ -1,5 +1,5 @@
 /**
- * 日ごとの収穫数の保存の形（`src/shared/schemas/harvest.ts`。ADR-0028 の D-4。Issue #607）の単体テスト。
+ * 日ごとの収穫数の保存の形（`src/shared/schemas/harvest.ts`。ADR-0028 の D-4）の単体テスト。
  */
 
 import { describe, expect, it } from 'vitest';

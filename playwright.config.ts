@@ -11,10 +11,10 @@ import { E2E_ROLE_DEFINITIONS_JSON, E2E_USER } from './tests/e2e/support/e2e-use
 /**
  * Playwright の設定（E2E テスト）。方針は docs/10_design/functions/dev_spec.md 6章。
  * - テストは tests/e2e/UC-NN-<英語の概略名>.ts（ユースケースごと）と、tests/e2e/scenario-<英語の概略名>.ts（複数のユースケース・複数の利用者をまたぐシナリオ）
- * - video 撮影は、既定では行わない（撮影のために、全体の所要時間が約 2 割延びる。Issue #185・#519）。必要なときは、環境変数 E2E_VIDEO=1。出力は ./test-result/ 配下
+ * - video 撮影は、既定では行わない（撮影のために、全体の所要時間が約 2 割延びる）。必要なときは、環境変数 E2E_VIDEO=1。出力は ./test-result/ 配下
  * - バックエンド（ローカルの Node サーバー。メモリ上のデータ・モックの外部サービス・テスト用の時計）と、
  *   フロントエンド（本番ビルドを vite preview で配信。環境変数 E2E_DEV_SERVER=1 なら、Vite の開発サーバー）を起動して、AWS なしで動かす
- * - 複数のインスタンスを並列に実行するときは、環境変数 E2E_PORT_OFFSET でポートと出力先を分ける（pnpm test:e2e:parallel。Issue #519）
+ * - 複数のインスタンスを並列に実行するときは、環境変数 E2E_PORT_OFFSET でポートと出力先を分ける（pnpm test:e2e:parallel）
  */
 
 const BACKEND_PORT = DEV_BACKEND_PORT;
@@ -71,7 +71,7 @@ export default defineConfig({
         APP_MODE: 'test',
         // 開発用 API（時計・モック・リセット）は、既定で無効。E2E では、明示的に有効にする
         DEV_API_ENABLED: 'true',
-        // ファイルサーバー（HTTP）の接続設定の E2E は、手元（127.0.0.1）のテスト用サーバーに接続する。内部のアドレスの拒否は、既定で有効（Issue #172）
+        // ファイルサーバー（HTTP）の接続設定の E2E は、手元（127.0.0.1）のテスト用サーバーに接続する。内部のアドレスの拒否は、既定で有効
         HTTP_FILE_SOURCE_ALLOW_PRIVATE: 'true',
         // ログインの試行回数の制限は、接続元ごと。E2E は、X-Forwarded-For（1段のプロキシが付けた値とみなす）で、テストごとに接続元を分ける
         TRUSTED_PROXY_HOPS: '1',

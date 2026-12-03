@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { readSmokeEnv } from './tests/smoke/support/smoke-env.ts';
 
 /**
- * Playwright の設定（サーバーレス環境（評価環境）に対するスモークテスト・性能の実測。`pnpm test:smoke`。Issue #79）。
+ * Playwright の設定（サーバーレス環境（評価環境）に対するスモークテスト・性能の実測。`pnpm test:smoke`）。
  * - 接続先・ログインするユーザーは、環境変数で渡す（SMOKE_BASE_URL・SMOKE_USER_ID・SMOKE_PASSWORD。tests/smoke/support/smoke-env.ts）。
  *   サーバーは起動しない（AWS 上の環境を使う）。**手動で実行する**（CI には載せない。評価する人が使う環境への、予告のない書き込みを避けるため）
  * - テストは tests/smoke/smoke-NN-<英語の概略名>.ts。計測と許容時間は、負荷テストと同じ部品（tests/stress/support/）を使う

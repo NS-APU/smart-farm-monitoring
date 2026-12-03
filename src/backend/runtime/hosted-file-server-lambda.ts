@@ -1,5 +1,5 @@
 /**
- * 自前のファイルサーバーの Lambda のハンドラ（Issue #298。ADR-0027）。Lambda の Function URL（ペイロード形式 2.0。URL 自体は認証なしで、
+ * 自前のファイルサーバーの Lambda のハンドラ（ADR-0027）。Lambda の Function URL（ペイロード形式 2.0。URL 自体は認証なしで、
  * アプリが、読み取り用・書き込み用のトークンで認証する）から、ロボットの `PUT`、取り込み（JB-01）の `GET`・`HEAD` を受ける。
  * 処理は、`application/hosted-file-server/hosted-file-server.ts`。ここは、イベントとの変換と、実際の保管先（S3）・秘密情報（パラメータストア）の
  * 組み立てだけを持つ。ほかの Lambda（API・ジョブ・デモ配信）とは、別の関数・別の権限にする（DynamoDB・Cognito は、使わない）。

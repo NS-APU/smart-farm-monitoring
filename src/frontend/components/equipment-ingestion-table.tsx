@@ -1,9 +1,9 @@
 /**
- * SC-11 取り込みの、取り込み元ごとの「設備ごとの接続と状況」の表（Issue #367。ADR-0026）。設備名・ファイルのパス・接続先・
+ * SC-11 取り込みの、取り込み元ごとの「設備ごとの接続と状況」の表（ADR-0026）。設備名・ファイルのパス・接続先・
  * 認証情報の状態・最終の実行・結果・最後にデータが取れた日時・停止中・操作（接続テスト・接続を設定・修正）。
  * 停止中は、ダッシュボードの「データが古い」と同じ基準（取得間隔 × 倍数、最低 3 分。ADR-0016 の D-12）で判定する。
  * 接続・認証情報の入力は、設備のダイアログ（SC-10）で行う（この表には、入力欄を持たない）。
- * 取り込みの設定の権限がある利用者には、ファイルのパスがある設備の行に、「ファイルを置く」を出す（Issue #565。ダイアログは、呼び出し側が開く）。
+ * 取り込みの設定の権限がある利用者には、ファイルのパスがある設備の行に、「ファイルを置く」を出す（ダイアログは、呼び出し側が開く）。
  */
 
 import type { ReactNode } from 'react';
@@ -39,7 +39,7 @@ export interface EquipmentIngestionTableProps {
   readonly testingId: string | undefined;
   readonly results: Readonly<Record<string, EquipmentTestResult | undefined>>;
   readonly onTest: (equipmentId: string) => void;
-  /** 「ファイルを置く」を出す（取り込みの設定の権限がある。Issue #565）。ファイルのパスがある設備の行にだけ出す。 */
+  /** 「ファイルを置く」を出す（取り込みの設定の権限がある）。ファイルのパスがある設備の行にだけ出す。 */
   readonly canPlaceFile: boolean;
   readonly onPlaceFile: (equipmentId: string) => void;
   /** 判定の基準の時刻。 */

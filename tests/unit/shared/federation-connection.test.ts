@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤の連携先の設定（接続先・テナント名・context の URL。ADR-0024。Issue #177）の検証の単体テスト。
+ * 農業情報基盤の連携先の設定（接続先・テナント名・context の URL。ADR-0024）の検証の単体テスト。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -72,7 +72,7 @@ describe('FederationSettingsSchema（テナント名・context の URL・有効�
   });
 });
 
-describe('連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024。Issue #177 の PR 3）', () => {
+describe('連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024）', () => {
   const settings = {
     tenant: 'smart_farm_monitoring',
     contextUrl: 'https://example.test/context.jsonld',

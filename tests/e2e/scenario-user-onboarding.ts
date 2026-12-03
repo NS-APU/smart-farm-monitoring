@@ -46,7 +46,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-14: Aが、利用者B（管理者）を登録する。まだログインしていないので「未ログイン」
     await goToMenu(page, 'ユーザー');
-    // ユーザーの登録は、ダイアログで行う（Issue #366）
+    // ユーザーの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ユーザーの登録' }).click();
     const addForm = page.getByTestId('user-add');
     await addForm.getByLabel('ユーザーID').fill(USER_B.userId);
@@ -74,7 +74,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-12: Bが、ハウスとロボットを登録する
     await goToMenu(b.page, 'ハウス・設備');
-    // ハウス・ロボットの登録は、ダイアログで行う（Issue #364）
+    // ハウス・ロボットの登録は、ダイアログで行う
     await b.page.getByRole('button', { name: 'ハウスの登録' }).click();
     await facilityForm(b.page).getByLabel('設備ID').fill('HOUSE-N');
     await facilityForm(b.page).getByLabel('名称').fill('B新設ハウス');

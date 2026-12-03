@@ -1,6 +1,6 @@
 /**
  * `Element.prototype.scrollIntoView` の代わり（jsdom には、この関数がない）。結果の通知が、表示されたときに、画面内へスクロールすることを確かめる
- * テスト（Issue #150）が使う。`this`（スクロールされた要素）と引数は、`mock.contexts`・`mock.calls` に残る。
+ * テストが使う。`this`（スクロールされた要素）と引数は、`mock.contexts`・`mock.calls` に残る。
  * テストの後は、`restoreScrollIntoView()` で、もとに戻す。
  */
 

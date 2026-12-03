@@ -1,5 +1,5 @@
 /**
- * 農業情報基盤への連携の変換（NGSI-LD のエンティティ。ADR-0024。Issue #177 の PR 1）の単体テスト。
+ * 農業情報基盤への連携の変換（NGSI-LD のエンティティ。ADR-0024）の単体テスト。
  * 観測値 → エンティティ（環境は IndoorEnvironmentObserved、ほかは EquipmentObserved）、評価 → ViewpointEvaluation、
  * 要求の分け方（同じエンティティの複数の時刻は、古い順の別の要求）。
  */

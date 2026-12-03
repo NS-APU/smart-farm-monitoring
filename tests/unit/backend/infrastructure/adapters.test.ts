@@ -140,7 +140,7 @@ describe('識別子の生成・秘密情報・停止の再現', () => {
     expect(ids.next()).not.toBe(ids.next());
   });
 
-  it('秘密情報は、参照名に対応する環境変数 SECRET_<参照名> から読む（非同期。#206 で、参照名を小文字の形式にした）', async () => {
+  it('秘密情報は、参照名に対応する環境変数 SECRET_<参照名> から読む（非同期。参照名は小文字の形式）', async () => {
     const secrets = createEnvSecretPort({ SECRET_FILE_SERVER: 'dummy-secret' });
 
     expect(await secrets.get('file-server')).toBe('dummy-secret');
@@ -287,7 +287,7 @@ describe('ローカルの認証（AuthPort）', () => {
     ).resolves.toBeDefined();
   });
 
-  it('ロック時のメッセージは、待ち時間（設定の時間。既定は 15 分）と、解除できないときは管理者に連絡する旨を示す（Issue #157。SC-01-3）', async () => {
+  it('ロック時のメッセージは、待ち時間（設定の時間。既定は 15 分）と、解除できないときは管理者に連絡する旨を示す（SC-01-3）', async () => {
     const { auth } = await setup();
     for (let attempt = 0; attempt < LOGIN_FAILURE_LIMIT; attempt += 1) {
       await auth.login({ userId: 'user-a', password: 'bad' }, 'client-1').catch(() => undefined);
@@ -302,7 +302,7 @@ describe('ローカルの認証（AuthPort）', () => {
     });
   });
 
-  it('ロック時のメッセージの待ち時間は、設定の時間から作る（30 分に変えたら、30 分）（Issue #157。SC-01-3）', async () => {
+  it('ロック時のメッセージの待ち時間は、設定の時間から作る（30 分に変えたら、30 分）（SC-01-3）', async () => {
     const { repositories, clock } = await setup();
     const auth = createLocalAuth({
       users: repositories.users,
@@ -333,7 +333,7 @@ describe('ローカルの認証（AuthPort）', () => {
     ).resolves.toBeDefined();
   });
 
-  it('制限の回数・時間は、設定で変えられる（失敗 2 回 / 3 分）。既定の 5 回 / 15 分には、よらない（Issue #244）', async () => {
+  it('制限の回数・時間は、設定で変えられる（失敗 2 回 / 3 分）。既定の 5 回 / 15 分には、よらない', async () => {
     const { repositories, clock } = await setup();
     const auth = createLocalAuth({
       users: repositories.users,
@@ -643,7 +643,7 @@ describe('Web Push のダミー', () => {
     expect(push.delivered()).toEqual([]);
   });
 
-  it('テスト通知（#159 SC-15-2）: 通知の配信とは別に記録する（配信の記録には、含めない）。リセットで消える', async () => {
+  it('テスト通知（SC-15-2）: 通知の配信とは別に記録する（配信の記録には、含めない）。リセットで消える', async () => {
     const push = createDummyWebPush({ faults: createFaultController() });
 
     expect(await push.deliverTest(subscription, { ttlSeconds: 60 })).toBe('DELIVERED');

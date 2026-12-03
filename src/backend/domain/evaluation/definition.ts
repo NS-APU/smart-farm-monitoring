@@ -36,7 +36,7 @@ export interface ShortWindow {
 
 export interface ViewpointDefinition {
   readonly id: ViewpointId;
-  /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1・#619 の論点 1）。 */
+  /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1）。 */
   readonly shortWindow: ShortWindow | null;
   /** 短期評価を持つか（`shortWindow` から導出する）。 */
   readonly hasShortHorizon: boolean;

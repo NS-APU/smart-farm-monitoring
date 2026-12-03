@@ -34,7 +34,7 @@ export const UserRecordSchema = z.object({
 export type UserRecord = z.infer<typeof UserRecordSchema>;
 
 /**
- * 閲覧の割り当て（ハウスごと。Issue #330。ADR-0013）。このハウス（配下のロボット・センサーを含む）を、閲覧できる一般ユーザー。
+ * 閲覧の割り当て（ハウスごと。ADR-0013）。このハウス（配下のロボット・センサーを含む）を、閲覧できる一般ユーザー。
  * 設備の記録には持たない（設備の階層は、全員に返すため、ほかのユーザーの ID が漏れる）。管理者は、全ハウスを閲覧できる（記録の対象外）。
  */
 export const FacilityAccessRecordSchema = z.object({
@@ -56,7 +56,7 @@ export const IngestedFileRecordSchema = z.object({
 export type IngestedFileRecord = z.infer<typeof IngestedFileRecordSchema>;
 
 /**
- * 設備ごとの、取り込みの最終の実行（Issue #197・#201。ADR-0016 の D-11・D-48）。設備ごとに 1 件（上書き）。
+ * 設備ごとの、取り込みの最終の実行（ADR-0016 の D-11・D-48）。設備ごとに 1 件（上書き）。
  * 取り込みのジョブが、「最終の開始から、その設備の取得間隔が過ぎたか」を判定する。空振りは、ログに残さないため、
  * 実行したこと（生存の確認）は、ここで分かる。
  */
@@ -72,7 +72,7 @@ export const EquipmentIngestionStateSchema = z.object({
 });
 export type EquipmentIngestionState = z.infer<typeof EquipmentIngestionStateSchema>;
 
-/** 取り込み元ごとの、取り込みの最終の開始日時（設備が 1 つもない取り込み元の、取得間隔の判定。Issue #201）。 */
+/** 取り込み元ごとの、取り込みの最終の開始日時（設備が 1 つもない取り込み元の、取得間隔の判定）。 */
 export const SourceIngestionStateSchema = z.object({
   sourceId: z.string(),
   startedAt: IsoDateTimeSchema,
@@ -80,7 +80,7 @@ export const SourceIngestionStateSchema = z.object({
 export type SourceIngestionState = z.infer<typeof SourceIngestionStateSchema>;
 
 /**
- * 設備の削除の要求（D-28。Issue #229）。設備を削除すると、設備のデータを、ジョブ（JB-05）が削除する。削除が終わるまで、設備の記録は
+ * 設備の削除の要求（D-28）。設備を削除すると、設備のデータを、ジョブ（JB-05）が削除する。削除が終わるまで、設備の記録は
  * 削除済み（isDeleted）で残り、この記録が、進行の状態（画面の「削除中」・失敗の表示・やり直し）を持つ。
  * 設備ごとではなく、削除の操作ごとに 1 件（ハウスは、配下のロボット・センサーを含む）。
  */
@@ -135,17 +135,17 @@ export const PushSubscriptionRecordSchema = z.object({
   subscriptionId: z.string(),
   userId: UserIdSchema,
   endpoint: z.string().min(1),
-  /** 本文つきの配信に使う暗号鍵（#241）。鍵の保存より前に登録した購読は、持たない（本文なしで送る）。 */
+  /** 本文つきの配信に使う暗号鍵。鍵の保存より前に登録した購読は、持たない（本文なしで送る）。 */
   keys: PushKeysSchema.optional(),
   isActive: z.boolean(),
   createdAt: IsoDateTimeSchema,
-  /** 直近のテスト通知を送った日時（1 分に 1 回までの制限に使う。#159 SC-15-2）。送ったことがなければ、持たない。 */
+  /** 直近のテスト通知を送った日時（1 分に 1 回までの制限に使う。SC-15-2）。送ったことがなければ、持たない。 */
   testSentAt: IsoDateTimeSchema.optional(),
 });
 export type PushSubscriptionRecord = z.infer<typeof PushSubscriptionRecordSchema>;
 
 /**
- * 未登録のコード値（SC-12-5。ADR-0017 の D-23。Issue #158）。取り込みで、定義にないステータスコードとして、不正の品質で保存した値の、
+ * 未登録のコード値（SC-12-5。ADR-0017 の D-23）。取り込みで、定義にないステータスコードとして、不正の品質で保存した値の、
  * コード値ごとの集計。コード値ごとに 1 件。登録済みかどうかは持たない（読むときに、ステータスコードの定義と照らす）。
  */
 export const UnregisteredStatusCodeRecordSchema = z.object({

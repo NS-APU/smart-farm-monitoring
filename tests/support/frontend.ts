@@ -229,7 +229,7 @@ function countStatuses(statuses: readonly EvaluationStatus[]): StatusCounts {
 
 /**
  * 現在の時刻（Date だけ。タイマーは、そのまま）を、`dashboard()` の最終の評価（2026-10-09T03:00:00Z）の 5 分後に固定する
- * （各テストの前後で。評価が更新されていない警告〔最終の評価から 15 分以上。Issue #158〕が、実際の現在の時刻で出ないように）。
+ * （各テストの前後で。評価が更新されていない警告〔最終の評価から 15 分以上〕が、実際の現在の時刻で出ないように）。
  */
 export function pinClockToDashboardFixture(): void {
   beforeEach(() => {

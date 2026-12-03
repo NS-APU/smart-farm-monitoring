@@ -16,7 +16,7 @@ export interface PushStubOptions {
   readonly answer?: 'granted' | 'denied';
   /** 購読の宛先（endpoint）の識別。端末ごとに変える。 */
   readonly device?: string;
-  /** 端末の種類を、User-Agent などの差し替えで再現する（iPhone・iPad の案内の確認。#159 SC-15-8）。省略は、実際のブラウザのまま。 */
+  /** 端末の種類を、User-Agent などの差し替えで再現する（iPhone・iPad の案内の確認。SC-15-8）。省略は、実際のブラウザのまま。 */
   readonly navigatorOverride?: {
     readonly userAgent: string;
     readonly platform: string;
@@ -80,7 +80,7 @@ export async function stubPush(page: Page, options: PushStubOptions = {}): Promi
       }
       const subscriptionObject = () => ({
         endpoint,
-        // 実際のブラウザの購読と同じく、宛先と暗号鍵（p256dh・auth。#241）を返す。値は、ダミー
+        // 実際のブラウザの購読と同じく、宛先と暗号鍵（p256dh・auth）を返す。値は、ダミー
         toJSON: () => ({
           endpoint,
           keys: { p256dh: 'e2e_p256dh-key', auth: 'e2e_auth-secret' },
@@ -126,7 +126,7 @@ export async function deliveredPushes(
   return body.items;
 }
 
-/** Web Push のダミーが、テスト通知として送った内容（購読の識別子。通知の配信の記録には、含まれない。#159 SC-15-2）。 */
+/** Web Push のダミーが、テスト通知として送った内容（購読の識別子。通知の配信の記録には、含まれない。SC-15-2）。 */
 export async function deliveredTestPushes(
   request: APIRequestContext,
 ): Promise<{ subscriptionId: string }[]> {

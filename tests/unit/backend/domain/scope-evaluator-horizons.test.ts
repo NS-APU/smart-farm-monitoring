@@ -1,5 +1,5 @@
 /**
- * 評価の単位の評価（`evaluateScope`）で、評価する視点（`horizons`）を、短期だけに絞ったときの確認（Issue #591。手動入力の保存の直後に、
+ * 評価の単位の評価（`evaluateScope`）で、評価する視点（`horizons`）を、短期だけに絞ったときの確認（手動入力の保存の直後に、
  * 「現在」＝短期の評価だけを、同期で行うため）。
  * - 短期だけに絞った結果は、全視点の結果のうち、短期のものと、すべての項目が一致する
  * - 短期の評価は、直近 7 日（`CURRENT_EVALUATION_READ_DAYS`）の観測値と、7 日より前の累積の基準（設備・項目ごとの最新の値）だけで決まり、
@@ -178,7 +178,7 @@ describe('評価する視点を、短期だけに絞る（horizons）', () => {
         horizons: ['SHORT'],
       });
 
-      // 判定の対象期間は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない（#619 の論点 1）
+      // 判定の対象期間は、直近 24 時間（上限のない設備）。収穫精度は、「現在」を持たない
       const spanHours = (viewpointId: string) =>
         shortRead
           .filter((draft) => draft.viewpointId === viewpointId)

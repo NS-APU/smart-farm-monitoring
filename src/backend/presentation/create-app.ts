@@ -31,7 +31,7 @@ const PASSWORD_CHANGE_ALLOWED_ROUTES: ReadonlySet<string> = new Set([
 export function createApp(deps: ApiDeps, routes: readonly RouteSpec[] = ROUTE_TABLE): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use('*', requestContext(deps.logger));
-  // 関数の URL の直接の呼び出し（CloudFront の秘密のヘッダーがない呼び出し）を、すべて拒否する（Issue #102）。ほかの処理より前
+  // 関数の URL の直接の呼び出し（CloudFront の秘密のヘッダーがない呼び出し）を、すべて拒否する。ほかの処理より前
   if (deps.originVerifySecret !== undefined) {
     app.use('*', originGuard(deps.originVerifySecret, deps.logger));
   }

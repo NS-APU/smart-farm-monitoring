@@ -511,7 +511,7 @@ describe('観点ごとの評価（viewpoint/ の判断基準）', () => {
     expect(VIEWPOINT_DEFINITIONS.map((definition) => definition.id)).toEqual([...VIEWPOINT_IDS]);
   });
 
-  it('短期評価（「現在」）を持つ観点は、重点 2 観点だけ。ほかの 8 観点は、持たない（ADR-0028 の D-1・#619 の論点 1）', () => {
+  it('短期評価（「現在」）を持つ観点は、重点 2 観点だけ。ほかの 8 観点は、持たない（ADR-0028 の D-1）', () => {
     const withoutShort = VIEWPOINT_DEFINITIONS.filter(
       (definition) => !definition.hasShortHorizon,
     ).map((definition) => definition.id);

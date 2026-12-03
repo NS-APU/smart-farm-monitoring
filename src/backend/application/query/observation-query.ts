@@ -2,7 +2,7 @@
  * 参照（Query）: 観測値の一覧（FR-6.4 元データ、FR-6.8 取り込み済みデータ。UC-02・UC-20）。
  * 設備（ハウスは配下のロボット・センサーを含む）、観点（その観点の元データの項目）、カテゴリ・項目・取得元・期間で絞り込み、
  * キーワード（項目・カテゴリ・設備・取得元・状態の表示名、値）で検索する。並べ替え・ページ分割はサーバー側で行う。
- * 計測単位の一覧（listMeasurements。Issue #363）は、1 回の計測（設備・計測日時・取得元）の項目をまとめて返す（日時順だけ）。
+ * 計測単位の一覧（listMeasurements）は、1 回の計測（設備・計測日時・取得元）の項目をまとめて返す（日時順だけ）。
  * `includeUsage` のときは、合計（累積）の項目の手動入力の行に、「評価に使われるか」（`usage`）を付ける（SC-09-4。D-26。`observation-usage.ts`）。
  */
 
@@ -41,7 +41,7 @@ import { judgeObservationUsage } from './observation-usage.ts';
 
 export interface ObservationListParams {
   readonly equipmentId?: EquipmentId | undefined;
-  /** 閲覧範囲（省略は全設備。Issue #330）。範囲外の設備の指定は、存在しないもの（NOT_FOUND）。指定しなければ、範囲内の設備だけ。 */
+  /** 閲覧範囲（省略は全設備）。範囲外の設備の指定は、存在しないもの（NOT_FOUND）。指定しなければ、範囲内の設備だけ。 */
   readonly scope?: EquipmentScope | undefined;
   readonly viewpointId?: string | undefined;
   readonly category?: Category | undefined;

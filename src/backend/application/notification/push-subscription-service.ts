@@ -2,7 +2,7 @@
  * Web Push の購読のユースケース（UC-23。FR-7.2）。購読は、利用者・端末（endpoint）ごと（暫定。dev_spec.md 4章 No.19）。
  * 配信は、通知の作成後に、JB-04 が購読者全員へ行う（notification-service.ts）。購読がなければ、画面内の通知のみ。
  * 公開鍵（VAPID）が設定されていない環境では、購読を受け付けない。
- * テスト通知（設定画面の「テスト通知を送る」。#159 SC-15-2）は、自分のこの端末（この購読）だけへ、1 分に 1 回まで送る。通知の記録には、残さない。
+ * テスト通知（設定画面の「テスト通知を送る」。SC-15-2）は、自分のこの端末（この購読）だけへ、1 分に 1 回まで送る。通知の記録には、残さない。
  */
 
 import { createHash } from 'node:crypto';
@@ -29,7 +29,7 @@ export interface PushSubscriptionService {
   status(userId: UserId, endpoint?: string): Promise<PushStatusResponse>;
   /**
    * 購読を登録する（同じ利用者・端末は上書き）。公開鍵の設定がなければ SERVICE_UNAVAILABLE。
-   * `keys` は、本文つきの配信に使う暗号鍵（#241）。なければ、本文なしで配信する。
+   * `keys` は、本文つきの配信に使う暗号鍵。なければ、本文なしで配信する。
    */
   subscribe(userId: UserId, endpoint: string, keys?: PushKeys): Promise<void>;
   /** 購読を解除する。endpoint を指定しなければ、利用者の購読をすべて解除する。 */
