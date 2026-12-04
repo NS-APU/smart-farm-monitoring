@@ -121,8 +121,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト。旧 `evaluation`）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
 5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
 6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010。**2026-10-20 に、確認済み**。自分の IP と一致した）
-7. **ジョブ（EventBridge。ADR-0011）の確認**（**確認済み**。2026-10-20。結果は、ADR-0011 の「検証」）: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータと S3 のファイルのモックを追加する）
-8. **合成データの生成（デモ。ADR-0012）の確認**（**確認済み**。2026-10-20。結果は、ADR-0012 の「検証」）: スタックの出力 `DemoFeedFunctionName` の関数のロググループで、`合成データのファイルを置きました`（`files`: 8）が 15 分ごとに出ること、失敗（`level error`）がないこと。`aws s3 ls s3://<FileServerBucketName>/ --recursive` で、`robot/robot-<時刻>.json`・`environment-sensor/sensor-<時刻>.csv` が増えること（直近の区間の分。3 日で自動で消える）。`pnpm demo-data seed` でデモの設備を入れた状態で、取り込み（JB-01）が、置いたファイルを読み、画面のダッシュボードの「最終のデータ取得」が新しくなること。**検索の文字列は、英数字だけにする**（`EXECUTED`・`level error` など）
+7. **ジョブ（EventBridge。ADR-0011）の確認**（**確認済み**。2026-10-20。結果は、ADR-0011 の「検証」）: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータの投入と、デモ用の HTTP 配信の設定で、取り込み元を用意する）
 
 ### 開発サイトと本番サイトの切り替え・Environment の改名の移行（ADR-0013）
 
@@ -214,7 +213,7 @@ Remove-Item Env:PERSISTENCE, Env:DYNAMODB_OBSERVATIONS_TABLE, Env:DYNAMODB_MAIN_
 - `reset` が消すもの: DynamoDB の観測値のテーブルの全項目と、Main テーブルの、ユーザー（`USER`）・ログイン失敗の記録（`LOGINFAIL`）・ジョブのロック（`JOBLOCK`）以外の全項目。テーブルの定義は、変えない。消したあと、ステータスコードの初期データは、入れ直す
 - AWS のエラーは、**名前だけ**が出力される（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）
 - 使う AWS のプロファイルに必要な権限: DynamoDB の 2 テーブルの読み書き・Scan・削除
-- **状態: 確認済み**（2026-10-20。`seed`・`reset`（`--yes` なし・あり）・ユーザーが残ること・投入し直し。結果は、ADR-0012 の「検証」）。S3 のファイルがある状態での `reset --yes` も、確認済み（生成の Lambda のあと。2026-10-20）。operations.md 7.5
+- **状態: 確認済み**（2026-10-20。`seed`・`reset`（`--yes` なし・あり）・ユーザーが残ること・投入し直し。結果は、ADR-0012 の「検証」）。operations.md 7.5
 - **開発サイト専用**。**本番サイトでは、実行できない**（環境変数 `SFM_ENVIRONMENT=production` のとき、`seed`・`reset` とも、何もせずに終了する安全装置。本番サイトは、合成データを入れず、`reset` は、実データを消すため）
 
 ### AWS に、手元のバックエンドを向けて確認する（Cognito・DynamoDB）
@@ -435,4 +434,4 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 
 ## 外部サービス
 
-開発・テストに、外部サービスは不要（農業情報基盤・Web Push は、ローカルのモック。ファイルサーバーは、HTTP のテスト用サーバー・`pnpm dev:demo-feed`。dev_spec.md 3.5）。本番の接続先: ファイルサーバーは未確定（Q-002）。農業情報基盤は、NGSI-LD（`FEDERATION_MODE=ngsi-ld`。接続先は画面で設定。ADR-0024。手順は federation-platform-setup.md）。
+開発・テストに、外部サービスは不要（農業情報基盤・Web Push は、ローカルのモック。ファイルサーバーは、HTTP のテスト用サーバー・`pnpm dev:demo-feed`。dev_spec.md 3.5）。本番の接続先: ファイルサーバーは、こちらで用意するもの（ADR-0027）。農業情報基盤は、NGSI-LD（`FEDERATION_MODE=ngsi-ld`。接続先は画面で設定。ADR-0024。手順は federation-platform-setup.md）。
