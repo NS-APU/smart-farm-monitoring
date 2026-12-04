@@ -107,7 +107,7 @@ API の Lambda の関数の URL は、認証なし（ADR-0006）で、CloudFront
 | 7.2 デプロイ | 手元からのデプロイ（`diff` → `deploy`）と、GitHub Actions 経由（「Deploy development」（旧「Deploy evaluation」）。API の Lambda・Cognito・DynamoDB の構成）の両方を、**確認済み**（手元: 2026-10-20、GitHub Actions: その変更のマージ後。ユーザーが実行） |
 | 7.3 ロールバック | **確認済み**（2026-10-20）。手元で、前の版（`origin/develop`）を別の場所（git worktree）に置いてデプロイし、`/health` を確認し、現在の版に戻した。失敗時の自動ロールバック、`git revert` の PR 経由は、未実施 |
 | 7.4 初期ユーザーの作成 | 確認済み（2026-10-16） |
-| 7.5 データの初期化 | **確認済み**（2026-10-20・21）。`pnpm demo-data seed / reset`（`--yes` なしの確認・`--yes` の削除・ユーザーが残ること・投入し直し）は、AWS で確認済み（ADR-0012 の「検証」）。`reset --yes` は、S3 のファイルがある状態でも、確認済み。**ユーザーを含む全データの削除 → 再デプロイ → 最初のユーザーの作成 → 再投入**（7.5 の前半）も、**確認済み**（2026-10-21。ADR-0012 の「検証」）。 |
+| 7.5 データの初期化 | **確認済み**（2026-10-20・21）。`pnpm demo-data seed / reset`（`--yes` なしの確認・`--yes` の削除・ユーザーが残ること・投入し直し）は、AWS で確認済み（ADR-0012 の「検証」）。**ユーザーを含む全データの削除 → 再デプロイ → 最初のユーザーの作成 → 再投入**（7.5 の前半）も、**確認済み**（2026-10-21。ADR-0012 の「検証」）。 |
 | 7.6 障害時の確認（ログの見方） | **確認済み**（2026-10-20）。ロググループの特定、`aws logs tail`、Logs Insights のクエリ |
 | [backup-restore.md](./backup-restore.md) の復元（PITR。復元 A）・同名での置き換えの機構（復元 B。一時テーブルで試験）・設定値（ログ 30 日・PITR 35 日） | **確認済み**（2026-10-20）。本番のテーブルを置き換える操作そのものは、実施していない |
 
@@ -162,10 +162,10 @@ API の Lambda の関数の URL は、認証なし（ADR-0006）で、CloudFront
   5. Cognito のユーザープールを削除する（コンソールで、削除の保護を無効にして削除）
   6. 再作成する（GitHub Actions の「Deploy development」。**`SiteUrl` は、新しくなる**）。新しいテーブル名・ユーザープールの ID・`SiteUrl` を、控える
   7. 最初のユーザーを作る（7.4）
-  8. デモデータを投入する（`pnpm demo-data seed`）。生成の Lambda（15 分ごと）・取り込みは、そのまま動く。デモの取り込みを HTTP の配信に向けるときは、続けて `pnpm demo-data use-http-feed`（下の「デモ用の HTTP 配信」。ADR-0025）
+  8. デモデータを投入する（`pnpm demo-data seed`）。取り込み（JB-01）は、そのまま動く。デモの取り込みを HTTP の配信に向けるときは、続けて `pnpm demo-data use-http-feed`（下の「デモ用の HTTP 配信」。ADR-0025）
 - **デモデータの投入・リセット**（ユーザーを残して、データだけを作り直す）: 手元で、`pnpm demo-data` を実行する（[commands.md](../00_project/commands.md) の「デモデータの投入とリセット」。ADR-0012）。本番の組み立て（`APP_MODE=production`）は、`SEED_MODE`・開発用 API を使えないため、別の入口とした。
   - `pnpm demo-data seed`: デモの設備・直近 3 日分の合成データ・評価を投入する。設備がすでにあれば、何もしない
-  - `pnpm demo-data reset`: **何も消さず**、消す対象の件数を示す。`pnpm demo-data reset --yes` で、ユーザー・ログインの試行回数の記録・ジョブのロック以外の全データと、S3 のファイルを消す（**元に戻せない**。必要なら、先に、オンデマンドバックアップを取る。[backup-restore.md](./backup-restore.md)）
+  - `pnpm demo-data reset`: **何も消さず**、消す対象の件数を示す。`pnpm demo-data reset --yes` で、ユーザー・ログインの試行回数の記録・ジョブのロック以外の全データを消す（**元に戻せない**。必要なら、先に、オンデマンドバックアップを取る。[backup-restore.md](./backup-restore.md)）
   - `pnpm demo-data use-http-feed --url <DemoFeedUrl の値>`（または環境変数 `DEMO_FEED_URL`。`seed` にも `--url` を付けられる）: **取り込みを、デモ用の HTTP 配信に向ける**（ADR-0025）。取り込み元（ロボット・環境センサー）の接続と、デモの設備ごとの接続（ADR-0026）を、HTTP（認証なし）にし、デモの設備（`ROBOT-01`・`SENSOR-01`）にファイルのパスを設定する。何度実行しても同じ。デモの設備がなければ、先に `seed`。URL（スタックの出力 `DemoFeedUrl`）は、チャット・Issue・PR に貼らない。実行後、SC-11 の設備ごとの「接続テスト」と「即時取得」で、確認する（Function URL が `HEAD` に `Last-Modified` つきで応答することは、実際の環境で、未確認）。接続方式は HTTP の 1 つだけ（MOCK は廃止した。ADR-0025 の PR 3b）。ローカルのデモは、`pnpm dev:demo-feed`（commands.md）
   - 消したあとは、`seed` で投入し直す。評価の直前に、`reset --yes` → `seed` で、最新の状態にできる
   - 投入したデータの鮮度は、**取り込み（JB-01）が、デモ用の HTTP 配信（ADR-0025）から、定期に取得する**ことで保つ。配信は、リクエストごとに、現在の時刻の直近 4 区間のデータを返す。**`reset` は、設備と取り込みの設定（接続）も消す**ため、`reset` のあとは、`seed` と `use-http-feed` を、続けて実行する（`DEMO_FEED_URL` を指定すれば、`seed` だけで、同じことをする）。設備がない間に取り込みが走ると、その区間のファイルは、設備が見つからないとして棄却され、取り込み済みの扱いになる
@@ -590,7 +590,7 @@ aws ssm delete-parameter --region $region --name /sfm/development/file-server/en
    Remove-Item Env:SFM_ENVIRONMENT   # 必ず消す（以降のコマンドが、本番を向かないように）
    ```
 4. **デプロイ**: GitHub の Actions → 「Deploy production」→ Run workflow（Branch: `main`）→ 承認者が、Review deployments で承認する。ログの `SiteUrl` が、本番サイトの URL
-5. **確認**: `<SiteUrl>/health` が、`{"status":"ok",…}` を返す。最初のユーザー（9.5）でログインできる。取り込み（JB-01）が、失敗しない（空のバケットなので、ファイル 0 件で終わる。取り込みの失敗の通知が出ない）。合成データの生成の Lambda が、ない
+5. **確認**: `<SiteUrl>/health` が、`{"status":"ok",…}` を返す。最初のユーザー（9.5）でログインできる。取り込み（JB-01）が、失敗しない（空のバケットなので、ファイル 0 件で終わる。取り込みの失敗の通知が出ない）。デモ用の HTTP 配信の Lambda が、ない
 
 ### 9.3 デプロイ（更新）
 
