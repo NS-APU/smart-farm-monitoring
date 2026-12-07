@@ -69,6 +69,8 @@
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報 |
 | [30_quality](../30_quality/) | [test-policy.md](../30_quality/test-policy.md) | テスト方針 |
 | | [test.spec.md](../../test-result/test.spec.md)（`test-result/` に置く） | テスト仕様書（E2E・単体・結合・負荷テストの、対応する UC・概要・詳細。UC・FR・NFR との対応） |
+| | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 24 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
+| | [test-spec/e2e/scenarios.md](../30_quality/test-spec/e2e/scenarios.md) | E2E のシナリオテストの仕様（複数の UC・利用者をまたぐシナリオと、画面の部品ごとのシナリオ） |
 | | [test-spec/stress.md](../30_quality/test-spec/stress.md) | 負荷テストの仕様（目的・共通の仕様・許容時間と根拠・データ規模・テスト・制約・実行方法） |
 | [40_operations](../40_operations/) | [git-workflow.md](../40_operations/git-workflow.md) | Git・ブランチ・PR運用 |
 | | [operations.md](../40_operations/operations.md) | 運用手順（環境ごとの設定・起動停止・ログの見方・異常の通知への対応・定期作業・配信の前提。評価環境（AWS）のデプロイ・ロールバック・初期ユーザー・データの初期化・障害時の確認） |
