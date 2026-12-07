@@ -187,13 +187,13 @@ describe('観点の詳細のドロワー: 開く', () => {
     ).toBe('/satisfaction?periodDays=60');
   });
 
-  it('期間を選んでいないとき、「ページで開く」は、観点の既定の期間（7 日。満足度は 30 日）を付ける', async () => {
+  it('期間を選んでいないとき、「ページで開く」は、表示の既定の期間（全観点で 30 日）を付ける', async () => {
     renderPath('/?viewpoint=safety');
 
     const dialog = await screen.findByRole('dialog', { name: '安全性の詳細' });
 
     expect(within(dialog).getByRole('link', { name: 'ページで開く' }).getAttribute('href')).toBe(
-      '/viewpoints/safety?periodDays=7',
+      '/viewpoints/safety?periodDays=30',
     );
   });
 });

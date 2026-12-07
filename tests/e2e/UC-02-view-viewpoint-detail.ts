@@ -102,7 +102,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(
       page
         .getByTestId('diagnosis-period')
-        .getByText('判定の対象期間: 2026/10/02 12:00:00 〜 2026/10/09 12:00:00'),
+        .getByText('判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00'),
     ).toBeVisible();
     // 3. メトリクスの良否を確認する（値と、指標ごとの判定）
     await expectMetric(page, 'temperatureCelsius', { value: '40.0℃', judgement: '異常' });
@@ -155,7 +155,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     request,
   }, testInfo) => {
     await prepare(request);
-    // 2日前は正常（20℃）、直近は異常（40℃）→ 短期は異常、長期（7日の平均 30℃）は注意
+    // 2日前は正常（20℃）、直近は異常（40℃）→ 短期は異常、長期（既定の 30 日の平均 30℃）は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -168,9 +168,9 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('判定の対象期間: 2026/10/08 12:00:00 〜 2026/10/09 12:00:00');
-    await expect(long).toContainText('期間の評価（直近7日）');
+    await expect(long).toContainText('期間の評価（直近30日）');
     await expect(long).toContainText('注意');
-    await expect(long).toContainText('判定の対象期間: 2026/10/02 12:00:00 〜 2026/10/09 12:00:00');
+    await expect(long).toContainText('判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00');
     await expect(short).toContainText('評価: 2026/10/09 12:00:00');
     await expect(long).toContainText('評価: 2026/10/09 12:00:00');
     // 見出しは、観点名だけ（短期・長期の悪い方への合成のステータスは、示さない）
@@ -1322,11 +1322,17 @@ test.describe('元データ: 分析に使った取り込みデータ・手動入
       ),
     );
 
-    await openDetail(page, 'environmentalAdaptability');
+    await openDetail(page, 'environmentalAdaptability', '?periodDays=7');
     await expandPanel(page, 'source-data');
 
     // 直近7日の環境の4件のみ（10日前の4件と、収穫数は含めない）
     await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(4);
+    await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
+
+    // 期間を選ばないとき（表示の既定の 30 日）は、10日前の 4 件も含める（収穫数は、ほかの観点の項目のため、含めない）
+    await openDetail(page, 'environmentalAdaptability');
+    await expandPanel(page, 'source-data');
+    await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(8);
     await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
   });
 });

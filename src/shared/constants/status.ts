@@ -65,10 +65,16 @@ export const STATUS_SEVERITY: Readonly<Record<JudgedStatus, number>> = {
 export const HORIZONS = ['SHORT', 'LONG'] as const;
 export type Horizon = (typeof HORIZONS)[number];
 
-/** 長期視点の期間（日）。既定は 7（FR-5.6）。 */
+/** 長期視点の期間（日）。表示の既定は 30（FR-5.6）。 */
 export const PERIOD_DAYS_OPTIONS = [1, 7, 30, 60, 90] as const;
 export type PeriodDays = (typeof PERIOD_DAYS_OPTIONS)[number];
-export const DEFAULT_PERIOD_DAYS: PeriodDays = 7;
+/** 表示の既定の長期の期間（日）。画面で期間を選んでいないときの表示（ダッシュボード・観点の詳細・推移）に使う（ADR-0028）。 */
+export const DEFAULT_PERIOD_DAYS: PeriodDays = 30;
+/**
+ * 最終ステータス（通知・連携・変化の記録の基準）に使う長期の期間（日。満足度を除く）。表示の既定（30 日）とは別で、7 日のまま。
+ * 長い期間では、直近の悪化が薄まり、通知が遅れるため。
+ */
+export const STATUS_BASIS_PERIOD_DAYS: PeriodDays = 7;
 
 export const EQUIPMENT_TYPES = ['FACILITY', 'ROBOT', 'SENSOR'] as const;
 export type EquipmentType = (typeof EQUIPMENT_TYPES)[number];

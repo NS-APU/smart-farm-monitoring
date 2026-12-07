@@ -99,7 +99,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await expect(operability.locator('.action')).toHaveCount(0);
     // 判定の対象期間は、「期間の評価」の見出しに示し（満足度は、既定の期間が 30 日で違うため、その旨も）、カードごとには示さない
     await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
-      '期間の評価（直近7日。満足度は直近30日）',
+      '期間の評価（直近30日）',
     );
     await expect(page.locator('.viewpoint-card .evaluated-period')).toHaveCount(0);
     await expect(page.getByTestId('evaluated-period-common')).toHaveCount(0);
@@ -1354,7 +1354,7 @@ test.describe('区画の見出しと、観点のカードの構成', () => {
       '推奨アクション',
       '収穫の情報',
       '現在',
-      '期間の評価（直近7日。満足度は直近30日）',
+      '期間の評価（直近30日）',
     ]);
     // 内訳には、見える見出し（h3「状態ごとの観点の数」）がない。表の名前（読み上げ用）は残る
     await expect(page.getByTestId('breakdown').getByRole('heading')).toHaveCount(0);

@@ -34,7 +34,6 @@ import {
   defaultPeriodDays,
   findViewpointMeta,
   KEY_VIEWPOINT_IDS,
-  SATISFACTION_DEFAULT_PERIOD_DAYS,
 } from '@smart-farm/shared/constants/viewpoints';
 import {
   DEFAULT_PERIOD_DAYS,
@@ -110,17 +109,13 @@ export function viewpointPath(
 }
 
 /**
- * 「期間の評価」の見出し（判定の対象期間つき。カードごとには示さない）。期間を選んでいないときは、既定の期間と、満足度の期間（既定が違うため）。
- * 期間を選んだときは、満足度も、選んだ期間で評価するため、選んだ期間だけ。
+ * 「期間の評価」の見出し（判定の対象期間つき。カードごとには示さない）。期間を選んでいないときは、表示の既定の期間（全観点で同じ）。
+ * 期間を選んだときは、選んだ期間（満足度も、選んだ期間で評価する）。
  */
 export function periodSectionTitle(selectedPeriodDays: PeriodDays | undefined): string {
   const { dashboard } = MESSAGES;
-  if (selectedPeriodDays !== undefined) {
-    return dashboard.periodTitleWithPeriod(dashboard.periodDays[selectedPeriodDays]);
-  }
-  return dashboard.periodTitleWithSatisfaction(
-    dashboard.periodDays[DEFAULT_PERIOD_DAYS],
-    dashboard.periodDays[SATISFACTION_DEFAULT_PERIOD_DAYS],
+  return dashboard.periodTitleWithPeriod(
+    dashboard.periodDays[selectedPeriodDays ?? DEFAULT_PERIOD_DAYS],
   );
 }
 

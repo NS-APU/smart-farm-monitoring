@@ -26,7 +26,7 @@ const BANDS = [
   ['data-info', 'データの情報'],
   ['actions', '推奨アクション'],
   ['current', '現在'],
-  ['period', '期間の評価（直近7日。満足度は直近30日）'],
+  ['period', '期間の評価（直近30日）'],
 ] as const;
 
 beforeEach(() => {
@@ -335,7 +335,7 @@ describe('「データの情報」の帯', () => {
     expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
     expect(screen.queryByText(/判定の対象期間/)).toBeNull();
     expect(within(await bandOf('period')).getByRole('heading', { level: 2 }).textContent).toContain(
-      '直近7日',
+      '直近30日',
     );
   });
 });

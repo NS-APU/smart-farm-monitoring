@@ -213,9 +213,7 @@ describe('画面のタイトル・見出し・通知の件数（V-154・V-163・
 
     expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: '現在' })).toBeDefined();
-    expect(
-      screen.getByRole('heading', { level: 2, name: '期間の評価（直近7日。満足度は直近30日）' }),
-    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: '期間の評価（直近30日）' })).toBeDefined();
     expect(screen.getByRole('table', { name: '状態ごとの観点の数（全 3 観点）' })).toBeDefined();
   });
 

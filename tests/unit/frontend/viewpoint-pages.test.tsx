@@ -129,14 +129,14 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
     ).toEqual(['直近 24 時間', '直近7日', '直近30日', '直近60日', '直近90日']);
   });
 
-  it('期間を選んでいないときは、期間を送らず（観点ごとの既定。満足度は 30 日）、期間の選択は、直近7日を示す', async () => {
+  it('期間を選んでいないときは、期間を送らず（表示の既定。全観点で 30 日）、期間の選択は、直近30日を示す', async () => {
     const { calls } = renderPath('/');
 
     await screen.findByRole('heading', { name: '安全性' });
 
     expect(dashboardCalls(calls)[0]?.query.has('periodDays')).toBe(false);
     expect(dashboardCalls(calls)[0]?.query.get('horizon')).toBe('LONG');
-    expect(screen.getByLabelText<HTMLSelectElement>('期間').value).toBe('7');
+    expect(screen.getByLabelText<HTMLSelectElement>('期間').value).toBe('30');
   });
 
   it('古い URL の視点（horizon=SHORT）は、使わず、長期で取得する。期間を選ぶと、URL から視点が外れる', async () => {
@@ -168,12 +168,12 @@ describe('ダッシュボード: 操作（対象のハウス・期間・更新�
     );
   });
 
-  it('不正なクエリは、既定値（直近7日）として扱う', async () => {
+  it('不正なクエリは、既定値（直近30日）として扱う', async () => {
     renderPath('/?horizon=MIDDLE&periodDays=5');
 
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(screen.getByLabelText<HTMLSelectElement>('期間').value).toBe('7');
+    expect(screen.getByLabelText<HTMLSelectElement>('期間').value).toBe('30');
   });
 
   it('「対象」は、ハウスだけを選べる（ロボット・センサーは、選択肢にない）。選ぶと、そのハウスで取得し直す', async () => {
@@ -306,7 +306,7 @@ describe('ダッシュボード: 表示', () => {
 
     expect(
       within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
-    ).toBe('期間の評価（直近7日。満足度は直近30日）');
+    ).toBe('期間の評価（直近30日）');
     expect(document.querySelectorAll('.viewpoint-card .evaluated-period')).toHaveLength(0);
     expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
   });
@@ -366,7 +366,7 @@ describe('ダッシュボード: 表示', () => {
     expect(screen.queryByText(/判定の対象期間/)).toBeNull();
     expect(
       within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
-    ).toBe('期間の評価（直近7日。満足度は直近30日）');
+    ).toBe('期間の評価（直近30日）');
   });
 
   it('カードの詳細へのリンクは、題名の 1 つだけ（「詳細を見る」の二重のリンクはない）', async () => {
@@ -481,12 +481,7 @@ describe('ダッシュボード: 状態の見せ方', () => {
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      'データの情報',
-      '推奨アクション',
-      '現在',
-      '期間の評価（直近7日。満足度は直近30日）',
-    ]);
+    ).toEqual(['データの情報', '推奨アクション', '現在', '期間の評価（直近30日）']);
     expect(screen.queryByRole('heading', { name: '状態ごとの観点の数' })).toBeNull();
   });
 

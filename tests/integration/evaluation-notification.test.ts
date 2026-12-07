@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { satisfactionItemKey } from '@smart-farm/shared/constants/items';
 import { SATISFACTION_TARGET_VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { NotificationIdSchema, toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
+import { DashboardResponseSchema } from '@smart-farm/shared/schemas/evaluation';
 import { getDefaultCriteria } from '../../src/shared/constants/default-criteria.ts';
 import { CUSTOM_CRITERIA_NOTE } from '../../src/backend/domain/evaluation/messages.ts';
 import { createEvaluationService } from '../../src/backend/application/evaluation/evaluation-service.ts';
@@ -555,6 +556,44 @@ describe('異常検知と通知（UC-10）', () => {
       expect(notification?.status).toBe('CAUTION');
       expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
       expect(notification?.message).toContain('温度 30.0℃（注意）');
+    });
+
+    it('通知・連携の基準（最終ステータス）の期間は 7 日のまま。表示の既定の期間は 30 日で、30 日では正常でも、7 日で悪ければ通知する', async () => {
+      const context = await setup();
+      // 8 日前から 20 日前までは、毎日 22℃（正常）。直近 7 日には、60℃ と 22℃（平均 41℃ = 異常）。30 日の平均は、正常の範囲
+      const baseline = Array.from({ length: 13 }, (_, index) =>
+        temperature(22, new Date(TEST_NOW.getTime() - (8 + index) * 24 * HOUR_MS).toISOString()),
+      );
+      await context.container.repositories.observations.saveMany([
+        ...baseline,
+        temperature(60, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      // 通知は、7 日の評価（異常）で出る
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('ERROR');
+      expect(notification?.message).toContain('［期間の評価］');
+      // 画面の既定（期間を選ばない）は、30 日の評価（正常）。7 日を選ぶと、異常
+      const defaultView = DashboardResponseSchema.parse(
+        await (await context.request(`/dashboard?equipmentId=${SENSOR_ID}&horizon=LONG`)).json(),
+      );
+      const card = defaultView.viewpoints.find(
+        (item) => item.viewpointId === 'environmentalAdaptability',
+      );
+      expect(defaultView.periodDays).toBe(30);
+      expect(card?.statuses.long).toBe('NORMAL');
+      const sevenDays = DashboardResponseSchema.parse(
+        await (
+          await context.request(`/dashboard?equipmentId=${SENSOR_ID}&horizon=LONG&periodDays=7`)
+        ).json(),
+      );
+      expect(
+        sevenDays.viewpoints.find((item) => item.viewpointId === 'environmentalAdaptability')
+          ?.statuses.long,
+      ).toBe('ERROR');
     });
 
     it('「期間の評価」だけが悪いとき（「現在」は正常）は、［期間の評価］と、「期間の評価」の診断メッセージ', async () => {
