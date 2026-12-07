@@ -18,10 +18,8 @@ smart-farm-monitoring/
 │   ├── frontend/  # フロントエンド（React + Vite の SPA。pages/・components/・hooks/・api/・auth/・router/・push/・i18n/・styles/、public/＝サービスワーカー・マニフェスト・アプリのアイコン・テーマの初期適用スクリプト）
 │   └── shared/    # 共通コード（constants/・schemas/ の定数・Zod スキーマ・型、errors.ts・time.ts・omit-undefined.ts・criteria-text.ts・observation-list-period.ts などの補助）
 ├── infra/         # IaC（AWS CDK。顧客評価環境のサーバーレス構成。bin/ のエントリ・lib/ のスタック（評価環境・証明書・GitHub の OIDC・データ（DynamoDB））・test/ のテスト。API の Lambda は、バックエンド本体 `src/backend/runtime/lambda.ts` を、esbuild でまとめて配る。ADR-0006・ADR-0007・ADR-0009）
-├── scripts/       # 補助スクリプト（generate-app-icons.ts: アプリのアイコンの生成。e2e-parallel.ts: E2E の並列実行）
+├── scripts/       # 補助スクリプト（e2e-parallel.ts: E2E の並列実行）
 ├── .license-check/  # 依存パッケージのライセンス確認のレポート（license-report.md。コピーレフトの検出と対応、全依存の一覧）
-├── .speccheck/    # ユースケースごとの整合性チェックレポート（UC-NN-<英語の概略名>.md。要件・設計・実装・テストの対応と、不足・食い違いの記録）
-├── .vscode/       # エディタ（VS Code）の設定（settings.json。cSpell の用語）
 ├── tests/
 │   ├── unit/          # 単体テスト（src/ と同じ階層構成: backend・frontend・shared）
 │   ├── integration/   # 結合テスト
@@ -67,8 +65,7 @@ docs/
 │   └── adr/            # 設計判断の記録（ADR）
 ├── 20_development/   # 実装・開発規約
 ├── 30_quality/       # テスト・品質保証
-├── 40_operations/    # 運用・保守・リリース
-└── 50_references/    # 外部資料・参考情報
+└── 40_operations/    # 運用・保守・リリース
 ```
 
 | ディレクトリ | 内容 | 置くもの（例） |
@@ -83,7 +80,6 @@ docs/
 | [20_development](../20_development/) | 実装・開発規約 | コーディング規約、セキュリティ・機密情報、開発環境構築手順 |
 | [30_quality](../30_quality/) | テスト・品質保証 | テスト計画、テスト方針 |
 | [40_operations](../40_operations/) | 運用・保守・リリース | Git・ブランチ・PR運用、運用手順（operations.md）、バックアップ・復元（backup-restore.md）、デプロイ手順、リリース手順 |
-| [50_references](../50_references/) | 外部資料・参考情報 | 論文、外部仕様書、調査メモ |
 
 - ファイル単位の一覧は [document-index.md](./document-index.md) を参照する
 - ドキュメントの置き方・書き方・更新の決まりは [documentation-guidelines.md](./documentation-guidelines.md) を参照する

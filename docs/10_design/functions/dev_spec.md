@@ -48,7 +48,7 @@ smart-farm-monitoring/
 │   ├── smoke/                            # サーバーレス環境のスモークテスト・性能の実測（Playwright。smoke-NN-<英語の概略名>.ts。補助は support/。6.6）
 │   ├── fixtures/                         # 合成データ（HTTP のテスト用ファイルサーバーに置くファイル）
 │   └── support/                          # テストの補助（組み立て・データ生成・API のスタブ・画面の単体テストの描画）
-├── scripts/                      # 補助スクリプト（generate-app-icons.ts: アプリのアイコン〔仮の絵柄〕の生成）
+├── scripts/                      # 補助スクリプト（e2e-parallel.ts・e2e-parallel-args.ts: E2E の並列実行）
 └── test-result/                  # テストの出力（Git 管理外。カバレッジ、スクリーンショット、レポート、E2E_VIDEO=1 のときの動画）
 ```
 
