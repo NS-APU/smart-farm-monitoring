@@ -1,0 +1,454 @@
+# 単体・結合テストの仕様: バックエンド: アプリケーション層
+
+目的: バックエンド: アプリケーション層の単体・結合テスト（Vitest）の、対象のコード・概要・関連する UC・テストの検証内容を示す。テスト名・グループは、テストのコードと一致させる。
+
+## `tests/unit/backend/application/auth.test.ts`
+
+### 対象のコード
+
+- `src/backend/application/auth/access-policy.ts`（認可の方針。ロール定義から権限を引く。`createAccessPolicy`、`DEFAULT_ROLE_CONFIG`）
+- `src/backend/application/auth/auth-service.ts`（認証サービス。認証のポートの応答を API の応答の形に変換する。`createAuthService`）
+
+### 概要
+
+認可の方針（ロール → 権限）と、認証サービスの単体テスト。認証のポートは、スタブにする（外側の層に依存しない）。describe は 2 つ（認可の方針、認証サービス）。
+
+- 認証サービスのテストは、認証のポート（`login`・`refresh`・`logout`・`verifyAccessToken`）を `vi.fn` のスタブにする。アクセストークンの有効期限は 2026-10-09T03:30:00Z、リフレッシュトークンの有効期限は 2026-10-16T03:00:00Z、利用者は user-1（ロール viewer）。`verifyAccessToken` は、トークンが 'valid' のときだけ利用者を返し、それ以外は null を返す。
+- 時計の固定はない（時計を使う処理は検証しない）。
+
+### 関連する UC
+
+UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユーザーのロールの前提。
+
+### テスト詳細
+
+#### 認可の方針（ロール → 権限）
+
+| ID                     | テスト名                                  | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| U-auth-001 | ロールに割り当てた権限だけを持つ          | 前提: ロール admin（権限 user:manage・criteria:edit）と、viewer（権限なし）の方針。操作: `permissionsOf`・`can`・`roleIds` を呼ぶ。期待結果: `permissionsOf('admin')` は ['user:manage','criteria:edit']。`can('admin','user:manage')` は true。`can('admin','equipment:manage')`（割り当てていない権限）は false。`can('viewer','user:manage')` は false。`roleIds` は ['admin','viewer']。 |
+| U-auth-002 | 未知のロールは、権限を持たない            | 前提: 同じ方針。操作: 'admin'・'unknown'・'toString' で `isKnownRole`、'unknown' で `permissionsOf`・`can` を呼ぶ。期待結果: `isKnownRole('admin')` は true。'unknown' は false。'toString'（Object のプロトタイプにある名前）も false。`permissionsOf('unknown')` は []。`can('unknown','user:manage')` は false。                                                                            |
+| U-auth-003 | 既定は、管理者（全権限）と一般（手動入力のみ）の 2 ロール | 前提: `DEFAULT_ROLE_CONFIG` から方針を作る。操作: `roleIds`・`roleOptions`・`permissionsOf` を呼ぶ。期待結果: `roleIds` は ['admin', 'general']。`roleOptions` は 管理者（admin）・一般（general）。`permissionsOf('admin')` は `PERMISSIONS`（全権限）。`permissionsOf('general')` は ['manual-entry:write']。 |
+| U-auth-004 | 既定のロールに、農作業者（worker）はない。以前のロールの値は、未知のロールとして、権限を持たない | 前提: 同じ方針。操作: `isKnownRole('worker')`・`permissionsOf('worker')`。期待結果: false・[]。 |
+| U-auth-005 | 取り込みの状況・ログの閲覧の権限（ingestion:read）は、管理者だけが持つ | 前提: 同じ方針。操作: `can('admin', 'ingestion:read')`・`can('general', 'ingestion:read')`。期待結果: true・false。`PERMISSIONS` に `ingestion:read` を含む。 |
+
+#### 認証サービス
+
+| ID                     | テスト名                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| U-auth-004 | ログイン・更新の応答に、有効期限（ISO 8601）と、ロールの権限を含める | 前提: ロール viewer（権限 audit:read）の方針。ポートのスタブは、セッション（トークン 'a'・'r'）を返す。操作: `login('user-1','pw','client')` と `refresh('r')` を呼ぶ。期待結果: ログインの応答は、accessToken 'a'、refreshToken 'r'、accessTokenExpiresAt '2026-10-09T03:30:00.000Z'、refreshTokenExpiresAt '2026-10-16T03:00:00.000Z'（Date を ISO 8601 の文字列に変換）、user {userId 'user-1'、userName 'ユーザー'、role 'viewer'、permissions ['audit:read']} と等しい。更新の応答はログインの応答と等しい。ポートの `login` が `{userId:'user-1', password:'pw'}` と 'client' で呼ばれた。 |
+| U-auth-005 | 有効なトークンから、権限つきの利用者を返す。無効なトークンは null    | 前提: 同じ。操作: `authenticate('valid')` と `authenticate('invalid')` を呼ぶ。期待結果: 'valid' は、userId 'user-1'、permissions ['audit:read'] を含む。'invalid' は null。                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| U-auth-006 | ログアウトを、認証のポートへ伝える                                   | 前提: 同じ。操作: `logout('a')` を呼ぶ。期待結果: ポートの `logout` が引数 'a' で呼ばれた。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+## `tests/unit/backend/application/auto-target.test.ts`
+
+### 概要
+
+自動取り込みの対象の判定（ADR-0016 の D-12）の単体テスト。 設備は、取り込み元が有効で、種別が同じで、取得先がある（設備ごとのファイルパスを持つ。ファイルサーバーは HTTP。ADR-0023）とき、 自動取り込みの対象。対象でない設備（手動のみの運用）は、「古い」「未取得」の警告を出さない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-auto-target-001 | 自動取り込みの対象 | 取り込み元が有効で、種別が同じで、設備にファイルパスがあれば、対象 |
+| U-auto-target-002 | 自動取り込みの対象 | 取り込み元が無効なら、ファイルパスがあっても、対象でない |
+| U-auto-target-003 | 自動取り込みの対象 | 種別が違う取り込み元だけなら、対象でない |
+| U-auto-target-004 | 自動取り込みの対象 | 設備にファイルパスがなければ、取り込み元が有効で、種別が同じでも、対象でない（取得されない） |
+| U-auto-target-005 | 自動取り込みの対象 | ハウスは、対象でない（取り込み元の種別に、ハウスはない）。取り込み元がなければ、対象でない |
+
+## `tests/unit/backend/application/equipment-deletion-service.test.ts`
+
+### 概要
+
+設備の削除（D-28）のジョブ（JB-05）の本体: 設備のデータを削除し、残すものを残す。 削除が終わるまで（削除中）、設備の記録は削除済みで残る。取り込み・評価の実行中の書き込みを掃除するため、 一度削除したあと、待ってから、もう一度削除して、設備の記録を消す。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-equipment-deletion-service-001 | 設備の削除ジョブ | 削除の要求で、削除中の記録（データの削除中）が残り、画面に出す一覧に、設備の名前が出る |
+| U-equipment-deletion-service-002 | 設備の削除ジョブ | 1 回目: 設備のデータを削除し、残すものを残す。設備の記録は、削除済みのまま残り、掃除の待ちになる |
+| U-equipment-deletion-service-003 | 設備の削除ジョブ | 掃除の待ちの間は、何もしない。待ちを過ぎたら、もう一度削除し（実行中の書き込みを掃除）、設備の記録と要求を消して、削除の記録（件数）を残す |
+| U-equipment-deletion-service-004 | 設備の削除ジョブ | ハウスの削除: 配下のロボット・センサーも削除し、ハウスの閲覧の割り当ても削除する |
+| U-equipment-deletion-service-005 | 設備の削除ジョブ | 途中で失敗したら、エラーの種類だけを記録して、次の実行で続きから削除する（再実行できる） |
+| U-equipment-deletion-service-006 | 設備の削除ジョブ | 1 回の実行の時間の上限を超えたら、途中で止め、次の実行で、続きから削除する（観測値が多いとき） |
+
+## `tests/unit/backend/application/facility-scope.test.ts`
+
+### 概要
+
+閲覧範囲の判定（ADR-0013）の単体テスト。 管理者（権限 `equipment:view-all`）は全設備。ほかは、ハウスごとの割り当て（`facilityAccess`）に、ユーザーが含まれる ハウスと、その配下のロボット・センサー。存在しない・削除済みの設備は、範囲に含めない。割り当てがなければ、何も閲覧できない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-facility-scope-001 | 閲覧範囲の判定（ハウスごとの割り当て） | 全設備を閲覧する権限（equipment:view-all）がある利用者（管理者）は、全設備（割り当てを見ない） |
+| U-facility-scope-002 | 閲覧範囲の判定（ハウスごとの割り当て） | 割り当てたハウスと、その配下のロボット・センサーだけを閲覧できる。ほかのハウスは、閲覧できない |
+| U-facility-scope-003 | 閲覧範囲の判定（ハウスごとの割り当て） | 割り当てがない一般ユーザーは、何も閲覧できない（安全側）。ほかのユーザーの割り当ては、影響しない |
+| U-facility-scope-004 | 閲覧範囲の判定（ハウスごとの割り当て） | 複数のハウスを割り当てると、その全部を閲覧できる |
+| U-facility-scope-005 | 閲覧範囲の判定（ハウスごとの割り当て） | 削除済みのハウス・存在しないハウスの割り当ては、無効（範囲に含めない）。削除済みの配下の設備も、含めない |
+| U-facility-scope-006 | 閲覧範囲の判定（ハウスごとの割り当て） | 割り当ての変更は、次の判定から反映される（キャッシュしない） |
+| U-facility-scope-007 | 設備の階層の絞り込み | 管理者は、そのまま。一般は、閲覧できるハウス（と配下）だけ。割り当てがなければ、空 |
+
+## `tests/unit/backend/application/federation-admin-service.test.ts`
+
+### 概要
+
+連携先の設定のユースケース（SC-11。ADR-0024）の単体テスト。 設定の取得・更新（変更履歴。接続先の値は、残さない）、連携を有効にしたとき既存の設備を積む、接続の確認。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-admin-service-001 | 連携先の設定の取得 | 方式・既定の設定（無効）・接続先の状態（未設定）を返す |
+| U-federation-admin-service-002 | 連携先の設定の取得 | 接続先を保存したあとは、設定済みと更新日時だけを返す（値は、返さない） |
+| U-federation-admin-service-003 | 連携先の設定の更新 | 設定と接続先を保存し、更新後の内容を返す。接続先を省略すると、保存済みの接続先を保つ |
+| U-federation-admin-service-004 | 連携先の設定の更新 | 変更履歴に、設定の変更前後と、接続先を更新したこと（値は、含めない）を残す |
+| U-federation-admin-service-005 | 連携先の設定の更新 | 接続先を省略したときは、接続先の変更履歴を残さない |
+| U-federation-admin-service-006 | 連携先の設定の更新 | 接続先が未設定のままでは、有効にできない（検証エラー） |
+| U-federation-admin-service-007 | 連携先の設定の更新 | 無効のままなら、接続先がなくても、保存できる |
+| U-federation-admin-service-008 | 連携先の設定の更新 | 連携を無効 → 有効にしたとき、既存の設備を連携キューに積む。すでに有効・無効にするときは、積まない |
+| U-federation-admin-service-009 | 連携先の設定の更新 | 不正な接続先は、検証エラー（保存しない。値は、メッセージに含めない） |
+| U-federation-admin-service-010 | 接続の確認 | 保存済みの接続先・テナント・context で、確認する（無効のときも、確認できる） |
+| U-federation-admin-service-011 | 接続の確認 | 確認の失敗は、そのまま（失敗の理由）返す |
+| U-federation-admin-service-012 | 接続の確認 | 接続先が未設定なら、確認せずに、その旨を返す |
+| U-federation-admin-service-013 | 接続の確認 | モックの環境では、確認せずに、その旨を返す |
+
+## `tests/unit/backend/application/federation-connection-store.test.ts`
+
+### 概要
+
+農業情報基盤の連携先の設定の保管（ADR-0024）の単体テスト。 接続先は、書き込み専用の秘密情報（SecretPort）。テナント名・context の URL・有効／無効は、通常の設定。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-connection-store-001 | 連携先の設定の保管 | 何も設定していなければ、接続先がなく（undefined）、設定は、既定（テナント smart_farm_monitoring・無効） |
+| U-federation-connection-store-002 | 連携先の設定の保管 | 接続先は、秘密情報として保管し、設定の保管（通常の設定）には、含めない。状態には、設定済みかだけを示す（値は、返さない） |
+| U-federation-connection-store-003 | 連携先の設定の保管 | 接続先と設定がそろえば、接続を返す（接続先は、プロトコル・ホスト・ポート・基準のパスに分ける） |
+| U-federation-connection-store-004 | 連携先の設定の保管 | 無効のときも、接続先と設定を返す（enabled: false。送るかは、アダプタが決める） |
+| U-federation-connection-store-005 | 連携先の設定の保管 | 不正な接続先・設定は、保存しない（検証エラー） |
+| U-federation-connection-store-006 | 連携先の設定の保管 | 保管した接続先が読めない形（壊れている）なら、接続なし（undefined）として扱う |
+| U-federation-connection-store-007 | 連携先の設定の保管 | 保管した設定が読めない形なら、既定に戻して扱う |
+
+## `tests/unit/backend/application/file-server-credentials.test.ts`
+
+### 概要
+
+ファイルサーバーの認証情報（ADR-0022）の単体テスト。 秘密情報の値（SecretPort）から、認証方式に合わせた、リクエストのヘッダーを組み立てる。値は、エラーに含めない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-file-server-credentials-001 | 秘密情報の参照名（設備ごと） | 設備ごとに、file-server/equipment/<設備 ID のハッシュ（16 進 32 文字）>。同じ設備 ID は、常に同じ参照名 |
+| U-file-server-credentials-002 | 秘密情報の参照名（設備ごと） | 設備 ID は、大文字・100 文字まででも、参照名にできる（設備 ID そのものは、参照名に含めない） |
+| U-file-server-credentials-003 | 認証のヘッダーの組み立て | NONE: ヘッダーなし。値は、読まなくてよい |
+| U-file-server-credentials-004 | 認証のヘッダーの組み立て | BASIC: JSON {"username","password"} を、Authorization: Basic にする |
+| U-file-server-credentials-005 | 認証のヘッダーの組み立て | BASIC: パスワードには、: を含められる。ユーザー名には、含められない（Basic 認証の仕様） |
+| U-file-server-credentials-006 | 認証のヘッダーの組み立て | BASIC: 〈…〉 は、CREDENTIALS_INVALID |
+| U-file-server-credentials-007 | 認証のヘッダーの組み立て | BEARER: トークンを、Authorization: Bearer にする（前後の空白は、取り除く） |
+| U-file-server-credentials-008 | 認証のヘッダーの組み立て | API_KEY: 指定のヘッダー名に、API キーを入れる |
+| U-file-server-credentials-009 | 認証のヘッダーの組み立て | 〈…〉: 値が未設定なら、CREDENTIALS_MISSING |
+| U-file-server-credentials-010 | 認証のヘッダーの組み立て | BEARER・API_KEY: 〈…〉 は、CREDENTIALS_INVALID |
+| U-file-server-credentials-011 | 認証のヘッダーの組み立て | エラーに、値を含めない |
+
+## `tests/unit/backend/application/hosted-file-server.test.ts`
+
+### 概要
+
+自前のファイルサーバー（ADR-0027）の中核（createHostedFileServer）の単体テスト。 認証（読み取り用・書き込み用のトークン）・メソッド・ファイルパス・大きさ・JSON の検査・ログに秘密情報が出ないことを確かめる。 保管先・秘密情報は、メモリの実装（実際の S3・パラメータストアには、接続しない）。トークンは、明らかにダミーの値。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-hosted-file-server-001 | GET・HEAD（読み取り用のトークン） | GET: 置かれたファイルの内容を返す（JSON。Last-Modified・ETag つき。キャッシュしない） |
+| U-hosted-file-server-002 | GET・HEAD（読み取り用のトークン） | HEAD: ヘッダーだけ（本文なし）。GET と同じヘッダーを返す |
+| U-hosted-file-server-003 | GET・HEAD（読み取り用のトークン） | ファイルがなければ 404（GET・HEAD とも） |
+| U-hosted-file-server-004 | GET・HEAD（読み取り用のトークン） | 形式が正しくないパスは、存在しない扱い（404）。上の階層への移動・エスケープ・空のパスも同じ |
+| U-hosted-file-server-005 | PUT（書き込み用のトークン） | JSON のファイルを置く（204）。置いたファイルは、読み取り用のトークンで読める。上書きすると、新しい内容になる |
+| U-hosted-file-server-006 | PUT（書き込み用のトークン） | 設備ごとのパスに、それぞれ置く（別のパスのファイルは、変わらない） |
+| U-hosted-file-server-007 | PUT（書き込み用のトークン） | 大きさの上限（1 MiB）ちょうどは置ける。1 バイトでも超えたら 413（置かない） |
+| U-hosted-file-server-008 | PUT（書き込み用のトークン） | JSON として読めない内容・空・UTF-8 でない内容は 400。置かず、すでにあるファイルを残す |
+| U-hosted-file-server-009 | PUT（書き込み用のトークン） | 形式が正しくないパスには置けない（400） |
+| U-hosted-file-server-010 | 認証 | トークンがない・違う・形式が違うときは 401（WWW-Authenticate を示す）。ファイルの内容を含めない |
+| U-hosted-file-server-011 | 認証 | スキームは、大文字・小文字を区別しない |
+| U-hosted-file-server-012 | 認証 | 読み取り用のトークンでは、置けない。書き込み用のトークンでは、読めない（権限を分ける） |
+| U-hosted-file-server-013 | 認証 | 認証の失敗は、置く検査（大きさ・JSON・パス）より先。認証されない相手に、検査の結果を知らせない |
+| U-hosted-file-server-014 | 認証 | トークンが未設定のあいだは、すべてのリクエストを拒否する（空のトークンで、通らない） |
+| U-hosted-file-server-015 | 認証 | ローテーション: 値をカンマで 2 つ並べると、どちらでも通る（前後の空白は無視。3 つ目以降は無効） |
+| U-hosted-file-server-016 | 認証 | 秘密情報（パラメータストア）を読めないときは 503（認証の失敗と区別する） |
+| U-hosted-file-server-017 | メソッドと障害 | GET・HEAD・PUT 以外は 405（Allow を示す）。認証より先に判定する |
+| U-hosted-file-server-018 | メソッドと障害 | メソッドは、大文字・小文字を区別しない |
+| U-hosted-file-server-019 | メソッドと障害 | 保管先の障害は 503（読み取り・書き込みとも）。内容・パスを含めない |
+| U-hosted-file-server-020 | ログ | トークン・本文・パスを、ログに出さない（認証の失敗・障害・置いた結果） |
+| U-hosted-file-server-021 | 保管先の応答・失敗の形 | 保管先が ETag を返さなければ、ETag のヘッダーを付けない（Last-Modified は付ける） |
+| U-hosted-file-server-022 | 保管先の応答・失敗の形 | Error でない値が投げられても、503（ログには、種類が分からない旨だけを出す。値は出さない） |
+
+## `tests/unit/backend/application/ingestion-settings.test.ts`
+
+### 概要
+
+取り込み設定の読み出しの単体テスト。 環境センサーの FormatProfile を CSV から JSON に置き換えたため、保存済みの設定の旧い識別子（environment-sensor-csv）を、 読み出すときに、新しい識別子（environment-sensor-json）へ読み替える（保存の移行は、要らない）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-settings-001 | 取り込み設定の既定 | 保存がなければ、ロボットは robot-json、環境センサーは environment-sensor-json を使う |
+| U-ingestion-settings-002 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | environment-sensor-csv は、environment-sensor-json として読む。ほかの項目は、変えない |
+| U-ingestion-settings-003 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと）。保存し直すと、残らない |
+| U-ingestion-settings-004 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元の共通の接続（connection）・接続設定の参照名（connectionRef）は、読み込むときに無視する（接続は、設備ごと）。保存し直すと、残らない |
+| U-ingestion-settings-005 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 保存がなければ、既定の取り込み元は、接続・接続設定の参照名を持たない |
+| U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
+| U-ingestion-settings-007 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 未知の識別子は、そのまま（読み替えない） |
+
+## `tests/unit/backend/application/job-execution.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-job-execution-001 | ジョブの排他の実行 | ロックを取れたら、ジョブを実行して、結果を返す。終わったら、ロックを解放する |
+| U-job-execution-002 | ジョブの排他の実行 | 同じジョブが実行中なら、実行せずに終える（二重の取り込み・配信を避ける）。別のジョブは、実行できる |
+| U-job-execution-003 | ジョブの排他の実行 | ジョブが失敗しても、エラーを呼び出し元へ伝え、ロックは解放する（次の実行を、期限まで待たせない） |
+| U-job-execution-004 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの結果（成功）を隠さず、警告を残す |
+| U-job-execution-005 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの失敗は、そのまま伝える（解放の失敗で、置き換えない） |
+
+## `tests/unit/backend/application/push-payload.test.ts`
+
+### 概要
+
+Web Push の本文（通知の見出し・本文・識別子）の単体テスト。形式は、共有のスキーマ（PushPayloadSchema）に合わせる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-payload-001 | buildPushPayload | 種別の表示名を見出しに、メッセージを本文に、通知の識別子を付ける。共有のスキーマ（PushPayloadSchema）に適合する |
+| U-push-payload-002 | buildPushPayload | 上限（300 文字）ちょうどは、そのまま。超えると、末尾を「…」にして、上限に収める |
+| U-push-payload-003 | buildPushPayload: 評価の種類 | 本文の先頭近くにある評価の種類（［現在］・［期間の評価］）は、上限を超えて切り詰めても、残る |
+| U-push-payload-004 | buildTestPushPayload（テスト通知の本文。SC-15-2） | 見出しは「テスト通知」。通知の識別子は、固定の `test`（通知の記録に結び付かない）。共有のスキーマ（PushPayloadSchema）に適合する |
+
+## `tests/unit/backend/application/push-subscription-service.test.ts`
+
+### 概要
+
+Web Push の購読のユースケース（UC-23。SC-15）の単体テスト。 購読が無効になったことの判定（SC-15-6）と、テスト通知（SC-15-2。宛先は自分のこの端末だけ・1 分に 1 回まで）を確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-subscription-service-001 | 購読が無効になったことの判定（status の isInvalidated。SC-15-6） | 端末（endpoint）を指定: その端末の購読が、自動で無効にされていれば true。有効・記録なし・解除した（記録を消した）端末は false |
+| U-push-subscription-service-002 | 購読が無効になったことの判定（status の isInvalidated。SC-15-6） | もう一度有効にする（同じ端末で購読し直す）と、無効になったことの表示は消える |
+| U-push-subscription-service-003 | 購読が無効になったことの判定（status の isInvalidated。SC-15-6） | 端末を指定しない: 有効な購読がなく、無効にされた購読がある利用者だけ true（この端末が、ブラウザの側で購読を失ったとき） |
+| U-push-subscription-service-004 | 購読が無効になったことの判定（status の isInvalidated。SC-15-6） | 購読がない利用者は false |
+| U-push-subscription-service-005 | テスト通知（sendTest。SC-15-2） | 自分のこの端末（購読）だけへ送る。ほかの端末・利用者には送らない。短い有効期限（TTL）を付ける |
+| U-push-subscription-service-006 | テスト通知（sendTest。SC-15-2） | この端末が有効でない（購読がない）なら NOT_FOUND。送らない。ほかの利用者の購読の宛先を指定しても、同じ |
+| U-push-subscription-service-007 | テスト通知（sendTest。SC-15-2） | 無効にされた購読（配信の結果で、自動で無効になった）なら CONFLICT。送らない |
+| U-push-subscription-service-008 | テスト通知（sendTest。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は RATE_LIMITED（あと何秒かを示す）。送らない。1 分たてば、また送れる |
+| U-push-subscription-service-009 | テスト通知（sendTest。SC-15-2） | 制限は、端末（購読）ごと。別の端末・別の利用者には、影響しない |
+| U-push-subscription-service-010 | テスト通知（sendTest。SC-15-2） | 制限の記録は、購読の記録に残る（複数のサーバーの実行環境でも守る）。購読し直しても、1 分以内は送れない |
+| U-push-subscription-service-011 | テスト通知（sendTest。SC-15-2） | 配信サービスが購読を無効（解除・期限切れ）と返したら、購読を無効にし、CONFLICT（もう一度有効にするよう促す） |
+| U-push-subscription-service-012 | テスト通知（sendTest。SC-15-2） | 配信に失敗したら SERVICE_UNAVAILABLE（内部の情報を含まない）。失敗でも、1 分の制限に数える（配信サービスへ連打しない） |
+| U-push-subscription-service-013 | テスト通知（sendTest。SC-15-2） | 応答がなければ（タイムアウト）、SERVICE_UNAVAILABLE |
+
+## `tests/unit/backend/application/routing-file-source.test.ts`
+
+### 概要
+
+HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025・ADR-0026）の単体テスト。 設備ごとの接続・認証情報（秘密情報）から認証のヘッダーを組み立て、設備ごとのファイルパス（ADR-0023）で、 接続テスト・一覧・取得をする。接続のない設備・取り込み元の設定がない場合の扱いも検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-routing-file-source-001 | 設備に接続がない場合・取り込み元の設定がない場合 | 一覧は、取得の対象の設備（種別が合い、ファイルパスを持つ設備）がなければ、何も問い合わせず、空 |
+| U-routing-file-source-002 | 設備に接続がない場合・取り込み元の設定がない場合 | 一覧は、取得の対象の設備があれば、NOT_CONFIGURED（paths で絞った対象があるときも） |
+| U-routing-file-source-003 | 設備に接続がない場合・取り込み元の設定がない場合 | 取得は、NOT_FOUND（ファイルが見つかりません） |
+| U-routing-file-source-004 | 設備に接続がない場合・取り込み元の設定がない場合 | 取り込み元の設定がない（未知の識別子）は、2 つの操作とも、「取り込み元がありません」で利用できない |
+| U-routing-file-source-005 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 秘密情報から認証のヘッダーを組み立てて、接続テストをする |
+| U-routing-file-source-006 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 認証なし（NONE）は、秘密情報を読まずに、接続テストをする |
+| U-routing-file-source-007 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 秘密情報が未設定なら、接続せずに、CREDENTIALS_MISSING |
+| U-routing-file-source-008 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 秘密情報を読み出せないとき（保管先の障害）は、CREDENTIALS_UNAVAILABLE（値・内部の情報を含めない） |
+| U-routing-file-source-009 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 認証に失敗したら、秘密情報を取り直して（キャッシュを使わない）、値が変わっていれば、1 度だけ再試行する |
+| U-routing-file-source-010 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 認証に失敗し、取り直しても値が同じなら、再試行せずに、AUTH_FAILED |
+| U-routing-file-source-011 | 接続方式 HTTP: 設備の接続テスト（testEquipment） | 認証以外の失敗は、そのまま伝える（再試行しない） |
+| U-routing-file-source-012 | 接続方式 HTTP: 一覧 | ファイルパスが設定された設備ごとに、ファイル（識別子はファイルパス・名前は最後の区間）を、更新日時の古い順に返す。同じ更新日時は、識別子の順 |
+| U-routing-file-source-013 | 接続方式 HTTP: 一覧 | ファイルパスを指定すると、その設備のファイルだけを問い合わせて、返す（設備ごとの取得間隔のため）。指定のない設備のファイルは、問い合わせない |
+| U-routing-file-source-014 | 接続方式 HTTP: 一覧 | ファイルパスの指定が空なら、何も問い合わせず、空の一覧。設備にないパスは、無視する |
+| U-routing-file-source-015 | 接続方式 HTTP: 一覧 | 更新日時・大きさを示さないサーバーは、更新日時を 1970 年（書き換え直後とみなさない）、大きさを 0 として返す |
+| U-routing-file-source-016 | 接続方式 HTTP: 一覧 | ファイルが見つからない設備は、一覧から除く（ほかの設備のファイルは、返す）。それ以外の失敗は、一覧全体の失敗 |
+| U-routing-file-source-017 | 接続方式 HTTP: 一覧 | ファイルパスが設定された設備がなければ、空の一覧（接続しない） |
+| U-routing-file-source-018 | 接続方式 HTTP: 一覧 | 取り込み元の種別（ロボット・センサー）に合う設備だけを対象にする |
+| U-routing-file-source-019 | 接続方式 HTTP: 一覧 | 認証のヘッダーを付ける。認証に失敗したら、秘密情報を取り直して、値が変わっていれば、1 度だけ再試行する |
+| U-routing-file-source-020 | 接続方式 HTTP: 一覧 | 秘密情報が未設定なら、接続せずに、CREDENTIALS_MISSING |
+| U-routing-file-source-021 | 接続方式 HTTP: 取得 | 一覧に出るファイルの識別子（ファイルパス）で、内容を取得する。大きさの上限と、接続設定を渡す |
+| U-routing-file-source-022 | 接続方式 HTTP: 取得 | 設備のファイルパスにない識別子は、取得せずに、NOT_FOUND（任意のパスを取得させない） |
+| U-routing-file-source-023 | 接続方式 HTTP: 取得 | 認証に失敗したら、秘密情報を取り直して、値が変わっていれば、1 度だけ再試行する。値が同じなら、再試行せずに AUTH_FAILED |
+| U-routing-file-source-024 | 接続方式 HTTP: 取得 | 取得の失敗（大きすぎる・見つからない）は、そのまま伝える |
+| U-routing-file-source-025 | 設備ごとの接続（ADR-0026） > 接続の解決 | 設備ごとに、その設備の接続の接続先を使う（一覧・取得・設備の接続テスト） |
+| U-routing-file-source-026 | 設備ごとの接続（ADR-0026） > 接続の解決 | 設備の接続があれば、その設備のファイルを一覧・取得できる |
+| U-routing-file-source-027 | 設備ごとの接続（ADR-0026） > 接続の解決 | 設備に接続がない設備は、NOT_CONFIGURED（指定がなければ、最初の失敗を投げる）。その設備のファイルは、取得しない |
+| U-routing-file-source-028 | 設備ごとの接続（ADR-0026） > 接続の解決 | 設備ごとの接続の一覧は、1 回の操作で、1 回だけ読む（設備の数だけ読まない） |
+| U-routing-file-source-029 | 設備ごとの接続（ADR-0026） > 認証情報 | 設備の接続は、設備ごとの認証情報（設備ごとの参照名）を使う。設備ごとに値が違う |
+| U-routing-file-source-030 | 設備ごとの接続（ADR-0026） > 認証情報 | 設備の接続の認証情報が未設定なら、以前の取り込み元の認証情報（file-server/<取り込み元>）にはフォールバックせず、CREDENTIALS_MISSING |
+| U-routing-file-source-031 | 設備ごとの接続（ADR-0026） > 認証情報 | 認証に失敗したときの取り直しも、設備ごとの参照名で読む（取得・設備の接続テスト） |
+| U-routing-file-source-032 | 設備ごとの接続（ADR-0026） > 一覧: 設備ごとの失敗 | onFailure があれば、失敗した設備のファイルを一覧から除き、失敗（パス・理由）を渡して、ほかの設備を続ける |
+| U-routing-file-source-033 | 設備ごとの接続（ADR-0026） > 一覧: 設備ごとの失敗 | 見つからないファイルは、失敗として渡さない（一覧から除くだけ）。onFailure がなければ、最初の失敗を投げる |
+| U-routing-file-source-034 | 設備ごとの接続（ADR-0026） > 一覧: 設備ごとの失敗 | 接続が解決できない設備（NOT_CONFIGURED）も、設備ごとの失敗として渡す。paths で絞ったときは、その設備だけ |
+| U-routing-file-source-035 | 設備ごとの接続（ADR-0026） > 一覧: 設備ごとの失敗 | FileSourceUnavailableError でない想定外のエラーは、onFailure があっても、投げる（握りつぶさない） |
+| U-routing-file-source-036 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | その設備のファイルパスに、設備の接続・認証情報で、接続する。ほかの設備には、接続しない |
+| U-routing-file-source-037 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 設備に接続がなければ、接続せずに、NOT_CONFIGURED（取り込み元の設定がない場合も） |
+| U-routing-file-source-038 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | ファイルパスのない設備・ロボットでもセンサーでもない設備は、接続せずに、NO_FILE_PATH |
+| U-routing-file-source-039 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 設備がない・削除済みの設備は、「設備がありません」で利用できない（理由つきの失敗ではない） |
+| U-routing-file-source-040 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 認証に失敗し、取り直しても値が同じなら、AUTH_FAILED（センサーも、その設備の接続・認証情報を使う） |
+
+## `tests/unit/backend/application/secret-reference.test.ts`
+
+### 概要
+
+秘密情報の参照名の検証（D-55）の単体テスト。パラメータストアのパスになるため、形式を限る。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-secret-reference-001 | 秘密情報の参照名 | 正しい形式: 〈…〉 |
+| U-secret-reference-002 | 秘密情報の参照名 | 不正: 〈…〉 |
+| U-secret-reference-003 | 秘密情報の参照名 | 境界: 1 階層 64 文字・4 階層は、有効 |
+| U-secret-reference-004 | 秘密情報の参照名 | 不正な参照名のエラーは、参照名の値を、メッセージに含めない（秘密の値を誤って渡した場合に、出ないように） |
+
+## `tests/unit/backend/application/simulation-scenario.test.ts`
+
+### 概要
+
+シミュレーションのシナリオの単体テスト。シナリオの検証（時間帯・ステータスコード・値の範囲）・ある時刻の状態・累積の積み上げ（日本時間の 0 時でリセット）・センサーの値の補間を確かめる。合成データだけ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-simulation-scenario-001 | 時刻の表記（minutesOf） | HH:MM を、0 時からの分に直す。24:00 は、1440（一日の終わり） |
+| U-simulation-scenario-002 | 時刻の表記（minutesOf） | 形式が正しくない表記は、エラー |
+| U-simulation-scenario-003 | シナリオの検証（parseScenario） | 内蔵の標準シナリオは、検証を通る（ロボットは一日を隙間なく覆い、センサーの値は範囲の内側） |
+| U-simulation-scenario-004 | シナリオの検証（parseScenario） | 最小のシナリオは通る |
+| U-simulation-scenario-005 | シナリオの検証（parseScenario） | ロボットの時間帯に、隙間・重なり・逆順があると、エラー（一日を、隙間なく覆う） |
+| U-simulation-scenario-006 | シナリオの検証（parseScenario） | 設備を限定した時間帯（equipment）どうしが重なると、エラー。重ならなければ通る |
+| U-simulation-scenario-007 | シナリオの検証（parseScenario） | ステータスコードの形式（英大文字・数字・アンダースコア）・活動の種類・収穫の速さの範囲が正しくないと、エラー |
+| U-simulation-scenario-008 | シナリオの検証（parseScenario） | センサーの値が、データ定義の範囲の外・時刻が増えない・点が 1 つだけ・項目が欠けていると、エラー |
+| U-simulation-scenario-009 | シナリオの検証（parseScenario） | 名前の形式が正しくない・余分な項目があると、エラー |
+| U-simulation-scenario-010 | ある時刻の、ロボットの状態（robotStateAt） | 標準シナリオ: 夜は電源なし（待機中。時間は加算しない）・06:00 に稼働開始・ピークは収穫中 |
+| U-simulation-scenario-011 | ある時刻の、ロボットの状態（robotStateAt） | 時間帯の境界は、開始を含み、終了を含まない（11:00 は待機） |
+| U-simulation-scenario-012 | ある時刻の、ロボットの状態（robotStateAt） | 異常と復旧・バッテリー不足は、1 台目だけ（equipment: [1]）。2 台目は、同じ時刻も、収穫を続ける |
+| U-simulation-scenario-013 | ある時刻の、ロボットの状態（robotStateAt） | 収穫中でない時間帯は、1 果実あたりの収穫時間が null。収穫中は、数値 |
+| U-simulation-scenario-014 | ある時刻の、ロボットの状態（robotStateAt） | 一日（1440 分）を超えた時刻は、日の中の時刻に直す（翌日の 08:00 も、収穫中） |
+| U-simulation-scenario-015 | 累積の積み上げ（advanceRobotTotals） | 収穫中の 1 時間で、収穫数・稼働時間・収穫稼働時間が増える（走行停止時間は、2% だけ）。待機時間は増えない |
+| U-simulation-scenario-016 | 累積の積み上げ（advanceRobotTotals） | 速さの係数（設備ごとのばらつき）は、収穫数だけに掛かる |
+| U-simulation-scenario-017 | 累積の積み上げ（advanceRobotTotals） | 日本時間の 0 時（一日の終わり）で、累積を 0 に戻す。そのあとの分だけが、新しい日の値になる |
+| U-simulation-scenario-018 | 累積の積み上げ（advanceRobotTotals） | 活動ごとの積み上げ: 待機（稼働・待機）・走行（稼働だけ）・停止（稼働・走行停止）・電源なし（なし） |
+| U-simulation-scenario-019 | 累積の積み上げ（advanceRobotTotals） | 時刻が進まない（同じ時刻・逆戻り）ときは、何も足さない |
+| U-simulation-scenario-020 | 累積の積み上げ（advanceRobotTotals） | 標準シナリオの一日を通すと、夜は 0 のまま・日中に増え、異常の時間帯（1 台目）は、収穫が増えない |
+| U-simulation-scenario-021 | センサーの値（sensorValuesAt） | キーフレームの時刻は、その値。間は、直線で補間する。最初より前・最後より後は、端の値 |
+| U-simulation-scenario-022 | センサーの値（sensorValuesAt） | 標準シナリオ: 夜は照度 0・日中のピークは 60,000 lx 前後。13:20 前後に、温度が 35℃ 以上（環境適応性の異常の範囲） |
+| U-simulation-scenario-023 | センサーの値（sensorValuesAt） | 一日を超えた時刻は、日の中の時刻に直す |
+| U-simulation-scenario-024 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 時間帯が見つからない時刻は、電源なし（待機のコード・収穫なし）として扱う |
+| U-simulation-scenario-025 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 収穫中でも、1 果実あたりの収穫時間の指定がなければ、null |
+| U-simulation-scenario-026 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 点のない項目は 0。最後の点より後の時刻は、最後の値のまま |
+
+## `tests/unit/backend/application/simulation-simulator.test.ts`
+
+### 概要
+
+シミュレーションの実行の中核（runSimulation）の単体テスト。仮想の時計（待つと、時刻が進む）と、置く関数の偽物で、 計測日時が実際の時刻であること・値がシナリオの時刻に従うこと・累積の積み上げと 0 時のリセット・再開・失敗の扱い・ファイルの形式（確定の形式定義で読める）を確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-simulation-simulator-001 | 実行（runSimulation）: 時間の進み方 | 最初に、すぐ 1 回置き、その後は、間隔ごとに置く。倍速 60 で一日分（1440 分）は、25 回（最初 + 24 回）。設備ごとに置く |
+| U-simulation-simulator-002 | 実行（runSimulation）: 時間の進み方 | 計測日時（timestamp）は、実際の時刻（置いた時刻）。シナリオの時刻ではない（未来・遅延として扱われないため） |
+| U-simulation-simulator-003 | 実行（runSimulation）: 時間の進み方 | 倍速 1・間隔 60 秒では、1 回ごとに、シナリオの時刻が 1 分進む |
+| U-simulation-simulator-004 | 実行（runSimulation）: 時間の進み方 | 終了のシナリオの時刻を越えて進めない。最後の回は、終了の時刻（completed） |
+| U-simulation-simulator-005 | 実行（runSimulation）: 時間の進み方 | 回の情報（onTick）に、シナリオの時刻（HH:MM）・何日目か・置いたファイルのステータスが入る |
+| U-simulation-simulator-006 | 実行（runSimulation）: ファイルの内容 | 値は、シナリオの時刻に従う（03:00 は電源なしで 0・08:00 は収穫中・センサーは夜に照度 0） |
+| U-simulation-simulator-007 | 実行（runSimulation）: ファイルの内容 | 1 台目だけ、13:00 台に異常・停止になり、2 台目は、収穫を続ける。1 台目の収穫数は、異常の間、増えない |
+| U-simulation-simulator-008 | 実行（runSimulation）: ファイルの内容 | 累積（収穫数・稼働時間など）は、一日のうちは、減らない。日本時間の 0 時（シナリオの一日の終わり）で、0 に戻る |
+| U-simulation-simulator-009 | 実行（runSimulation）: ファイルの内容 | 設備ごとに、少しずつ違う（収穫の速さ・センサーの温度のばらつき）。同じ入力なら、同じ内容（再現できる） |
+| U-simulation-simulator-010 | 実行（runSimulation）: ファイルの内容 | ロボット・センサーのファイルは、確定した形式定義（robot-json・environment-sensor-json）で、そのまま読める。項目は、データ定義のとおり |
+| U-simulation-simulator-011 | 実行（runSimulation）: ファイルの内容 | 収穫数は整数。収穫中でない間は、1 果実あたりの収穫時間が null。値は、データ定義の範囲の内側（センサーのばらつきを足しても、はみ出さない） |
+| U-simulation-simulator-012 | 実行（runSimulation）: 停止・再開・失敗 | 停止の指示（shouldStop）で、その回のあとに止まる（stopped）。状態（シナリオの時刻・累積）を返し、続きから再開できる（累積が、途切れない） |
+| U-simulation-simulator-013 | 実行（runSimulation）: 停止・再開・失敗 | 1 つの置く操作が失敗（fatal でない）しても、数えて、続ける。置いた回数は、失敗を含めて数える |
+| U-simulation-simulator-014 | 実行（runSimulation）: 停止・再開・失敗 | 認証の失敗など、続けても無駄な失敗（fatal）は、すぐに止める（failed）。それ以降は、置かない |
+| U-simulation-simulator-015 | 実行（runSimulation）: 停止・再開・失敗 | すべての置く操作が、連続して 5 回、失敗すると、止める（failed） |
+| U-simulation-simulator-016 | 実行（runSimulation）: 停止・再開・失敗 | 1 回でも成功すれば、連続の失敗の数は、数え直す |
+| U-simulation-simulator-017 | ファイルの生成（buildRobotFile・buildSensorFile） | ロボット: スナップショット 1 つ（設備の識別子・記録の配列なし）。累積は小数の誤差を丸める |
+| U-simulation-simulator-018 | ファイルの生成（buildRobotFile・buildSensorFile） | センサー: 4 項目。ばらつきは、種で決まる（同じ種は、同じ値）。値は、範囲の内側に収める |
+
+## `tests/unit/backend/application/user-service-password.test.ts`
+
+### 概要
+
+本人によるパスワード変更の、新しいセッションの発行（D-45）。 Cognito は、全セッションの失効（AdminUserGlobalSignOut）と同じ秒に発行したトークンも、失効として扱うことがある （評価環境で、変更の直後の新しいセッションが 401 になった）。新しいセッションが、有効になるまで、間を置いて、やり直す。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-user-service-password-001 | 本人によるパスワード変更: 新しいセッションの発行 | 新しいセッションが、すぐに有効なら、待たずに返す |
+| U-user-service-password-002 | 本人によるパスワード変更: 新しいセッションの発行 | 失効として扱われたら（全セッションの失効と同じ秒の発行）、間を置いて、ログインし直し、有効なセッションを返す |
+| U-user-service-password-003 | 本人によるパスワード変更: 新しいセッションの発行 | 何度やり直しても有効にならなければ、パスワードは変更済みのまま、ログインし直す旨のエラー（UNAUTHENTICATED）にする |
+
+## `tests/unit/backend/application/user-service.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-user-service-001 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 作成: 資格情報を預けてから、記録を書く。記録に、パスワードのハッシュは持たない |
+| U-user-service-002 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 作成: 記録を書けなかったら、預けた資格情報を戻し、元のエラーを返す |
+| U-user-service-003 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 作成: 資格情報を戻せなくても、元のエラーを返す |
+| U-user-service-004 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 更新: パスワードを変えなければ、資格情報には触れない。変えれば、再設定する |
+| U-user-service-005 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 削除: 資格情報を先に消す。消せなかったら、記録は残り、やり直せる |
+| U-user-service-006 | ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき） | 削除: 資格情報を消してから、記録を消す |
+| U-user-service-007 | 自身のユーザー名の編集（FR-9.7） | ユーザー名だけを変える。ロール・資格情報（パスワード）・セッションには触れない |
+| U-user-service-008 | 自身のユーザー名の編集（FR-9.7） | 操作履歴に、操作者を本人として、変更前・変更後を残す（パスワードのハッシュは、含めない） |
+| U-user-service-009 | 自身のユーザー名の編集（FR-9.7） | 存在しないユーザーは、見つからない（NOT_FOUND） |
