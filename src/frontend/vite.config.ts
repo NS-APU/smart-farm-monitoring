@@ -18,7 +18,7 @@ export default defineConfig({
   build: {
     outDir: '../../dist/frontend',
     emptyOutDir: true,
-    // CSS の最小化は esbuild で行う（既定の lightningcss は、MPL-2.0 のため導入しない。.license-check/license-report.md）
+    // CSS の最小化は esbuild で行う（既定の lightningcss は、MPL-2.0 のため導入しない）
     cssMinify: 'esbuild',
     rollupOptions: {
       output: {

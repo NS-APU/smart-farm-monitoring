@@ -19,7 +19,6 @@ smart-farm-monitoring/
 ├── package.json / pnpm-workspace.yaml / pnpm-lock.yaml   # pnpm ワークスペースのルート（ツール類は開発用の依存）
 ├── tsconfig.json                 # TypeScript の共通設定（各パッケージが継承）
 ├── eslint.config.js / .oxlintrc.json / .prettierrc / .prettierignore / .editorconfig
-├── .license-check/               # 依存パッケージのライセンス確認のレポート（license-report.md）
 ├── vitest.config.ts              # 単体・結合テスト、カバレッジ
 ├── playwright.config.ts          # E2E テスト
 ├── playwright.stress.config.ts   # 負荷テスト（`pnpm test:stress`。6.5）
@@ -48,7 +47,7 @@ smart-farm-monitoring/
 │   ├── smoke/                            # サーバーレス環境のスモークテスト・性能の実測（Playwright。smoke-NN-<英語の概略名>.ts。補助は support/。6.6）
 │   ├── fixtures/                         # 合成データ（HTTP のテスト用ファイルサーバーに置くファイル）
 │   └── support/                          # テストの補助（組み立て・データ生成・API のスタブ・画面の単体テストの描画）
-├── scripts/                      # 補助スクリプト（generate-app-icons.ts: アプリのアイコン〔仮の絵柄〕の生成）
+├── scripts/                      # 補助スクリプト（e2e-parallel.ts・e2e-parallel-args.ts: E2E の並列実行）
 └── test-result/                  # テストの出力（Git 管理外。カバレッジ、スクリーンショット、レポート、E2E_VIDEO=1 のときの動画）
 ```
 
@@ -78,7 +77,7 @@ smart-farm-monitoring/
 | React | 19.3、`react-dom` 19.3 |
 | Hono | 4.13、`@hono/node-server` 2.1、`@hono/aws-lambda` 1.0（`hono/aws-lambda` が非推奨のため、同じ Hono プロジェクトのアダプタを使う） |
 | Zod | 4.6 |
-| web-push | 3.6.7（固定）。Web Push の本文の暗号化（RFC 8291）と VAPID の署名・送信。**ライセンスは MPL-2.0**（弱いコピーレフト）。改変せず（`pnpm patch` などで中身を変えない）、サーバー側（Lambda）だけで使い、配布物（画面）には含めない。MPL-2.0 は 0 件にしていた運用の、唯一の例外（ユーザーが了承。`.license-check/license-report.md`）。型定義は配布物にないため、使う範囲だけを `src/backend/infrastructure/web-push/web-push.d.ts` に宣言する。4.0.0 は、公開から日が浅く（2026-11-06）、見送った |
+| web-push | 3.6.7（固定）。Web Push の本文の暗号化（RFC 8291）と VAPID の署名・送信。**ライセンスは MPL-2.0**（弱いコピーレフト）。改変せず（`pnpm patch` などで中身を変えない）、サーバー側（Lambda）だけで使い、配布物（画面）には含めない。MPL-2.0 は 0 件にしていた運用の、唯一の例外（ユーザーが了承）。型定義は配布物にないため、使う範囲だけを `src/backend/infrastructure/web-push/web-push.d.ts` に宣言する。4.0.0 は、公開から日が浅く（2026-11-06）、見送った |
 
 ### 1.4 TypeScript・Lint・フォーマット・テストの設定
 
