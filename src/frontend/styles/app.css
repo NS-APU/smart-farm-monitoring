@@ -950,6 +950,8 @@ input:not([type='radio']) {
 }
 
 .harvest-tile {
+  /* タイル自身の幅で、中の配置を切り替える（下の @container。画面幅ではなく、置かれた幅が足りるときだけ、横並びにする） */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -959,6 +961,32 @@ input:not([type='radio']) {
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+/* タイルの本体: 収穫量（と、今月の見込み）の列と、グラフ。幅が足りないときは、縦に並べる（DOM の順のまま） */
+.harvest-tile-body,
+.harvest-tile-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/*
+ * タイルの幅が 約 400px（内側の幅 370px。枠線と余白を除く）以上あるとき、収穫量（左。最小 10rem）とグラフ（右）を横に並べる。
+ * 左右の幅の比は 2:3。今月の見込みの文は、左の列の中で折り返す。
+ */
+@container (min-width: 370px) {
+  .harvest-tile-body {
+    display: grid;
+    grid-template-columns: minmax(10rem, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 4px var(--space);
+  }
+
+  .harvest-tile-body > .harvest-chart {
+    margin-top: 0;
+  }
 }
 
 .harvest-label {
@@ -1167,9 +1195,9 @@ input:not([type='radio']) {
   box-shadow: 0 0 0 2px var(--color-surface);
 }
 
-.action-item-scope {
-  color: var(--color-muted);
-  font-size: 0.85rem;
+/* 評価のラベル（現在／期間の評価）: 観点の詳細の「主要」と同じ丸いタグ（`.tag`）。並びの間隔は、行の gap で取るため、タグの左の余白は消す */
+.action-item-head > .action-item-scope {
+  margin-left: 0;
 }
 
 .action-item-target {

@@ -265,6 +265,42 @@ describe('「収穫の情報」の帯: タイルと見込み', () => {
   });
 });
 
+describe('「収穫の情報」の帯: タイルの中の配置（DOM の順は、縦並びでも横並びでも、同じ）', () => {
+  it('タイルの中は、見出し → 本体（収穫量の列 → グラフ）の順。収穫量の列は、値（今月は、そのあとに見込み）。本日は、記録がなければ注記が、値のあとに続く', async () => {
+    renderApp('/', route(harvestInfo()));
+    const band = await harvestBand();
+
+    for (const [tileId, valueId, chartId] of [
+      ['harvest-today', 'harvest-today-value', 'harvest-today-chart'],
+      ['harvest-month', 'harvest-month-value', 'harvest-month-chart'],
+    ] as const) {
+      const tile = within(band).getByTestId(tileId);
+      expect([...tile.children].map((child) => child.className)).toEqual([
+        'harvest-tile-head',
+        'harvest-tile-body',
+      ]);
+      const body = must(tile.querySelector('.harvest-tile-body'));
+      expect([...body.children].map((child) => child.className)).toEqual([
+        'harvest-tile-figures',
+        'harvest-chart',
+      ]);
+      const figures = must(body.querySelector('.harvest-tile-figures'));
+      expect(figures.contains(within(tile).getByTestId(valueId))).toBe(true);
+      expect(body.contains(within(tile).getByTestId(chartId))).toBe(true);
+      expect(figures.contains(within(tile).getByTestId(chartId))).toBe(false);
+    }
+    const month = within(band).getByTestId('harvest-month');
+    const figures = must(month.querySelector('.harvest-tile-figures'));
+    expect(figures.contains(within(month).getByTestId('harvest-forecast'))).toBe(true);
+    expect(
+      within(month)
+        .getByTestId('harvest-month-value')
+        .compareDocumentPosition(within(month).getByTestId('harvest-forecast')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
 describe('「収穫の情報」の帯: アイコンとミニ棒グラフ', () => {
   const day = (date: string, count: number | null, isManual = false) => ({ date, count, isManual });
 
@@ -568,6 +604,20 @@ describe('「収穫の情報」の帯: 狭い幅（900px 以下）', () => {
   it('値の長い数字が折り返せる（タイルの幅を超えない）よう、タイルは minmax(0, 1fr) の列で、値の要素が縮められる', () => {
     expect(css).toMatch(/\.harvest-tile\s*\{[^}]*min-width:\s*0/);
     expect(css).toMatch(/\.harvest-reading\s*\{[^}]*flex-wrap:\s*wrap/);
+  });
+
+  it('タイルの幅が足りるとき（コンテナクエリ。内側の幅 370px 以上 ≒ タイル 約 400px）は、収穫量（左。最小 10rem）とグラフ（右）を、横に並べる。画面幅では切り替えない', () => {
+    expect(css).toMatch(/\.harvest-tile\s*\{[^}]*container-type:\s*inline-size/);
+    const block = mediaBlock('@container (min-width: 370px)');
+    expect(block).toMatch(
+      /\.harvest-tile-body\s*\{[^}]*grid-template-columns:\s*minmax\(10rem,\s*2fr\)\s+minmax\(0,\s*3fr\)/,
+    );
+    // 横並びでは、グラフの上の余白（縦並びでは 8px）を、なくす
+    expect(block).toMatch(/\.harvest-tile-body\s*>\s*\.harvest-chart\s*\{[^}]*margin-top:\s*0/);
+    // 縦並び（既定）は、DOM の順のまま縦に積む
+    expect(css).toMatch(
+      /\.harvest-tile-body,\s*\.harvest-tile-figures\s*\{[^}]*flex-direction:\s*column/,
+    );
   });
 
   it('色は、既存のトークンだけで指定する（色の値を、直接は書かない）', () => {

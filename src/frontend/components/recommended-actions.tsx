@@ -1,7 +1,8 @@
 /**
  * 推奨アクションの帯の本文（ADR-0028 の D-2）。項目の選び方は recommended-actions-model.ts。
- * 項目（縦に並べた行。`<ul>`）: 1 行目 = 観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル（「現在」または「期間の評価」。文字）・
- * 「対象: 設備名」（あるときだけ）、2 行目 = 推奨アクションの文。「対応の結果を記録する」は出さない（観点の詳細に残る）。
+ * 項目（縦に並べた行。`<ul>`）: 1 行目 = 状態バッジ・観点のアイコン・観点名（観点の詳細へのリンク）・評価のラベル（「現在」または「期間の評価」。
+ * 観点の詳細の指標の表の「主要」と同じ、丸いタグ。文字で区別する）・「対象: 設備名」（あるときだけ）、2 行目 = 推奨アクションの文。
+ * 「対応の結果を記録する」は出さない（観点の詳細に残る）。
  * 押す操作: 観点名のリンクの当たり範囲を、疑似要素（`::after`）で、項目全体に広げる（リンクの入れ子にしない）。項目のリンクは、観点名の 1 つだけ。
  * 0 件のときは、アイコン付きの 1 行（判定できていない観点があれば、末尾に添える）。
  * 同じ推奨アクションの文は、カードの中にも残る（重複を許す。帯は、近道）。
@@ -31,12 +32,12 @@ function ActionItem(props: {
       data-testid={`action-${item.viewpointId}`}
     >
       <div className="action-item-head">
+        <StatusBadge status={item.status} />
         <ViewpointIcon viewpointId={item.viewpointId} />
         <Link className="action-item-link" to={props.path}>
           {item.name}
         </Link>
-        <StatusBadge status={item.status} />
-        <span className="action-item-scope">{MESSAGES.dashboard.actionScope[item.scope]}</span>
+        <span className="tag action-item-scope">{MESSAGES.dashboard.actionScope[item.scope]}</span>
         {item.equipmentName === null ? null : (
           <span className="action-item-target">
             {MESSAGES.dashboard.actionTarget(item.equipmentName)}
