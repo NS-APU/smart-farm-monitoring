@@ -28,7 +28,7 @@ smart-farm-monitoring/
 │   ├── csp/           # 画面の CSP の確認（Playwright。csp-NN-<英語の概略名>.ts。本番ビルドの画面に CSP を付けて、主な画面を一巡する。`pnpm test:csp`）
 │   ├── fixtures/      # テストデータ（合成データ。HTTP のテスト用ファイルサーバーに置くファイル）
 │   └── support/       # テストの補助（組み立て・データ生成・API のスタブ。画面の単体テスト用は frontend.ts・management-frontend.ts。HTTP のテスト用ファイルサーバーは http-file-server.ts・http-test-files.ts。DynamoDB のテスト用は、DynamoDB Local の用意 dynamodb-local-global-setup.ts・テーブルの作成 dynamodb-test-database.ts。Cognito のテスト用は、偽の Cognito fake-cognito.ts）
-├── test-result/   # テストの出力（Git 管理外。カバレッジ・レポート・E2E_VIDEO=1 のときの動画）。例外として、テスト仕様書 test.spec.md と負荷テストの結果（stresstest.result.log・stresstest.report.md）は Git 管理
+├── test-result/   # テストの出力（Git 管理外。カバレッジ・レポート・E2E_VIDEO=1 のときの動画）。例外として、テスト仕様書 test.spec.md は Git 管理。負荷テスト・スモークテストの結果ログ（stresstest.result.log・smoketest.result.log）は、実行のたびに出力され、Git 管理外
 ├── dist/          # ビルドの出力（Git 管理外）
 └── .local-data/   # ローカル実行のデータ（Git 管理外。ファイル永続化）
 ```
@@ -64,6 +64,7 @@ docs/
 │   └── adr/            # 設計判断の記録（ADR）
 ├── 20_development/   # 実装・開発規約
 ├── 30_quality/       # テスト・品質保証
+│   └── test-spec/      # テスト仕様書集（種類・UC ごと）
 └── 40_operations/    # 運用・保守・リリース
 ```
 
@@ -78,6 +79,7 @@ docs/
 | [10_design/adr](../10_design/adr/) | 設計判断の記録（ADR） | `NNNN-タイトル.md` |
 | [20_development](../20_development/) | 実装・開発規約 | コーディング規約、セキュリティ・機密情報、開発環境構築手順 |
 | [30_quality](../30_quality/) | テスト・品質保証 | テスト計画、テスト方針 |
+| [30_quality/test-spec](../30_quality/test-spec/) | テスト仕様書集 | 負荷テストの仕様（種類・UC ごとの仕様） |
 | [40_operations](../40_operations/) | 運用・保守・リリース | Git・ブランチ・PR運用、運用手順（operations.md）、バックアップ・復元（backup-restore.md）、デプロイ手順、リリース手順 |
 
 - ファイル単位の一覧は [document-index.md](./document-index.md) を参照する
