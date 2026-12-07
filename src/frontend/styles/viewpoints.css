@@ -605,6 +605,16 @@
   color: var(--color-text);
 }
 
+/*
+ * 画面幅 600px 未満（スマートフォン相当）では、囲みを隠す（幅が足りないため。日時は、区画を開くと、コールアウトで見える。ADR-0028 の D-2）。
+ * 警告のバッジは、隠さない（閉じたまま警告に気づく手段）。900px 以下では、サイドバーが引き出しになり、本文が広いため、隠さない
+ */
+@media (max-width: 599px) {
+  .band-meta {
+    display: none;
+  }
+}
+
 /* 警告のバッジ（アイコン＋短い文言。色だけに頼らない）。警告の色（既存のトークン） */
 .band-badge {
   display: inline-flex;
@@ -661,20 +671,9 @@
   margin-top: 4px;
 }
 
-/* 「データの情報」の中身: 更新の仕組みの説明（項目の名前と、説明文） */
-.data-info-notes {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0 4px;
-}
-
-.data-info-notes dt {
-  font-weight: bold;
-}
-
-.data-info-notes dd {
-  margin: 2px 0 0;
+/* 最終のデータ取得・最終の評価のコールアウト（情報）: 上段は、項目名と日時。下段は、更新の仕組みの説明 */
+.data-info-callouts .data-info-note-title {
+  margin: 0 0 4px;
 }
 
 /* 値の表（折りたたみ。SC-03-2） */

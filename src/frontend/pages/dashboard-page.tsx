@@ -2,11 +2,12 @@
  * SC-02 ダッシュボード（UC-01、UC-04。FR-6.1〜6.3、6.6、6.7）。ハウス単位。
  * 操作: 対象（ハウス）・期間の選択・手動の更新（常に表示する。ハウスを選ぶ欄の名前は「対象」）。表示: 見出しの帯の区画（ADR-0028 の D-2）。
  * 区画は、並び順に、「データの情報」の帯（見出し行〔閉じていても見える〕に、見出し・警告のバッジ・囲みの「最終のデータ取得／最終の評価」〔分まで〕。
- * 開くと、データの状態の通知〔警告 2 種・情報 2 種。コールアウト〕と、更新の仕組みの説明。警告があるときは、最初に読み込んだときだけ既定で開く）、
+ * 開くと、データの状態の通知〔警告 2 種・情報 2 種。コールアウト〕と、最終のデータ取得・最終の評価〔日時と更新の仕組みの説明。コールアウト〕。既定は閉じる〔警告があっても〕。
+ * 囲みは、画面幅 600px 未満では隠す。警告のバッジは、隠さない）、
  * 推奨アクション（重点 2 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクション。「対応の結果を記録する」は、観点の詳細で行う）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
  * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。表に、状態の意味の列がある〕、続いて 10 観点の小さなカード。2 列 × 5 行。600px 未満は 1 列）。
  * 「状態の見かた」（凡例）は、廃止した（意味は、内訳の表の「意味」の列）。
- * 帯の既定は開（「データの情報」だけ、警告がなければ閉、あれば開。決めるのは、最初にデータを読み込んだときの 1 回だけ。後から出た警告では、開かない）。
+ * 帯の既定は開（「データの情報」だけ、警告があっても閉じる。警告は、見出し行のバッジで知らせる）。
  * 開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標（ミニカード。指標名と右上のヘルプヒント、判定の印・値・単位）・評価の時刻を示す。
  * 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意のカードでも。推奨アクションの帯と、観点の詳細で確認する）。
@@ -337,10 +338,14 @@ function EvaluationBody(props: {
   );
 }
 
-/** 最終のデータ取得日時（ヘッダーから、ダッシュボードの中へ移した）。手動のみの運用は、最終の手動入力。日時は、分まで。 */
-function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode {
-  const { data } = props;
-  // 手動のみの運用（自動取り込みが有効でない）は、「最終のデータ取得」の代わりに、「最終の手動入力」を示す
+/**
+ * 最終のデータ取得日時の名前と値（ヘッダーから、ダッシュボードの中へ移した）。手動のみの運用（自動取り込みが有効でない）は、
+ * 「最終のデータ取得」の代わりに、最終の手動入力。日時は、分まで。
+ */
+function dataStatusParts(data: DashboardResponse): {
+  readonly label: string;
+  readonly text: string;
+} {
   const isManual = data.dataFreshness === 'MANUAL';
   const text = isManual
     ? data.lastManualInputAt === null
@@ -349,34 +354,74 @@ function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode 
     : data.dataFreshness === 'NONE'
       ? MESSAGES.layout.notReceived
       : formatDateTimeMinutesJst(data.lastReceivedAt);
+  return {
+    label: isManual ? MESSAGES.layout.lastManualInput : MESSAGES.layout.lastReceived,
+    text,
+  };
+}
+
+/** 見出し行の囲みの、最終のデータ取得（手動のみの運用は、最終の手動入力）。 */
+function DataStatusText(props: { readonly data: DashboardResponse }): ReactNode {
+  const { data } = props;
+  const { label, text } = dataStatusParts(data);
   return (
     <span
       className={`data-status data-${data.dataFreshness.toLowerCase()}`}
       data-testid="data-status"
     >
-      <span>{isManual ? MESSAGES.layout.lastManualInput : MESSAGES.layout.lastReceived}: </span>
+      <span>{label}: </span>
       <span>{text}</span>
       {data.dataFreshness === 'STALE' ? <strong>（{MESSAGES.layout.stale}）</strong> : null}
     </span>
   );
 }
 
-/** 最終のデータ取得（手動のみの運用は、最終の手動入力）の説明。画面の更新（10 秒）と、取得間隔の違いを説明する（SC-11-9）。 */
-function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode {
-  const isManual = props.data.dataFreshness === 'MANUAL';
+/**
+ * 「データの情報」の区画の中の、情報のコールアウト（枠・アイコン・背景。警告の色は使わない）。上段に項目名と日時、下段に説明文。
+ * 静的な案内のため、`role` は付けない（日時が、画面の更新で変わるたびに、読み上げさせない）。
+ */
+function DataInfoNote(props: {
+  readonly testId: string;
+  readonly name: string;
+  readonly value: string;
+  readonly valueSuffix?: ReactNode;
+  readonly hint: string;
+}): ReactNode {
   return (
-    <div data-testid="data-info-note-received">
-      <dt>
-        {isManual
-          ? MESSAGES.dashboard.lastManualInputHintName
-          : MESSAGES.dashboard.lastReceivedHintName}
-      </dt>
-      <dd>
-        {isManual
-          ? MESSAGES.dashboard.lastManualInputHint
-          : MESSAGES.dashboard.lastReceivedHint(POLLING_INTERVAL_MS / MS_PER_SECOND)}
-      </dd>
+    <div className="notice notice-info" data-testid={props.testId}>
+      <Icon name="info" size={18} />
+      <p className="data-info-note-title">
+        <strong>{props.name}</strong>:{' '}
+        <span data-testid={`${props.testId}-value`}>{props.value}</span>
+        {props.valueSuffix}
+      </p>
+      <p>{props.hint}</p>
     </div>
+  );
+}
+
+/** 最終のデータ取得（手動のみの運用は、最終の手動入力）のコールアウト。画面の更新（10 秒）と、取得間隔の違いを説明する（SC-11-9）。 */
+function DataStatusNote(props: { readonly data: DashboardResponse }): ReactNode {
+  const { data } = props;
+  const isManual = data.dataFreshness === 'MANUAL';
+  return (
+    <DataInfoNote
+      testId="data-info-note-received"
+      name={
+        isManual
+          ? MESSAGES.dashboard.lastManualInputHintName
+          : MESSAGES.dashboard.lastReceivedHintName
+      }
+      value={dataStatusParts(data).text}
+      valueSuffix={
+        data.dataFreshness === 'STALE' ? <strong>（{MESSAGES.layout.stale}）</strong> : null
+      }
+      hint={
+        isManual
+          ? MESSAGES.dashboard.lastManualInputHint
+          : MESSAGES.dashboard.lastReceivedHint(POLLING_INTERVAL_MS / MS_PER_SECOND)
+      }
+    />
   );
 }
 
@@ -386,7 +431,7 @@ type BandId = 'data-info' | 'actions' | 'harvest' | 'current' | 'period';
 type BandOpenState = Readonly<Record<BandId, boolean>>;
 
 /**
- * 開閉の既定。「データの情報」は、警告がなければ閉（警告があるときの既定は、最初に読み込んだときに決める。`DashboardPage`）。ほかの区画は開く。
+ * 開閉の既定。「データの情報」は、警告があっても閉（警告は、見出し行のバッジで知らせる。ADR-0028 の D-2）。ほかの区画は開く。
  */
 const DEFAULT_BAND_OPEN: BandOpenState = {
   'data-info': false,
@@ -396,7 +441,7 @@ const DEFAULT_BAND_OPEN: BandOpenState = {
   period: true,
 };
 
-/** データの状態の警告（バッジ・コールアウト・「データの情報」の既定の開閉に使う）。 */
+/** データの状態の警告（バッジ・コールアウトに使う）。 */
 interface DataWarnings {
   /** データが古い（古い設備がある）。 */
   readonly dataStale: boolean;
@@ -410,10 +455,6 @@ function dataWarningsOf(data: DashboardResponse): DataWarnings {
     dataStale: data.dataFreshness === 'STALE',
     evaluationStaleAt: isEvaluationStale(data.evaluatedAt, new Date()) ? data.evaluatedAt : null,
   };
-}
-
-function hasDataWarning(warnings: DataWarnings): boolean {
-  return warnings.dataStale || warnings.evaluationStaleAt !== null;
 }
 
 /** 帯の開閉の状態と、変更の通知。 */
@@ -459,9 +500,10 @@ function WarningBadge(props: { readonly testId: string; readonly label: string }
 }
 
 /**
- * データの状態の通知（4 種類）のコールアウト（枠・アイコン・背景）。警告（データが古い・評価が更新されていない）は警告の色、
- * 情報（手動のみの運用・データが未取得）は情報の色。上から、評価が更新されていない → データが古い → 手動のみの運用 → 未取得。
- * 警告は `role="alert"`、情報は `role="status"`。通知がなければ、何も出さない。
+ * 「データの情報」の区画の中のコールアウト（枠・アイコン・背景）。警告（データが古い・評価が更新されていない）は警告の色、
+ * 情報（手動のみの運用・データが未取得）は情報の色。上から、評価が更新されていない → データが古い → 手動のみの運用 → 未取得
+ * → 最終のデータ取得（手動のみの運用は最終の手動入力）→ 最終の評価（評価がまだなければ出さない。日時と説明の情報のコールアウト）。
+ * 警告は `role="alert"`、データの状態の情報は `role="status"`、日時と説明のコールアウトは `role` なし。
  */
 function DataCallouts(props: {
   readonly data: DashboardResponse;
@@ -531,14 +573,26 @@ function DataCallouts(props: {
         </p>
       </div>
     ) : null,
+    // 最終のデータ取得（手動のみの運用は最終の手動入力）・最終の評価: 日時と説明。警告・情報の通知の下に置く
+    <DataStatusNote key="note-received" data={data} />,
+    data.evaluatedAt === null ? null : (
+      <DataInfoNote
+        key="note-evaluated"
+        testId="data-info-note-evaluated"
+        name={dashboard.evaluatedAtHintName}
+        value={formatDateTimeMinutesJst(data.evaluatedAt)}
+        hint={dashboard.evaluatedAtHint(EVALUATION_STALE_MINUTES)}
+      />
+    ),
   ].filter((callout) => callout !== null);
-  return callouts.length === 0 ? null : <div className="data-info-callouts">{callouts}</div>;
+  return <div className="data-info-callouts">{callouts}</div>;
 }
 
 /**
  * 「データの情報」の帯。見出し行（閉じていても見える）に、見出し・警告のバッジ（警告ごと。情報の通知には付けない）・囲みの
- * 「最終のデータ取得（手動のみの運用は、最終の手動入力）／最終の評価」を示す。
- * 開くと、上から、データの状態の通知（コールアウト）、更新の仕組みの説明（ヘルプヒント。「?」のボタンではない）を、本文で示す。
+ * 「最終のデータ取得（手動のみの運用は、最終の手動入力）／最終の評価」を示す（画面幅 600px 未満では、囲みを隠す。CSS。警告のバッジは、隠さない）。
+ * 既定は閉じる（警告があっても）。開くと、上から、データの状態の通知（コールアウト）と、最終のデータ取得・最終の評価（日時と、更新の仕組みの説明の
+ * コールアウト）を、本文で示す。
  */
 function DataInfoBand(props: {
   readonly data: DashboardResponse;
@@ -578,15 +632,6 @@ function DataInfoBand(props: {
       }
     >
       <DataCallouts data={data} warnings={warnings} />
-      <dl className="data-info-notes">
-        <DataStatusNote data={data} />
-        {data.evaluatedAt === null ? null : (
-          <div data-testid="data-info-note-evaluated">
-            <dt>{MESSAGES.dashboard.evaluatedAtHintName}</dt>
-            <dd>{MESSAGES.dashboard.evaluatedAtHint(EVALUATION_STALE_MINUTES)}</dd>
-          </div>
-        )}
-      </dl>
     </SectionBand>
   );
 }
@@ -606,9 +651,6 @@ export function DashboardPage(): ReactNode {
   // 帯の開閉の状態（ユーザーが開閉したものだけ。ほかは既定）。読み込み中は、区画が作り直されるため、区画の外（ここ）で持つ。
   // ブラウザには記憶しない（再読み込みで、既定に戻る）
   const [userBandOpen, setUserBandOpen] = useState<Partial<BandOpenState>>({});
-  // 「データの情報」の既定の開閉: 警告があれば開く。決めるのは、最初にデータを読み込んだときの 1 回だけ（後から出た警告では開かない。
-  // ハウス・期間を切り替えて読み込み直しても、決め直さない）。undefined は、まだ決めていない
-  const [dataInfoDefaultOpen, setDataInfoDefaultOpen] = useState<boolean | undefined>(undefined);
   // 観点の詳細のドロワー: URL の `viewpoint`（知らない観点は、無視する）
   const { pathname, search } = useLocation();
   const viewpointParam = search.get('viewpoint');
@@ -637,15 +679,7 @@ export function DashboardPage(): ReactNode {
     });
   }, [api, selectedFacilityId, selectedPeriodDays]);
   const { data, error, refreshError, reload, version } = usePolling(fetchDashboard);
-  if (data !== undefined && dataInfoDefaultOpen === undefined) {
-    // 描画中の状態の更新（前の描画の値から導く場合の、React の標準の書き方）。効果（useEffect）では、データの導出をしない
-    setDataInfoDefaultOpen(hasDataWarning(dataWarningsOf(data)));
-  }
-  const bandOpen: BandOpenState = {
-    ...DEFAULT_BAND_OPEN,
-    'data-info': dataInfoDefaultOpen ?? DEFAULT_BAND_OPEN['data-info'],
-    ...userBandOpen,
-  };
+  const bandOpen: BandOpenState = { ...DEFAULT_BAND_OPEN, ...userBandOpen };
   const bandControl: BandControl = {
     open: bandOpen,
     onOpenChange: (id, open) => {
@@ -888,33 +922,41 @@ function HarvestBody(props: { readonly harvest: HarvestInfo }): ReactNode {
       <ul className="harvest-tiles">
         <li className="harvest-tile" data-testid="harvest-today">
           <HarvestTileHead icon="harvest" label={dashboard.harvestToday} />
-          <HarvestValue testId="harvest-today-value" count={harvest.todayCount} />
-          {harvest.todayCount === null ? (
-            <p className="harvest-note-small" data-testid="harvest-today-empty">
-              {dashboard.harvestTodayEmpty}
-            </p>
-          ) : null}
-          <HarvestMiniChart
-            testId="harvest-today-chart"
-            title={dashboard.harvestChartRecentTitle}
-            unit={HARVEST_UNIT}
-            points={recentPoints(harvest.daily)}
-            today={harvest.date}
-            labelMode="each"
-          />
+          <div className="harvest-tile-body">
+            <div className="harvest-tile-figures">
+              <HarvestValue testId="harvest-today-value" count={harvest.todayCount} />
+              {harvest.todayCount === null ? (
+                <p className="harvest-note-small" data-testid="harvest-today-empty">
+                  {dashboard.harvestTodayEmpty}
+                </p>
+              ) : null}
+            </div>
+            <HarvestMiniChart
+              testId="harvest-today-chart"
+              title={dashboard.harvestChartRecentTitle}
+              unit={HARVEST_UNIT}
+              points={recentPoints(harvest.daily)}
+              today={harvest.date}
+              labelMode="each"
+            />
+          </div>
         </li>
         <li className="harvest-tile" data-testid="harvest-month">
           <HarvestTileHead icon="calendar" label={dashboard.harvestMonth} />
-          <HarvestValue testId="harvest-month-value" count={harvest.monthCount} />
-          <HarvestForecast harvest={harvest} />
-          <HarvestMiniChart
-            testId="harvest-month-chart"
-            title={dashboard.harvestChartMonthTitle}
-            unit={HARVEST_UNIT}
-            points={monthPoints(harvest.daily, harvest.date)}
-            today={harvest.date}
-            labelMode="ends"
-          />
+          <div className="harvest-tile-body">
+            <div className="harvest-tile-figures">
+              <HarvestValue testId="harvest-month-value" count={harvest.monthCount} />
+              <HarvestForecast harvest={harvest} />
+            </div>
+            <HarvestMiniChart
+              testId="harvest-month-chart"
+              title={dashboard.harvestChartMonthTitle}
+              unit={HARVEST_UNIT}
+              points={monthPoints(harvest.daily, harvest.date)}
+              today={harvest.date}
+              labelMode="ends"
+            />
+          </div>
         </li>
       </ul>
       {notes.length === 0 ? null : (

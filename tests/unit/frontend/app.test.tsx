@@ -488,12 +488,17 @@ describe('共通のヘッダー・ナビゲーション', () => {
     expect(select.value).toBe('HOUSE-01');
     expect(within(screen.getByRole('banner')).queryByLabelText('対象の設備')).toBeNull();
     expect(within(screen.getByRole('banner')).queryByText(/最終のデータ取得/)).toBeNull();
-    expect(screen.getByText(/最終のデータ取得:/)).toBeDefined();
+    // 最終のデータ取得は、「データの情報」の見出し行の囲みと、区画の中のコールアウトの 2 か所に出る（同じ日時）
+    const meta = await screen.findByTestId('dashboard-meta');
+    expect(within(meta).getByText(/最終のデータ取得:/)).toBeDefined();
     expect((await screen.findByTestId('unread-count')).textContent).toBe('2');
     expect(screen.getByRole('link', { name: /未読の通知: 2件/ }).getAttribute('href')).toBe(
       '/notifications',
     );
-    expect(await screen.findByText('2026/10/09 11:55')).toBeDefined();
+    expect(within(meta).getByText('2026/10/09 11:55')).toBeDefined();
+    expect((await screen.findByTestId('data-info-note-received-value')).textContent).toBe(
+      '2026/10/09 11:55',
+    );
     const menu = screen.getByRole('navigation', { name: 'メニュー' });
     expect(
       within(menu)
@@ -677,7 +682,12 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     });
 
     expect((await screen.findByRole('alert')).textContent).toContain('データが古くなっています');
-    expect(await screen.findByText('（古い）')).toBeDefined();
+    // 「（古い）」は、見出し行の囲みと、区画の中のコールアウトの 2 か所に出る
+    const status = await screen.findByTestId('data-status');
+    expect(within(status).getByText('（古い）')).toBeDefined();
+    expect(
+      within(screen.getByTestId('data-info-note-received')).getByText('（古い）'),
+    ).toBeDefined();
   });
 
   it('古い設備があれば、警告に、その設備の名前を示す（最大 3 つ。それ以上は「ほか N 件」）', async () => {
@@ -733,7 +743,10 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     });
 
     expect(await screen.findByText(/データがまだ取り込まれていません/)).toBeDefined();
-    expect(await screen.findByText('未取得')).toBeDefined();
+    // 「未取得」は、見出し行の囲みと、区画の中のコールアウトの 2 か所に出る
+    const status = await screen.findByTestId('data-status');
+    expect(within(status).getByText('未取得')).toBeDefined();
+    expect(screen.getByTestId('data-info-note-received-value').textContent).toBe('未取得');
   });
 
   it('手動のみの運用（自動取り込みが有効でない）は、「古い」「未取得」の警告を出さず、取得日時の欄に「最終の手動入力」の日時を示し、案内とデータ入力への導線を表示する', async () => {
