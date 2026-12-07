@@ -28,7 +28,7 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 - 動作確認でサーバーを起動するときは、別のポート（例: バックエンド 18787・フロントエンド 15173）を使う。起動の前に、`netstat -ano | grep :<ポート> | grep LISTENING` で、空きを確認する。
 - 止めるのは、自分が起動したプロセスだけ。ポート番号から探して止めない。止める前に、PowerShell の `Get-CimInstance Win32_Process` で、コマンドラインが、自分の起動したものと一致することを確認する。Git Bash の `$!` の PID は、Windows の PID と一致しない。
 - `/health` などで確認する前に、自分のプロセスが生きていること、起動のログに `EADDRINUSE` がないことを確認する（ユーザーのサーバーの応答を、自分の結果と取り違えない）。
-- E2E・負荷テストは、`dev-ports.ts` の `8787` → `18787`、`5173` → `15173` に、一時的に変えて実行する（`sed` など）。終わったら、**`git checkout dev-ports.ts` だけ**を戻す。`test-result/` ごと戻さない（編集した `test.spec.md` も消える）。
+- E2E・負荷テストは、`dev-ports.ts` の `8787` → `18787`、`5173` → `15173` に、一時的に変えて実行する（`sed` など）。終わったら、**`git checkout dev-ports.ts` だけ**を戻す。`test-result/` は、Git 管理外のため、戻す必要はない。
 - E2E の全件は、約 40 分かかる。まず、影響する UC のファイルと、`pnpm test:stress` を実行し、全件は CI（`ci:full`）で確認する。
 - 単体・結合テストは、DynamoDB Local が要る（`DYNAMODB_LOCAL_DIR`。手順は [commands.md](../00_project/commands.md)）。`pnpm test:unit --maxWorkers=3`。
 - 長い処理（テスト・CI の待機）は、バックグラウンドで実行し、完了の通知を待つ。
@@ -48,7 +48,7 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 
 | 更新するもの | 内容 |
 | ------------ | ---- |
-| `test-result/test.spec.md` | 1.2 節の件数の表と内訳、14〜章の索引、追加・変更したテストの章（追加したテストの ID は、仮の ID）、実測 |
+| `docs/30_quality/test-spec/` | 追加・変更したテストの仕様（UC ごとの `e2e/`・層ごとの `unit-integration/`・`stress.md` など。テスト名は、コードと一致させる。件数・実測・Issue 番号は書かない） |
 | `docs/00_project/commands.md`・`docs/10_design/architecture/as-built.md` | `pnpm test:unit` の件数・E2E の件数・カバレッジの数値 |
 | `docs/00_project/document-index.md` | ドキュメントを追加・移動・削除したとき |
 

@@ -28,7 +28,7 @@ smart-farm-monitoring/
 │   ├── csp/           # 画面の CSP の確認（Playwright。csp-NN-<英語の概略名>.ts。本番ビルドの画面に CSP を付けて、主な画面を一巡する。`pnpm test:csp`）
 │   ├── fixtures/      # テストデータ（合成データ。HTTP のテスト用ファイルサーバーに置くファイル）
 │   └── support/       # テストの補助（組み立て・データ生成・API のスタブ。画面の単体テスト用は frontend.ts・management-frontend.ts。HTTP のテスト用ファイルサーバーは http-file-server.ts・http-test-files.ts。DynamoDB のテスト用は、DynamoDB Local の用意 dynamodb-local-global-setup.ts・テーブルの作成 dynamodb-test-database.ts。Cognito のテスト用は、偽の Cognito fake-cognito.ts）
-├── test-result/   # テストの出力（Git 管理外。カバレッジ・レポート・E2E_VIDEO=1 のときの動画）。例外として、テスト仕様書 test.spec.md は Git 管理。負荷テスト・スモークテストの結果ログ（stresstest.result.log・smoketest.result.log）は、実行のたびに出力され、Git 管理外
+├── test-result/   # テストの出力（Git 管理外。カバレッジ・レポート・E2E_VIDEO=1 のときの動画）。テストの結果ログ（stresstest.result.log・smoketest.result.log）も、実行のたびに出力される
 ├── dist/          # ビルドの出力（Git 管理外）
 └── .local-data/   # ローカル実行のデータ（Git 管理外。ファイル永続化）
 ```

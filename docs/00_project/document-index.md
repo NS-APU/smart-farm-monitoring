@@ -68,11 +68,15 @@
 | [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約（草案） |
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報 |
 | [30_quality](../30_quality/) | [test-policy.md](../30_quality/test-policy.md) | テスト方針 |
-| | [test.spec.md](../../test-result/test.spec.md)（`test-result/` に置く） | テスト仕様書（E2E・単体・結合・負荷テストの、対応する UC・概要・詳細。UC・FR・NFR との対応） |
+| | [test-spec/README.md](../30_quality/test-spec/README.md) | テスト仕様書集の目次（種類・構成・読み方） |
 | | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 24 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
 | | [test-spec/e2e/scenarios.md](../30_quality/test-spec/e2e/scenarios.md) | E2E のシナリオテストの仕様（複数の UC・利用者をまたぐシナリオと、画面の部品ごとのシナリオ） |
 | | [test-spec/unit-integration/](../30_quality/test-spec/unit-integration/README.md)（層ごとに 8 ファイル） | 単体・結合テストの仕様（層ごと。対象のコード・概要・関連する UC・テスト詳細・詳細を持たないテストの一覧。README は構成と読み方） |
 | | [test-spec/stress.md](../30_quality/test-spec/stress.md) | 負荷テストの仕様（目的・共通の仕様・許容時間と根拠・データ規模・テスト・制約・実行方法） |
+| | [test-spec/smoke.md](../30_quality/test-spec/smoke.md) | サーバーレス環境のスモークテストの仕様（共通の仕様・テスト・認証の確認） |
+| | [test-spec/csp.md](../30_quality/test-spec/csp.md) | 画面の CSP の確認の仕様 |
+| | [test-spec/traceability.md](../30_quality/test-spec/traceability.md) | UC・FR・NFR とテストの対応（トレーサビリティ） |
+| | [test-spec/support.md](../30_quality/test-spec/support.md) | テストの共通の検査・補助・設定の仕様 |
 | [40_operations](../40_operations/) | [git-workflow.md](../40_operations/git-workflow.md) | Git・ブランチ・PR運用 |
 | | [operations.md](../40_operations/operations.md) | 運用手順（環境ごとの設定・起動停止・ログの見方・異常の通知への対応・定期作業・配信の前提。評価環境（AWS）のデプロイ・ロールバック・初期ユーザー・データの初期化・障害時の確認） |
 | | [federation-platform-setup.md](../40_operations/federation-platform-setup.md) | 農業情報基盤との連携の準備・確認の手順（基盤側の確認 4 点。ADR-0024。ユーザーが実行） |
