@@ -2,13 +2,6 @@
 
 目的: 本システム（稼働モニタリング基盤）の、機能以外の要件（コスト、構成、性能、可用性、セキュリティ、運用保守、使いやすさ、拡張性）を定め、設計・実装・テストの拠り所とする。要求は [rfp.md](./rfp.md) を元にしている。
 
-> **記載のルール**
-> - 各要件の「根拠」に、元になった要求ID（rfp.md の RQ-xxx）を示す。根拠が「提案」の要件は、発注者の要求にはなく、構想時のプロトタイピング要件（`work/non-functional.requirements.md`）や受注者の判断で加えたもの。発注者への確認が必要（確認していない間は暫定）
-> - 数値は、根拠のある値と、暫定の値（構想時の目安）を区別する。暫定の値は「暫定」と書き、確定したら外す
-> - 構成の選定（利用するAWSサービス、コンテナ構成など）は、ここに書かず、[architecture.md](../architecture/architecture.md) と [adr](../adr/) で決める。ここでは、構成が満たすべき条件を定める
-> - 開発プロセス（テスト、コード品質、バージョン管理）は、[test-policy.md](../../30_quality/test-policy.md)、[coding-standards.md](../../20_development/coding-standards.md)、[git-workflow.md](../../40_operations/git-workflow.md) に従う
-> - 未確定の事項は `TODO:` と明記する
-
 ## NFR-1. コスト・利用環境の制約
 
 | ID | 要件 | 根拠 |
