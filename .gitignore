@@ -30,12 +30,9 @@ dist/
 .local-data/
 
 # テストの出力（カバレッジ・Playwright の動画・スクリーンショット・トレース・HTML レポート）。
-# 動画・トレースなど容量の大きい成果物を、リポジトリに含めない。ドキュメントと負荷テストの結果のみ管理する
+# 動画・トレースなど容量の大きい成果物を、リポジトリに含めない。テスト仕様書のみ管理する
 /test-result/*
 !/test-result/test.spec.md
-!/test-result/stresstest.report.md
-!/test-result/stresstest.result.log
-!/test-result/smoketest.result.log
 
 # IaC（AWS CDK）の生成物。cdk.context.json は、アカウント ID・ホストゾーン ID などの検索結果を含むため、管理しない
 infra/cdk.out/

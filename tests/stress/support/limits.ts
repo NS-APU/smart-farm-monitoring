@@ -12,7 +12,7 @@
  *   6秒以内（通常の 2 倍）を許容する（恒久。ADR-0021 の更新メモ）
  * - NFR-3.5: 期間を指定した推移の表示（1か月分のデータ）を、10秒以内（暫定）
  * - NFR-3.3: 画面に表示するデータを、10秒程度の頻度で更新できること
- * NFR に明示のない操作は、最も近い NFR の基準に合わせた（stresstest.report.md の採用基準の表に、根拠を明記する）。
+ * NFR に明示のない操作は、最も近い NFR の基準に合わせた（docs/30_quality/test-spec/stress.md の許容時間の表に、根拠を明記する）。
  */
 
 export interface LimitDefinition {
