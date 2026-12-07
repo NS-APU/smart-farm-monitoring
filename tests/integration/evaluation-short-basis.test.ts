@@ -3,7 +3,7 @@
  * - 「現在」を持つのは、重点 2 観点（収穫速度・環境適応性）だけ。収穫精度・操作性・メンテナンス性・安全性の、以前の保存済みの短期の結果は、
  *   削除せず、読む側で除外する（ハウスの集約・状態の変化の判定。通知に影響しない）
  * - 最新の値の古さの上限は、その設備の「データが古い」の基準（取得間隔 × 設定の倍数、最低 3 分）。計測日時から数える
- * - 古さの上限を超えたときも、状態は「不明」のまま、本日の最新の値を、表示用に返す
+ * - 古さの上限を超えた値も、本日（JST の 0 時から）の記録なら、使って判定する。古いことは、`basisStale` で結果に残す
  * - 自動取り込みの対象でない設備（手動入力だけ）・ハウス自身の観測値は、24 時間の窓
  */
 
@@ -218,9 +218,11 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     expect(result?.unknownReason ?? null).toBeNull();
     // 使った記録の計測日時を、結果に残す（画面が、取得時刻を示す）
     expect(result?.basisObservedAt).toBe(minutesBefore(2));
+    // 上限の内: 古いデータではない
+    expect(result?.basisStale).toBe(false);
   });
 
-  it('ロボット: 上限（3 分）を超えた値は使わず、「不明」（データ不足）。保存した結果にも、理由が残る', async () => {
+  it('ロボット: 上限（3 分）を超えた値も、本日の記録なら、使って判定する。保存した結果に、古いデータとして残る', async () => {
     const context = await setupAutoTargets();
     await context.container.repositories.observations.saveMany(
       harvestSpeedInputs(minutesBefore(4)),
@@ -229,25 +231,23 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     await context.container.evaluationService.evaluateAll('DEV');
 
     const result = await latestShort(context, ROBOT_ID, 'harvestSpeed');
-    expect(result).toMatchObject({ status: 'UNKNOWN', unknownReason: 'DATA_SHORTAGE' });
-    // 値は、本日の最新の記録を、表示用に返す（判定の印は付けない。取得時刻は、その記録の計測日時）
+    expect(result).toMatchObject({ status: 'NORMAL', basisStale: true });
+    expect(result?.unknownReason ?? null).toBeNull();
     expect(result?.metrics).toMatchObject({ averageSecondsPerFruit: 36 });
-    expect(result?.indicatorStatuses).toEqual({});
+    expect(result?.indicatorStatuses).not.toEqual({});
     expect(result?.basisObservedAt).toBe(minutesBefore(4));
-    // 24 時間の窓の中でも、期間の評価（長期）には使う
-    expect(
-      (
-        await context.container.repositories.evaluations.getLatest(
-          ROBOT_ID,
-          'harvestSpeed',
-          'LONG',
-          7,
-        )
-      )?.status,
-    ).not.toBe('UNKNOWN');
+    // 期間の評価（長期）は、古いデータの項目を持たない
+    const long = await context.container.repositories.evaluations.getLatest(
+      ROBOT_ID,
+      'harvestSpeed',
+      'LONG',
+      7,
+    );
+    expect(long?.status).not.toBe('UNKNOWN');
+    expect(long?.basisStale).toBeUndefined();
   });
 
-  it('ハウスの「現在」は、配下のロボットの結果から求める（古いロボットは「不明」。データ不足の理由が残る）', async () => {
+  it('ハウスの「現在」は、配下のロボットの結果から求める。古いロボットの判定も、古いデータとして引き継ぐ', async () => {
     const context = await setupAutoTargets();
     await context.container.repositories.observations.saveMany(
       harvestSpeedInputs(minutesBefore(4)),
@@ -256,16 +256,14 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     await context.container.evaluationService.evaluateAll('DEV');
 
     expect(await latestShort(context, FACILITY_ID, 'harvestSpeed')).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
-      // 配下のロボットの表示用の値を、そのまま持つ
+      status: 'NORMAL',
+      basisStale: true,
       metrics: { averageSecondsPerFruit: 36 },
-      indicatorStatuses: {},
       basisObservedAt: minutesBefore(4),
     });
   });
 
-  it('上限を超えた値は、異常な値でも、「現在」の状態を判定しない（「不明」のまま）。期間の評価は、これまでどおり、判定する', async () => {
+  it('上限を超えた値が異常な値なら、「現在」も異常と判定する（古いデータ）。期間の評価も、異常のまま', async () => {
     const context = await setupAutoTargets();
     await context.container.repositories.observations.saveMany([
       observation({ itemKey: 'harvestOperatingHours', value: 10, observedAt: minutesBefore(30) }),
@@ -277,7 +275,7 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     await context.container.evaluationService.evaluateAll('SCHEDULED');
 
     const short = await latestShort(context, ROBOT_ID, 'harvestSpeed');
-    expect(short).toMatchObject({ status: 'UNKNOWN', indicatorStatuses: {} });
+    expect(short).toMatchObject({ status: 'ERROR', basisStale: true });
     expect(short?.metrics).toMatchObject({ travelStoppedRatePercent: 80 });
     expect(
       (
@@ -291,7 +289,7 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     ).toBe('ERROR');
   });
 
-  it('本日の記録がない（昨日の記録だけ）なら、値は null、取得時刻も null（今までどおり）', async () => {
+  it('本日の記録がない（昨日の記録だけ）なら、「不明」。値は null、取得時刻も null。古いデータではない', async () => {
     const context = await setupAutoTargets();
     // 昨日 23:00（日本時間）。本日の 0 時より前
     await context.container.repositories.observations.saveMany(
@@ -307,9 +305,10 @@ describe('最新の値の古さの上限（その設備の「データが古い�
       travelStoppedRatePercent: null,
     });
     expect(result?.basisObservedAt ?? null).toBeNull();
+    expect(result?.basisStale).toBe(false);
   });
 
-  it('環境センサー（既定 5 分間隔 × 3 = 15 分）: 15 分以内の最新の値は使い、15 分を超えた値は使わない', async () => {
+  it('環境センサー（既定 5 分間隔 × 3 = 15 分）: 15 分以内の最新の値は、古くない。15 分を超えた値は、古いデータ（どちらも判定する）', async () => {
     const fresh = await setupAutoTargets();
     await fresh.container.repositories.observations.saveMany([
       observation({
@@ -332,18 +331,19 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     await fresh.container.evaluationService.evaluateAll('DEV');
     await stale.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latestShort(fresh, SENSOR_ID, 'environmentalAdaptability'))?.status).toBe(
-      'NORMAL',
-    );
+    expect(await latestShort(fresh, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
+      status: 'NORMAL',
+      basisStale: false,
+    });
     expect(await latestShort(stale, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
+      status: 'NORMAL',
+      basisStale: true,
     });
   });
 
-  it('設定の倍数（STALE_AFTER_INTERVALS）に従う。倍数を 10 にすると、センサーの上限は 50 分', async () => {
-    const context = await setupAutoTargets({ STALE_AFTER_INTERVALS: '10' });
-    await context.container.repositories.observations.saveMany([
+  it('設定の倍数（STALE_AFTER_INTERVALS）に従う。倍数を 10 にすると、センサーの上限は 50 分（40 分は古くない・51 分は古い）', async () => {
+    const within = await setupAutoTargets({ STALE_AFTER_INTERVALS: '10' });
+    await within.container.repositories.observations.saveMany([
       observation({
         equipmentId: SENSOR_ID,
         itemKey: 'temperatureCelsius',
@@ -351,12 +351,27 @@ describe('最新の値の古さの上限（その設備の「データが古い�
         observedAt: minutesBefore(40),
       }),
     ]);
+    const over = await setupAutoTargets({ STALE_AFTER_INTERVALS: '10' });
+    await over.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: SENSOR_ID,
+        itemKey: 'temperatureCelsius',
+        value: 22,
+        observedAt: minutesBefore(51),
+      }),
+    ]);
 
-    await context.container.evaluationService.evaluateAll('DEV');
+    await within.container.evaluationService.evaluateAll('DEV');
+    await over.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latestShort(context, SENSOR_ID, 'environmentalAdaptability'))?.status).toBe(
-      'NORMAL',
-    );
+    expect(await latestShort(within, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
+      status: 'NORMAL',
+      basisStale: false,
+    });
+    expect(await latestShort(over, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
+      status: 'NORMAL',
+      basisStale: true,
+    });
   });
 
   it('設備ごとの取得間隔に従う。センサーを 15 分間隔にすると、上限は 45 分', async () => {
@@ -379,12 +394,14 @@ describe('最新の値の古さの上限（その設備の「データが古い�
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latestShort(context, SENSOR_ID, 'environmentalAdaptability'))?.status).toBe(
-      'NORMAL',
-    );
+    // 44 分前は、上限（45 分）の内: 古くない
+    expect(await latestShort(context, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
+      status: 'NORMAL',
+      basisStale: false,
+    });
   });
 
-  it('手動入力だけの設備（取得先がない）は、24 時間の窓の中の最新の値を使う', async () => {
+  it('手動入力だけの設備（取得先がない）は、24 時間の窓の中の最新の値を使う。古いデータにはならない', async () => {
     const context = await withEquipment();
     await context.container.repositories.observations.saveMany([
       observation({
@@ -398,9 +415,10 @@ describe('最新の値の古さの上限（その設備の「データが古い�
 
     await context.container.evaluationService.evaluateAll('DEV');
 
-    expect((await latestShort(context, SENSOR_ID, 'environmentalAdaptability'))?.status).toBe(
-      'NORMAL',
-    );
+    expect(await latestShort(context, SENSOR_ID, 'environmentalAdaptability')).toMatchObject({
+      status: 'NORMAL',
+      basisStale: false,
+    });
   });
 
   it('取り込み元が無効なら、取得先があっても、手動入力だけの運用と同じ（24 時間の窓）', async () => {

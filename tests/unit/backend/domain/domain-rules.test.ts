@@ -275,6 +275,29 @@ describe('通知の規則', () => {
     expect(message).toBe('【注意】収穫精度（収穫ロボット1）［現在］: 収穫精度: 注意。');
   });
 
+  it('古いデータで判定した「現在」で出た通知は、評価の種類の欄に「古いデータ」を添える（評価の種類と同じ位置。本文の先頭近く）。「期間の評価」・古くない「現在」は、今のまま', () => {
+    const base = {
+      viewpointName: '収穫速度',
+      equipmentName: '収穫ロボット1',
+      status: 'CAUTION',
+      diagnosticMessage: '収穫速度: 注意。',
+    } as const;
+
+    expect(buildStatusChangeMessage({ ...base, horizon: 'SHORT', basisStale: true })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在・古いデータ］: 収穫速度: 注意。',
+    );
+    expect(buildStatusChangeMessage({ ...base, horizon: 'SHORT', basisStale: false })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在］: 収穫速度: 注意。',
+    );
+    expect(buildStatusChangeMessage({ ...base, horizon: 'SHORT' })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在］: 収穫速度: 注意。',
+    );
+    // 「期間の評価」の通知には、付けない（古いデータは、「現在」だけの概念）
+    expect(buildStatusChangeMessage({ ...base, horizon: 'LONG', basisStale: true })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［期間の評価］: 収穫速度: 注意。',
+    );
+  });
+
   describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
     it('「現在」だけが、通知するステータスなら、「現在」', () => {
       expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');

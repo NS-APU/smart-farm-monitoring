@@ -870,8 +870,8 @@ test.describe('設備ごとの「古い」の基準（取得間隔 × 3、最低
   });
 });
 
-test.describe('古さの上限を超えた「現在」: 本日の最新の値を、判定の印なしで示す', () => {
-  test('センサーの最新の値が、古さの上限（15 分）を超えたら、状態は「不明」のまま、本日の最新の値を、計測時刻と理由つきで示す。「期間の評価」のカードには、注記がない', async ({
+test.describe('古いデータで判定した「現在」: 本日の最新の値で判定し、注記とタグ「古いデータ」を示す', () => {
+  test('センサーの最新の値が、古さの上限（15 分）を超えても、本日の記録なら、判定する。見出し行にタグ「古いデータ」、値の近くに計測時刻と古いデータである旨の注記を示す。「期間の評価」のカードには、ない', async ({
     page,
     request,
   }, testInfo) => {
@@ -893,26 +893,72 @@ test.describe('古さの上限を超えた「現在」: 本日の最新の値を
     await openDashboard(page);
 
     const current = dashboardCurrent(page, 'environmentalAdaptability');
-    await expect(current.locator('.status-badge')).toContainText('不明');
-    await expect(current).toHaveClass(/status-border-unknown/);
-    // 値は表示する（判定の印は付けない）。値の近くに、計測時刻と理由
+    // 古くても、判定する（20.0℃ は正常）。判定の印も付く
+    await expect(current.locator('.status-badge')).toContainText('正常');
+    await expect(current).toHaveClass(/status-border-normal/);
     await expect(current.locator('dd', { hasText: '20.0℃' })).toBeVisible();
-    await expect(current.locator('.metric-mark')).toHaveCount(0);
+    await expect(current.locator('dd', { hasText: '20.0℃' }).locator('.metric-mark')).toHaveCount(
+      1,
+    );
+    // 見出し行（状態バッジの隣）に、タグ「古いデータ」。値の近くに、計測時刻と古いデータである旨
+    await expect(current.getByTestId('current-environmentalAdaptability-stale-tag')).toHaveText(
+      '古いデータ',
+    );
     await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveText(
-      'この値は 11:40 の記録です（古いため、状態は判定していません）',
+      'この値は 11:40 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
     );
     await expect(current.getByTestId('current-environmentalAdaptability-basis')).toHaveText(
       '最新の値（11:40 の記録）',
     );
-    // 注記が理由を伝えるので、不明の理由 1 行（値があるのに「取得できていません」と読める）は出さず、案内は残す
+    // 状態は不明ではないので、不明の理由 1 行・案内はない
     await expect(current.locator('.diagnostic')).toHaveCount(0);
-    await expect(current.locator('.card-guide')).toBeVisible();
-    // 「期間の評価」のカードには、注記がない
+    await expect(current.locator('.card-guide')).toHaveCount(0);
+    // 「期間の評価」のカードには、注記もタグもない
     await expect(page.getByTestId('period-environmentalAdaptability-stale-note')).toHaveCount(0);
+    await expect(page.getByTestId('period-environmentalAdaptability-stale-tag')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-current-stale-value');
   });
 
-  test('本日の記録がない（昨日の記録だけ）ときは、今までどおり、値は「—」で、注記はない', async ({
+  test('古い値が異常な値なら、「現在」は異常。推奨アクションの帯の項目と、観点の詳細の「現在」の欄に、タグ「古いデータ」を示す', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await assignPlaceholderPaths(request);
+    const twentyMinutesAgo = new Date(NOW.getTime() - 20 * 60_000).toISOString();
+    await seed(request, {
+      observations: [
+        {
+          equipmentId: SENSOR,
+          itemKey: 'temperatureCelsius',
+          value: 45,
+          observedAt: twentyMinutesAgo,
+        },
+      ],
+    });
+
+    await openDashboard(page);
+
+    await expect(
+      dashboardCurrent(page, 'environmentalAdaptability').locator('.status-badge'),
+    ).toContainText('異常');
+    // 推奨アクションの帯の項目: 評価のラベルのあとに、タグ「古いデータ」
+    const item = page.getByTestId('action-environmentalAdaptability');
+    await expect(item.locator('.action-item-scope')).toHaveText('現在');
+    await expect(item.getByTestId('action-environmentalAdaptability-stale-tag')).toHaveText(
+      '古いデータ',
+    );
+    // 観点の詳細（ドロワー）の「現在」の欄: 見出しにタグ、注記
+    await item.getByRole('link', { name: '環境適応性' }).click();
+    const diagnosis = page.getByTestId('diagnosis-current');
+    await expect(diagnosis.getByTestId('diagnosis-current-stale-tag')).toHaveText('古いデータ');
+    await expect(diagnosis.getByTestId('current-stale-note')).toContainText(
+      'この値は 11:40 の記録です（古いデータのため',
+    );
+    await shot(page, testInfo, 'dashboard-current-stale-error');
+  });
+
+  test('本日の記録がない（昨日の記録だけ）ときは、「不明」。値は「—」で、注記もタグもない。不明の理由 1 行と案内を示す', async ({
     page,
     request,
   }) => {
@@ -933,8 +979,8 @@ test.describe('古さの上限を超えた「現在」: 本日の最新の値を
     await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveCount(
       0,
     );
+    await expect(current.getByTestId('current-environmentalAdaptability-stale-tag')).toHaveCount(0);
     await expect(current.locator('dd .metric-number').first()).toHaveText('—');
-    // 値がないときは、これまでどおり、不明の理由 1 行と案内を示す
     await expect(current.locator('.diagnostic')).toContainText('データ不足のため評価できません');
     await expect(current.locator('.card-guide')).toBeVisible();
   });

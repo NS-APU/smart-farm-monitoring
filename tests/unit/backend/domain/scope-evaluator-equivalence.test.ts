@@ -7,16 +7,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  CUMULATIVE_ITEM_KEYS,
-  STATUS_CODE_ITEM_KEY,
-  isCumulativeItem,
-} from '@smart-farm/shared/constants/items';
+import { CUMULATIVE_ITEM_KEYS, isCumulativeItem } from '@smart-farm/shared/constants/items';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { MS_PER_HOUR, startOfJstDay } from '@smart-farm/shared/time';
+import { MS_PER_HOUR } from '@smart-farm/shared/time';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
 import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engine.ts';
 import type { Measures } from '../../../../src/backend/domain/evaluation/definition.ts';
@@ -30,6 +26,7 @@ import {
   type ScopeEvaluationInput,
 } from '../../../../src/backend/domain/evaluation/scope-evaluator.ts';
 import { getViewpointDefinition } from '../../../../src/backend/domain/evaluation/viewpoints/registry.ts';
+import { viewpointSourceItemKeys } from '../../../../src/backend/domain/evaluation/viewpoints/source-items.ts';
 import { STATUS_CODE_FIXTURES } from '../../../support/builders.ts';
 
 /** 変更前の `evaluateScope`（窓ごとに、観測値を絞り込み、全件を解釈し直して集計する）。 */
@@ -77,36 +74,25 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
         });
       };
       const measures = aggregateFrom(from);
-      let evaluation = evaluateHorizon({ definition, measures, criteria, horizon: window.horizon });
-      let basisObservedAt = basisObservedAtOf(definition, measures);
-      // 古さの上限を超えたとき（自動取り込みの対象の設備）は、本日の最新の値を、表示用に返す。窓ごとに全件を解釈し直して求める
-      const dayStart = startOfJstDay(input.now);
-      if (
-        window.shortWindow === 'LATEST' &&
-        input.shortBasis?.staleLimitMinutes !== undefined &&
-        evaluation.status === 'UNKNOWN' &&
-        evaluation.unknownReason === 'DATA_SHORTAGE' &&
-        dayStart.getTime() < from.getTime()
-      ) {
-        const today = aggregateFrom(dayStart);
-        const valuesObservedMs = Object.fromEntries(
-          Object.entries(today.latestObservedMs ?? {}).filter(
-            ([itemKey]) => itemKey !== STATUS_CODE_ITEM_KEY,
-          ),
-        );
-        const todayObservedAt = basisObservedAtOf(definition, {
-          ...today,
-          latestObservedMs: valuesObservedMs,
-        });
-        if (todayObservedAt !== null) {
-          evaluation = {
-            ...evaluation,
-            metrics: definition.computeMetrics(today.values),
-            indicatorStatuses: {},
-          };
-          basisObservedAt = todayObservedAt;
-        }
-      }
+      const evaluation = evaluateHorizon({
+        definition,
+        measures,
+        criteria,
+        horizon: window.horizon,
+      });
+      const basisObservedAt = basisObservedAtOf(definition, measures);
+      // 古いデータで判定したか: 使った値（観点の入力の項目）の計測日時のうち、最も古いものが、上限を超えているか（最新の値の窓だけ）
+      const usedMs = (viewpointSourceItemKeys(definition) ?? []).flatMap((itemKey) => {
+        const ms = measures.latestObservedMs?.[itemKey];
+        return ms === undefined ? [] : [ms];
+      });
+      const staleLimit = input.shortBasis?.staleLimitMinutes;
+      const basisStale =
+        window.shortWindow === 'LATEST'
+          ? staleLimit !== undefined &&
+            usedMs.length > 0 &&
+            nowMs - Math.min(...usedMs) > staleLimit * 60_000
+          : undefined;
       drafts.push({
         viewpointId,
         horizon: window.horizon,
@@ -117,6 +103,7 @@ function referenceEvaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] 
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
         basisObservedAt,
+        basisStale,
       });
     }
   }

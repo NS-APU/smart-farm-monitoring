@@ -193,6 +193,9 @@ const STATUS_CHANGE_HORIZON_LABELS: Readonly<Record<Horizon, string>> = {
   LONG: '期間の評価',
 };
 
+/** 古いデータで判定した「現在」の通知に、評価の種類の欄へ添える語（画面のタグ「古いデータ」と同じ）。 */
+const STALE_DATA_LABEL = '古いデータ';
+
 /**
  * 通知のもとにする評価を選ぶ（ADR-0028 の D-1）。通知するステータス（`status`。「現在」「期間の評価」のうち「不明」を除いた悪い方）が
  * 「現在」のものなら「現在」、そうでなければ「期間の評価」。**同じ悪さのときは「現在」**（画面の推奨アクションの帯と同じ）。
@@ -211,6 +214,8 @@ export interface StatusChangeMessageInput {
   readonly status: EvaluationStatus;
   /** どちらの評価で出た通知か（診断メッセージは、その評価のもの）。 */
   readonly horizon: Horizon;
+  /** 古いデータで判定した「現在」か（`horizon` が「現在」のときだけ使う。評価の種類の欄に「古いデータ」を添える）。省略は、古くない。 */
+  readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
 }
 
@@ -219,7 +224,11 @@ export interface StatusChangeMessageInput {
  * 評価の種類は、Web Push の本文の切り詰め（先頭から）で消えないよう、設備名のあとに置く。
  */
 export function buildStatusChangeMessage(input: StatusChangeMessageInput): string {
-  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${STATUS_CHANGE_HORIZON_LABELS[input.horizon]}］: ${input.diagnosticMessage}`;
+  const horizonLabel =
+    input.horizon === 'SHORT' && input.basisStale === true
+      ? `${STATUS_CHANGE_HORIZON_LABELS.SHORT}・${STALE_DATA_LABEL}`
+      : STATUS_CHANGE_HORIZON_LABELS[input.horizon];
+  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${horizonLabel}］: ${input.diagnosticMessage}`;
 }
 
 /** 連携の期限切れの通知の重複抑制のキー（種類ごとに 1 つ。60 分に 1 件）。 */

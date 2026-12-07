@@ -177,6 +177,8 @@ function toResult(
     evaluatedAt: evaluatedAt.toISOString(),
     unknownReason: evaluation.unknownReason,
     basisObservedAt: toIsoOrNull(draft.basisObservedAt),
+    // 古いデータで判定したか（「現在」だけ。ほかは項目を持たない）
+    ...(draft.basisStale === undefined ? {} : { basisStale: draft.basisStale }),
   };
 }
 
@@ -520,6 +522,8 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
             viewpointId,
             status,
             horizon: notificationHorizon,
+            // 古いデータで判定した「現在」の通知は、本文に「古いデータ」を添える
+            basisStale: notificationHorizon === 'SHORT' && notificationBasis.basisStale === true,
             diagnosticMessage: notificationBasis.diagnosticMessage,
           });
           notified += 1;

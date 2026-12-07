@@ -11,8 +11,8 @@
  * 開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標（ミニカード。指標名と右上のヘルプヒント、判定の印・値・単位）・評価の時刻を示す。
  * 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意のカードでも。推奨アクションの帯と、観点の詳細で確認する）。
- * 不明のカードは、理由 1 行と、データ不足のときの案内を示す。古さの上限を超えた「現在」（状態は不明のまま）は、本日の最新の値を、判定の印なしで示し、
- * 指標の一覧の直後に、計測時刻と理由の注記を 1 行示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
+ * 不明のカードは、理由 1 行と、データ不足のときの案内を示す。古いデータで判定した「現在」（古さの上限を超えた値も、本日の記録なら、使って判定する）は、見出し行にタグ「古いデータ」を、
+ * 指標の一覧の直後に、計測時刻と古いデータである旨の注記を 1 行示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
  * 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない。満足度の既定の期間が、ほかと違うことも、見出しで示す）。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
  * 。データの状態の通知（警告 2 種・情報 2 種）は、「データの情報」の帯の中に収める（閉じていても分かるよう、警告のバッジを、見出し行に出す）。
@@ -77,6 +77,7 @@ import { Icon, STATUS_ICON, ViewpointIcon, type IconName } from '../components/i
 import { MetricCardLabel } from '../components/metric-label.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { RecommendedActions } from '../components/recommended-actions.tsx';
+import { StaleDataTag } from '../components/stale-data-tag.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { StatusBreakdown } from '../components/status-breakdown.tsx';
 import { groupNamesByStatus } from '../components/status-breakdown-model.ts';
@@ -198,10 +199,7 @@ interface CardEvaluation {
   readonly isCustomCriteria: boolean;
   /** 「不明」の理由。理由がない（以前に保存した結果）は、データ不足として扱う。 */
   readonly unknownReason: UnknownReason | null | undefined;
-  /**
-   * 古さの上限を超えて、本日の最新の値を、判定の印なしで表示しているときの、その値の計測日時（ISO 8601）。ほかは null
-   * （「現在」だけ）。
-   */
+  /** 古いデータで判定しているときの、使った最新の値の計測日時（ISO 8601）。ほかは null（「現在」だけ。注記とタグ「古いデータ」を示す）。 */
   readonly staleValueObservedAt: string | null;
 }
 
@@ -230,10 +228,8 @@ function currentEvaluationOf(current: CurrentResult): CardEvaluation {
     isCustomCriteria: current.isCustomCriteria,
     unknownReason: current.unknownReason,
     staleValueObservedAt: staleValueObservedAt({
-      status: current.status,
-      unknownReason: current.unknownReason,
+      basisStale: current.basisStale,
       basisObservedAt: current.basisObservedAt,
-      values: Object.values(current.metrics),
     }),
   };
 }
@@ -277,6 +273,9 @@ function ViewpointCardView(props: {
           <Link to={props.path}>{card.name}</Link>
         </h3>
         <StatusBadge status={status} />
+        {(evaluation?.staleValueObservedAt ?? null) === null ? null : (
+          <StaleDataTag testId={`${testId}-stale-tag`} />
+        )}
       </div>
       {scope === 'current' ? (
         <p className="card-basis" data-testid={`${testId}-basis`}>
@@ -309,20 +308,17 @@ function EvaluationBody(props: {
         metricStatuses={evaluation.metricStatuses}
         statusDetail={evaluation.statusDetail}
       />
-      {/* 古さの上限を超えた「現在」: 値の近くに、計測時刻と、状態を判定していない理由（判定の印は付けない） */}
+      {/* 古いデータで判定した「現在」: 値の近くに、計測時刻と、古いデータである旨（状態は、新しい値と同じに判定している） */}
       {evaluation.staleValueObservedAt === null ? null : (
         <p className="card-stale-note" data-testid={`${testId}-stale-note`}>
           {staleValueNote(evaluation.staleValueObservedAt)}
         </p>
       )}
       {/* 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意でも。推奨アクションの帯と、観点の詳細で確認する）。
-          不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1）。
-          古い値の注記を出すときは、注記が理由を伝えるため、理由の 1 行は出さない（値があるのに「取得できていません」と読めないように） */}
+          不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1） */}
       {status === 'UNKNOWN' ? (
         <>
-          {evaluation.staleValueObservedAt === null ? (
-            <p className="diagnostic">{evaluation.diagnosticMessage}</p>
-          ) : null}
+          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
           {isDataShortage(evaluation.unknownReason) ? <UnknownCardGuide /> : null}
         </>
       ) : null}

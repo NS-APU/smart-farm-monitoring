@@ -2129,7 +2129,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
   });
 });
 
-describe('観点の詳細: 古さの上限を超えた「現在」の、古い値の注記', () => {
+describe('観点の詳細: 古いデータで判定した「現在」の、注記とタグ「古いデータ」', () => {
   // 2026-10-09T03:05:00Z = 日本時間 12:05
   const OBSERVED_AT = '2026-10-09T03:05:00.000Z';
 
@@ -2138,23 +2138,23 @@ describe('観点の詳細: 古さの上限を超えた「現在」の、古い�
       short: diagnosis({
         horizon: 'SHORT',
         periodDays: null,
-        status: 'UNKNOWN',
-        unknownReason: 'DATA_SHORTAGE',
+        status: 'CAUTION',
+        unknownReason: null,
         basisObservedAt: OBSERVED_AT,
-        diagnosticMessage: '環境適応性: データ不足のため評価できません。',
+        basisStale: true,
         ...overrides,
       }),
-      // 値は、本日の最新の値（判定の印はない）
+      // 値は、本日の最新の値。古いデータでも、指標の判定を示す
       currentMetrics: [
-        { metricId: 'temperatureCelsius', value: 20, indicatorStatus: null, isPrimary: true },
-        { metricId: 'humidityPercent', value: 58, indicatorStatus: null, isPrimary: true },
+        { metricId: 'temperatureCelsius', value: 30, indicatorStatus: 'CAUTION', isPrimary: true },
+        { metricId: 'humidityPercent', value: 58, indicatorStatus: 'NORMAL', isPrimary: true },
         { metricId: 'illuminanceLux', value: null, indicatorStatus: null, isPrimary: true },
         { metricId: 'co2Ppm', value: 880, indicatorStatus: null, isPrimary: false },
       ],
     });
   }
 
-  it('状態は「不明」（データ不足）で、値があるとき、「現在」の欄に、計測時刻と理由を示す。根拠の指標の表の「現在」の列には、値が出て、判定は「判定なし」', async () => {
+  it('古いデータで判定した「現在」: 見出しにタグ「古いデータ」（状態バッジの隣）、欄の注記に計測時刻と古いデータである旨を示す。根拠の指標の表の「現在」の列には、値と判定が出る', async () => {
     renderPath('/viewpoints/environmentalAdaptability', {
       detail: () => jsonResponse(staleDetail()),
     });
@@ -2162,19 +2162,43 @@ describe('観点の詳細: 古さの上限を超えた「現在」の、古い�
     const current = await screen.findByTestId('diagnosis-current');
 
     expect(within(current).getByTestId('current-stale-note').textContent).toBe(
-      'この値は 12:05 の記録です（古いため、状態は判定していません）',
+      'この値は 12:05 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
     );
+    const tag = within(current).getByTestId('diagnosis-current-stale-tag');
+    expect(tag.textContent).toBe('古いデータ');
+    expect(tag.classList.contains('tag')).toBe(true);
+    const head = must(current.querySelector('.diagnosis-block-head'));
+    expect(head.contains(tag)).toBe(true);
+    expect(
+      must(head.querySelector('.status-badge')).compareDocumentPosition(tag) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 「期間の評価」の欄には、注記もタグもない
     expect(screen.queryByTestId('diagnosis-period')?.textContent).not.toContain('この値は');
+    expect(screen.queryByTestId('diagnosis-period-stale-tag')).toBeNull();
     const cell = screen.getByTestId('metric-current-temperatureCelsius');
-    expect(cell.textContent).toContain('20.0');
-    expect(cell.textContent).toContain('判定なし');
+    expect(cell.textContent).toContain('30.0');
+    expect(cell.textContent).not.toContain('判定なし');
   });
 
-  it('値が 1 つもないとき・待てば解消する理由の「不明」・評価できている「現在」には、注記を示さない', async () => {
+  it('古くない「現在」（false・以前の保存で項目がない）・値がない「不明」には、注記もタグも示さない', async () => {
+    const fresh = renderPath('/viewpoints/environmentalAdaptability', {
+      detail: () => jsonResponse(staleDetail({ basisStale: false })),
+    });
+    await screen.findByTestId('diagnosis-current');
+    expect(screen.queryByTestId('current-stale-note')).toBeNull();
+    expect(screen.queryByTestId('diagnosis-current-stale-tag')).toBeNull();
+    fresh.unmount();
+
     const allNull = renderPath('/viewpoints/environmentalAdaptability', {
       detail: () =>
         jsonResponse({
-          ...staleDetail({ basisObservedAt: null }),
+          ...staleDetail({
+            status: 'UNKNOWN',
+            unknownReason: 'DATA_SHORTAGE',
+            basisObservedAt: null,
+            basisStale: false,
+          }),
           currentMetrics: [
             { metricId: 'temperatureCelsius', value: null, indicatorStatus: null, isPrimary: true },
           ],
@@ -2182,18 +2206,13 @@ describe('観点の詳細: 古さの上限を超えた「現在」の、古い�
     });
     await screen.findByTestId('diagnosis-current');
     expect(screen.queryByTestId('current-stale-note')).toBeNull();
+    expect(screen.queryByTestId('diagnosis-current-stale-tag')).toBeNull();
     allNull.unmount();
-
-    const below = renderPath('/viewpoints/environmentalAdaptability', {
-      detail: () => jsonResponse(staleDetail({ unknownReason: 'BELOW_MIN_COUNT' })),
-    });
-    await screen.findByTestId('diagnosis-current');
-    expect(screen.queryByTestId('current-stale-note')).toBeNull();
-    below.unmount();
 
     renderPath('/viewpoints/environmentalAdaptability');
     await screen.findByTestId('diagnosis-current');
     expect(screen.queryByTestId('current-stale-note')).toBeNull();
+    expect(screen.queryByTestId('diagnosis-current-stale-tag')).toBeNull();
   });
 });
 

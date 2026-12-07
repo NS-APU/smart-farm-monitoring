@@ -49,10 +49,16 @@ export const EvaluationResultSchema = z.object({
   unknownReason: UnknownReasonSchema.nullable().optional(),
   /**
    * 「現在」（収穫速度・環境適応性。最新の値で評価する）の、使った最新の値の計測日時（画面が、取得時刻を示す）。
-   * 古さの上限を超えて、状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返したときは、その値の計測日時。
+   * 古さの上限を超えた値も、本日（日本時間の 0 時から）の記録なら使って判定する。その値の計測日時のうち、最も新しいもの。
    * 「期間の評価」・使える値がない結果は null。以前に保存した結果には、項目がない（省略）。
    */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /**
+   * 古いデータで判定したか（ADR-0028 の D-1）。「現在」（最新の値で評価する観点）で、使った値のどれかの計測日時が、その設備の
+   * 「データが古い」の基準（取得間隔 × 3、最低 3 分）を超えているとき true。上限が決まらない設備（手動入力だけ・ハウス自身の観測値）・
+   * 値がない結果・「期間の評価」は、false または省略。以前に保存した結果には、項目がない（省略。古くないものとして扱う）。ハウスの結果は、採った設備の値。
+   */
+  basisStale: z.boolean().optional(),
   /**
    * ハウスの結果のうち、悪い設備の名前（推奨アクションの帯の「対象: 設備名」）。悪い設備を選んだ（「不明」を除いて選んだ）うえで、
    * 候補が複数のときだけ、その設備名。ほかは null（単独の設備の結果・すべて「不明」・候補が 1 つ）。以前に保存した結果には、項目がない（省略。null として扱う）。
@@ -93,9 +99,11 @@ export const CurrentResultSchema = z.object({
   unknownReason: UnknownReasonSchema.nullable().optional(),
   /**
    * 最新の値で評価する観点（収穫速度・環境適応性）の、使った最新の値の計測日時（画面が、見出しに示す）。それ以外・使える値がないときは null。
-   * 古さの上限を超えて、表示用に本日の最新の値を返したとき（状態は「不明」。判定の印はない）は、その値の計測日時。
+   * 古さの上限を超えた値も、本日の記録なら使う（古いデータ。`basisStale`）。
    */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 古いデータで判定したか（画面が、注記とタグ「古いデータ」を示す）。省略は、古いサーバーの応答（古くないものとして扱う）。 */
+  basisStale: z.boolean().optional(),
   /** 悪い設備の名前（「現在」の結果のもの。設備が複数のときだけ。ほかは null。省略は、古いサーバーの応答）。 */
   worstEquipmentName: z.string().nullable().optional(),
 });
@@ -212,8 +220,10 @@ export const HorizonDiagnosisSchema = z.object({
    * 以前に保存した結果の「不明」は、データ不足として返す。省略は、古いサーバーの応答。
    */
   unknownReason: UnknownReasonSchema.nullable().optional(),
-  /** 「現在」（収穫速度・環境適応性）の、使った最新の値の計測日時（古さの上限を超えて、表示用に返した本日の最新の値を含む）。それ以外・使える値がないときは null。 */
+  /** 「現在」（収穫速度・環境適応性）の、使った最新の値の計測日時（古さの上限を超えた、本日の値を含む）。それ以外・使える値がないときは null。 */
   basisObservedAt: IsoDateTimeSchema.nullable().optional(),
+  /** 古いデータで判定したか（「現在」だけ。画面が、注記とタグ「古いデータ」を示す）。省略は、古くないものとして扱う。 */
+  basisStale: z.boolean().optional(),
 });
 export type HorizonDiagnosis = z.infer<typeof HorizonDiagnosisSchema>;
 

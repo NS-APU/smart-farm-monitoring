@@ -574,6 +574,76 @@ describe('異常検知と通知（UC-10）', () => {
       expect(notification?.message).toContain('温度 41.0℃（異常）');
     });
 
+    it('古いデータで判定した「現在」で出た通知は、評価の種類の欄に「古いデータ」を添える（［現在・古いデータ］）。新しいデータの「現在」は、今のまま', async () => {
+      const stale = await setup();
+      await withSourceFilePaths(stale);
+      // センサーの上限は 15 分（既定の取得間隔 5 分 × 3）。20 分前の値は、古いデータ
+      await stale.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 20 * 60_000).toISOString()),
+      ]);
+      const fresh = await setup();
+      await withSourceFilePaths(fresh);
+      await fresh.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
+      ]);
+
+      await stale.container.evaluationService.evaluateAll('DEV');
+      await fresh.container.evaluationService.evaluateAll('DEV');
+
+      const staleMessage = (await sensorNotification(stale))?.message;
+      expect(staleMessage).toContain('【注意】環境適応性（テストセンサー）［現在・古いデータ］: ');
+      const freshMessage = (await sensorNotification(fresh))?.message;
+      expect(freshMessage).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(freshMessage).not.toContain('古いデータ');
+    });
+
+    it('止まって（値が古くなって）も、同じ日のうちは、状態が変わらないため、通知を重ねない。再開しても、同じ出来事として、再通知しない', async () => {
+      const context = await setup();
+      await withSourceFilePaths(context);
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
+      ]);
+      await context.container.evaluationService.evaluateAll('DEV');
+      const notified = () =>
+        notificationsOf(context).then(
+          (items) =>
+            items.filter(
+              (item) =>
+                item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+            ).length,
+        );
+      expect(await notified()).toBe(1);
+
+      // 30 分たち、センサーが止まる（最後の値は、上限 15 分を超えて、古いデータ）。状態は、同じ注意のまま
+      context.clock.advance(30 * 60_000);
+      await context.container.evaluationService.evaluateAll('SCHEDULED');
+      const stale = await context.container.repositories.evaluations.getLatest(
+        SENSOR_ID,
+        'environmentalAdaptability',
+        'SHORT',
+        null,
+      );
+      expect(stale).toMatchObject({ status: 'CAUTION', basisStale: true });
+      expect(await notified()).toBe(1);
+
+      // 再開（新しい値）。同じ注意のまま: 再通知しない
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(context.clock.now().getTime() - 60_000).toISOString()),
+      ]);
+      await context.container.evaluationService.evaluateAll('SCHEDULED');
+      expect(
+        (
+          await context.container.repositories.evaluations.getLatest(
+            SENSOR_ID,
+            'environmentalAdaptability',
+            'SHORT',
+            null,
+          )
+        )?.basisStale,
+      ).toBe(false);
+      expect(await notified()).toBe(1);
+    });
+
     it('同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
       const context = await setup();
       await context.container.repositories.observations.saveMany([

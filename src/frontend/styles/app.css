@@ -1195,8 +1195,10 @@ input:not([type='radio']) {
   box-shadow: 0 0 0 2px var(--color-surface);
 }
 
-/* 評価のラベル（現在／期間の評価）: 観点の詳細の「主要」と同じ丸いタグ（`.tag`）。並びの間隔は、行の gap で取るため、タグの左の余白は消す */
-.action-item-head > .action-item-scope {
+/* 評価のラベル（現在／期間の評価）・タグ「古いデータ」: 観点の詳細の「主要」と同じ丸いタグ（`.tag`）。並びの間隔は、行の gap で取るため、タグの左の余白は消す */
+.action-item-head > .action-item-scope,
+.action-item-head > .stale-data-tag,
+.diagnosis-block-status > .stale-data-tag {
   margin-left: 0;
 }
 
