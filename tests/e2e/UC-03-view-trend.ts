@@ -78,7 +78,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
       ],
     });
 
-    await openDetail(page, 'environmentalAdaptability');
+    await openDetail(page, 'environmentalAdaptability', '?periodDays=7');
 
     await expect(trend(page)).toContainText(
       '推移の期間: 2026/10/03 00:00:00 〜 2026/10/09 12:00:00（日ごと）',
@@ -285,7 +285,15 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
     await seed(request, environmentData());
     await openDetail(page, 'environmentalAdaptability');
     await expect(trend(page)).toContainText('（日ごと）');
+    // 期間を選ばないときは、表示の既定（30 日）
+    await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
+    await expect(trend(page)).toContainText('推移の期間: 2026/09/10 00:00:00');
+
+    await page.getByLabel('期間').selectOption({ label: '直近7日' });
+
+    await expect(page).toHaveURL(/periodDays=7$/);
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近7日）');
+    await expect(trend(page)).toContainText('推移の期間: 2026/10/03 00:00:00');
 
     await page.getByLabel('期間').selectOption({ label: '直近30日' });
 
@@ -531,7 +539,7 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
     await expect(short).toContainText('異常');
     await expect(short).toContainText('環境適応性: 異常。温度 40.0℃（異常）');
     await expect(short).toContainText('対応が必要な状態です');
-    await expect(long).toContainText('期間の評価（直近7日）');
+    await expect(long).toContainText('期間の評価（直近30日）');
     await expect(long).toContainText('注意');
     await expect(long).toContainText('温度 30.0℃（注意）');
     await expect(long).toContainText('確認が望ましい状態です');
@@ -665,7 +673,8 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await expect(page.getByTestId('status-history-note')).toContainText('最終ステータス');
     await expect(page.getByTestId('status-history-note')).toContainText('期間を変えても、同じです');
     await expect(page.getByTestId('chart-band-note')).toContainText('背景の帯は、現在の基準');
-    await expect(page.getByTestId('status-timeline-from')).toHaveText('2026/10/03 00:00:00');
+    // 期間を選ばないとき（表示の既定の 30 日）は、30 日前の 0 時から
+    await expect(page.getByTestId('status-timeline-from')).toHaveText('2026/09/10 00:00:00');
     await expect(page.getByTestId('status-timeline-to')).toHaveText('2026/10/09 12:00:00');
   });
 });
@@ -684,7 +693,8 @@ test.describe('画面の表示（レイアウト）', () => {
         observations: [temperatureAt(6, 20), temperatureAt(3, 24), temperatureAt(0, 30)],
       });
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await openDetail(page, 'environmentalAdaptability');
+      // 6 日分のデータに合う、直近 7 日で確かめる（期間を選ばないときの 30 日は、点が少なく、目盛りの文字の並びが変わる）
+      await openDetail(page, 'environmentalAdaptability', '?periodDays=7');
 
       const temperature = metric(page, 'temperatureCelsius');
       await temperature.scrollIntoViewIfNeeded();

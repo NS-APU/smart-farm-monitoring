@@ -633,7 +633,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     // 判定の対象期間は、「期間の評価」の見出しに示し、カードには示さない
     expect(
       within(screen.getByTestId('band-period')).getByRole('heading', { level: 2 }).textContent,
-    ).toBe('期間の評価（直近7日。満足度は直近30日）');
+    ).toBe('期間の評価（直近30日）');
     expect(within(safety).queryByText(/判定の対象期間/)).toBeNull();
     expect(within(safety).queryByText('カスタムの判断基準')).toBeNull();
     // 詳細は、ドロワーで開く（カードの題名から。期間を選んでいないので、期間は付けない）

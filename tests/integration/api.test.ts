@@ -531,7 +531,7 @@ describe('ダッシュボード（UC-01）', () => {
     expect(body).toMatchObject({
       equipmentId: FACILITY_ID,
       horizon: 'LONG',
-      periodDays: 7,
+      periodDays: 30,
       dataFreshness: 'FRESH',
     });
     expect(body.viewpoints).toHaveLength(10);

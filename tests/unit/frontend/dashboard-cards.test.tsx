@@ -545,7 +545,7 @@ describe('判定の対象期間は、「期間の評価」の見出しに示す'
 
     const band = await screen.findByTestId('band-period');
     expect(within(band).getByRole('heading', { level: 2 }).textContent).toBe(
-      '期間の評価（直近7日。満足度は直近30日）',
+      '期間の評価（直近30日）',
     );
   });
 
@@ -838,12 +838,7 @@ describe('区画の構成と見出しの帯', () => {
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      'データの情報',
-      '推奨アクション',
-      '現在',
-      '期間の評価（直近7日。満足度は直近30日）',
-    ]);
+    ).toEqual(['データの情報', '推奨アクション', '現在', '期間の評価（直近30日）']);
     const period = screen.getByTestId('band-period');
     expect(
       within(period).queryByRole('heading', { level: 3, name: '状態ごとの観点の数' }),

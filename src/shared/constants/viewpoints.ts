@@ -3,7 +3,12 @@
  * 観点ごとのメトリクス・判断基準の本体は backend のドメイン層（docs/10_design/viewpoint/）。
  */
 
-import { DEFAULT_PERIOD_DAYS, type EquipmentType, type PeriodDays } from './status.ts';
+import {
+  DEFAULT_PERIOD_DAYS,
+  STATUS_BASIS_PERIOD_DAYS,
+  type EquipmentType,
+  type PeriodDays,
+} from './status.ts';
 
 export const VIEWPOINT_IDS = [
   'harvestAccuracy',
@@ -82,11 +87,22 @@ export const SATISFACTION_TARGET_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOI
 export const SATISFACTION_DEFAULT_PERIOD_DAYS: PeriodDays = 30;
 
 /**
- * 観点の既定の長期の期間（日）。期間を選ばないときの表示と、最終ステータス（通知・連携の基準）に使う。
- * 満足度は 30 日、ほかの観点は共通の既定（7 日）。期間を選んだときは、観点によらず、選んだ期間で評価する。
+ * 観点の表示の既定の長期の期間（日）。期間を選ばないときの表示（ダッシュボード・観点の詳細・推移）に使う。
+ * 満足度も、ほかの観点も、30 日（共通の既定）。期間を選んだときは、観点によらず、選んだ期間で評価する。
+ * 最終ステータス（通知・連携・変化の記録の基準）の期間は、別（`statusPeriodDays`）。
  */
 export function defaultPeriodDays(viewpointId: string): PeriodDays {
   return viewpointId === 'satisfaction' ? SATISFACTION_DEFAULT_PERIOD_DAYS : DEFAULT_PERIOD_DAYS;
+}
+
+/**
+ * 観点の最終ステータス（通知・連携・変化の記録の基準）に使う長期の期間（日）。表示の既定（`defaultPeriodDays`）とは別。
+ * 満足度は 30 日（月に 1 回の入力が、期間におおむね 1 回入る長さ。D-18）、ほかの観点は 7 日（直近の悪化を、早く通知するため）。
+ */
+export function statusPeriodDays(viewpointId: string): PeriodDays {
+  return viewpointId === 'satisfaction'
+    ? SATISFACTION_DEFAULT_PERIOD_DAYS
+    : STATUS_BASIS_PERIOD_DAYS;
 }
 
 /**

@@ -13,12 +13,17 @@ import {
   getMetricMeta,
   MISSING_VALUE_TEXT,
 } from '@smart-farm/shared/constants/metrics';
-import { DEFAULT_PERIOD_DAYS, PERIOD_DAYS_OPTIONS } from '@smart-farm/shared/constants/status';
+import {
+  DEFAULT_PERIOD_DAYS,
+  PERIOD_DAYS_OPTIONS,
+  STATUS_BASIS_PERIOD_DAYS,
+} from '@smart-farm/shared/constants/status';
 import {
   KEY_VIEWPOINT_IDS,
   VIEWPOINTS,
   VIEWPOINT_IDS,
   defaultPeriodDays,
+  statusPeriodDays,
   findViewpointMeta,
   viewpointsForEquipmentType,
 } from '@smart-farm/shared/constants/viewpoints';
@@ -84,13 +89,13 @@ describe('重点 2 観点（ダッシュボードの「現在」のカード）'
   });
 });
 
-describe('観点ごとの既定の長期の期間（D-18）', () => {
-  it('満足度は 30 日。ほかの観点は、共通の既定（7 日）', () => {
+describe('表示の既定の長期の期間（期間を選ばないときの表示。全観点で 30 日）', () => {
+  it('満足度も、ほかの観点も、30 日', () => {
     expect(defaultPeriodDays('satisfaction')).toBe(30);
     for (const viewpointId of VIEWPOINT_IDS.filter((id) => id !== 'satisfaction')) {
       expect(defaultPeriodDays(viewpointId)).toBe(DEFAULT_PERIOD_DAYS);
     }
-    expect(DEFAULT_PERIOD_DAYS).toBe(7);
+    expect(DEFAULT_PERIOD_DAYS).toBe(30);
   });
 
   it('既定の期間は、選べる長期の期間のいずれか。知らない観点は、共通の既定', () => {
@@ -98,6 +103,24 @@ describe('観点ごとの既定の長期の期間（D-18）', () => {
       expect(PERIOD_DAYS_OPTIONS).toContain(defaultPeriodDays(viewpointId));
     }
     expect(defaultPeriodDays('noSuchViewpoint')).toBe(DEFAULT_PERIOD_DAYS);
+  });
+});
+
+describe('最終ステータス（通知・連携・変化の記録の基準）の長期の期間（表示の既定とは別。ADR-0028）', () => {
+  it('満足度は 30 日。ほかの観点は 7 日（表示の既定の 30 日とは、別）', () => {
+    expect(statusPeriodDays('satisfaction')).toBe(30);
+    for (const viewpointId of VIEWPOINT_IDS.filter((id) => id !== 'satisfaction')) {
+      expect(statusPeriodDays(viewpointId)).toBe(STATUS_BASIS_PERIOD_DAYS);
+    }
+    expect(STATUS_BASIS_PERIOD_DAYS).toBe(7);
+    expect(STATUS_BASIS_PERIOD_DAYS).not.toBe(DEFAULT_PERIOD_DAYS);
+  });
+
+  it('基準の期間は、選べる長期の期間のいずれか（評価のジョブが、毎回その期間の結果を作る）。知らない観点は、共通の 7 日', () => {
+    for (const viewpointId of VIEWPOINT_IDS) {
+      expect(PERIOD_DAYS_OPTIONS).toContain(statusPeriodDays(viewpointId));
+    }
+    expect(statusPeriodDays('noSuchViewpoint')).toBe(STATUS_BASIS_PERIOD_DAYS);
   });
 });
 

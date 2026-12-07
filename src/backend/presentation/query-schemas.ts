@@ -13,7 +13,7 @@ import {
 
 /**
  * ダッシュボード・観点の詳細のクエリ: 設備（省略時は最初のハウス）、視点（短期・長期）、長期の期間。
- * 期間を省略すると、観点ごとの既定の期間（満足度は 30 日、ほかは 7 日。defaultPeriodDays）で評価した結果を返す。
+ * 期間を省略すると、表示の既定の期間（全観点で 30 日。defaultPeriodDays）で評価した結果を返す。
  */
 export const HorizonQuerySchema = z.object({
   equipmentId: EquipmentIdSchema.optional(),

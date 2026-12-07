@@ -12,7 +12,7 @@ import {
 } from '@smart-farm/shared/constants/harvest';
 import { CUMULATIVE_ITEM_KEYS } from '@smart-farm/shared/constants/items';
 import {
-  defaultPeriodDays,
+  statusPeriodDays,
   viewpointsForEquipmentType,
   type ViewpointId,
 } from '@smart-farm/shared/constants/viewpoints';
@@ -466,10 +466,10 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   ): Promise<{ changes: number; notified: number }> {
     let changes = 0;
     let notified = 0;
-    // 観点ごとに、その観点の既定の期間（満足度は 30 日、ほかは 7 日）の長期の結果（すべての観点にある）を基準にする
+    // 観点ごとに、最終ステータスの基準の期間（満足度は 30 日、ほかは 7 日。表示の既定の 30 日とは別）の長期の結果（すべての観点にある）を基準にする
     const defaultLongResults = results.filter(
       (result) =>
-        result.horizon === 'LONG' && result.periodDays === defaultPeriodDays(result.viewpointId),
+        result.horizon === 'LONG' && result.periodDays === statusPeriodDays(result.viewpointId),
     );
     // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む。
     // 通知・連携・変化の記録は、観点の順に、1件ずつ行う（通知・連携の順序と重複の抑制を、変えない）

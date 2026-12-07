@@ -93,7 +93,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
       viewpointId: 'environmentalAdaptability',
       name: '環境適応性',
       horizon: 'LONG',
-      periodDays: 7,
+      periodDays: 30,
       horizonUsed: 'LONG',
       hasShortHorizon: true,
       status: 'NORMAL',
@@ -112,11 +112,11 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     expect(detail.criteria.criteria).toHaveLength(4);
     expect(detail.selected).toMatchObject({
       horizon: 'LONG',
-      periodDays: 7,
+      periodDays: 30,
       status: 'NORMAL',
       isCustomCriteria: false,
       evaluatedTo: TEST_NOW.toISOString(),
-      evaluatedFrom: new Date(TEST_NOW.getTime() - 7 * DAY_MS).toISOString(),
+      evaluatedFrom: new Date(TEST_NOW.getTime() - 30 * DAY_MS).toISOString(),
     });
     expect(detail.selected?.diagnosticMessage).toContain('温度 20.0℃（正常）');
     expect(detail.short).toMatchObject({
@@ -124,7 +124,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
       periodDays: null,
       evaluatedFrom: new Date(TEST_NOW.getTime() - DAY_MS).toISOString(),
     });
-    expect(detail.long?.periodDays).toBe(7);
+    expect(detail.long?.periodDays).toBe(30);
   });
 
   it.each([
@@ -624,16 +624,17 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
     },
   );
 
-  it('観点の詳細: 満足度以外の観点は、期間を選ばないと、従来どおり 7 日で評価する', async () => {
+  it('観点の詳細: 満足度以外の観点も、期間を選ばないと、表示の既定の 30 日で評価する。7 日を選べば、7 日で評価する', async () => {
     const context = await setup();
     await seed(context, environment(20, hoursAgo(20 * 24)));
 
     const unspecified = await detailOf(context, '', 'environmentalAdaptability');
-    const month = await detailOf(context, 'periodDays=30', 'environmentalAdaptability');
+    const week = await detailOf(context, 'periodDays=7', 'environmentalAdaptability');
 
-    expect(unspecified.periodDays).toBe(7);
-    expect(unspecified.status).toBe('UNKNOWN');
-    expect(month.status).toBe('NORMAL');
+    expect(unspecified.periodDays).toBe(30);
+    expect(unspecified.status).toBe('NORMAL');
+    expect(week.periodDays).toBe(7);
+    expect(week.status).toBe('UNKNOWN');
   });
 
   it('推移: 満足度は、期間を選ばないと、30 日（日ごと 30 区間）。期間を選べば、その期間', async () => {
@@ -649,7 +650,7 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
     expect(week.metrics[0]?.points).toHaveLength(7);
   });
 
-  it('ダッシュボード: 期間を選ばないと、満足度のカードだけ 30 日で、ほかのカードは 7 日で評価する', async () => {
+  it('ダッシュボード: 期間を選ばないと、満足度のカードも、ほかのカードも、表示の既定の 30 日で評価する', async () => {
     const context = await setup();
     await seed(context, [...oldSatisfaction(), ...environment(20, hoursAgo(20 * 24))]);
 
@@ -657,9 +658,9 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
 
     const cardOf = (viewpointId: string) =>
       dashboard.viewpoints.find((card) => card.viewpointId === viewpointId);
-    expect(dashboard.periodDays).toBe(7);
+    expect(dashboard.periodDays).toBe(30);
     expect(cardOf('satisfaction')?.status).toBe('NORMAL');
-    expect(cardOf('environmentalAdaptability')?.status).toBe('UNKNOWN');
+    expect(cardOf('environmentalAdaptability')?.status).toBe('NORMAL');
   });
 
   it.each([
@@ -944,7 +945,11 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     const series = await seriesOf(context);
 
     expect(series.feedback.short).toMatchObject({ horizon: 'SHORT', status: 'ERROR' });
-    expect(series.feedback.long).toMatchObject({ horizon: 'LONG', periodDays: 7, status: 'ERROR' });
+    expect(series.feedback.long).toMatchObject({
+      horizon: 'LONG',
+      periodDays: 30,
+      status: 'ERROR',
+    });
     expect(series.feedback.long?.recommendedAction).toContain('対応が必要な状態です');
   });
 

@@ -117,10 +117,8 @@ export const MESSAGES = {
     currentTitle: '現在',
     /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない）。 */
     periodTitle: '期間の評価',
-    /** 見出しの対象期間。期間を選んでいないときは、既定の期間と、満足度の期間（違うため）。選んだときは、選んだ期間だけ。 */
+    /** 見出しの対象期間。期間を選んでいないときは、既定の期間（全観点で同じ）。選んだときは、選んだ期間。 */
     periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
-    periodTitleWithSatisfaction: (periodLabel: string, satisfactionLabel: string) =>
-      `期間の評価（${periodLabel}。満足度は${satisfactionLabel}）`,
     /** 「現在」の評価がまだない重点観点のカードの 1 行。 */
     currentNotEvaluated: 'まだ評価されていません',
     /** 不明（データ不足）のカードの案内。データ入力と取り込みへのリンク（goDataEntry・goIngestion）を添える。 */

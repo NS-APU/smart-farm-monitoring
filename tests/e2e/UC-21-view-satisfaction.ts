@@ -423,7 +423,7 @@ test.describe('満足度の既定の期間は 30 日（D-18）: ダッシュボ�
     await expect(satisfaction.locator('.status-badge')).toContainText('正常');
     // 判定の対象期間は、「期間の評価」の見出しに示す（満足度の期間が、ほかと違うので、その旨も）。カードごとには示さない
     await expect(page.getByTestId('band-period').getByRole('heading', { level: 2 })).toHaveText(
-      '期間の評価（直近7日。満足度は直近30日）',
+      '期間の評価（直近30日）',
     );
     await expect(satisfaction.locator('.evaluated-period')).toHaveCount(0);
     await expect(page.getByTestId('period-safety').locator('.evaluated-period')).toHaveCount(0);
