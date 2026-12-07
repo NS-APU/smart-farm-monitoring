@@ -79,4 +79,3 @@
 | | [field-visit-checklist.md](../40_operations/field-visit-checklist.md) | 現地訪問（実証実験）の確認・設定項目のチェックリスト（訪問の前・現地・訪問のあと。ロボットの PUT・取り込み・実データの扱い） |
 | | [simulation.md](../40_operations/simulation.md) | シミュレーション（一日を通して変化するデータの投入）の手順（`pnpm simulate`・`pnpm dev:file-server`。標準シナリオ・時間の進め方・安全のための制限・ローカルと開発サイトでの手順・自分のシナリオ） |
 | | [backup-restore.md](../40_operations/backup-restore.md) | バックアップ・復元の手順（ローカル実行・評価環境の DynamoDB（PITR・オンデマンド・復元）） |
-| [.license-check](../../.license-check/)（リポジトリ直下） | [license-report.md](../../.license-check/license-report.md) | 依存パッケージのライセンス確認（コピーレフトの検出と対応、全依存のライセンス別の件数と一覧、配布物に含まれるものの区別）。`docs/` の外に置く |

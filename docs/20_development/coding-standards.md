@@ -111,7 +111,7 @@
 ## 依存パッケージ
 
 - 追加・更新・削除は、目的と選定理由をPRに記載し、事前に確認を取る（AGENTS.md の「必ず事前確認が必要なこと」）
-- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む。確認の方法と結果は [.license-check/license-report.md](../../.license-check/license-report.md)）。依存を追加・更新したら、ライセンスの一覧を再確認する
+- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む）。依存を追加・更新したら、`pnpm licenses list`（[commands.md](../00_project/commands.md)）で、ライセンスを再確認する
 - 標準ライブラリや既存の依存で足りる場合は、新しい依存を追加しない
 - バージョンは固定し（`pnpm-lock.yaml` を管理する）、脆弱性診断（`pnpm audit`、Dependabot）を定期的に実行する
 - 依存は、必要な範囲だけを import する（Lambda のバンドルサイズ・起動時間への影響を抑える）。AWS SDK は v3 のモジュール単位のパッケージを使う

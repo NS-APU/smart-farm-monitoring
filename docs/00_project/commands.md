@@ -28,6 +28,9 @@ pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境
 # ビルド
 pnpm build           # フロントエンドを dist/frontend へ出力
 
+# 依存のライセンスの一覧（依存を追加・更新したら、コピーレフトのライセンスがないことを確認する）
+pnpm licenses list
+
 # テスト（全体）: 単体・結合（カバレッジつき）→ E2E。出力は ./test-result/
 pnpm test
 
@@ -71,7 +74,7 @@ pnpm format:check    # 整形の確認のみ
 
 DynamoDB アダプタ（`src/backend/infrastructure/dynamodb/`。[ADR-0007](../10_design/adr/0007-dynamodb-table-design.md)）の契約テストは、DynamoDB Local で実行する。Java 17 以上が必要（確認: `java -version`）。
 
-1. **DynamoDB Local の入手（1 回）**: `https://d1ni2b6xgvw0s0.cloudfront.net/v2.x/dynamodb_local_latest.zip` をダウンロードし、同じ場所の `.sha256` の値と、ファイルの SHA-256 が一致することを確認して、リポジトリの外のディレクトリに展開する（`DynamoDBLocal.jar` と `DynamoDBLocal_lib/` ができる）。バージョンを固定した URL はなく、`latest` は更新されるため、CI は、ダイジェストで固定したコンテナのイメージを使う（`.github/workflows/ci.yml`）。**DynamoDB Local は、オープンソースではなく、AWS の独自のライセンス**（社内の業務の目的での利用は可。再配布・組み込みは不可。AWS のアカウントが有効であること）。リポジトリには含めない（詳細は `.license-check/license-report.md`）
+1. **DynamoDB Local の入手（1 回）**: `https://d1ni2b6xgvw0s0.cloudfront.net/v2.x/dynamodb_local_latest.zip` をダウンロードし、同じ場所の `.sha256` の値と、ファイルの SHA-256 が一致することを確認して、リポジトリの外のディレクトリに展開する（`DynamoDBLocal.jar` と `DynamoDBLocal_lib/` ができる）。バージョンを固定した URL はなく、`latest` は更新されるため、CI は、ダイジェストで固定したコンテナのイメージを使う（`.github/workflows/ci.yml`）。**DynamoDB Local は、オープンソースではなく、AWS の独自のライセンス**（社内の業務の目的での利用は可。再配布・組み込みは不可。AWS のアカウントが有効であること）。リポジトリには含めない
 2. **テストの実行**（どちらか）:
    - **自動で起動する**: 環境変数 `DYNAMODB_LOCAL_DIR` に、1. のディレクトリを指定する。テストの開始時に、空きポートで起動し、終了時に止める（vitest の globalSetup。`tests/support/dynamodb-local-global-setup.ts`）。例: `DYNAMODB_LOCAL_DIR=<ディレクトリ> pnpm test:unit`
    - **起動済みのものを使う**: `java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -sharedDb -port 18000` で起動し、`DYNAMODB_ENDPOINT=http://127.0.0.1:18000 pnpm test:unit`。CI は、同じダイジェストのコンテナのイメージを、取得して起動する（`.github/workflows/ci.yml` の「DynamoDB Local を起動する」。取得先は、ECR Public → mirror.gcr.io → Docker Hub の順）
