@@ -1,45 +1,35 @@
 /**
- * 「現在」の、古い値の表示。収穫速度・環境適応性の「現在」は、最新の値の計測が古さの上限を超えたとき、
- * 状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返す（判定の印は付けない）。画面は、その値の近くに、
- * 計測時刻と、状態を判定していない理由を示す。
+ * 「現在」の、古いデータの表示。収穫速度・環境適応性の「現在」は、古さの上限を超えた値も、本日（日本時間の 0 時から）の記録なら、使って判定する
+ * （状態は、新しい値と同じに判定する）。使った値のどれかが上限を超えているとき、結果が `basisStale` を持つ。画面は、その値の近くに注記を、
+ * 見出し行にタグ「古いデータ」を示す（ADR-0028 の D-1）。
  */
 
-import {
-  isDataShortage,
-  type EvaluationStatus,
-  type UnknownReason,
-} from '@smart-farm/shared/constants/status';
 import { MESSAGES } from '../i18n/messages.ts';
 import { formatTimeJst } from './format.ts';
 
 export interface CurrentValueSource {
-  readonly status: EvaluationStatus;
-  readonly unknownReason: UnknownReason | null | undefined;
+  /** 古いデータで判定したか。項目がない（以前に保存した結果・古いサーバーの応答）は、古くないものとして扱う。 */
+  readonly basisStale: boolean | undefined;
   /** 使った最新の値の計測日時（ISO 8601）。 */
   readonly basisObservedAt: string | null | undefined;
-  /** 表示している値（欠損は null）。 */
-  readonly values: readonly (number | null)[];
 }
 
 /**
- * 古い値を表示しているときの、その値の計測日時（ISO 8601）。表示していないときは null。
- * 「不明」（データ不足）で、値があり、計測日時があるときだけ、古い値の表示とする
- * （評価できている結果・待てば解消する理由の「不明」は、対象外）。
+ * 古いデータで判定しているときの、使った最新の値の計測日時（ISO 8601）。古くないとき・計測日時がないときは null
+ * （注記・タグを出さない）。
  */
 export function staleValueObservedAt(source: CurrentValueSource): string | null {
   if (
-    source.status !== 'UNKNOWN' ||
-    !isDataShortage(source.unknownReason) ||
+    source.basisStale !== true ||
     source.basisObservedAt === null ||
-    source.basisObservedAt === undefined ||
-    source.values.every((value) => value === null)
+    source.basisObservedAt === undefined
   ) {
     return null;
   }
   return source.basisObservedAt;
 }
 
-/** 古い値の注記（「この値は 11:00 の記録です（古いため、状態は判定していません）」）。計測日時は、日本時間の時刻（分まで）。 */
+/** 古いデータの注記（「この値は 11:00 の記録です（古いデータのため、設備の今の状態と違う可能性があります）」）。計測日時は、日本時間の時刻（分まで）。 */
 export function staleValueNote(observedAt: string): string {
   return MESSAGES.viewpoint.currentStaleValueNote(formatTimeJst(observedAt));
 }

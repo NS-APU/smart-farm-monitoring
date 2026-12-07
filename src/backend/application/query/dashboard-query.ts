@@ -39,6 +39,7 @@ import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
 import {
+  basisStaleOf,
   findHorizonResults,
   selectDisplayedResult,
   unknownReasonFields,
@@ -120,6 +121,7 @@ function buildCurrent(
     evaluatedAt: shortResult.evaluatedAt,
     isCustomCriteria: shortResult.isCustomCriteria,
     ...unknownReasonFields(shortResult),
+    basisStale: basisStaleOf(shortResult),
     worstEquipmentName: worstEquipmentNameOf(shortResult),
   };
 }

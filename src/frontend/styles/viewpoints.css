@@ -1235,6 +1235,14 @@
   font-size: 1rem;
 }
 
+/* 状態のバッジと、タグ「古いデータ」は、まとめて右に寄せる（見出しの 2 つ目の要素） */
+.diagnosis-block-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 /* 根拠の指標の表: 値と判定を、1 つのセルに、縦に並べる */
 .metrics-detail-table td {
   min-width: 7rem;

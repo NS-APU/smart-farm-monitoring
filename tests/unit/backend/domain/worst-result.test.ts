@@ -281,6 +281,36 @@ describe('ハウスの「不明」の結果: 古い値の表示', () => {
   });
 });
 
+describe('ハウスの結果: 古いデータ（`basisStale`）は、採った設備の値を引き継ぐ', () => {
+  it('最も悪い設備が古いデータで判定されていれば、ハウスの結果も古いデータ（新しい設備の正常に、隠さない）', () => {
+    const [house] = aggregate([
+      member('収穫ロボット1', [result('R1', 'NORMAL', { basisStale: false })]),
+      member('収穫ロボット2', [result('R2', 'CAUTION', { basisStale: true })]),
+    ]);
+
+    expect(house).toMatchObject({ status: 'CAUTION', basisStale: true });
+    expect(house?.worstEquipmentName).toBe('収穫ロボット2');
+  });
+
+  it('最も悪い設備が新しいデータなら、古い設備があっても、ハウスの結果は古くない', () => {
+    const [house] = aggregate([
+      member('収穫ロボット1', [result('R1', 'ERROR', { basisStale: false })]),
+      member('収穫ロボット2', [result('R2', 'CAUTION', { basisStale: true })]),
+    ]);
+
+    expect(house).toMatchObject({ status: 'ERROR', basisStale: false });
+  });
+
+  it('項目を持たない結果（以前に保存した結果・「期間の評価」）は、項目を持たないまま（古くないものとして扱う）', () => {
+    const [house] = aggregate([
+      member('収穫ロボット1', [result('R1', 'NORMAL')]),
+      member('収穫ロボット2', [result('R2', 'CAUTION')]),
+    ]);
+
+    expect(house?.basisStale).toBeUndefined();
+  });
+});
+
 describe('ハウスの結果: 悪い設備の名前（`worstEquipmentName`）', () => {
   it('悪い設備を選び、候補が複数のとき、その設備名を持たせる。診断メッセージの先頭の（設備名）も、そのまま残す', () => {
     const [house] = aggregate([

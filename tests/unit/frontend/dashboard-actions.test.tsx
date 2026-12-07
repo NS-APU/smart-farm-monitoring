@@ -312,6 +312,47 @@ describe('項目の内容', () => {
     expect(periodTag.className).toBe(currentTag.className);
   });
 
+  it('古いデータで判定した「現在」の項目には、評価のラベルのあとに、タグ「古いデータ」を添える。新しい「現在」・「期間の評価」の項目には、付けない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards(
+            {
+              harvestSpeed: { long: 'NORMAL', current: 'CAUTION' },
+              environmentalAdaptability: { long: 'ERROR', current: 'NORMAL' },
+            },
+            {
+              harvestSpeed: {
+                current: currentResult({
+                  status: 'CAUTION',
+                  recommendedAction: '収穫速度の現在の推奨アクション',
+                  basisStale: true,
+                  basisObservedAt: '2026-10-09T02:00:00.000Z',
+                }),
+              },
+            },
+          ),
+        }),
+      ),
+    );
+
+    const stale = await item('harvestSpeed');
+    const tag = within(stale).getByTestId('action-harvestSpeed-stale-tag');
+    expect(tag.textContent).toBe('古いデータ');
+    expect(tag.classList.contains('tag')).toBe(true);
+    const head = must(stale.querySelector('.action-item-head'));
+    // 評価のラベルのあとに続く
+    expect(
+      must(head.querySelector('.action-item-scope')).compareDocumentPosition(tag) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 「期間の評価」の項目には、付けない
+    const period = await item('environmentalAdaptability');
+    expect(within(period).queryByTestId('action-environmentalAdaptability-stale-tag')).toBeNull();
+    expect(within(period).getByText('期間の評価')).toBeDefined();
+  });
+
   it('「期間の評価」のほうが悪いときは、期間の評価のラベルと推奨アクション。同じ悪さなら、「現在」', async () => {
     renderApp(
       '/',

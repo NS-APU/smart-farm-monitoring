@@ -792,6 +792,35 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(listed.filter((item) => (item.worstEquipmentName ?? null) === null)).toHaveLength(2);
   });
 
+  it('評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める', async () => {
+    const { repositories } = create();
+    await repositories.evaluations.saveLatest(
+      evaluationResult({ status: 'ERROR', basisStale: true }),
+    );
+    await repositories.evaluations.saveLatest(
+      evaluationResult({ viewpointId: 'durability', basisStale: false }),
+    );
+    // 以前の保存: 項目がない（evaluationResult は、既定で項目を持たない）
+    await repositories.evaluations.saveLatest(evaluationResult({ viewpointId: 'costEfficiency' }));
+
+    expect(
+      (await repositories.evaluations.getLatest(ROBOT_ID, 'safety', 'SHORT', null))?.basisStale,
+    ).toBe(true);
+    expect(
+      (await repositories.evaluations.getLatest(ROBOT_ID, 'durability', 'SHORT', null))?.basisStale,
+    ).toBe(false);
+    expect(
+      (await repositories.evaluations.getLatest(ROBOT_ID, 'costEfficiency', 'SHORT', null))
+        ?.basisStale,
+    ).toBeUndefined();
+
+    // 一覧（ダッシュボードが読む経路）でも、同じ
+    const listed = await repositories.evaluations.listLatest(ROBOT_ID);
+    expect(listed.filter((item) => item.basisStale === true)).toHaveLength(1);
+    expect(listed.filter((item) => item.basisStale === false)).toHaveLength(1);
+    expect(listed.filter((item) => item.basisStale === undefined)).toHaveLength(1);
+  });
+
   it('評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる', async () => {
     const { repositories } = create();
     await repositories.evaluations.saveLatest(evaluationResult());

@@ -67,6 +67,11 @@ export function unknownReasonFields(
   };
 }
 
+/** 結果が、古いデータで判定したか（API の応答に付ける）。項目がない結果（以前に保存した結果）は、古くないものとして false。 */
+export function basisStaleOf(result: Pick<EvaluationResult, 'basisStale'>): boolean {
+  return result.basisStale === true;
+}
+
 /** 結果が持つ、悪い設備の名前（API の応答に付ける）。項目がない結果（以前に保存した結果）は null。 */
 export function worstEquipmentNameOf(
   result: Pick<EvaluationResult, 'worstEquipmentName'>,

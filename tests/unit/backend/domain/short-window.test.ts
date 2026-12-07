@@ -3,7 +3,8 @@
  * - 収穫速度: 最新の累積値（収穫稼働時間・走行停止時間・収穫数。同じ記録）から求める比と、最新のステータスコード
  * - 環境適応性: 最新の値
  * - 最新の値の古さの上限は、計測日時から数える。上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、24 時間の窓
- * - 古さの上限を超えたときは、状態は「不明」のまま、本日（JST の 0 時から）の最新の値を、表示用に返す
+ * - 古さの上限を超えたときも、本日（JST の 0 時から）の最新の値で判定する（範囲の開始は、「0 時」と「評価時刻から上限だけ前」の早い方）。
+ *   古いこと（使った値のどれかの計測日時が、上限を超えている）は、`basisStale` で持つ。状態は、新しい値と同じに判定する
  * - 収穫精度・操作性・メンテナンス性・安全性は、「現在」を持たない
  */
 
@@ -49,6 +50,30 @@ function evaluateShort(
     ...(staleLimitMinutes === undefined ? {} : { shortBasis: { staleLimitMinutes } }),
   });
   const draft = drafts[0];
+  if (draft === undefined) {
+    throw new Error('テストの前提: 「現在」の結果があります');
+  }
+  return draft;
+}
+
+/** 評価時刻を指定して、「現在」を評価する（日付をまたぐ時刻の検証用）。 */
+function evaluateShortAt(
+  now: Date,
+  viewpointId: ViewpointId,
+  observations: readonly Observation[],
+  staleLimitMinutes: number,
+): EvaluationDraft {
+  const draft = evaluateScope({
+    observations,
+    now,
+    viewpointIds: [viewpointId],
+    criteriaOf: getDefaultCriteria,
+    statusCodes: statusCodeMap(),
+    expectedStreams: { robot: true, sensor: true },
+    coverageSlotMinutes: 15,
+    horizons: ['SHORT'],
+    shortBasis: { staleLimitMinutes },
+  })[0];
   if (draft === undefined) {
     throw new Error('テストの前提: 「現在」の結果があります');
   }
@@ -254,7 +279,7 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
     expect(draft.evaluation.status).toBe('NORMAL');
   });
 
-  it('そろった記録が、古さの上限を超えていれば、「不明」（データ不足）', () => {
+  it('そろった記録が、古さの上限を超えていても、本日の記録なら、判定する（古いデータとして、`basisStale` を持つ）', () => {
     const draft = evaluateShort(
       'harvestSpeed',
       [
@@ -268,18 +293,19 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
       LIMIT,
     );
 
-    // 状態は「不明」のまま（古い値で、正常と判定しない）。値は、本日の最新の記録を、表示用に返す
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
-    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    // 古くても、本日の最新の記録で判定する。ステータスコード（1 分前）は新しいが、累積の記録（4 分前）は上限を超えている
+    expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.evaluation.indicatorStatuses).not.toEqual({});
     expect(draft.evaluation.metrics).toMatchObject({
       averageSecondsPerFruit: 36,
       travelStoppedRatePercent: 4,
     });
-    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(4));
+    expect(draft.basisStale).toBe(true);
+    // 取得時刻は、使った値のうち最も新しい計測日時（ステータスコードも、観点の入力）のまま。古いかどうかは、最も古い値（累積の記録）で決める
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(1));
   });
 
-  it('古さの上限ちょうどの記録は、使う（境界）。上限を 1 秒でも超えたら、使わない', () => {
+  it('古さの上限ちょうどの記録は、古くない（境界）。上限を 1 ミリ秒でも超えたら、古いデータ。どちらも判定する', () => {
     const complete = {
       harvestOperatingHours: 10,
       travelStoppedHours: 0.4,
@@ -293,18 +319,19 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
     const overLimit = evaluateShort(
       'harvestSpeed',
       [
-        ...record(new Date(NOW.getTime() - LIMIT * 60_000 - 1000).toISOString(), complete),
+        ...record(new Date(NOW.getTime() - LIMIT * 60_000 - 1).toISOString(), complete),
         robot('statusCode', 'RUNNING', minutesBefore(1)),
       ],
       LIMIT,
     );
 
     expect(atLimit.evaluation.status).toBe('NORMAL');
-    expect(overLimit.evaluation.status).toBe('UNKNOWN');
-    expect(overLimit.evaluation.indicatorStatuses).toEqual({});
+    expect(atLimit.basisStale).toBe(false);
+    expect(overLimit.evaluation.status).toBe('NORMAL');
+    expect(overLimit.basisStale).toBe(true);
   });
 
-  it('ステータスコードが、古さの上限を超えていれば、累積値が新しくても、「不明」（データ不足）', () => {
+  it('ステータスコードが、古さの上限を超えていれば、累積値が新しくても、古いデータ（ステータスコードも、使った値に含める）。判定はする', () => {
     const draft = evaluateShort(
       'harvestSpeed',
       [
@@ -318,8 +345,9 @@ describe('収穫速度: 最新の累積値の比と、最新のステータス�
       LIMIT,
     );
 
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.evaluation.statusDetail).toMatchObject({ code: 'RUNNING' });
+    expect(draft.basisStale).toBe(true);
   });
 
   it('累積値の比は、自動だけを使う（新しい手動入力の記録を、混ぜない）。手動だけでは、「不明」', () => {
@@ -468,22 +496,30 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
     expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(5));
   });
 
-  it('上限を超えた値は、使わない。使える値が 1 つもなければ、「不明」（データ不足）', () => {
-    const draft = evaluateShort(
+  it('上限を超えた値も、本日の記録なら、判定する（古いデータ）。本日の値が 1 つもなければ、「不明」（データ不足）', () => {
+    const stale = evaluateShort(
       'environmentalAdaptability',
       [sensor('temperatureCelsius', 22, minutesBefore(16))],
       LIMIT,
     );
 
-    // 状態は「不明」のまま。値は、本日の最新の記録を、表示用に返す
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
-    expect(draft.evaluation.metrics).toMatchObject({ temperatureCelsius: 22 });
-    expect(draft.evaluation.indicatorStatuses).toEqual({});
-    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(16));
+    expect(stale.evaluation.status).toBe('NORMAL');
+    expect(stale.evaluation.metrics).toMatchObject({ temperatureCelsius: 22 });
+    expect(stale.basisObservedAt?.toISOString()).toBe(minutesBefore(16));
+    expect(stale.basisStale).toBe(true);
+
+    // 昨日（本日の 0 時より前）の値だけ: 範囲の外。「不明」
+    const none = evaluateShort(
+      'environmentalAdaptability',
+      [sensor('temperatureCelsius', 22, minutesBefore(13 * 60))],
+      LIMIT,
+    );
+    expect(none.evaluation.status).toBe('UNKNOWN');
+    expect(none.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(none.basisStale).toBe(false);
   });
 
-  it('一部の項目だけ上限の内なら、その項目だけで判定する（取れた指標だけの判定は、これまでどおり）', () => {
+  it('一部の項目だけ上限の内でも、本日の最新の値は、項目ごとに使って判定する。使った値のどれかが上限を超えていれば、古いデータ（新しい項目に隠れない）', () => {
     const draft = evaluateShort(
       'environmentalAdaptability',
       [
@@ -495,9 +531,12 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
 
     expect(draft.evaluation.metrics).toMatchObject({
       temperatureCelsius: 22,
-      humidityPercent: null,
+      humidityPercent: 99,
     });
-    expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.evaluation.status).not.toBe('NORMAL');
+    expect(draft.basisStale).toBe(true);
+    // 取得時刻は、使った値のうち最も新しい計測日時（新しい温度）。古いかどうかは、最も古い値で決める
+    expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(5));
   });
 
   it('自動と手動のうち、新しい方の値を使う（古さの上限は、同じ）', () => {
@@ -516,7 +555,10 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
     );
 
     expect(newerManual.evaluation.metrics).toMatchObject({ temperatureCelsius: 23 });
-    expect(staleManual.evaluation.status).toBe('UNKNOWN');
+    expect(newerManual.basisStale).toBe(false);
+    // 古い手動の値も、本日のものなら判定する（古いデータ。取得元は問わない）
+    expect(staleManual.evaluation.status).toBe('NORMAL');
+    expect(staleManual.basisStale).toBe(true);
   });
 
   it('上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、24 時間の窓の中の、最新の値を使う', () => {
@@ -533,14 +575,14 @@ describe('環境適応性: 最新の値（古さの上限は、センサーの�
   });
 });
 
-describe('古さの上限を超えたときも、本日（日本時間の 0 時から）の最新の値を、表示用に返す', () => {
+describe('古さの上限を超えたときも、本日（日本時間の 0 時から）の最新の値で判定する（古いデータ。`basisStale`）', () => {
   const COMPLETE = { harvestOperatingHours: 10, travelStoppedHours: 0.4, harvestCount: 1000 };
 
   function cumulativeRecord(observedAt: string, values: Record<string, number>): Observation[] {
     return Object.entries(values).map(([itemKey, value]) => robot(itemKey, value, observedAt));
   }
 
-  it('収穫速度: 古い記録の値を、メトリクスに入れる。状態は「不明」（データ不足）のまま、判定の印は付けない', () => {
+  it('収穫速度: 古い記録（3 時間前）でも、本日の記録なら、判定する。古いデータとして持つ。評価の窓は、本日の 0 時から', () => {
     const draft = evaluateShort(
       'harvestSpeed',
       [
@@ -550,19 +592,19 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
       3,
     );
 
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.status).toBe('NORMAL');
     expect(draft.evaluation.metrics).toMatchObject({
       averageSecondsPerFruit: 36,
       travelStoppedRatePercent: 4,
     });
-    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.evaluation.indicatorStatuses).not.toEqual({});
     expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(3 * 60));
-    // 評価の窓（古さの上限）は、変えない
-    expect(draft.evaluatedFrom.toISOString()).toBe(minutesBefore(3));
+    expect(draft.basisStale).toBe(true);
+    // 評価の窓の開始は、「本日の 0 時（日本時間。2026-11-23T15:00:00Z）」と「評価時刻から上限（3 分）だけ前」の早い方 = 本日の 0 時
+    expect(draft.evaluatedFrom.toISOString()).toBe('2026-11-23T15:00:00.000Z');
   });
 
-  it('収穫速度: 本日の記録のうち、最も新しいものの値を使う', () => {
+  it('収穫速度: 本日の記録のうち、最も新しいものの値で判定する', () => {
     const draft = evaluateShort(
       'harvestSpeed',
       [
@@ -578,9 +620,10 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
 
     expect(draft.evaluation.metrics).toMatchObject({ averageSecondsPerFruit: 36 });
     expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(2 * 60));
+    expect(draft.basisStale).toBe(true);
   });
 
-  it('収穫速度: 古い値が異常な値でも、判定しない（「不明」のまま。通知・内訳・帯が使う状態は、変わらない）', () => {
+  it('収穫速度: 古い値が異常な値なら、異常と判定する（古い値でも、新しい値と同じに判定する。古いデータとして持つ）', () => {
     const draft = evaluateShort(
       'harvestSpeed',
       [
@@ -594,12 +637,12 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
       3,
     );
 
-    expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.status).toBe('ERROR');
     expect(draft.evaluation.metrics).toMatchObject({ travelStoppedRatePercent: 50 });
-    expect(draft.evaluation.indicatorStatuses).toEqual({});
+    expect(draft.basisStale).toBe(true);
   });
 
-  it('収穫速度: 本日の記録がなければ（昨日の記録だけ）、値は null、取得時刻も null（今までどおり）', () => {
+  it('収穫速度: 本日の記録がなければ（昨日の記録だけ）、「不明」（データ不足）。値は null、取得時刻も null。古いデータではない', () => {
     // 昨日 23:00（日本時間）。本日の 0 時より前
     const draft = evaluateShort(
       'harvestSpeed',
@@ -611,14 +654,16 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
     );
 
     expect(draft.evaluation.status).toBe('UNKNOWN');
+    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
     expect(draft.evaluation.metrics).toMatchObject({
       averageSecondsPerFruit: null,
       travelStoppedRatePercent: null,
     });
     expect(draft.basisObservedAt).toBeNull();
+    expect(draft.basisStale).toBe(false);
   });
 
-  it('環境適応性: 項目ごとに、本日の最新の値を表示する。状態は「不明」のまま、判定の印は付けない', () => {
+  it('環境適応性: 項目ごとに、本日の最新の値で判定する。古い値（温度 99）が異常なら、異常（古いデータ）', () => {
     const draft = evaluateShort(
       'environmentalAdaptability',
       [
@@ -628,18 +673,17 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
       15,
     );
 
-    expect(draft.evaluation.status).toBe('UNKNOWN');
-    expect(draft.evaluation.unknownReason).toBe('DATA_SHORTAGE');
+    expect(draft.evaluation.status).toBe('ERROR');
     expect(draft.evaluation.metrics).toMatchObject({
       temperatureCelsius: 99,
       humidityPercent: 60,
       illuminanceLux: null,
     });
-    expect(draft.evaluation.indicatorStatuses).toEqual({});
     expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(60));
+    expect(draft.basisStale).toBe(true);
   });
 
-  it('環境適応性: 本日の記録がなければ、値は null、取得時刻も null', () => {
+  it('環境適応性: 本日の記録がなければ、「不明」。値は null、取得時刻も null', () => {
     const draft = evaluateShort(
       'environmentalAdaptability',
       [sensor('temperatureCelsius', 22, minutesBefore(13 * 60))],
@@ -649,27 +693,51 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.metrics.temperatureCelsius).toBeNull();
     expect(draft.basisObservedAt).toBeNull();
+    expect(draft.basisStale).toBe(false);
   });
 
-  it('上限の内の値があって、判定できるときは、これまでどおり（本日のさらに新しい値で置き換えない）', () => {
-    const draft = evaluateShort(
+  it('使った値の、新しい項目が、古い項目を隠さない: 古いかどうかは、最も古い値で決める（取得時刻は、最も新しい値のまま）', () => {
+    const mixed = evaluateShort(
       'environmentalAdaptability',
       [
         sensor('temperatureCelsius', 22, minutesBefore(5)),
-        sensor('humidityPercent', 99, minutesBefore(2 * 60)),
+        sensor('humidityPercent', 60, minutesBefore(2 * 60)),
+      ],
+      15,
+    );
+    const allFresh = evaluateShort(
+      'environmentalAdaptability',
+      [
+        sensor('temperatureCelsius', 22, minutesBefore(5)),
+        sensor('humidityPercent', 60, minutesBefore(10)),
+      ],
+      15,
+    );
+
+    expect(mixed.basisStale).toBe(true);
+    expect(mixed.basisObservedAt?.toISOString()).toBe(minutesBefore(5));
+    expect(allFresh.basisStale).toBe(false);
+  });
+
+  it('新しいデータ（すべて上限の内）の結果は、古いデータの導入の前と同じ（状態・指標・診断・取得時刻。古いデータではない）', () => {
+    // 評価の窓の開始（evaluatedFrom）は、本日の 0 時と上限の早い方になるため、導入の前の「評価時刻から上限だけ前」と違う（値の範囲は、新しいデータには影響しない）
+    const draft = evaluateShort(
+      'environmentalAdaptability',
+      [
+        sensor('temperatureCelsius', 40, minutesBefore(60 * 3)),
+        sensor('temperatureCelsius', 22, minutesBefore(5)),
+        sensor('humidityPercent', 60, minutesBefore(5)),
       ],
       15,
     );
 
     expect(draft.evaluation.status).toBe('NORMAL');
-    expect(draft.evaluation.metrics).toMatchObject({
-      temperatureCelsius: 22,
-      humidityPercent: null,
-    });
+    expect(draft.evaluation.metrics).toMatchObject({ temperatureCelsius: 22, humidityPercent: 60 });
     expect(draft.basisObservedAt?.toISOString()).toBe(minutesBefore(5));
+    expect(draft.basisStale).toBe(false);
   });
 
-  it('上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、今のまま（24 時間の窓。窓の外の値は、表示しない）', () => {
+  it('上限が決まらない設備（手動入力だけ・ハウス自身の観測値）は、今のまま（24 時間の窓。窓の外の値は、使わない）。古いデータにはならない', () => {
     const draft = evaluateShort('environmentalAdaptability', [
       sensor('temperatureCelsius', 22, minutesBefore(13 * 60), 'MANUAL'),
       sensor('temperatureCelsius', 23, minutesBefore(25 * 60), 'MANUAL'),
@@ -677,16 +745,18 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
 
     // 13 時間前（昨日 23:00）は、24 時間の窓の中のため、これまでどおり、評価に使う
     expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.basisStale).toBe(false);
     const outside = evaluateShort('environmentalAdaptability', [
       sensor('temperatureCelsius', 23, minutesBefore(25 * 60), 'MANUAL'),
     ]);
     expect(outside.evaluation.status).toBe('UNKNOWN');
     expect(outside.evaluation.metrics.temperatureCelsius).toBeNull();
     expect(outside.basisObservedAt).toBeNull();
+    expect(outside.basisStale).toBe(false);
   });
 
-  it('評価の窓が、本日の 0 時より前から始まるとき（上限が長い設備）は、窓の外に、本日の記録はないため、今までどおり', () => {
-    // 上限 13 時間 → 窓の開始は昨日 23:00（日本時間）。窓の中に記録がなければ、本日の記録もない
+  it('評価の窓が、本日の 0 時より前から始まるとき（上限が長い設備）は、「評価時刻から上限だけ前」から始まる。その外の記録は、使わない', () => {
+    // 上限 13 時間 → 窓の開始は昨日 23:00（日本時間）。14 時間前の記録は、窓の外
     const draft = evaluateShort(
       'environmentalAdaptability',
       [sensor('temperatureCelsius', 22, minutesBefore(14 * 60))],
@@ -696,6 +766,33 @@ describe('古さの上限を超えたときも、本日（日本時間の 0 時�
     expect(draft.evaluation.status).toBe('UNKNOWN');
     expect(draft.evaluation.metrics.temperatureCelsius).toBeNull();
     expect(draft.basisObservedAt).toBeNull();
+    expect(draft.evaluatedFrom.toISOString()).toBe(minutesBefore(13 * 60));
+  });
+
+  it('0 時の直前の、新しい値（上限の内）は、0 時を境に消えない: 窓の開始は、「0 時」と「上限だけ前」の早い方', () => {
+    // 日本時間 2026-11-24 00:05（= 2026-11-23T15:05:00Z）。上限 30 分。23:50（15 分前）の値は、昨日だが、上限の内
+    const justAfterMidnight = new Date('2026-11-23T15:05:00.000Z');
+    const observedAt = '2026-11-23T14:50:00.000Z';
+    const draft = evaluateShortAt(
+      justAfterMidnight,
+      'environmentalAdaptability',
+      [sensor('temperatureCelsius', 22, observedAt)],
+      30,
+    );
+
+    expect(draft.evaluation.status).toBe('NORMAL');
+    expect(draft.evaluation.metrics).toMatchObject({ temperatureCelsius: 22 });
+    expect(draft.basisStale).toBe(false);
+    expect(draft.evaluatedFrom.toISOString()).toBe('2026-11-23T14:35:00.000Z');
+
+    // 上限（30 分）を超えた、昨日の値（23:30。35 分前）は、窓の外。0 時を過ぎて、本日の値がなければ、「不明」に戻る
+    const stopped = evaluateShortAt(
+      justAfterMidnight,
+      'environmentalAdaptability',
+      [sensor('temperatureCelsius', 22, '2026-11-23T14:30:00.000Z')],
+      30,
+    );
+    expect(stopped.evaluation.status).toBe('UNKNOWN');
   });
 });
 

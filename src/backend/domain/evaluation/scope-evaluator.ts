@@ -13,7 +13,7 @@ import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { STATUS_CODE_ITEM_KEY, isCumulativeItem } from '@smart-farm/shared/constants/items';
+import { isCumulativeItem } from '@smart-farm/shared/constants/items';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { MS_PER_HOUR, MS_PER_MINUTE, startOfJstDay } from '@smart-farm/shared/time';
 import { evaluateHorizon, type HorizonEvaluation } from './engine.ts';
@@ -69,17 +69,26 @@ export function evaluationWindows(shortWindow: ShortWindowKind | null): Evaluati
 /**
  * 「現在」（短期）の、最新の値の古さの上限の決め方。上限（分）は、設備の「データが古い」の基準（取得間隔 × 設定の倍数、最低 3 分）で、
  * 自動取り込みの対象の設備だけが持つ。上限がない（手動入力だけの設備・ハウス自身の観測値）は、24 時間の窓。
- * 上限を超えて、判定に使える値がないときは、状態は「不明」のまま、本日（日本時間の 0 時から）の最新の値を、表示用に返す
- * （`evaluateScope`。上限がない設備は、対象外）。
+ * 上限を超えた値も、本日（日本時間の 0 時から）の記録なら、使って判定する。上限は、評価に使う値の範囲ではなく、「古いデータ」と示す基準として使う
+ * （`basisStale`。使った値のどれかの計測日時が、上限を超えているとき）。
  */
 export interface ShortBasis {
   readonly staleLimitMinutes?: number | undefined;
 }
 
-/** 窓の開始。最新の値は、評価時刻から古さの上限（なければ 24 時間）だけ前（計測日時が、これより前の値は使わない）。 */
+/**
+ * 窓の開始。最新の値で、古さの上限がある設備は、本日（日本時間）の 0 時と、評価時刻から古さの上限だけ前の、早い方
+ * （計測日時が、これより前の値は使わない。0 時の直前の、新しい値が、0 時を境に消えないよう、早い方にする）。
+ * 上限がない設備は、評価時刻から 24 時間前。
+ */
 export function windowStart(window: EvaluationWindow, now: Date, basis: ShortBasis): Date {
   if (window.shortWindow === 'LATEST' && basis.staleLimitMinutes !== undefined) {
-    return new Date(now.getTime() - basis.staleLimitMinutes * MS_PER_MINUTE);
+    return new Date(
+      Math.min(
+        startOfJstDay(now).getTime(),
+        now.getTime() - basis.staleLimitMinutes * MS_PER_MINUTE,
+      ),
+    );
   }
   return new Date(now.getTime() - window.hours * MS_PER_HOUR);
 }
@@ -113,11 +122,13 @@ export interface EvaluationDraft {
   readonly evaluatedTo: Date;
   readonly criteriaVersion: string;
   readonly isCustomCriteria: boolean;
-  /**
-   * 最新の値で評価した「現在」で、使った値のうち最も新しい計測日時（取得時刻）。それ以外は null。
-   * 古さの上限を超えて、表示用に、本日の最新の値を返したときは、その値の計測日時。
-   */
+  /** 最新の値で評価した「現在」で、使った値のうち最も新しい計測日時（取得時刻）。それ以外は null。 */
   readonly basisObservedAt: Date | null;
+  /**
+   * 古いデータで判定したか（最新の値で評価した「現在」だけ。ほかは undefined）。使った値（観点の入力の項目。ステータスコードを含む）の
+   * 計測日時のうち、最も古いものが、古さの上限を超えているとき true（新しい項目が、古い項目を隠さない）。上限がない設備は、常に false。
+   */
+  readonly basisStale?: boolean | undefined;
 }
 
 /**
@@ -136,21 +147,18 @@ export function basisObservedAtOf(
 }
 
 /**
- * 表示用に返す、本日の最新の値の取得時刻: 値（メトリクス）の計測日時のうち、最も新しいもの。ステータスコードの計測日時は、含めない
- * （値の取得時刻を示すため。ステータスコードは、これまでどおり、評価の窓の中の値を示す）。
+ * 最新の値で使った値の、最も古い計測日時（ミリ秒）: 観点が使う項目（`basisObservedAtOf` と同じ）のうち、値がある項目の計測日時の最小。
+ * 使った値がなければ undefined。古いデータかどうかは、これで決める（最も新しい値〔取得時刻〕では、新しい項目が古い項目を隠す）。
  */
-function displayedValuesObservedAt(
+function oldestUsedObservedMs(
   definition: ViewpointDefinition,
   measures: Measures,
-): Date | null {
-  const { latestObservedMs } = measures;
-  if (latestObservedMs === undefined) {
-    return null;
-  }
-  const valuesObservedMs = Object.fromEntries(
-    Object.entries(latestObservedMs).filter(([itemKey]) => itemKey !== STATUS_CODE_ITEM_KEY),
-  );
-  return basisObservedAtOf(definition, { ...measures, latestObservedMs: valuesObservedMs });
+): number | undefined {
+  const observedMs = (viewpointSourceItemKeys(definition) ?? []).flatMap((itemKey) => {
+    const ms = measures.latestObservedMs?.[itemKey];
+    return ms === undefined ? [] : [ms];
+  });
+  return observedMs.length === 0 ? undefined : Math.min(...observedMs);
 }
 
 export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
@@ -220,37 +228,21 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
       const snapshotItemKeys =
         window.shortWindow === 'LATEST' ? definition.requiredInputs.filter(isCumulativeItem) : [];
       const measures = measuresOf(window, from, snapshotItemKeys);
-      let evaluation = evaluateHorizon({
+      const evaluation = evaluateHorizon({
         definition,
         measures,
         criteria,
         horizon: window.horizon,
       });
-      let basisObservedAt = basisObservedAtOf(definition, measures);
-      // 古さの上限を超えて、使える値がないとき（自動取り込みの対象の設備）は、状態を「不明」のままにして（古い値で判定しない。判定の印も付けない）、
-      // 本日（日本時間の 0 時から）の最新の値を、表示用に返す。本日の記録がなければ、今までどおり
-      if (
-        window.shortWindow === 'LATEST' &&
-        autoOnly &&
-        evaluation.status === 'UNKNOWN' &&
-        evaluation.unknownReason === 'DATA_SHORTAGE'
-      ) {
-        const dayStart = startOfJstDay(input.now);
-        // 窓が、本日の 0 時より前から始まるときは、本日の記録は、窓の中にある（窓の外に、表示する値はない）
-        if (dayStart.getTime() < from.getTime()) {
-          const today = measuresOf(window, dayStart, snapshotItemKeys);
-          const todayObservedAt = displayedValuesObservedAt(definition, today);
-          if (todayObservedAt !== null) {
-            // 判定の印（指標ごとの状態）は、付けない
-            evaluation = {
-              ...evaluation,
-              metrics: definition.computeMetrics(today.values),
-              indicatorStatuses: {},
-            };
-            basisObservedAt = todayObservedAt;
-          }
-        }
-      }
+      const basisObservedAt = basisObservedAtOf(definition, measures);
+      // 古いデータで判定したか（最新の値で評価する窓だけ。上限がない設備は false）。最も古い値で決める（境界: 上限ちょうどは、古くない）
+      const oldestMs = oldestUsedObservedMs(definition, measures);
+      const basisStale =
+        window.shortWindow === 'LATEST'
+          ? shortBasis.staleLimitMinutes !== undefined &&
+            oldestMs !== undefined &&
+            nowMs - oldestMs > shortBasis.staleLimitMinutes * MS_PER_MINUTE
+          : undefined;
       drafts.push({
         viewpointId,
         horizon: window.horizon,
@@ -261,6 +253,7 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
         criteriaVersion: criteria.version,
         isCustomCriteria: !criteria.isDefault,
         basisObservedAt,
+        basisStale,
       });
     }
   }

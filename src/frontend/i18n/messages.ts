@@ -164,6 +164,8 @@ export const MESSAGES = {
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
     actionScope: { current: '現在', period: '期間の評価' },
+    /** 古いデータで判定した「現在」に付ける、丸いタグ（カード・推奨アクションの項目・観点の詳細の「現在」の見出し）。 */
+    staleDataTag: '古いデータ',
     /** 項目の「対象: 設備名」（悪い設備。設備が複数のときだけ）。 */
     actionTarget: (equipmentName: string) => `対象: ${equipmentName}`,
     /** 0 件のときの 1 行。 */
@@ -270,9 +272,9 @@ export const MESSAGES = {
     currentTitleWithBasis: (basis: string) => `現在 ─ ${basis}`,
     currentBasisLatest: (recordedTime: string | null) =>
       recordedTime === null ? '最新の値' : `最新の値（${recordedTime} の記録）`,
-    /** 古さの上限を超えた「現在」の値の注記（状態は「不明」のまま、本日の最新の値を、判定の印なしで示す）。 */
+    /** 古いデータで判定した「現在」の値の注記（古さの上限を超えた値も、本日の記録なら、使って判定する。設備の今の状態と違う可能性を伝える）。 */
     currentStaleValueNote: (recordedTime: string) =>
-      `この値は ${recordedTime} の記録です（古いため、状態は判定していません）`,
+      `この値は ${recordedTime} の記録です（古いデータのため、設備の今の状態と違う可能性があります）`,
     /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
     currentCumulativeNote: '最新の累積値です（累積の基準は、提供元に確認中）',
     periodTitle: '期間の評価',
