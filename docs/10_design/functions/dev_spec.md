@@ -604,3 +604,426 @@ UC 単位の E2E（`UC-NN-*.ts`）とは別に、**複数の利用者が関わ�
 - **テスト方針との差**: カバレッジの目標は 95%（test-policy.md の 90% より厳しい）、E2E のファイル名は `UC-NN-*.ts`・`scenario-*.ts`（test-policy.md の接尾辞 `.test.ts` と異なる）。いずれも 6章に理由を記載
 - **既知の制約**: 固定した時計の同一の瞬間に作った、ステータスの履歴・変更履歴は、同じキーの上書き・順序の不定が起こる。E2E は、時計を進めてから次の操作を行う
 - 4.1 の暫定仕様（No.24〜30）は、機能仕様書・要件との差があるため、発注者の確認（FR-2 のハウス削除の扱い、FR-3.2 の再登録など）が必要
+
+## 9. 処理の流れ（シーケンス図）
+
+各図は、コードの呼び出しの順に沿う。participant の名前は、クラス・関数・ファイルの名前に合わせている。共通の前提は次のとおり。
+
+- すべての `/api/v1` のリクエストは、リクエストの文脈（リクエスト ID・構造化ログ）→ オリジンの検証（設定したときだけ。関数の URL への直接の呼び出しを拒否する。[ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)）→ 本文の大きさの上限（1 MiB）→ ルートごとの認証・権限の確認（`route-table.ts` の `access`。パスワードの変更が済んでいない利用者は、パスワードの変更とログアウトのほかを拒否する〔`PASSWORD_CHANGE_REQUIRED`〕）→ ハンドラの順に通る。エラーは、共通の形式 `{ error: { code, message, fields? } }` に変換する
+- ハンドラは薄く、「入力の検証（Zod）→ サービスの呼び出し → 応答」だけを行う。ドメインの規則は、アプリケーション層とドメイン層にある
+- 保存は、すべて Repository のポート経由
+- 評価: 手動入力・取り込みの保存後は、データが変わった設備だけを評価する（`evaluateAffected`）。設備・ステータスコード・判断基準の変更後は、全設備を評価する（`evaluateAll`）。AWS（`EVALUATION_ON_WRITE=deferred`）では、設備・ステータスコード・判断基準の変更後は評価を呼ばず（定期の評価 JB-02 に任せる）、手動入力は「現在」だけを評価する（`evaluateCurrent`）。いずれも、評価の失敗は、保存の結果に影響させない（ログに残す）。応答に、評価の状態（`evaluation`）を付ける（[ADR-0014](../adr/0014-defer-evaluation-on-manual-entry-write.md)。評価の中身は 9.3）
+
+### 9.1 ログイン・セッションの更新・ログアウト（UC-13）
+
+**ログイン**（`POST /auth/login`。`PUBLIC`）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as 利用者
+  participant LP as LoginPage
+  participant AC as AuthProvider
+  participant API as ApiClient
+  participant APP as create-app guarded
+  participant H as handlers
+  participant AS as AuthService
+  participant AP as AuthPort
+  participant TH as LoginThrottlePort
+  participant UR as UserRepository
+  participant CG as Amazon Cognito
+
+  U->>LP: ユーザーIDとパスワードを入力して送信
+  LP->>LP: LoginRequestSchema.safeParse
+  LP->>AC: login(userId, password)
+  AC->>API: login POST /auth/login<br>anonymous
+  API->>APP: POST /api/v1/auth/login
+  Note over APP: access が PUBLIC のため認証しない
+  APP->>H: handler
+  H->>H: parseJsonBody(LoginRequestSchema)<br>clientAddressOf で接続元を決める<br>取得できなければユーザーID単位の値にする
+  H->>AS: login(userId, password, clientKey)
+  AS->>AP: login(credentials, clientKey)
+  alt ローカル実装 createLocalAuth
+    AP->>AP: 接続元の失敗がメモリの記録で<br>設定の上限に達していれば RATE_LIMITED 429
+    AP->>UR: get(userId)
+    UR-->>AP: UserRecord または undefined
+    AP->>AP: verifyPassword<br>存在しない場合も dummyHash で同じ時間をかける
+  else Cognito 実装 createCognitoIdentity
+    AP->>TH: isLocked(clientKey)<br>上限に達していれば RATE_LIMITED 429
+    AP->>CG: AdminInitiateAuth<br>ADMIN_USER_PASSWORD_AUTH
+    CG-->>AP: トークン または 拒否<br>Cognito の呼び出しの上限は RATE_LIMITED 429
+    AP->>UR: get(userId)<br>記録 ロール がなければ失敗として扱う
+  end
+  alt 失敗 上限超過・不一致・記録なし
+    AP->>AP: 不一致のときは接続元の失敗を記録<br>ローカルはメモリ・Cognito は recordFailure
+    AP-->>AS: AppError UNAUTHENTICATED 401<br>理由を特定させない同じ文言<br>または RATE_LIMITED 429
+    AS->>AS: 警告ログ auth.login.failed<br>または auth.login.locked
+    AS-->>H: AppError
+    H-->>API: handleError が共通のエラー形式にして 401 または 429
+    API-->>LP: ApiError
+    LP-->>U: エラーを表示<br>UNAUTHENTICATED は同じ文言
+  else 成功
+    AP->>AP: 接続元の失敗の記録を削除
+    AP->>UR: save(lastLoginAt を更新)
+    AP->>AP: セッションを作る<br>ローカルは乱数トークン 2 つを作り SHA-256 のみメモリに保持<br>Cognito は Cognito のトークンを使う
+    AP-->>AS: AuthSession
+    AS->>AS: toLoginResponse で permissionsOf(role) と<br>mustChangePassword を付ける<br>情報ログ auth.login.succeeded
+    AS-->>H: LoginResponse
+    H-->>API: 200 JSON
+    API->>API: LoginResponseSchema で検証
+    API-->>AC: LoginResponse
+    AC->>AC: session.set で sessionStorage に保存し setUser
+    alt mustChangePassword が true
+      Note over AC,LP: AppRoutes が ChangePasswordPage forced だけを表示
+    else それ以外
+      LP->>LP: ログイン済みになると useEffect が<br>navigate(safeNextPath(next)) を 1 回だけ実行
+    end
+  end
+```
+
+**セッションの更新とログアウト**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as 画面の読み込み
+  participant AC as AuthProvider
+  participant API as ApiClient
+  participant APP as create-app guarded
+  participant H as handlers
+  participant AS as AuthService
+  participant AP as AuthPort
+  participant SS as sessionStorage
+
+  PG->>API: request GET など 認証つきの呼び出し
+  API->>APP: Authorization Bearer<br>アクセストークン
+  APP->>AS: authenticate(accessToken)
+  AS->>AP: verifyAccessToken
+  Note over AP: ローカルはメモリのセッションを引き 期限切れなら<br>アクセストークンだけ無効にして null<br>Cognito は GetUser で検証し 無効なら null<br>どちらも利用者の記録を読み ロールの変更・削除を反映
+  AP-->>AS: null
+  AS-->>APP: null
+  APP-->>API: 401 UNAUTHENTICATED
+  alt ほかの要求がすでに更新済み 現在のトークンが送ったものと違う
+    API->>APP: 更新せず 現在のトークンで元のリクエストを再送
+  else 更新が必要
+    API->>API: refreshSessionOnce<br>同時に 1 つだけ実行
+    API->>APP: POST /auth/refresh<br>にリフレッシュトークンを送る anonymous PUBLIC
+    APP->>H: handler
+    H->>AS: refresh(refreshToken)
+    AS->>AP: refresh(refreshToken)
+    alt 有効
+      AP->>AP: ローカルは古いセッションを削除して createSession<br>Cognito は REFRESH_TOKEN_AUTH で更新し<br>リフレッシュトークンは回転しない
+      AP-->>AS: AuthSession
+      AS-->>H: LoginResponse
+      H-->>API: 200 JSON
+      API->>SS: session.set
+      API->>AC: onSessionRefreshed<br>最新のロール・権限を表示へ反映
+      API->>APP: 元のリクエストを 1 度だけ再送
+    else 無効または期限切れ
+      AP-->>AS: AppError UNAUTHENTICATED 401
+      AS->>AS: 警告ログ auth.refresh.failed
+      AS-->>H: AppError
+      H-->>API: 401
+      API->>SS: session.clear
+      API->>AC: onSessionExpired<br>sessionExpired を true にして setUser null
+      Note over AC: AppRoutes がログイン画面へ戻す<br>reason=expired
+    end
+  end
+  PG->>AC: ログアウト操作 logout
+  AC->>API: logout POST /auth/logout
+  API->>APP: POST /api/v1/auth/logout LOGIN
+  APP->>H: handler
+  H->>AS: logout(accessToken)<br>bearerTokenOf で取り出す
+  AS->>AP: verifyAccessToken と logout(accessToken)
+  Note over AP: ローカルはその端末のセッションだけ削除<br>Cognito は GlobalSignOut で<br>そのユーザーのすべての端末のセッションが終わる
+  AS->>AS: 情報ログ auth.logout
+  H-->>API: 204
+  AC->>SS: session.clear と setUser null<br>通信に失敗しても実行する
+```
+
+**パスワードの変更**（`POST /auth/password`。`LOGIN`）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant CPP as ChangePasswordPage
+  participant AC as AuthProvider
+  participant API as ApiClient
+  participant APP as create-app guarded
+  participant H as handlers
+  participant US as UserService
+  participant AP as AuthPort
+  participant CR as CredentialPort
+  participant UR as UserRepository
+  participant AU as AuditService
+
+  CPP->>CPP: findPasswordPolicyViolation と<br>現在のパスワードと違うことを検証
+  CPP->>AC: changePassword(currentPassword, newPassword)
+  AC->>API: changePassword POST /auth/password
+  API->>APP: POST /api/v1/auth/password
+  APP->>APP: authenticateRequest<br>mustChangePassword が true でも通す
+  APP->>H: handler
+  H->>H: parseJsonBody(ChangePasswordRequestSchema)<br>clientAddressOf で接続元を決める
+  H->>US: changeOwnPassword(userId, body, clientKey)
+  US->>US: 新しいパスワードが現在と同じなら<br>VALIDATION_ERROR 400
+  US->>AP: login(userId, currentPassword, clientKey)<br>現在のパスワードの確認。ログインと同じ手順
+  alt 現在のパスワードの誤り
+    AP-->>US: AppError UNAUTHENTICATED
+    US-->>API: VALIDATION_ERROR 400 と fields currentPassword
+    API-->>CPP: ApiError
+  else 一致
+    US->>CR: reset(userId, newPassword)<br>ローカルはハッシュ Cognito は AdminSetUserPassword
+    US->>UR: save(mustChangePassword を false)
+    US->>AP: revokeSessionsOf(userId)<br>この端末を含むすべてのセッションを失効
+    US->>AP: login(userId, newPassword, clientKey)<br>新しいセッションを発行<br>有効になるまで間隔を置いて再試行
+    US->>AU: record UPDATE user<br>パスワードは残さず passwordChanged だけ示す
+    US-->>H: AuthSession
+    H-->>API: 200 toLoginResponse
+    API-->>AC: LoginResponse
+    AC->>AC: session.set と setUser
+  end
+```
+
+- ログインの失敗は、理由（ユーザーIDの有無・パスワードの誤り・記録なし）を利用者に特定させない（同じ文言。存在しないユーザーも、同じ時間をかけて検証する〔ローカル〕）
+- 接続元ごとの失敗は、設定した回数・時間に達すると、正しいパスワードでも拒否する（`RATE_LIMITED`）。接続元を取得できないときは、ユーザーID単位で数える。アカウント単位のロックは、アプリでは持たず、Cognito に任せる（ADR-0020 D-44）。接続元の識別は ADR-0010
+- セッションは、アクセストークン 30 分・リフレッシュトークン 7 日。ローカルはメモリだけに持つ（再起動で消える）。Cognito はリクエストごとに `GetUser` で検証するため、パスワードの再設定・ログアウト・ユーザーの削除で、アクセストークンもすぐ無効になる（ADR-0008）。画面は `sessionStorage` に保存する
+- 更新は、アクセストークンの期限切れ（401）を受けて、画面が行う。同時に 1 つだけ実行し、ほかの要求がすでに更新していれば、更新を重ねずに再送だけする（重ねると、直前に発行したトークンが無効になり、再送中の要求が 401 になるため）
+- ローカルは、更新のたびにトークンを替える。Cognito は、リフレッシュトークンを回転しない。ログアウトは、ローカルはその端末だけ、Cognito はそのユーザーのすべての端末のセッションを終了する（ADR-0008）
+- 管理者が決めたパスワードは一時のもの（`mustChangePassword`）。変更が済むまで、パスワードの変更とログアウト以外のルートは `PASSWORD_CHANGE_REQUIRED` で拒否し、画面は変更の画面だけを出す（ADR-0020 D-45）
+- パスワードの変更は、現在のパスワードの確認を求める（誤りは、接続元ごとの失敗に数える）。ほかの端末を含め全セッションを失効し、この端末は新しいセッションに替わる。パスワードは変更履歴に残さない
+- ログイン後の戻り先（`next`）は、同じサイト内のパスだけを許す
+
+### 9.2 手動入力の登録（UC-06・UC-07）
+
+`POST /manual-entries`。`manual-entry:write` の権限が要る。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant FORM as ManualEntryForm
+  participant API as ApiClient
+  participant APP as create-app guarded
+  participant MH as manual-entry-handlers
+  participant MS as ManualEntryService.create
+  participant REP as Repositories
+  participant FS as FederationService
+  participant AU as AuditService
+  participant EV as EvaluationService
+
+  FORM->>FORM: validateManualEntry と<br>ManualEntryInputSchema で検証<br>jstDateTimeToIso で UTC に変換
+  FORM->>API: createManualEntry(api, input)
+  API->>APP: POST /api/v1/manual-entries
+  APP->>APP: authenticateRequest と<br>requirePermission<br>manual-entry:write
+  APP->>MH: handler
+  MH->>MH: parseJsonBody(ManualEntryInputSchema)<br>scopeOfRequest で閲覧範囲を決める
+  MH->>MS: create(input, userId, scope)
+  MS->>REP: statusCodes.get<br>ステータスコードの項目があるときだけ
+  MS->>MS: assertValid 不備は VALIDATION_ERROR<br>400 と fields<br>未登録・削除済みのステータスコードも不備
+  MS->>MS: assertInScope<br>範囲外の設備は NOT_FOUND 404
+  MS->>REP: equipment.get 無い・削除済み・削除中は<br>NOT_FOUND 404<br>種別に入力できないカテゴリは VALIDATION_ERROR 400
+  MS->>REP: observations.findByKey 項目ごと<br>計測日時の 2 つの表記で<br>同じ設備・項目・計測日時の MANUAL が<br>他の入力にあれば CONFLICT 409
+  MS->>REP: manualEntries.save(entry)
+  MS->>REP: observations.saveMany 項目ごと<br>source MANUAL quality VALID
+  MS->>FS: enqueue OBSERVATION 対象<br>manual-entry と entryId
+  FS->>REP: federation.enqueue status<br>PENDING
+  MS->>AU: record CREATE manual-entry after<br>に entry
+  AU->>REP: auditLogs.add
+  alt EVALUATION_ON_WRITE が sync
+    MS->>EV: evaluateAffected MANUAL_ENTRY<br>設備と それを含むハウスを評価 9.3
+  else deferred AWS
+    MS->>EV: evaluateCurrent MANUAL_ENTRY<br>「現在」だけを直近 7 日分で評価 ADR-0014
+  end
+  Note over MS,EV: 評価の失敗は ログに残し 保存の結果に影響させない
+  MS->>REP: relatedStatuses<br>evaluations.getLatest<br>で関連観点の最新のステータス 観点ごとに並列
+  MS->>REP: judgeEntryUsage<br>合計の項目だけ 設備と項目の自動の観測値を<br>新しい順に 1 件 関連観点の読み出しと並列
+  MS-->>MH: entry と viewpointStatuses と evaluation と usage
+  MH-->>API: 201 JSON
+  API-->>FORM: ManualEntrySaveResponse
+  FORM->>FORM: notifyUnreadChanged<br>でヘッダーの未読件数を読み直し<br>直前の設備とカテゴリを<br>localStorage に記憶し 入力をクリア
+```
+
+- 同じ設備・項目・計測日時の手動入力は 1 つだけ（取得元が同じ観測値の一意キー）。重なると、入力済みデータの修正を促す（409）
+- 閲覧範囲外の設備は、存在しないものとして扱う（設備の有無を漏らさない。ADR-0013）。削除中の設備も、存在しないものとして扱う（ADR-0018）
+- 評価は、保存の後に、影響する設備とそれを含むハウスだけを更新する。`sync` は応答の前に全期間を評価し、評価の状態は `DONE`。`deferred`（AWS）は、応答の前に「現在」だけを評価し（`CURRENT`。失敗は `DEFERRED`）、「期間の評価」と状態の変化の処理（通知・連携）は、定期の評価（JB-02）が行う。全期間の評価は、データが増えると応答が遅くなるため（ADR-0014）
+- 「現在」の評価では、ロボットの直近の日ごとの収穫数も更新する（ADR-0028）
+- 応答の関連観点のステータスは、入力した項目に関係する観点だけを、ハウス単位で返す。「現在」「期間の評価」のどちらもまだなければ、含めない
+- 応答の `usage` は、項目ごとの「評価に使われるか」。合計の項目で、評価の期間に同じ設備・項目の自動取り込みの値があれば、手動入力は使われない
+
+### 9.3 評価（JB-02 と、各保存の後）
+
+評価の呼び出しは、全設備を評価する `evaluateAll`、変わった設備とそれを含むハウスだけを評価する `evaluateAffected`、手動入力の保存の直後に「現在」だけを評価する `evaluateCurrent` を使い分ける。
+
+**全期間の評価（`evaluateAll`・`evaluateAffected`）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as 呼び出し元
+  participant EV as EvaluationService
+  participant REP as Repositories
+  participant CS as CriteriaService
+  participant IS as IngestionSettings
+  participant DOM as domain evaluation
+  participant NR as domain notification-rules
+  participant FS as FederationService
+  participant NS as NotificationService
+
+  alt 全設備 JB-02 と 設備・ステータスコード・判断基準の変更後
+    C->>EV: evaluateAll(trigger)
+  else 変わった設備だけ 取り込み・手動入力の保存後
+    C->>EV: evaluateAffected(trigger, 設備の一覧)
+  end
+  Note over EV: 評価は同時に 1 つだけ<br>実行中に重なった要求は 1 回にまとめる<br>評価する設備は合算し 全設備の要求があれば全設備
+  EV->>REP: equipment.list 削除済みを除く<br>statusCodes.list(includeDeleted)
+  EV->>CS: getAllEffective<br>変更後の基準が無ければ既定値
+  EV->>IS: listSources<br>自動取り込みの対象の判定に使う
+  EV->>EV: 評価する設備を決める<br>evaluateAffected は 指定の設備と それを含むハウス<br>ロボット・センサーが先 ハウスが後
+  loop 設備ごと 1 つの失敗で残りを止めない
+    opt ハウス
+      EV->>REP: evaluations.listLatest<br>今回評価していない配下の設備
+      EV->>DOM: aggregateWorstResults<br>ロボットの観点と環境適応性は<br>配下の設備の最も悪い結果 不明を除く
+    end
+    EV->>EV: resolveEvaluationScope<br>運用面の観点のため ハウスは配下の観測値も含める
+    EV->>REP: observations.findForEvaluation(ids,<br>now マイナス 90 日, now) と<br>observations.findLatestBefore(ids,<br>累積の項目, now マイナス 90 日)
+    EV->>DOM: evaluateScope 集約していない観点 ×<br>「現在」と各期間の窓ごとに<br>aggregateMeasures と evaluateHorizon
+    DOM-->>EV: EvaluationDraft の配列<br>「現在」は basisStale を含む
+    EV->>REP: evaluations.saveLatest 各結果を並列に<br>評価の日時が新しいときだけ上書き
+    opt ロボット
+      EV->>REP: evaluations.saveDailyHarvest<br>日ごとの収穫数を 窓の全体で作り直す<br>失敗は評価の失敗にしない
+    end
+    EV->>REP: evaluations.getLastStatusChange<br>観点ごとの直前の変化を並列に読む
+    loop 観点ごと 最終ステータスの基準の期間の結果
+      EV->>DOM: combineHorizonStatuses(現在,<br>期間の評価) 不明を除く悪い方
+      alt 直前の変化と同じ
+        Note over EV: 何もしない
+      else 変わった
+        opt 通知の単位の観点で 注意・異常へ変わった
+          EV->>REP: evaluations.listStatusChanges
+          EV->>NR: isNotifiableStatusChange<br>履歴から 新しい出来事か<br>より重い重大度かを判定
+          opt 通知する
+            EV->>NS: notifyStatusChange 9.10<br>同じ悪さのときは 現在 の診断を選ぶ
+          end
+        end
+        EV->>FS: enqueue EVALUATION 設備と観点<br>同じ悪さのときは 期間の評価 を送る
+        EV->>REP: evaluations.appendStatusChange<br>完了の印として最後に記録
+      end
+    end
+  end
+  alt 失敗した設備がある
+    EV-->>C: 全設備の評価のあとに 最初の失敗を伝える
+  else 失敗なし
+    EV-->>C: EvaluationRunSummary
+  end
+```
+
+**手動入力の保存の直後の「現在」だけの評価（`evaluateCurrent`。`EVALUATION_ON_WRITE` が deferred の AWS）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant MS as ManualEntryService
+  participant EV as EvaluationService
+  participant REP as Repositories
+  participant CS as CriteriaService
+  participant IS as IngestionSettings
+  participant DOM as domain evaluation
+
+  MS->>EV: evaluateCurrent(MANUAL_ENTRY, 影響する設備)
+  Note over EV: 全期間の評価とは別の順番待ち<br>重なった要求は 1 回にまとめる
+  EV->>REP: equipment.list 削除済みを除く<br>statusCodes.list(includeDeleted)
+  EV->>CS: getAllEffective
+  EV->>IS: listSources
+  EV->>EV: 評価する設備を決める<br>指定の設備と それを含むハウス<br>ロボット・センサーが先 ハウスが後
+  loop 設備ごと 1 つの失敗で残りを止めない
+    opt ハウス
+      EV->>REP: evaluations.listLatest<br>今回評価していない配下の設備
+      EV->>DOM: aggregateWorstResults<br>配下の設備の「現在」の結果だけ
+    end
+    EV->>REP: observations.findForEvaluation(ids,<br>now マイナス 7 日, now) と<br>observations.findLatestBefore(ids,<br>累積の項目, now マイナス 7 日)
+    EV->>DOM: evaluateScope 「現在」の窓だけ
+    DOM-->>EV: EvaluationDraft の配列
+    EV->>REP: evaluations.saveLatest 各結果を並列に<br>評価の日時が新しいときだけ上書き
+    opt ロボット
+      EV->>REP: evaluations.getDailyHarvest<br>保存済みのときだけ 直近の日を再計算して<br>evaluations.saveDailyHarvest
+    end
+  end
+  alt 失敗した設備がある
+    EV-->>MS: 全設備の評価のあとに 最初の失敗を伝える
+  else 失敗なし
+    EV-->>MS: EvaluationRunSummary
+  end
+```
+
+- 保存・変更の応答の前に評価するか（設定 `EVALUATION_ON_WRITE`。ADR-0014）
+  - `sync`（ローカル・E2E）: 応答の前に評価する。手動入力・取り込みは変わった設備とハウスだけ。設備・ステータスコード・判断基準の変更は全設備
+  - `deferred`（AWS）: 手動入力の保存・修正・削除は「現在」だけを評価する（2 つ目の図）。設備・ステータスコード・判断基準の変更は評価せず、JB-02 が更新する
+  - 保存の後の評価が失敗しても、保存の結果には影響させない（ログに残す）
+- 取り込みの後の評価は、観測値を保存したときだけ行う
+- 評価の単位は設備（ADR-0017 D-19）。ハウスのロボットの観点・環境適応性は、配下の設備の最も悪い結果にする（「不明」を除く）。運用面の観点（データ活用度合い・満足度）は、ハウスと配下の観測値で評価する。ハウスは配下の評価のあとに評価する
+- 「現在」を持つのは、重点観点（収穫速度・環境適応性）だけ（ADR-0028 D-1）。ほかの観点は「期間の評価」だけを評価する
+  - 古さの上限（設備の「データが古い」の基準）を超えた値も、本日（JST の 0 時から）の記録なら使って判定し、古いことを `basisStale` に持つ。手動入力だけの設備と、ハウス自身の観測値は、直近 24 時間の窓
+- 最終ステータスは、「現在」と「期間の評価」のうち「不明」を除く悪い方。その基準の期間は 7 日（満足度は 30 日）で、表示の既定の期間（30 日）とは別（ADR-0028）。通知・連携・変化の記録は、この最終ステータスが、直前に記録した変化から変わったときに行う
+- 通知（ADR-0019）
+  - 通知の単位は設備。ハウスの集約の結果は通知しない（運用面の観点はハウスの結果を通知する）
+  - 「不明」は通知せず、状態の変化とみなさない。注意・異常への悪化で、新しい出来事（正常が一定時間続いたあと）か、それまでより重い重大度のときだけ通知する
+  - 通知しない変化も、連携キューへの積み込みと、変化の記録は行う
+  - 通知は、同じ悪さのとき「現在」の診断を選ぶ。連携は、指標の意味を変えないため「期間の評価」を送る
+- 変化の記録を最後に行うのは、完了の印にするため。通知か連携が失敗したら記録せず、次の評価が同じ変化として再試行する（通知・連携の重複は許容する。ADR-0016 の D-06・ADR-0024）
+- 1 つの設備の失敗は、残りの設備の評価を止めない。失敗した設備はすべてログに残し、最初の失敗を呼び出し元へ伝える
+- 評価結果と日ごとの収穫数の保存は、保存済みより新しい日時のときだけ。同時に動く別の評価が遅れて終わっても、新しい結果を上書きしない
+- 判断基準を変えても、過去の評価は再計算しない（ADR-0017 D-24。9.7）
+
+### 9.4 手動入力の修正と削除（UC-18）
+
+`PUT`・`DELETE /manual-entries/:entryId`。どちらも `manual-entry:write` の権限が要る。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as EntryListPage と ManualEntryForm
+  participant API as ApiClient
+  participant MH as manual-entry-handlers
+  participant MS as ManualEntryService
+  participant REP as Repositories
+  participant FS as FederationService
+  participant AU as AuditService
+  participant EV as EvaluationService
+
+  Note over UI: 修正は、一覧から開くダイアログの<br>ManualEntryForm 登録と同じ検証
+  UI->>API: updateManualEntry(api, entryId, input)
+  API->>MH: PUT /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler<br>parseJsonBody(ManualEntryInputSchema) と scopeOfRequest
+  MH->>MS: update(entryId, input, userId, scope)
+  MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
+  MS->>MS: assertValid と assertInScope<br>と findActiveEquipment<br>設備かカテゴリを変えたときだけ<br>カテゴリの適合を確認
+  MS->>REP: observations.findByKey<br>assertNoConflict 自分の入力は除く CONFLICT 409
+  MS->>REP: observations.saveMany<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存<br>同じキーは後者が残る
+  MS->>REP: manualEntries.save enteredBy と<br>createdAt は維持し updatedAt<br>を更新
+  MS->>FS: enqueue OBSERVATION<br>修正前の削除と修正後
+  MS->>AU: record UPDATE before と after
+  MS->>EV: evaluateAffected MANUAL_ENTRY<br>修正前と修正後の設備 deferred では evaluateCurrent<br>9.2 と同じ
+  MS->>REP: relatedStatuses と judgeEntryUsage<br>並列
+  MS-->>MH: entry と viewpointStatuses と evaluation と usage
+  MH-->>API: 200 JSON
+  API-->>UI: ManualEntrySaveResponse
+
+  Note over UI: 削除は 一覧の確認ダイアログで確定
+  UI->>API: deleteManualEntry(api, entryId)
+  API->>MH: DELETE /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler と scopeOfRequest
+  MH->>MS: delete(entryId, userId, scope)
+  MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
+  MS->>REP: manualEntries.save isDeleted<br>true 論理削除
+  MS->>REP: observations.saveMany 観測値も<br>isDeleted true<br>評価の集計の対象から外れる
+  MS->>FS: enqueue OBSERVATION<br>削除済みの観測値として送る
+  MS->>AU: record DELETE before
+  MS->>EV: evaluateAffected MANUAL_ENTRY<br>deferred では evaluateCurrent
+  MS->>REP: relatedStatuses
+  MS-->>MH: entry isDeleted true と<br>viewpointStatuses と evaluation
+  MH-->>API: 200 JSON 修正と同じ形で usage はない
+  API-->>UI: ManualEntrySaveResponse
+```
+
+- 修正では、設備を変えられる。評価の更新は、修正前と修正後の設備の両方を対象にする。カテゴリの適合は、設備かカテゴリを変えたときだけ確かめる（既存の組み合わせは、そのまま修正できる）
+- 修正前の観測値は、削除済みにしてから、修正後の観測値を保存する。連携キューにも、修正前の削除と修正後の両方を積む
+- 入力者と作成日時は、修正しても変わらない。他の人の入力も、閲覧範囲内なら、修正・削除できる（ADR-0013）
+- 手動入力の削除は、論理削除（入力と観測値を削除済みにする）。変更履歴には、修正前・削除前の内容を残す。設備を削除したときは、その設備の入力は、設備のデータとともに、削除のジョブ（JB-05）が消す（ADR-0018）
+- 評価の更新は、登録と同じ規則（9.2）。失敗しても、修正・削除の結果に影響させない
