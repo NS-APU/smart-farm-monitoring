@@ -1027,3 +1027,472 @@ sequenceDiagram
 - 入力者と作成日時は、修正しても変わらない。他の人の入力も、閲覧範囲内なら、修正・削除できる（ADR-0013）
 - 手動入力の削除は、論理削除（入力と観測値を削除済みにする）。変更履歴には、修正前・削除前の内容を残す。設備を削除したときは、その設備の入力は、設備のデータとともに、削除のジョブ（JB-05）が消す（ADR-0018）
 - 評価の更新は、登録と同じ規則（9.2）。失敗しても、修正・削除の結果に影響させない
+
+### 9.5 設備の登録・修正・削除（UC-12）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as EquipmentPage
+  participant APP as Hono アプリ
+  participant ES as EquipmentService
+  participant DS as EquipmentDeletionService
+  participant REP as EquipmentRepository
+  participant ST as SettingsRepository
+  participant EC as EquipmentConnections
+  participant FD as FederationService
+  participant AU as AuditService
+  participant EV as EvaluationService
+
+  alt 登録 POST /equipment 201
+    PG->>APP: EquipmentCreateRequestSchema<br>で検証して送信 権限<br>equipment:manage
+    APP->>ES: create(input, actor)
+    ES->>DS: isDeleting(equipmentId)<br>データの削除が終わっていない同じ設備IDは<br>CONFLICT 409
+    ES->>REP: get(equipmentId)<br>削除済みを含め存在すれば CONFLICT 409
+    ES->>REP: 親のハウスが有効かを<br>assertFacility<br>ロボット・センサーのみ
+    ES->>REP: list で externalId<br>が同じ種別の中で一意かを<br>assertExternalIdUnique 重複は<br>CONFLICT
+    ES->>REP: list で sourceFilePath<br>がすべての設備の中で一意かを<br>assertSourceFilePathUnique<br>重複は CONFLICT
+    ES->>REP: save(isDeleted false createdAt)
+    ES->>AU: record CREATE
+    ES->>FD: enqueue EQUIPMENT<br>設備の名前・ID を連携キューへ ADR-0024
+    ES->>EV: evaluateAll EQUIPMENT_CHANGE<br>ただし EVALUATION_ON_WRITE が deferred の AWS では呼ばない ADR-0014
+    ES-->>APP: 設備と evaluation の状態
+  else 修正 PUT /equipment/ID 200
+    APP->>ES: update(equipmentId, input,<br>actor)
+    ES->>REP: get 無い・削除済みは<br>NOT_FOUND
+    Note over ES: ハウスには facilityId・sourceFilePath・<br>intervalMinutes は付けられない<br>VALIDATION_ERROR<br>子は親のハウスを変更できる
+    ES->>ES: assertFacility と<br>assertExternalIdUnique と<br>assertSourceFilePathUnique 自分は除く
+    ES->>REP: save 設備ID・種別・createdAt<br>は維持
+    ES->>AU: record UPDATE before と after
+    alt 名称か親のハウスが変わった
+      ES->>FD: enqueue EQUIPMENT
+    end
+    ES->>EV: evaluateAll EQUIPMENT_CHANGE<br>ただし EVALUATION_ON_WRITE が deferred の AWS では呼ばない ADR-0014
+    ES-->>APP: 設備と evaluation の状態
+  else 削除 DELETE /equipment/ID 200 evaluation
+    APP->>ES: delete(equipmentId, actor)
+    ES->>REP: get 無い・削除済みは<br>NOT_FOUND
+    ES->>REP: ハウスなら配下の有効な設備を list<br>で取得
+    ES->>ST: 削除する設備のデータ上の識別子を<br>deletedExternalIds に追加
+    loop 対象と配下の設備
+      ES->>REP: save isDeleted true<br>画面・評価・取り込みから外れる
+      ES->>EC: remove 設備ごとの接続を削除
+      ES->>AU: record DELETE before
+    end
+    ES->>DS: request(target, children, actor)<br>削除の要求を PURGING で記録
+    ES->>EV: evaluateAll EQUIPMENT_CHANGE<br>ただし EVALUATION_ON_WRITE が deferred の AWS では呼ばない ADR-0014
+    ES-->>APP: evaluation の状態
+  end
+```
+
+- 画面は、成功後に設備の階層を読み直し、削除の確認ダイアログを挟む。ハウスは、配下の設備とデータがすべて削除されることを示し、ハウスの名前を入力させて確認する。ロボット・センサーは、警告つきの確認ダイアログ
+- 登録・修正のダイアログは、設備の保存のあとに、設備ごとの接続（入力があれば）を続けて保存する（9.12.3）。接続の保存に失敗しても、保存した設備は取り消さない
+- 設備IDは、削除中の設備と同じものを登録できない。削除が終わると、同じ設備IDを再登録できる（ADR-0018）
+- 修正で変えられないのは、設備ID・種別・作成日時。ハウスは親を持てず、ファイルのパス・取得間隔も指定できない
+- `externalId` は、同じ種別の設備の中で一意。`sourceFilePath` は、種別を問わず全設備の中で一意（1 設備 = 1 ファイルで、ファイルのパスで設備を決めるため。ADR-0023）
+- 連携キューへ積むのは、登録と、名称・親のハウスの修正のとき。削除では積まない（農業情報基盤に送信済みのデータは、削除しない。ADR-0018）
+- 削除すると、設備は、すぐに削除済みになり、以降は `NOT_FOUND` として扱われる。設備のデータは、非同期のジョブ（JB-05。9.5.1）が削除する。ハウスは、配下のロボット・センサーも削除する。残すのは、設備の変更履歴・通知・取り込みログ・連携ログ
+- 削除済みの設備の認証情報は、設備の削除のときにジョブが削除する（ADR-0026）
+- 評価の更新に失敗しても、設備の保存・削除の結果には影響させない
+
+#### 9.5.1 設備のデータの削除（JB-05）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant JR as JobRunner
+  participant DS as EquipmentDeletionService
+  participant DR as EquipmentDeletionRepository
+  participant OBS as ObservationRepository
+  participant ME as ManualEntryRepository
+  participant AL as AuditLogRepository
+  participant EVR as EvaluationRepository
+  participant IR as IngestionRepository
+  participant FR as FederationRepository
+  participant SEC as SecretPort
+  participant FA as FacilityAccessRepository
+  participant REP as EquipmentRepository
+  participant AU as AuditService
+
+  JR->>DS: run() 1 分ごと
+  DS->>DR: list 削除の要求
+  loop 要求ごと 1 回の実行の時間の上限まで
+    Note over DS: SWEEPING で sweepAfter 前の要求は何もしない
+    loop 対象の設備と配下の設備
+      DS->>OBS: deleteByEquipment(shouldStop)<br>時間の上限で止まれば<br>次の実行で続きから
+      DS->>ME: deleteByEquipment 手動入力
+      DS->>AL: deleteByTargets manual-entry<br>手動入力の個別の変更履歴
+      DS->>EVR: deleteByEquipment<br>評価結果とステータスの変化の履歴
+      DS->>IR: deleteEquipmentRecords<br>最終の取り込みと<br>ファイルの取り込み済みの記録
+      DS->>FR: discardUnsentByEquipment<br>送信していない連携項目
+      DS->>SEC: delete 設備ごとの認証情報
+      DS->>FA: delete ハウスの閲覧の割り当て<br>ハウスのみ
+    end
+    alt phase が PURGING
+      DS->>DR: save phase SWEEPING<br>sweepAfter は ジョブのロックの期限だけ先
+    else phase が SWEEPING で待ちが明けた
+      Note over DS: このときも上の削除を行う 掃除<br>実行中の取り込み・評価が<br>削除のあとに書いたデータを消す
+      DS->>REP: delete 設備の記録を物理削除
+      DS->>DR: delete 削除の要求
+      DS->>AU: record DELETE 削除した設備と<br>削除したデータの件数
+    end
+    Note over DS,DR: 失敗したら lastError に<br>エラーの種類の名前だけを残し<br>次の実行で続きから
+  end
+```
+
+- 削除は冪等で、途中で止まっても（時間の上限・失敗）、次の実行で続きから削除する
+- 掃除を挟むのは、削除のあとにも、実行中の取り込み・評価が、その設備のデータを書くことがあるため。ジョブの 1 回の実行の最長の時間（ロックの期限）だけ待ってから、もう一度削除する
+- 削除が終わるまで、設備の記録は、削除済みで残る。要求の記録が、進行（削除中・失敗）を持ち、画面の「削除中の設備」に出る（`GET /equipment/deletions`）
+- 失敗の記録には、エラーの種類の名前だけを残し、メッセージ・値は残さない
+- 設備の変更履歴に残す削除の記録は、削除した設備と、削除したデータの件数
+
+### 9.6 ステータスコードの登録・修正・削除（UC-17）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant APP as Hono アプリ
+  participant SS as StatusCodeService
+  participant REP as StatusCodeRepository
+  participant AU as AuditService
+  participant EV as EvaluationService
+
+  alt 登録 POST /status-codes 201
+    APP->>SS: create(input, actor) 権限<br>status-code:manage
+    SS->>REP: get(code)
+    Note over SS: 有効な同じコードがあれば CONFLICT 409<br>削除済みなら削除を取り消して定義を更新する
+    SS->>REP: save(isDeleted false)
+    SS->>AU: record CREATE
+  else 修正 PUT /status-codes/CODE 200
+    APP->>SS: update(code, input, actor)
+    SS->>REP: get 無い・削除済みは<br>NOT_FOUND
+    SS->>REP: save 名称・カテゴリ・説明を更新
+    SS->>AU: record UPDATE before と after
+  else 削除 DELETE /status-codes/CODE 200 evaluation
+    APP->>SS: delete(code, actor)
+    SS->>REP: get 無い・削除済みは<br>NOT_FOUND
+    SS->>REP: save isDeleted true 論理削除
+    SS->>AU: record DELETE before
+  end
+  SS->>EV: evaluateAll STATUS_CODE_CHANGE<br>ただし EVALUATION_ON_WRITE が deferred の AWS では呼ばない ADR-0014
+  SS-->>APP: 定義と evaluation の状態<br>削除は evaluation の状態のみ
+```
+
+- コード値は、英大文字で始まり、英大文字・数字・アンダースコアで、100 文字以内。修正では変えられない
+- ステータスコードの削除は、設備の削除と違い、論理削除のまま。定義が削除済みになるだけで、観測値は消えない。削除済みのコード値は、登録で削除を取り消し、定義を更新する
+- 定義は、収穫速度・メンテナンス性・耐久性の判定に使うため、登録・修正・削除のたびに、全設備の評価を更新する。評価の更新に失敗しても、定義の保存の結果には影響させない
+- 削除したコード値は、取り込みでは、定義のないコード値として扱われ、不正（INVALID）の観測値になる（9.6.1）
+
+#### 9.6.1 未登録のコード値の記録と一覧
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant IS as IngestionService
+  participant UR as UnregisteredStatusCodeRepository
+  participant APP as Hono アプリ
+  participant SS as StatusCodeService
+  participant SR as StatusCodeRepository
+
+  IS->>IS: countUnregisteredStatusCodes<br>保存した不正の観測値のうち 定義にない<br>コード値を ファイルごとに集計
+  Note over IS: 全ファイルの処理の後に<br>コード値ごとに合算
+  IS->>UR: list 記録のあるコード値
+  IS->>IS: planUnregisteredRecording<br>記録のある値は加算<br>新しい値は上限の範囲で<br>件数の多い順に選ぶ
+  loop 選んだコード値 1 つずつ
+    IS->>UR: record(code, count, seenAt)
+  end
+  Note over IS,UR: 失敗しても 取り込みは失敗にしない
+  APP->>SS: listUnregistered 権限<br>status-code:manage
+  SS->>UR: list
+  SS->>SR: list 論理削除を除く
+  SS-->>APP: 登録済みを除き 件数の多い順<br>登録できる形式か と 初期値の案つき
+```
+
+- 記録は、確認のための参考の情報（観測値が元のデータ）。記録の失敗は、取り込みを失敗にしない。ログには、値を出さず（秘密・個人情報が含まれうるため）、種類数と件数だけを残す
+- 数えるのは、保存した不正（INVALID）の観測値のうち、定義がない（削除済みを含む）コード値だけ。空の値と、登録済みのコード値が別の理由で不正になったものは、数えない
+- 記録するコード値は、対になっていないサロゲートを置換文字にし、100 文字で切る
+- 上限（費用と肥大を抑えるため。ADR-0007）: 1 回の取り込みで新しく記録する値は 20 種類、全体は 50 種類。すでに記録のある値の加算は、上限に達しても続ける
+- 記録は削除しない。登録済みかは、読むときに定義と照らす。登録したコード値を、あとで削除すると、一覧に戻る
+- 画面は、`status-code:manage` の利用者にだけ取得する。読み取りの費用を抑えるため、自動で更新せず、最初の取得と、手動の「更新」・登録・修正・削除のあとの再取得だけ。登録できる形式の行だけ、登録のダイアログを開ける
+
+### 9.7 判断基準の編集・影響の確認・既定値へ戻す（UC-19）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as CriteriaEditPage
+  participant APP as criteria-handlers
+  participant CA as CriteriaAdminService
+  participant CS as CriteriaService
+  participant REP as CriteriaRepository
+  participant AU as AuditService
+  participant EV as EvaluationService
+  participant PV as CriteriaPreviewService
+  participant ER as Repositories
+
+  PG->>APP: GET /viewpoints/:id/criteria<br>LOGIN
+  APP->>CA: get(viewpointId)<br>観点が無ければ NOT_FOUND
+  CA->>CS: getEffective<br>変更後の基準があればそれ<br>なければ既定値
+  CA-->>APP: CriteriaView usesStatusIndicator と<br>最終変更者の表示名を含む
+  APP-->>PG: 200 JSON と ETag<br>保存・既定値へ戻す操作の If-Match に使う
+  alt 影響の確認 POST preview
+    PG->>PG: CriteriaUpdateRequestSchema で検証
+    PG->>APP: POST /viewpoints/:id/criteria/preview<br>権限 criteria:edit 保存しない
+    APP->>PV: preview(viewpointId, input, scope)<br>scope は閲覧範囲
+    PV->>PV: indicatorViolations<br>保存と同じ検証
+    PV->>CS: getEffective で現在の基準
+    PV->>ER: equipment.list<br>対象は 閲覧できる設備のうち この観点を持つもの
+    PV->>ER: evaluations.listLatest 対象の設備ごとに並列<br>観測値は読まない
+    PV->>PV: rejudgeStatus<br>保存済みの metrics と statusDetail に<br>現在の基準と入力途中の基準を当てる<br>ハウスは aggregateWorstResults で再集計
+    PV->>PV: 状態は 表示の既定の期間の期間の評価と<br>現在 のうち 不明を除く悪い方
+    PV-->>PG: CriteriaPreviewResponse<br>changes unevaluated unknownCount
+  else 保存 PUT
+    PG->>PG: CriteriaUpdateRequestSchema で検証<br>閾値の大小関係と条件名
+    PG->>APP: PUT /viewpoints/:id/criteria 権限<br>criteria:edit と If-Match
+    APP->>APP: viewpointIdOf で観点を確認<br>無ければ NOT_FOUND
+    APP->>CA: get で現在の版を求め<br>assertIfMatch で If-Match と比較<br>なければ 428 不一致は 409 で保存しない
+    APP->>APP: CriteriaUpdateRequestSchema で本文を検証<br>不備は VALIDATION_ERROR
+    APP->>CA: update(viewpointId, input,<br>actor)
+    CA->>CA: indicatorViolations<br>指標は既定値と同じ構成 重複と不足は<br>VALIDATION_ERROR
+    CA->>CS: getEffective で before を取得
+    CA->>REP: save 版 CUSTOM-n isDefault false<br>updatedAt updatedBy
+    CA->>AU: record UPDATE before と after
+    alt EVALUATION_ON_WRITE が sync
+      CA->>EV: evaluateAll CRITERIA_CHANGE 9.3<br>失敗しても保存の結果に影響させない
+    else deferred の AWS
+      Note over CA,EV: 評価しない JB-02 が更新する ADR-0014
+    end
+    CA-->>PG: CriteriaView と evaluation<br>DONE または DEFERRED
+    Note over PG,APP: 409 のときは 競合の表示と読み込み直し<br>DEFERRED のときは 反映に数分かかる旨を添える
+  else 既定値へ戻す POST reset
+    PG->>PG: 確認のダイアログ<br>既定値のときは押せない
+    PG->>APP: POST /viewpoints/:id/criteria/reset<br>権限 criteria:edit と If-Match
+    APP->>APP: viewpointIdOf で観点を確認<br>無ければ NOT_FOUND
+    APP->>CA: get で現在の版を求め<br>assertIfMatch で If-Match と比較<br>なければ 428 不一致は 409
+    APP->>CA: reset(viewpointId, actor)
+    CA->>CS: getEffective で before を取得
+    CA->>REP: delete(viewpointId)
+    CA->>AU: record UPDATE before と after<br>に既定値
+    alt EVALUATION_ON_WRITE が sync
+      CA->>EV: evaluateAll CRITERIA_CHANGE 9.3<br>失敗しても保存の結果に影響させない
+    else deferred の AWS
+      Note over CA,EV: 評価しない JB-02 が更新する ADR-0014
+    end
+    CA-->>PG: 既定値の CriteriaView と evaluation
+  end
+```
+
+- 判断基準の変更は、システム全体（すべての利用者）に適用する。版（CUSTOM-n）・変更者・日時を残し、変更の前後を変更履歴に記録する
+- 指標の構成は、観点の既定値と同じ（追加・削除・重複はできない）。ステータスコードで判定する指標は、ここでは編集できない。この検証は、保存と影響の確認で同じ
+- 版つき更新: 保存・既定値へ戻す操作には、読み込んだ時点の版（ETag）を If-Match に付ける。付けないと 428、ほかの管理者が先に変更して版が変わっていると 409 で、保存しない。版の確認は、本文の検証より先に行う
+- 影響の確認は、保存済みの評価結果を再判定するだけで、観測値を読まず、何も保存しない（ADR-0017 D-24）
+  - 「現在」と「変更後」は、同じ保存済みの結果に、現在の基準と入力途中の基準を当てた判定にする（閾値と無関係な差を出さない）。「不明」の結果は、基準によらないため再判定しない
+  - 対象は、閲覧できる設備（ADR-0013）
+- 評価の更新は、現在の結果だけ。過去の評価は再計算せず、保持する（ADR-0017 D-24）。AWS では、評価を更新せず、JB-02 が最大 5 分で反映する（ADR-0014）
+
+### 9.8 取り込み（JB-01。UC-08・UC-09・UC-15・UC-24）
+
+**起動から取得まで**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SCH as Scheduler.tick
+  participant JR as JobRunner
+  participant IS as IngestionService
+  participant ST as IngestionSettings
+  participant ER as EquipmentRepository
+  participant R as IngestionRepository
+  participant FSP as FileSourcePort
+  participant UR as UnregisteredStatusCodeRepository
+  participant NS as NotificationService
+  participant EV as EvaluationService
+
+  SCH->>JR: run JB-01 1 分ごと
+  JR->>IS: runDueSources
+  IS->>ST: listSources 保存が無ければ既定の 2 取り込み元<br>ロボットと環境センサー
+  IS->>ER: list 設備 有効な取り込み元があれば 1 回だけ
+  IS->>R: listEquipmentRuns 設備ごとの最終の開始日時<br>1 回の Query
+  loop 有効で実行中でない取り込み元
+    IS->>IS: 種別が合う設備のうち ファイルのパスを持ち<br>記録が無い または 最終の開始から<br>その設備の取得間隔が過ぎた設備を選ぶ<br>起動のずれの余裕は 5 秒
+    alt 間隔が来た設備がある
+      IS->>IS: 実行中の集合に追加 すでに実行中なら CONFLICT
+      IS->>FSP: listFiles(sourceId, paths) 間隔が来た設備の<br>ファイルだけ 最大 3 回 失敗後に 1 秒 2 秒と待つ<br>2 回目以降は失敗した設備のファイルだけ
+      Note over FSP: 設備ごとの接続と認証情報で HEAD<br>まだ置かれていない 404 は一覧に含めない<br>接続や認証の失敗は設備ごとの失敗として渡す
+      alt 対象のすべての設備で 3 回とも失敗
+        IS->>R: addLog FAILURE attempts 3<br>errorMessage 取り込み元単位
+        IS->>NS: notifyIngestionFailure 9.10
+        IS->>R: recordEquipmentRuns 対象の設備を FAILURE
+      else 一覧を取得できた
+        IS->>IS: ステータスコードの定義を読む
+        loop ファイルごと 更新日時の古い順に 1 つずつ
+          IS->>IS: processFile 次の図
+        end
+        alt 想定外の例外 保存の失敗など
+          IS->>R: addLog FAILURE 取り込み元単位<br>recordEquipmentRuns 対象の設備を FAILURE
+          IS->>NS: notifyIngestionFailure 9.10
+          IS-->>JR: 例外 他の取り込み元の実行後にジョブへ伝える
+        else 例外なし
+          IS->>UR: record 保存した不正の値のうち 未登録の<br>ステータスコードを コード値ごとに集計して記録<br>失敗しても取り込みに影響させない
+          IS->>R: recordEquipmentRuns 設備ごとに 1 回<br>開始日時 結果 新しいデータが取れたか
+          IS->>R: addLog 設備ごと 新しいデータがあった設備と<br>失敗だけ 設備に結びつかない結果は取り込み元単位<br>空振りは残さない
+          opt 一部の設備の一覧を取得できなかった
+            IS->>R: addLog 設備ごと FAILURE
+            IS->>NS: notifyIngestionFailure 9.10<br>設備ごとの失敗の項目
+          end
+          opt ファイル単位の失敗があり 設定で通知が有効
+            IS->>NS: notifyIngestionFailure 9.10
+          end
+          IS->>NS: clearRecoveredIngestionFailures<br>今回調べた範囲で失敗していない項目を回復とみなす
+          opt recordCount が 1 以上
+            IS->>EV: evaluateAffected INGESTION 保存した設備だけ<br>失敗しても取り込みの結果に影響させない
+          end
+        end
+      end
+    end
+  end
+  IS->>IS: データ取得の停止の判定 3 つ目の図<br>取り込みの失敗の有無にかかわらず行う
+  IS-->>JR: 実行結果の一覧 失敗があれば最初のエラー<br>複数なら 1 つにまとめて伝える
+```
+
+**ファイルごとの処理（`processFile`）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant IS as IngestionService
+  participant FSP as FileSourcePort
+  participant R as IngestionRepository
+  participant FP as FormatProfile
+  participant DQ as domain classifyValue
+  participant OBS as ObservationRepository
+  participant FED as FederationService
+
+  alt ファイルが大きすぎる 既定 10 MiB
+    IS->>IS: 読まずに失敗として数える
+  else 更新日時が 1 秒以内 続けて 2 周期まで
+    IS->>IS: 書き換えの最中かもしれないため読まない<br>次の周期に回す
+  else 読む
+    IS->>FSP: readFile(sourceId, fileId)
+    alt 読めない
+      IS->>IS: 失敗として数える<br>取り込み済みの記録は残さない
+    else 読めた
+      IS->>IS: 内容の SHA-256 を計算
+      IS->>R: findIngestedFile(sourceId,<br>fileId, hash)
+      alt 同じ識別子の最新の版が同じハッシュ
+        IS->>IS: 何もしない 件数にも数えない
+      else 未取り込み または 内容が変わった
+        IS->>FP: parse(content)
+        alt FormatError 形式違い
+          IS->>R: recordFile FAILURE<br>形式が仕様と異なる旨
+        else 解釈できた
+          Note over IS: 設備はファイルのパスで決める<br>ファイルの中に設備の識別子は持たない
+          loop 項目ごと
+            IS->>DQ: classifyValue(itemKey, rawValue,<br>context)
+            DQ-->>IS: VALID LATE MISSING INVALID<br>定義にない項目は保存せず棄却数に数える
+          end
+          loop 項目ごと
+            IS->>OBS: findByKey(設備, 項目,<br>計測日時, 取得元)
+            OBS-->>IS: 値と品質が同じなら 変わらない
+          end
+          IS->>OBS: saveMany 変わった観測値だけ<br>取得元 AUTO_IMPORT と FormatProfile の版つき
+          IS->>R: recordFile SUCCESS ファイルごとに最新の 1 件<br>recordCount は変わった記録のうち<br>VALID と LATE の数
+          opt 変わった観測値がある
+            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照
+          end
+        end
+      end
+    end
+  end
+```
+
+**データ取得の停止の判定（新しいデータが届かない設備）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant IS as IngestionService
+  participant ER as EquipmentRepository
+  participant ST as IngestionSettings
+  participant OBS as ObservationRepository
+  participant NS as NotificationService
+
+  IS->>IS: 設定で停止の通知が無効なら何もしない
+  IS->>ER: 設備の一覧 取り込みの判定で読んだ結果を使う
+  IS->>ST: listSources 有効な取り込み元だけ
+  IS->>OBS: receivedAtByEquipment 自動取り込みの最終の受信日時<br>自動取り込みの対象の設備だけ
+  loop 有効な取り込み元
+    IS->>IS: 種別が合う設備のうち 最終の受信が基準を超えた設備を<br>止まったとみなす 基準は取得間隔 × 3 で最低 3 分<br>一度もデータがない設備は対象外
+    opt 止まった設備がある
+      IS->>NS: notifyIngestionFailure 状況は STOPPED<br>止まった設備の名前 先頭の 3 つとほか N 件<br>失敗の項目は設備ごと
+    end
+    IS->>NS: clearRecoveredIngestionFailures 状況は STOPPED<br>止まっていない設備の項目を回復とみなして消す
+  end
+```
+
+- 取り込み元は 2 つ（ロボット・環境センサー）で、ファイルは設備ごとに 1 つ（1 設備 = 1 ファイル）。設備はファイルのパスで決め、接続と認証情報も設備ごとに持つ。ファイルの置き場は HTTP のファイルサーバーのみ（ADR-0023・ADR-0026・ADR-0027）
+- 取得間隔は設備ごとで、最終の開始日時から判定する。取得に失敗しても、次の間隔が来るまで再試行しない（記録はジョブ全体の 1 分周期とは独立）。JB-01 は 1 分ごとに起動し、間隔が来た設備だけを取り込む
+- 1 つの設備の接続・認証の失敗は、同じ取り込み元のほかの設備を止めない。対象のすべての設備で一覧を取得できないときだけ、取り込み元全体の失敗として扱う。取り込み元ごとに独立して実行し、想定外のエラーで 1 つが失敗しても、他の取り込み元は実行する
+- 画面の「即時取得」（SC-11）は、設備すべてを同期して取り込み、結果の概要を 202 で返す。「接続テスト」は設備ごと（取り込み元単位は廃止。ADR-0026）
+- 同じファイルを繰り返し読むため、重複は 2 段で防ぐ。ファイルは識別子とハッシュ（設備のファイルは最新の 1 件だけ記録）、観測値は一意キー（設備・項目・計測日時・取得元）で、値と品質が同じなら保存も連携もせず、受信日時も変えない（提供元が書き換え続けても「新しい計測がない」ことを受信日時で検知するため）。ファイルから消えた行は反映しない（ADR-0016 の D-08）
+- 更新から 1 秒以内のファイルは、途中までの内容を読まないよう次の周期に回す。回すのは続けて 2 周期までで、時計のずれや書き換えが続くファイルが永遠に取り込まれないようにする安全策
+- 読めない・大きすぎる・形式違いのファイルは、そのファイルだけを失敗として数え、ほかのファイルの取り込みは続ける。形式違いは「取り込み済み」として記録し、同じ内容を繰り返し取り込まない。想定外の例外（保存の失敗など）は記録を作らず、次回に再び取り込む
+- 取り込みログは、新しいデータがあった設備と失敗した設備ごとに 1 件ずつ残す。設備に結びつかない結果（接続不可・想定外のエラー・解釈できない記録）は取り込み元単位で 1 件。空振り（新しいデータのない成功）は残さず、代わりに設備ごとに最終の実行日時と結果を上書きで持つ（ADR-0016 の D-48）
+- 評価は、新しい観測値を保存した設備だけを対象にし、評価の失敗は取り込みの結果に影響させない
+- 定義にないステータスコードは棄却せず、不正の品質で保存する。1 回の実行ごとに、コード値ごとの件数を記録する（上限あり。ADR-0017 の D-23）
+- データ取得の停止は、ファイルが 0 件でも取り込みは成功になるために必要な無音の停止の検知。通知の抑制は 9.10 の「失敗の項目」で行い、停止と失敗は別々に数える（ADR-0016 の D-12・ADR-0019 の D-38）
+
+### 9.9 連携（JB-03。UC-11）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SCH as Scheduler.tick
+  participant JR as JobRunner
+  participant FED as FederationService
+  participant FR as FederationRepository
+  participant PORT as FederationPort
+  participant NS as NotificationService
+
+  SCH->>JR: run JB-03 5 分ごと
+  JR->>FED: runPending
+  FED->>FR: listDue(now, 100)
+  Note over FR: status が SENT と EXPIRED 以外 かつ<br>nextAttemptAt が now 以前を nextAttemptAt の古い順に<br>同じなら enqueuedAt の古い順
+  opt 積んでから破棄の期限を過ぎた項目がある 既定 30 日
+    FED->>FR: update status を EXPIRED にし 内容を消す
+    FED->>FR: addLog result EXPIRED と itemCount と<br>ハウスごとの項目数
+    FED->>NS: notifyFederationExpired 9.10<br>失敗しても連携の処理に影響させない
+  end
+  alt 送る項目がない
+    FED-->>JR: sent 0 failed 0 held 0 と expired の件数
+  else 送る項目がある
+    FED->>PORT: send(items) バッチ全体を 1 回で送る
+    Note over PORT: NGSI-LD の upsert で 1 回の要求に最大 100 エンティティ<br>接続できない 時間切れ 408 429 5xx 連携先が未設定または無効は停止中<br>それ以外の拒否 207 のエラー 内部のアドレスは失敗
+    alt 成功
+      PORT-->>FED: 完了 result SENT
+    else FederationUnavailableError または時間切れ 停止中
+      PORT-->>FED: エラー result HELD
+    else その他のエラー
+      PORT-->>FED: エラー result FAILED
+    end
+    loop 各項目
+      FED->>FR: update status と updatedAt を更新<br>SENT 以外は attempts を 1 増やし nextAttemptAt を<br>5 分から倍々 上限 60 分で後ろへ
+    end
+    FED->>FR: addLog result と itemCount と message<br>ハウスごとの項目数
+    opt result SENT
+      FED->>FR: listWaiting(now, 100) HELD と FAILED で<br>nextAttemptAt が now より先
+      FED->>FR: update nextAttemptAt を now に戻す<br>attempts は変えない
+    end
+    FED-->>JR: 件数の概要 sent failed held expired
+  end
+```
+
+- 項目が積まれるのは、取り込み（9.8）・手動入力の登録・修正・削除・観点ステータスの変化の保存時・設備の登録と修正（名前と ID）・連携の設定を無効から有効にしたとき（既存の全設備）。積んだ項目は `PENDING`・attempts 0・nextAttemptAt は積んだ時刻から始まる
+- 観測値の配列が 1,000 件を超えるときは、1,000 件ごとの複数の項目に分けて積む（DynamoDB の 1 項目の上限〔約 400 KB〕に収めるため。ADR-0016 の D-06）
+- 項目には、送るデータの設備のハウスを記録し、連携のログには、ハウスごとの項目数を持たせる（一般ユーザーが、閲覧できるハウスの分だけを見るため。送信の仕組みは変えない）
+- 農業情報基盤が停止中（`HELD`）でも、他の処理は止まらない。連携先が未設定・無効のときも、保留として扱い、積んだ項目の期限の判定を進める。再送の間隔は 5 分から倍々で、上限は 60 分（起動の不定期な基盤を、起動後に最大 60 分で再開させるため。ADR-0024）
+- 復旧後は、最初に送信に成功したとき、溜まった保留・失敗の項目の次の試行が今に戻り（1 回の成功につき最大でバッチの件数）、次の実行（5 分以内）で送られる
+- 期限は、次の試行の日時が来た項目を取り出したときに確かめる。期限切れの項目は、送らずに破棄して（内容を消す）、連携のログに「期限切れ」と記録し、通知する（ADR-0016 の D-06）
+- 1 回のバッチが複数の要求に分かれて、途中の要求で失敗したときは、バッチ全体を失敗として再送する。送信済みの分は重複するが、受け入れる（ADR-0016 の D-06・ADR-0024）。送信の順序は保証しない
+- 連携先の設定（ADR-0024）は、接続先（秘密情報）と、テナント・context・有効を分けて保管する。接続先の値は変更履歴に残さない。接続の確認は読み取りだけで、書き込みはしない
+- 画面（SC-11）は、結果の記録（新しい順）と、連携キューの状態ごとの件数（`PENDING`・`SENT`・`FAILED`・`HELD`・`EXPIRED`）を表示する
