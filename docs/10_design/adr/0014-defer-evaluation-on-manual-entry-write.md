@@ -77,7 +77,7 @@
 
 ## 検証（AWS の評価環境。2026-10-21）
 
-30 日分のデータで、`deferred` にすると、手動入力の保存・削除が、データ量に依存せず、約 0.4 秒になった（`pnpm test:smoke`。端末のブラウザから見た時間。詳細は test.spec.md 13.3・`test-result/smoketest.result.log`）。
+30 日分のデータで、`deferred` にすると、手動入力の保存・削除が、データ量に依存せず、約 0.4 秒になった（`pnpm test:smoke`。端末のブラウザから見た時間。詳細は #79 のコメント）。
 
 | 条件 | 保存（API） | 削除（API） |
 |------|-------------|-------------|
@@ -94,4 +94,4 @@
 - JB-02（全設備の評価）は、データが増えると、実行時間が延びる（30 日分のデータで、Lambda の実行記録（REPORT）の 5 分間隔の実行が、約 3.6〜4.6 秒。JB-02 の実行と推定。ジョブの上限は 300 秒）。上限に近づく前に、評価の読み出し量そのもの（90 日分の観測値）を減らす方法（集計の事前計算など）を、別に検討する。
 - 手動入力の削除の応答は、保存・修正と同じ形（200。`entry` は、削除済みの入力）で、評価の状態と関連する観点のステータスを含む（#150。以前は 204 で、含められなかった）。応答の前に、関連する観点のステータスの読み出しが、1 回加わる。
 - 設備・ステータスコード・判断基準の変更後の評価を、応答から外すため、これらの応答の時間は、データの量に左右されない。AWS での所要時間・応答時間の実測は、未確認。
-- 影響を受けるドキュメント: functional-requirements.md（FR-4.1.5）・functional-specification.md・human-in-the-loop.md・dev_spec.md・as-built.md・operations.md（環境変数）・ui-design-guidelines.md・test.spec.md・document-index.md。
+- 影響を受けるドキュメント: functional-requirements.md（FR-4.1.5）・functional-specification.md・human-in-the-loop.md・dev_spec.md・as-built.md・operations.md（環境変数）・ui-design-guidelines.md・test-spec/・document-index.md。
