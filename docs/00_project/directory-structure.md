@@ -65,7 +65,8 @@ docs/
 ├── 20_development/   # 実装・開発規約
 ├── 30_quality/       # テスト・品質保証
 │   └── test-spec/      # テスト仕様書集（種類・UC ごと）
-│       └── e2e/          # E2E テストの仕様（UC ごと。scenarios.md はシナリオ）
+│       ├── e2e/          # E2E テストの仕様（UC ごと。scenarios.md はシナリオ）
+│       └── unit-integration/  # 単体・結合テストの仕様（層ごと）
 └── 40_operations/    # 運用・保守・リリース
 ```
 
