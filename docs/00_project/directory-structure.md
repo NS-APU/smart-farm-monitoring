@@ -18,7 +18,7 @@ smart-farm-monitoring/
 │   ├── frontend/  # フロントエンド（React + Vite の SPA。pages/・components/・hooks/・api/・auth/・router/・push/・i18n/・styles/、public/＝サービスワーカー・マニフェスト・アプリのアイコン・テーマの初期適用スクリプト）
 │   └── shared/    # 共通コード（constants/・schemas/ の定数・Zod スキーマ・型、errors.ts・time.ts・omit-undefined.ts・criteria-text.ts・observation-list-period.ts などの補助）
 ├── infra/         # IaC（AWS CDK。顧客評価環境のサーバーレス構成。bin/ のエントリ・lib/ のスタック（評価環境・証明書・GitHub の OIDC・データ（DynamoDB））・test/ のテスト。API の Lambda は、バックエンド本体 `src/backend/runtime/lambda.ts` を、esbuild でまとめて配る。ADR-0006・ADR-0007・ADR-0009）
-├── scripts/       # 補助スクリプト（e2e-parallel.ts: E2E の並列実行）
+├── scripts/       # 補助スクリプト（e2e-parallel.ts・e2e-parallel-args.ts: E2E の並列実行）
 ├── tests/
 │   ├── unit/          # 単体テスト（src/ と同じ階層構成: backend・frontend・shared）
 │   ├── integration/   # 結合テスト
@@ -33,7 +33,7 @@ smart-farm-monitoring/
 └── .local-data/   # ローカル実行のデータ（Git 管理外。ファイル永続化）
 ```
 
-各ディレクトリの詳細（層の責務・パッケージ・テスト）は [dev_spec.md](../10_design/functions/dev_spec.md) 1章・2章・6章を参照する。
+各ディレクトリの詳細は、層の責務を [architecture.md](../10_design/architecture/architecture.md) 4 章、パッケージの構成を `package.json`・`pnpm-workspace.yaml`、テストを [test-spec/](../30_quality/test-spec/README.md) で参照する。
 
 ルート直下の主なファイルは次のとおり。
 

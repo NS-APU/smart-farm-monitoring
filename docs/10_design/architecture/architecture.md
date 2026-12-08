@@ -638,8 +638,8 @@ D-08（変わった分だけ取り込む）と、認証情報の状態確認で�
 
 | 区分 | 採用技術 | 代替案（採らない） | バージョン |
 |------|----------|---------------------|-----------|
-| 言語 | TypeScript（Node.js） | Python | Node.js 24（LTS。Lambda のランタイムも同じ）。Node.js 26 が LTS になった後に、更新を検討する。TypeScript は最新の安定版（6系または7系。周辺ツールの対応を確認して、実装の開始時に決める） |
-| バックエンドのフレームワーク | **Hono**（軽量なHTTPフレームワーク。Lambda の関数のURLに適合する） | Fastify、FastAPI | 最新の安定版（実装の開始時に確認） |
+| 言語 | TypeScript（Node.js） | Python | Node.js 24（LTS。Lambda のランタイムも同じ）。Node.js 26 が LTS になった後に、更新を検討する。TypeScript は 6.0 系（typescript-eslint が 6.1 未満だけに対応のため）。共通コード・バックエンドは、ビルドなしで、TypeScript のソースをそのまま読む（Lambda だけ、esbuild でまとめる） |
+| バックエンドのフレームワーク | **Hono**（軽量なHTTPフレームワーク。Lambda の関数のURLに適合する） | Fastify、FastAPI | 最新の安定版（実装の開始時に確認）。Lambda のアダプタは、`hono/aws-lambda` が非推奨のため、`@hono/aws-lambda` を使う |
 | フロントエンド | React + Vite の SPA（PWA。Web Push の受信にサービスワーカーを使う）。グラフは、ライブラリを使わず、純粋関数（座標の計算）と SVG の描画で作る（依存を増やさない。ライブラリを採用するときは、ADR に記録する） | Vue、サーバー側の画面生成 | React 19.3系、Vite 8系（実装で確認した版。当初は 19.2系と記載していたが、実装は 19.3系） |
 | DB | **DynamoDB**（Repository のポートの裏に置く） | SQLite（代替の1台の構成でのみ）、PostgreSQL | - |
 | インフラ/ホスティング | AWS: **サーバーレス**（S3 + CloudFront + Lambda + DynamoDB + Cognito + EventBridge。画面のホスティングは、Amplify Hosting ではなく、S3 + CloudFront。ADR-0006）。11章、[ADR-0002](../adr/0002-deployment-serverless.md)。IAM権限・接続元IP制限の確認が前提条件 | Lightsail 1台、EC2 最小 1台（前提が満たされない場合の代替）、ECS on Fargate（規模が増えた場合の移行先） | - |
@@ -654,7 +654,7 @@ D-08（変わった分だけ取り込む）と、認証情報の状態確認で�
 | 入力・応答の検証 | **Zod**（`src/shared/` のスキーマを、API の境界・フロントエンドの応答の検証・フォームの検証で共有する。coding-standards.md の、外部入力を境界で検証する規約） | - | Zod 4系 |
 | Formatter / Linter | Prettier、ESLint（flat config + typescript-eslint）、oxlint（フロントエンドのアクセシビリティ（jsx-a11y）の検査のみ。`eslint-plugin-jsx-a11y` の代わり。ライセンスの確認の結果）。詳細は [coding-standards.md](../../20_development/coding-standards.md) | Biome | 最新の安定版（実装の開始時に確認）。oxlint は 1.84系 |
 
-- 実装で使っている依存と版は、`package.json`・`pnpm-lock.yaml` と、[dev_spec.md](../functions/dev_spec.md) 1.3 を参照する（この表は、技術選定の記録）
+- 実装で使っている依存と版は、`package.json`・`pnpm-lock.yaml` を参照する（この表は、技術選定の記録）
 - バージョンの情報は、第三者の記事にもとづく。実装の開始時に、各パッケージの公式のレジストリで確認し、ロックファイルで固定する
 - 定期的に、脆弱性の診断（`npm audit` や Dependabot など。[security.md](../../20_development/security.md)）とバージョンの更新を行う
 

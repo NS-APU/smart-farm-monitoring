@@ -1,7 +1,7 @@
 /**
  * Web Push の送信（`web-push` ライブラリ 3.6.7 の呼び出し）。
  * 本文の暗号化（RFC 8291）と VAPID の署名は、ライブラリが行う。ライブラリは、MPL-2.0 で、改変せずに使う
- * （dev_spec.md の記録）。ここは、送信の関数（WebPushSender）の形に合わせる薄い層。
+ * （coding-standards.md の依存パッケージ）。ここは、送信の関数（WebPushSender）の形に合わせる薄い層。
  * プッシュサービスが 2xx 以外を返したときは、例外ではなく、状態コードを返す（結果の扱いは、web-push-notifier.ts）。
  */
 

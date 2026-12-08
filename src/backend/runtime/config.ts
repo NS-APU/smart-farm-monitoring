@@ -108,7 +108,7 @@ const EnvSchema = z.object({
   INITIAL_USER_ID: z.string().min(1).optional(),
   INITIAL_USER_NAME: z.string().min(1).optional(),
   INITIAL_USER_PASSWORD: z.string().min(1).optional(),
-  /** ロール定義（JSON）。未指定なら、1ロール（農作業者。全権限）。 */
+  /** ロール定義（JSON）。未指定なら、既定の 2 ロール（管理者・一般。ADR-0013）。 */
   ROLE_DEFINITIONS_JSON: z.string().min(1).optional(),
   INITIAL_USER_ROLE: z.string().min(1).optional(),
   SCHEDULER_ENABLED: BooleanFromString.default(false),
