@@ -348,7 +348,7 @@ pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を�
 - バックエンドと、フロントエンド（本番ビルドを `vite preview` で配信）を起動して実行する。ポートは E2E と同じ（5173・8787）のため、`pnpm test:e2e` と同時に実行しない
 - CSP の値は、`infra/lib/content-security-policy.ts`（CloudFront の応答ヘッダーポリシーと同じ定数）。画面に、外部の資源・インラインのスクリプトを加えて、違反が出たときは、画面かこの定数を直す
 - CI には載せていない（手元で実行する）。AWS 上の応答ヘッダーは、`pnpm test:smoke`（`smoke-04-delivery-headers.ts`）で確認する
-- 構成の詳細は dev_spec.md 6.7
+- 構成の詳細は [csp.md](../30_quality/test-spec/csp.md)
 
 ## 負荷テスト
 
@@ -360,7 +360,7 @@ pnpm test:stress     # 大量データの状態で、全ユースケースの操
 - 許容時間は `tests/stress/support/limits.ts`（NFR-3.x）。超えた操作があると、テストは失敗する
 - 許容時間の倍率: 環境変数 `STRESS_LIMIT_FACTOR`（1 以上 3 以下。既定 1 = NFR の値のまま。範囲外・数値でない値はエラー）。実行環境の速さが揺れるとき（CI）のために設けた。例: `STRESS_LIMIT_FACTOR=1.5 pnpm test:stress`（操作は 3 秒 → 4.5 秒）。倍率は、結果ログに記録される。**手元の実行・NFR の確認は、既定の 1 で行う**
 - 出力: `./test-result/stresstest.result.log`（操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計。Git 管理外）、`./test-result/stress/`（スクリーンショット・HTML レポート。Git 管理外）。仕様は [stress.md](../30_quality/test-spec/stress.md)
-- 構成の詳細は dev_spec.md 6.5
+- 構成の詳細は [stress.md](../30_quality/test-spec/stress.md)
 
 ## サーバーレス環境のスモークテスト・性能の実測（評価環境）
 
@@ -386,7 +386,7 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - コールドスタートの実測は、API の Lambda が停止した状態が要る。**60 分以上、環境にアクセスしない**状態にしてから、`smoke-03` だけを実行する（ほかのテストを先に実行すると、温まる）。Lambda の停止の時期は、AWS が決めるため、確実ではない。Lambda 側の起動の時間（Init Duration）は、CloudWatch Logs で見る（operations.md 7.7）。**判定は、1 回目（コールドスタート）が 6 秒以内、2 回目（ウォーム）が 3 秒以内**（NFR-3.4）
 - 出力: `./test-result/smoketest.result.log`（操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計、取り込みの実行時間。環境の URL・ユーザーは、載せない）、`./test-result/smoke/`（HTML レポート。Git 管理外）。時間は、**端末のブラウザから見た時間**（端末と環境の間の通信を含む）
 - 許容時間は `tests/stress/support/limits.ts`（負荷テストと同じ。NFR-3.x）。超えた操作があると、テストは失敗する。倍率の環境変数 `STRESS_LIMIT_FACTOR` も、同じように使える（NFR の確認は、既定の 1）
-- 構成の詳細は dev_spec.md 6.6
+- 構成の詳細は [smoke.md](../30_quality/test-spec/smoke.md)
 - **状態: 実行済み**（2026-10-21。AWS の評価環境。スモークテスト・初期表示・自動更新・推移・取り込みの実行時間。結果は `test-result/smoketest.result.log`）。コールドスタート（`smoke-03`）も、実行済み（2026-10-21。コールドは、次の操作可能まで 3.21 秒で、通常の 3 秒を約 0.2 秒超過。コールドスタートの許容（6 秒以内）の範囲内。2026-10-28 に、NFR-3.4 に明記し、対策はしないと決めた）
 
 ### 認証の確認（評価環境。D-44・D-45）

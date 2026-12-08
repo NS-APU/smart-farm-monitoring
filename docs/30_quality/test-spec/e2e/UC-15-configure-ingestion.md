@@ -21,7 +21,7 @@
   - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST に固定し、ファイルサーバーのモックを空にする）から始める。
   - 画面を開く補助 `openIngestion`: ブラウザの時計を固定し、`/` を開いて `e2e-user` でログインし、メニューの「取り込み」を押して、見出し「取り込み」（h1）が見えるまで待つ。
   - 取り込み元は `robot`（ロボットデータ）と `environment-sensor`（環境センサーデータ）。画面の操作の補助は `tests/e2e/support/ingestion.ts`: 取り込み元のカード（`source-<id>`）、即時取得（カードの「即時取得」ボタンを押して `result-<id>` を待つ）、接続テスト（「接続テスト」ボタンを押して `result-<id>` を待つ）、取り込みのログ行（`ingestion-log-row`）。
-  - ファイルサーバーのモックは `test-result/e2e-file-server` 配下。`placeFixture` で、合成データのフィクスチャ（`tests/fixtures/file-server/` 配下）を取り込み元のディレクトリへ置く。モックの状態は `PUT /api/v1/dev/mocks/file-server`（`UP` `DOWN` `SLOW`）で切り替える。
+  - ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用サーバー。`placeFixture` で、合成データのフィクスチャ（`tests/fixtures/file-server/` 配下）を、取り込み元のパスへ置く。サーバーの状態は `setFileServerMode`（`UP` `DOWN` `SLOW` `REJECT`）で切り替える。
 
 ## テスト詳細
 
@@ -32,7 +32,7 @@
 - 検証内容: ファイルサーバー停止時の接続テストの失敗表示。
 - 前提: ロボットの取り込み元にフィクスチャを置く。ファイルサーバーのモックを `DOWN` にする。`openIngestion`。
 - 操作: ロボットの「接続テスト」を押す。
-- 期待結果: 結果表示が `接続できませんでした。接続先と認証情報の設定を確認してください` と一致し、`form-error` のクラスを持ち、`test-result` と `e2e-file-server` を含まない。
+- 期待結果: 結果表示が `接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください` と一致し、`form-error` のクラスを持ち、`127.0.0.1` と `/robot/` を含まない。
 - 観点: 失敗（ファイルサーバー停止）。
 - データ: モック `DOWN`、`robot-sample-001.json`。
 - レイアウトの検査あり（shot）: `uc15-test-failed`。

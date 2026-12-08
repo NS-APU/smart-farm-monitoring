@@ -3,7 +3,7 @@ import { DEV_BACKEND_PORT, DEV_FRONTEND_PORT } from './dev-ports.ts';
 import { STRESS_USER } from './tests/stress/support/scale.ts';
 
 /**
- * Playwright の設定（負荷テスト `pnpm test:stress`）。方針は docs/10_design/functions/dev_spec.md 6章。
+ * Playwright の設定（負荷テスト `pnpm test:stress`）。方針は docs/30_quality/test-policy.md。仕様は docs/30_quality/test-spec/stress.md。
  * - 大量の合成データ（1年分・約60万件の観測値など）を、バックエンドの起動時に投入して、End to End（ブラウザの操作）で、
  *   ユースケース（UC-01〜UC-24）の全操作の応答時間・次の操作が可能になるまでの時間を計測する（tests/stress/）
  * - 結果は、./test-result/stresstest.result.log（globalTeardown が、テストの失敗の有無によらず出力する）

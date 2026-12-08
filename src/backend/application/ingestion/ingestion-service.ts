@@ -1064,7 +1064,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
    * 取り込みは、ファイルが0件でも成功になるため、設備ごとの基準（その設備の取得間隔 × 基準の倍数、最低 3 分。
    * ADR-0016 の D-12）を超えて、新しいデータ（自動取り込みの受信）がない設備を、停止とみなす。一度もデータを取り込んでいない
    * 設備（未取得）は、対象外。通知は、取り込み元ごとに 1 件で、止まった設備の名前をまとめる（重複の抑制は、取り込み元ごと）。
-   * 暫定仕様（dev_spec.md 4章）。環境変数 INGESTION_STOP_NOTIFICATION_ENABLED で、無効にできる。
+   * 暫定仕様（ADR-0016 の D-12、ADR-0019 の D-38）。環境変数 INGESTION_STOP_NOTIFICATION_ENABLED で、無効にできる。
    * `equipmentRead` は、取り込みの判定で、すでに読み始めた設備の一覧（読めなかった失敗は、取り込みの失敗として、伝え済み）。
    */
   async function notifyStoppedSources(

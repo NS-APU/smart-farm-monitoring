@@ -9,7 +9,7 @@ import {
 import { E2E_ROLE_DEFINITIONS_JSON, E2E_USER } from './tests/e2e/support/e2e-user.ts';
 
 /**
- * Playwright の設定（E2E テスト）。方針は docs/10_design/functions/dev_spec.md 6章。
+ * Playwright の設定（E2E テスト）。方針は docs/30_quality/test-policy.md。設定の詳細は docs/30_quality/test-spec/support.md。
  * - テストは tests/e2e/UC-NN-<英語の概略名>.ts（ユースケースごと）と、tests/e2e/scenario-<英語の概略名>.ts（複数のユースケース・複数の利用者をまたぐシナリオ）
  * - video 撮影は、既定では行わない（撮影のために、全体の所要時間が約 2 割延びる）。必要なときは、環境変数 E2E_VIDEO=1。出力は ./test-result/ 配下
  * - バックエンド（ローカルの Node サーバー。メモリ上のデータ・モックの外部サービス・テスト用の時計）と、

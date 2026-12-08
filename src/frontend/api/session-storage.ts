@@ -3,7 +3,7 @@
  * ブラウザの保存領域は、使えない・空になることがあるため、読み書きは try/catch で囲み、
  * 保存できなくても動作する（その場合は、再読み込みで再ログインが必要）。
  * 暫定: トークンを保存領域に置く方式は、XSS への備えが前提（dangerouslySetInnerHTML を使わない）。
- * Cognito へ移行する際に、Cookie（HttpOnly）方式も含めて見直す（dev_spec.md 4章）。
+ * Cognito へ移行する際に、Cookie（HttpOnly）方式も含めて見直す（ADR-0008）。
  */
 
 import { LoginResponseSchema, type LoginResponse } from '@smart-farm/shared/schemas/auth';

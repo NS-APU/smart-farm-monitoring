@@ -106,7 +106,7 @@ export function statusPeriodDays(viewpointId: string): PeriodDays {
 }
 
 /**
- * 設備の種別ごとに表示・評価する観点（暫定。FR-5.3、dev_spec.md 4章）。
+ * 設備の種別ごとに表示・評価する観点（暫定。FR-5.3、ADR-0017 の D-19）。
  * ハウス: 全観点、ロボット: ロボットの観点、センサー: 環境適応性のみ。
  */
 export function viewpointsForEquipmentType(equipmentType: EquipmentType): readonly ViewpointMeta[] {

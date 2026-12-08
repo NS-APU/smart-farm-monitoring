@@ -197,7 +197,7 @@ export const DashboardResponseSchema = z.object({
 });
 export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;
 
-/** 観点の詳細（SC-03・SC-04）・推移（SC-03）のスキーマ。functional-specification.md 3.2・3.3、dev_spec.md 7章。 */
+/** 観点の詳細（SC-03・SC-04）・推移（SC-03）のスキーマ。functional-specification.md 3.2・3.3。 */
 
 /** 視点（短期・長期）ごとの診断結果。 */
 export const HorizonDiagnosisSchema = z.object({
