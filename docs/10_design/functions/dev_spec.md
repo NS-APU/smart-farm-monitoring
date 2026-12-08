@@ -1496,3 +1496,473 @@ sequenceDiagram
 - 1 回のバッチが複数の要求に分かれて、途中の要求で失敗したときは、バッチ全体を失敗として再送する。送信済みの分は重複するが、受け入れる（ADR-0016 の D-06・ADR-0024）。送信の順序は保証しない
 - 連携先の設定（ADR-0024）は、接続先（秘密情報）と、テナント・context・有効を分けて保管する。接続先の値は変更履歴に残さない。接続の確認は読み取りだけで、書き込みはしない
 - 画面（SC-11）は、結果の記録（新しい順）と、連携キューの状態ごとの件数（`PENDING`・`SENT`・`FAILED`・`HELD`・`EXPIRED`）を表示する
+
+### 9.10 通知の生成と配信（UC-05・UC-10・UC-22・UC-24。JB-04）
+
+**生成（観点の状態の悪化）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant EV as EvaluationService
+  participant ER as EvaluationRepository
+  participant NS as NotificationService
+  participant NR as NotificationRepository
+
+  EV->>ER: getLastStatusChange 観点ごとの直前の状態<br>最終ステータスは短期と長期のうち 不明を除く悪い方
+  alt 直前と同じ状態
+    EV->>EV: 何もしない
+  else 状態が変わった
+    opt 設備の結果 またはハウスの運用面の観点 かつ 新しい状態が注意か異常
+      EV->>ER: listStatusChanges 履歴 今回の変化を含めない
+      EV->>EV: isNotifiableStatusChange(履歴, 次, now, 15)<br>不明は通知しない 正常が 15 分以上続いたあとの<br>悪化は新しい出来事 同じ出来事は重くなるときだけ<br>改善は通知しない
+    end
+    alt 通知する
+      EV->>NS: notifyStatusChange 同じ悪さのときは 現在の評価を選ぶ<br>古いデータで判定した現在には その旨を添える
+      NS->>NR: add 時間による抑制はしない<br>配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
+    else 通知しない ハウスの集約の結果を含む
+      EV->>EV: 通知は作らない
+    end
+    Note over EV,ER: 通知の作成 → 連携キューへの積み込み → 状態の変化の記録の順<br>通知しない変化も 連携キューと記録は行う
+    EV->>ER: appendStatusChange 完了の印として最後に記録<br>どれかが失敗したら記録せず 次の評価で再試行する
+  end
+```
+
+**生成（取り込みの失敗・停止、連携の期限切れ）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant ING as IngestionService
+  participant FED as FederationService
+  participant NS as NotificationService
+  participant NR as NotificationRepository
+
+  ING->>NS: notifyIngestionFailure(sourceId, 失敗の項目)<br>状況は失敗または停止
+  NS->>NR: getIngestionFailureKeys(dedupKey) 通知済みの項目
+  NS->>NS: newIngestionFailureKeys いま失敗している項目のうち 通知済みにないもの
+  alt 新しい項目がない
+    NS-->>ING: null 作らない
+  else 新しい項目がある 最初の失敗 設備が増えた 理由が変わった 回復のあとの再失敗
+    NS->>NR: add 配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
+    NS->>NR: setIngestionFailureKeys 通知を作ってから項目を記録
+    NS-->>ING: Notification
+  end
+  ING->>NS: clearRecoveredIngestionFailures<br>調べた範囲で失敗していない項目を記録から消す
+  NS->>NR: setIngestionFailureKeys 変わるときだけ
+  FED->>NS: notifyFederationExpired
+  NS->>NR: findLatestByDedupKey(dedupKey)
+  NS->>NS: isWithinSuppression(最新の<br>createdAt, now, 60 分)
+  alt 60 分未満
+    NS-->>FED: null 作らない
+  else 60 分以上 または 初回
+    NS->>NR: add 配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
+    NS-->>FED: Notification
+  end
+```
+
+**配信（JB-04）と、画面での確認**（Web Push の配信は、購読ごと。ADR-0019 の D-38）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant SCH as Scheduler.tick
+  participant JR as JobRunner
+  participant NS as NotificationService
+  participant NR as NotificationRepository
+  participant PR as PushSubscriptionRepository
+  participant RC as NotificationRecipients
+  participant WP as NotifierPort
+  participant UI as ヘッダーと SC-05
+
+  SCH->>JR: run JB-04 1 分ごと
+  JR->>NS: deliverPending
+  NS->>NR: listUndelivered() Web Push のまとめが<br>PENDING の通知 疎な索引 UNDELIVERED
+  NS->>PR: listActive 1 回の実行で 1 度
+  loop 通知ごと
+    opt 購読ごとの状態 webPushDeliveries がまだない
+      NS->>RC: recipientsOf(facilityId) 通知のハウスを閲覧できる利用者<br>ハウスに属さない通知は全設備を閲覧できる利用者だけ
+      NS->>NS: 宛先の利用者の有効な購読ごとに PENDING を作る<br>宛先の購読がなければ配信は完了 SUCCESS
+    end
+    loop 未完了の購読ごと
+      alt 通知を作ってから 60 分を過ぎた または 購読が無効になった
+        NS->>NS: ABANDONED 断念
+      else FAILURE で 次の試行の日時の前
+        NS->>NS: 再送しない
+      else
+        NS->>WP: deliver(notification, subscription,<br>ttlSeconds 期限までの残り)
+        alt SUBSCRIPTION_GONE
+          NS->>PR: deactivate(subscriptionId)
+          NS->>NS: ABANDONED
+        else NotificationDeliveryError または<br>タイムアウト
+          NS->>NS: FAILURE 理由と<br>次の試行の日時 1 分から倍々 上限 60 分<br>ログ warn に reason
+        else 配信できた
+          NS->>NS: SUCCESS
+        end
+      end
+    end
+    NS->>NR: update webPushDeliveries と まとめの状態<br>未完了の間は PENDING すべて成功 または<br>相手なしで SUCCESS 断念があれば FAILURE
+  end
+
+  UI->>NS: API 経由で GET<br>/notifications/unread-count を約<br>10 秒ごと
+  UI->>NS: GET /notifications<br>絞り込みとカーソル 閲覧できるハウスの通知だけ<br>応答に asOf 読み込んだ時点
+  NS->>NR: 状態変化の通知は listStatusChangeTimes で<br>次の通知を探し 状態変化の履歴から<br>経過と回復日時 progress を導出<br>memoCounts で メモの件数 memoCount
+  UI->>NS: POST /notifications/:id/memos<br>メモの追記 追記のみで編集と削除はない
+  NS->>NR: addMemo 入力者と日時を記録
+  UI->>NS: POST /notifications/:id/read 個別<br>または 一括: GET unread-count?until で件数を確認し<br>POST read-all（until 必須。読み込み時点まで）
+  NS->>NR: markRead(notificationId, userId,<br>now) 既読は通知と利用者の組で保存
+  UI->>UI: notifyUnreadChanged<br>で未読件数を読み直す
+```
+
+- 通知の単位は設備（ロボット・センサー）。ハウスの結果のうち、ロボットの観点・環境適応性は配下の設備の集約で、設備の通知と二重になるため通知しない。運用面の観点（データ活用度合い・満足度）は、ハウス単位の評価なので、ハウスの結果そのものを通知する。通知しない変化も、状態の変化の履歴と連携キューには残す（ADR-0019）
+- 通知するのは「注意」「異常」への悪化だけ。「不明」は通知せず、状態の変化とみなさない。正常が 15 分以上続いたあとの悪化は新しい出来事として通知し、同じ出来事の中では、それまでより重くなるときだけ通知する（短い行き来を繰り返し通知しないため）。改善・回復は通知しない。時間による抑制はしない（ADR-0019 の D-37・D-38・D-42）
+- 通知のもとにする評価は、通知するステータスと同じ悪さの「現在」があれば「現在」、なければ「期間の評価」（ADR-0028）
+- 取り込みの失敗・停止の通知は、失敗の項目（種類・設備・理由）が続く間は、時間がたっても再通知しない。いま失敗している項目に、通知済みにないものがあるときだけ通知し、回復した項目は記録から消す（回復のあとの失敗は、新しい出来事）。通知の作成に失敗したときは項目を記録せず、次の実行で再試行する。取得の対象でない設備（取得間隔が来ていない）の項目は消さない（ADR-0019 の D-38）
+- 連携の期限切れの通知だけが、同じキーで 60 分に 1 件（抑制の間に破棄した分は、連携のログに残る）
+- 通知の作成 → 連携キューへの積み込み → 状態の変化の記録の順にし、記録を完了の印として最後に行う。どれかが失敗したら記録せず、次の評価で同じ変化として再試行する（通知・連携が永久に失われないため。再試行で重複しうるが許容する）。通知の判定は、今回の変化を記録する前の履歴で行う
+- Web Push は、購読ごとに状態を持ち、失敗した購読にだけ再送する（二重配信をなくす）。再送は 1 分から倍々で上限 60 分、通知を作ってから 60 分で断念する。Web Push の有効期限（TTL）は、この期限までの残りにそろえる。断念しても画面内の通知は残り、Web Push の失敗は評価・取り込み・画面内通知に影響させない
+- Web Push の宛先は、通知のハウスを閲覧できる利用者の購読だけ。一覧・未読件数・既読・メモも、閲覧できるハウスの通知だけが対象（範囲外は存在しないものとして扱う）
+- 通知の経過と回復日時は、状態の変化の履歴から導出し、新しい保存はない。メモは共有・追記のみで、農業情報基盤には送らない（ADR-0019 の D-42）
+- 一括既読は、画面に読み込んだ時点（`until`）までの範囲に限り、先に件数を確認する。画面を開いたあとに届いた通知まで既読にしないため（ADR-0019 の D-39）
+
+### 9.11 Web Push の購読（UC-23）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as PushSettingsPage
+  participant PB as PushBrowser
+  participant SW as Service Worker sw.js
+  participant APP as create-app guarded と push-subscription-handlers
+  participant PS as PushSubscriptionService
+  participant PR as PushSubscriptionRepository
+  participant NP as NotifierPort
+
+  PG->>PB: currentEndpoint<br>/sw.js を登録して ready を待ち<br>この端末の購読の宛先を返す
+  PG->>APP: GET /api/v1/push-subscription に<br>endpoint を付ける LOGIN
+  APP->>PS: status(userId, endpoint)
+  PS->>PR: listByUser(userId)
+  PS-->>PG: isAvailable と publicKey と<br>isSubscribed と isInvalidated
+  Note over PG: この端末に宛先がなければ<br>サーバーの結果によらず無効と表示
+  alt 有効にする
+    PG->>PB: requestPermission ブラウザの確認
+    alt 許可されない
+      Note over PG: 購読せず 許可の状態に応じた案内を表示
+    else 許可
+      PG->>PB: subscribe(publicKey)
+      PB->>SW: pushManager.subscribe<br>applicationServerKey
+      PB-->>PG: endpoint と 暗号鍵<br>keys p256dh・auth
+      PG->>APP: PUT /api/v1/push-subscription に<br>endpoint と keys を送る
+      APP->>PS: subscribe(userId, endpoint, keys)
+      Note over PS: publicKey が未設定なら<br>SERVICE_UNAVAILABLE 503
+      PS->>PR: listByUser(userId)<br>同じ購読の testSentAt を引き継ぐ
+      PS->>PR: save subscriptionId<br>は利用者と宛先の SHA-256 keys isActive<br>true 同じ利用者・端末は上書き
+      APP-->>PG: 204
+    end
+  else 解除する
+    PG->>PB: unsubscribe 解除した宛先
+    PG->>APP: DELETE /api/v1/push-subscription に<br>endpoint を送る<br>ブラウザに購読がなければ endpoint なし
+    APP->>PS: unsubscribe(userId, endpoint)
+    PS->>PR: listByUser(userId)<br>endpoint が一致する購読 なければすべて
+    PS->>PR: delete(subscriptionId)
+    APP-->>PG: 204
+  else テスト通知を送る
+    PG->>APP: POST /api/v1/push-subscription/test に<br>endpoint を送る
+    APP->>PS: sendTest(userId, endpoint)
+    Note over PS: 購読がなければ NOT_FOUND 404<br>無効なら CONFLICT 409<br>1 分以内は RATE_LIMITED 429
+    PS->>PR: save testSentAt 送る前に書く
+    PS->>NP: deliverTest(購読, ttlSeconds)<br>タイムアウトつき 通知の記録は作らない
+    alt 配信サービスが購読を無効と返した
+      PS->>PR: deactivate(subscriptionId)
+      PS-->>PG: CONFLICT 409
+      PG->>PG: 状態を取り直して<br>無効になったことを表示
+    else 配信の失敗・タイムアウト
+      PS-->>PG: SERVICE_UNAVAILABLE 503
+      PG->>PG: 状態を取り直す
+    end
+  end
+```
+
+- 購読は、利用者と端末（宛先）ごと。同じ利用者・端末の登録は上書きする。公開鍵（VAPID）が設定されていない環境では、購読を受け付けない
+- 暗号鍵（`keys`）は、サーバーが本文つきで配信するために保存する。ブラウザが返さなければ、本文なしで配信する
+- テスト通知は、自分のこの端末だけへ、1 分に 1 回まで送る。制限の記録は、送る前に購読へ書き（失敗も数える。複数の実行環境でも守る）、購読し直しても引き継ぐ（解除・再登録で避けられないように）
+- ブラウザに購読がないときの解除は、宛先なしで送り、その利用者のすべての端末の購読を解除する
+- 配信（JB-04）で購読が無効と返されると、購読を無効にする（記録は残り、もう一度有効にすると有効に戻る）。通知の配信は 9.10
+
+### 9.12 ユーザー管理と取り込み設定（UC-14・UC-15）
+
+#### 9.12.1 ユーザーの登録・修正・削除
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant APP as Hono アプリ
+  participant US as UserService
+  participant UR as UserRepository
+  participant CP as CredentialPort
+  participant AS as AuthPort
+  participant PS as PushSubscriptionRepository
+  participant FA as FacilityAccessRepository
+  participant AU as AuditService
+
+  alt ユーザーの登録 POST /users 201
+    APP->>US: create(input, actor) 権限<br>user:manage
+    US->>US: assertKnownRole<br>定義されていないロールは<br>VALIDATION_ERROR
+    US->>UR: get(userId) 重複は CONFLICT 409
+    US->>CP: register(userId, password)<br>ローカルは scrypt のハッシュを返し記録に持つ<br>Cognito は Cognito に持つ
+    US->>UR: save mustChangePassword true<br>管理者が決めたパスワードは一時
+    Note over US,CP: save に失敗したら CredentialPort.remove で<br>預けた資格情報を戻す
+    US->>AU: record CREATE after は<br>PublicUser
+  else ユーザーの修正 PUT /users/ID 200
+    APP->>US: update(userId, input, actor)
+    US->>UR: get なければ NOT_FOUND
+    US->>US: assertKnownRole と<br>assertUserManagerRemains<br>管理できる利用者が 1 人もいなくなる<br>ロールの変更は CONFLICT 409
+    alt パスワードを指定した場合
+      US->>CP: reset(userId, password)
+    end
+    US->>UR: save 他の利用者のパスワードを<br>再設定したら mustChangePassword true
+    alt パスワードを指定した場合
+      US->>AS: revokeSessionsOf(userId)<br>本人が操作したときは<br>操作に使ったセッションだけ残す
+    end
+    US->>AU: record UPDATE before と after
+  else ユーザーの削除 DELETE /users/ID 204
+    APP->>US: delete(userId, actor)
+    US->>UR: get なければ NOT_FOUND
+    US->>US: 本人なら CONFLICT 409
+    US->>CP: remove(userId) 資格情報を先に削除
+    US->>UR: delete
+    US->>AS: revokeSessionsOf(userId)
+    US->>PS: deleteByUser(userId)
+    US->>FA: list して 割り当てに含まれるハウスから<br>save で userId を外す
+    US->>AU: record DELETE before
+  end
+```
+
+- パスワードは、ユーザーの記録・応答・変更履歴に含めない。ユーザーの記録と資格情報は、別々に書くため、途中で失敗しても、ログインできる状態や、残った資格情報で別のユーザーが作られる状態にならない順序で書く（作成は資格情報から、削除は資格情報から）
+- 管理者が、登録・再設定で決めたパスワードは、一時のもの。本人が、最初のログインで、新しいパスワードを決めるまで、ほかの操作は拒否される（`PASSWORD_CHANGE_REQUIRED`。ADR-0020）。自分自身のパスワードの再設定は、自分で決めたものなので、強制しない
+- パスワードを再設定すると、そのユーザーのセッションを失効する。ユーザーを削除すると、セッション・Web Push の購読・閲覧の割り当てを外す（削除後も通知が届き続けることを防ぐ）
+- ログイン中の本人は、削除できない。ユーザー管理の権限を持つ最後の利用者を、権限のないロールへ変更することもできない（画面から回復できなくなるため）
+- 本人によるパスワードの変更・ユーザー名の変更は、`user:manage` の権限を要さず、別の入口で行う（9.1。ADR-0020）
+
+#### 9.12.2 閲覧の割り当て（ハウスごと）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as EquipmentPage
+  participant APP as Hono アプリ
+  participant FS as FacilityAccessService
+  participant ER as EquipmentRepository
+  participant UR as UserRepository
+  participant FA as FacilityAccessRepository
+  participant AU as AuditService
+
+  alt 割り当ての表の取得 GET /facility-access 権限 user:manage
+    PG->>APP: ハウスの行の閲覧の割り当て
+    APP->>FS: table()
+    FS->>UR: list 全設備を閲覧できる権限を<br>もたないユーザーだけを対象にする
+    FS->>FA: list
+    FS->>ER: list 有効なハウス
+    FS-->>APP: ハウスごとの割り当て済みユーザーと<br>割り当てできるユーザー
+  else 割り当ての変更 PUT /facility-access/ID 200
+    PG->>APP: そのハウスを閲覧できる<br>ユーザーを送信
+    APP->>FS: setUsers(facilityId, userIds, actor)
+    FS->>ER: list 有効なハウスになければ<br>NOT_FOUND
+    FS->>UR: list 対象外のユーザーが含まれれば<br>VALIDATION_ERROR
+    FS->>FA: get 変更前
+    FS->>FA: save そのハウスのユーザーを置き換える
+    FS->>AU: record UPDATE before と after
+  end
+```
+
+- 割り当ての対象は、全設備を閲覧する権限をもたない利用者（一般）だけ。管理者・存在しないユーザーは、割り当てられない（入力の誤り）
+- 変更は、そのハウスの閲覧できるユーザーを、置き換える。閲覧範囲の判定は、リクエストのたびに割り当てを読むため、変更は、次のリクエストから反映される（ADR-0013）
+- ハウスを削除すると、そのハウスの割り当ても削除する（同じハウスIDを再登録したときに、旧ハウスの閲覧権限を引き継がないため。9.5.1）
+
+#### 9.12.3 取り込み設定（取り込み元・設備ごとの接続と認証情報）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as EquipmentPage
+  participant APP as Hono アプリ
+  participant IA as IngestionAdminService
+  participant IS as IngestionSettings
+  participant ER as EquipmentRepository
+  participant EC as EquipmentConnections
+  participant SEC as SecretPort
+  participant AU as AuditService
+
+  alt 取り込み元の更新 PUT /ingestion/settings
+    APP->>IA: update(input, actor) 権限<br>ingestion:configure
+    IA->>IS: listSources 現在の設定を取得
+    IA->>IA: sourceId の存在と重複を確認<br>不正は VALIDATION_ERROR<br>isEnabled を変更<br>指定のない取り込み元は残す
+    IA->>IS: saveSources
+    IA->>AU: record UPDATE ingestion-settings<br>before と after
+  else 設備ごとの接続の保存 PUT /ingestion/equipment/ID/connection
+    PG->>APP: 設備の保存のあとに<br>接続を送信
+    APP->>IA: setEquipmentConnection(equipmentId, connection, actor) 権限<br>ingestion:configure
+    IA->>ER: get 無い・削除済みは NOT_FOUND<br>ハウスは VALIDATION_ERROR
+    IA->>IA: 内部のアドレスは<br>VALIDATION_ERROR
+    IA->>EC: list 変更前の接続
+    IA->>EC: save(equipmentId, connection)<br>認証情報の値は含めない
+    IA->>AU: record CREATE または UPDATE<br>接続先だけを before と after に残す
+  else 設備ごとの接続の削除 DELETE /ingestion/equipment/ID/connection
+    APP->>IA: clearEquipmentConnection(equipmentId, actor)
+    IA->>ER: get 無い・削除済みは NOT_FOUND<br>ハウスは VALIDATION_ERROR
+    alt 接続がある
+      IA->>EC: remove(equipmentId)
+      IA->>AU: record DELETE before
+    end
+  else 設備ごとの認証情報の登録 PUT /ingestion/equipment/ID/credentials
+    APP->>IA: setEquipmentCredentials(equipmentId, input, actor)
+    IA->>ER: get 無い・削除済みは NOT_FOUND<br>ハウスは VALIDATION_ERROR
+    IA->>EC: list 接続がない・認証方式が NONE<br>保存済みと違うときは VALIDATION_ERROR
+    IA->>SEC: set(設備ごとの参照名, 値)<br>失敗は SERVICE_UNAVAILABLE
+    IA->>AU: record UPDATE<br>値は含めず 更新したことと認証方式だけ
+  end
+```
+
+- 取り込みの設定は、取り込み元ごとの有効・無効だけ。接続（接続先・認証方式）と認証情報は、設備ごとに持つ（ADR-0026）。取得間隔と、ファイルのパスは、設備の項目（9.5）
+- 設備ごとの接続は、設備の項目には持たず、取り込みの設定の保存先に持つ。設備の一覧は、ログインした利用者のだれもが読めるが、接続先は、取り込みを参照する権限が要るため
+- 認証情報の値は、保管先（SecretPort）へ渡すだけで、応答・ログ・変更履歴・例外のメッセージに含めない。保管先のエラーは、値を含みうるため、引き継がない
+- 認証情報の登録は、接続の保存が先に要る。保存済みの認証方式と同じ方式だけ登録できる
+- 接続を削除しても、認証情報は削除しない。認証情報は、設備の削除のとき、ジョブ（9.5.1）が削除する
+- 設備を削除すると、設備ごとの接続も削除する（9.5）
+
+### 9.13 参照（ダッシュボードと ETag。UC-01）
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant PG as DashboardPage
+  participant UP as usePolling
+  participant API as ApiClient
+  participant APP as Hono アプリ
+  participant DQ as DashboardQuery
+  participant IS as IngestionSettings
+  participant REP as Repositories
+
+  PG->>UP: fetchDashboard を 10 秒ごと<br>タブが表示中のみ<br>表示に戻ったときと 手動の更新でもすぐ
+  UP->>API: request GET /dashboard に<br>equipmentId と horizon と<br>periodDays 期間を選んだときだけ
+  API->>APP: Bearer と If-None-Match に前回の ETag<br>同じトークンのとき
+  APP->>APP: 認証 LOGIN<br>パスワードの変更が済むまでは拒否
+  APP->>APP: resolveEquipmentId<br>省略時は閲覧できる最初のハウス<br>閲覧範囲外は NOT_FOUND
+  APP->>DQ: get(equipmentId, horizon, periodDays)
+  DQ->>REP: equipment.get 削除済みは NOT_FOUND<br>equipment.list と evaluations.listLatest
+  DQ->>DQ: 観点ごとにカードを作る<br>期間の評価は 選んだ期間 省略時は表示の既定の期間<br>「現在」は 持つ観点だけ<br>最終ステータスは 不明を除く悪い方
+  DQ->>IS: listSources<br>自動取り込みの対象の設備を決める
+  alt 対象の設備がなく 手動のみの運用
+    DQ->>REP: observations.receivedAtByEquipment(manualOnly)<br>最終の手動入力
+  else 自動取り込みの対象がある
+    DQ->>REP: observations.receivedAtByEquipment(autoImportOnly)
+    DQ->>DQ: judgeFreshness<br>設備ごとの基準で データが古い設備を判定
+  end
+  opt 対象にロボットがある
+    DQ->>REP: evaluations.listDailyHarvest<br>対象のロボット 1 回
+    DQ->>DQ: summarizeHarvest で収穫の情報 harvest<br>日ごとの系列 daily を含む
+  end
+  DQ-->>APP: DashboardResponse<br>評価はこの呼び出しでは行わない
+  APP->>APP: jsonWithEtag 本文の SHA-256 を<br>ETag にする
+  alt If-None-Match が一致
+    APP-->>API: 304 本文なし
+    API->>API: 前回の本文を使う
+  else 一致しない
+    APP-->>API: 200 JSON と ETag
+    API->>API: ETag と本文を URL ごとに記憶
+  end
+  API->>API: DashboardResponseSchema で検証<br>不正は INVALID_RESPONSE
+  API-->>UP: DashboardResponse
+  UP-->>PG: data
+```
+
+- ダッシュボードの参照は、保存済みの評価結果を読むだけで、評価しない。結果は、評価（9.3）が更新する（NFR-3.4）
+- ハウスの結果は、評価のときに、配下の設備の結果から求めて保存している。参照では、選んだ設備の保存済みの結果だけを読む
+- 期間を選ばないときは、全観点で、表示の既定の期間（30 日）の「期間の評価」を示す。通知・連携の基準の期間（7 日）とは別（ADR-0028）
+- 「現在」の結果は、保存した値をそのまま返す（古さの判定 `basisStale` を含む）。「現在」を持たない観点は、持たない（null）
+- データの新しさは、自動取り込みの受信日時で、設備ごとに判定する（ADR-0016 の D-12）。手動入力で、供給の停止が隠れないようにするため、手動のみの運用だけ、手動入力の日時を返す
+- 認証・認可は、304 の判定より前に済む（304 で認証を回避できない）
+- 通信と更新
+  - アクセストークンの期限切れ（401）は、セッションを更新して、再試行する
+  - 更新に失敗しても、取得済みの内容は残し、古い内容であることを知らせる。失敗が続いたら、エラーにする
+  - 304 でも、前回の本文をスキーマで検証する
+
+### 9.14 スケジューラ（ジョブの起動）
+
+**ローカル（開発・E2E・負荷テスト）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant T as setInterval または 開発用 API
+  participant SCH as Scheduler.tick
+  participant CK as ClockPort
+  participant JR as JobRunner
+
+  T->>SCH: tick SCHEDULER_TICK_SECONDS ごと<br>SCHEDULER_ENABLED のときだけ<br>または POST /dev/scheduler/tick
+  SCH->>SCH: 実行中なら何もしない 二重実行の防止
+  loop DEFAULT_SCHEDULE のジョブごと
+    SCH->>CK: now
+    alt 前回の実行から間隔が過ぎた または 初回
+      SCH->>SCH: lastRunAt を更新
+      SCH->>JR: run(jobId) 最大の実行時間つき<br>失敗や時間切れは ログに残し 他のジョブへ影響させない
+    end
+  end
+  SCH-->>T: 実行したジョブの識別子
+```
+
+**AWS（EventBridge。ADR-0011）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant EB as EventBridge
+  participant JL as job-lambda handler
+  participant EX as runJobExclusively
+  participant LK as JobLockPort
+  participant JR as JobRunner
+
+  EB->>JL: jobId を入力に ジョブごとの間隔で起動<br>配信の再試行はしない
+  JL->>JL: jobId を検証 不正は拒否<br>コンテナは 最初の呼び出しで組み立てる
+  JL->>EX: runJobExclusively(jobId)
+  EX->>LK: tryAcquire(job:jobId, 期限)
+  alt ロックを別の実行が持っている
+    EX-->>JL: SKIPPED 何もしない
+  else 取得できた
+    EX->>JR: run(jobId)
+    EX->>LK: release ジョブが失敗しても解放する
+    EX-->>JL: EXECUTED
+  end
+  JL-->>EB: ジョブが失敗したら 例外
+```
+
+**ジョブの振り分け（`JobRunner.run`）**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant JR as JobRunner
+  participant ING as IngestionService
+  participant EV as EvaluationService
+  participant FS as FederationService
+  participant NS as NotificationService
+  participant ED as EquipmentDeletionService
+
+  alt JB-01 取り込み
+    JR->>ING: runDueSources<br>取得間隔が過ぎた設備だけ
+  else JB-02 評価
+    JR->>EV: evaluateAll(SCHEDULED) 9.3
+  else JB-03 連携
+    JR->>FS: runPending
+  else JB-04 通知の配信
+    JR->>NS: deliverPending
+  else JB-05 設備のデータの削除
+    JR->>ED: run
+  end
+```
+
+- ジョブの失敗は、ほかのジョブへ影響させない。1 つのジョブの最大の実行時間を超えたら、失敗として記録し、次のジョブへ進む（ローカル）
+- 「前回の実行」は、ジョブの開始前に更新するため、ジョブが失敗しても、次の実行は、次の間隔まで待つ（再試行は、次の周期）
+- AWS では、同じジョブの重複（前回の実行が終わる前の、次の起動）を、DynamoDB のリース式ロックで防ぐ。ロックの期限は、Lambda のタイムアウトより長くし、異常終了しても、期限が過ぎれば、次の実行が取れる。EventBridge も Lambda も再試行しない（二重の取り込み・配信を避ける）。Lambda の中では、タイマーのスケジューラを動かさない
+- 時計は `ClockPort`。E2E・結合テストでは、時計を固定し、`/dev/clock/advance` で進めて、`tick` や各ジョブを呼ぶ
+- 開発用 API の `POST /dev/jobs/:jobId/run` は、`JobRunner.run` を直接呼ぶ（間隔の判定・ロック・時間の上限は、通らない）。開発用 API は、本番では登録しない
