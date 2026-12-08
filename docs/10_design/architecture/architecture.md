@@ -640,7 +640,7 @@ D-08（変わった分だけ取り込む）と、認証情報の状態確認で�
 |------|----------|---------------------|-----------|
 | 言語 | TypeScript（Node.js） | Python | Node.js 24（LTS。Lambda のランタイムも同じ）。Node.js 26 が LTS になった後に、更新を検討する。TypeScript は最新の安定版（6系または7系。周辺ツールの対応を確認して、実装の開始時に決める） |
 | バックエンドのフレームワーク | **Hono**（軽量なHTTPフレームワーク。Lambda の関数のURLに適合する） | Fastify、FastAPI | 最新の安定版（実装の開始時に確認） |
-| フロントエンド | React + Vite の SPA（PWA。Web Push の受信にサービスワーカーを使う）。グラフのライブラリは、設計時に選定する | Vue、サーバー側の画面生成 | React 19.3系、Vite 8系（実装で確認した版。当初は 19.2系と記載していたが、実装は 19.3系） |
+| フロントエンド | React + Vite の SPA（PWA。Web Push の受信にサービスワーカーを使う）。グラフは、ライブラリを使わず、純粋関数（座標の計算）と SVG の描画で作る（依存を増やさない。ライブラリを採用するときは、ADR に記録する） | Vue、サーバー側の画面生成 | React 19.3系、Vite 8系（実装で確認した版。当初は 19.2系と記載していたが、実装は 19.3系） |
 | DB | **DynamoDB**（Repository のポートの裏に置く） | SQLite（代替の1台の構成でのみ）、PostgreSQL | - |
 | インフラ/ホスティング | AWS: **サーバーレス**（S3 + CloudFront + Lambda + DynamoDB + Cognito + EventBridge。画面のホスティングは、Amplify Hosting ではなく、S3 + CloudFront。ADR-0006）。11章、[ADR-0002](../adr/0002-deployment-serverless.md)。IAM権限・接続元IP制限の確認が前提条件 | Lightsail 1台、EC2 最小 1台（前提が満たされない場合の代替）、ECS on Fargate（規模が増えた場合の移行先） | - |
 | IaC・CI/CD | **AWS CDK（TypeScript）**（[ADR-0006](../adr/0006-iac-cdk-and-same-origin-delivery.md)。`infra/`）。デプロイは GitHub Actions + OIDC（手動実行から）。画面は S3 + CloudFront、API は Lambda の関数の URL を、CloudFront の同じオリジンで配信する | Amplify Gen 2、Terraform、CloudFormation、手順書 | aws-cdk-lib 2.273系・aws-cdk（CLI）2.1145系（実装で確認した版） |
