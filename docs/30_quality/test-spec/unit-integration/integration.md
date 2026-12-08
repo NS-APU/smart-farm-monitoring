@@ -274,7 +274,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 
 ### 概要
 
-判断基準・設備・ステータスコードの参照と、初期データの投入の結合テスト（サービス + ローカルの Repository。`dev_spec.md` 6章の結合テストの定義）。ローカルの Repository（infrastructure）を使うため、単体ではなく結合に置く。
+判断基準・設備・ステータスコードの参照と、初期データの投入の結合テスト（サービス + ローカルの Repository）。ローカルの Repository（infrastructure）を使うため、単体ではなく結合に置く。
 
 - 共通の準備: 参照のテストは、`createLocalRepositories` のメモリ上のリポジトリを使う。設備のテストは `tests/support/builders.ts` の `equipmentSet`（ハウス HOUSE-T1・ロボット ROBOT-T1・センサー SENSOR-T1。作成日時 2026-10-01T00:00:00.000Z）を使う。設備サービスとステータスコードサービスで使わない依存（変更履歴・評価・時計・ログ）は、`UNUSED_DEPS`（`vi.fn` のスタブ、`createControllableClock`、`NULL_LOGGER`）で渡す。
 

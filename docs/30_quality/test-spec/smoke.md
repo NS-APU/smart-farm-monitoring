@@ -5,7 +5,7 @@
 ## 1. 概要
 
 - 目的: 評価環境（CloudFront → API の Lambda → Cognito・DynamoDB）の、実際の経路で、ログインから手動入力・通知・ログアウトまでの流れが動くことと、性能の基準（NFR-3.3・3.4・3.5）を満たすことを確認する。Cognito を偽にした自動テストでは確かめられない経路の動きを確かめる
-- 実行: `pnpm test:smoke`（`playwright.smoke.config.ts`）。単体・結合・E2E（`pnpm test`）には含めない。**手動で実行する**（CI には載せない）。接続先・ユーザーは、環境変数で指定する（手順は [commands.md](../../00_project/commands.md) のスモークテストの節）
+- 実行: `pnpm test:smoke`（`playwright.smoke.config.ts`）。単体・結合・E2E（`pnpm test`）には含めない。**手動で実行する**（CI には載せない）。サーバーは起動せず、環境変数で指定した環境に対して実行する。接続先・ユーザーは、環境変数で指定する（手順は [commands.md](../../00_project/commands.md) のスモークテストの節）
 - 認証の確認（`tests/smoke/auth/`）は、設定を分ける（`playwright.smoke-auth.config.ts`。`pnpm test:smoke:auth`）。結果ログ（性能の実測）を上書きしない
 
 ## 2. 共通の仕様

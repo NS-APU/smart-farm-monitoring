@@ -17,7 +17,7 @@
   - 基本フロー 1・2（取り込みのログを開き、日時・結果・件数・エラー内容を確認する）: 一覧の表示 E16-001、ログなしの表示 E16-002、再読み込み E16-003、約10秒ごとの自動の読み直し E16-004、閲覧者 E16-005。
   - 事後条件（取り込み・連携の状況を把握している）: 専用のテストはなく、各テストの画面表示の確認が相当する。
 - 共通の前提:
-  - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST（`NOW`＝2026-10-09T03:00:00Z）に固定し、ファイルサーバーのモック `test-result/e2e-file-server` を空にする）から始める。
+  - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST（`NOW`＝2026-10-09T03:00:00Z）に固定し、HTTP のテスト用ファイルサーバーを空にする）から始める。
   - 画面を開く補助 `openStatus(page, query)`: ブラウザの時計を `NOW` に固定し、`/settings/ingestion` を開き、必要ならログイン（既定は農作業者 `e2e-user`）し、見出し「取り込み」（h1）が見えるまで待つ。
   - 取り込みの実行は、補助 `runIngestionApi`（`POST /api/v1/ingestion/{robot|environment-sensor}/run`。応答が 202 であることを確認する）で行う。連携の実行は、開発用 API `POST /dev/jobs/JB-03/run`（`runJob`。JB-03 は連携のジョブ）。
   - ファイルサーバーのモックは `placeFixture`（`tests/fixtures/file-server/` の合成データを置く）または `placeFile` で用意する。モックの状態は `PUT /dev/mocks/{file-server|federation}`（`UP` `DOWN` `REJECT`）で切り替える。時計は `POST /dev/clock/advance`（`advanceMinutes`）で進める。

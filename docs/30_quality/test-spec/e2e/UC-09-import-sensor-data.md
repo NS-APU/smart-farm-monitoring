@@ -14,7 +14,7 @@
 ## テストの概要
 
 - UI を持たないユースケースのため、取り込みの起動は SC-11（取り込み）の「即時取得」ボタン、または開発用 API（`POST /api/v1/ingestion/environment-sensor/run`、`POST /api/v1/dev/jobs/JB-01/run`）で行い、結果を SC-09（計測データ）・SC-02（ダッシュボード）・SC-11（取り込みログ）・通知の一覧で確認する。UC-08 と同じ方法で、対象が環境センサーデータ（CSV）である。
-- 共通の前提の作り方: 各テストの最初に `prepareApp(request)` を呼ぶ。これは、ファイルサーバーのモック（`test-result/e2e-file-server`）のファイルを空にし、`POST /dev/reset`（seed: EQUIPMENT。デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、`PUT /dev/clock`（FREEZE）でサーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する。ブラウザの時計も `alignBrowserClock` で同じ時刻に固定する。
+- 共通の前提の作り方: 各テストの最初に `prepareApp(request)` を呼ぶ。これは、HTTP のテスト用ファイルサーバーのファイルを空にし、`POST /dev/reset`（seed: EQUIPMENT。デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、`PUT /dev/clock`（FREEZE）でサーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する。ブラウザの時計も `alignBrowserClock` で同じ時刻に固定する。
 - ファイルは `placeFile`（任意の内容）または `placeFixture`（`tests/fixtures/file-server/` の合成データ）で、取り込み元 `environment-sensor` のディレクトリに置く。CSV は `sensorCsv` で作る（見出し `sensor_id,timestamp,temperature_c,humidity_pct,illuminance_lx,co2_ppm`、センサー ID の既定は `SENSOR-SAMPLE-01`、計測日時は固定した現在から相対）。
 - 共通の行データ `rows(温度, 湿度=60)`: 30 分前・15 分前の 2 行（照度 30000、CO2 900）。1 行は温度・湿度・照度・CO2 の 4 つの記録になるため、2 行で 8 件になる。
 - 画面は、ログイン画面なら E2E のユーザーでログインする `openAs` で開く。
@@ -66,7 +66,7 @@
 **E09-023 ファイルサーバーが停止していると、失敗を記録し、復旧後に取り込める。ロボットデータの取り込みと独立している**
 
 - 検証内容: ファイルサーバーの停止中は失敗がログに記録され、復旧後に取り込める。
-- 前提: `prepareApp`。`PUT /dev/mocks/file-server` で DOWN にする。
+- 前提: `prepareApp`。`setFileServerMode` で DOWN にする。
 - 操作: 環境センサーデータの「即時取得」を実行。ファイルサーバーを UP に戻し、`a.csv`（温度 22℃の 2 行）を置いて、もう一度「即時取得」。
 - 期待結果: 1 回目は「取得しました（失敗）」で、最新のログ行に「ファイルサーバーに接続できませんでした」。2 回目は「取り込み 8 件」。（ロボットデータの取り込みとの独立は、このテストでは確認していない）
 - 観点: 接続の失敗と復旧

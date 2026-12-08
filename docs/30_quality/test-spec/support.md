@@ -7,7 +7,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 ## expectCleanLayout（レイアウトの検査）
 
 - 定義: `tests/e2e/support/viewpoint-scenarios.ts` の `expectCleanLayout(page)`。E2E のテストは、これを直接は呼ばず、`shot` の中で呼ぶ（テストコードの中で、`expectCleanLayout` を直接呼ぶ箇所は、定義以外にない）。
-- 実行: ページ内（`page.evaluate`）で、次の4つの問題を集め、問題の配列が空であることを `expect(problems, 'レイアウトの問題').toEqual([])` で確認する。問題があれば、テストが失敗する。
+- 実行: ページ内（`page.evaluate`）で、次の問題（下の 7 種）を集め、問題の配列が空であることを `expect(problems, 'レイアウトの問題').toEqual([])` で確認する。問題があれば、テストが失敗する。
 
 | 検査                 | 内容（種別名）       | 判定                                                                                                                              |
 | -------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -16,6 +16,8 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | 要素の重なり         | `overlap`            | 同じグループの2つの要素の矩形が、幅・高さともに 1px を超えて重なる（幅・高さが 0 の要素と `visibility: hidden` の要素は、対象外） |
 | 文字のあふれ         | `clipped-text`       | 下のグループの要素の `scrollWidth` が `clientWidth + 1` を超える（表示されている要素のみ）                                        |
 | カードの高さの不揃い | `uneven-card-height` | `.viewpoint-card` のうち、上端の差が 2px 未満（同じ行）のカードの高さの差が 2px を超える                                          |
+| ページ下の余計な空白 | `extra-bottom-space` | 文書の高さ（`scrollHeight`）が、見える要素の下端より 64px を超えて大きい（見えない要素が、文書の高さを伸ばしている。画面に収まる〔スクロールしない〕ページは対象外） |
+| 表の列の潰れ         | `squeezed-cell`      | 3 文字以上の文字を持つ `td`・`th` の内容の幅（`clientWidth` から左右の padding を除いた幅）が、文字サイズの 2 倍より小さい（文字が 1 字ずつ縦に折り返される） |
 
 - 重なり・はみ出しを調べる要素のグループ（`NO_OVERLAP_SELECTORS`）: `.viewpoint-card`、`.summary li`、`.panel`、`.horizon-card`、`.feedback-card`、`.trend-metric`、`.score-table tr`、`.app-header-row > *`、`.filter-bar .field`、`.form-grid .field`、`.queue-counts li`、`.source-card`、`.criterion-card`、`.related-statuses li`、`.dialog`、`.login-page > *`、`.login-form > *`。重なりは、グループの内の要素どうしを比べる（グループをまたいだ比較はしない）。
 - 文字のあふれを調べる要素（`NO_CLIP_SELECTORS`）: `h1`、`h2`、`h3`、`.status-badge`、`button`、`.tag`、`.summary li`、`.status-segment`。
@@ -28,11 +30,11 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
   2. `testInfo.outputPath('<name>.png')` に、ページ全体（`fullPage: true`）のスクリーンショットを保存する。
   3. `testInfo.attach(name, { path, contentType: 'image/png' })` で、レポートに添付する。
 - 呼び出し: 各テストが、画面の要所（例: `shot(page, testInfo, 'dashboard-mixed')`）で呼ぶ。各テストの詳細（[e2e/](./e2e/)）の「レイアウトの検査あり（shot: 名前）」が、その呼び出しを指す。
-- 目視: スクリーンショットは、人が目視して、余計な隙間・要素の重なり・偏りがないことを確認するためのもの（dev_spec.md 6.3）。機械的な検査（expectCleanLayout）は、その補助。
+- 目視: スクリーンショットは、人が目視して、余計な隙間・要素の重なり・偏りがないことを確認するためのもの。機械的な検査（expectCleanLayout）は、その補助。
 
 ## 動画（video）
 
-- `playwright.config.ts` の `use.video` は、既定で `'off'`（撮影しない。撮影のために、全体の所要時間が約 2 割延びる）。環境変数 `E2E_VIDEO=1`（`tests/e2e/support/e2e-options.ts` の `E2E_VIDEO`）のときだけ、`{ mode: 'on', size: { width: 1280, height: 720 } }` で、すべてのテストを撮影する。
+- `playwright.config.ts` の `use.video` は、既定で `'off'`（撮影しない）。環境変数 `E2E_VIDEO=1`（`tests/e2e/support/e2e-options.ts` の `E2E_VIDEO`）のときだけ、`{ mode: 'on', size: { width: 1280, height: 720 } }` で、すべてのテストを撮影する。
 - 複数の利用者のテストは、`newUserSession(browser, testInfo, label)`（`tests/e2e/support/app.ts`）で、利用者 B のブラウザのコンテキストを別に作る。このコンテキストは、`E2E_VIDEO=1` のときだけ、`recordVideo: { dir: testInfo.outputPath('video-<label>'), size: { width: 1280, height: 720 } }` で、コンテキストごとに動画を記録する。ビューポートは 1280x720、`locale` は `ja-JP`、`timezoneId` は `Asia/Tokyo`。
 - 出力先は、`outputDir: './test-result/e2e'`（テストごとのフォルダ。環境変数 `E2E_PORT_OFFSET` を指定したインスタンスは、`./test-result/e2e-<ずらした値>`）。
 
@@ -52,9 +54,9 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 
 ## カバレッジ
 
-- 計測: Vitest の v8。対象は `src/**/*.{ts,tsx}`。除外は、`src/**/*.d.ts`、`src/frontend/main.tsx`、`src/backend/runtime/main.ts`、`src/frontend/vite.config.ts`（型定義のみ、ロジックを持たない起動のみのエントリ、ビルド設定）。レポートは `./test-result/coverage`（`text-summary`・`html`・`lcov`・`json-summary`）。
-- しきい値（`vitest.config.ts`）: 行・分岐・関数・文のすべてで 95%（test-policy.md の 90% より厳しい値）。下回ると `vitest run --coverage` が失敗する。
-- 計測の対象は、単体・結合（Vitest）のみ。E2E のカバレッジは、計測していない（dev_spec.md 6.2）。
+- 計測: Vitest の v8。対象は `src/**/*.{ts,tsx}` と `infra/lib/**/*.ts`。除外は、`src/**/*.d.ts`、`src/frontend/main.tsx`、`src/backend/runtime/main.ts`・`data-backup-main.ts`・`initial-user-main.ts`・`demo-data-main.ts`、`src/frontend/vite.config.ts`（型定義のみ、ロジックを持たない起動のみのエントリ、ビルド設定）。レポートは `./test-result/coverage`（`text-summary`・`html`・`lcov`・`json-summary`）。
+- しきい値（`vitest.config.ts`）: 行・分岐・関数・文のすべてで 95%（test-policy.md）。下回ると `vitest run --coverage` が失敗する。
+- 計測の対象は、単体・結合（Vitest）のみ。E2E のカバレッジは、計測していない（[test-policy.md](../test-policy.md)）。
 
 ## E2E の補助（tests/e2e/support/）
 
@@ -71,7 +73,6 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | 固定する現在時刻 `NOW`           | `2026-10-09T03:00:00.000Z`（2026-10-09 12:00 JST）                                                                                                                                          | `viewpoint-scenarios.ts`                     |
 | 設備の識別子                     | ハウス `HOUSE-01`、ロボット `ROBOT-01`、環境センサー `SENSOR-01`（デモの設備）。`app.ts` では `HOUSE_ID`・`ROBOT_ID`・`SENSOR_ID`、`viewpoint-scenarios.ts` では `HOUSE`・`ROBOT`・`SENSOR` |                                              |
 | ファイル内の設備の識別子         | ロボット `ROBOT-SAMPLE-01`（`ROBOT_EXTERNAL_ID`）、センサー `SENSOR-SAMPLE-01`（`SENSOR_EXTERNAL_ID`）                                                                                      | `app.ts`                                     |
-| ファイルサーバーのモックのルート | `test-result/e2e-file-server`（`FILE_SERVER_ROOT`。playwright.config.ts の `FILE_SERVER_DIR` と同じ）                                                                                       | `app.ts`                                     |
 | Web Push の購読の宛先            | `https://push.example.invalid/e2e/<device>`（`device` 既定 `device-1`）                                                                                                                     | `push.ts`                                    |
 
 ### app.ts（UC-04 以降の共通部分）
@@ -335,7 +336,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 
 ### tests/fixtures/file-server/（合成データ。6ファイル）
 
-ファイルサーバーのモックの取り込み元（`robot`・`environment-sensor`）に置く、ダミーの設備データ。ファイル内の設備の識別子は `ROBOT-SAMPLE-01`（ロボット）と `SENSOR-SAMPLE-01`（環境センサー）。観測日時はすべて 2026-10-09 の UTC 01:00〜02:15（日本時間 10:00〜11:15）。E2E では `tests/e2e/support/app.ts` の `placeFixture(sourceId, fixture)` が、`test-result/e2e-file-server/<取り込み元>/` へコピーする（ファイル名は `fixture` の最後の要素。`asName` を指定すると、その名前）。
+HTTP のテスト用ファイルサーバーの取り込み元（`robot`・`environment-sensor`）に置く、ダミーの設備データ。ファイル内の設備の識別子は `ROBOT-SAMPLE-01`（ロボット）と `SENSOR-SAMPLE-01`（環境センサー）。観測日時はすべて 2026-10-09 の UTC 01:00〜02:15（日本時間 10:00〜11:15）。E2E では `tests/e2e/support/http-files.ts` の `placeFixture(request, 取り込み元, フィクスチャ)` が、HTTP のテスト用ファイルサーバーに置き、その種別の設備のファイルのパスを、置いたファイルに合わせる（ファイル名は、フィクスチャの最後の要素）。
 
 | ファイル                                              | 種別                           | 内容（何を表す合成データか）                                                                                                                                                                                                   | 件数          | 不正・欠損の箇所                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -353,7 +354,8 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 - テストの置き場所: `testDir: './tests/e2e'`
 - `testMatch`: `/(?:UC-\d{2}|scenario)-[a-z0-9-]+\.ts$/`（`UC-NN-...ts` と `scenario-...ts`）
 - `outputDir`: `./test-result/e2e`（`E2E_PORT_OFFSET` を指定したインスタンスは、`./test-result/e2e-<ずらした値>`。HTML レポートも同様）
-- `fullyParallel: false`、`workers: 1`（1 つのインスタンスの中。並列は、複数のインスタンスで行う。`pnpm test:e2e:parallel`。dev_spec.md 6 章）
+- `fullyParallel: false`、`workers: 1`（1 つのインスタンスの中。並列は、複数のインスタンスで行う。`pnpm test:e2e:parallel`）
+- 既知の制約: 固定した時計の同一の瞬間に作った、ステータスの履歴は、同じキー（時刻だけ）に上書きされる。変更履歴は、キーに ID を含むため上書きされないが、同じ瞬間の並びは、作成順でなく ID の順になる。E2E は、時計を進めてから、次の操作を行う
 - `reporter`: `list` と `html`（`outputFolder: './test-result/playwright-report'`、`open: 'never'`）
 - `use`: `baseURL` は `http://127.0.0.1:5173`（フロントエンド。バックエンドは 8787）、`video: 'off'`（既定。`E2E_VIDEO=1` のときだけ `{ mode: 'on', size: { width: 1280, height: 720 } }`）、`screenshot: 'on'`、`trace: 'retain-on-failure'`、`locale: 'ja-JP'`、`timezoneId: 'Asia/Tokyo'`
 - `projects`: `chromium` のみ（`devices['Desktop Chrome']`、viewport 1280x720）
@@ -365,14 +367,16 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
     | `APP_MODE`                      | `test`                                                                                                                                | 設定値                                           |
     | `PORT`                          | `8787`                                                                                                                                | 設定値                                           |
     | `PERSISTENCE`                   | `memory`                                                                                                                              | 設定値                                           |
-    | `FILE_SERVER_DIR`               | `test-result/e2e-file-server`                                                                                                         | 設定値（ファイルサーバーのモックの場所）         |
+    | `DEV_API_ENABLED`               | `true`                                                                                                                                | 設定値（開発用 API は既定で無効。E2E では明示的に有効にする） |
+    | `HTTP_FILE_SOURCE_ALLOW_PRIVATE` | `true`                                                                                                                               | 設定値（ファイルサーバーの接続設定の E2E が、手元の 127.0.0.1 のテスト用サーバーに接続するため。内部のアドレスの拒否は、既定で有効） |
+    | `TRUSTED_PROXY_HOPS`            | `1`                                                                                                                                   | 設定値（接続元を、`X-Forwarded-For` で、テストごとに分ける。ログインの試行回数の制限が接続元ごとのため） |
     | `SEED_MODE`                     | `NONE`                                                                                                                                | 設定値                                           |
     | `INITIAL_USER_ID`               | `E2E_USER.userId` = `e2e-user`                                                                                                        | ダミー                                           |
     | `INITIAL_USER_NAME`             | `E2E_USER.userName` = `E2Eテスト用ユーザー`                                                                                           | ダミー                                           |
     | `INITIAL_USER_PASSWORD`         | `E2E_USER.password` = `Dummy-Passw0rd-e2e`                                                                                            | 明らかにダミー（e2e-user.ts のコメントにも明記） |
     | `LOG_LEVEL`                     | `warn`                                                                                                                                | 設定値                                           |
     | `INGESTION_RETRY_BASE_DELAY_MS` | `10`                                                                                                                                  | 設定値                                           |
-    | `ROLE_DEFINITIONS_JSON`         | `E2E_ROLE_DEFINITIONS_JSON`（`{...DEFAULT_ROLE_CONFIG, "viewer":{"name":"閲覧者","permissions":["ingestion:read"]}}`） | 設定値                                           |
+    | `ROLE_DEFINITIONS_JSON`         | `E2E_ROLE_DEFINITIONS_JSON`（`{...DEFAULT_ROLE_CONFIG, "viewer":{"name":"閲覧者","permissions":["equipment:view-all","ingestion:read"]}}`） | 設定値                                           |
     | `INITIAL_USER_ROLE`             | `admin`                                                                                                                              | 設定値                                           |
     | `WEB_PUSH_PUBLIC_KEY`           | Base64 文字列（デコードすると `dummy-web-push-public-key-for-e2e-0123456789-abcdefghijklmnop-qrs`）                                   | ダミー（コメントにも「公開鍵（ダミー）」とある） |
 
@@ -380,11 +384,12 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 
 ### vitest.config.ts（単体・結合）
 
-- プロジェクト（2つ）
-  - `node`: 環境 `node`。include は `tests/unit/shared/**/*.test.ts`・`tests/unit/backend/**/*.test.ts`・`tests/integration/**/*.test.ts`
+- プロジェクト（3つ）
+  - `node`: 環境 `node`。include は `tests/unit/shared/**/*.test.ts`・`tests/unit/backend/**/*.test.ts`・`tests/unit/tooling/**/*.test.ts`・`tests/integration/**/*.test.ts`
+  - `infra`: 環境 `node`。include は `infra/test/**/*.test.ts`（IaC のテスト）
   - `frontend`: 環境 `jsdom`。include は `tests/unit/frontend/**/*.test.{ts,tsx}`。setupFiles は `tests/unit/frontend/setup.ts`
 - カバレッジ: provider `v8`、`reportsDirectory: './test-result/coverage'`、reporter は `text-summary`・`html`・`lcov`・`json-summary`
-- 対象（include）: `src/**/*.{ts,tsx}`
-- 除外（exclude）: `src/**/*.d.ts`、`src/frontend/main.tsx`、`src/backend/runtime/main.ts`、`src/frontend/vite.config.ts`（コメントの理由: 型定義のみ／ロジックを持たない起動のみのエントリ／ビルド・開発サーバーの設定）
-- しきい値（thresholds）: lines 95、branches 95、functions 95、statements 95（コメント: test-policy.md の 90% より厳しい値を採用）
+- 対象（include）: `src/**/*.{ts,tsx}`・`infra/lib/**/*.ts`
+- 除外（exclude）: `src/**/*.d.ts`、`src/frontend/main.tsx`、`src/backend/runtime/main.ts`・`data-backup-main.ts`・`initial-user-main.ts`・`demo-data-main.ts`、`src/frontend/vite.config.ts`（コメントの理由: 型定義のみ／ロジックを持たない起動のみのエントリ／ビルド・開発サーバーの設定）
+- しきい値（thresholds）: lines 95、branches 95、functions 95、statements 95
 
