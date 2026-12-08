@@ -1,6 +1,6 @@
 /*
  * 画面の基本スタイル。状態は色・形・塗り方・文字で示す（NFR-7.2）。PC・タブレット・スマートフォンの幅でも使える（NFR-7.3）。
- * 色の値は docs/10_design/functions/ui-design-guidelines.md 5 章に従う。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う。
+ * 色の役割と条件は docs/10_design/functions/ui-design-guidelines.md 5・6 章に従い、値は、この CSS が正。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う。
  * 状態の色（--status-*）は、状態の表示にだけ使う。観点の種類・装飾・リンクには使わない。
  */
 :root {
