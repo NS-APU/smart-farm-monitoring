@@ -21,6 +21,7 @@
 | [10_design/architecture](../10_design/architecture/) | [system-overview.md](../10_design/architecture/system-overview.md) | システム全体像 |
 | | [architecture.md](../10_design/architecture/architecture.md) | アーキテクチャ設計 |
 | | [human-in-the-loop.md](../10_design/architecture/human-in-the-loop.md) | 人が判断に関与する仕組み（異常のライフサイクル、人の入力と評価への反映） |
+| | [security-design.md](../10_design/architecture/security-design.md) | セキュリティ設計（秘密情報・認証・認可・外部の接続先・公開のエンドポイント・開発・運用の安全装置・デプロイの認証・環境ごとのデータ） |
 | [10_design/data](../10_design/data/) | [data-flow.md](../10_design/data/data-flow.md) | データの流れ |
 | | [data-model.md](../10_design/data/data-model.md) | データモデル（論理モデルと DynamoDB の物理設計の案） |
 | | [data-dictionary.md](../10_design/data/data-dictionary.md) | データ項目定義（データ辞書） |
@@ -64,8 +65,8 @@
 | | [0027-self-hosted-file-server.md](../10_design/adr/0027-self-hosted-file-server.md) | ADR-0027 ファイルサーバーを、こちらで用意する（S3 + Lambda の Function URL。ロボットが PUT で置き、取り込みが GET・HEAD で読む。トークン 2 種類・独立したスタック） |
 | | [0028-dashboard-improvement.md](../10_design/adr/0028-dashboard-improvement.md) | ADR-0028 ダッシュボードを改善する（「現在」を重点 2 観点だけにし、基準を観点ごとにする・収穫量の表示・カードと内訳・推奨アクションの帯・データの情報） |
 | | （今後追加） | 設計判断の記録（ADR） |
-| [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約（草案） |
-| | [security.md](../20_development/security.md) | セキュリティ・機密情報 |
+| [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約 |
+| | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |
 | [30_quality](../30_quality/) | [test-policy.md](../30_quality/test-policy.md) | テスト方針 |
 | | [test-spec/README.md](../30_quality/test-spec/README.md) | テスト仕様書集の目次（種類・構成・読み方） |
 | | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 24 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
