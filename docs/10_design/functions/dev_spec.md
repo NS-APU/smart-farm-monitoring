@@ -131,7 +131,7 @@ smart-farm-monitoring/
 | 連携 | `federation/federation-service.ts` | 連携キューへの追加、非同期の送信、保留・再試行、結果の記録 | UC-11 |
 | 参照 | `query/dashboard-query.ts`、`viewpoint-query.ts`、`observation-query.ts` | ダッシュボード・観点の詳細・推移・満足度・計測データの一覧（保存済みの評価結果・観測値を読むだけ） | UC-01〜03, 20, 21 |
 | 認証 | `auth/access-policy.ts`、`auth/auth-service.ts`、`auth/user-service.ts` | ロール → 権限の方針、ログイン・更新・ログアウト、認証済みの利用者（権限つき）、ユーザーの登録・編集・削除（一覧は最終ログイン日時つき） | UC-13, 14 |
-| （横断）ジョブ | `jobs/job-runner.ts`、`jobs/scheduler.ts` | JB-01〜JB-04 の実行、時計に基づくスケジューラ | UC-08〜11, 24 |
+| （横断）ジョブ | `jobs/job-runner.ts`、`jobs/scheduler.ts` | JB-01〜JB-05 の実行、時計に基づくスケジューラ | UC-08〜12, 24 |
 
 ### 2.3 ポートとアダプタ
 
@@ -205,7 +205,7 @@ flowchart LR
 | 画面から置くファイル | 検査: `application/ingestion/ingestion-service.ts` の `inspectFile`（取り込みと同じ `toObservations` を、保存せずに使う）。置く: `ingestion-admin-service.ts` の `checkSourceFile`・`placeSourceFile`（設備・ファイルのパスの確認 → 検査 → 保管先へ → 変更履歴）。保管先: `HostedFileStorePort`（本番・開発サイト: S3〔`infrastructure/s3/`〕。ローカル・テスト: メモリ〔`infrastructure/local/memory-hosted-file-store.ts`〕）。API: `presentation/ingestion-handlers.ts`（本文を `c.req.text()` で、ファイルそのものとして読む） | 管理者が、SC-11 の設備の行から、ファイルを置く。置いたファイルは、ロボットの `PUT` と同じ場所（S3 の `files/<設備の sourceFilePath>`）に入り、取り込みが、そのまま読む。バケットが設定されていない本番は、機能なし（置こうとすると 503）。IaC: API の Lambda に、バケットへの `s3:PutObject`（`files/*`）だけを付ける（`infra/lib/evaluation-stack.ts` の `hostedFileBucket`）。環境変数 `HOSTED_FILE_SERVER_BUCKET` |
 | シミュレーション（一日を通して変化するデータの投入） | シナリオ: `application/simulation/scenario.ts`（`parseScenario`・`robotStateAt`・`advanceRobotTotals`・`sensorValuesAt`）・`standard-day.ts`（内蔵の標準シナリオ）。実行の中核: `application/simulation/simulator.ts`（`runSimulation`。時計・待つ・置く・回ごとの通知を引数で差し替える）。コマンド: `runtime/simulate-cli.ts`（`parseSimulateArgs`・`loadScenario`・`createHttpPut`・`runSimulateCli`）・`simulate-main.ts`（起動の入口）。ローカルのファイルサーバー: `runtime/dev-file-server.ts`（`startDevFileServer`・`runDevFileServerCli`）・`dev-file-server-main.ts`・`dev-file-server-tokens.ts`（ダミーのトークン） | `pnpm simulate` が、標準シナリオ（または JSON）に沿って、ロボット・環境センサーのファイルを作り、ロボットと同じ `PUT`（書き込み用の Bearer トークン）で置く。**計測日時は、置いた時刻**（実際の時計）で、**値は、シナリオの時刻**（日本時間の一日。倍速で短縮）に従う。累積（収穫数など）は、シナリオの日の 0 時に 0 に戻る。**置けるのは `/<robot\|environment-sensor>/sim-<名前>/<ファイル>.json` だけ**。ローカル以外は https と `--target development` が必要（`development` 以外の値・本番は、指定できない）。トークンは環境変数 `SIM_WRITE_TOKEN` だけ（出力・状態ファイルに出さない）。URL（ホスト名）は、出力しない。状態ファイル（既定 `.local-data/simulation-state.json`）で、`--resume`。`pnpm dev:file-server` は、メモリの保管先・ダミーのトークンで、同じ中核（`createHostedFileServer`）を、127.0.0.1 だけで起動する。手順: operations の 8.13・[simulation.md](../../40_operations/simulation.md) |
 | デモデータのコマンド | `runtime/demo-data-main.ts`（`pnpm demo-data seed [--days N] [--url URL]` / `use-http-feed [--url URL]` / `reset [--yes]`）。ロジックは `runtime/demo-data-cli.ts` | 評価環境のデモデータを、手元で、投入（`SEED_MODE=DEMO` と同じ内容。設備があれば何もしない）・リセット（ユーザー・`LOGINFAIL`・`JOBLOCK` 以外の全データを消す。`--yes` がなければ、件数だけ示す）する（ADR-0012）。AWS のエラーは、名前だけを出力する |
-| ジョブの Lambda ハンドラ | `runtime/job-lambda.ts`（`handler`） | EventBridge の入力 `{ jobId }` で、JB-01〜JB-04 を実行する（ADR-0011）。組み立ては、API の Lambda と同じ（`parseLambdaConfig`）。実行の前に、`job:{jobId}` のロック（DynamoDB のリース式。期限 360 秒）を取り、取れなければ、実行しない（`SKIPPED`）。失敗は例外を投げる（再試行しない）。入力が不正なときは、内容を出さずに拒否する |
+| ジョブの Lambda ハンドラ | `runtime/job-lambda.ts`（`handler`） | EventBridge の入力 `{ jobId }` で、JB-01〜JB-05 を実行する（ADR-0011）。組み立ては、API の Lambda と同じ（`parseLambdaConfig`）。実行の前に、`job:{jobId}` のロック（DynamoDB のリース式。期限 360 秒）を取り、取れなければ、実行しない（`SKIPPED`）。失敗は例外を投げる（再試行しない）。入力が不正なときは、内容を出さずに拒否する |
 | 組み立て | `runtime/container.ts`（`createContainer(config, overrides)`） | 設定に応じて、アダプタを選び、サービスを組み立てる。テストは、時計・識別子・ログ・動作設定を差し替えて使う |
 
 ### 3.3 環境変数
@@ -283,7 +283,7 @@ flowchart LR
 
 ### 3.8 スケジューラ・ジョブ・開発用 API
 
-- ジョブは `JobRunner`（`application/jobs/job-runner.ts`）が、識別子（JB-01〜JB-04）から実行する。EventBridge（ジョブの Lambda。ロックで重複を防ぐ。ADR-0011）・ローカルのスケジューラ・テスト・開発用 API が、同じ入口を使う
+- ジョブは `JobRunner`（`application/jobs/job-runner.ts`）が、識別子（JB-01〜JB-05）から実行する。EventBridge（ジョブの Lambda。ロックで重複を防ぐ。ADR-0011）・ローカルのスケジューラ・テスト・開発用 API が、同じ入口を使う
 - スケジューラ（`application/jobs/scheduler.ts`）は、時計に基づいて、前回の実行から間隔が過ぎたジョブを実行する。`tick()` を**手動・テストから呼び出せる**。サーバー内の定期実行は `SCHEDULER_ENABLED=true`（実時間の間隔で `tick()` を繰り返す）。既定の間隔: JB-01（取り込み。設備ごとの取得間隔は、ジョブの中で判定）1分、JB-02（評価。データ途絶の確認）5分、JB-03（連携）5分、JB-04（通知の配信）1分。1つのジョブの失敗は、他のジョブに影響しない
 - **開発用 API**（`/api/v1/dev/*`。`DEV_API_ENABLED=true` のときだけ登録する（既定は無効。`production`・Lambda では常に無効）。ログインが必要で、権限は設けない）:
 
@@ -293,7 +293,7 @@ flowchart LR
 | `POST /dev/observations`（`{ observations[], series[], evaluate? }`） | 観測値を直接投入する（E2E の前提のデータ用）。`series` は、期間・間隔・値から展開する（上限あり）。`evaluate`（既定 true）なら、保存後に評価を更新する |
 | `GET /dev/clock`・`PUT /dev/clock`（`{ at?, mode?: FREEZE／RUNNING }`）・`POST /dev/clock/advance`（`{ minutes }`） | 時計の確認・設定・固定・解除・進行 |
 | `POST /dev/scheduler/tick` | 間隔が来たジョブを実行 |
-| `POST /dev/jobs/{JB-01〜JB-04}/run` | ジョブを1つ実行（JB-01 は、取得間隔が来た設備） |
+| `POST /dev/jobs/{JB-01〜JB-05}/run` | ジョブを1つ実行（JB-01 は、取得間隔が来た設備） |
 | `PUT /dev/mocks/{federation／web-push}`（`{ mode?, delayMs? }`） | モックの停止・遅延の切り替え |
 | `GET /dev/mocks/federation/received`・`GET /dev/mocks/web-push/delivered` | モックが受け取った内容 |
 
@@ -542,7 +542,7 @@ UC 単位の E2E（`UC-NN-*.ts`）とは別に、**複数の利用者が関わ�
 | 共通 | 本文は JSON（UTF-8）、上限 1 MiB（超えると 413）。応答に、`X-Request-Id`（なければ生成）、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`。エラーは `{ "error": { "code", "message", "fields?" } }`（`code`: `VALIDATION_ERROR` 400、`UNAUTHENTICATED` 401、`FORBIDDEN` 403、`NOT_FOUND` 404、`CONFLICT` 409、`PRECONDITION_REQUIRED` 428（版の確認が必要な更新に `If-Match` がない）、`RATE_LIMITED` 429、`INTERNAL_ERROR` 500、`NOT_IMPLEMENTED` 501、`SERVICE_UNAVAILABLE` 503）。全ルートにハンドラがある（ハンドラのないルートがあると、アプリの組み立てが失敗する）。`NOT_IMPLEMENTED`（501）は、将来のルート追加の途中用に残す |
 | `GET /health`（`/api/v1` の外） | 認証不要。`{ status, time }`。外部（農業情報基盤・ファイルサーバー）の状態に依存しない |
 | `POST /auth/login` | 入力 `{ userId, password }`。応答 `{ accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt, user: { userId, userName, role, permissions[], mustChangePassword } }`（`mustChangePassword`: 管理者が決めたパスワードを、本人がまだ変更していない。`true` の間は、パスワードの変更とログアウト以外の API は、403 `PASSWORD_CHANGE_REQUIRED`。D-45）。失敗は 401（原因を特定できないメッセージ）、制限超過は 429 |
-| `POST /auth/refresh` | 入力 `{ refreshToken }`。応答はログインと同じ（古いトークンは使えなくなる） |
+| `POST /auth/refresh` | 入力 `{ refreshToken }`。応答はログインと同じ（ローカルの認証は、リフレッシュで古いトークンを使えなくする。AWS の Cognito は、リフレッシュトークンを回転しない。[ADR-0008](../adr/0008-cognito-authentication.md)） |
 | `POST /auth/logout` | 204 |
 | `PUT /auth/profile` | 入力 `{ userName }`（本人。権限は不要。ロール・ユーザーID・パスワードは、送られても読み捨てる）。応答は、変更後のユーザー情報（`userId`・`userName`・`role`・`lastLoginAt?`）。ユーザー名は、前後の空白を取り除き、空・200 文字超は 400（`fields`: `userName`）。管理者が決めたパスワードの変更が済むまでは、403（`PASSWORD_CHANGE_REQUIRED`）。操作履歴に、本人を操作者として、変更前後を残す |
 | `POST /auth/password` | 入力 `{ currentPassword, newPassword }`（本人。権限は不要）。応答はログインと同じ（新しいセッション。`user.mustChangePassword` は `false`）。現在のパスワードの誤りは 400（`fields`: `currentPassword`。ログインの失敗と同じく、接続元ごとの制限に数える。上限は 429）、新しいパスワードが条件を満たさない・現在と同じなら 400（`newPassword`）。成功すると、ユーザーの記録の「変更が必要」の印を外し、すべてのセッションを失効して、新しいセッションを作る（ローカル・Cognito で同じ動き）。**Cognito は、全セッションの失効と同じ秒に発行したトークンも、失効として扱うことがある**（評価環境で確認）ため、新しいセッションが有効（アクセストークンを検証できる）になるまで、700 ms の間隔で、最大 3 回、ログインし直す。有効にならなければ、パスワードは変更済みのまま、401（「パスワードを変更しました。新しいパスワードで、ログインし直してください」）。変更の履歴（`UPDATE`・`user`）に、`passwordChanged: true` を残す（パスワード・ハッシュは、残さない）。 |
