@@ -109,7 +109,7 @@ export default defineConfig(
   },
   {
     // 提示層: 本番の経路（ハンドラなど）は、インフラ層（アダプタ）に依存しない。
-    // 開発用 API（dev-routes.ts・api-deps.ts）のみ、ローカルのアダプタの型・生成関数を使う（as-built D-19）
+    // 開発用 API（dev-routes.ts・api-deps.ts）のみ、ローカルのアダプタの型・生成関数を使う
     files: ['src/backend/presentation/**/*.ts'],
     ignores: ['src/backend/presentation/dev-routes.ts', 'src/backend/presentation/api-deps.ts'],
     rules: {

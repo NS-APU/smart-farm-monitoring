@@ -19,8 +19,7 @@
 | | [non-functional-requirements.md](../10_design/requirements/non-functional-requirements.md) | 非機能要件 |
 | | [use-cases.md](../10_design/requirements/use-cases.md) | ユースケース |
 | [10_design/architecture](../10_design/architecture/) | [system-overview.md](../10_design/architecture/system-overview.md) | システム全体像 |
-| | [architecture.md](../10_design/architecture/architecture.md) | アーキテクチャ設計（設計時＝実装前に作成した記録。実装との関係は as-built.md を参照） |
-| | [as-built.md](../10_design/architecture/as-built.md) | 実装に基づくアーキテクチャ（ソースコードの解析結果: 構成・ユースケース・ドメインモデル・処理の流れ・ライフサイクル・アルゴリズム・テスト。設計時との差分と課題を含む） |
+| | [architecture.md](../10_design/architecture/architecture.md) | アーキテクチャ設計 |
 | | [human-in-the-loop.md](../10_design/architecture/human-in-the-loop.md) | 人が判断に関与する仕組み（異常のライフサイクル、人の入力と評価への反映） |
 | [10_design/data](../10_design/data/) | [data-flow.md](../10_design/data/data-flow.md) | データの流れ |
 | | [data-model.md](../10_design/data/data-model.md) | データモデル（論理モデルと DynamoDB の物理設計の案） |
