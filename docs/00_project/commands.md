@@ -57,13 +57,13 @@ pnpm data:backup restore store-<日時>.json
 # 最初のユーザー（管理者）の作成（Cognito。手元で 1 回だけ。環境変数と手順は「最初のユーザー（Cognito）」の節）
 pnpm initial-user
 
-# 既存ユーザーのロールの移行（worker → admin。AWS は operations.md 8.7、ローカルは下の「ロールの移行（ローカル）」）
+# 既存ユーザーのロールの移行（worker → admin。ローカルは下の「ロールの移行（ローカル）」）
 pnpm migrate-user-roles
 
-# 既存の通知の移行（ハウスの補完と、ハウスごとのカウンターの再集計。AWS は operations.md 8.8。ローカルのファイル〔PERSISTENCE=file〕は、ハウスの補完だけ）
+# 既存の通知の移行（ハウスの補完と、ハウスごとのカウンターの再集計。ローカルのファイル〔PERSISTENCE=file〕は、ハウスの補完だけ）
 pnpm migrate-notification-counters
 
-# 以前の論理削除で、設備の記録が残っている設備を、削除の要求にする（D-28。AWS は operations.md 8.14。ローカルのファイル〔PERSISTENCE=file〕は、ファイルの設備を移す。MIGRATE_DRY_RUN=true で、件数だけを確認）
+# 以前の論理削除で、設備の記録が残っている設備を、削除の要求にする（D-28。ローカルのファイル〔PERSISTENCE=file〕は、ファイルの設備を移す。MIGRATE_DRY_RUN=true で、件数だけを確認）
 pnpm migrate-deleted-equipment
 
 # Lint / 型検査 / フォーマット
@@ -137,7 +137,6 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
   2. `pnpm --filter @smart-farm/infra run deploy:oidc`（開発サイトのロールの信頼条件を、`environment:development` に更新し、本番サイトのロールを作る。**開発サイトのロールは、置き換わらない**）。このコマンドの前に、`develop` に、ワークフローの改名（`deploy-development.yml`）が入っていること
   3. 「Deploy development」を実行して、開発サイトのデプロイが成功することを確認する。開発サイトの全リソースの `Environment` タグの値が、`development` に変わる（リソースの置き換えは、ない。`diff` で、タグの変更だけであることを確認できる）
   4. 古い Environment `evaluation` を削除する
-- **状態: 実施済み**（2026-10-22。ユーザーが実施）。差分は想定どおり（置き換えなし）。「Deploy development」が成功し、`/health`・ログインを確認した。Environment `production`（ブランチ `main` のみ・承認者 T-Ishikawa-R・本番のロールのシークレット）も、作成済み（operations.md 9.9）
 - **開発サイトに、PR の前に、ブランチを選んでデプロイする**: Actions の「Deploy development」→ Run workflow → 「Use workflow from」で、ブランチ（`feature/*`・`release/*`・`hotfix/*`・`develop`）を選ぶ。コマンドなら `gh workflow run deploy-development.yml --ref <ブランチ>`。`main` は、選べない（Environment の制限）。確認のあとは、`develop` をデプロイして戻す
 
 ### トラブルシューティング（GitHub Actions の「AWS の認証（OIDC）」の失敗）
