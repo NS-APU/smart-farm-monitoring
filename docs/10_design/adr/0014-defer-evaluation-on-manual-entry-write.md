@@ -5,7 +5,7 @@
 - 更新（2026-11-28。Issue #591。ユーザーの判断。本文の決定 1〜3・結果・代替案は、この更新を反映した現在の内容に整理した）: **手動入力の保存・修正・削除（`deferred`）では、応答の前に、「現在」（短期の評価）だけを同期して評価する**。影響する設備とハウスの、短期の結果だけを、直近 7 日の観測値（定期の評価は 90 日）で評価して保存する（`evaluateCurrent`）。「期間の評価」（長期の結果）と、状態の変化の処理（通知・連携・記録）は、これまでどおり、定期の評価（JB-02）が行う。応答の評価の状態は `CURRENT`（失敗したときは `DEFERRED`）。評価結果の保存は、評価の日時が新しいときだけ行う（遅れて終わった古い評価が、新しい結果を上書きしない）。設備・ステータスコード・判断基準の登録・修正・削除は、これまでどおり、評価しない。詳細は、下の「更新（#591）」
 - 更新（2026-11-30。#602）: 手動入力の保存の直後に、応答の前に評価する「現在」の対象を、**重点 3 観点（収穫精度・収穫速度・環境適応性）だけ**にする（操作性・メンテナンス性・安全性は、「現在」の評価を行わない。3-2 の「短期を持つ 6 観点」は、この更新で、3 観点になる）。保存の直後に、そのロボットの直近 7 日分の、収穫量の日ごとの値も更新する。詳細は [ADR-0028](./0028-dashboard-improvement.md)（実装は #608・#607）
 - 更新（2026-12-02。#619）: 「現在」を持つ観点が、**重点 2 観点（収穫速度・環境適応性）だけ**になった（収穫精度の「現在」は、評価ごとやめた）。保存の直後に評価する「現在」の対象も、この 2 観点になる。詳細は [ADR-0028](./0028-dashboard-improvement.md)
-- 関連: [ADR-0002](./0002-deployment-serverless.md)、[ADR-0009](./0009-lambda-production-assembly.md)、[ADR-0011](./0011-jobs-eventbridge-lambda.md)、[functional-requirements.md](../requirements/functional-requirements.md) の FR-4.1.5、[as-built.md](../architecture/as-built.md)
+- 関連: [ADR-0002](./0002-deployment-serverless.md)、[ADR-0009](./0009-lambda-production-assembly.md)、[ADR-0011](./0011-jobs-eventbridge-lambda.md)、[functional-requirements.md](../requirements/functional-requirements.md) の FR-4.1.5、[dev_spec.md](../functions/dev_spec.md) 9.2・9.3
 
 目的: 手動入力の保存・修正・削除と、設備・ステータスコード・判断基準の登録・修正・削除の応答を、データの量に左右されずに速くするため、AWS では、**全期間の評価の再計算を**、応答の前に行わない決定と、その影響を残す（手動入力は、「現在」だけを、応答の前に評価する。#591）。
 
@@ -94,4 +94,4 @@
 - JB-02（全設備の評価）は、データが増えると、実行時間が延びる（30 日分のデータで、Lambda の実行記録（REPORT）の 5 分間隔の実行が、約 3.6〜4.6 秒。JB-02 の実行と推定。ジョブの上限は 300 秒）。上限に近づく前に、評価の読み出し量そのもの（90 日分の観測値）を減らす方法（集計の事前計算など）を、別に検討する。
 - 手動入力の削除の応答は、保存・修正と同じ形（200。`entry` は、削除済みの入力）で、評価の状態と関連する観点のステータスを含む（#150。以前は 204 で、含められなかった）。応答の前に、関連する観点のステータスの読み出しが、1 回加わる。
 - 設備・ステータスコード・判断基準の変更後の評価を、応答から外すため、これらの応答の時間は、データの量に左右されない。AWS での所要時間・応答時間の実測は、未確認。
-- 影響を受けるドキュメント: functional-requirements.md（FR-4.1.5）・functional-specification.md・human-in-the-loop.md・dev_spec.md・as-built.md・operations.md（環境変数）・ui-design-guidelines.md・test-spec/・document-index.md。
+- 影響を受けるドキュメント: functional-requirements.md（FR-4.1.5）・functional-specification.md・human-in-the-loop.md・dev_spec.md・operations.md（環境変数）・ui-design-guidelines.md・test-spec/・document-index.md。

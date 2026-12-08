@@ -17,14 +17,14 @@
 
 ### 概要
 
-- ローカル実行用のアダプタ（ポートの実装）の振る舞いを、ポートの契約に沿って検証する単体テスト。`as-built.md` では、Repository 以外のアダプタの契約は本ファイルで検証すると定めている（Repository は `repository-contract.test.ts`）。
+- ローカル実行用のアダプタ（ポートの実装）の振る舞いを、ポートの契約に沿って検証する単体テスト。Repository 以外のアダプタの契約は、本ファイルで検証する（Repository は `repository-contract.test.ts`）。
 - 共通の準備: 固定の現在時刻 `NOW`（2026-10-09T03:00:00Z）で `createControllableClock(NOW)` を作り、時刻を進める操作はこの時計で行う（実時間は待たない）。メモリ上のリポジトリは `createLocalRepositories`。ファイルサーバーのモックは、テストごとの一時ディレクトリ（`robot/` に `a.json`・`b.json`、サブディレクトリ `subdir`）に作る。FormatProfile のテストは、`tests/fixtures/file-server/` の合成データ（`robot/robot-sample-001.json`・`robot-sample-002-partial.json`・`robot-sample-003-broken.json`、`environment-sensor/sensor-sample-001.csv`・`sensor-sample-002-invalid.csv`・`sensor-sample-003-bad-header.csv`）を読む。ロボット ID・センサー ID は `tests/support/builders.ts` の `ROBOT_ID`・`SENSOR_ID`。
 - パスワード・秘密情報には、明らかにダミーの値（`Dummy-Passw0rd-a`・`dummy-secret` など）を使う。
 - 実時間に依存するテストは、システム時計（U-adapters-001。5ms 待つ）と、固定を解除した時計（U-adapters-005・006。20ms 待つ）のみ。
 
 ### 関連する UC
 
-UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（根拠: `as-built.md` の「UC とテストの対応」で、本ファイルは、UC-08・09 の FormatProfile・ファイルサーバーのモック、UC-11 の農業情報基盤のモック、UC-13 のローカルの認証を担うとされている。ファイルサーバーのモックの接続テストは UC-15 の接続テスト、Web Push のダミーの配信・購読の無効は UC-23 の通知の配信に関わる。最初のユーザーの作成は UC-13・UC-14 の事前条件。時計・識別子・秘密情報・停止の再現・構造化ログ・合成データは、UC に直接対応しない基盤: 開発・テスト用の差し替え部品）。
+UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイルは、UC-08・09 の FormatProfile・ファイルサーバーのモック、UC-11 の農業情報基盤のモック、UC-13 のローカルの認証を担う。ファイルサーバーのモックの接続テストは UC-15 の接続テスト、Web Push のダミーの配信・購読の無効は UC-23 の通知の配信に関わる。最初のユーザーの作成は UC-13・UC-14 の事前条件。時計・識別子・秘密情報・停止の再現・構造化ログ・合成データは、UC に直接対応しない基盤: 開発・テスト用の差し替え部品）。
 
 ### テスト詳細
 
@@ -619,7 +619,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 
 ### 関連する UC
 
-UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-20）のキーワード検索の判定。U-seeded-data-007〜009。as-built.md の「そのほか」の行は、このファイルを開発用 API のデータ投入のテストとして挙げている）。データ投入の関数（U-seeded-data-001〜006）は、（UC に直接対応しない基盤: 開発用 API・E2E のデータ投入）。
+UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-20）のキーワード検索の判定。U-seeded-data-007〜009）。データ投入の関数（U-seeded-data-001〜006）は、（UC に直接対応しない基盤: 開発用 API・E2E のデータ投入）。
 
 ### テスト詳細
 

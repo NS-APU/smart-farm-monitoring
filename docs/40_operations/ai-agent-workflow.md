@@ -49,7 +49,7 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 | 更新するもの | 内容 |
 | ------------ | ---- |
 | `docs/30_quality/test-spec/` | 追加・変更したテストの仕様（UC ごとの `e2e/`・層ごとの `unit-integration/`・`stress.md` など。テスト名は、コードと一致させる。件数・実測・Issue 番号は書かない） |
-| `docs/00_project/commands.md`・`docs/10_design/architecture/as-built.md` | `pnpm test:unit` の件数・E2E の件数・カバレッジの数値 |
+| `docs/00_project/commands.md` | `pnpm test:unit` の件数・E2E の件数・カバレッジの数値 |
 | `docs/00_project/document-index.md` | ドキュメントを追加・移動・削除したとき |
 
 件数は、`npx vitest list`（単体・結合）と `npx playwright test --list`（E2E）の結果と、`pnpm test:unit` の実測で確認する。

@@ -201,7 +201,7 @@ ROLE_DEFINITIONS_JSON が不正なケース（it.each）。共通の操作と期
 
 ### 概要
 
-組み立て・永続化・初期データ・Node サーバー・Lambda ハンドラの、実行時の結合部分を、実際のコンテナ・HTTP・ファイルで確かめる単体テスト（as-built.md では、`runtime.test.ts`・`config.test.ts` が、組み立て・Node サーバー・Lambda ハンドラ・設定のテストとされている）。
+組み立て・永続化・初期データ・Node サーバー・Lambda ハンドラの、実行時の結合部分を、実際のコンテナ・HTTP・ファイルで確かめる単体テスト（`runtime.test.ts`・`config.test.ts` が、組み立て・Node サーバー・Lambda ハンドラ・設定を担う）。
 
 - 共通の環境変数 `ENV`: APP_MODE 'test'、LOG_LEVEL 'error'、PORT '0'（空いているポートを使う）、FILE_SERVER_DIR（一時ディレクトリ配下の smart-farm-runtime-test）、初期ユーザー（`tests/support/test-constants.ts` の TEST_USER: ID 'test-user'、名前 'テストユーザー'、パスワード 'Dummy-Passw0rd-test'。ダミー値）。
 - 時計の固定: 一部のテストで `createControllableClock(TEST_NOW)`（2026-10-09T03:00:00Z）。ログは `NULL_LOGGER`（スケジューラのテストだけ、`info` を記録するロガー）。ID は、デモデータのテストで `createSequentialIdGenerator`。

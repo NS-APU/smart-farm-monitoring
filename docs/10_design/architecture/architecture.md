@@ -654,7 +654,7 @@ D-08（変わった分だけ取り込む）と、認証情報の状態確認で�
 | 入力・応答の検証 | **Zod**（`src/shared/` のスキーマを、API の境界・フロントエンドの応答の検証・フォームの検証で共有する。coding-standards.md の、外部入力を境界で検証する規約） | - | Zod 4系 |
 | Formatter / Linter | Prettier、ESLint（flat config + typescript-eslint）、oxlint（フロントエンドのアクセシビリティ（jsx-a11y）の検査のみ。`eslint-plugin-jsx-a11y` の代わり。ライセンスの確認の結果）。詳細は [coding-standards.md](../../20_development/coding-standards.md) | Biome | 最新の安定版（実装の開始時に確認）。oxlint は 1.84系 |
 
-- 実装で使っている依存と版は、[as-built.md](as-built.md) の「技術スタックの実際の版」を参照する（この表は、技術選定の記録。実装との差は、as-built.md の「設計との差分」に記録する）
+- 実装で使っている依存と版は、`package.json`・`pnpm-lock.yaml` と、[dev_spec.md](../functions/dev_spec.md) 1.3 を参照する（この表は、技術選定の記録）
 - バージョンの情報は、第三者の記事にもとづく。実装の開始時に、各パッケージの公式のレジストリで確認し、ロックファイルで固定する
 - 定期的に、脆弱性の診断（`npm audit` や Dependabot など。[security.md](../../20_development/security.md)）とバージョンの更新を行う
 
