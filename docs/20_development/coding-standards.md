@@ -17,7 +17,7 @@
 | 項目 | 内容 |
 |------|------|
 | Formatter | Prettier。設定は最小限（既定値を基本とし、変えるものは設定ファイルに理由を書く） |
-| Linter | ESLint（flat config）+ typescript-eslint（型情報を使う `strict` 系のルール）。React には `eslint-plugin-react-hooks`。アクセシビリティ（jsx-a11y）のルールは、oxlint（`.oxlintrc.json`）で検査する（`eslint-plugin-jsx-a11y` は、MPL-2.0 の axe-core に依存するため使わない）。`pnpm lint` が、ESLint と oxlint の両方を実行する |
+| Linter | ESLint（flat config）+ typescript-eslint（型情報を使う `strict` 系のルール）。React には `eslint-plugin-react-hooks`。アクセシビリティ（jsx-a11y）のルールは、oxlint（`.oxlintrc.json`）で検査する（`eslint-plugin-jsx-a11y` は、MPL-2.0 の axe-core に依存するため使わない）。`pnpm lint` が、ESLint と oxlint の両方を実行する。oxlint の例外の指定は、`oxlint-disable-next-line` を使う（`eslint-disable` だと、ESLint が未使用の指示と報告するため） |
 | 型チェック | TypeScript の `strict` を有効にする。加えて `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch` を有効にする |
 | 設定ファイルの場所 | リポジトリ直下（`eslint.config.js`、`.oxlintrc.json`、`.prettierrc`、`tsconfig.json`）。パッケージごとの設定は、直下の設定を継承する |
 | 実行 | `pnpm` のスクリプトとして `lint`、`format`、`typecheck` を用意し、CI で実行する（コマンドは [commands.md](../00_project/commands.md)） |
@@ -55,6 +55,7 @@
 - 依存の向きは [architecture.md](../10_design/architecture/architecture.md) の設計（提示・インフラ → アプリケーション → ドメイン）に従う。ドメインのコードは、AWS SDK・Hono・React に依存させない（ポートを介して使う）
 - `export` は、必要なものだけにする。ディレクトリごとの `index.ts` で何でも再公開しない（循環参照を避ける）
 - ESM（`import` / `export`）を使う。循環参照を作らない
+- 相対 import は、拡張子つき（`./x.ts`）で書き、型は `import type` を使う（Node の型の除去・`verbatimModuleSyntax`・`erasableSyntaxOnly` と合わせるため）。`enum`・namespace・パラメータプロパティは使わない
 - `shared/` には、バックエンドとフロントエンドの双方で使うコードのみを置く
 
 ## 型とデータ
@@ -112,6 +113,8 @@
 
 - 追加・更新・削除は、目的と選定理由をPRに記載し、事前に確認を取る（AGENTS.md の「必ず事前確認が必要なこと」）
 - メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む）。依存を追加・更新したら、`pnpm licenses list`（[commands.md](../00_project/commands.md)）で、ライセンスを再確認する
+- **例外: `web-push`（MPL-2.0）は、Web Push の送信のために、例外として認める**。条件: (1) ライブラリの中身を変更しない（`pnpm patch`・ソースの書き換え・フォークをしない）。(2) サーバー側（Lambda）だけで使い、画面の配布物には含めない。(3) 版を固定し、更新するときは、ライセンスを再確認する。経緯は [ADR-0019](../10_design/adr/0019-notification-rules.md)
+- pnpm の公開後の待機期間（`minimumReleaseAge`。pnpm 12 の組み込みの既定は 1440 分〔1 日〕）に満たない版は、使わない。回避するための除外（`minimumReleaseAgeExclude`）は、追加しない
 - 標準ライブラリや既存の依存で足りる場合は、新しい依存を追加しない
 - バージョンは固定し（`pnpm-lock.yaml` を管理する）、脆弱性診断（`pnpm audit`、Dependabot）を定期的に実行する
 - 依存は、必要な範囲だけを import する（Lambda のバンドルサイズ・起動時間への影響を抑える）。AWS SDK は v3 のモジュール単位のパッケージを使う

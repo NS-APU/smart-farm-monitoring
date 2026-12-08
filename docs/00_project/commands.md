@@ -1,6 +1,6 @@
 # よく使うコマンド
 
-目的: 開発で繰り返し使うコマンドをまとめる。コマンドを追加・変更したら、実際に動くことを確認してから更新する。以下は、すべて実行して動作を確認したもの（2026-10-10、Node.js v25.9.0 / pnpm 12.8.2 / Windows）。構成の詳細は [dev_spec.md](../10_design/functions/dev_spec.md)。
+目的: 開発で繰り返し使うコマンドをまとめる。コマンドを追加・変更したら、実際に動くことを確認してから更新する。以下は、すべて実行して動作を確認したもの（2026-10-10、Node.js v25.9.0 / pnpm 12.8.2 / Windows）。構成の詳細は [dev_spec.md](../10_design/functions/dev_spec.md)（ローカル実行構成）。
 
 ## 前提
 
@@ -325,7 +325,7 @@ Lambda を AWS につなぐ前の確認の方法として、**手元のバック
 
 - 初期ユーザーは、ユーザーが1人もいないときだけ作られる。`PERSISTENCE=file`（`.env.example` の既定）では、`.local-data/store.json` にユーザーが保存されるため、2回目以降の起動で `.env` のユーザーIDやパスワードを変えても、反映されない（変えるときは、ログイン後に、ユーザー管理（SC-14）で、パスワードを再設定する。または、`.local-data/store.json` を削除して、作り直す）
 - `INITIAL_USER_*` を指定しないと、ユーザーが作られず、ログインできない
-- 初期ユーザーのロールは、既定の管理者 `admin`（全権限）。既定のロールは、管理者 `admin`・一般 `general`（手動入力のみ）の 2 つ（ADR-0013）。`ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` で変えられる（dev_spec.md 3.3）
+- 初期ユーザーのロールは、既定の管理者 `admin`（全権限）。既定のロールは、管理者 `admin`・一般 `general`（手動入力のみ）の 2 つ（ADR-0013）。`ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` で変えられる（`.env.example`・`src/backend/runtime/config.ts`）
 - **ロールの移行（ローカル）**: ロールを 2 つに分ける前に作った `.local-data/store.json` のユーザーは、ロールが `worker` のままで、権限がなくなる。次のどちらかで直す。(1) `$env:PERSISTENCE='file'; pnpm migrate-user-roles`（`DATA_FILE` の既定は `.local-data/store.json`。`MIGRATE_DRY_RUN=true` で、人数の確認だけ）。(2) `.local-data/store.json` を消して、`.env` の初期ユーザーを作り直す（データも消える）。開発サーバーを止めてから実行する
 - パスワードは、ハッシュ化（scrypt）して保存し、ログに出さない（security.md）。実際の運用では、`.env.example` のダミー値を使わず、別の値にする
 
@@ -433,7 +433,7 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 
 ## 環境変数
 
-必要な環境変数は、リポジトリ直下の `.env.example` に変数名とダミー値を記載する。実際の値は `.env` に記載し、Git管理には含めない（詳細は [security.md](../20_development/security.md)を参照）。各変数の意味は dev_spec.md 3.3。
+必要な環境変数は、リポジトリ直下の `.env.example` に変数名とダミー値を記載する。実際の値は `.env` に記載し、Git管理には含めない（詳細は [security.md](../20_development/security.md)を参照）。各変数の意味は、`.env.example` のコメントと `src/backend/runtime/config.ts`。
 
 ## 外部サービス
 

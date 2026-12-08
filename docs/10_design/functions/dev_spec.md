@@ -1,137 +1,14 @@
 # 開発仕様書
 
-目的: アプリを実装・テストするための仕様詳細を定める。ディレクトリ・パッケージ構成、モジュールとポート／アダプタの対応、AWS なしで動かすローカル実行構成、未確定事項の暫定仕様（採用値と根拠）、ユースケースと画面・API・ジョブの対応、テスト構成を示す。
+目的: アプリを実装・テストするための仕様詳細を定める。モジュールとポート／アダプタの対応、AWS なしで動かすローカル実行構成、未確定事項の暫定仕様（採用値と根拠）、ユースケースと画面・API・ジョブの対応、テスト構成を示す。
 
 > **この文書の位置づけ**
 > - 画面・API・ジョブの振る舞いは [functional-specification.md](./functional-specification.md)、構成の方針は [architecture.md](../architecture/architecture.md)、データ項目は [data-dictionary.md](../data/data-dictionary.md)、観点・判断基準は [viewpoint/](../viewpoint/) に従う。ここには**重複して書かず**、開発のために決めた事項（構成、ローカル実行、暫定の採用値、テスト）のみを書く
 > - 要件・ユースケース・設計のうち、発注者への確認が必要な事項（Q-番号）は、4章に**暫定の採用値と根拠**を示す。確認の結果で変わる場合は、4章の「実装の場所」の1か所（設定・定数・アダプタ）を変える
-> - 基礎部分（本書の初版）に続き、全ユースケース（UC-01〜UC-24）を実装した。実装した範囲と、残りの課題は、8章に示す
-> - 作成した日: 2026-10-09。技術スタックは [ADR-0005](../adr/0005-tech-stack.md) に従う
-
-## 1. ディレクトリ・パッケージ構成
-
-### 1.1 リポジトリ構成
-
-[directory-structure.md](../../00_project/directory-structure.md) に従い、`src/`（backend・frontend・shared）と `tests/` に分ける。
-
-```text
-smart-farm-monitoring/
-├── package.json / pnpm-workspace.yaml / pnpm-lock.yaml   # pnpm ワークスペースのルート（ツール類は開発用の依存）
-├── tsconfig.json                 # TypeScript の共通設定（各パッケージが継承）
-├── eslint.config.js / .oxlintrc.json / .prettierrc / .prettierignore / .editorconfig
-├── vitest.config.ts              # 単体・結合テスト、カバレッジ
-├── playwright.config.ts          # E2E テスト
-├── playwright.stress.config.ts   # 負荷テスト（`pnpm test:stress`。6.5）
-├── playwright.csp.config.ts      # 画面の CSP の確認（`pnpm test:csp`。6.7）
-├── playwright.smoke.config.ts    # サーバーレス環境のスモークテスト・性能の実測（`pnpm test:smoke`。手動実行。6.6）
-├── dev-ports.ts                  # 開発サーバーのポート（Vite 5173・バックエンド 8787。環境変数 E2E_PORT_OFFSET で、両方をずらせる）。playwright.config.ts と vite.config.ts が共有
-├── .env.example                  # 環境変数の一覧（ダミー値）
-├── src/
-│   ├── shared/                   # @smart-farm/shared: フロントエンドとバックエンドで共有する定数・スキーマ・型
-│   │   ├── constants/            #   ステータス・観点・データ項目・メトリクス・権限・並べ替え・入力の上限
-│   │   ├── schemas/              #   Zod スキーマと型（設備・観測値・評価・判断基準・通知・認証・API・取り込み・監査）
-│   │   ├── errors.ts             #   共通のエラー型（AppError）と、検証・重複の生成関数
-│   │   └── time.ts・omit-undefined.ts・criteria-text.ts   #   時間の単位・タイムゾーン、値が undefined のキーを除く関数、判断基準の文言
-│   ├── backend/                  # @smart-farm/backend: Hono のバックエンド
-│   │   ├── domain/               #   ドメイン層（評価エンジン、通知の規則、品質判定）。外部に依存しない純粋なロジック
-│   │   ├── application/          #   アプリケーション層（ユースケース）とポート
-│   │   ├── infrastructure/       #   インフラ層（ポートのアダプタ。ローカル実装（local/repositories/ に集約ごとの Repository）、FormatProfile、ログ）
-│   │   ├── presentation/         #   提示層（Hono アプリ、ルート、領域ごとのハンドラ、認証・認可、共通エラー）
-│   │   └── runtime/              #   実行形態（設定、組み立て、Node サーバー、Lambda ハンドラ）
-│   └── frontend/                 # @smart-farm/frontend: React + Vite の SPA（pages/・components/・hooks/・api/・auth/・router/・push/・i18n/・styles/。public/ はサービスワーカー・マニフェスト・アプリのアイコン・テーマの初期適用スクリプト）
-├── tests/
-│   ├── unit/{shared,backend,frontend}/   # 単体テスト（src/ と同じ階層構成）
-│   ├── integration/                      # 結合テスト（Hono アプリ・サービス・Repository の契約）
-│   ├── e2e/                              # E2E テスト（Playwright。UC-NN-<英語の概略名>.ts と scenario-<英語の概略名>.ts。補助は support/）
-│   ├── stress/                           # 負荷テスト（Playwright。stress-NN-<英語の概略名>.ts。補助は support/。6.5）
-│   ├── smoke/                            # サーバーレス環境のスモークテスト・性能の実測（Playwright。smoke-NN-<英語の概略名>.ts。補助は support/。6.6）
-│   ├── fixtures/                         # 合成データ（HTTP のテスト用ファイルサーバーに置くファイル）
-│   └── support/                          # テストの補助（組み立て・データ生成・API のスタブ・画面の単体テストの描画）
-├── scripts/                      # 補助スクリプト（e2e-parallel.ts・e2e-parallel-args.ts: E2E の並列実行）
-└── test-result/                  # テストの出力（Git 管理外。カバレッジ、スクリーンショット、レポート、E2E_VIDEO=1 のときの動画）
-```
-
-### 1.2 パッケージ
-
-| パッケージ | パス | 役割 | 主な依存 |
-|------------|------|------|----------|
-| （ルート） | `/` | ツール（TypeScript、Vitest、Playwright、ESLint、Prettier）とテストの依存。アプリのコードは持たない | 開発用の依存のみ |
-| `@smart-farm/shared` | `src/shared/` | 定数・Zod スキーマ・型・共通のエラー。画面と API で同じ検証を使う（FR-4.1、FR-5.7）。サブパス公開（`@smart-farm/shared/schemas/criteria` のように、`index.ts` を介さない） | zod |
-| `@smart-farm/backend` | `src/backend/` | ドメイン・アプリケーション・インフラ・提示・実行形態 | hono、@hono/node-server、@hono/aws-lambda、web-push（3.6.7。Web Push の送信）、zod、shared |
-| `@smart-farm/frontend` | `src/frontend/` | SPA | react、react-dom、zod、shared。開発: vite、@vitejs/plugin-react |
-
-- 共通コードは、`exports: { "./*": "./*.ts" }` で、TypeScript のソースを直接公開する。ビルドなしで、Vite・Vitest・Node（型の除去）・tsc が同じソースを読む
-- 本体のコードは、拡張子つきの相対 import（`./x.ts`）と `import type` を使う（Node 24 の型の除去、`verbatimModuleSyntax`、`erasableSyntaxOnly` と整合させるため。`enum`・namespace・パラメータプロパティは使わない）
-
-### 1.3 実行環境・バージョン
-
-| 項目 | 内容 |
-|------|------|
-| Node.js | `engines: >=24`。コードは Node 24 の機能の範囲で書く（開発機は v25.9.0。同じコードで動作を確認した）。バックエンドは、Node の型の除去で、ビルドなしで `.ts` を直接実行する（`node --disable-warning=ExperimentalWarning src/backend/runtime/main.ts`） |
-| pnpm | 12.8.2（`packageManager`）。ロックファイル `pnpm-lock.yaml` で固定。pnpm の新しい版の公開から一定時間以内のパッケージを拒否する設定（供給網の保護）が有効で、その範囲外の版は使えない。回避するための除外設定は追加しない。`pnpm-workspace.yaml` に、ライセンス対応の `overrides`（`lightningcss: '-'`。Vite 8 が必須の依存として宣言する MPL-2.0 のパッケージを導入しない。1.5）と、`allowBuilds`（`esbuild: false`。インストール時スクリプトを実行しない）を置く |
-| TypeScript | 6.0.3（`~6.0.3`）。ADR-0005 は「6系または7系。周辺ツールの対応を確認して決める」。typescript-eslint 8.71 が TypeScript 6.1 未満のみ対応のため、6.0 系を採用した |
-| ESLint | 9.39.5（flat config、typescript-eslint 8.71 の `strictTypeChecked` + `stylisticTypeChecked`、react-hooks 7）。ESLint 10 は採用していない（以前は、`eslint-plugin-jsx-a11y` が未対応だったため。同プラグインは、ライセンス対応で外した。ほかの依存の ESLint 10 への対応は、未確認） |
-| oxlint | 1.84（`~1.84.0`）。`jsx-a11y` のルール（アクセシビリティ）の検査のみに使う。`eslint-plugin-jsx-a11y` は、axe-core（MPL-2.0）に依存するため、使わない。設定は `.oxlintrc.json`（1.4・1.5） |
-| Vitest / Vite | Vitest 4.1.12（ADR-0005 の 4系）、Vite 8.3 系（`~8.3.1`）、`@vitest/coverage-v8`。CSS の最小化は esbuild（`esbuild ^0.28.0`。`src/frontend/vite.config.ts` の `build.cssMinify: 'esbuild'`。Vite の既定の lightningcss は、MPL-2.0 のため使わない） |
-| Playwright | 1.64（chromium） |
-| React | 19.3、`react-dom` 19.3 |
-| Hono | 4.13、`@hono/node-server` 2.1、`@hono/aws-lambda` 1.0（`hono/aws-lambda` が非推奨のため、同じ Hono プロジェクトのアダプタを使う） |
-| Zod | 4.6 |
-| web-push | 3.6.7（固定）。Web Push の本文の暗号化（RFC 8291）と VAPID の署名・送信。**ライセンスは MPL-2.0**（弱いコピーレフト）。改変せず（`pnpm patch` などで中身を変えない）、サーバー側（Lambda）だけで使い、配布物（画面）には含めない。MPL-2.0 は 0 件にしていた運用の、唯一の例外（ユーザーが了承）。型定義は配布物にないため、使う範囲だけを `src/backend/infrastructure/web-push/web-push.d.ts` に宣言する。4.0.0 は、公開から日が浅く（2026-11-06）、見送った |
-
-### 1.4 TypeScript・Lint・フォーマット・テストの設定
-
-| 項目 | 内容 |
-|------|------|
-| tsconfig | ルートの `tsconfig.json` に共通の設定（`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch`、`noImplicitReturns`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax`、`erasableSyntaxOnly`、`isolatedModules`）。`src/shared`・`src/backend`・`src/frontend`・`tests` の各 `tsconfig.json` が継承し、`lib`・`types`・`jsx` のみ変える |
-| ESLint | `eslint.config.js`（flat config）。型情報つきの strict 系ルール、`no-console`（ログは共通のロガー）、`enum` の禁止。**依存の向きを `no-restricted-imports` で強制する**: ドメイン・共通コードは Hono・React・AWS SDK・Node 標準・外側の層を import できない。アプリケーション層は Hono・React・AWS SDK・インフラ・提示・実行形態を import できない。フロントエンドは backend を import できない |
-| oxlint | `.oxlintrc.json`。`jsx-a11y` プラグインの、eslint-plugin-jsx-a11y の推奨設定と同じルール・オプション（31 ルール）のみを有効にする。`pnpm lint` は、`eslint .` に続けて `oxlint -c .oxlintrc.json src/frontend` を実行する。例外の指定は、`oxlint-disable-next-line` を使う（`eslint-disable` だと ESLint が「未使用の指示」と報告するため） |
-| Prettier | `.prettierrc`（シングルクォート、100桁、末尾カンマ）。`docs/`・Markdown・`tests/fixtures/`（意図的に不正な形式のファイルを含む）・`test-result/` は対象外 |
-| Vitest | `vitest.config.ts`。プロジェクトを2つ持つ: `node`（`tests/unit/{shared,backend}`・`tests/integration`）、`frontend`（`tests/unit/frontend`、jsdom）。カバレッジは v8、出力は `./test-result/coverage` |
-| Playwright | `playwright.config.ts`。`tests/e2e/UC-NN-*.ts`・`tests/e2e/scenario-*.ts`、video は既定で撮らない（`E2E_VIDEO=1` で撮る）、出力は `./test-result/e2e`、HTML レポートは `./test-result/playwright-report`。バックエンドと、フロントエンド（本番ビルドを `vite preview` で配信）を起動して実行する。並列実行は `pnpm test:e2e:parallel`（6章） |
-
-### 1.5 スクリプト
-
-コマンドの詳細と実行結果は [commands.md](../../00_project/commands.md)。
-
-| スクリプト | 内容 |
-|------------|------|
-| `pnpm test` | 単体・結合テスト（カバレッジつき）→ E2E テスト。カバレッジレポートを `./test-result/` に出力 |
-| `pnpm test:unit` / `pnpm test:e2e` | それぞれのみ |
-| `pnpm data:backup` | データファイル（`PERSISTENCE=file`）のバックアップ・一覧・復元（`backup`・`list`・`restore`。手順は [backup-restore.md](../../40_operations/backup-restore.md)） |
-| `pnpm test:stress` | 負荷テスト（大量データの状態で、全ユースケースの操作の応答時間を計測する。6.5。結果は `./test-result/stresstest.result.log`） |
-| `pnpm test:csp` | 画面の CSP の確認（本番ビルドの画面に、CloudFront と同じ CSP を付けて、主な画面を一巡し、違反が出ないことを確認する。6.7） |
-| `pnpm test:smoke` | サーバーレス環境（評価環境）のスモークテスト・性能の実測（6.6。手動実行。結果は `./test-result/smoketest.result.log`） |
-| `pnpm lint` / `pnpm typecheck` / `pnpm format` | ESLint と oxlint（jsx-a11y）、型検査（共通・backend・frontend・tests）、Prettier |
-| `pnpm dev:backend` / `pnpm dev:frontend` / `pnpm build` | ローカルのバックエンド、Vite の開発サーバー、フロントエンドのビルド |
 
 ## 2. モジュールとポート／アダプタ
 
-### 2.1 層と依存の向き
-
-依存は内向き（提示・インフラ → アプリケーション → ドメイン。[architecture.md](../architecture/architecture.md) 3.2、[ADR-0001](../adr/0001-modular-monolith-ports-and-adapters.md)）。ドメインは、SDK・Hono・React に依存しない。
-
-| 層 | ディレクトリ | 内容 |
-|----|--------------|------|
-| ドメイン | `src/backend/domain/` | `evaluation/`（観点の定義、メトリクスの算出、判定、集計、診断メッセージ、評価の単位ごとの評価）、`notification-rules.ts`、`observation-quality.ts`、`status-code.ts`。**純粋関数**。時刻・乱数・DB・ネットワークを使わない |
-| アプリケーション | `src/backend/application/` | ユースケース（サービス）、ポートの定義（`ports/`）、ジョブ、スケジューラ、動作設定（`settings.ts`）、初期データ |
-| インフラ | `src/backend/infrastructure/` | ポートの実装。`common/`（アダプタ共通の規則: 観測値・手動入力の絞り込みと並べ替え、ページ分割。ローカルと DynamoDB が共有）、`local/`（ローカルのアダプタ）、`dynamodb/`（DynamoDB の Repository。ADR-0007）、`cognito/`（Cognito の認証と資格情報。ADR-0008）、`format-profiles/`、`logging/`。そのほかの本番のアダプタ（Cognito・実ファイルサーバー等）は、同じポートの実装として、ここに追加する |
-| 提示 | `src/backend/presentation/` | Hono アプリ、ルート一覧、領域ごとのハンドラ（`handlers.ts`・`viewpoint-handlers.ts`・`manual-entry-handlers.ts`、設定・管理は `admin-handlers.ts` が、`equipment-`・`status-code-`・`criteria-`・`user-`・`ingestion-`・`push-subscription-handlers.ts` をまとめる）、ミドルウェア（`middleware.ts`）、認証・認可の補助（`auth-guards.ts`）、本文・クエリの読み取り（`request-parsing.ts`）、ETag（`etag.ts`）、共通のエラー形式、開発用 API（`dev-routes.ts`）。本番の経路は、インフラ層に依存しない（ESLint で強制。開発用 API の `dev-routes.ts`・`api-deps.ts` を除く） |
-| 実行形態 | `src/backend/runtime/` | 環境変数の検証（`config.ts`）、組み立て（`container.ts`）、Node サーバー、Lambda ハンドラ、起動のエントリ |
-
-### 2.2 モジュールとユースケースの対応（ADR-0001 の8モジュール）
-
-| モジュール | アプリケーション層のサービス | 主な責務 | UC |
-|------------|------------------------------|----------|----|
-| 取り込み | `ingestion/ingestion-service.ts`、`ingestion-admin-service.ts`（設定の参照・変更・状況）、`ingestion-settings.ts`、`file-server-credentials.ts`（認証情報から認証のヘッダーを組み立てる）、`equipment-connections.ts`（設備ごとの接続の保存先。設定のキー `ingestion.equipment-connections`）、`routing-file-source.ts`（設備ごとの接続と設備ごとのファイルパスで、HTTP のアダプタに振り分ける。接続が未設定の設備は、「接続先が設定されていません」の失敗にする〔共通の接続へのフォールバックはない。ADR-0026〕） | 取得 → 重複判定 → 解釈 → 検証 → 保存 → ログ → 評価の更新。再試行、失敗の通知。接続テスト。取り込み元ごとに独立して実行（定期の実行で、1つが想定外のエラーで失敗しても、他の取り込み元は実行し、エラーは、実行後にジョブへ伝える）。**設備ごとの接続の失敗は、設備ごとに分ける**（1 つの設備の失敗が他の設備を止めない。失敗した設備のファイルだけ再試行し、設備ごとの失敗のログ・最終の実行〔失敗〕を残す。通知は取り込み元ごとに 1 回。全設備の失敗は、取り込み元全体の失敗。ADR-0026）。設備ごとの接続・認証情報の管理、設備ごとの接続テスト | UC-08, 09, 15, 16, 24 |
-| 設備管理 | `equipment/equipment-service.ts`、`equipment/status-code-service.ts` | 設備の登録・編集・削除（論理）・階層の取得、ステータスコードの登録・編集・削除（論理）・一覧。変更後は、評価を更新し、変更履歴に記録 | UC-12, 17 |
-| 手動入力 | `manual-entry/manual-entry-service.ts`、`audit/audit-service.ts` | 検証・保存・修正・論理削除・一覧（検索・絞り込み・並べ替え・ページ分割）・変更履歴の記録と参照。保存後は、評価の更新・連携キューへの追加。項目のカタログと検証は `shared/constants/items.ts`・`shared/schemas/manual-entry.ts`（画面と共通） | UC-06, 07, 18 |
-| 評価 | `evaluation/evaluation-service.ts`、`criteria-service.ts`、`criteria-admin-service.ts`（判断基準の編集・既定値へ戻す）、`scope.ts` | 観測値の読み出し → 純粋関数の評価 → 保存 → 状態変化の検知 → 通知・連携キューへ | UC-01〜04, 19, 21 |
-| 通知 | `notification/notification-service.ts`、`push-subscription-service.ts` | 作成（状態変化は出来事で判定。取り込み系は 60 分の抑制）、一覧（経過・回復日時・メモの件数・読み込み時点）、既読（個別・一括〔`until` まで。件数つきの確認〕）、メモの追記・一覧、Web Push の購読の登録（暗号鍵つき）・解除・状態、配信（実配信・ダミー）と再送 | UC-05, 10, 22, 23, 24 |
-| 連携 | `federation/federation-service.ts` | 連携キューへの追加、非同期の送信、保留・再試行、結果の記録 | UC-11 |
-| 参照 | `query/dashboard-query.ts`、`viewpoint-query.ts`、`observation-query.ts` | ダッシュボード・観点の詳細・推移・満足度・計測データの一覧（保存済みの評価結果・観測値を読むだけ） | UC-01〜03, 20, 21 |
-| 認証 | `auth/access-policy.ts`、`auth/auth-service.ts`、`auth/user-service.ts` | ロール → 権限の方針、ログイン・更新・ログアウト、認証済みの利用者（権限つき）、ユーザーの登録・編集・削除（一覧は最終ログイン日時つき） | UC-13, 14 |
-| （横断）ジョブ | `jobs/job-runner.ts`、`jobs/scheduler.ts` | JB-01〜JB-05 の実行、時計に基づくスケジューラ | UC-08〜12, 24 |
+層と依存の向き、モジュールと責務は、[ADR-0001](../adr/0001-modular-monolith-ports-and-adapters.md)・[architecture.md](../architecture/architecture.md) 4 章、コーディング規約は [coding-standards.md](../../20_development/coding-standards.md)。
 
 ### 2.3 ポートとアダプタ
 
@@ -155,22 +32,13 @@ smart-farm-monitoring/
 
 `Repositories` の15種: 設備、ステータスコード、未登録のコード値の記録（SC-12-5）、判断基準（変更後）、観測値、評価結果（最新と状態変化）、通知（既読は利用者ごと）、取り込み（ファイルの記録・ログ）、連携キュー（ログ）、変更履歴、手動入力、ユーザー、閲覧の割り当て、Web Push の購読、設定。
 
-### 2.4 評価エンジンの構造（[architecture.md](../architecture/architecture.md) 7章）
+### 2.4 評価エンジンの構造
 
-`src/backend/domain/evaluation/`。観点の追加は、「観点の定義」（`viewpoints/`）と「判断基準の既定値」（`default-criteria.ts`。画面〔SC-13 の既定値の併記〕と共有するため `src/shared/constants/`）の追加で行う（NFR-2.7、NFR-8.2）。
-
-| 部品 | 内容 |
-|------|------|
-| `viewpoints/*.ts` | 観点の定義（`defineViewpoint`。主要メトリクスを省略すると、判定する指標と同じ）: 判定する指標、必須の入力、「現在」（短期評価）の窓の種類（重点 2 観点だけ）、ダッシュボードの主要メトリクス、メトリクスの算出関数（robot-health.md / house-health.md / operation-health.md の算出式）。ロボット7・ハウス1・評価の運用面2 |
-| `default-criteria.ts`（`src/shared/constants/`） | 判断基準の既定値（viewpoint/ の値）。閾値の型は上限型・下限型・範囲型。コードの判定ロジックに閾値を書かない |
-| `measures.ts` | 観測値 → 集計済みの入力（使う観測値の選択、手動入力の優先、合計・最新・平均・最悪のカテゴリ、データ活用度合いの入力） |
-| `grading.ts` | 閾値判定（境界は「以上」「未満」）、最も悪い判定、短期と長期の組み合わせ（不明を除く） |
-| `engine.ts` | 1つの視点の評価: 必須の入力の不足・算出不能 → 不明、最も悪い判定、診断メッセージ・推奨アクション |
-| `scope-evaluator.ts` | 評価の単位ごとに、全観点の長期（直近 24 時間〔旧「当日」〕・7・30・60・90日）と、重点 2 観点の短期（「現在」。最新の値。No.12）を評価 |
-| `worst-result.ts` | ハウスの結果: 配下の設備の結果から、観点・視点・期間ごとに、「不明」を除いた最も悪い結果を採る（D-19）。どの設備かを診断メッセージの先頭に示す（設備が複数のときだけ） |
-| `messages.ts` | 診断メッセージ・推奨アクションの文言（暫定。Q-010） |
+評価エンジンの構造は、[architecture.md](../architecture/architecture.md) 7 章を参照する。
 
 ## 3. ローカル実行構成（AWS なしで、E2E・負荷テストを動かす）
+
+起動の方法は [commands.md](../../00_project/commands.md)、環境変数は [`.env.example`](../../../.env.example) と `src/backend/runtime/config.ts`（変数の定義・検証・既定値）。
 
 ### 3.1 全体
 
@@ -192,63 +60,6 @@ flowchart LR
   CLK[操作できる時計] -.-> SV
   DEV[開発用 API /api/v1/dev/*] -.->|停止・遅延・時計・リセット| FS & FED & WP & CLK & REPO
 ```
-
-### 3.2 起動の方法
-
-| 形態 | 入口 | 用途 |
-|------|------|------|
-| Node サーバー | `runtime/main.ts`（`pnpm dev:backend`）。`startNodeServer()`（`runtime/node-server.ts`） | ローカル開発、E2E、負荷テスト |
-| Lambda ハンドラ | `runtime/lambda.ts`（`handler`）。`@hono/aws-lambda` の `handle` | 本番（関数の URL）。組み立ては最初の呼び出しで1回。`APP_MODE`・`PERSISTENCE` の明示が必須（未設定は `ConfigError`。`PERSISTENCE=file` は拒否。開発用 API・スケジューラは、指定にかかわらず無効。`SEED_MODE` は `ConfigError`）。初期化に失敗しても、失敗を保持せず、次の呼び出しで再試行する。`APP_MODE=production` は、DynamoDB・Cognito が必須（ADR-0009） |
-| デモ用の HTTP ファイル配信の Lambda ハンドラ | `runtime/demo-feed-http-lambda.ts`（`handler`。Function URL のペイロード形式 2.0）。ファイルの内容は `buildDemoFeedFiles`、パスは `application/demo/demo-feed-schedule.ts` の `DEMO_FEED_FILE_PATHS` | Function URL（認証なし。開発サイトだけ）から、`GET`・`HEAD` で、取り込み元ごとの `latest.json` を、リクエストごとに、現在の時刻から作って返す。`Last-Modified` は現在の区間の開始。`GET`・`HEAD` 以外は 405、定めたパス以外は 404。権限・環境変数なし（ADR-0025） |
-| デモの取り込みを HTTP 配信に向ける処理 | `runtime/demo-feed-connection.ts`（`parseDemoFeedUrl`・`applyDemoFeed`） | 配信の URL（スキーム・ホスト・ポートだけ）を、デモの設備（ロボット・環境センサー）ごとの接続（HTTP・認証なし）にし、`sourceFilePath` を設定する（すでにあれば、そのまま。デモの設備がなければエラー）。何度実行しても同じ（ADR-0025）。取り込み元の共通の接続は、設定しない（ADR-0026） |
-| 自前のファイルサーバー | 中核: `application/hosted-file-server/hosted-file-server.ts`（`createHostedFileServer`。トークンの参照名・大きさの上限の定数を含む）。保管先のポート: `application/ports/hosted-file-store-port.ts`。S3 の実装: `infrastructure/s3/s3-hosted-file-store.ts`（`createS3HostedFileStore`）。Lambda の入り口: `runtime/hosted-file-server-lambda.ts`（`handler`。Function URL のペイロード形式 2.0。`parseHostedFileServerEnv`） | Function URL から、`GET`・`HEAD`（読み取り用トークン）・`PUT`（書き込み用トークン。1 MiB まで・UTF-8 の JSON だけ。不正なら置かず、既存を残す）を受け、S3 の `files/<ファイルパス>` に保管する。認証は Bearer（2 種類のトークン。パラメータストアの `hosted-file-server/read-token`・`write-token`。カンマで 2 つまで併存。未設定は、すべて拒否）。405（メソッド）→ 401（認証）→ パスの検査 → 本文の検査の順。404 は、ファイルなし・規則に合わないパス（`GET`・`HEAD`）。保管先・秘密情報の障害は 503。ログにトークン・本文・パスを出さない。権限は、バケットの `GetObject`・`PutObject`・`ListBucket` と、トークンの読み出しだけ。DynamoDB・Cognito は使わない（ADR-0027）。環境変数 `HOSTED_FILE_SERVER_BUCKET`・`CREDENTIAL_PATH_PREFIX`。IaC: `infra/lib/file-server-stack.ts`（独立したスタック。同時実行数の上限 `SFM_FILE_SERVER_RESERVED_CONCURRENCY`。既定 10） |
-| 画面から置くファイル | 検査: `application/ingestion/ingestion-service.ts` の `inspectFile`（取り込みと同じ `toObservations` を、保存せずに使う）。置く: `ingestion-admin-service.ts` の `checkSourceFile`・`placeSourceFile`（設備・ファイルのパスの確認 → 検査 → 保管先へ → 変更履歴）。保管先: `HostedFileStorePort`（本番・開発サイト: S3〔`infrastructure/s3/`〕。ローカル・テスト: メモリ〔`infrastructure/local/memory-hosted-file-store.ts`〕）。API: `presentation/ingestion-handlers.ts`（本文を `c.req.text()` で、ファイルそのものとして読む） | 管理者が、SC-11 の設備の行から、ファイルを置く。置いたファイルは、ロボットの `PUT` と同じ場所（S3 の `files/<設備の sourceFilePath>`）に入り、取り込みが、そのまま読む。バケットが設定されていない本番は、機能なし（置こうとすると 503）。IaC: API の Lambda に、バケットへの `s3:PutObject`（`files/*`）だけを付ける（`infra/lib/evaluation-stack.ts` の `hostedFileBucket`）。環境変数 `HOSTED_FILE_SERVER_BUCKET` |
-| シミュレーション（一日を通して変化するデータの投入） | シナリオ: `application/simulation/scenario.ts`（`parseScenario`・`robotStateAt`・`advanceRobotTotals`・`sensorValuesAt`）・`standard-day.ts`（内蔵の標準シナリオ）。実行の中核: `application/simulation/simulator.ts`（`runSimulation`。時計・待つ・置く・回ごとの通知を引数で差し替える）。コマンド: `runtime/simulate-cli.ts`（`parseSimulateArgs`・`loadScenario`・`createHttpPut`・`runSimulateCli`）・`simulate-main.ts`（起動の入口）。ローカルのファイルサーバー: `runtime/dev-file-server.ts`（`startDevFileServer`・`runDevFileServerCli`）・`dev-file-server-main.ts`・`dev-file-server-tokens.ts`（ダミーのトークン） | `pnpm simulate` が、標準シナリオ（または JSON）に沿って、ロボット・環境センサーのファイルを作り、ロボットと同じ `PUT`（書き込み用の Bearer トークン）で置く。**計測日時は、置いた時刻**（実際の時計）で、**値は、シナリオの時刻**（日本時間の一日。倍速で短縮）に従う。累積（収穫数など）は、シナリオの日の 0 時に 0 に戻る。**置けるのは `/<robot\|environment-sensor>/sim-<名前>/<ファイル>.json` だけ**。ローカル以外は https と `--target development` が必要（`development` 以外の値・本番は、指定できない）。トークンは環境変数 `SIM_WRITE_TOKEN` だけ（出力・状態ファイルに出さない）。URL（ホスト名）は、出力しない。状態ファイル（既定 `.local-data/simulation-state.json`）で、`--resume`。`pnpm dev:file-server` は、メモリの保管先・ダミーのトークンで、同じ中核（`createHostedFileServer`）を、127.0.0.1 だけで起動する。手順: operations の 8.13・[simulation.md](../../40_operations/simulation.md) |
-| デモデータのコマンド | `runtime/demo-data-main.ts`（`pnpm demo-data seed [--days N] [--url URL]` / `use-http-feed [--url URL]` / `reset [--yes]`）。ロジックは `runtime/demo-data-cli.ts` | 評価環境のデモデータを、手元で、投入（`SEED_MODE=DEMO` と同じ内容。設備があれば何もしない）・リセット（ユーザー・`LOGINFAIL`・`JOBLOCK` 以外の全データを消す。`--yes` がなければ、件数だけ示す）する（ADR-0012）。AWS のエラーは、名前だけを出力する |
-| ジョブの Lambda ハンドラ | `runtime/job-lambda.ts`（`handler`） | EventBridge の入力 `{ jobId }` で、JB-01〜JB-05 を実行する（ADR-0011）。組み立ては、API の Lambda と同じ（`parseLambdaConfig`）。実行の前に、`job:{jobId}` のロック（DynamoDB のリース式。期限 360 秒）を取り、取れなければ、実行しない（`SKIPPED`）。失敗は例外を投げる（再試行しない）。入力が不正なときは、内容を出さずに拒否する |
-| 組み立て | `runtime/container.ts`（`createContainer(config, overrides)`） | 設定に応じて、アダプタを選び、サービスを組み立てる。テストは、時計・識別子・ログ・動作設定を差し替えて使う |
-
-### 3.3 環境変数
-
-起動時に Zod で検証する（`runtime/config.ts`。エラーには変数名のみで、値を含めない）。変数名とダミー値は `.env.example`。ハンドラの中で `process.env` を直接参照しない。
-
-| 変数 | 既定 | 内容 |
-|------|------|------|
-| `APP_MODE` | `local` | `local`／`test`／`production`。`production` は、`AUTH_PROVIDER=cognito` と `PERSISTENCE=dynamodb` が必須（満たさなければ `ConfigError`。ADR-0009）。開発用 API は、`DEV_API_ENABLED=true` と明示した場合だけ有効（`production` では、DynamoDB が必須で、`DEV_API_ENABLED=true` は `ConfigError`） |
-| `HOST`・`PORT` | `127.0.0.1`・`8787` | Node サーバーの待ち受け（`PORT=0` で空きポート） |
-| `AUTH_PROVIDER` | `local` | `local`（アプリ内の認証）／`cognito`（Amazon Cognito。ADR-0008）。`cognito` は、`COGNITO_USER_POOL_ID`・`COGNITO_CLIENT_ID` が必須で、`PERSISTENCE=dynamodb` が必要。`INITIAL_USER_*` とは併用不可 |
-| `PERSISTENCE` | `memory` | `memory`（メモリのみ）／`file`（`DATA_FILE` の JSON ファイル）／`dynamodb`（DynamoDB。`DYNAMODB_OBSERVATIONS_TABLE`・`DYNAMODB_MAIN_TABLE` が必須。ローカルの確認用に、`DYNAMODB_ENDPOINT`（DynamoDB Local）。`DEV_API_ENABLED` とは併用不可） |
-| `DATA_FILE` | `.local-data/store.json` | ファイル永続化の保存先（Git 管理外） |
-| `SEED_MODE` | `NONE` | `DEMO`: デモの設備・合成データ（3日分）・手動入力・評価・通知を投入（設備が1件もないときのみ） |
-| `INITIAL_USER_ID`・`INITIAL_USER_NAME`・`INITIAL_USER_PASSWORD` | なし | 最初のユーザー（4章 No.2）。3つそろえて指定する。パスワードは、パスワードの条件（FR-9.2）を満たす |
-| `ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` | 管理者 `admin`（全権限）・一般 `general`（手動入力のみ）の 2 ロール | ロールと権限の割り当て（4章 No.1）。初期ユーザーのロールの既定は、ユーザー管理の権限を持つ最初のロール（既定では `admin`。なければ、`INITIAL_USER_ROLE` の指定が必須） |
-| `DEV_API_ENABLED` | `false` | 開発用 API（3.8）を有効にするか。既定は無効。E2E（`playwright.config.ts`）・結合テスト（`tests/support/test-context.ts`）では、明示的に `true` にする。有効なときは、起動時に警告のログを出す。時刻を操作できる時計は、有効なときだけ作る（無効なときは、システム時計） |
-| `TRUSTED_PROXY_HOPS` | `0` | 信頼するプロキシの段数（0〜10）。0 は、`X-Forwarded-For` を信頼せず、接続情報（Node: 接続元のアドレス、Lambda: イベントの `sourceIp`）を使う。N は、`X-Forwarded-For` の末尾から N 番目の値（信頼するプロキシが付けた値）を、ログインの試行回数の制限の接続元とみなす（値の数が N に満たなければ使わない）。E2E は 1。**CloudFront → 関数の URL の構成では、`X-Forwarded-For` が切り詰められるため、使わない**（ADR-0010） |
-| `CREDENTIAL_STORE` | `memory` | 秘密情報の保管先（`memory`・`ssm`＝パラメータストア）。Lambda は、IaC が `ssm` を設定する。名前に SECRET・KEY を含めない |
-| `CREDENTIAL_PATH_PREFIX` | なし | `ssm` のときの、パスの接頭辞（先頭と末尾が `/`。`/sfm/<環境>/`。必須）。形式が不正なときは、設定エラー |
-| `HTTP_FILE_SOURCE_ALLOW_PRIVATE` | `false` | ファイルサーバー（HTTP）の接続先に、内部のアドレス（ループバック・プライベート・リンクローカル）を許可するか（ADR-0022）。ローカル・E2E・テストで、手元の HTTP サーバー（`pnpm dev:demo-feed`・テスト用ファイルサーバー）に接続するときだけ `true`。`APP_MODE=production` では、指定しても拒否する。開発サイト・本番には、設定しない |
-| `DEMO_FEED_PORT` | `8790` | `pnpm dev:demo-feed`（デモ用の合成データの HTTP 配信。127.0.0.1 だけ）のポート（0〜65535）。コマンドの引数 `--port N` でも指定できる。バックエンドは読まない（ADR-0025） |
-| `DEV_FILE_SERVER_PORT` | `8791` | `pnpm dev:file-server`（ローカルのファイルサーバー。127.0.0.1 だけ）のポート（0〜65535）。コマンドの引数 `--port N` でも指定できる。バックエンドは読まない |
-| `SIM_FILE_SERVER_URL` | なし | `pnpm simulate`（シミュレーション）の置き先の URL（スキーム・ホスト・ポートだけ）。引数 `--url` が優先する。バックエンドは読まない |
-| `SIM_WRITE_TOKEN` | なし（ローカルは、ダミーのトークン） | `pnpm simulate` が、`PUT` に使う書き込み用のトークン。**ローカル以外は必須**。引数・出力・状態ファイルには、出さない。バックエンドは読まない |
-| `HOSTED_FILE_SERVER_BUCKET` | なし（必須） | 自前のファイルサーバーの Lambda（`runtime/hosted-file-server-lambda.ts`）が、ファイルを保管する S3 のバケット名（3〜63 文字）。同じ Lambda は、`CREDENTIAL_PATH_PREFIX`（トークンのパラメータストアのパスの接頭辞。例 `/sfm/development/`）と `LOG_LEVEL`（任意）も読む。**API の Lambda も、読む**（画面から置くファイルの保管先。設定すると S3、未設定は、本番では機能なし〔置こうとすると 503〕・それ以外はメモリ）。ジョブの Lambda・ローカルのサーバーは、読まない（ADR-0027。IaC が設定する）。トークンの値は、環境変数に持たない |
-| `LOGIN_FAILURE_LIMIT` | `5` | 接続元ごとのログインの失敗の制限の回数（1〜100 の整数。範囲外は設定エラー。4章 No.3） |
-| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | 同じ制限の時間（分。1〜1440 の整数。範囲外は設定エラー。失敗の記録は、この時間で期限が切れる） |
-| `CLIENT_IP_HEADER` | 未指定 | 利用者の IP が入っているヘッダーの名前（英数字とハイフン。小文字にして使う）。指定すると、そのヘッダーの値（IP として正しいときだけ）を、ログインの試行回数の制限の接続元とみなす（`TRUSTED_PROXY_HOPS`・接続情報より優先）。評価環境は、CloudFront の Function が入れる `x-sfm-viewer-ip`（ADR-0010） |
-| `ORIGIN_VERIFY_SECRET` | 未指定 | CloudFront が、オリジンに付ける秘密のヘッダー（`x-sfm-origin-secret`）の値（英数字 32〜128 文字）。指定すると、API は、値が一致しない呼び出しを、`/health` を含めて、本文なしの 403 で拒否する。**ローカル・テスト用**（Lambda では、起動しない） |
-| `ORIGIN_VERIFY_ARN` | 未指定 | 上の秘密の値を保管している Secrets Manager の秘密の ARN（秘密の値ではない）。API の Lambda が、コールドスタートの 1 回だけ、読む。**本番の API の Lambda は、必須** |
-| `INGESTION_STOP_NOTIFICATION_ENABLED` | `true` | 新しいデータが届かない取り込み元を、「データ取得停止」として通知するか（4章 No.34） |
-| `FEDERATION_MODE` | `mock` | 農業情報基盤との連携の方式（`mock`: モック〔ローカル・テスト〕／`ngsi-ld`: NGSI-LD のアダプタ。接続先・テナント・context は、設定から読む。ADR-0024） |
-| `INGESTION_FUTURE_TOLERANCE_MINUTES` | `5` | 取り込みの計測日時の未来の許容（分。0〜60 の整数。範囲外は設定エラー）。受信より、これを超えて先の計測日時は、不正にする。手動入力は、5 分固定（4章 No.13。ADR-0016 の D-13） |
-| `INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED` | `true` | ファイル単位の失敗（読み取り不可・形式違い・大きすぎる）も、取り込み失敗として通知するか（4章 No.35） |
-| `SCHEDULER_ENABLED`・`SCHEDULER_TICK_SECONDS` | `false`・`30` | サーバー内でスケジューラを動かすか |
-| `LOG_LEVEL` | `info` | `debug`／`info`／`warn`／`error` |
-| `DEFAULT_INGESTION_INTERVAL_MINUTES`・`STALE_AFTER_INTERVALS` | `15`・`3` | 評価の「全データ数」のスロットの幅（5・15・30・60・360・1440 のいずれか。取り込みの取得間隔は、設備ごとの設定で、この値を使わない）、「古い」の基準の倍数 |
-| `WEB_PUSH_DELIVERY` | `dummy` | Web Push の配信の方式。`dummy`: 実際には送らず、記録だけ（ローカル・E2E）。`vapid`: プッシュサービスへ実際に送る（`WEB_PUSH_PUBLIC_KEY`・`WEB_PUSH_SUBJECT` が必要。秘密鍵は、SecretPort の `web-push/vapid-private-key`） |
-| `WEB_PUSH_SUBJECT` | なし | VAPID の連絡先（https の URL。アプリの URL など。個人のメールアドレスは使わない）。`WEB_PUSH_DELIVERY=vapid` で必須 |
-| `WEB_PUSH_PUBLIC_KEY` | なし | Web Push の公開鍵（VAPID。base64url）。設定すると、購読を受け付け、画面に公開鍵を返す。なければ、Web Push を使えない（画面内の通知のみ）。ダミー値は `.env.example` |
-| `INGESTION_RETRY_BASE_DELAY_MS` | `1000` | 取り込みの再試行の待ち時間の基準（試行ごとに2倍） |
-| `FEDERATION_EXPIRY_DAYS` | `30` | 連携の破棄の期限（日。1〜365 の整数）。連携キューに積んでから、この日数を過ぎても送れていない項目は、破棄する（ADR-0016 の D-06） |
 
 ### 3.4 Repository のローカル実装（インメモリ + ファイル永続化）
 
