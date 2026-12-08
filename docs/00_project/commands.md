@@ -271,7 +271,7 @@ Lambda を AWS につなぐ前の確認の方法として、**手元のバック
 - `INITIAL_USER_*` を指定しないと、ユーザーが作られず、ログインできない
 - 初期ユーザーのロールは、既定の管理者 `admin`（全権限）。既定のロールは、管理者 `admin`・一般 `general`（手動入力のみ）の 2 つ（ADR-0013）。`ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` で変えられる（`.env.example`・`src/backend/runtime/config.ts`）
 - **ロールの移行（ローカル）**: ロールを 2 つに分ける前に作った `.local-data/store.json` のユーザーは、ロールが `worker` のままで、権限がなくなる。次のどちらかで直す。(1) `$env:PERSISTENCE='file'; pnpm migrate-user-roles`（`DATA_FILE` の既定は `.local-data/store.json`。`MIGRATE_DRY_RUN=true` で、人数の確認だけ）。(2) `.local-data/store.json` を消して、`.env` の初期ユーザーを作り直す（データも消える）。開発サーバーを止めてから実行する
-- パスワードは、ハッシュ化（scrypt）して保存し、ログに出さない（security.md）。実際の運用では、`.env.example` のダミー値を使わず、別の値にする
+- パスワードは、ハッシュ化（scrypt）して保存し、ログに出さない（[dev_spec.md](../10_design/functions/dev_spec.md) 2.3）。実際の運用では、`.env.example` のダミー値を使わず、別の値にする
 
 ## テストの出力
 

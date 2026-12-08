@@ -42,6 +42,7 @@
 | 画面・API・処理の振る舞いの変更 | `10_design/functions/functional-specification.md` |
 | データ項目・スキーマの変更 | `10_design/data/data-model.md` / `data-dictionary.md` |
 | 実装・開発規約・コーディング規約・セキュリティ方針の変更 | `20_development/`（`coding-standards.md` / `security.md`） |
+| セキュリティの設計・措置の変更（秘密情報の保管・認証・認可・接続先の検査・公開のエンドポイント・デプロイの認証） | `10_design/architecture/security-design.md` |
 | ロボット・ハウスの健全性の評価観点・判断基準の変更 | `10_design/viewpoint/` |
 | テスト方針の変更 | `30_quality/` |
 | Git・ブランチ・PR運用、デプロイ・運用手順・リリース手順の変更 | `40_operations/` |
