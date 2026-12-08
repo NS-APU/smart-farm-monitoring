@@ -125,7 +125,7 @@ export const NotificationMemoListResponseSchema = z.object({
 export type NotificationMemoListResponse = z.infer<typeof NotificationMemoListResponseSchema>;
 
 /**
- * API の応答の1件。既読状態は、ログイン中の利用者ごと（暫定。dev_spec.md 4章）。
+ * API の応答の1件。既読状態は、ログイン中の利用者ごと（暫定。ADR-0019 の D-39）。
  * `progress` は、状態変化の通知だけ。経過を示せない（設備を削除した、など）ときは null（「不明」）。
  */
 export const NotificationItemSchema = NotificationSchema.omit({

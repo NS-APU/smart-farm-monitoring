@@ -73,7 +73,7 @@ export function manualCategoriesOfEquipmentType(equipmentType: EquipmentType): r
 export type ItemValueType = 'integer' | 'number' | 'string';
 
 /**
- * 集計の種類（dev_spec.md 4章の暫定仕様）。
+ * 集計の種類（evaluation.md 5 章、ADR-0017）。
  * - TOTAL: 期間内の合計（件数・時間・金額など、記録ごとの発生量。入力ごとの値を足す）
  * - CUMULATIVE: 累積の合計（収穫数・稼働時間など。値は、時間とともに増える累積のスナップショット）。期間の値は、期間内の増分の合計
  *   （期間の直前の値を基準にする。値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする。D-26。暫定）

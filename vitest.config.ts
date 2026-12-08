@@ -1,11 +1,11 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Vitest の設定（単体・結合テスト）。方針は docs/30_quality/test-policy.md と docs/10_design/functions/dev_spec.md 6章。
+ * Vitest の設定（単体・結合テスト）。方針は docs/30_quality/test-policy.md。
  * - node プロジェクト: shared・backend・tooling（E2E の実行まわり）の単体テストと、結合テスト（Hono アプリの app.request）
  * - infra プロジェクト: IaC（AWS CDK。infra/）のテスト。CDK は infra/ の依存のため、テストも infra/test/ に置く
  * - frontend プロジェクト: jsdom 上の React コンポーネントの単体テスト
- * - カバレッジ: 本体コード（src/）全体で、行・分岐・関数・文のすべて 95% 以上（test-policy.md の 90% より厳しい値を採用）。
+ * - カバレッジ: 本体コード（src/）全体で、行・分岐・関数・文のすべて 95% 以上（test-policy.md）。
  *   レポートは ./test-result/coverage に出力する
  */
 export default defineConfig({
