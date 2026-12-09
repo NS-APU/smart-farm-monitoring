@@ -83,7 +83,7 @@
 | 待機時間 | `standbyHours` | `OPERATION` | 数値（0以上） | 時間（小数） | 待機していた時間（累積） | （参考） | 確定 |
 | 収穫稼働時間 | `harvestOperatingHours` | `OPERATION` | 数値（0以上） | 時間（小数） | 収穫の作業をしていた時間（累積） | 収穫速度、コスト効率 | 確定 |
 | 走行停止時間 | `travelStoppedHours` | `OPERATION` | 数値（0以上） | 時間（小数） | 走行が止まっていた時間（累積） | 収穫速度 | 確定 |
-| ステータスコード | `statusCode` | `STATUS` | 文字列（ステータスコードの `code`） | - | ロボットの状態（7章） | 収穫速度、メンテナンス性、耐久性 | 確定 |
+| ステータスコード | `statusCode` | `STATUS` | 文字列（ステータスコードの `code`） | - | ロボットの状態（7章） | 収穫速度（「現在」の評価だけ） | 確定 |
 | 温度 | `temperatureCelsius` | `ENVIRONMENT` | 数値（−50〜100） | ℃ | ハウス内の温度 | 環境適応性 | 確定 |
 | 湿度 | `humidityPercent` | `ENVIRONMENT` | 数値（0〜100） | % | ハウス内の湿度 | 環境適応性 | 確定 |
 | 照度 | `illuminanceLux` | `ENVIRONMENT` | 数値（0〜200,000） | lx | ハウス内の照度 | 環境適応性 | 確定 |
