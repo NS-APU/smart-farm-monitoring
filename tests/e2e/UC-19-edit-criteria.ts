@@ -522,29 +522,30 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
 });
 
 test.describe('ステータスコードで判定する指標・存在しない観点', () => {
-  test('ステータスコードでも判定する観点（収穫速度・メンテナンス性・耐久性）では、ステータスの判定は、ここでは編集できない旨と、ステータスコードへの導線を示す', async ({
+  test('ステータスコードでも判定する観点（収穫速度の「現在」）では、ステータスの判定は、ここでは編集できない旨と、ステータスコードへの導線を示す。メンテナンス性・耐久性では、示さない', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await seed(request, merge(harvestSpeedData('NORMAL'), durabilityData('NORMAL')));
 
-    for (const viewpointId of ['harvestSpeed', 'maintainability', 'durability']) {
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await alignBrowserClock(page);
+    await openAs(page, '/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('criteria-status-note')).toContainText(
+      'ステータスコードのカテゴリ（正常・注意・異常）でも判定します',
+    );
+    await expect(page.getByTestId('criteria-status-note')).toContainText(
+      '「期間の評価」では使いません',
+    );
+    await expect(
+      page.getByTestId('criteria-status-note').getByRole('link', { name: 'ステータスコードへ' }),
+    ).toHaveAttribute('href', '/settings/status-codes');
+    // ステータスを使わない観点（メンテナンス性・耐久性・収穫精度）では、表示しない
+    for (const viewpointId of ['maintainability', 'durability', 'harvestAccuracy']) {
       await page.goto(`/viewpoints/${viewpointId}/criteria`);
-      if (viewpointId === 'harvestSpeed') {
-        await alignBrowserClock(page);
-        await openAs(page, `/viewpoints/${viewpointId}/criteria`);
-      }
-      await expect(page.getByTestId('criteria-status-note')).toContainText(
-        'ステータスコードのカテゴリ（正常・注意・異常）でも判定します',
-      );
-      await expect(
-        page.getByTestId('criteria-status-note').getByRole('link', { name: 'ステータスコードへ' }),
-      ).toHaveAttribute('href', '/settings/status-codes');
+      await expect(page.getByTestId('criteria-status-note')).toHaveCount(0);
     }
-    // ステータスを使わない観点では、表示しない
-    await page.goto('/viewpoints/harvestAccuracy/criteria');
-    await expect(page.getByTestId('criteria-status-note')).toHaveCount(0);
   });
 
   test('存在しない観点を開くと、その旨を表示する', async ({ page, request }) => {

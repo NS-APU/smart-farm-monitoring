@@ -784,7 +784,7 @@ test.describe('閾値の境界値（下限型・上限型）', () => {
   }
 });
 
-test.describe('ステータスコードで判定する観点: カテゴリ名ではなく、名称で表示する', () => {
+test.describe('ステータスコードで判定する観点（収穫速度の「現在」）: カテゴリ名ではなく、名称で表示する', () => {
   const codes: readonly { code: string; name: string; status: string }[] = [
     { code: 'HARVESTING', name: '収穫中', status: '正常' },
     { code: 'STOPPED', name: '停止中', status: '注意' },
@@ -792,7 +792,7 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
     { code: 'FALLEN', name: '転倒（姿勢異常）', status: '異常' },
   ];
   for (const item of codes) {
-    test(`収穫速度: ステータスコード ${item.code} は、名称「${item.name}」で表示し、判定は${item.status}`, async ({
+    test(`収穫速度: ステータスコード ${item.code} は、「現在」で、名称「${item.name}」で表示し、判定は${item.status}。「期間の評価」では、使わない`, async ({
       page,
       request,
     }, testInfo) => {
@@ -801,13 +801,19 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
 
       await openDetail(page, 'harvestSpeed');
 
-      const cell = page.getByTestId('metric-period-status');
-      await expect(cell.locator('.metric-cell-value')).toHaveText(item.name);
-      await expect(cell.locator('.metric-cell-judgement')).toContainText(item.status);
-      await expect(badge(page)).toContainText(item.status);
-      await expect(page.getByTestId('diagnostic-message')).toContainText(
+      const current = page.getByTestId('metric-current-status');
+      await expect(current.locator('.metric-cell-value')).toHaveText(item.name);
+      await expect(current.locator('.metric-cell-judgement')).toContainText(item.status);
+      await expect(currentBadge(page)).toContainText(item.status);
+      await expect(page.getByTestId('current-diagnostic-message')).toContainText(
         `ステータス ${item.name}（${item.status}）`,
       );
+      // 「期間の評価」は、ステータスを使わない（平均処理時間・走行停止率だけで、正常）
+      const period = page.getByTestId('metric-period-status');
+      await expect(period.locator('.metric-cell-value')).toHaveText('—');
+      await expect(period.locator('.metric-cell-judgement')).toContainText('判定なし');
+      await expect(badge(page)).toContainText('正常');
+      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
       await expect(page.getByTestId('criteria-status-note')).toContainText(
         'メニューの「ステータスコード」',
       );
@@ -817,27 +823,30 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
     });
   }
 
-  test('メンテナンス性・耐久性も、ステータスコードの名称を表示する（待機中）', async ({
+  test('メンテナンス性・耐久性は、ステータスコードを、判定にも表示にも使わない（転倒でも、MTTR・MTBF・稼働率だけで判定する）', async ({
     page,
     request,
   }) => {
     await prepare(request);
     await seed(
       request,
-      merge(maintainabilityData('NORMAL', 'STANDBY'), durabilityData('NORMAL', 'STANDBY')),
+      merge(maintainabilityData('NORMAL', 'FALLEN'), durabilityData('NORMAL', 'FALLEN')),
     );
 
-    await openDetail(page, 'maintainability');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '待機中',
-    );
-    await openDetail(page, 'durability');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '待機中',
-    );
+    for (const viewpointId of ['maintainability', 'durability']) {
+      await openDetail(page, viewpointId);
+
+      await expect(page.getByTestId('metric-status')).toHaveCount(0);
+      await expect(badge(page)).toContainText('正常');
+      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
+      await expect(page.getByTestId('criteria-status-note')).toHaveCount(0);
+    }
   });
 
-  test('ステータスコードが未取得のとき、名称は「—」・判定なし', async ({ page, request }) => {
+  test('ステータスコードが未取得のとき、「現在」は不明（名称は「—」・判定なし）。「期間の評価」は、ほかの値で判定する', async ({
+    page,
+    request,
+  }) => {
     await prepare(request);
     await seed(request, {
       series: [],
@@ -850,14 +859,17 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
 
     await openDetail(page, 'harvestSpeed');
 
-    await expect(badge(page)).toContainText('不明');
-    await expect(page.getByTestId('diagnostic-message')).toContainText('未取得の項目: ステータス');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '—',
+    await expect(currentBadge(page)).toContainText('不明');
+    await expect(page.getByTestId('current-diagnostic-message')).toContainText(
+      '未取得の項目: ステータス',
     );
     await expect(
-      page.getByTestId('metric-period-status').locator('.metric-cell-judgement'),
+      page.getByTestId('metric-current-status').locator('.metric-cell-value'),
+    ).toHaveText('—');
+    await expect(
+      page.getByTestId('metric-current-status').locator('.metric-cell-judgement'),
     ).toContainText('判定なし');
+    await expect(badge(page)).toContainText('正常');
   });
 });
 

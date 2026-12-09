@@ -226,7 +226,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     }
   });
 
-  test('ステータスコードのカテゴリに応じて、評価が変わる（注意のコード: 注意、異常のコード: 異常）', async ({
+  test('ステータスコードのカテゴリに応じて、収穫速度の「現在」の評価が変わる（注意のコード: 注意、異常のコード: 異常）', async ({
     page,
     request,
   }) => {
@@ -240,7 +240,8 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
       await alignBrowserClock(page);
       await openAs(page, '/');
 
-      await expect(page.getByTestId('period-harvestSpeed').locator('.status-badge')).toContainText(
+      // ステータスは、「現在」の評価で使う（「期間の評価」では使わない）
+      await expect(page.getByTestId('current-harvestSpeed').locator('.status-badge')).toContainText(
         item.status,
       );
     }
