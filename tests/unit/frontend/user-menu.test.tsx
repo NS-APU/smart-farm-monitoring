@@ -1,12 +1,13 @@
 /**
  * ヘッダーのユーザーメニュー（functional-specification.md 2.3・ui-design-guidelines.md 8 章）の単体テスト。
- * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（システム・ライト・ダーク）・ログアウトを開く。
+ * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（システム・ライト・ダーク）・ライセンス・ログアウトを開く。
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoginResponse } from '@smart-farm/shared/schemas/auth';
 import { App } from '../../../src/frontend/app.tsx';
+import licenses from '../../../src/frontend/third-party-licenses.json';
 import { THEME_STORAGE_KEY } from '../../../src/frontend/lib/theme.ts';
 import {
   WORKER_LOGIN,
@@ -16,7 +17,7 @@ import {
   equipmentTree,
   jsonResponse,
 } from '../../support/frontend.ts';
-import { withBaseRoutes } from '../../support/management-frontend.ts';
+import { requireElement, withBaseRoutes } from '../../support/management-frontend.ts';
 
 function loginAs(role: string, userName = '農作業者A'): LoginResponse {
   return { ...WORKER_LOGIN, user: { ...WORKER_LOGIN.user, role, userName } };
@@ -44,7 +45,7 @@ async function openMenu(name?: RegExp | string): Promise<HTMLElement> {
 
 const root = document.documentElement;
 
-/** メニューの全項目（リンク・テーマ・ログアウト）を、並びの順に返す。 */
+/** メニューの全項目（リンク・テーマ・ライセンス・ログアウト）を、並びの順に返す。 */
 function menuItems(menu: HTMLElement): HTMLElement[] {
   return Array.from(
     menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
@@ -116,7 +117,7 @@ describe('ユーザーメニュー: 表示', () => {
 });
 
 describe('ユーザーメニュー: 項目と操作', () => {
-  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定（リンク）、テーマ（3 項目）、ログアウト（ボタン）を、この順に示す', async () => {
+  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定（リンク）、テーマ（3 項目）、ライセンス・ログアウト（ボタン）を、この順に示す', async () => {
     renderApp();
 
     const menu = await openMenu();
@@ -126,9 +127,10 @@ describe('ユーザーメニュー: 項目と操作', () => {
       'ユーザー名の変更',
       'パスワードの変更',
       '通知の設定',
+      'ライセンス',
       'ログアウト',
     ]);
-    expect(items.map((item) => item.tagName)).toEqual(['A', 'A', 'A', 'BUTTON']);
+    expect(items.map((item) => item.tagName)).toEqual(['A', 'A', 'A', 'BUTTON', 'BUTTON']);
     expect(items.slice(0, 3).map((item) => item.getAttribute('href'))).toEqual([
       '/profile',
       '/change-password',
@@ -146,6 +148,7 @@ describe('ユーザーメニュー: 項目と操作', () => {
       'システム（既定）',
       'ライト',
       'ダーク',
+      'ライセンス',
       'ログアウト',
     ]);
     expect((await findTrigger()).getAttribute('aria-expanded')).toBe('true');
@@ -178,7 +181,7 @@ describe('ユーザーメニュー: 項目と操作', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.getAttribute('aria-current')),
-    ).toEqual([null, null, 'page', null]);
+    ).toEqual([null, null, 'page', null, null]);
   });
 
   it('ほかの画面（ダッシュボードなど）では、現在の画面を示さない', async () => {
@@ -190,10 +193,10 @@ describe('ユーザーメニュー: 項目と操作', () => {
 });
 
 describe('ユーザーメニュー: キーボードと、閉じ方', () => {
-  it('開くと、最初の項目にフォーカスがあり、↑↓・Home・End で、リンク・テーマ・ログアウトの全項目を移れる（端で折り返す）', async () => {
+  it('開くと、最初の項目にフォーカスがあり、↑↓・Home・End で、リンク・テーマ・ライセンス・ログアウトの全項目を移れる（端で折り返す）', async () => {
     renderApp();
     const menu = await openMenu();
-    const [profile, password, push, system, , , logout] = menuItems(menu);
+    const [profile, password, push, system, , , , logout] = menuItems(menu);
 
     await waitFor(() => {
       expect(document.activeElement).toBe(profile);
@@ -315,5 +318,63 @@ describe('ユーザーメニューの中のテーマ: 選ぶとすぐ切り替�
 
     expect(items[2]?.getAttribute('aria-checked')).toBe('true');
     expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+});
+
+describe('ユーザーメニューの中のライセンス: ダイアログで、画面に含まれる依存のライセンスを示す', () => {
+  it('「ライセンス」を選ぶと、メニューを閉じて、ダイアログを開く。依存の名前・版・ライセンス名を、一覧で示す', async () => {
+    renderApp();
+    const menu = await openMenu();
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'ライセンス' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'ライセンス' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    const list = await within(dialog).findByRole('list', { name: 'オープンソースソフトウェア' });
+    const items = within(list).getAllByTestId('license-item');
+    expect(items.length).toBe(licenses.length);
+    const names = items.map((item) => item.querySelector('.license-name')?.textContent);
+    expect(names).toEqual(expect.arrayContaining(['react', 'react-dom', 'zod']));
+    const react = items.find(
+      (item) => item.querySelector('.license-name')?.textContent === 'react',
+    );
+    expect(react?.querySelector('.license-kind')?.textContent).toBe('MIT');
+  });
+
+  it('項目を開くと、ライセンスの本文（著作権表示を含む）を示す。既定では閉じている', async () => {
+    renderApp();
+    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'ライセンス' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ライセンス' });
+    const items = await within(dialog).findAllByTestId('license-item');
+    const first = items[0]?.querySelector('details');
+
+    expect(first?.open).toBe(false);
+    fireEvent.click(requireElement(items[0]?.querySelector('summary') ?? null));
+
+    expect(first?.open).toBe(true);
+    expect(items[0]?.querySelector('pre')?.textContent).toContain('Copyright');
+  });
+
+  it('Esc で閉じ、ユーザーのボタンにフォーカスが戻る', async () => {
+    renderApp();
+    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'ライセンス' }));
+    await screen.findByRole('dialog', { name: 'ライセンス' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(async () => {
+      expect(document.activeElement).toBe(await findTrigger());
+    });
+  });
+
+  it('閉じるボタンで閉じる', async () => {
+    renderApp();
+    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'ライセンス' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ライセンス' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

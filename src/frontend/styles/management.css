@@ -1523,3 +1523,44 @@ textarea {
     gap: 0;
   }
 }
+
+/* ライセンスのダイアログ（components/licenses-dialog.tsx）。1 件ずつ開閉する */
+.license-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.license-list li {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.license-list summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 4px;
+  cursor: pointer;
+}
+
+.license-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.license-version,
+.license-kind {
+  color: var(--color-muted);
+}
+
+.license-text {
+  margin: 0 0 12px;
+  padding: 12px;
+  background: var(--color-surface-muted);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
