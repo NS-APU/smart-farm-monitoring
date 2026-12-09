@@ -64,6 +64,7 @@
 | | [0026-per-equipment-file-server-connection.md](../10_design/adr/0026-per-equipment-file-server-connection.md) | ADR-0026 ファイルサーバーの接続を、設備ごとに持つ（保存先・認証情報の参照名・権限・API・失敗の分離・移行・2 つの PR に分ける） |
 | | [0027-self-hosted-file-server.md](../10_design/adr/0027-self-hosted-file-server.md) | ADR-0027 ファイルサーバーを、こちらで用意する（S3 + Lambda の Function URL。ロボットが PUT で置き、取り込みが GET・HEAD で読む。トークン 2 種類・独立したスタック） |
 | | [0028-dashboard-improvement.md](../10_design/adr/0028-dashboard-improvement.md) | ADR-0028 ダッシュボードを改善する（「現在」を重点 2 観点だけにし、基準を観点ごとにする・収穫量の表示・カードと内訳・推奨アクションの帯・データの情報） |
+| | [0029-status-metric-current-only.md](../10_design/adr/0029-status-metric-current-only.md) | ADR-0029 ステータスのメトリクスを、収穫速度の「現在」だけで扱う（収穫速度の期間の評価・メンテナンス性・耐久性では、判定にも表示にも使わない） |
 | | （今後追加） | 設計判断の記録（ADR） |
 | [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約 |
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |
