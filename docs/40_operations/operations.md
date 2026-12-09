@@ -218,7 +218,7 @@ filter @type = "REPORT" and ispresent(@initDuration)
 
 ### 8.3 更新の方針
 
-- **開発サイト**: `develop` の更新で、**自動デプロイ**する（`develop` への push で、Actions の「Deploy development」が始まる。7.2）。手動実行も残す。**PR の前の動作確認のために、`develop` 以外のブランチも、デプロイできる**: Environment `development` が許可するブランチは、`develop`・`feature/*`・`release/*`・`hotfix/*`。Actions の「Use workflow from」で、確認したいブランチを選ぶ（`gh workflow run deploy-development.yml --ref <ブランチ>` でも可）。**開発サイトは 1 つ**で、デプロイしたブランチの内容に置き換わる（IaC・DynamoDB・Cognito の変更も、そのまま入る）。確認のあとは、`develop` をデプロイして、戻す。**別のブランチを確認している間は、`develop` にマージしない**（マージすると、自動デプロイで、確認中の内容が `develop` の内容に置き換わる。再デプロイで戻せる。仕組みでは防がない。ユーザーの判断）。選んだブランチに、`deploy-development.yml` が要る（`develop` を取り込む）。**確認の間に `develop` が更新されると、自動デプロイで上書きされる**（上書きを避ける仕組みは、ない。上の「別のブランチを確認している間は、`develop` にマージしない」を守る）
+- **開発サイト**: `develop` の更新で、**自動デプロイ**する（`develop` への push で、Actions の「Deploy development」が始まる。7.2）。手動実行も残す。**PR の前の動作確認のために、`develop` 以外のブランチも、デプロイできる**: Environment `development` が許可するブランチは、`develop`・`feature/*`・`release/*`・`hotfix/*`。Actions の「Use workflow from」で、確認したいブランチを選ぶ（`gh workflow run deploy-development.yml --ref <ブランチ>` でも可）。**開発サイトは 1 つ**で、デプロイしたブランチの内容に置き換わる（IaC・DynamoDB・Cognito の変更も、そのまま入る）。確認のあとは、`develop` をデプロイして、戻す。**別のブランチを確認している間は、`develop` にマージしない**（マージすると、自動デプロイで、確認中の内容が `develop` の内容に置き換わる。再デプロイで戻せる。仕組みでは防がない）。選んだブランチに、`deploy-development.yml` が要る（`develop` を取り込む）。**確認の間に `develop` が更新されると、自動デプロイで上書きされる**（上書きを避ける仕組みは、ない。上の「別のブランチを確認している間は、`develop` にマージしない」を守る）
 - **本番サイト**: `main` の更新で、自動デプロイする。デプロイできるブランチは `main` だけで、**承認者による承認を必須にする**（自己承認を許可。`main` への push で、「Deploy production」が始まり、承認を待つ。手動実行も使える。9 章）
 - 評価する人への告知は、しない
 
@@ -339,7 +339,7 @@ filter @type = "REPORT" and ispresent(@initDuration)
 
 | 項目 | 開発サイト | 本番サイト |
 |------|-----------|------------|
-| AWS のアカウント・リージョン | 同じアカウント・東京 | 同じ（ユーザーの判断） |
+| AWS のアカウント・リージョン | 同じアカウント・東京 | 同じ |
 | スタック | `SfmData`・`SfmEvaluation`（独自ドメインのときは `SfmEvaluationCertificate`） | `SfmProductionData`・`SfmProductionEvaluation`（同 `SfmProductionEvaluationCertificate`） |
 | 環境変数 `SFM_ENVIRONMENT` | 未設定、または `development` | `production` |
 | GitHub の Environment | `development`（デプロイできるブランチ: `develop`） | `production`（`main` のみ。**承認者の承認が必須**） |
