@@ -131,7 +131,7 @@ const METRIC_META: Readonly<Record<string, MetricMeta>> = {
     label: 'ステータス',
     unit: '',
     fractionDigits: 0,
-    help: 'ロボットの状態を表すステータスコードの名称です。コードのカテゴリ（正常・注意・異常）が、判定に使われます',
+    help: 'ロボットの状態を表すステータスコードの名称です。コードのカテゴリ（正常・注意・異常）が、収穫速度の「現在」の判定に使われます',
   },
 };
 

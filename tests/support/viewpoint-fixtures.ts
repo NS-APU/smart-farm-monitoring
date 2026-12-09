@@ -71,20 +71,31 @@ export function detail(overrides: Partial<ViewpointDetailResponse> = {}): Viewpo
   };
 }
 
-/** ステータスコードで判定する観点（収穫速度）の詳細。 */
+/** ステータスコードで判定する観点（収穫速度）の詳細。ステータスは、「現在」の結果だけが持つ（「期間の評価」は持たない）。 */
 export function speedDetail(
   overrides: Partial<ViewpointDetailResponse> = {},
 ): ViewpointDetailResponse {
   const statusDetail = { code: 'HARVESTING', name: '収穫中', category: 'NORMAL' as const };
-  const long = diagnosis({ status: 'NORMAL', statusDetail, isCustomCriteria: true });
+  const long = diagnosis({ status: 'NORMAL', statusDetail: null, isCustomCriteria: true });
+  const short = diagnosis({
+    horizon: 'SHORT',
+    periodDays: null,
+    status: 'NORMAL',
+    statusDetail,
+    diagnosticMessage:
+      '収穫速度: 正常。平均処理時間 36.0秒/果実（正常）、ステータス 収穫中（正常）',
+    recommendedAction: '現在の状態を維持し、引き続き推移を確認してください',
+  });
   return detail({
     viewpointId: 'harvestSpeed',
     name: '収穫速度',
     status: 'NORMAL',
-    short: null,
+    short,
     long,
     selected: long,
-    currentMetrics: null,
+    currentMetrics: [
+      { metricId: 'averageSecondsPerFruit', value: 36, indicatorStatus: 'NORMAL', isPrimary: true },
+    ],
     metrics: [
       { metricId: 'averageSecondsPerFruit', value: 36, indicatorStatus: 'NORMAL', isPrimary: true },
     ],

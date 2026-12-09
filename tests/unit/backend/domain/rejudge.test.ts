@@ -176,12 +176,14 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
           ? (STATUSES[Math.floor(random() * STATUSES.length)] ?? null)
           : null;
         const measures = { values, status };
+        // ステータスコードのカテゴリは、短期（「現在」）の判定だけに使う（ADR-0029）
+        const horizon = definition.usesStatusIndicator ? 'SHORT' : 'LONG';
         // 閾値 A: 既定値を、倍率でずらしたもの
         const criteriaA = criteriaOf(
           viewpointId,
           defaults.criteria.map((criterion) => scaled(criterion, [0.5, 1, 2][sample % 3] ?? 1)),
         );
-        const evaluatedA = evaluateHorizon({ definition, measures, criteria: criteriaA });
+        const evaluatedA = evaluateHorizon({ definition, measures, criteria: criteriaA, horizon });
 
         // 閾値 B: 倍率のちがい（0.8・1.1・3）と、指標の値にそろえた境界（A の結果のメトリクスの値）
         const candidatesB: ViewpointCriteria[] = [0.8, 1, 1.1, 3].map((factor) =>
@@ -203,9 +205,15 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
         );
 
         for (const criteriaB of candidatesB) {
-          const evaluatedB = evaluateHorizon({ definition, measures, criteria: criteriaB });
+          const evaluatedB = evaluateHorizon({
+            definition,
+            measures,
+            criteria: criteriaB,
+            horizon,
+          });
           const rejudged = rejudgeStatus({
             definition,
+            horizon,
             status: evaluatedA.status,
             metrics: evaluatedA.metrics,
             statusDetail: evaluatedA.statusDetail,
@@ -280,11 +288,12 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
       },
       // 観測値が 1 つもない（環境適応性。一部の指標だけで判定する観点）
       { viewpointId: 'environmentalAdaptability', values: {}, status: null },
-      // ステータスコードが未取得（収穫速度）
+      // ステータスコードが未取得（収穫速度の「現在」）
       {
         viewpointId: 'harvestSpeed',
         values: { harvestOperatingHours: 1, travelStoppedHours: 0.5, harvestCount: 10 },
         status: null,
+        horizon: 'SHORT',
       },
     ] as const;
 
@@ -292,7 +301,13 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
       const definition = getViewpointDefinition(item.viewpointId);
       const defaults = getDefaultCriteria(item.viewpointId);
       const measures = { values: item.values, status: item.status };
-      const evaluatedA = evaluateHorizon({ definition, measures, criteria: defaults });
+      const horizonField = 'horizon' in item ? { horizon: item.horizon } : {};
+      const evaluatedA = evaluateHorizon({
+        definition,
+        measures,
+        criteria: defaults,
+        ...horizonField,
+      });
       expect(evaluatedA.status).toBe('UNKNOWN');
       const loose = criteriaOf(
         item.viewpointId,
@@ -302,13 +317,16 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
       expect(
         rejudgeStatus({
           definition,
+          ...horizonField,
           status: evaluatedA.status,
           metrics: evaluatedA.metrics,
           statusDetail: evaluatedA.statusDetail,
           criteria: loose,
         }),
       ).toBe('UNKNOWN');
-      expect(evaluateHorizon({ definition, measures, criteria: loose }).status).toBe('UNKNOWN');
+      expect(
+        evaluateHorizon({ definition, measures, criteria: loose, ...horizonField }).status,
+      ).toBe('UNKNOWN');
     }
   });
 
@@ -340,13 +358,21 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
     expect(rejudged).toBe(evaluateHorizon({ definition, measures, criteria: tightened }).status);
   });
 
-  it('ステータスコードのカテゴリで判定する観点: 閾値に関わらず、カテゴリの悪さが下限になる（異常のカテゴリは、閾値を緩めても異常）', () => {
-    const definition = getViewpointDefinition('maintainability');
-    const defaults = getDefaultCriteria('maintainability');
-    const measures = { values: { failureCount: 1, recoveryMinutes: 60 }, status: ERROR_STATUS };
-    const evaluatedA = evaluateHorizon({ definition, measures, criteria: defaults });
+  it('ステータスコードのカテゴリで判定する観点（収穫速度の「現在」）: 閾値に関わらず、カテゴリの悪さが下限になる（異常のカテゴリは、閾値を緩めても異常）', () => {
+    const definition = getViewpointDefinition('harvestSpeed');
+    const defaults = getDefaultCriteria('harvestSpeed');
+    const measures = {
+      values: { harvestOperatingHours: 1, travelStoppedHours: 0.01, harvestCount: 100 },
+      status: ERROR_STATUS,
+    };
+    const evaluatedA = evaluateHorizon({
+      definition,
+      measures,
+      criteria: defaults,
+      horizon: 'SHORT',
+    });
     const loose = criteriaOf(
-      'maintainability',
+      'harvestSpeed',
       defaults.criteria.map((criterion) => scaled(criterion, 10)),
     );
 
@@ -354,11 +380,29 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
     expect(
       rejudgeStatus({
         definition,
+        horizon: 'SHORT',
         status: evaluatedA.status,
         metrics: evaluatedA.metrics,
         statusDetail: evaluatedA.statusDetail,
         criteria: loose,
       }),
     ).toBe('ERROR');
+  });
+
+  it('「期間の評価」の結果は、ステータスコードのカテゴリを持っていても、そのカテゴリでは判定し直さない（以前の規則で保存した結果）', () => {
+    const definition = getViewpointDefinition('harvestSpeed');
+    const defaults = getDefaultCriteria('harvestSpeed');
+    const metrics = { averageSecondsPerFruit: 36, travelStoppedRatePercent: 1 };
+
+    expect(
+      rejudgeStatus({
+        definition,
+        horizon: 'LONG',
+        status: 'ERROR',
+        metrics,
+        statusDetail: ERROR_STATUS,
+        criteria: defaults,
+      }),
+    ).toBe('NORMAL');
   });
 });

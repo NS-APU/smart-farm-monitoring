@@ -1330,7 +1330,9 @@ describe('ダッシュボード（UC-01）', () => {
       'averageSecondsPerFruit',
       'travelStoppedRatePercent',
     ]);
-    expect(speed?.statusDetail).toMatchObject({ category: 'NORMAL' });
+    // ステータスは、「現在」の結果だけが持つ（「期間の評価」の表示には含めない。ADR-0029）
+    expect(speed?.statusDetail).toBeNull();
+    expect(speed?.current?.statusDetail).toMatchObject({ category: 'NORMAL' });
     expect(speed?.recommendedAction).toContain('維持');
     expect(dashboard.summary.UNKNOWN).toBeGreaterThan(0);
     expect(Object.values(dashboard.summary).reduce((a, b) => a + b, 0)).toBe(10);

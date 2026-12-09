@@ -4,7 +4,7 @@
  */
 
 /** ステータスコードを使う観点（機能仕様書 3.11）。ステータスコードの変更・削除の影響の説明に使う。 */
-const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度・メンテナンス性・耐久性';
+const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度（「現在」の評価）';
 
 export const MANAGEMENT_MESSAGES = {
   form: {
@@ -597,7 +597,7 @@ export const MANAGEMENT_MESSAGES = {
     conflictNote: '読み込み直すと、入力中の内容は破棄され、最新の判断基準を表示します',
     reload: '読み込み直す',
     statusNote:
-      'この観点は、ステータスコードのカテゴリ（正常・注意・異常）でも判定します。ステータスコードの設定は、メニューの「ステータスコード」で行います',
+      'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、メニューの「ステータスコード」で行います',
     goStatusCodes: 'ステータスコードへ',
     readOnly: '判断基準を編集する権限がありません。参照のみできます',
     unknownViewpoint: '観点が見つかりません',

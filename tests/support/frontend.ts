@@ -274,7 +274,6 @@ export function dashboard(overrides: Partial<DashboardResponse> = {}): Dashboard
       name: '収穫速度',
       status: 'CAUTION',
       metrics: { averageSecondsPerFruit: 72, travelStoppedRatePercent: 2 },
-      statusDetail: { code: 'HARVESTING', name: '収穫中', category: 'NORMAL' },
       isCustomCriteria: true,
     }),
     card({

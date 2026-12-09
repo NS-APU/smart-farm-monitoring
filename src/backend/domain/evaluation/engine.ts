@@ -36,6 +36,7 @@ export interface HorizonEvaluationInput {
   /**
    * 評価の視点。短期（「現在」）は、分母が 0 で算出できないのを、待てば解消する（累積のリセットの直後）として、
    * 「不明」の理由を、待てば解消する理由（`BELOW_MIN_COUNT`）にする。長期・省略は、データ不足（ADR-0028 の D-1）。
+   * ステータスコードのカテゴリを判定に使うのも、短期だけ（ADR-0029）。
    */
   readonly horizon?: Horizon;
 }
@@ -58,16 +59,31 @@ function labelOfInput(inputKey: string): string {
   return findItemDefinition(inputKey)?.label ?? inputKey;
 }
 
-function findMissingInputs(definition: ViewpointDefinition, measures: Measures): string[] {
-  return definition.requiredInputs.filter((inputKey) =>
-    inputKey === STATUS_CODE_ITEM_KEY
-      ? measures.status === null
-      : measures.values[inputKey] === undefined,
-  );
+/** ステータスコードのカテゴリを、この視点の判定に使うか（「現在」だけ。ADR-0029）。 */
+function usesStatusIndicator(
+  definition: ViewpointDefinition,
+  horizon: Horizon | undefined,
+): boolean {
+  return definition.usesStatusIndicator && horizon === 'SHORT';
+}
+
+function findMissingInputs(
+  definition: ViewpointDefinition,
+  measures: Measures,
+  horizon: Horizon | undefined,
+): string[] {
+  return definition.requiredInputs.filter((inputKey) => {
+    if (inputKey === STATUS_CODE_ITEM_KEY) {
+      // 判定に使わない視点では、未取得でも「不明」にしない
+      return usesStatusIndicator(definition, horizon) && measures.status === null;
+    }
+    return measures.values[inputKey] === undefined;
+  });
 }
 
 function unknownResult(
   definition: ViewpointDefinition,
+  horizon: Horizon | undefined,
   measures: Measures,
   metrics: MetricValueMap,
   indicatorStatuses: Record<string, EvaluationStatus>,
@@ -79,7 +95,7 @@ function unknownResult(
     status: 'UNKNOWN',
     metrics,
     indicatorStatuses,
-    statusDetail: definition.usesStatusIndicator ? measures.status : null,
+    statusDetail: usesStatusIndicator(definition, horizon) ? measures.status : null,
     diagnosticMessage: buildDiagnosticMessage({
       viewpointId: definition.id,
       status: 'UNKNOWN',
@@ -108,6 +124,7 @@ interface MetricJudgement {
  */
 function judgeMetrics(
   definition: ViewpointDefinition,
+  horizon: Horizon | undefined,
   metrics: MetricValueMap,
   status: StatusDetail | null,
   criteria: ViewpointCriteria,
@@ -140,7 +157,7 @@ function judgeMetrics(
     }
   }
 
-  if (definition.usesStatusIndicator && status !== null) {
+  if (usesStatusIndicator(definition, horizon) && status !== null) {
     judgement.indicatorStatuses[STATUS_INDICATOR_ID] = status.category;
     judgement.judgements.push(status.category);
     judgement.details.push(`ステータス ${status.name}（${STATUS_LABELS[status.category]}）`);
@@ -182,11 +199,12 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
   const isCustomCriteria = !criteria.isDefault;
   const metrics = definition.computeMetrics(measures.values);
 
-  const missingInputs = findMissingInputs(definition, measures);
+  const missingInputs = findMissingInputs(definition, measures, horizon);
   if (missingInputs.length > 0) {
     const reason = `未取得の項目: ${missingInputs.map(labelOfInput).join('、')}`;
     return unknownResult(
       definition,
+      horizon,
       measures,
       metrics,
       {},
@@ -196,11 +214,12 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
     );
   }
 
-  const judgement = judgeMetrics(definition, metrics, measures.status, criteria);
+  const judgement = judgeMetrics(definition, horizon, metrics, measures.status, criteria);
   const outcome = decideOutcome(judgement, horizon === 'SHORT');
   if ('reason' in outcome) {
     return unknownResult(
       definition,
+      horizon,
       measures,
       metrics,
       judgement.indicatorStatuses,
@@ -214,7 +233,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
     status: outcome.worst,
     metrics,
     indicatorStatuses: judgement.indicatorStatuses,
-    statusDetail: definition.usesStatusIndicator ? measures.status : null,
+    statusDetail: usesStatusIndicator(definition, horizon) ? measures.status : null,
     diagnosticMessage: buildDiagnosticMessage({
       viewpointId: definition.id,
       status: outcome.worst,
@@ -229,6 +248,8 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
 
 export interface RejudgeInput {
   readonly definition: ViewpointDefinition;
+  /** 保存済みの結果の視点（ステータスコードのカテゴリは、短期の結果だけで判定に使う）。省略は長期。 */
+  readonly horizon?: Horizon;
   /** 保存済みの結果の、ステータス・メトリクス・ステータスコードのカテゴリ。 */
   readonly status: EvaluationStatus;
   readonly metrics: MetricValueMap;
@@ -247,7 +268,13 @@ export function rejudgeStatus(input: RejudgeInput): EvaluationStatus {
     return 'UNKNOWN';
   }
   const outcome = decideOutcome(
-    judgeMetrics(input.definition, input.metrics, input.statusDetail, input.criteria),
+    judgeMetrics(
+      input.definition,
+      input.horizon,
+      input.metrics,
+      input.statusDetail,
+      input.criteria,
+    ),
     // ステータスだけを使う（「不明」の理由の種類は使わない）
     false,
   );

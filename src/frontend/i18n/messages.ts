@@ -239,7 +239,7 @@ export const MESSAGES = {
     statusCodeLegendTitle: 'カテゴリの見かた',
     /** ステータスコードのカテゴリの凡例の注記（ADR-0017 D-23。evaluation.md 3 章）。 */
     statusCodeLegendNote:
-      'ステータスコードのカテゴリは、観点（収穫速度・メンテナンス性・耐久性）の判定にそのまま使われます。観点の状態は、指標の判定のうち最も悪いものです',
+      'ステータスコードのカテゴリは、収穫速度の「現在」の判定にそのまま使われます。観点の状態は、指標の判定のうち最も悪いものです',
     qualityLegendTitle: 'データの状態の見かた',
     usedInEvaluation: '評価に使います',
     notUsedInEvaluation: '評価に使いません',
@@ -318,7 +318,7 @@ export const MESSAGES = {
     criteriaChanged: '変更済み',
     criteriaDefault: '既定値',
     criteriaStatusNote:
-      'ステータスコードのカテゴリ（正常・注意・異常）でも判定します。設定は、メニューの「ステータスコード」で行います',
+      '「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。設定は、メニューの「ステータスコード」で行います',
     editCriteria: '判断基準を編集',
     statusCodeSettings: 'ステータスコード',
     trend: '推移',

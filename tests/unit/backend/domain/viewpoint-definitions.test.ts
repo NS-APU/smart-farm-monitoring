@@ -75,7 +75,7 @@ const EXPECTED = [
     judged: ['mttrHours'],
     dashboard: ['mttrHours'],
     detail: ['mttrHours', 'failureCount', 'recoveryMinutes'],
-    required: ['failureCount', 'recoveryMinutes', 'statusCode'],
+    required: ['failureCount', 'recoveryMinutes'],
     metricKeys: ['mttrHours', 'failureCount', 'recoveryMinutes'],
   },
   {
@@ -159,7 +159,7 @@ const EXPECTED = [
     judged: ['mtbfHours', 'availabilityPercent'],
     dashboard: ['mtbfHours', 'availabilityPercent'],
     detail: ['mtbfHours', 'availabilityPercent', 'mttrHours', 'operatingHours', 'failureCount'],
-    required: ['operatingHours', 'recoveryMinutes', 'failureCount', 'statusCode'],
+    required: ['operatingHours', 'recoveryMinutes', 'failureCount'],
     metricKeys: ['mtbfHours', 'availabilityPercent', 'mttrHours', 'operatingHours', 'failureCount'],
   },
   {
@@ -225,6 +225,23 @@ describe('観点の定義の内容', () => {
       expect(Object.keys(definition?.computeMetrics({}) ?? {})).toEqual(expected.metricKeys);
     });
   }
+});
+
+describe('ステータスコードのカテゴリを判定に使う観点（ADR-0029）', () => {
+  it('収穫速度だけが使い、「現在」（短期の評価）を持つ。メンテナンス性・耐久性は、使わない', () => {
+    const using = VIEWPOINT_DEFINITIONS.filter((definition) => definition.usesStatusIndicator);
+
+    expect(using.map((definition) => definition.id)).toEqual(['harvestSpeed']);
+    expect(using.every((definition) => definition.hasShortHorizon)).toBe(true);
+  });
+
+  it('ステータスコードを必須の入力に持つのは、ステータスを使う観点だけ', () => {
+    const requiring = VIEWPOINT_DEFINITIONS.filter((definition) =>
+      definition.requiredInputs.includes('statusCode'),
+    );
+
+    expect(requiring.map((definition) => definition.id)).toEqual(['harvestSpeed']);
+  });
 });
 
 /** ひらがな・カタカナ・漢字のいずれかを含む。 */

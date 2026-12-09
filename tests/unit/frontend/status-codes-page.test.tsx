@@ -73,7 +73,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     );
     expect(within(body).queryByTestId('status-code-legend-UNKNOWN')).toBeNull();
     // カテゴリが、判定にどう使われるか
-    expect(body.textContent).toContain('収穫速度・メンテナンス性・耐久性');
+    expect(body.textContent).toContain('収穫速度の「現在」の判定にそのまま使われます');
 
     fireEvent.click(toggle);
     expect(screen.queryByTestId('status-code-legend-body')).toBeNull();
@@ -285,7 +285,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     expect(dialog.textContent).toContain('不正な値');
     expect(confirmNotesOf(dialog)).toEqual([
       '削除は、次の評価から反映されます。過去の評価は、そのまま保持します',
-      '影響する観点: 収穫速度・メンテナンス性・耐久性',
+      '影響する観点: 収穫速度（「現在」の評価）',
     ]);
   });
 
@@ -298,7 +298,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     const category = within(edit).getByLabelText('カテゴリ', { exact: false });
     const hint = within(edit).getByText(/次の評価から反映されます/);
     expect(hint.textContent).toBe(
-      'カテゴリを変えると、次の評価から反映されます。過去の評価は、そのまま保持します。影響する観点: 収穫速度・メンテナンス性・耐久性',
+      'カテゴリを変えると、次の評価から反映されます。過去の評価は、そのまま保持します。影響する観点: 収穫速度（「現在」の評価）',
     );
     expect(category.getAttribute('aria-describedby')).toBe(hint.id);
     fireEvent.click(within(edit).getByRole('button', { name: 'キャンセル' }));

@@ -50,7 +50,7 @@ const ITEM_HELP: Readonly<Record<string, ItemHelp>> = {
     example: '900',
   },
   statusCode: {
-    help: 'ロボットの状態を表すコードです。コードのカテゴリ（正常・注意・異常）が、収穫速度・メンテナンス性・耐久性の判定に使われます',
+    help: 'ロボットの状態を表すコードです。コードのカテゴリ（正常・注意・異常）が、収穫速度の「現在」の判定に使われます',
   },
   harvestAttemptCount: { help: '参考の項目です。観点の判定には使いません' },
   harvestSuccessCount: { help: '参考の項目です。観点の判定には使いません' },

@@ -1265,12 +1265,13 @@ describe('ステータスコード（UC-17。POST・PUT・DELETE /status-codes�
     ).toBe(400);
   });
 
-  it('カテゴリを変更すると、観点の判定に反映される（待機中: 正常 → 異常で、メンテナンス性が異常）', async () => {
+  it('カテゴリを変更すると、観点の判定に反映される（待機中: 正常 → 異常で、収穫速度の「現在」が異常）', async () => {
     const context = await withEquipment();
     await context.container.repositories.observations.saveMany([
       observation({ itemKey: 'statusCode', value: 'STANDBY' }),
-      observation({ itemKey: 'failureCount', value: 1 }),
-      observation({ itemKey: 'recoveryMinutes', value: 60 }),
+      observation({ itemKey: 'harvestOperatingHours', value: 1 }),
+      observation({ itemKey: 'travelStoppedHours', value: 0.02 }),
+      observation({ itemKey: 'harvestCount', value: 100 }),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
     const statusOf = async () =>
@@ -1278,7 +1279,7 @@ describe('ステータスコード（UC-17。POST・PUT・DELETE /status-codes�
         (await (await send(context, 'GET', '/dashboard')).json()) as {
           viewpoints: { viewpointId: string; status: string }[];
         }
-      ).viewpoints.find((item) => item.viewpointId === 'maintainability')?.status;
+      ).viewpoints.find((item) => item.viewpointId === 'harvestSpeed')?.status;
     expect(await statusOf()).toBe('NORMAL');
 
     await send(context, 'PUT', '/status-codes/STANDBY', { name: '待機中', category: 'ERROR' });

@@ -771,25 +771,31 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(within(criteria).getByTestId('criteria-status-note').textContent).toContain(
       'メニューの「ステータスコード」',
     );
-    expect(within(basis).getByTestId('metric-status').textContent).toContain('収穫中');
-    expect(within(basis).getByTestId('metric-status').textContent).toContain('正常');
+    // ステータスは、「現在」の列だけ。「期間の評価」の列は、判定なし（ADR-0029）
+    expect(within(basis).getByTestId('metric-current-status').textContent).toContain('収穫中');
+    expect(within(basis).getByTestId('metric-current-status').textContent).toContain('正常');
+    expect(within(basis).getByTestId('metric-period-status').textContent).toContain('—');
+    expect(within(basis).getByTestId('metric-period-status').textContent).toContain('判定なし');
+    expect(within(criteria).getByTestId('criteria-status-note').textContent).toContain(
+      '「期間の評価」では使いません',
+    );
     expect(screen.getByText('カスタムの判断基準')).toBeDefined();
   });
 
-  it('ステータスコードが未取得なら、名称は「—」で判定なし', async () => {
+  it('ステータスコードが未取得なら、「現在」の名称は「—」で判定なし', async () => {
     renderPath('/viewpoints/harvestSpeed', {
       detail: () =>
         jsonResponse(
           speedDetail({
-            long: diagnosis({ status: 'UNKNOWN', statusDetail: null }),
+            short: diagnosis({ horizon: 'SHORT', periodDays: null, status: 'UNKNOWN' }),
           }),
         ),
     });
 
-    const row = await screen.findByTestId('metric-status');
+    const cell = await screen.findByTestId('metric-current-status');
 
-    expect(row.textContent).toContain('—');
-    expect(row.textContent).toContain('判定なし');
+    expect(cell.textContent).toContain('—');
+    expect(cell.textContent).toContain('判定なし');
   });
 
   it('評価できない（不明）場合は、データ不足の旨と、データ入力・取り込み状況への導線を表示する（UC-04）', async () => {

@@ -54,6 +54,7 @@ export const harvestSpeed = defineViewpoint({
   // 比（平均処理時間・走行停止率）は、最新の累積値から求める（増分の比ではない）
   shortWindow: { kind: 'LATEST' },
   judgedIndicators: ['travelStoppedRatePercent', 'averageSecondsPerFruit'],
+  // ステータスは、「現在」だけで判定に使う（「期間の評価」では使わない。ADR-0029）
   usesStatusIndicator: true,
   allowsPartialJudgement: false,
   requiredInputs: ['harvestOperatingHours', 'travelStoppedHours', 'harvestCount', 'statusCode'],
@@ -113,9 +114,9 @@ export const operability = defineViewpoint({
 export const maintainability = defineViewpoint({
   id: 'maintainability',
   judgedIndicators: ['mttrHours'],
-  usesStatusIndicator: true,
+  usesStatusIndicator: false,
   allowsPartialJudgement: false,
-  requiredInputs: ['failureCount', 'recoveryMinutes', 'statusCode'],
+  requiredInputs: ['failureCount', 'recoveryMinutes'],
   detailMetrics: ['mttrHours', 'failureCount', 'recoveryMinutes'],
   attentionAction: '復旧し、故障回数と復旧に要した時間を記録してください',
   computeMetrics(values) {
@@ -243,9 +244,9 @@ export const durability = defineViewpoint({
   id: 'durability',
   // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない
   judgedIndicators: ['mtbfHours', 'availabilityPercent'],
-  usesStatusIndicator: true,
+  usesStatusIndicator: false,
   allowsPartialJudgement: false,
-  requiredInputs: ['operatingHours', 'recoveryMinutes', 'failureCount', 'statusCode'],
+  requiredInputs: ['operatingHours', 'recoveryMinutes', 'failureCount'],
   detailMetrics: [
     'mtbfHours',
     'availabilityPercent',

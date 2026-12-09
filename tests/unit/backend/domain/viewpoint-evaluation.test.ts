@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EvaluationStatus } from '@smart-farm/shared/constants/status';
+import type { EvaluationStatus, Horizon } from '@smart-farm/shared/constants/status';
 import { satisfactionItemKey } from '@smart-farm/shared/constants/items';
 import {
   SATISFACTION_TARGET_VIEWPOINT_IDS,
@@ -27,11 +27,13 @@ function evaluate(
   viewpointId: ViewpointId,
   values: Record<string, number>,
   status: StatusDetail | null = null,
+  horizon?: Horizon,
 ) {
   return evaluateHorizon({
     definition: getViewpointDefinition(viewpointId),
     measures: { values, status },
     criteria: getDefaultCriteria(viewpointId),
+    ...(horizon === undefined ? {} : { horizon }),
   });
 }
 
@@ -40,6 +42,8 @@ interface Case {
   readonly viewpointId: ViewpointId;
   readonly values: Readonly<Record<string, number | undefined>>;
   readonly status?: StatusDetail | null;
+  /** 省略は、長期（「期間の評価」）。ステータスコードは、短期（「現在」）だけで判定に使う（ADR-0029）。 */
+  readonly horizon?: Horizon;
   readonly expected: EvaluationStatus;
 }
 
@@ -152,25 +156,44 @@ const CASES: readonly Case[] = [
     expected: 'ERROR',
   },
   {
-    name: '収穫速度: ステータスが注意なら、メトリクスが正常でも注意',
+    name: '収穫速度の「現在」: ステータスが注意なら、メトリクスが正常でも注意',
     viewpointId: 'harvestSpeed',
     values: SPEED_BASE,
     status: CAUTION_STATUS,
+    horizon: 'SHORT',
     expected: 'CAUTION',
   },
   {
-    name: '収穫速度: ステータスが異常なら、メトリクスが正常でも異常',
+    name: '収穫速度の「現在」: ステータスが異常なら、メトリクスが正常でも異常',
     viewpointId: 'harvestSpeed',
     values: SPEED_BASE,
     status: ERROR_STATUS,
+    horizon: 'SHORT',
     expected: 'ERROR',
   },
   {
-    name: '収穫速度: ステータスが未取得なら不明',
+    name: '収穫速度の「現在」: ステータスが未取得なら不明',
     viewpointId: 'harvestSpeed',
     values: SPEED_BASE,
     status: null,
+    horizon: 'SHORT',
     expected: 'UNKNOWN',
+  },
+  {
+    name: '収穫速度の「期間の評価」: ステータスが異常でも、平均処理時間・走行停止率だけで判定して正常',
+    viewpointId: 'harvestSpeed',
+    values: SPEED_BASE,
+    status: ERROR_STATUS,
+    horizon: 'LONG',
+    expected: 'NORMAL',
+  },
+  {
+    name: '収穫速度の「期間の評価」: ステータスが未取得でも、ほかの値が揃えば判定する',
+    viewpointId: 'harvestSpeed',
+    values: SPEED_BASE,
+    status: null,
+    horizon: 'LONG',
+    expected: 'NORMAL',
   },
   {
     name: '収穫速度: 収穫稼働時間が0なら不明',
@@ -258,42 +281,44 @@ const CASES: readonly Case[] = [
     name: 'メンテナンス性: 故障回数が0ならMTTRは0で正常',
     viewpointId: 'maintainability',
     values: { failureCount: 0, recoveryMinutes: 0 },
-    status: NORMAL_STATUS,
     expected: 'NORMAL',
   },
   {
     name: 'メンテナンス性: MTTRが4時間未満なら正常',
     viewpointId: 'maintainability',
     values: { ...MAINTAINABILITY_BASE, recoveryMinutes: 479 },
-    status: NORMAL_STATUS,
     expected: 'NORMAL',
   },
   {
     name: 'メンテナンス性: MTTRが4時間ちょうどなら注意',
     viewpointId: 'maintainability',
     values: { ...MAINTAINABILITY_BASE, recoveryMinutes: 480 },
-    status: NORMAL_STATUS,
     expected: 'CAUTION',
   },
   {
     name: 'メンテナンス性: MTTRが8時間以上なら異常',
     viewpointId: 'maintainability',
     values: { ...MAINTAINABILITY_BASE, recoveryMinutes: 960 },
-    status: NORMAL_STATUS,
     expected: 'ERROR',
   },
   {
-    name: 'メンテナンス性: ステータスが異常なら異常',
+    name: 'メンテナンス性: ステータスが異常でも、MTTR だけで判定して正常',
     viewpointId: 'maintainability',
     values: MAINTAINABILITY_BASE,
     status: ERROR_STATUS,
-    expected: 'ERROR',
+    expected: 'NORMAL',
+  },
+  {
+    name: 'メンテナンス性: ステータスが未取得でも、ほかの値が揃えば判定する',
+    viewpointId: 'maintainability',
+    values: MAINTAINABILITY_BASE,
+    status: null,
+    expected: 'NORMAL',
   },
   {
     name: 'メンテナンス性: 故障回数が未取得なら不明',
     viewpointId: 'maintainability',
     values: { recoveryMinutes: 0 },
-    status: NORMAL_STATUS,
     expected: 'UNKNOWN',
   },
   // コスト効率
@@ -415,45 +440,47 @@ const CASES: readonly Case[] = [
   },
   // 耐久性
   {
-    name: '耐久性: MTBFが500時間以上・稼働率95%以上・ステータス正常なら正常',
+    name: '耐久性: MTBFが500時間以上・稼働率95%以上なら正常',
     viewpointId: 'durability',
     values: DURABILITY_BASE,
-    status: NORMAL_STATUS,
     expected: 'NORMAL',
   },
   {
     name: '耐久性: 故障回数が0ならMTBFは稼働時間（500時間ちょうどで正常）',
     viewpointId: 'durability',
     values: { operatingHours: 500, failureCount: 0, recoveryMinutes: 0 },
-    status: NORMAL_STATUS,
     expected: 'NORMAL',
   },
   {
     name: '耐久性: MTBFが500時間未満なら注意',
     viewpointId: 'durability',
     values: { ...DURABILITY_BASE, operatingHours: 499 },
-    status: NORMAL_STATUS,
     expected: 'CAUTION',
   },
   {
     name: '耐久性: MTBFが100時間未満なら異常',
     viewpointId: 'durability',
     values: { ...DURABILITY_BASE, operatingHours: 99 },
-    status: NORMAL_STATUS,
     expected: 'ERROR',
   },
   {
-    name: '耐久性: ステータスが注意なら注意',
+    name: '耐久性: ステータスが注意でも、MTBF・稼働率だけで判定して正常',
     viewpointId: 'durability',
     values: DURABILITY_BASE,
     status: CAUTION_STATUS,
-    expected: 'CAUTION',
+    expected: 'NORMAL',
+  },
+  {
+    name: '耐久性: ステータスが未取得でも、ほかの値が揃えば判定する',
+    viewpointId: 'durability',
+    values: DURABILITY_BASE,
+    status: null,
+    expected: 'NORMAL',
   },
   {
     name: '耐久性: 稼働時間も故障回数も0なら稼働率を算出できず不明',
     viewpointId: 'durability',
     values: { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 },
-    status: NORMAL_STATUS,
     expected: 'UNKNOWN',
   },
   // 満足度（総合満足度は小数第1位に丸める）
@@ -493,7 +520,7 @@ const CASES: readonly Case[] = [
 ];
 
 describe('観点ごとの評価（viewpoint/ の判断基準）', () => {
-  it.each(CASES)('$name', ({ viewpointId, values, status, expected }) => {
+  it.each(CASES)('$name', ({ viewpointId, values, status, horizon, expected }) => {
     // 未取得を表す undefined は、キーごと取り除く（取得できていない項目は、キーを持たない）
     const present: Record<string, number> = {};
     for (const [key, value] of Object.entries(values)) {
@@ -502,7 +529,7 @@ describe('観点ごとの評価（viewpoint/ の判断基準）', () => {
       }
     }
 
-    const result = evaluate(viewpointId, present, status ?? null);
+    const result = evaluate(viewpointId, present, status ?? null, horizon);
 
     expect(result.status).toBe(expected);
   });
@@ -554,18 +581,33 @@ describe('メトリクスの算出', () => {
     expect(unknown.statusDetail).toBeNull();
   });
 
-  it('収穫速度の平均処理時間と走行停止率を算出する', () => {
-    const result = evaluate(
-      'harvestSpeed',
-      { harvestOperatingHours: 2, travelStoppedHours: 0.1, harvestCount: 120 },
-      NORMAL_STATUS,
-    );
+  it('収穫速度の平均処理時間と走行停止率を算出する。ステータスは、「現在」の結果だけに含める', () => {
+    const values = { harvestOperatingHours: 2, travelStoppedHours: 0.1, harvestCount: 120 };
 
-    expect(result.metrics).toMatchObject({
+    const current = evaluate('harvestSpeed', values, NORMAL_STATUS, 'SHORT');
+    const period = evaluate('harvestSpeed', values, NORMAL_STATUS, 'LONG');
+
+    expect(current.metrics).toMatchObject({
       averageSecondsPerFruit: 60,
       travelStoppedRatePercent: 5,
     });
-    expect(result.statusDetail).toEqual(NORMAL_STATUS);
+    expect(current.statusDetail).toEqual(NORMAL_STATUS);
+    expect(period.metrics).toMatchObject({
+      averageSecondsPerFruit: 60,
+      travelStoppedRatePercent: 5,
+    });
+    expect(period.statusDetail).toBeNull();
+    expect(period.indicatorStatuses).not.toHaveProperty('status');
+  });
+
+  it('メンテナンス性・耐久性は、ステータスを結果に含めない（ADR-0029）', () => {
+    const maintainability = evaluate('maintainability', MAINTAINABILITY_BASE, ERROR_STATUS, 'LONG');
+    const durability = evaluate('durability', DURABILITY_BASE, ERROR_STATUS, 'LONG');
+
+    expect(maintainability.statusDetail).toBeNull();
+    expect(maintainability.indicatorStatuses).not.toHaveProperty('status');
+    expect(durability.statusDetail).toBeNull();
+    expect(durability.indicatorStatuses).not.toHaveProperty('status');
   });
 
   it('コスト効率のMTBF・MTTR・稼働率・運用コストを算出する', () => {
@@ -642,14 +684,12 @@ describe('診断メッセージと推奨アクション', () => {
     expect(error.recommendedAction).toContain('現場で安全を確認');
   });
 
-  it('ステータスコードの判定は、カテゴリ名ではなく名称で示す', () => {
-    const result = evaluate(
-      'maintainability',
-      { failureCount: 0, recoveryMinutes: 0 },
-      CAUTION_STATUS,
-    );
+  it('ステータスコードの判定は、カテゴリ名ではなく名称で示す（収穫速度の「現在」）', () => {
+    const current = evaluate('harvestSpeed', SPEED_BASE, CAUTION_STATUS, 'SHORT');
+    const period = evaluate('harvestSpeed', SPEED_BASE, CAUTION_STATUS, 'LONG');
 
-    expect(result.diagnosticMessage).toContain('ステータス 停止中（注意）');
+    expect(current.diagnosticMessage).toContain('ステータス 停止中（注意）');
+    expect(period.diagnosticMessage).not.toContain('ステータス');
   });
 
   it('変更した判断基準による判定には、その旨を示す', () => {
