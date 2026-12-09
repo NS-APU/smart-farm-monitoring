@@ -94,6 +94,13 @@ async function item(viewpointId: ViewpointId): Promise<HTMLElement> {
   return await screen.findByTestId(`action-${viewpointId}`);
 }
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) {
+    throw new Error('テストの前提: 要素がある');
+  }
+  return value;
+}
+
 function toggle(target: HTMLElement): void {
   const summary = target.querySelector('summary');
   if (summary === null) {
@@ -259,6 +266,91 @@ describe('項目の内容', () => {
     expect(text.textContent).toBe('収穫速度の現在の推奨アクション');
     expect(element.textContent).not.toContain('推奨アクション:');
     expect(element.textContent).not.toContain('期間の推奨アクション');
+  });
+
+  it('1 行目の並びは、状態バッジ → 観点のアイコン → 観点名 → 評価のラベル → 「対象: 設備名」。評価のラベルは、「主要」と同じ丸いタグ（`.tag`）で、「現在」「期間の評価」とも同じ見た目', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: { long: 'CAUTION', current: 'ERROR', currentEquipment: 'ロボット1' },
+            environmentalAdaptability: { long: 'ERROR', current: 'NORMAL' },
+          }),
+        }),
+      ),
+    );
+    const speed = await item('harvestSpeed');
+    const head = must(speed.querySelector('.action-item-head'));
+    const parts = [
+      must(head.querySelector('.status-badge')),
+      must(head.querySelector('[data-icon="viewpoint-harvestSpeed"]')),
+      within(head as HTMLElement).getByRole('link', { name: '収穫速度' }),
+      must(head.querySelector('.action-item-scope')),
+      must(head.querySelector('.action-item-target')),
+    ];
+    for (const [index, part] of parts.entries()) {
+      const next = parts[index + 1];
+      if (next !== undefined) {
+        expect(
+          part.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `${String(index)} の後ろに ${String(index + 1)}`,
+        ).toBeTruthy();
+      }
+    }
+    // 状態バッジが、先頭の要素
+    expect(head.firstElementChild).toBe(parts[0]);
+
+    // 評価のラベルは、丸いタグ。「現在」（収穫速度）も「期間の評価」（環境適応性）も、同じクラス
+    const currentTag = must(speed.querySelector('.action-item-scope'));
+    expect(currentTag.classList.contains('tag')).toBe(true);
+    expect(currentTag.textContent).toBe('現在');
+    const environment = await item('environmentalAdaptability');
+    const periodTag = must(environment.querySelector('.action-item-scope'));
+    expect(periodTag.classList.contains('tag')).toBe(true);
+    expect(periodTag.textContent).toBe('期間の評価');
+    expect(periodTag.className).toBe(currentTag.className);
+  });
+
+  it('古いデータで判定した「現在」の項目には、評価のラベルのあとに、タグ「古いデータ」を添える。新しい「現在」・「期間の評価」の項目には、付けない', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards(
+            {
+              harvestSpeed: { long: 'NORMAL', current: 'CAUTION' },
+              environmentalAdaptability: { long: 'ERROR', current: 'NORMAL' },
+            },
+            {
+              harvestSpeed: {
+                current: currentResult({
+                  status: 'CAUTION',
+                  recommendedAction: '収穫速度の現在の推奨アクション',
+                  basisStale: true,
+                  basisObservedAt: '2026-10-09T02:00:00.000Z',
+                }),
+              },
+            },
+          ),
+        }),
+      ),
+    );
+
+    const stale = await item('harvestSpeed');
+    const tag = within(stale).getByTestId('action-harvestSpeed-stale-tag');
+    expect(tag.textContent).toBe('古いデータ');
+    expect(tag.classList.contains('tag')).toBe(true);
+    const head = must(stale.querySelector('.action-item-head'));
+    // 評価のラベルのあとに続く
+    expect(
+      must(head.querySelector('.action-item-scope')).compareDocumentPosition(tag) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 「期間の評価」の項目には、付けない
+    const period = await item('environmentalAdaptability');
+    expect(within(period).queryByTestId('action-environmentalAdaptability-stale-tag')).toBeNull();
+    expect(within(period).getByText('期間の評価')).toBeDefined();
   });
 
   it('「期間の評価」のほうが悪いときは、期間の評価のラベルと推奨アクション。同じ悪さなら、「現在」', async () => {

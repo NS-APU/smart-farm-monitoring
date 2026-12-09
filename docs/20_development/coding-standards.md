@@ -2,7 +2,7 @@
 
 目的: 実装時に守るコーディング規約を定める。
 
-> **ステータス: 草案**。技術スタック（TypeScript・Node.js・Hono・React・DynamoDB・Vitest。[architecture.md](../10_design/architecture/architecture.md) 13章、[ADR-0005](../10_design/adr/0005-tech-stack.md)）に合わせた規約を含む。項目ごとに関係者のレビューを受けて確定する。「推奨」とあるライブラリは、採用時に、依存パッケージの追加として事前確認を取る（AGENTS.md）。
+> 技術スタック（TypeScript・Node.js・Hono・React・DynamoDB・Vitest。[architecture.md](../10_design/architecture/architecture.md) 13章、[ADR-0005](../10_design/adr/0005-tech-stack.md)）に合わせた規約。ライブラリを新しく採用するときは、依存パッケージの追加として、事前に確認を取る（AGENTS.md）。
 
 ## 基本方針
 
@@ -17,7 +17,7 @@
 | 項目 | 内容 |
 |------|------|
 | Formatter | Prettier。設定は最小限（既定値を基本とし、変えるものは設定ファイルに理由を書く） |
-| Linter | ESLint（flat config）+ typescript-eslint（型情報を使う `strict` 系のルール）。React には `eslint-plugin-react-hooks`。アクセシビリティ（jsx-a11y）のルールは、oxlint（`.oxlintrc.json`）で検査する（`eslint-plugin-jsx-a11y` は、MPL-2.0 の axe-core に依存するため使わない）。`pnpm lint` が、ESLint と oxlint の両方を実行する |
+| Linter | ESLint（flat config）+ typescript-eslint（型情報を使う `strict` 系のルール）。React には `eslint-plugin-react-hooks`。アクセシビリティ（jsx-a11y）のルールは、oxlint（`.oxlintrc.json`）で検査する（`eslint-plugin-jsx-a11y` は、MPL-2.0 の axe-core に依存するため使わない）。`pnpm lint` が、ESLint と oxlint の両方を実行する。oxlint の例外の指定は、`oxlint-disable-next-line` を使う（`eslint-disable` だと、ESLint が未使用の指示と報告するため） |
 | 型チェック | TypeScript の `strict` を有効にする。加えて `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch` を有効にする |
 | 設定ファイルの場所 | リポジトリ直下（`eslint.config.js`、`.oxlintrc.json`、`.prettierrc`、`tsconfig.json`）。パッケージごとの設定は、直下の設定を継承する |
 | 実行 | `pnpm` のスクリプトとして `lint`、`format`、`typecheck` を用意し、CI で実行する（コマンドは [commands.md](../00_project/commands.md)） |
@@ -55,12 +55,13 @@
 - 依存の向きは [architecture.md](../10_design/architecture/architecture.md) の設計（提示・インフラ → アプリケーション → ドメイン）に従う。ドメインのコードは、AWS SDK・Hono・React に依存させない（ポートを介して使う）
 - `export` は、必要なものだけにする。ディレクトリごとの `index.ts` で何でも再公開しない（循環参照を避ける）
 - ESM（`import` / `export`）を使う。循環参照を作らない
+- 相対 import は、拡張子つき（`./x.ts`）で書き、型は `import type` を使う（Node の型の除去・`verbatimModuleSyntax`・`erasableSyntaxOnly` と合わせるため）。`enum`・namespace・パラメータプロパティは使わない
 - `shared/` には、バックエンドとフロントエンドの双方で使うコードのみを置く
 
 ## 型とデータ
 
 - 型を明示する。`any` は使わない。型が不明な外部の値は `unknown` として受け、検証して絞り込む。型アサーション（`as`）と非 null アサーション（`!`）は、原則使わない（使う場合は、理由をコメントに残す）
-- 外部入力（API、画面、取り込むファイル、環境変数）は、境界でスキーマ検証する。スキーマと型は、1つの定義から導出する（推奨: Zod）。バックエンドとフロントエンドで共有するスキーマは `src/shared/` に置く
+- 外部入力（API、画面、取り込むファイル、環境変数）は、境界でスキーマ検証する。スキーマと型は、1つの定義から導出する（Zod を使う）。バックエンドとフロントエンドで共有するスキーマは `src/shared/` に置く
 - 関数の引数が多い場合や、同じ型の値が並ぶ場合は、オブジェクトで受ける。戻り値の型は、公開する関数では明示する
 - データ項目の名前・型・単位は [data-dictionary.md](../10_design/data/data-dictionary.md) の定義に合わせる
 - 識別子（設備ID、ステータスコードなど）は、型で区別する（ブランド型など）。異なる種類の ID を取り違えない
@@ -84,7 +85,7 @@
 ## ログ
 
 - ログレベル（エラー・警告・情報・デバッグ）を使い分ける
-- 構造化ログ（JSON）で出力する（推奨: AWS Lambda Powertools の Logger）。原因調査に必要な情報（対象のロボット・ハウスの識別子、時刻、処理の種類、リクエストの識別子）を、項目として残す
+- 構造化ログ（JSON）で出力する（`Logger` インターフェースと、JSON ロガーの実装を使う）。原因調査に必要な情報（対象のロボット・ハウスの識別子、時刻、処理の種類、リクエストの識別子）を、項目として残す
 - 秘密情報・個人情報・リクエスト本文の全体をログに出力しない。必要な場合はマスキングする（[security.md](./security.md)を参照）
 - 正常時に大量のログを出さない。センサー値の逐次出力などはデバッグレベルにする（ログの量は、費用に直結する。[architecture.md](../10_design/architecture/architecture.md) 11章）
 - `console.log` を直接使わない。共通のロガーを使う
@@ -94,7 +95,7 @@
 - コメントは日本語で書く
 - コードを読めばわかること（何をしているか）は書かない。**なぜそうしたか**（判断の理由・制約・注意点）を書く
 - 公開される関数・クラス・API には、用途・引数・戻り値・例外を説明するドキュメントコメントを付ける（形式: TSDoc の `/** ... */`）
-- 未対応事項には `TODO:` を付け、可能なら Issue 番号を併記する
+- 未対応事項には `TODO:` を付ける
 - 使わなくなったコードをコメントアウトして残さない（履歴は Git にある）
 - コメント・テスト名・設定の説明に、Issue 番号（#NNN）を書かない。経緯は Issue・PR・コミットに残し、コードには、「なぜそうしたか」を、Issue を見なくても分かる文で書く（決定の根拠は ADR を示す）
 - 仕様・設計の説明はコメントではなく `docs/` に書く（[documentation-guidelines.md](../00_project/documentation-guidelines.md) 参照）
@@ -106,12 +107,16 @@
 - 出力時に適切にエスケープし、XSS などを防ぐ。React では、`dangerouslySetInnerHTML` を使わない
 - 認証・認可を必要とする処理（特に、ロボットやハウス設備の遠隔操作・設定変更）は、サーバ側で権限を確認する。画面の表示制御だけに頼らない
 - 暗号・認証などの仕組みは自作せず、実績のあるライブラリを使う
-- 詳細は [security.md](./security.md)に従う
+- 方針は [security.md](./security.md)、具体的な設計は [security-design.md](../10_design/architecture/security-design.md) に従う
 
 ## 依存パッケージ
 
 - 追加・更新・削除は、目的と選定理由をPRに記載し、事前に確認を取る（AGENTS.md の「必ず事前確認が必要なこと」）
-- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む。確認の方法と結果は [.license-check/license-report.md](../../.license-check/license-report.md)）。依存を追加・更新したら、ライセンスの一覧を再確認する
+- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む）。依存を追加・更新したら、`pnpm licenses list`（[commands.md](../00_project/commands.md)）で、ライセンスを再確認する。**画面（`src/frontend`）の依存を追加・更新したら、`pnpm licenses:generate` で、画面に表示するライセンス情報（`src/frontend/third-party-licenses.json`）を出力し直して、コミットする**（古いと、単体テストが失敗する。[ADR-0030](../10_design/adr/0030-third-party-licenses-display.md)）
+- **例外: `web-push`（MPL-2.0）は、Web Push の送信のために、例外として認める**。条件: (1) ライブラリの中身を変更しない（`pnpm patch`・ソースの書き換え・フォークをしない）。(2) サーバー側（Lambda）だけで使い、画面の配布物には含めない。(3) 版を固定し、更新するときは、ライセンスを再確認する。経緯は [ADR-0019](../10_design/adr/0019-notification-rules.md)
+- **対象外: テスト実行のためだけに取得する外部の実行ファイル**（Playwright のブラウザ・ffmpeg など。ffmpeg は LGPL-2.1）は、製品（画面・Lambda）に同梱・リンクせず、配布しないものに限り、上のコピーレフトの規約の対象外とする（コピーレフトのライセンスを含む）。npm の依存として追加するものは、この対象外に当たらない
+- **対象外: ビルド・開発のためだけに使うネイティブの実行ファイルの、内部のライブラリ**。rolldown・esbuild・oxlint などが内部に含むライブラリのライセンスは、npm のメタ情報から確認できない。成果物（画面の JS・CSS、Lambda のコード）に、これらの実行ファイルは含まれないため、確認の対象外とする
+- pnpm の公開後の待機期間（`minimumReleaseAge`。pnpm 12 の組み込みの既定は 1440 分〔1 日〕）に満たない版は、使わない。回避するための除外（`minimumReleaseAgeExclude`）は、追加しない
 - 標準ライブラリや既存の依存で足りる場合は、新しい依存を追加しない
 - バージョンは固定し（`pnpm-lock.yaml` を管理する）、脆弱性診断（`pnpm audit`、Dependabot）を定期的に実行する
 - 依存は、必要な範囲だけを import する（Lambda のバンドルサイズ・起動時間への影響を抑える）。AWS SDK は v3 のモジュール単位のパッケージを使う
@@ -121,7 +126,7 @@
 - ハンドラは薄く保つ。入力の検証 → ユースケースの呼び出し → 応答の変換、のみを行い、業務のロジックは、アプリケーション層・ドメイン層に置く（ADR-0001）
 - AWS SDK のクライアントなど、重い初期化は、ハンドラの外（モジュールの読み込み時）で1度だけ行い、再利用する。ハンドラの中で毎回生成しない
 - Lambda の実行時間・メモリに合わせて、処理を、時間内に終わる単位に分ける。外部との通信には、タイムアウトと再試行（回数・間隔の上限）を設ける
-- スケジューラやストリームから起動される関数は、同じイベントが重複して届いても、結果が変わらない（冪等）ように実装する（推奨: Powertools の Idempotency）
+- スケジューラやストリームから起動される関数は、同じイベントが重複して届いても、結果が変わらない（冪等）ように実装する（ジョブごとに、処理済みかを判定して、重複を避ける。同じジョブの重複起動は、DynamoDB のロックで防ぐ。[ADR-0011](../10_design/adr/0011-jobs-eventbridge-lambda.md)）
 - 認証・認可は、ミドルウェアで全ルートに適用し、例外（公開ルート）を明示する。トークンの検証をクライアントの申告だけに頼らない
 - 設定値・秘密情報は、環境変数から読み、起動時にスキーマで検証する。ハンドラの中で直接 `process.env` を参照しない
 - API の応答は、一貫した形式にし、エラーの応答に内部情報を含めない
@@ -129,7 +134,7 @@
 ## DynamoDB
 
 - アクセスパターン（[data-model.md](../10_design/data/data-model.md)）から、キーを設計する。`Scan` を使わない（設定の少量のデータを除く。使う場合は理由を残す）
-- 観測値は、（設備・項目）をパーティションキー、日時をソートキーに引く設計を基本とする（[ADR-0007](../10_design/adr/0007-dynamodb-table-design.md) で確定した。PK は `{設備 ID}#{項目}`・SK は `{日時}#{取得元}`）。ホットパーティションを避ける
+- 観測値は、（設備・項目）をパーティションキー、日時をソートキーに引く設計を基本とする（[ADR-0007](../10_design/adr/0007-dynamodb-table-design.md)。PK は `{設備 ID}#{項目}`・SK は `{日時}#{取得元}`）。ホットパーティションを避ける
 - 項目の読み書きは、Repository のポートを介して行い、ドメインのコードに SDK の型を出さない（ADR-0001）
 - 複数項目を同時に更新する必要がある処理（連携キューへの追加など）は、トランザクション書き込みを使う。条件付き書き込み（条件式）で、競合・重複を防ぐ
 - 期限のあるデータ（ログ、連携キュー）には、TTL を設定し、費用の増加を防ぐ（[architecture.md](../10_design/architecture/architecture.md) 11章）
@@ -139,7 +144,7 @@
 
 - 関数コンポーネントとフックを使う。クラスコンポーネントは使わない
 - フックのルールを守る（Linter で検出する）。`useEffect` は、外部との同期にのみ使い、データの導出・イベント処理に使わない。依存配列を省略・無効化しない
-- 状態は、必要な最小の範囲に置く。サーバーの状態（取得したデータ）と、画面の状態を分ける（サーバーの状態は、取得・再取得を扱う仕組みで管理する。現在は、外部のライブラリを使わず、フック（`src/frontend/hooks/`。`use-polling.ts` など）で行う。ライブラリを採用するときは、ADR に記録する）
+- 状態は、必要な最小の範囲に置く。サーバーの状態（取得したデータ）と、画面の状態を分ける（サーバーの状態は、取得・再取得を扱う仕組みで管理する。外部のライブラリを使わず、フック（`src/frontend/hooks/`。`use-polling.ts` など）で行う。ライブラリを採用するときは、ADR に記録する）
 - 画面の更新（約10秒。FR-6.7）は、タブが表示されているときだけ行い、不要な再描画・通信を避ける
 - コンポーネントは、表示に専念させ、判定・変換のロジックは、`src/shared/` または純粋な関数に置く
 - アクセシビリティを守る（意味のある HTML 要素、ラベル、キーボード操作、色だけに頼らない状態の表示。NFR-7.2）。日本語の文言は、コードの直書きを避け、一箇所にまとめる

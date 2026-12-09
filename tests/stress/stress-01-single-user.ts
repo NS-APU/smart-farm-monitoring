@@ -3,7 +3,7 @@
  * すべての利用者の操作を、ブラウザ（Playwright）で順に行い、各操作の応答時間・次の操作が可能になるまでの時間を、
  * 記録する（recorder.ts → test-result/stresstest.result.log）。許容時間は limits.ts（NFR-3.x）。
  *
- * UI を持たないユースケース（UC-08〜UC-11・UC-24）は、dev_spec.md 5.1 の方式（即時取得・開発用 API のジョブの起動・モックの操作）で
+ * UI を持たないユースケース（UC-08〜UC-11・UC-24）は、E2E と同じ方式（即時取得・開発用 API のジョブの起動・モックの操作。test-spec/e2e/）で
  * 起動し、結果が画面に表れるまでの時間を測る。
  */
 

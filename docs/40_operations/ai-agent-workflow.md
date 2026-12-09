@@ -28,14 +28,14 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 - 動作確認でサーバーを起動するときは、別のポート（例: バックエンド 18787・フロントエンド 15173）を使う。起動の前に、`netstat -ano | grep :<ポート> | grep LISTENING` で、空きを確認する。
 - 止めるのは、自分が起動したプロセスだけ。ポート番号から探して止めない。止める前に、PowerShell の `Get-CimInstance Win32_Process` で、コマンドラインが、自分の起動したものと一致することを確認する。Git Bash の `$!` の PID は、Windows の PID と一致しない。
 - `/health` などで確認する前に、自分のプロセスが生きていること、起動のログに `EADDRINUSE` がないことを確認する（ユーザーのサーバーの応答を、自分の結果と取り違えない）。
-- E2E・負荷テストは、`dev-ports.ts` の `8787` → `18787`、`5173` → `15173` に、一時的に変えて実行する（`sed` など）。終わったら、**`git checkout dev-ports.ts`（と、負荷テストの結果のログ `test-result/stresstest.result.log`）だけ**を戻す。`test-result/` ごと戻さない（編集した `test.spec.md` も消える）。
-- E2E の全件は、約 40 分かかる。まず、影響する UC のファイルと、`pnpm test:stress` を実行し、全件は CI（`ci:full`）で確認する。
+- E2E・負荷テストは、`dev-ports.ts` の `8787` → `18787`、`5173` → `15173` に、一時的に変えて実行する（`sed` など）。終わったら、**`git checkout dev-ports.ts` だけ**を戻す。`test-result/` は、Git 管理外のため、戻す必要はない。
+- E2E の全件は、時間がかかる（並列実行は [commands.md](../00_project/commands.md)）。まず、影響する UC のファイルと、`pnpm test:stress` を実行し、全件は CI（`ci:full`）で確認する。
 - 単体・結合テストは、DynamoDB Local が要る（`DYNAMODB_LOCAL_DIR`。手順は [commands.md](../00_project/commands.md)）。`pnpm test:unit --maxWorkers=3`。
 - 長い処理（テスト・CI の待機）は、バックグラウンドで実行し、完了の通知を待つ。
 
 ## 3. PR の作り方（定型）
 
-- マージ先は `develop`。本文は `.github/pull_request_template.md` に沿う。作成: `gh pr create --base develop --head <ブランチ> --title <タイトル> --body-file <本文のファイル> --label task [--label ci:full] --assignee T-Ishikawa-R`。
+- マージ先は `develop`。本文は `.github/pull_request_template.md` に沿う。作成: `gh pr create --base develop --head <ブランチ> --title <タイトル> --body-file <本文のファイル> --label task [--label ci:full] --assignee <自分のアカウント名>`。
 - ラベル: コード・テスト・設定を変える PR は `task` + `ci:full`、**docs のみの PR は `task` だけ**。
 - `develop` 宛ての PR では、`ci:full` がないと、`e2e`・`stress` は実行されない（skipping）。docs のみの PR では、これが正しい。
 - **CI の表示**: 「e2e-shard (${{ matrix.shard }}/4)」が fail（0 秒）と表示されるのは、重複して起動された run（取り消されたもの）の表示で、失敗ではない。判断は、`build`・`lint`・`typecheck`・`unit-test`（`ci:full` の PR は、`stress`・`e2e-shard (1/4)〜(4/4)`・`e2e`）の結果で行う。
@@ -48,8 +48,8 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 
 | 更新するもの | 内容 |
 | ------------ | ---- |
-| `test-result/test.spec.md` | 1.2 節の件数の表と内訳、14〜章の索引、追加・変更したテストの章（追加したテストの ID は、仮の ID）、実測 |
-| `docs/00_project/commands.md`・`docs/10_design/architecture/as-built.md` | `pnpm test:unit` の件数・E2E の件数・カバレッジの数値 |
+| `docs/30_quality/test-spec/` | 追加・変更したテストの仕様（UC ごとの `e2e/`・層ごとの `unit-integration/`・`stress.md` など。テスト名は、コードと一致させる。件数・実測・Issue 番号は書かない） |
+| `docs/00_project/commands.md` | コマンド・手順を追加・変更したとき（件数・所要時間・実行結果は書かない） |
 | `docs/00_project/document-index.md` | ドキュメントを追加・移動・削除したとき |
 
 件数は、`npx vitest list`（単体・結合）と `npx playwright test --list`（E2E）の結果と、`pnpm test:unit` の実測で確認する。
@@ -64,7 +64,7 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 
 新しい種類の機微情報（個人名・メールアドレス・URL など）を見つけたら、内容を転記せず、ファイルと行だけをユーザーに伝え、push の前に確認する。`nslookup` の結果や SOA の名前から、DNS の提供元・委任の有無を断定しない（確認は、証明書のスタックが進むか、サイトが動くかで行う）。
 
-予算・AWS の権限・組織名などの記述は、公開してよいと、ユーザーが確認している（2026-10-13）。同種の記述は、再確認なしに取り込んでよい（PR 本文に、その旨を書く）。
+予算・AWS の権限・組織名などの記述は、公開してよい。同種の記述は、再確認なしに取り込んでよい（PR 本文に、その旨を書く）。
 
 ## 6. 作業ツリーの共有
 
@@ -74,10 +74,10 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 - 別ブランチで作業するときは、`git worktree add ../smart-farm-monitoring-wt<番号> -b <ブランチ> origin/develop` で、別のディレクトリを使う（docs のみなら、依存のインストールは不要）。
 - 使い終えた worktree・ローカルブランチは、ユーザーに確認してから、削除する。
 
-## 7. 実機確認（AWS・実際の接続先）の Issue
+## 7. 実機確認（AWS・実際の接続先）
 
 AI エージェントは、AWS・実機・実際の接続先を操作しない（AGENTS.md 13 章）。
 
-- 実機確認が要る作業は、別の Issue に分け、完了条件に、実機で確認する項目を書く。
+- 実機確認は、基本は、作業中の Issue で行う。ユーザーが結果を報告したら、Issue にコメントで記録し（接続先・認証情報は書かない）、完了条件を確認して終わる。
+- 確認作業に 1 時間以上かかるような、ボリュームのある作業は、別の Issue に分けることを推奨する。別の Issue に分けたときは、完了条件に、実機で確認する項目を書き、確認が済むまで、その Issue は閉じない。
 - 手順は、`docs/40_operations/` に書く（例: [federation-platform-setup.md](./federation-platform-setup.md)）。実行は、ユーザー。
-- ユーザーが結果を報告したら、Issue にコメントで記録する（接続先・認証情報は書かない）。確認が済むまで、その Issue は閉じない。

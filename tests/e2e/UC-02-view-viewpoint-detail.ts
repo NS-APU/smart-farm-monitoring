@@ -102,7 +102,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(
       page
         .getByTestId('diagnosis-period')
-        .getByText('判定の対象期間: 2026/10/02 12:00:00 〜 2026/10/09 12:00:00'),
+        .getByText('判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00'),
     ).toBeVisible();
     // 3. メトリクスの良否を確認する（値と、指標ごとの判定）
     await expectMetric(page, 'temperatureCelsius', { value: '40.0℃', judgement: '異常' });
@@ -155,7 +155,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     request,
   }, testInfo) => {
     await prepare(request);
-    // 2日前は正常（20℃）、直近は異常（40℃）→ 短期は異常、長期（7日の平均 30℃）は注意
+    // 2日前は正常（20℃）、直近は異常（40℃）→ 短期は異常、長期（既定の 30 日の平均 30℃）は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -168,9 +168,9 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
     await expect(short).toContainText('判定の対象期間: 2026/10/08 12:00:00 〜 2026/10/09 12:00:00');
-    await expect(long).toContainText('期間の評価（直近7日）');
+    await expect(long).toContainText('期間の評価（直近30日）');
     await expect(long).toContainText('注意');
-    await expect(long).toContainText('判定の対象期間: 2026/10/02 12:00:00 〜 2026/10/09 12:00:00');
+    await expect(long).toContainText('判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00');
     await expect(short).toContainText('評価: 2026/10/09 12:00:00');
     await expect(long).toContainText('評価: 2026/10/09 12:00:00');
     // 見出しは、観点名だけ（短期・長期の悪い方への合成のステータスは、示さない）
@@ -784,7 +784,7 @@ test.describe('閾値の境界値（下限型・上限型）', () => {
   }
 });
 
-test.describe('ステータスコードで判定する観点: カテゴリ名ではなく、名称で表示する', () => {
+test.describe('ステータスコードで判定する観点（収穫速度の「現在」）: カテゴリ名ではなく、名称で表示する', () => {
   const codes: readonly { code: string; name: string; status: string }[] = [
     { code: 'HARVESTING', name: '収穫中', status: '正常' },
     { code: 'STOPPED', name: '停止中', status: '注意' },
@@ -792,7 +792,7 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
     { code: 'FALLEN', name: '転倒（姿勢異常）', status: '異常' },
   ];
   for (const item of codes) {
-    test(`収穫速度: ステータスコード ${item.code} は、名称「${item.name}」で表示し、判定は${item.status}`, async ({
+    test(`収穫速度: ステータスコード ${item.code} は、「現在」で、名称「${item.name}」で表示し、判定は${item.status}。「期間の評価」では、使わない`, async ({
       page,
       request,
     }, testInfo) => {
@@ -801,13 +801,19 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
 
       await openDetail(page, 'harvestSpeed');
 
-      const cell = page.getByTestId('metric-period-status');
-      await expect(cell.locator('.metric-cell-value')).toHaveText(item.name);
-      await expect(cell.locator('.metric-cell-judgement')).toContainText(item.status);
-      await expect(badge(page)).toContainText(item.status);
-      await expect(page.getByTestId('diagnostic-message')).toContainText(
+      const current = page.getByTestId('metric-current-status');
+      await expect(current.locator('.metric-cell-value')).toHaveText(item.name);
+      await expect(current.locator('.metric-cell-judgement')).toContainText(item.status);
+      await expect(currentBadge(page)).toContainText(item.status);
+      await expect(page.getByTestId('current-diagnostic-message')).toContainText(
         `ステータス ${item.name}（${item.status}）`,
       );
+      // 「期間の評価」は、ステータスを使わない（平均処理時間・走行停止率だけで、正常）
+      const period = page.getByTestId('metric-period-status');
+      await expect(period.locator('.metric-cell-value')).toHaveText('—');
+      await expect(period.locator('.metric-cell-judgement')).toContainText('判定なし');
+      await expect(badge(page)).toContainText('正常');
+      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
       await expect(page.getByTestId('criteria-status-note')).toContainText(
         'メニューの「ステータスコード」',
       );
@@ -817,27 +823,30 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
     });
   }
 
-  test('メンテナンス性・耐久性も、ステータスコードの名称を表示する（待機中）', async ({
+  test('メンテナンス性・耐久性は、ステータスコードを、判定にも表示にも使わない（転倒でも、MTTR・MTBF・稼働率だけで判定する）', async ({
     page,
     request,
   }) => {
     await prepare(request);
     await seed(
       request,
-      merge(maintainabilityData('NORMAL', 'STANDBY'), durabilityData('NORMAL', 'STANDBY')),
+      merge(maintainabilityData('NORMAL', 'FALLEN'), durabilityData('NORMAL', 'FALLEN')),
     );
 
-    await openDetail(page, 'maintainability');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '待機中',
-    );
-    await openDetail(page, 'durability');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '待機中',
-    );
+    for (const viewpointId of ['maintainability', 'durability']) {
+      await openDetail(page, viewpointId);
+
+      await expect(page.getByTestId('metric-status')).toHaveCount(0);
+      await expect(badge(page)).toContainText('正常');
+      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
+      await expect(page.getByTestId('criteria-status-note')).toHaveCount(0);
+    }
   });
 
-  test('ステータスコードが未取得のとき、名称は「—」・判定なし', async ({ page, request }) => {
+  test('ステータスコードが未取得のとき、「現在」は不明（名称は「—」・判定なし）。「期間の評価」は、ほかの値で判定する', async ({
+    page,
+    request,
+  }) => {
     await prepare(request);
     await seed(request, {
       series: [],
@@ -850,14 +859,17 @@ test.describe('ステータスコードで判定する観点: カテゴリ名で
 
     await openDetail(page, 'harvestSpeed');
 
-    await expect(badge(page)).toContainText('不明');
-    await expect(page.getByTestId('diagnostic-message')).toContainText('未取得の項目: ステータス');
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '—',
+    await expect(currentBadge(page)).toContainText('不明');
+    await expect(page.getByTestId('current-diagnostic-message')).toContainText(
+      '未取得の項目: ステータス',
     );
     await expect(
-      page.getByTestId('metric-period-status').locator('.metric-cell-judgement'),
+      page.getByTestId('metric-current-status').locator('.metric-cell-value'),
+    ).toHaveText('—');
+    await expect(
+      page.getByTestId('metric-current-status').locator('.metric-cell-judgement'),
     ).toContainText('判定なし');
+    await expect(badge(page)).toContainText('正常');
   });
 });
 
@@ -1322,11 +1334,17 @@ test.describe('元データ: 分析に使った取り込みデータ・手動入
       ),
     );
 
-    await openDetail(page, 'environmentalAdaptability');
+    await openDetail(page, 'environmentalAdaptability', '?periodDays=7');
     await expandPanel(page, 'source-data');
 
     // 直近7日の環境の4件のみ（10日前の4件と、収穫数は含めない）
     await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(4);
+    await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
+
+    // 期間を選ばないとき（表示の既定の 30 日）は、10日前の 4 件も含める（収穫数は、ほかの観点の項目のため、含めない）
+    await openDetail(page, 'environmentalAdaptability');
+    await expandPanel(page, 'source-data');
+    await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(8);
     await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
   });
 });
@@ -1385,5 +1403,67 @@ test.describe('画面の表示（レイアウト）', () => {
     });
     expect(wrapped, '折り返した文字').toEqual([]);
     await shot(page, testInfo, 'detail-tablet-source-data');
+  });
+});
+
+test.describe('元データ: キーワード・並べ替えを指定している間は、自動で更新しない', () => {
+  test('キーワード・値の順の並べ替えを指定している間は、自動では更新せず、手動の「更新」で取り直す。外すと、「更新」は消える', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    // 環境センサーの湿度を、15 分ごとに 2 時間分（9 件）
+    await seed(request, {
+      series: [
+        {
+          equipmentId: SENSOR,
+          itemKey: 'humidityPercent',
+          from: hoursAgo(3),
+          to: hoursAgo(1),
+          intervalMinutes: 15,
+          value: 60,
+        },
+      ],
+    });
+    await openDetail(page, 'environmentalAdaptability');
+    await expandPanel(page, 'source-data');
+    const source = page.getByTestId('source-data');
+    const rows = source.locator('tbody tr');
+    // 指定していないときは、自動で更新する（手動の「更新」は、ない）
+    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
+
+    await source.getByLabel('キーワード').fill('湿度');
+
+    await expect(rows).toHaveCount(9);
+    await expect(source.getByTestId('source-data-manual-refresh-note')).toContainText(
+      '自動では更新しません',
+    );
+    // 一致するデータが増えても、自動では更新せず、「更新」を押すと取り直す
+    await seed(request, {
+      observations: [
+        { equipmentId: SENSOR, itemKey: 'humidityPercent', value: 61, observedAt: hoursAgo(4) },
+      ],
+    });
+    await expect(rows).toHaveCount(9);
+    await source.getByRole('button', { name: '更新' }).click();
+    await expect(rows).toHaveCount(10);
+
+    // 値の順の並べ替えも、同じ
+    await source.getByLabel('キーワード').fill('');
+    await source
+      .locator('label', { hasText: '並べ替え' })
+      .locator('select')
+      .selectOption({ label: '値' });
+    await expect(rows).toHaveCount(10);
+    await expect(source.getByRole('button', { name: '更新' })).toBeVisible();
+
+    // 外す（日時順に戻す）と、手動の「更新」は消える
+    await source
+      .locator('label', { hasText: '並べ替え' })
+      .locator('select')
+      .selectOption({ label: '計測日時' });
+    await expect(rows).toHaveCount(10);
+    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
+    await expect(source.getByTestId('source-data-manual-refresh-note')).toHaveCount(0);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * 評価の運用面の観点（データ活用度合い・満足度）。docs/10_design/viewpoint/operation-health.md に従う。
- * 「全データ数」（データ活用度合い）の定義は未確定のため、暫定の定義を dev_spec.md 4章に置く。
+ * 「全データ数」（データ活用度合い）の定義は未確定のため、暫定の定義を operation-health.md 1 章に置く。
  */
 
 import { satisfactionItemKey } from '@smart-farm/shared/constants/items';

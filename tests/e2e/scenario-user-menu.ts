@@ -1,6 +1,6 @@
 /**
  * シナリオ: ヘッダーのユーザーメニュー。ユーザーアイコン・ユーザー名・ロール（括弧内。管理者・一般）を 1 つのボタンにし、
- * 押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ・ログアウトを開く。
+ * 押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ・ライセンス・ログアウトを開く。
  * - 表示: ユーザー名とロール。長いユーザー名（200 文字）は、広い幅では省略し（全文は、ツールチップ）、狭い幅（900px 以下）では、アイコンだけにする
  * - 個人に関する画面（通知の設定など）にいる間は、ユーザーのボタンが、現在の画面を示す
  * テーマの切り替えは、scenario-theme.ts。ユーザー名・パスワードの変更・ログアウトの操作は、UC-13・UC-14。
@@ -47,7 +47,7 @@ test.describe('ユーザーメニュー: 表示と項目', () => {
     }
   });
 
-  test('開くと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（3 項目）・ログアウトを、この順に示し、サイドメニューに「通知の設定」はない', async ({
+  test('開くと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（3 項目）・ライセンス・ログアウトを、この順に示し、サイドメニューに「通知の設定」はない', async ({
     page,
     request,
   }) => {
@@ -60,6 +60,7 @@ test.describe('ユーザーメニュー: 表示と項目', () => {
       'ユーザー名の変更',
       'パスワードの変更',
       '通知の設定',
+      'ライセンス',
       'ログアウト',
     ]);
     await expect(menu.getByRole('menuitem', { name: '通知の設定' })).toHaveAttribute(
@@ -95,6 +96,30 @@ test.describe('ユーザーメニュー: 表示と項目', () => {
       'aria-current',
       'page',
     );
+  });
+
+  test('「ライセンス」を選ぶと、ダイアログで、画面に含まれる依存のライセンスを示し、Esc で閉じて、ユーザーのボタンにフォーカスが戻る', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepareApp(request);
+    await openAs(page, '/');
+
+    await goToUserMenu(page, 'ライセンス');
+
+    const dialog = page.getByRole('dialog', { name: 'ライセンス' });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole('menu', { name: 'ユーザー' })).toHaveCount(0);
+    const item = dialog.getByTestId('license-item').filter({ hasText: 'react-dom' });
+    await expect(item).toBeVisible();
+    await item.getByText('react-dom').click();
+    await expect(item.locator('pre')).toContainText('Copyright');
+    await shot(page, testInfo, 'user-menu-licenses');
+
+    await page.keyboard.press('Escape');
+
+    await expect(dialog).toHaveCount(0);
+    await expect(userButton(page)).toBeFocused();
   });
 });
 

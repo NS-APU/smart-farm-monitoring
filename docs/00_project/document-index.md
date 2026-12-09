@@ -19,18 +19,18 @@
 | | [non-functional-requirements.md](../10_design/requirements/non-functional-requirements.md) | 非機能要件 |
 | | [use-cases.md](../10_design/requirements/use-cases.md) | ユースケース |
 | [10_design/architecture](../10_design/architecture/) | [system-overview.md](../10_design/architecture/system-overview.md) | システム全体像 |
-| | [architecture.md](../10_design/architecture/architecture.md) | アーキテクチャ設計（設計時＝実装前に作成した記録。実装との関係は as-built.md を参照） |
-| | [as-built.md](../10_design/architecture/as-built.md) | 実装に基づくアーキテクチャ（ソースコードの解析結果: 構成・ユースケース・ドメインモデル・処理の流れ・ライフサイクル・アルゴリズム・テスト。設計時との差分と課題を含む） |
+| | [architecture.md](../10_design/architecture/architecture.md) | アーキテクチャ設計 |
 | | [human-in-the-loop.md](../10_design/architecture/human-in-the-loop.md) | 人が判断に関与する仕組み（異常のライフサイクル、人の入力と評価への反映） |
+| | [security-design.md](../10_design/architecture/security-design.md) | セキュリティ設計（秘密情報・認証・認可・外部の接続先・公開のエンドポイント・開発・運用の安全装置・デプロイの認証・環境ごとのデータ） |
 | [10_design/data](../10_design/data/) | [data-flow.md](../10_design/data/data-flow.md) | データの流れ |
 | | [data-model.md](../10_design/data/data-model.md) | データモデル（論理モデルと DynamoDB の物理設計の案） |
 | | [data-dictionary.md](../10_design/data/data-dictionary.md) | データ項目定義（データ辞書） |
-| | [robot-data-definition.md](../10_design/data/robot-data-definition.md) | 収穫ロボットのデータ定義（確定。項目・ファイルの構造・累積の値の扱い・ステータスコード・運用の仮定・サンプル・確認したい点） |
-| | [environment-sensor-data-definition.md](../10_design/data/environment-sensor-data-definition.md) | 環境センサーのデータ定義（確定。項目・ファイルの構造・運用の仮定・サンプル・確認したい点） |
+| | [robot-data-definition.md](../10_design/data/robot-data-definition.md) | 収穫ロボットのデータ定義（確定。項目・ファイルの構造・累積の値の扱い・ステータスコード・サンプル） |
+| | [environment-sensor-data-definition.md](../10_design/data/environment-sensor-data-definition.md) | 環境センサーのデータ定義（確定。項目・ファイルの構造・運用の仮定・サンプル） |
 | | [ngsi-ld-context.jsonld](../10_design/data/ngsi-ld-context.jsonld) | 農業情報基盤の連携の context（JSON-LD。独自の型・属性の定義。ADR-0024） |
 | [10_design/functions](../10_design/functions/) | [functional-specification.md](../10_design/functions/functional-specification.md) | 機能仕様書（画面・API・非同期処理の振る舞い） |
 | | [ui-design-guidelines.md](../10_design/functions/ui-design-guidelines.md) | UI デザイン方針（方向性・デザイントークン・状態の表し方と色覚への配慮・アイコン・共通のレイアウト・守ること） |
-| | [dev_spec.md](../10_design/functions/dev_spec.md) | 開発仕様書（ディレクトリ・パッケージ構成、ポート／アダプタ、ローカル実行構成、暫定仕様、UC と画面・API・ジョブの対応、テスト構成） |
+| | [dev_spec.md](../10_design/functions/dev_spec.md) | 開発仕様書（ポート／アダプタ、ローカル実行構成、暫定仕様の対応表、UC と画面・API・ジョブの対応、処理の流れ） |
 | [10_design/viewpoint](../10_design/viewpoint/) | [viewpoint-overview.md](../10_design/viewpoint/viewpoint-overview.md) | 健全性評価の観点（概要・記載形式・観点一覧） |
 | | [evaluation.md](../10_design/viewpoint/evaluation.md) | 観点に共通する評価方針 |
 | | [robot-health.md](../10_design/viewpoint/robot-health.md) | ロボットの健全性の観点（収穫精度・収穫速度・操作性・メンテナンス性・コスト効率・安全性・耐久性） |
@@ -64,21 +64,24 @@
 | | [0026-per-equipment-file-server-connection.md](../10_design/adr/0026-per-equipment-file-server-connection.md) | ADR-0026 ファイルサーバーの接続を、設備ごとに持つ（保存先・認証情報の参照名・権限・API・失敗の分離・移行・2 つの PR に分ける） |
 | | [0027-self-hosted-file-server.md](../10_design/adr/0027-self-hosted-file-server.md) | ADR-0027 ファイルサーバーを、こちらで用意する（S3 + Lambda の Function URL。ロボットが PUT で置き、取り込みが GET・HEAD で読む。トークン 2 種類・独立したスタック） |
 | | [0028-dashboard-improvement.md](../10_design/adr/0028-dashboard-improvement.md) | ADR-0028 ダッシュボードを改善する（「現在」を重点 2 観点だけにし、基準を観点ごとにする・収穫量の表示・カードと内訳・推奨アクションの帯・データの情報） |
+| | [0029-status-metric-current-only.md](../10_design/adr/0029-status-metric-current-only.md) | ADR-0029 ステータスのメトリクスを、収穫速度の「現在」だけで扱う（収穫速度の期間の評価・メンテナンス性・耐久性では、判定にも表示にも使わない） |
+| | [0030-third-party-licenses-display.md](../10_design/adr/0030-third-party-licenses-display.md) | ADR-0030 画面に含まれるオープンソースのライセンスを、画面から確認できるようにする（対象・出力の作り方・ユーザーメニューのダイアログ・単体テストで最新を保証） |
 | | （今後追加） | 設計判断の記録（ADR） |
-| [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約（草案） |
-| | [security.md](../20_development/security.md) | セキュリティ・機密情報 |
+| [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約 |
+| | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |
 | [30_quality](../30_quality/) | [test-policy.md](../30_quality/test-policy.md) | テスト方針 |
-| | [test.spec.md](../../test-result/test.spec.md)（`test-result/` に置く） | テスト仕様書（E2E・単体・結合・負荷テストの、対応する UC・概要・詳細。UC・FR・NFR との対応） |
-| | [stresstest.report.md](../../test-result/stresstest.report.md)（`test-result/` に置く） | 負荷試験の報告（結果のサマリ、採用した許容時間と根拠、データ規模、環境、対応で行ったこと（修正前後の値）、制約・限界） |
-| | [stresstest.result.log](../../test-result/stresstest.result.log)（`test-result/` に置く） | 負荷試験の結果ログ（`pnpm test:stress` の最新の実行。操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計） |
-| | [smoketest.result.log](../../test-result/smoketest.result.log)（`test-result/` に置く） | サーバーレス環境（AWS の評価環境）のスモークテスト・性能の実測の結果ログ（`pnpm test:smoke`。2026-10-21 の、30 日分のデータ・`EVALUATION_ON_WRITE=deferred` での実行。環境の URL・ユーザーは載せない） |
+| | [test-spec/README.md](../30_quality/test-spec/README.md) | テスト仕様書集の目次（種類・構成・読み方） |
+| | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 24 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
+| | [test-spec/e2e/scenarios.md](../30_quality/test-spec/e2e/scenarios.md) | E2E のシナリオテストの仕様（複数の UC・利用者をまたぐシナリオと、画面の部品ごとのシナリオ） |
+| | [test-spec/unit-integration/](../30_quality/test-spec/unit-integration/README.md)（層ごとに 8 ファイル） | 単体・結合テストの仕様（層ごと。対象のコード・概要・関連する UC・テスト詳細・詳細を持たないテストの一覧。README は構成と読み方） |
+| | [test-spec/stress.md](../30_quality/test-spec/stress.md) | 負荷テストの仕様（目的・共通の仕様・許容時間と根拠・データ規模・テスト・制約・実行方法） |
+| | [test-spec/smoke.md](../30_quality/test-spec/smoke.md) | サーバーレス環境のスモークテストの仕様（共通の仕様・テスト・認証の確認） |
+| | [test-spec/csp.md](../30_quality/test-spec/csp.md) | 画面の CSP の確認の仕様 |
+| | [test-spec/traceability.md](../30_quality/test-spec/traceability.md) | UC・FR・NFR とテストの対応（トレーサビリティ） |
+| | [test-spec/support.md](../30_quality/test-spec/support.md) | テストの共通の検査・補助・設定の仕様 |
 | [40_operations](../40_operations/) | [git-workflow.md](../40_operations/git-workflow.md) | Git・ブランチ・PR運用 |
 | | [operations.md](../40_operations/operations.md) | 運用手順（環境ごとの設定・起動停止・ログの見方・異常の通知への対応・定期作業・配信の前提。評価環境（AWS）のデプロイ・ロールバック・初期ユーザー・データの初期化・障害時の確認） |
 | | [federation-platform-setup.md](../40_operations/federation-platform-setup.md) | 農業情報基盤との連携の準備・確認の手順（基盤側の確認 4 点。ADR-0024。ユーザーが実行） |
 | | [ai-agent-workflow.md](../40_operations/ai-agent-workflow.md) | AI エージェントの作業手順（このプロジェクト固有。Projects の操作・動作確認のポート・PR の定型・公開リポジトリで書かないもの） |
-| | [field-visit-checklist.md](../40_operations/field-visit-checklist.md) | 現地訪問（実証実験）の確認・設定項目のチェックリスト（訪問の前・現地・訪問のあと。ロボットの PUT・取り込み・実データの扱い） |
 | | [simulation.md](../40_operations/simulation.md) | シミュレーション（一日を通して変化するデータの投入）の手順（`pnpm simulate`・`pnpm dev:file-server`。標準シナリオ・時間の進め方・安全のための制限・ローカルと開発サイトでの手順・自分のシナリオ） |
 | | [backup-restore.md](../40_operations/backup-restore.md) | バックアップ・復元の手順（ローカル実行・評価環境の DynamoDB（PITR・オンデマンド・復元）） |
-| [50_references](../50_references/) | （今後追加） | 外部資料・参考情報 |
-| [.license-check](../../.license-check/)（リポジトリ直下） | [license-report.md](../../.license-check/license-report.md) | 依存パッケージのライセンス確認（コピーレフトの検出と対応、全依存のライセンス別の件数と一覧、配布物に含まれるものの区別）。`docs/` の外に置く |
-| [.speccheck](../../.speccheck/)（リポジトリ直下） | UC-01〜UC-24 の整合性チェックレポート（例: [UC-01-view-dashboard.md](../../.speccheck/UC-01-view-dashboard.md)） | ユースケースごとの、要件（use-cases.md・FR・NFR）・設計・実装・テストの対応表と、不足・食い違いの記録（24 ファイル）。`docs/` の外に置く |

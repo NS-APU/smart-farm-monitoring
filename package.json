@@ -1,6 +1,6 @@
 {
   "name": "smart-farm-monitoring",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "イチゴ収穫ロボット・スマートハウス向け稼働モニタリング基盤",
   "type": "module",
@@ -12,6 +12,7 @@
     "dev:backend": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backend/runtime/main.ts",
     "dev:frontend": "vite src/frontend",
     "build": "vite build src/frontend",
+    "licenses:generate": "node --disable-warning=ExperimentalWarning scripts/generate-licenses.ts",
     "test": "vitest run --coverage && playwright test",
     "test:unit": "vitest run --coverage",
     "test:e2e": "playwright test",

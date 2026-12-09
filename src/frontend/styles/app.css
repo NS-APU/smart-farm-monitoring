@@ -1,6 +1,6 @@
 /*
  * 画面の基本スタイル。状態は色・形・塗り方・文字で示す（NFR-7.2）。PC・タブレット・スマートフォンの幅でも使える（NFR-7.3）。
- * 色の値は docs/10_design/functions/ui-design-guidelines.md 5 章に従う。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う。
+ * 色の役割と条件は docs/10_design/functions/ui-design-guidelines.md 5・6 章に従い、値は、この CSS が正。ライト・ダークは、既定ではブラウザの設定（prefers-color-scheme）に従い、ヘッダーのテーマのメニューで選んだときは、html 要素の data-theme（light・dark）に従う。
  * 状態の色（--status-*）は、状態の表示にだけ使う。観点の種類・装飾・リンクには使わない。
  */
 :root {
@@ -950,6 +950,8 @@ input:not([type='radio']) {
 }
 
 .harvest-tile {
+  /* タイル自身の幅で、中の配置を切り替える（下の @container。画面幅ではなく、置かれた幅が足りるときだけ、横並びにする） */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -959,6 +961,32 @@ input:not([type='radio']) {
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+/* タイルの本体: 収穫量（と、今月の見込み）の列と、グラフ。幅が足りないときは、縦に並べる（DOM の順のまま） */
+.harvest-tile-body,
+.harvest-tile-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/*
+ * タイルの幅が 約 400px（内側の幅 370px。枠線と余白を除く）以上あるとき、収穫量（左。最小 10rem）とグラフ（右）を横に並べる。
+ * 左右の幅の比は 2:3。今月の見込みの文は、左の列の中で折り返す。
+ */
+@container (min-width: 370px) {
+  .harvest-tile-body {
+    display: grid;
+    grid-template-columns: minmax(10rem, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 4px var(--space);
+  }
+
+  .harvest-tile-body > .harvest-chart {
+    margin-top: 0;
+  }
 }
 
 .harvest-label {
@@ -1003,6 +1031,7 @@ input:not([type='radio']) {
 
 /* 日数が少ないとき（月初）に、棒が広がりすぎないよう、幅の上限を、日数に応じて付ける（インラインの max-width）。ラベルも、同じ幅 */
 .harvest-chart-plot {
+  position: relative;
   min-width: 0;
 }
 
@@ -1039,6 +1068,63 @@ input:not([type='radio']) {
   stroke: var(--color-text);
   stroke-width: 2;
   stroke-dasharray: none;
+}
+
+/* ホバー・タップで、ツールチップを開いている日の棒は、枠を太くする（色だけに頼らない。手動入力の破線・今日の枠は、そのまま） */
+.harvest-bar.is-active {
+  stroke: var(--color-text);
+  stroke-width: 3;
+}
+
+/*
+ * ツールチップの操作の層: 絵（SVG。高さ 56px）の真上に重ね、1 日分の縦の列（棒の上の空白・記録のない日を含む）を、操作の対象にする。
+ * ラベルは、層の外（下）にある。ツールチップは、層の中に置き、列の上に出す（左右の位置は、インラインで、端の列が端にそろうようにする）。
+ */
+.harvest-chart-hits {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 100%;
+  height: 56px;
+}
+
+.harvest-chart-hit {
+  min-width: 0;
+}
+
+/* 列は、棒（SVG）の上に重なるため、背景は半透明にする（棒を隠さない）。記録のない日（棒がない）の列も、これで分かる */
+.harvest-chart-hit.is-active {
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+
+.harvest-chart-tooltip {
+  position: absolute;
+  bottom: 100%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 48px));
+  margin-bottom: 4px;
+  padding: 6px 10px;
+  border: 2px solid var(--color-border-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.harvest-chart-tooltip-date {
+  color: var(--color-muted);
+}
+
+.harvest-chart-tooltip-count {
+  font-weight: 700;
 }
 
 .harvest-chart-labels {
@@ -1167,9 +1253,11 @@ input:not([type='radio']) {
   box-shadow: 0 0 0 2px var(--color-surface);
 }
 
-.action-item-scope {
-  color: var(--color-muted);
-  font-size: 0.85rem;
+/* 評価のラベル（現在／期間の評価）・タグ「古いデータ」: 観点の詳細の「主要」と同じ丸いタグ（`.tag`）。並びの間隔は、行の gap で取るため、タグの左の余白は消す */
+.action-item-head > .action-item-scope,
+.action-item-head > .stale-data-tag,
+.diagnosis-block-status > .stale-data-tag {
+  margin-left: 0;
 }
 
 .action-item-target {

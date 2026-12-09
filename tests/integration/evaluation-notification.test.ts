@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { satisfactionItemKey } from '@smart-farm/shared/constants/items';
 import { SATISFACTION_TARGET_VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { NotificationIdSchema, toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
+import { DashboardResponseSchema } from '@smart-farm/shared/schemas/evaluation';
 import { getDefaultCriteria } from '../../src/shared/constants/default-criteria.ts';
 import { CUSTOM_CRITERIA_NOTE } from '../../src/backend/domain/evaluation/messages.ts';
 import { createEvaluationService } from '../../src/backend/application/evaluation/evaluation-service.ts';
@@ -557,6 +558,44 @@ describe('異常検知と通知（UC-10）', () => {
       expect(notification?.message).toContain('温度 30.0℃（注意）');
     });
 
+    it('通知・連携の基準（最終ステータス）の期間は 7 日のまま。表示の既定の期間は 30 日で、30 日では正常でも、7 日で悪ければ通知する', async () => {
+      const context = await setup();
+      // 8 日前から 20 日前までは、毎日 22℃（正常）。直近 7 日には、60℃ と 22℃（平均 41℃ = 異常）。30 日の平均は、正常の範囲
+      const baseline = Array.from({ length: 13 }, (_, index) =>
+        temperature(22, new Date(TEST_NOW.getTime() - (8 + index) * 24 * HOUR_MS).toISOString()),
+      );
+      await context.container.repositories.observations.saveMany([
+        ...baseline,
+        temperature(60, new Date(TEST_NOW.getTime() - 3 * HOUR_MS).toISOString()),
+        temperature(22, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+      ]);
+
+      await context.container.evaluationService.evaluateAll('DEV');
+
+      // 通知は、7 日の評価（異常）で出る
+      const notification = await sensorNotification(context);
+      expect(notification?.status).toBe('ERROR');
+      expect(notification?.message).toContain('［期間の評価］');
+      // 画面の既定（期間を選ばない）は、30 日の評価（正常）。7 日を選ぶと、異常
+      const defaultView = DashboardResponseSchema.parse(
+        await (await context.request(`/dashboard?equipmentId=${SENSOR_ID}&horizon=LONG`)).json(),
+      );
+      const card = defaultView.viewpoints.find(
+        (item) => item.viewpointId === 'environmentalAdaptability',
+      );
+      expect(defaultView.periodDays).toBe(30);
+      expect(card?.statuses.long).toBe('NORMAL');
+      const sevenDays = DashboardResponseSchema.parse(
+        await (
+          await context.request(`/dashboard?equipmentId=${SENSOR_ID}&horizon=LONG&periodDays=7`)
+        ).json(),
+      );
+      expect(
+        sevenDays.viewpoints.find((item) => item.viewpointId === 'environmentalAdaptability')
+          ?.statuses.long,
+      ).toBe('ERROR');
+    });
+
     it('「期間の評価」だけが悪いとき（「現在」は正常）は、［期間の評価］と、「期間の評価」の診断メッセージ', async () => {
       const context = await setup();
       await context.container.repositories.observations.saveMany([
@@ -572,6 +611,76 @@ describe('異常検知と通知（UC-10）', () => {
         '【異常】環境適応性（テストセンサー）［期間の評価］: ',
       );
       expect(notification?.message).toContain('温度 41.0℃（異常）');
+    });
+
+    it('古いデータで判定した「現在」で出た通知は、評価の種類の欄に「古いデータ」を添える（［現在・古いデータ］）。新しいデータの「現在」は、今のまま', async () => {
+      const stale = await setup();
+      await withSourceFilePaths(stale);
+      // センサーの上限は 15 分（既定の取得間隔 5 分 × 3）。20 分前の値は、古いデータ
+      await stale.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 20 * 60_000).toISOString()),
+      ]);
+      const fresh = await setup();
+      await withSourceFilePaths(fresh);
+      await fresh.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
+      ]);
+
+      await stale.container.evaluationService.evaluateAll('DEV');
+      await fresh.container.evaluationService.evaluateAll('DEV');
+
+      const staleMessage = (await sensorNotification(stale))?.message;
+      expect(staleMessage).toContain('【注意】環境適応性（テストセンサー）［現在・古いデータ］: ');
+      const freshMessage = (await sensorNotification(fresh))?.message;
+      expect(freshMessage).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(freshMessage).not.toContain('古いデータ');
+    });
+
+    it('止まって（値が古くなって）も、同じ日のうちは、状態が変わらないため、通知を重ねない。再開しても、同じ出来事として、再通知しない', async () => {
+      const context = await setup();
+      await withSourceFilePaths(context);
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
+      ]);
+      await context.container.evaluationService.evaluateAll('DEV');
+      const notified = () =>
+        notificationsOf(context).then(
+          (items) =>
+            items.filter(
+              (item) =>
+                item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+            ).length,
+        );
+      expect(await notified()).toBe(1);
+
+      // 30 分たち、センサーが止まる（最後の値は、上限 15 分を超えて、古いデータ）。状態は、同じ注意のまま
+      context.clock.advance(30 * 60_000);
+      await context.container.evaluationService.evaluateAll('SCHEDULED');
+      const stale = await context.container.repositories.evaluations.getLatest(
+        SENSOR_ID,
+        'environmentalAdaptability',
+        'SHORT',
+        null,
+      );
+      expect(stale).toMatchObject({ status: 'CAUTION', basisStale: true });
+      expect(await notified()).toBe(1);
+
+      // 再開（新しい値）。同じ注意のまま: 再通知しない
+      await context.container.repositories.observations.saveMany([
+        temperature(30, new Date(context.clock.now().getTime() - 60_000).toISOString()),
+      ]);
+      await context.container.evaluationService.evaluateAll('SCHEDULED');
+      expect(
+        (
+          await context.container.repositories.evaluations.getLatest(
+            SENSOR_ID,
+            'environmentalAdaptability',
+            'SHORT',
+            null,
+          )
+        )?.basisStale,
+      ).toBe(false);
+      expect(await notified()).toBe(1);
     });
 
     it('同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
@@ -1221,7 +1330,9 @@ describe('ダッシュボード（UC-01）', () => {
       'averageSecondsPerFruit',
       'travelStoppedRatePercent',
     ]);
-    expect(speed?.statusDetail).toMatchObject({ category: 'NORMAL' });
+    // ステータスは、「現在」の結果だけが持つ（「期間の評価」の表示には含めない。ADR-0029）
+    expect(speed?.statusDetail).toBeNull();
+    expect(speed?.current?.statusDetail).toMatchObject({ category: 'NORMAL' });
     expect(speed?.recommendedAction).toContain('維持');
     expect(dashboard.summary.UNKNOWN).toBeGreaterThan(0);
     expect(Object.values(dashboard.summary).reduce((a, b) => a + b, 0)).toBe(10);

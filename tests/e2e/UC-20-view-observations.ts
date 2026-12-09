@@ -1318,3 +1318,51 @@ test.describe('評価に使われていない手動入力の印（SC-09-4）', (
     await expect(page.getByTestId('usage-tag')).toHaveCount(1);
   });
 });
+
+test.describe('代替フロー: キーワード・値の順の並べ替えを指定している間は、自動で更新しない（SC-09）', () => {
+  test('キーワード・値の順の並べ替えを指定している間は、自動では更新せず、手動の「更新」で取り直す。外すと、「更新」は消える', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...NINE_CATEGORIES] });
+    await openMeasurements(page, PERIOD);
+    // 指定していないときは、自動で更新する（手動の「更新」は、ない）
+    await expect(page.getByRole('button', { name: '更新' })).toHaveCount(0);
+
+    await page.getByLabel('キーワード').fill('温度');
+
+    await expect(measurementRows(page)).toHaveCount(1);
+    await expect(page.getByTestId('observations-manual-refresh-note')).toContainText(
+      '自動では更新しません',
+    );
+    await shot(page, testInfo, 'uc20-keyword-manual-refresh');
+    // 一致するデータが増えても、自動では更新せず、「更新」を押すと取り直す
+    await seed(request, {
+      observations: [
+        {
+          equipmentId: SENSOR_ID,
+          itemKey: 'temperatureCelsius',
+          value: 23,
+          observedAt: hoursAgo(1),
+        },
+      ],
+    });
+    await expect(measurementRows(page)).toHaveCount(1);
+    await page.getByRole('button', { name: '更新' }).click();
+    await expect(measurementRows(page)).toHaveCount(2);
+
+    // 値の順の並べ替え（項目ごとの一覧）も、同じ
+    await page.getByLabel('キーワード').fill('');
+    await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: '更新' })).toBeVisible();
+    await expect(page.getByTestId('observations-manual-refresh-note')).toBeVisible();
+
+    // 外す（日時順に戻す）と、手動の「更新」は消える
+    await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
+    await expect(measurementRows(page).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: '更新' })).toHaveCount(0);
+    await expect(page.getByTestId('observations-manual-refresh-note')).toHaveCount(0);
+  });
+});

@@ -203,9 +203,10 @@ export function ObservationsPage(): ReactNode {
   const fromIso = jstDateToIso(from, 'start');
   const toIso = jstDateToIso(to, 'end');
   // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。
-  // 足りないときは、案内を示し、API を呼ばない
+  // 足りないときは、案内を示し、API を呼ばない。この 3 つは、読んだ後に絞るため、自動では更新せず、手動の「更新」にする
+  const manualRefresh = requiresListPeriod({ sort, keyword, problemOnly });
   const periodMissing =
-    requiresListPeriod({ sort, keyword, problemOnly }) &&
+    manualRefresh &&
     checkListPeriod({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   // 日時順は、1 回の計測ごとの一覧。カテゴリ・値の順は、項目ごとの一覧
   const measurementMode = sort === 'observedAt';
@@ -246,10 +247,10 @@ export function ObservationsPage(): ReactNode {
     direction,
     cursor,
   ]);
-  // 「問題あり」は、読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
+  // 期間が必須の操作（キーワード・値/カテゴリの順の並べ替え・「問題あり」）は、読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
   const { data, error, reload, version } = usePolling(
     fetchPage,
-    problemOnly ? null : POLLING_INTERVAL_MS,
+    manualRefresh ? null : POLLING_INTERVAL_MS,
   );
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const refreshing = refreshFrom !== null && refreshFrom === version;
@@ -531,7 +532,7 @@ export function ObservationsPage(): ReactNode {
             }}
           />
         </FilterPanel>
-        {problemOnly ? (
+        {manualRefresh ? (
           <>
             <div className="filter-chips">
               <button

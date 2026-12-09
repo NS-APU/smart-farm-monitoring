@@ -99,6 +99,17 @@ export const MESSAGES = {
     light: 'ライト',
     dark: 'ダーク',
   },
+  /** ユーザーメニューの「ライセンス」（ダイアログ）。 */
+  licenses: {
+    link: 'ライセンス',
+    title: 'ライセンス',
+    intro:
+      'この画面には、次のオープンソースソフトウェアが含まれています。それぞれのライセンスの本文（著作権表示を含む）は、項目を開くと表示します。',
+    listLabel: 'オープンソースソフトウェア',
+    loading: '読み込んでいます…',
+    loadFailed:
+      'ライセンスの情報を読み込めませんでした。画面を再読み込みして、もう一度お試しください。',
+  },
   nav: {
     dashboard: 'ダッシュボード',
     dataEntry: 'データ入力',
@@ -117,10 +128,8 @@ export const MESSAGES = {
     currentTitle: '現在',
     /** 「期間の評価」セクションの見出しの帯。判定の対象期間を、見出しに示す（カードごとには示さない）。 */
     periodTitle: '期間の評価',
-    /** 見出しの対象期間。期間を選んでいないときは、既定の期間と、満足度の期間（違うため）。選んだときは、選んだ期間だけ。 */
+    /** 見出しの対象期間。期間を選んでいないときは、既定の期間（全観点で同じ）。選んだときは、選んだ期間。 */
     periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
-    periodTitleWithSatisfaction: (periodLabel: string, satisfactionLabel: string) =>
-      `期間の評価（${periodLabel}。満足度は${satisfactionLabel}）`,
     /** 「現在」の評価がまだない重点観点のカードの 1 行。 */
     currentNotEvaluated: 'まだ評価されていません',
     /** 不明（データ不足）のカードの案内。データ入力と取り込みへのリンク（goDataEntry・goIngestion）を添える。 */
@@ -164,6 +173,8 @@ export const MESSAGES = {
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
     actionScope: { current: '現在', period: '期間の評価' },
+    /** 古いデータで判定した「現在」に付ける、丸いタグ（カード・推奨アクションの項目・観点の詳細の「現在」の見出し）。 */
+    staleDataTag: '古いデータ',
     /** 項目の「対象: 設備名」（悪い設備。設備が複数のときだけ）。 */
     actionTarget: (equipmentName: string) => `対象: ${equipmentName}`,
     /** 0 件のときの 1 行。 */
@@ -239,7 +250,7 @@ export const MESSAGES = {
     statusCodeLegendTitle: 'カテゴリの見かた',
     /** ステータスコードのカテゴリの凡例の注記（ADR-0017 D-23。evaluation.md 3 章）。 */
     statusCodeLegendNote:
-      'ステータスコードのカテゴリは、観点（収穫速度・メンテナンス性・耐久性）の判定にそのまま使われます。観点の状態は、指標の判定のうち最も悪いものです',
+      'ステータスコードのカテゴリは、収穫速度の「現在」の判定にそのまま使われます。観点の状態は、指標の判定のうち最も悪いものです',
     qualityLegendTitle: 'データの状態の見かた',
     usedInEvaluation: '評価に使います',
     notUsedInEvaluation: '評価に使いません',
@@ -270,9 +281,9 @@ export const MESSAGES = {
     currentTitleWithBasis: (basis: string) => `現在 ─ ${basis}`,
     currentBasisLatest: (recordedTime: string | null) =>
       recordedTime === null ? '最新の値' : `最新の値（${recordedTime} の記録）`,
-    /** 古さの上限を超えた「現在」の値の注記（状態は「不明」のまま、本日の最新の値を、判定の印なしで示す）。 */
+    /** 古いデータで判定した「現在」の値の注記（古さの上限を超えた値も、本日の記録なら、使って判定する。設備の今の状態と違う可能性を伝える）。 */
     currentStaleValueNote: (recordedTime: string) =>
-      `この値は ${recordedTime} の記録です（古いため、状態は判定していません）`,
+      `この値は ${recordedTime} の記録です（古いデータのため、設備の今の状態と違う可能性があります）`,
     /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
     currentCumulativeNote: '最新の累積値です（累積の基準は、提供元に確認中）',
     periodTitle: '期間の評価',
@@ -318,7 +329,7 @@ export const MESSAGES = {
     criteriaChanged: '変更済み',
     criteriaDefault: '既定値',
     criteriaStatusNote:
-      'ステータスコードのカテゴリ（正常・注意・異常）でも判定します。設定は、メニューの「ステータスコード」で行います',
+      '「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。設定は、メニューの「ステータスコード」で行います',
     editCriteria: '判断基準を編集',
     statusCodeSettings: 'ステータスコード',
     trend: '推移',
@@ -355,6 +366,11 @@ export const MESSAGES = {
     sourceDataEmpty: '該当するデータがありません',
     sourceDataPeriodNote: `並べ替え・検索の対象は、診断期間のうち、終了日時から ${String(MAX_LIST_PERIOD_DAYS)} 日分です`,
     sourceDataPeriodGuidance: '診断（評価）がまだないため、並べ替え・キーワード検索は使えません',
+    // キーワード・値/カテゴリの順の並べ替えは、読んだ後に絞るため（読み取りが多い）、自動では更新しない（ADR-0007）
+    sourceDataRefresh: '更新',
+    sourceDataRefreshing: '更新中…',
+    sourceDataManualRefreshNote:
+      'キーワード・並べ替え（値・カテゴリ）を指定した表示は、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
     previousPage: '前へ',
     nextPage: '次へ',
     observedAt: '計測日時',

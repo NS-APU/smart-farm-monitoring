@@ -42,7 +42,10 @@ export interface ViewpointDefinition {
   readonly hasShortHorizon: boolean;
   /** 判断基準（criteria の indicator）で判定する指標。 */
   readonly judgedIndicators: readonly string[];
-  /** ステータスコードのカテゴリを判定に使うか（判断基準は編集できない。FR-5.7）。 */
+  /**
+   * ステータスコードのカテゴリを、「現在」（短期の評価）の判定に使うか（判断基準は編集できない。FR-5.7）。
+   * 「期間の評価」では使わない（収穫速度の「現在」だけ。ADR-0029）。
+   */
   readonly usesStatusIndicator: boolean;
   /** 一部の指標だけ取得できていれば、取得できた指標だけで判定するか（環境適応性）。 */
   readonly allowsPartialJudgement: boolean;

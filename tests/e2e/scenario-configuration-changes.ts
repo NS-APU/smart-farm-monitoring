@@ -26,11 +26,12 @@ import {
   unreadBadge,
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
-import { itemListQuery, dashboardPeriod } from './support/pages.ts';
+import { itemListQuery, dashboardCurrent, dashboardPeriod } from './support/pages.ts';
 import { runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
-const speedCard = (page: Page) => page.getByTestId('period-harvestSpeed');
+/** 収穫速度の「現在」のカード（ステータスコードは、「現在」の評価で使う）。 */
+const speedCard = (page: Page) => page.getByTestId('current-harvestSpeed');
 /** 項目ごとの行（並べ替え「カテゴリ」の一覧）と、1 回の計測ごとの行（日時順。既定）。 */
 const observationRows = (page: Page) => page.getByTestId('observation-row');
 const measurementRows = (page: Page) => page.getByTestId('measurement-row');
@@ -78,7 +79,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     // UC-01・UC-04: 利用者Bが、ダッシュボードで、収穫速度が注意であること・コードの名称・推奨アクションを確認する
     const b = await newUserSession(browser, testInfo, 'user-b');
     await openAs(b.page, '/', USER_B);
-    await expect(dashboardPeriod(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
+    await expect(dashboardCurrent(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
       '注意',
     );
     await expect(speedCard(b.page)).toContainText('充電待ち');
@@ -110,7 +111,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     // UC-01・UC-10・UC-22: Bの画面は、異常になり、異常の通知が届く
     const unreadBefore = Number(await unreadBadge(b.page).textContent());
     await b.page.goto('/');
-    await expect(dashboardPeriod(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
+    await expect(dashboardCurrent(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
       '異常',
     );
     await expect(

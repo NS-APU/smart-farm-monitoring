@@ -20,6 +20,7 @@ export const PROBLEM_LIST_PERIOD_GUIDANCE = `「問題あり」の絞り込み�
 /**
  * 期間の指定が必要な操作か（計測日時以外の並べ替え、または、キーワード（空白だけは除く）の指定、または、「問題あり」の絞り込みがある）。
  * 「問題あり」は、読んだ後に絞るため、絞っても読み取りの量が減らない（ADR-0007）。
+ * この判定が true の間は、画面は、約 10 秒ごとの自動更新をせず、手動の「更新」にする（読み取りが多いため）。
  */
 export function requiresListPeriod(params: {
   readonly sort: ObservationSortKey;

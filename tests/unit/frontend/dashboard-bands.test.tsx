@@ -1,10 +1,12 @@
 /**
  * ダッシュボード（SC-02）の見出しの帯と開閉、「データの情報」の帯（ADR-0028 の D-2）の単体テスト。
- * - すべての区画に、見出しの帯があり、開閉できる（既定は開。「データの情報」だけ、警告がなければ閉、警告があれば開）
+ * - すべての区画に、見出しの帯があり、開閉できる（既定は開。「データの情報」だけ、警告があっても閉じる）
  * - 開閉の状態は、画面の更新（約 10 秒）・期間の切り替え（画面が作り直される間）でも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）
- * - 「データの情報」の見出し行に、最終のデータ取得（手動のみは最終の手動入力）と最終の評価を 1 行で示し、ヘルプヒントは、開いたときだけ示す
- * - データの状態の通知（警告 2 種・情報 2 種）は、「データの情報」の区画の中に、コールアウトとして収める。見出し行には、警告ごとのバッジ（情報にはなし）
- * - 警告があるときは、最初に読み込んだときだけ、既定で開く。後から警告が出ても閉じたまま。ユーザーの開閉は保つ
+ * - 「データの情報」の見出し行に、最終のデータ取得（手動のみは最終の手動入力）と最終の評価を 1 行で示す（画面幅 600px 未満では、囲みを隠す）。
+ *   区画の中には、最終のデータ取得・最終の評価を、日時と説明の情報のコールアウトで示す
+ * - データの状態の通知（警告 2 種・情報 2 種）は、「データの情報」の区画の中に、コールアウトとして収める。見出し行には、警告ごとのバッジ（情報にはなし。
+ *   モバイルでも隠さない）
+ * - 警告があっても、既定で閉じる（警告は、バッジで知らせる）。ユーザーの開閉は保つ
  * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
  */
 
@@ -24,7 +26,7 @@ const BANDS = [
   ['data-info', 'データの情報'],
   ['actions', '推奨アクション'],
   ['current', '現在'],
-  ['period', '期間の評価（直近7日。満足度は直近30日）'],
+  ['period', '期間の評価（直近30日）'],
 ] as const;
 
 beforeEach(() => {
@@ -223,9 +225,15 @@ describe('「データの情報」の帯', () => {
     expect(within(line).queryByRole('button')).toBeNull();
   });
 
-  it('データが古いとき（STALE）は、最終のデータ取得に「（古い）」を添え、未取得（NONE）は「未取得」を示す', async () => {
+  it('データが古いとき（STALE）は、最終のデータ取得に「（古い）」を添え（見出し行の囲みにも、区画の中のコールアウトにも）、未取得（NONE）は「未取得」を示す', async () => {
     const stale = renderApp('/', route(dashboard({ dataFreshness: 'STALE' })));
-    expect(within(await screen.findByTestId('band-data-info')).getByText('（古い）')).toBeDefined();
+    const staleBand = await screen.findByTestId('band-data-info');
+    expect(
+      within(within(staleBand).getByTestId('dashboard-meta')).getByText('（古い）'),
+    ).toBeDefined();
+    expect(
+      within(within(staleBand).getByTestId('data-info-note-received')).getByText('（古い）'),
+    ).toBeDefined();
     stale.unmount();
 
     renderApp('/', route(dashboard({ dataFreshness: 'NONE', lastReceivedAt: null })));
@@ -306,10 +314,9 @@ describe('「データの情報」の帯', () => {
     expect(body.textContent).toContain('最終の手動入力');
     expect(body.textContent).toContain('手動のみの運用');
     expect(body.textContent).not.toContain('取得間隔ごと');
-    expect([...body.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
-      '最終の手動入力',
-      '最終の評価',
-    ]);
+    expect(
+      [...body.querySelectorAll('.data-info-note-title strong')].map((name) => name.textContent),
+    ).toEqual(['最終の手動入力', '最終の評価']);
   });
 
   it('評価がまだなら、最終の評価の説明も出さない', async () => {
@@ -328,7 +335,7 @@ describe('「データの情報」の帯', () => {
     expect(screen.queryByTestId('evaluated-period-common')).toBeNull();
     expect(screen.queryByText(/判定の対象期間/)).toBeNull();
     expect(within(await bandOf('period')).getByRole('heading', { level: 2 }).textContent).toContain(
-      '直近7日',
+      '直近30日',
     );
   });
 });
@@ -397,12 +404,18 @@ describe('データの状態の通知は、「データの情報」の区画の�
     const warn = renderApp('/', route(withFreshness('STALE')));
     const band = await bandOf('data-info');
     const callouts = [...band.querySelectorAll('.data-info-callouts > .notice')];
+    // 警告 2 種のあとに、最終のデータ取得・最終の評価の情報のコールアウト（日時と説明）が続く
     expect(callouts.map((callout) => callout.className)).toEqual([
       'notice notice-warning',
       'notice notice-warning',
+      'notice notice-info',
+      'notice notice-info',
     ]);
-    for (const callout of callouts) {
+    for (const callout of callouts.slice(0, 2)) {
       expect(callout.querySelector('svg[data-icon="status-caution"]')).not.toBeNull();
+    }
+    for (const callout of callouts.slice(2)) {
+      expect(callout.querySelector('svg[data-icon="info"]')).not.toBeNull();
     }
     warn.unmount();
 
@@ -428,23 +441,96 @@ describe('データの状態の通知は、「データの情報」の区画の�
     expect(within(none).getByRole('link', { name: '取り込みへ' })).toBeDefined();
   });
 
-  it('区画の本文は、上から、通知のコールアウト、ヘルプヒント（更新の仕組みの説明）の順', async () => {
+  it('区画の本文は、上から、警告 → 情報の通知、最終のデータ取得、最終の評価の順（すべて、同じコールアウトの欄の中）。古い一覧表の `dl`（項目名と説明文）は、ない', async () => {
     setEvaluationStaleNow();
     renderApp('/', route(withFreshness('STALE')));
     const body = within(await bandOf('data-info')).getByTestId('band-data-info-body');
 
     const callouts = must(body.querySelector('.data-info-callouts'));
-    const notes = must(body.querySelector('.data-info-notes'));
-    expect(callouts.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(callouts.contains(notes)).toBe(false);
+    expect([...callouts.children].map((callout) => callout.getAttribute('data-testid'))).toEqual([
+      'evaluation-stale',
+      'freshness-stale',
+      'data-info-note-received',
+      'data-info-note-evaluated',
+    ]);
+    expect(body.querySelector('dl')).toBeNull();
   });
 
-  it('通知がなければ、コールアウトの欄を出さない（ヘルプヒントだけ）', async () => {
+  it('通知がなければ、最終のデータ取得・最終の評価のコールアウトだけを出す（警告・情報の通知は、ない）', async () => {
     renderApp('/', route());
     const body = within(await bandOf('data-info')).getByTestId('band-data-info-body');
 
-    expect(body.querySelector('.data-info-callouts')).toBeNull();
-    expect(body.querySelector('.data-info-notes')).not.toBeNull();
+    const callouts = must(body.querySelector('.data-info-callouts'));
+    expect([...callouts.children].map((callout) => callout.getAttribute('data-testid'))).toEqual([
+      'data-info-note-received',
+      'data-info-note-evaluated',
+    ]);
+  });
+
+  it('最終のデータ取得・最終の評価は、項目名と日時（上段）と説明（下段）の、情報のコールアウト。role は付けない（画面の更新で、読み上げさせない）', async () => {
+    renderApp('/', route());
+    const body = within(await bandOf('data-info')).getByTestId('band-data-info-body');
+
+    const received = within(body).getByTestId('data-info-note-received');
+    expect(received.className).toBe('notice notice-info');
+    expect(received.getAttribute('role')).toBeNull();
+    expect(received.querySelector('svg[data-icon="info"]')).not.toBeNull();
+    expect(received.querySelector('.data-info-note-title strong')?.textContent).toBe(
+      '最終のデータ取得',
+    );
+    expect(within(received).getByTestId('data-info-note-received-value').textContent).toBe(
+      '2026/10/09 11:55',
+    );
+    expect(received.textContent).toContain('10 秒ごとに更新');
+
+    const evaluated = within(body).getByTestId('data-info-note-evaluated');
+    expect(evaluated.className).toBe('notice notice-info');
+    expect(evaluated.getAttribute('role')).toBeNull();
+    expect(evaluated.querySelector('.data-info-note-title strong')?.textContent).toBe('最終の評価');
+    expect(within(evaluated).getByTestId('data-info-note-evaluated-value').textContent).toBe(
+      '2026/10/09 12:00',
+    );
+    expect(evaluated.textContent).toContain('最大 5 分');
+  });
+
+  it('日時は、手動のみの運用では最終の手動入力（まだなければ「まだありません」）、未取得では「未取得」。評価がまだなければ、最終の評価は出さない', async () => {
+    const manual = renderApp(
+      '/',
+      route(
+        dashboard({
+          dataFreshness: 'MANUAL',
+          lastReceivedAt: null,
+          lastManualInputAt: '2026-10-09T02:30:00.000Z',
+        }),
+      ),
+    );
+    const manualBody = within(await bandOf('data-info')).getByTestId('band-data-info-body');
+    expect(within(manualBody).getByTestId('data-info-note-received-value').textContent).toBe(
+      '2026/10/09 11:30',
+    );
+    manual.unmount();
+
+    const manualEmpty = renderApp(
+      '/',
+      route(dashboard({ dataFreshness: 'MANUAL', lastReceivedAt: null })),
+    );
+    expect(
+      within(within(await bandOf('data-info')).getByTestId('band-data-info-body')).getByTestId(
+        'data-info-note-received-value',
+      ).textContent,
+    ).toBe('まだありません');
+    manualEmpty.unmount();
+
+    const none = renderApp(
+      '/',
+      route(dashboard({ dataFreshness: 'NONE', lastReceivedAt: null, evaluatedAt: null })),
+    );
+    const noneBody = within(await bandOf('data-info')).getByTestId('band-data-info-body');
+    expect(within(noneBody).getByTestId('data-info-note-received-value').textContent).toBe(
+      '未取得',
+    );
+    expect(within(noneBody).queryByTestId('data-info-note-evaluated')).toBeNull();
+    none.unmount();
   });
 
   it('データが古い警告は、警告の文と、古い設備の名前を、別の行（別の要素）にして、つなげて読めないようにする', async () => {
@@ -544,15 +630,23 @@ describe('見出し行: 見出しと、囲みの「最終のデータ取得 ／ 
   });
 });
 
-describe('「データの情報」の既定の開閉: 警告があるときは、最初に読み込んだときだけ開く', () => {
-  it('データが古い・評価が更新されていない警告があるときは、既定で開く（警告がなければ、閉）', async () => {
+describe('「データの情報」の既定の開閉: 警告があっても、閉じる（警告は、見出し行のバッジで知らせる）', () => {
+  it('警告（データが古い・評価が更新されていない）があっても、既定は閉じる。バッジは、閉じた状態でも見出し行にある', async () => {
     const stale = renderApp('/', route(withFreshness('STALE')));
-    expect((await bandOf('data-info')).open).toBe(true);
+    const staleBand = await bandOf('data-info');
+    expect(staleBand.open).toBe(false);
+    expect(
+      within(staleBand).getByTestId('data-info-badge-stale').closest('summary'),
+    ).not.toBeNull();
     stale.unmount();
 
     setEvaluationStaleNow();
     const evaluation = renderApp('/', route());
-    expect((await bandOf('data-info')).open).toBe(true);
+    const evaluationBand = await bandOf('data-info');
+    expect(evaluationBand.open).toBe(false);
+    expect(
+      within(evaluationBand).getByTestId('data-info-badge-evaluation').closest('summary'),
+    ).not.toBeNull();
     evaluation.unmount();
 
     setNow(60);
@@ -560,7 +654,7 @@ describe('「データの情報」の既定の開閉: 警告があるときは�
     expect((await bandOf('data-info')).open).toBe(false);
   });
 
-  it('情報の通知（手動のみの運用・未取得）だけのときは、閉じたまま（帯を開くと見える）', async () => {
+  it('情報の通知（手動のみの運用・未取得）だけのときも、閉じたまま（帯を開くと見える）', async () => {
     const manual = renderApp(
       '/',
       route(dashboard({ dataFreshness: 'MANUAL', lastReceivedAt: null })),
@@ -576,7 +670,7 @@ describe('「データの情報」の既定の開閉: 警告があるときは�
     expect(within(noneBand).getByTestId('freshness-none')).toBeDefined();
   });
 
-  it('警告が、自動更新で後から出たときは、閉じたまま（バッジで分かる）', async () => {
+  it('警告が、自動更新で後から出ても、閉じたまま（バッジで分かる）', async () => {
     let calls = 0;
     let freshness: 'FRESH' | 'STALE' = 'FRESH';
     renderApp('/', {
@@ -600,31 +694,7 @@ describe('「データの情報」の既定の開閉: 警告があるときは�
     expect((await bandOf('data-info')).open).toBe(false);
   });
 
-  it('既定で開いたあと、ユーザーが閉じたら、画面の更新（約 10 秒）・警告がなくなる更新でも、閉じたまま', async () => {
-    let calls = 0;
-    let freshness: 'FRESH' | 'STALE' = 'STALE';
-    renderApp('/', {
-      'GET /dashboard': () => {
-        calls += 1;
-        return jsonResponse(withFreshness(freshness));
-      },
-    });
-    const band = await bandOf('data-info');
-    expect(band.open).toBe(true);
-
-    toggle(band);
-    await waitFor(() => {
-      expect(band.open).toBe(false);
-    });
-    await pollOnce(() => calls);
-    expect((await bandOf('data-info')).open).toBe(false);
-
-    freshness = 'FRESH';
-    await pollOnce(() => calls);
-    expect((await bandOf('data-info')).open).toBe(false);
-  });
-
-  it('警告がなくて、ユーザーが開いたら、警告が出ても、警告がなくなっても、開いたまま', async () => {
+  it('ユーザーが開いたら、警告が出ても、警告がなくなっても、開いたまま。閉じたら、閉じたまま', async () => {
     let calls = 0;
     let freshness: 'FRESH' | 'STALE' = 'FRESH';
     renderApp('/', {
@@ -645,39 +715,17 @@ describe('「データの情報」の既定の開閉: 警告があるときは�
     freshness = 'FRESH';
     await pollOnce(() => calls);
     expect((await bandOf('data-info')).open).toBe(true);
-  });
 
-  it('期間の切り替え（画面が作り直される間）では、既定を決め直さない: ユーザーが閉じたら、警告のあるデータが再び来ても、閉じたまま', async () => {
-    let release: (() => void) | undefined;
-    renderApp('/', {
-      'GET /dashboard': (request) => {
-        if (request.query.get('periodDays') !== '30') {
-          return jsonResponse(withFreshness('STALE'));
-        }
-        return new Promise<Response>((resolve) => {
-          release = () => {
-            resolve(jsonResponse(withFreshness('STALE')));
-          };
-        });
-      },
-    });
-    const band = await bandOf('data-info');
-    expect(band.open).toBe(true);
-    toggle(band);
+    toggle(await bandOf('data-info'));
     await waitFor(() => {
-      expect(band.open).toBe(false);
+      expect(screen.getByTestId<HTMLDetailsElement>('band-data-info').open).toBe(false);
     });
-
-    fireEvent.change(screen.getByLabelText('期間'), { target: { value: '30' } });
-    await waitFor(() => {
-      expect(screen.queryByTestId('band-data-info')).toBeNull();
-    });
-    release?.();
-
+    freshness = 'STALE';
+    await pollOnce(() => calls);
     expect((await bandOf('data-info')).open).toBe(false);
   });
 
-  it('期間の切り替えをはさんでも、最初に決めた既定（警告なし = 閉）を、決め直さない: 切り替えたあとに警告が出ても、閉じたまま', async () => {
+  it('期間の切り替え（画面が作り直される間）をはさんでも、閉じたまま（警告のあるデータが来ても）', async () => {
     let release: (() => void) | undefined;
     renderApp('/', {
       'GET /dashboard': (request) => {
@@ -702,6 +750,42 @@ describe('「データの情報」の既定の開閉: 警告があるときは�
     const after = await bandOf('data-info');
     expect(within(after).getByTestId('data-info-badge-stale')).toBeDefined();
     expect(after.open).toBe(false);
+  });
+});
+
+describe('画面幅 600px 未満（スマートフォン相当）の見出し行（CSS。jsdom は、メディアクエリを評価しないため、CSS の記述を確かめる）', () => {
+  const css = readFileSync(
+    resolve(import.meta.dirname, '../../../src/frontend/styles/viewpoints.css'),
+    'utf8',
+  );
+
+  /** `@media (max-width: 599px)` のブロックの中身（波かっこの対応で切り出す）。 */
+  function mediaBlock(source: string, query: string): string {
+    const start = source.indexOf(query);
+    if (start < 0) {
+      return '';
+    }
+    const open = source.indexOf('{', start);
+    let depth = 0;
+    for (let index = open; index < source.length; index += 1) {
+      if (source[index] === '{') {
+        depth += 1;
+      } else if (source[index] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          return source.slice(open + 1, index);
+        }
+      }
+    }
+    return '';
+  }
+
+  it('囲み（最終のデータ取得・最終の評価）は、600px 未満で隠す。警告のバッジは、隠さない', () => {
+    const narrow = mediaBlock(css, '@media (max-width: 599px)');
+    expect(narrow).toMatch(/\.band-meta\s*\{[^}]*display:\s*none/);
+    expect(narrow).not.toContain('.band-badge');
+    // 900px の境界では隠さない（900px 以下は、サイドバーが引き出しになり、本文が広い）
+    expect(css).not.toMatch(/@media \(max-width: 900px\)\s*\{[^@]*\.band-meta/);
   });
 });
 

@@ -348,108 +348,65 @@ describe('「現在」セクション（重点 2 観点の大きなカード）'
   });
 });
 
-describe('古さの上限を超えた「現在」: 本日の最新の値を、判定の印なしで示す', () => {
-  const STALE_NOTE = 'この値は 11:00 の記録です（古いため、状態は判定していません）';
+describe('古いデータで判定した「現在」: 注記とタグ「古いデータ」を示す（判定は、新しい値と同じ）', () => {
+  const STALE_NOTE =
+    'この値は 11:00 の記録です（古いデータのため、設備の今の状態と違う可能性があります）';
 
-  /** 状態は「不明」（データ不足）。値は、本日の最新の記録（11:00 JST）。判定の印はない。 */
+  /** 古いデータで判定した「現在」: 状態は判定した状態（注意）。値は、本日の最新の記録（11:00 JST）。判定の印も付く。 */
   function staleCurrent(overrides: Parameters<typeof currentResult>[0] = {}) {
     return currentResult({
-      status: 'UNKNOWN',
+      status: 'CAUTION',
       metrics: { averageSecondsPerFruit: 36, travelStoppedRatePercent: 4 },
-      metricStatuses: {},
-      diagnosticMessage: '収穫速度: データ不足のため評価できません。未取得の項目: 収穫稼働時間',
-      unknownReason: 'DATA_SHORTAGE',
+      metricStatuses: { averageSecondsPerFruit: 'CAUTION' },
       basisObservedAt: '2026-10-09T02:00:00.000Z',
+      basisStale: true,
       ...overrides,
     });
   }
 
-  it('値を、判定の印なしで示し、値の近く（指標の一覧の直後）に、計測時刻と、状態を判定していない理由を示す。注記が理由を伝えるので、不明の理由 1 行は出さず、案内は残す', async () => {
+  it('判定した状態と判定の印を示し、見出し行（状態バッジの隣）にタグ「古いデータ」、値の近く（指標の一覧の直後）に計測時刻と古いデータである旨の注記を示す', async () => {
     renderApp(
       '/',
       route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: staleCurrent() } }) })),
     );
     const element = await currentCard('harvestSpeed');
 
-    expect(within(element).getByText('不明')).toBeDefined();
-    expect(element.className).toContain('status-border-unknown');
-    const numbers = Array.from(element.querySelectorAll('dd .metric-number')).map(
-      (node) => node.textContent,
-    );
-    expect(numbers).toEqual(['36.0', '4.0']);
-    // 判定の印（アイコン・文字）は付けない
-    expect(element.querySelectorAll('.metric-mark')).toHaveLength(0);
-    expect(element.querySelector('dd.metric-none')).not.toBeNull();
+    // 状態は、判定した状態（注意）。判定の印も付く
+    expect(must(element.querySelector('.status-badge')).textContent).toBe('注意');
+    expect(element.className).toContain('status-border-caution');
+    expect(element.querySelectorAll('.metric-mark')).toHaveLength(1);
+    // タグ「古いデータ」: 見出し行の中、状態バッジの隣（文字のタグ。`.tag`）
+    const tag = within(element).getByTestId('current-harvestSpeed-stale-tag');
+    expect(tag.textContent).toBe('古いデータ');
+    expect(tag.classList.contains('tag')).toBe(true);
+    const head = must(element.querySelector('.card-head'));
+    expect(head.contains(tag)).toBe(true);
+    expect(
+      must(head.querySelector('.status-badge')).compareDocumentPosition(tag) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 注記: 指標の一覧の直後
     const note = within(element).getByTestId('current-harvestSpeed-stale-note');
     expect(note.textContent).toBe(STALE_NOTE);
-    // 並び順: 指標 → 注記 → 案内。不明の理由の 1 行（「観測値が 1 つも取得できていません」など。値があるのに矛盾して読める）は出さない
     const metrics = must(element.querySelector('dl.metrics'));
-    const guide = must(element.querySelector('.card-guide'));
     expect(metrics.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(note.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(element.querySelector('.diagnostic')).toBeNull();
-    expect(element.textContent).not.toContain('データ不足のため評価できません');
     // 小見出しにも、使った記録の時刻を示す（これまでどおり）
     expect(screen.getByTestId('current-harvestSpeed-basis').textContent).toBe(
       '最新の値（11:00 の記録）',
     );
   });
 
-  it('値が 1 つもない（本日の記録がない）ときは、注記を示さない（値は「—」）', async () => {
+  it('古くない「現在」（項目がない以前の保存・false）には、注記もタグも示さない。判定の印は、これまでどおり', async () => {
     renderApp(
       '/',
       route(
         dashboard({
           viewpoints: tenCards({
-            harvestSpeed: {
-              current: staleCurrent({
-                metrics: { averageSecondsPerFruit: null, travelStoppedRatePercent: null },
-                basisObservedAt: null,
-              }),
-            },
-          }),
-        }),
-      ),
-    );
-    const element = await currentCard('harvestSpeed');
-
-    expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
-    expect(element.querySelectorAll('dd .metric-number')[0]?.textContent).toBe('—');
-    // 値がないときは、これまでどおり、不明の理由 1 行と案内を示す
-    expect(must(element.querySelector('.diagnostic')).textContent).toContain(
-      'データ不足のため評価できません',
-    );
-    expect(element.querySelector('.card-guide')).not.toBeNull();
-  });
-
-  it('待てば解消する理由の「不明」（累積が 0 で比が算出できない）には、注記を示さない', async () => {
-    renderApp(
-      '/',
-      route(
-        dashboard({
-          viewpoints: tenCards({
-            harvestSpeed: {
-              current: staleCurrent({ unknownReason: 'BELOW_MIN_COUNT' }),
-            },
-          }),
-        }),
-      ),
-    );
-
-    const element = await currentCard('harvestSpeed');
-    expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
-  });
-
-  it('評価できている「現在」（正常）には、注記を示さない。判定の印は、これまでどおり', async () => {
-    renderApp(
-      '/',
-      route(
-        dashboard({
-          viewpoints: tenCards({
-            harvestSpeed: {
+            harvestSpeed: { current: staleCurrent({ basisStale: false }) },
+            environmentalAdaptability: {
               current: currentResult({
-                metrics: { averageSecondsPerFruit: 36, travelStoppedRatePercent: 4 },
-                metricStatuses: { averageSecondsPerFruit: 'NORMAL' },
+                metrics: { temperatureCelsius: 22 },
+                metricStatuses: { temperatureCelsius: 'NORMAL' },
                 basisObservedAt: '2026-10-09T02:59:00.000Z',
               }),
             },
@@ -457,13 +414,50 @@ describe('古さの上限を超えた「現在」: 本日の最新の値を、�
         }),
       ),
     );
+
+    for (const id of ['harvestSpeed', 'environmentalAdaptability'] as const) {
+      const element = await currentCard(id);
+      expect(within(element).queryByTestId(`current-${id}-stale-note`)).toBeNull();
+      expect(within(element).queryByTestId(`current-${id}-stale-tag`)).toBeNull();
+    }
+    expect(
+      (await currentCard('environmentalAdaptability')).querySelectorAll('.metric-mark'),
+    ).toHaveLength(1);
+  });
+
+  it('値がない「不明」（本日の記録がない）には、注記もタグも示さない。不明の理由の 1 行と、データ不足の案内を示す', async () => {
+    renderApp(
+      '/',
+      route(
+        dashboard({
+          viewpoints: tenCards({
+            harvestSpeed: {
+              current: currentResult({
+                status: 'UNKNOWN',
+                metrics: { averageSecondsPerFruit: null, travelStoppedRatePercent: null },
+                metricStatuses: {},
+                diagnosticMessage: '収穫速度: データ不足のため評価できません。',
+                unknownReason: 'DATA_SHORTAGE',
+                basisObservedAt: null,
+                basisStale: false,
+              }),
+            },
+          }),
+        }),
+      ),
+    );
     const element = await currentCard('harvestSpeed');
 
     expect(within(element).queryByTestId('current-harvestSpeed-stale-note')).toBeNull();
-    expect(element.querySelectorAll('.metric-mark')).toHaveLength(1);
+    expect(within(element).queryByTestId('current-harvestSpeed-stale-tag')).toBeNull();
+    expect(element.querySelectorAll('dd .metric-number')[0]?.textContent).toBe('—');
+    expect(must(element.querySelector('.diagnostic')).textContent).toContain(
+      'データ不足のため評価できません',
+    );
+    expect(element.querySelector('.card-guide')).not.toBeNull();
   });
 
-  it('「期間の評価」のカードには、注記を示さない（「現在」だけ）', async () => {
+  it('「期間の評価」のカードには、注記もタグも示さない（「現在」だけ）', async () => {
     renderApp(
       '/',
       route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: staleCurrent() } }) })),
@@ -471,7 +465,15 @@ describe('古さの上限を超えた「現在」: 本日の最新の値を、�
     await currentCard('harvestSpeed');
 
     expect(screen.queryByTestId('period-harvestSpeed-stale-note')).toBeNull();
+    expect(screen.queryByTestId('period-harvestSpeed-stale-tag')).toBeNull();
     expect(document.querySelectorAll('.card-stale-note')).toHaveLength(1);
+    // タグは、「現在」のカードの見出し行にだけある（「期間の評価」の帯には、ない。推奨アクションの帯の項目にも、別に付く）
+    expect(
+      must(await screen.findByTestId('band-current')).querySelectorAll('.stale-data-tag'),
+    ).toHaveLength(1);
+    expect(
+      must(await screen.findByTestId('band-period')).querySelectorAll('.stale-data-tag'),
+    ).toHaveLength(0);
   });
 });
 
@@ -543,7 +545,7 @@ describe('判定の対象期間は、「期間の評価」の見出しに示す'
 
     const band = await screen.findByTestId('band-period');
     expect(within(band).getByRole('heading', { level: 2 }).textContent).toBe(
-      '期間の評価（直近7日。満足度は直近30日）',
+      '期間の評価（直近30日）',
     );
   });
 
@@ -836,12 +838,7 @@ describe('区画の構成と見出しの帯', () => {
 
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      'データの情報',
-      '推奨アクション',
-      '現在',
-      '期間の評価（直近7日。満足度は直近30日）',
-    ]);
+    ).toEqual(['データの情報', '推奨アクション', '現在', '期間の評価（直近30日）']);
     const period = screen.getByTestId('band-period');
     expect(
       within(period).queryByRole('heading', { level: 3, name: '状態ごとの観点の数' }),

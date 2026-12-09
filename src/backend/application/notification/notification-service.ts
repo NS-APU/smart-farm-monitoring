@@ -73,6 +73,8 @@ export interface StatusChangeNotificationInput {
   readonly status: EvaluationStatus;
   /** どちらの評価で出た通知か。本文に示す。診断メッセージは、その評価のもの。 */
   readonly horizon: Horizon;
+  /** 古いデータで判定した「現在」か（`horizon` が「現在」のとき、本文の評価の種類に「古いデータ」を添える）。 */
+  readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
 }
 
@@ -419,6 +421,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           equipmentName: input.equipment.name,
           status: input.status,
           horizon: input.horizon,
+          basisStale: input.basisStale,
           diagnosticMessage: input.diagnosticMessage,
         }),
         dedupKey: buildStatusChangeDedupKey(

@@ -1,6 +1,7 @@
 /**
- * 「不明」の理由（`unknownReason`）と、「現在」の基準の時刻（`basisObservedAt`）を、API（ダッシュボード・観点の詳細）で返す結合テスト
- * （ADR-0028 の D-1）。以前に保存した結果（項目がない）の「不明」は、データ不足として返す。
+ * 「不明」の理由（`unknownReason`）と、「現在」の基準の時刻（`basisObservedAt`）・古いデータで判定したか（`basisStale`）を、API
+ * （ダッシュボード・観点の詳細）で返す結合テスト（ADR-0028 の D-1）。以前に保存した結果（項目がない）の「不明」は、データ不足として返し、
+ * `basisStale` の項目がない「現在」は、古くないもの（false）として返す。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -87,17 +88,18 @@ async function setup(): Promise<TestContext> {
   return context;
 }
 
-/** 環境適応性の「現在」を、古さの上限を超えて、本日の最新の値を表示用に返した結果（状態は不明のまま。判定の印はない）に差し替える。 */
+/** 環境適応性の「現在」を、古さの上限を超えた値（本日の記録）で判定した結果（注意。古いデータ）に差し替える。 */
 async function setupStale(): Promise<TestContext> {
   const context = await setup();
   await context.container.repositories.evaluations.saveLatest(
     result('environmentalAdaptability', {
       horizon: 'SHORT',
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
-      metrics: { temperatureCelsius: 20, humidityPercent: null },
-      indicatorStatuses: {},
+      status: 'CAUTION',
+      unknownReason: null,
+      metrics: { temperatureCelsius: 30, humidityPercent: null },
+      indicatorStatuses: { temperatureCelsius: 'CAUTION' },
       basisObservedAt: OBSERVED_AT,
+      basisStale: true,
     }),
   );
   return context;
@@ -149,26 +151,30 @@ describe('ダッシュボード: 「不明」の理由と、「現在」の基�
       status: 'NORMAL',
       unknownReason: null,
       basisObservedAt: OBSERVED_AT,
+      // 項目がない保存（古くないもの）は、false として返す
+      basisStale: false,
     });
   });
 
-  it('古さの上限を超えた「現在」: 状態は「不明」（データ不足）のまま、表示用の値（判定の印なし）と、その計測日時を返す。通知・内訳が使う状態は、「不明」のまま', async () => {
+  it('古いデータで判定した「現在」: 状態は判定した状態（注意）で、`basisStale` は true。指標の判定の印も付く。状態の合成（悪い方）も、この状態を使う', async () => {
     const dashboard = await dashboardOf(await setupStale());
 
     const card = dashboard.viewpoints.find(
       (item) => item.viewpointId === 'environmentalAdaptability',
     );
     expect(card?.current).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
+      status: 'CAUTION',
+      unknownReason: null,
       basisObservedAt: OBSERVED_AT,
-      metrics: { temperatureCelsius: 20 },
-      metricStatuses: {},
+      basisStale: true,
+      metrics: { temperatureCelsius: 30 },
+      metricStatuses: { temperatureCelsius: 'CAUTION' },
     });
-    // 「期間の評価」の判定・状態の合成（不明を除く悪い方）は、変わらない
-    expect(card?.status).toBe('NORMAL');
-    expect(card?.statuses).toEqual({ short: 'UNKNOWN', long: 'NORMAL' });
-    expect(dashboard.currentSummary.UNKNOWN).toBeGreaterThan(0);
+    // 状態の合成（悪い方。通知・連携の基準）は、古いデータの判定も、新しいデータと同じに使う
+    expect(card?.status).toBe('CAUTION');
+    expect(card?.statuses).toEqual({ short: 'CAUTION', long: 'NORMAL' });
+    // 「期間の評価」は、古いデータの項目を持たない
+    expect(card).not.toHaveProperty('basisStale');
   });
 
   it('「期間の評価」の区画に、理由を返す。以前の保存（項目がない）の「不明」は、データ不足', async () => {
@@ -209,21 +215,25 @@ describe('観点の詳細: 「不明」の理由と、「現在」の基準の�
       status: 'NORMAL',
       unknownReason: null,
       basisObservedAt: OBSERVED_AT,
+      basisStale: false,
     });
+    // 「期間の評価」は、古いデータの項目を持たない
+    expect(detail.long).not.toHaveProperty('basisStale');
     const speed = await detailOf(await setup(), 'harvestSpeed');
     expect(speed.short).toMatchObject({ unknownReason: 'BELOW_MIN_COUNT', basisObservedAt: null });
     expect(speed.long).toMatchObject({ unknownReason: 'BELOW_MIN_COUNT' });
   });
 
-  it('古さの上限を超えた「現在」: 表示用の値と計測日時を返す。指標の判定は null（判定の印なし）で、状態は「不明」', async () => {
+  it('古いデータで判定した「現在」: 判定した状態（注意）と、`basisStale`（true）・計測日時を返す。指標の判定も返す', async () => {
     const detail = await detailOf(await setupStale(), 'environmentalAdaptability');
 
     expect(detail.short).toMatchObject({
-      status: 'UNKNOWN',
-      unknownReason: 'DATA_SHORTAGE',
+      status: 'CAUTION',
+      unknownReason: null,
       basisObservedAt: OBSERVED_AT,
+      basisStale: true,
     });
     const temperature = detail.currentMetrics?.find((row) => row.metricId === 'temperatureCelsius');
-    expect(temperature).toMatchObject({ value: 20, indicatorStatus: null });
+    expect(temperature).toMatchObject({ value: 30, indicatorStatus: 'CAUTION' });
   });
 });

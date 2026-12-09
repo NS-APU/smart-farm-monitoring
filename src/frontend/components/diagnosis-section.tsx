@@ -26,6 +26,7 @@ import { currentTitle } from './current-title.ts';
 import { formatDateTimeJst } from './format.ts';
 import { HelpHint } from './help-hint.tsx';
 import { RecordResponseLink } from './record-response-link.tsx';
+import { StaleDataTag } from './stale-data-tag.tsx';
 import { StatusBadge } from './status-badge.tsx';
 
 /** 「期間の評価」の欄の見出し（選んだ期間つき）。 */
@@ -71,6 +72,8 @@ function DiagnosisBlock(props: {
   readonly emptyHint?: ReactNode;
   /** 評価がある欄の、見出しの下に添える 1 行の注記。 */
   readonly note?: ReactNode;
+  /** 古いデータで判定した欄（「現在」）か。見出しに、タグ「古いデータ」を添える。 */
+  readonly isStale?: boolean;
   /** 評価がまだないときに、推奨アクションとして示す文（期間の評価だけ）。 */
   readonly emptyAction?: string;
 }): ReactNode {
@@ -103,7 +106,10 @@ function DiagnosisBlock(props: {
     >
       <h3 className="diagnosis-block-head">
         <span>{props.title}</span>
-        <StatusBadge status={diagnosis.status} />
+        <span className="diagnosis-block-status">
+          <StatusBadge status={diagnosis.status} />
+          {props.isStale === true ? <StaleDataTag testId={`diagnosis-${scope}-stale-tag`} /> : null}
+        </span>
       </h3>
       {props.note}
       <p className="diagnostic-message" data-testid={messageId}>
@@ -131,15 +137,13 @@ function isDataShortageUnknown(diagnosis: HorizonDiagnosis | null): boolean {
 
 export function DiagnosisSection(props: { readonly detail: ViewpointDetailResponse }): ReactNode {
   const { detail } = props;
-  // 古さの上限を超えた「現在」の、古い値の表示（根拠の指標の表の「現在」の列に、値が出る）
+  // 古いデータで判定した「現在」の、注記とタグ（根拠の指標の表の「現在」の列にも、その値が出る）
   const staleObservedAt =
     detail.short === null
       ? null
       : staleValueObservedAt({
-          status: detail.short.status,
-          unknownReason: detail.short.unknownReason,
+          basisStale: detail.short.basisStale,
           basisObservedAt: detail.short.basisObservedAt,
-          values: (detail.currentMetrics ?? []).map((row) => row.value),
         });
   return (
     <section className="panel" aria-labelledby="diagnosis-heading" data-testid="diagnosis">
@@ -149,6 +153,7 @@ export function DiagnosisSection(props: { readonly detail: ViewpointDetailRespon
           scope="current"
           title={currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}
           diagnosis={detail.short}
+          isStale={staleObservedAt !== null}
           note={
             <>
               {/* 収穫速度の「現在」は、累積値そのもの（収穫稼働時間・走行停止時間）を示すため、最新の累積値であることを添える */}

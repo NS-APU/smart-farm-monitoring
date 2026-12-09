@@ -390,7 +390,7 @@ export async function goToMenu(page: Page, name: string): Promise<void> {
 
 /**
  * ヘッダーのユーザーメニュー（ユーザーアイコン・ユーザー名・ロールのボタン）を開き、メニューを返す。
- * ユーザー名の変更・パスワードの変更・通知の設定・テーマ・ログアウトは、このメニューの中にある。
+ * ユーザー名の変更・パスワードの変更・通知の設定・テーマ・ライセンス・ログアウトは、このメニューの中にある。
  */
 export async function openUserMenu(page: Page): Promise<Locator> {
   await page
@@ -402,7 +402,7 @@ export async function openUserMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** ユーザーメニューの項目（ユーザー名の変更・パスワードの変更・通知の設定・ログアウト）を選ぶ。 */
+/** ユーザーメニューの項目（ユーザー名の変更・パスワードの変更・通知の設定・ライセンス・ログアウト）を選ぶ。 */
 export async function goToUserMenu(page: Page, name: string): Promise<void> {
   const menu = await openUserMenu(page);
   await menu.getByRole('menuitem', { name, exact: true }).click();

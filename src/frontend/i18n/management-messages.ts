@@ -4,7 +4,7 @@
  */
 
 /** ステータスコードを使う観点（機能仕様書 3.11）。ステータスコードの変更・削除の影響の説明に使う。 */
-const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度・メンテナンス性・耐久性';
+const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度（「現在」の評価）';
 
 export const MANAGEMENT_MESSAGES = {
   form: {
@@ -304,13 +304,14 @@ export const MANAGEMENT_MESSAGES = {
     itemsAndValues: '項目と値',
     itemCount: (count: number) => `${String(count)} 項目`,
     qualityAllValid: 'すべて有効',
-    // 「問題あり」の絞り込み（SC-09-3）。期間が必須で、選んでいる間は、自動で更新しない（読み取りが多いため。ADR-0007）
+    // 「問題あり」の絞り込み（SC-09-3）。期間が必須で、選んでいる間は、自動で更新しない（読み取りが多いため。ADR-0007）。
+    // キーワード・値/カテゴリの順の並べ替えも、同じ
     problemOnly: '問題あり（欠損・遅延・不正を含む）',
     problemOnlyNote: '期間は 31 日以内。多いときは、期間を狭めてください',
     refresh: '更新',
     refreshing: '更新中…',
     manualRefreshNote:
-      '「問題あり」の絞り込みは、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
+      'キーワード・並べ替え（値・カテゴリ）・「問題あり」の絞り込みは、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
     // 評価に使われない手動入力の印（D-26。SC-09-4）。理由の文は、保存の結果（entry.usageNotUsed・usagePartial）と同じ
     usageTag: '評価に使われていません',
     usageTagPartial: '一部の評価に使われていません',
@@ -597,7 +598,7 @@ export const MANAGEMENT_MESSAGES = {
     conflictNote: '読み込み直すと、入力中の内容は破棄され、最新の判断基準を表示します',
     reload: '読み込み直す',
     statusNote:
-      'この観点は、ステータスコードのカテゴリ（正常・注意・異常）でも判定します。ステータスコードの設定は、メニューの「ステータスコード」で行います',
+      'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、メニューの「ステータスコード」で行います',
     goStatusCodes: 'ステータスコードへ',
     readOnly: '判断基準を編集する権限がありません。参照のみできます',
     unknownViewpoint: '観点が見つかりません',

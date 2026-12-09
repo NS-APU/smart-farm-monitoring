@@ -93,7 +93,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
       viewpointId: 'environmentalAdaptability',
       name: '環境適応性',
       horizon: 'LONG',
-      periodDays: 7,
+      periodDays: 30,
       horizonUsed: 'LONG',
       hasShortHorizon: true,
       status: 'NORMAL',
@@ -112,11 +112,11 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     expect(detail.criteria.criteria).toHaveLength(4);
     expect(detail.selected).toMatchObject({
       horizon: 'LONG',
-      periodDays: 7,
+      periodDays: 30,
       status: 'NORMAL',
       isCustomCriteria: false,
       evaluatedTo: TEST_NOW.toISOString(),
-      evaluatedFrom: new Date(TEST_NOW.getTime() - 7 * DAY_MS).toISOString(),
+      evaluatedFrom: new Date(TEST_NOW.getTime() - 30 * DAY_MS).toISOString(),
     });
     expect(detail.selected?.diagnosticMessage).toContain('温度 20.0℃（正常）');
     expect(detail.short).toMatchObject({
@@ -124,7 +124,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
       periodDays: null,
       evaluatedFrom: new Date(TEST_NOW.getTime() - DAY_MS).toISOString(),
     });
-    expect(detail.long?.periodDays).toBe(7);
+    expect(detail.long?.periodDays).toBe(30);
   });
 
   it.each([
@@ -303,7 +303,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     expect(month.metrics[0]).toMatchObject({ value: 27.5, indicatorStatus: 'CAUTION' });
   });
 
-  it('ステータスコードで判定する観点は、ステータスコードの名称（カテゴリ名ではなく）を返す', async () => {
+  it('ステータスコードで判定する観点（収穫速度の「現在」）は、ステータスコードの名称（カテゴリ名ではなく）を返す。「期間の評価」は、ステータスを返さない', async () => {
     const context = await setup();
     await seed(context, [
       {
@@ -330,13 +330,37 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     const detail = await detailOf(context, '', 'harvestSpeed');
 
     expect(detail.usesStatusIndicator).toBe(true);
-    expect(detail.selected?.statusDetail).toEqual({
+    expect(detail.short?.statusDetail).toEqual({
       code: 'HARVEST_ERROR',
       name: '収穫異常',
       category: 'ERROR',
     });
+    expect(detail.short?.diagnosticMessage).toContain('ステータス 収穫異常（異常）');
+    // 「期間の評価」は、ステータスを判定にも表示にも使わない（平均処理時間・走行停止率だけで、正常）
+    expect(detail.long?.statusDetail).toBeNull();
+    expect(detail.long?.diagnosticMessage).not.toContain('ステータス');
+    expect(detail.selected?.statusDetail).toBeNull();
+    expect(detail.long?.status).toBe('NORMAL');
+    // 観点の最終ステータスは、「現在」と「期間の評価」の悪い方
     expect(detail.status).toBe('ERROR');
-    expect(detail.selected?.diagnosticMessage).toContain('ステータス 収穫異常（異常）');
+  });
+
+  it('メンテナンス性・耐久性は、ステータスコードを判定に使わない（詳細は、ステータスを返さない）', async () => {
+    const context = await setup();
+    await seed(context, [
+      { equipmentId: ROBOT_ID, itemKey: 'failureCount', value: 1, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'recoveryMinutes', value: 60, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'operatingHours', value: 1000, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'statusCode', value: 'FALLEN', observedAt: hoursAgo(1) },
+    ]);
+
+    for (const viewpointId of ['maintainability', 'durability']) {
+      const detail = await detailOf(context, '', viewpointId);
+
+      expect(detail.usesStatusIndicator).toBe(false);
+      expect(detail.long?.statusDetail).toBeNull();
+      expect(detail.long?.status).toBe('NORMAL');
+    }
   });
 
   it('変更した判断基準による判定は、変更済みの判断基準と、その旨の診断メッセージを返す', async () => {
@@ -624,16 +648,17 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
     },
   );
 
-  it('観点の詳細: 満足度以外の観点は、期間を選ばないと、従来どおり 7 日で評価する', async () => {
+  it('観点の詳細: 満足度以外の観点も、期間を選ばないと、表示の既定の 30 日で評価する。7 日を選べば、7 日で評価する', async () => {
     const context = await setup();
     await seed(context, environment(20, hoursAgo(20 * 24)));
 
     const unspecified = await detailOf(context, '', 'environmentalAdaptability');
-    const month = await detailOf(context, 'periodDays=30', 'environmentalAdaptability');
+    const week = await detailOf(context, 'periodDays=7', 'environmentalAdaptability');
 
-    expect(unspecified.periodDays).toBe(7);
-    expect(unspecified.status).toBe('UNKNOWN');
-    expect(month.status).toBe('NORMAL');
+    expect(unspecified.periodDays).toBe(30);
+    expect(unspecified.status).toBe('NORMAL');
+    expect(week.periodDays).toBe(7);
+    expect(week.status).toBe('UNKNOWN');
   });
 
   it('推移: 満足度は、期間を選ばないと、30 日（日ごと 30 区間）。期間を選べば、その期間', async () => {
@@ -649,7 +674,7 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
     expect(week.metrics[0]?.points).toHaveLength(7);
   });
 
-  it('ダッシュボード: 期間を選ばないと、満足度のカードだけ 30 日で、ほかのカードは 7 日で評価する', async () => {
+  it('ダッシュボード: 期間を選ばないと、満足度のカードも、ほかのカードも、表示の既定の 30 日で評価する', async () => {
     const context = await setup();
     await seed(context, [...oldSatisfaction(), ...environment(20, hoursAgo(20 * 24))]);
 
@@ -657,9 +682,9 @@ describe('満足度の既定の期間は 30 日（D-18）。期間を選べば�
 
     const cardOf = (viewpointId: string) =>
       dashboard.viewpoints.find((card) => card.viewpointId === viewpointId);
-    expect(dashboard.periodDays).toBe(7);
+    expect(dashboard.periodDays).toBe(30);
     expect(cardOf('satisfaction')?.status).toBe('NORMAL');
-    expect(cardOf('environmentalAdaptability')?.status).toBe('UNKNOWN');
+    expect(cardOf('environmentalAdaptability')?.status).toBe('NORMAL');
   });
 
   it.each([
@@ -944,7 +969,11 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     const series = await seriesOf(context);
 
     expect(series.feedback.short).toMatchObject({ horizon: 'SHORT', status: 'ERROR' });
-    expect(series.feedback.long).toMatchObject({ horizon: 'LONG', periodDays: 7, status: 'ERROR' });
+    expect(series.feedback.long).toMatchObject({
+      horizon: 'LONG',
+      periodDays: 30,
+      status: 'ERROR',
+    });
     expect(series.feedback.long?.recommendedAction).toContain('対応が必要な状態です');
   });
 

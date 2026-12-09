@@ -3,13 +3,14 @@
  * - 直近 7 日（今日を含む）と今月（今日まで）の、日ごとの系列の切り出し
  * - 棒: 値のある日だけ棒（記録のない日は棒なし）。0 の日は低い印。今日は、色に加えて、形（枠）とラベル（文字）でも強調する
  * - 読み上げ: グラフの絵は読み上げの対象から外し、日付と数の表（visually-hidden）を持つ
+ * - ツールチップ: 1 日分の列にホバー（マウス・ペン）・タップで、その日の収穫数を示す。Esc・外側のタップで閉じる。同時に 1 つ。見た目だけの表示で、キーボードでは開かない
  * 色は、既存のトークンだけ（新しいトークン・色の値の直書きはしない）。
  */
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   barsOf,
   monthPoints,
@@ -250,6 +251,284 @@ describe('ミニ棒グラフの表示', () => {
       />,
     );
     expect(container.querySelector('[data-testid="chart"]')).toBeNull();
+  });
+});
+
+describe('ツールチップ（日ごとの収穫数）', () => {
+  const POINTS: HarvestDailyPoint[] = [
+    point('2026-10-06', 4320),
+    point('2026-10-07', null),
+    point('2026-10-08', 0, true),
+    point('2026-10-09', 1234, true),
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function renderChart(
+    points: readonly HarvestDailyPoint[] = POINTS,
+    testId = 'chart',
+  ): { chart: HTMLElement; unmount: () => void } {
+    const view = render(
+      <HarvestMiniChart
+        testId={testId}
+        title="直近 7 日の日ごとの収穫数"
+        unit="個"
+        points={points}
+        today="2026-10-09"
+        labelMode="each"
+      />,
+    );
+    return { chart: screen.getByTestId(testId), unmount: view.unmount };
+  }
+
+  const column = (date: string, testId = 'chart'): HTMLElement =>
+    screen.getByTestId(`${testId}-day-${date}`);
+  const layerOf = (date: string): HTMLElement => {
+    const layer = column(date).parentElement;
+    if (layer === null) {
+      throw new Error('テストの前提: 列は、層の中にある');
+    }
+    return layer;
+  };
+  const tooltip = (testId = 'chart'): HTMLElement | null =>
+    screen.queryByTestId(`${testId}-tooltip`);
+  const wait = (ms: number): void => {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+
+  it('1 日分の列が、日の数だけある。記録のない日・0 の日の列も、対象になる。見た目だけの表示で、読み上げ・Tab の対象にしない', () => {
+    const { chart } = renderChart();
+
+    const columns = [...chart.querySelectorAll('.harvest-chart-hit')];
+    expect(columns.map((item) => item.getAttribute('data-date'))).toEqual([
+      '2026-10-06',
+      '2026-10-07',
+      '2026-10-08',
+      '2026-10-09',
+    ]);
+    expect(layerOf('2026-10-06').getAttribute('aria-hidden')).toBe('true');
+    for (const item of columns) {
+      expect(item.hasAttribute('tabindex')).toBe(false);
+      expect(item.tagName).toBe('DIV');
+    }
+  });
+
+  it('マウスで列にホバーすると、日付と、数（単位つき）を示す。閉じているときは出ない', () => {
+    renderChart();
+    expect(tooltip()).toBeNull();
+
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+
+    const open = tooltip();
+    expect(open?.querySelector('.harvest-chart-tooltip-date')?.textContent).toBe('10/6');
+    expect(open?.querySelector('.harvest-chart-tooltip-count')?.textContent).toBe('4,320 個');
+  });
+
+  it('記録のない日は「記録なし」。0 の日は「0 個」。手動入力の日は「（手動入力）」。今日は「（今日）」（表と同じ文言）', () => {
+    renderChart();
+
+    fireEvent.pointerEnter(column('2026-10-07'), { pointerType: 'mouse' });
+    expect(tooltip()?.textContent).toBe('10/7記録なし');
+
+    fireEvent.pointerEnter(column('2026-10-08'), { pointerType: 'mouse' });
+    expect(tooltip()?.querySelector('.harvest-chart-tooltip-count')?.textContent).toBe(
+      '0 個（手動入力）',
+    );
+
+    fireEvent.pointerEnter(column('2026-10-09'), { pointerType: 'mouse' });
+    expect(tooltip()?.querySelector('.harvest-chart-tooltip-date')?.textContent).toBe(
+      '10/9（今日）',
+    );
+    expect(tooltip()?.querySelector('.harvest-chart-tooltip-count')?.textContent).toBe(
+      '1,234 個（手動入力）',
+    );
+  });
+
+  it('ツールチップは、読み上げの対象から外す（読み上げは、表のまま。二重にならない）', () => {
+    const { chart } = renderChart();
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+
+    expect(tooltip()?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(within(chart).getAllByRole('table')).toHaveLength(1);
+    expect(within(chart).queryByRole('tooltip')).toBeNull();
+  });
+
+  it('列にホバーした日の棒と列を強調する（ほかの日は、強調しない）。記録のない日は、列だけ', () => {
+    const { chart } = renderChart();
+
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+    expect(column('2026-10-06').classList.contains('is-active')).toBe(true);
+    expect(
+      chart.querySelector('rect[data-date="2026-10-06"]')?.classList.contains('is-active'),
+    ).toBe(true);
+    expect(column('2026-10-08').classList.contains('is-active')).toBe(false);
+    expect(chart.querySelectorAll('rect.is-active')).toHaveLength(1);
+
+    fireEvent.pointerEnter(column('2026-10-07'), { pointerType: 'mouse' });
+    expect(column('2026-10-07').classList.contains('is-active')).toBe(true);
+    expect(chart.querySelectorAll('rect.is-active')).toHaveLength(0);
+  });
+
+  it('列から離れると、少し待って閉じる。待つ間に、ツールチップ（グラフの層の中）へ動いても、消えない', () => {
+    const { chart } = renderChart();
+    const layer = layerOf('2026-10-06');
+    fireEvent.pointerEnter(layer, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+
+    fireEvent.pointerLeave(layer, { pointerType: 'mouse' });
+    expect(tooltip()).not.toBeNull();
+    // 待つ間に、ツールチップの上へ入る（ツールチップは、層の中にあるため、層の enter が再び起きる）
+    fireEvent.pointerEnter(layer, { pointerType: 'mouse' });
+    wait(500);
+    expect(tooltip()).not.toBeNull();
+
+    fireEvent.pointerLeave(layer, { pointerType: 'mouse' });
+    wait(500);
+    expect(tooltip()).toBeNull();
+    expect(chart.querySelectorAll('.is-active')).toHaveLength(0);
+  });
+
+  it('隣の列へ動くと、待たずに、その日に切り替わる（同時に 1 つ）', () => {
+    renderChart();
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+
+    fireEvent.pointerEnter(column('2026-10-07'), { pointerType: 'mouse' });
+
+    expect(screen.getAllByTestId('chart-tooltip')).toHaveLength(1);
+    expect(tooltip()?.textContent).toBe('10/7記録なし');
+  });
+
+  it('マウスでは、ホバーで開いたあとのクリックで、閉じない（開いたままにする）', () => {
+    renderChart();
+    const target = column('2026-10-06');
+
+    fireEvent.pointerEnter(target, { pointerType: 'mouse' });
+    fireEvent.pointerDown(target, { pointerType: 'mouse' });
+    fireEvent.click(target);
+
+    expect(tooltip()).not.toBeNull();
+  });
+
+  it('タッチ: pointerenter では開かず、タップで開く。同じ列をもう一度タップで閉じる。別の列のタップで、そちらに移る', () => {
+    renderChart();
+    const first = column('2026-10-06');
+    const second = column('2026-10-09');
+
+    fireEvent.pointerEnter(first, { pointerType: 'touch' });
+    expect(tooltip()).toBeNull();
+
+    fireEvent.pointerDown(first, { pointerType: 'touch' });
+    fireEvent.click(first);
+    expect(tooltip()?.textContent).toContain('10/6');
+
+    fireEvent.pointerDown(second, { pointerType: 'touch' });
+    fireEvent.click(second);
+    expect(tooltip()?.textContent).toContain('10/9');
+
+    fireEvent.pointerDown(second, { pointerType: 'touch' });
+    fireEvent.click(second);
+    expect(tooltip()).toBeNull();
+  });
+
+  it('タッチの pointerleave では、閉じない（タップで切り替える）', () => {
+    renderChart();
+    const first = column('2026-10-06');
+    fireEvent.pointerDown(first, { pointerType: 'touch' });
+    fireEvent.click(first);
+
+    fireEvent.pointerLeave(layerOf('2026-10-06'), { pointerType: 'touch' });
+    wait(500);
+
+    expect(tooltip()).not.toBeNull();
+  });
+
+  it('Esc で、マウスを動かさなくても閉じる。外側のタップでも閉じる。グラフの中のタップでは、閉じない', () => {
+    renderChart();
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(tooltip()).toBeNull();
+
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+    fireEvent.pointerDown(column('2026-10-07'), { pointerType: 'touch' });
+    expect(tooltip()).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(tooltip()).toBeNull();
+  });
+
+  it('開いていないときは、Esc・外側のタップを受け付けない（何も起きない）', () => {
+    renderChart();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.pointerDown(document.body);
+
+    expect(tooltip()).toBeNull();
+  });
+
+  it('2 つのグラフで、開くのは同時に 1 つ（あとから開いたほうだけ）', () => {
+    render(
+      <>
+        <HarvestMiniChart
+          testId="week"
+          title="直近 7 日の日ごとの収穫数"
+          unit="個"
+          points={POINTS}
+          today="2026-10-09"
+          labelMode="each"
+        />
+        <HarvestMiniChart
+          testId="month"
+          title="今月の日ごとの収穫数"
+          unit="個"
+          points={POINTS}
+          today="2026-10-09"
+          labelMode="ends"
+        />
+      </>,
+    );
+
+    fireEvent.pointerEnter(column('2026-10-06', 'week'), { pointerType: 'mouse' });
+    expect(tooltip('week')).not.toBeNull();
+
+    fireEvent.pointerEnter(column('2026-10-08', 'month'), { pointerType: 'mouse' });
+
+    expect(tooltip('week')).toBeNull();
+    expect(tooltip('month')).not.toBeNull();
+  });
+
+  it('ツールチップは、その列の位置に合わせて出す。端の列は、グラフの外へはみ出さないよう、端にそろえる（位置の割合と、ずらす割合が同じ）', () => {
+    renderChart();
+    const leftOf = (date: string): number => {
+      fireEvent.pointerEnter(column(date), { pointerType: 'mouse' });
+      return Number.parseFloat(tooltip()?.style.left ?? '');
+    };
+
+    const first = leftOf('2026-10-06');
+    const transform = tooltip()?.style.transform;
+    const last = leftOf('2026-10-09');
+
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(last);
+    expect(last).toBeLessThan(100);
+    expect(transform).toBe(`translateX(-${String(first)}%)`);
+  });
+
+  it('画面から外れる（アンマウント）と、閉じるための待ちを残さない', () => {
+    const { unmount } = renderChart();
+    const layer = layerOf('2026-10-06');
+    fireEvent.pointerEnter(column('2026-10-06'), { pointerType: 'mouse' });
+    fireEvent.pointerLeave(layer, { pointerType: 'mouse' });
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

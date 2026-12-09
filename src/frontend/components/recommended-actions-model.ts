@@ -23,6 +23,8 @@ export interface RecommendedActionItem {
   readonly recommendedAction: string;
   /** 対象の設備名（悪い設備。設備が複数のときだけ）。ないときは null。 */
   readonly equipmentName: string | null;
+  /** 古いデータで判定した「現在」の項目か（項目に、タグ「古いデータ」を添える）。「期間の評価」の項目は false。 */
+  readonly isStale: boolean;
 }
 
 export interface RecommendedActionsModel {
@@ -38,6 +40,8 @@ interface Candidate {
   readonly status: EvaluationStatus;
   readonly recommendedAction: string;
   readonly worstEquipmentName: string | null | undefined;
+  /** 古いデータで判定した「現在」か（「期間の評価」は false）。 */
+  readonly isStale: boolean;
 }
 
 /** 悪さの順位（大きいほど悪い）。項目になるのは、異常・注意だけ。 */
@@ -54,6 +58,7 @@ function candidatesOf(card: ViewpointCard): readonly Candidate[] {
     status: card.statuses.long,
     recommendedAction: card.recommendedAction,
     worstEquipmentName: card.worstEquipmentName,
+    isStale: false,
   };
   if (card.current === null) {
     return [period];
@@ -64,6 +69,7 @@ function candidatesOf(card: ViewpointCard): readonly Candidate[] {
       status: card.current.status,
       recommendedAction: card.current.recommendedAction,
       worstEquipmentName: card.current.worstEquipmentName,
+      isStale: card.current.basisStale === true,
     },
     period,
   ];
@@ -113,6 +119,7 @@ export function buildRecommendedActions(cards: readonly ViewpointCard[]): Recomm
         scope: worst.scope,
         recommendedAction: worst.recommendedAction,
         equipmentName: equipmentNameOf(worst.worstEquipmentName),
+        isStale: worst.isStale,
       });
     } else if (candidates.every((candidate) => candidate.status === 'UNKNOWN')) {
       // 「現在」がない（評価前を含む）観点は、「期間の評価」だけが不明であれば、判定できていない

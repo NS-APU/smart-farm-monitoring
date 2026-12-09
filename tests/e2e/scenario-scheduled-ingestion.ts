@@ -36,6 +36,14 @@ import { shot } from './support/viewpoint-scenarios.ts';
 
 const staleWarning = (page: Page) =>
   page.getByRole('alert').filter({ hasText: 'データが古くなっています' });
+/** 「データの情報」の帯（既定は閉じ。警告があっても閉じる）を開く。すでに開いていれば、何もしない。警告は、帯の中にある。 */
+async function openDataInfoBand(page: Page): Promise<void> {
+  const band = page.getByTestId('band-data-info');
+  if ((await band.getAttribute('open')) === null) {
+    await band.locator('summary').first().click();
+  }
+  await expect(band).toHaveAttribute('open', '');
+}
 const environmentBadge = (page: Page) =>
   page.getByTestId('current-environmentalAdaptability').locator('.status-badge');
 
@@ -99,6 +107,10 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     // UC-01: 新しいデータがないまま、設備ごとの基準（取得間隔 × 3。ロボット 45 分・センサー 15 分）を超えると、「データが古い」旨が表示される
     await advanceMinutes(request, 46);
     await b.page.reload();
+    // 警告があっても、帯は閉じている（見出し行のバッジで知らせる）。開くと、警告が見える
+    await expect(b.page.getByTestId('data-info-badge-stale')).toBeVisible();
+    await expect(staleWarning(b.page)).toBeHidden();
+    await openDataInfoBand(b.page);
     await expect(staleWarning(b.page)).toBeVisible();
     await expect(b.page.getByTestId('data-status')).toContainText('（古い）');
     await expect(b.page.getByTestId('stale-equipment')).toContainText('古い設備');
@@ -107,6 +119,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     // 取得間隔が来たジョブ（JB-01）が、新しいファイルがないまま動いても、データは古いまま（取り込むデータがないため）
     await runJob(request, 'JB-01');
     await b.page.reload();
+    await openDataInfoBand(b.page);
     await expect(staleWarning(b.page)).toBeVisible();
 
     // UC-09・UC-10: 新しいセンサーのデータ（異常な温度）が置かれ、センサーの取得間隔（5分）が来ると、取り込まれる。
@@ -135,6 +148,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
 
     // UC-01: センサーは新しいデータが入ったが、ロボットは取り込まれていないため、設備のいずれかが古ければ警告。センサーは、古い設備に含まれない
     await b.page.reload();
+    await openDataInfoBand(b.page);
     await expect(staleWarning(b.page)).toBeVisible();
     await expect(b.page.getByTestId('stale-equipment')).toContainText('古い設備');
 

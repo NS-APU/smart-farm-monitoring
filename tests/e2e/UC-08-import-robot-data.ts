@@ -1,7 +1,7 @@
 /**
  * UC-08 ロボットデータを自動で取り込む（SC-11 の即時取得、確認は SC-09・SC-02・SC-11。FR-1.1、FR-1.3、FR-1.6、FR-1.9〜FR-1.12）。
  * UI を持たないユースケースのため、画面（SC-11 の即時取得）と、開発用 API（ジョブの起動・時計・モックの停止）で、
- * 取り込みを起動し、結果を、SC-09（計測データ）・SC-02（評価の更新）・SC-11（取り込みのログ）で確認する（dev_spec.md 5.1）。
+ * 取り込みを起動し、結果を、SC-09（計測データ）・SC-02（評価の更新）・SC-11（取り込みのログ）で確認する（test-spec/e2e/UC-08-import-robot-data.md）。
  *
  * ユースケースシナリオ（use-cases.md）:
  *   基本フロー  1. システムが、ファイルサーバー上の新しいロボットデータを検知する
@@ -226,7 +226,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     }
   });
 
-  test('ステータスコードのカテゴリに応じて、評価が変わる（注意のコード: 注意、異常のコード: 異常）', async ({
+  test('ステータスコードのカテゴリに応じて、収穫速度の「現在」の評価が変わる（注意のコード: 注意、異常のコード: 異常）', async ({
     page,
     request,
   }) => {
@@ -240,7 +240,8 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
       await alignBrowserClock(page);
       await openAs(page, '/');
 
-      await expect(page.getByTestId('period-harvestSpeed').locator('.status-badge')).toContainText(
+      // ステータスは、「現在」の評価で使う（「期間の評価」では使わない）
+      await expect(page.getByTestId('current-harvestSpeed').locator('.status-badge')).toContainText(
         item.status,
       );
     }

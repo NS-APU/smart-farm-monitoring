@@ -38,6 +38,7 @@ import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
 import {
   findHorizonResults,
+  basisStaleOf,
   selectDisplayedResult,
   unknownReasonFields,
 } from './evaluation-selection.ts';
@@ -86,6 +87,8 @@ function toDiagnosis(result: EvaluationResult): HorizonDiagnosis {
     evaluatedTo: result.evaluatedTo,
     evaluatedAt: result.evaluatedAt,
     ...unknownReasonFields(result),
+    // 古いデータで判定したか（「現在」だけ）
+    ...(result.horizon === 'SHORT' ? { basisStale: basisStaleOf(result) } : {}),
   };
 }
 

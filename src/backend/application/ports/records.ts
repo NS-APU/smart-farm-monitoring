@@ -130,7 +130,7 @@ export const StatusChangeEntrySchema = z.object({
 });
 export type StatusChangeEntry = z.infer<typeof StatusChangeEntrySchema>;
 
-/** Web Push の購読（利用者・端末ごと。単位は暫定。dev_spec.md 4章）。 */
+/** Web Push の購読（利用者・端末ごと。単位は暫定。ADR-0019）。 */
 export const PushSubscriptionRecordSchema = z.object({
   subscriptionId: z.string(),
   userId: UserIdSchema,

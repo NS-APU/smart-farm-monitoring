@@ -60,18 +60,12 @@ const minutesBefore = (minutes: number): string =>
   new Date(TEST_NOW.getTime() - minutes * MINUTE_MS).toISOString();
 
 /** メンテナンス性（最新のステータス・故障回数・復旧時間。「期間の評価」だけを持つ）の入力を、ロボットごとに作る。 */
-function maintainabilityInputs(
-  equipmentId: typeof ROBOT_ID,
-  statusCode: string,
-  statusMinutesBefore: number,
-) {
+/** メンテナンス性（故障回数 1 回。MTTR は、復旧に要した時間〔分〕しだい。8 時間以上で異常）の入力。ステータスコードは、判定に使わない。 */
+const RECOVERY_NORMAL_MINUTES = 30;
+const RECOVERY_ERROR_MINUTES = 600;
+
+function maintainabilityInputs(equipmentId: typeof ROBOT_ID, recoveryMinutes: number) {
   return [
-    observation({
-      equipmentId,
-      itemKey: 'statusCode',
-      value: statusCode,
-      observedAt: minutesBefore(statusMinutesBefore),
-    }),
     observation({
       equipmentId,
       itemKey: 'failureCount',
@@ -82,7 +76,7 @@ function maintainabilityInputs(
     observation({
       equipmentId,
       itemKey: 'recoveryMinutes',
-      value: 30,
+      value: recoveryMinutes,
       source: 'MANUAL',
       observedAt: minutesBefore(120),
     }),
@@ -150,8 +144,8 @@ describe('複数台のロボット: ハウスは、最も悪いロボットの�
   it('ハウスの結果は、最も悪いロボットの結果と同じ（メトリクス・判定・推奨アクション）。ほかの期間も、期間ごとに最悪を採る', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 61),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 60),
+      ...maintainabilityInputs(ROBOT_B_ID, RECOVERY_ERROR_MINUTES),
+      ...maintainabilityInputs(ROBOT_ID, RECOVERY_NORMAL_MINUTES),
     ]);
 
     await context.container.evaluationService.evaluateAll('DEV');
@@ -251,7 +245,7 @@ describe('運用面の観点は、ハウス単位のまま', () => {
   it('データ活用度合いは、ハウスの結果だけ（ロボット・センサーにはない）。配下の設備のデータを、まとめて数える', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'RUNNING', 61),
+      ...harvestSpeedInputs(ROBOT_B_ID, 'RUNNING', 61),
       temperature(SENSOR_ID, 22, 60),
     ]);
 
@@ -384,8 +378,8 @@ describe('評価の実行順と、一部の設備だけの評価', () => {
   it('ハウスの状態の変化は、集約した結果で検知し、履歴に記録する。通知は、ハウスには出さず、悪い設備（ロボット B）に出す（D-19 の論点 3）', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 61),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 60),
+      ...maintainabilityInputs(ROBOT_B_ID, RECOVERY_ERROR_MINUTES),
+      ...maintainabilityInputs(ROBOT_ID, RECOVERY_NORMAL_MINUTES),
     ]);
 
     await context.container.evaluationService.evaluateAll('DEV');
@@ -420,8 +414,8 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
   it('複数台で、ロボット B だけが異常のとき、通知はロボット B の 1 件。本文に、設備名と観点名が、1 回ずつ入る', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
-      ...maintainabilityInputs(ROBOT_B_ID, 'FALLEN', 30),
-      ...maintainabilityInputs(ROBOT_ID, 'RUNNING', 30),
+      ...maintainabilityInputs(ROBOT_B_ID, RECOVERY_ERROR_MINUTES),
+      ...maintainabilityInputs(ROBOT_ID, RECOVERY_NORMAL_MINUTES),
     ]);
 
     await context.container.evaluationService.evaluateAll('DEV');
@@ -515,18 +509,19 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
 
   it('D-38 の抑制は、設備ごとに動く: 短い行き来（正常が 15 分未満）は通知せず、正常が 15 分以上続いたあとの悪化は、ロボット B の 2 件目の通知になる', async () => {
     const context = await setupMultiple();
-    // 故障回数・復旧時間（手動入力）を、先に入れておく（ステータスは、同じ日時の値を上書きして切り替える）
+    // 故障回数・復旧時間（手動入力）を、先に入れておく（復旧時間は、同じ日時の値を上書きして、正常と異常を切り替える）
     await context.container.repositories.observations.saveMany(
-      maintainabilityInputs(ROBOT_B_ID, 'RUNNING', 120),
+      maintainabilityInputs(ROBOT_B_ID, RECOVERY_NORMAL_MINUTES),
     );
-    const evaluateAfter = async (minutes: number, statusCode: string) => {
+    const evaluateAfter = async (minutes: number, recoveryMinutes: number) => {
       context.clock.advance(minutes * MINUTE_MS);
       await context.container.repositories.observations.saveMany([
         observation({
           equipmentId: ROBOT_B_ID,
-          itemKey: 'statusCode',
-          value: statusCode,
-          observedAt: minutesBefore(60),
+          itemKey: 'recoveryMinutes',
+          value: recoveryMinutes,
+          source: 'MANUAL',
+          observedAt: minutesBefore(120),
         }),
       ]);
       await context.container.evaluationService.evaluateAll('DEV');
@@ -536,14 +531,14 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
         (item) => item.viewpointId === 'maintainability' && item.equipmentId === equipmentId,
       );
 
-    await evaluateAfter(0, 'FALLEN');
-    await evaluateAfter(5, 'RUNNING');
-    await evaluateAfter(5, 'FALLEN');
+    await evaluateAfter(0, RECOVERY_ERROR_MINUTES);
+    await evaluateAfter(5, RECOVERY_NORMAL_MINUTES);
+    await evaluateAfter(5, RECOVERY_ERROR_MINUTES);
     // 正常は 5 分だけ続いた（短い行き来）。同じ出来事として、通知しない
     expect(await maintainabilityNotifications(ROBOT_B_ID)).toHaveLength(1);
 
-    await evaluateAfter(5, 'RUNNING');
-    await evaluateAfter(20, 'FALLEN');
+    await evaluateAfter(5, RECOVERY_NORMAL_MINUTES);
+    await evaluateAfter(20, RECOVERY_ERROR_MINUTES);
     // 正常が 20 分続いたあとの悪化は、新しい出来事
     expect(await maintainabilityNotifications(ROBOT_B_ID)).toHaveLength(2);
     expect(await maintainabilityNotifications(FACILITY_ID)).toHaveLength(0);

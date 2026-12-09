@@ -24,7 +24,7 @@ import { MS_PER_DAY } from '@smart-farm/shared/time';
 import { listObservations } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
-import { usePolling } from '../hooks/use-polling.ts';
+import { POLLING_INTERVAL_MS, usePolling } from '../hooks/use-polling.ts';
 import { useStatusNames } from '../hooks/use-status-names.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
@@ -34,6 +34,7 @@ import { CollapsiblePanel, type PanelOpenProps } from './collapsible-panel.tsx';
 import { DIRECTION_OPTIONS } from './filter-controls.tsx';
 import { Pager } from './form-controls.tsx';
 import { formatDateTimeJst } from './format.ts';
+import { Icon } from './icon.tsx';
 import { ErrorView, LoadingView } from './state-views.tsx';
 
 const PAGE_SIZE = 10;
@@ -84,10 +85,9 @@ export function SourceDataSection(props: SourceDataSectionProps): ReactNode {
   const effectiveSort = searchUnavailable ? 'observedAt' : sort;
   const effectiveKeyword = searchUnavailable ? '' : keyword.trim();
   // 並べ替え・検索を使うときに、診断期間が 31 日を超えるなら、終了日時から 31 日分に絞る
-  const narrowed =
-    period !== null &&
-    requiresListPeriod({ sort: effectiveSort, keyword: effectiveKeyword }) &&
-    checkListPeriod(period) === 'TOO_LONG';
+  // 期間が必須の操作は、読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
+  const manualRefresh = requiresListPeriod({ sort: effectiveSort, keyword: effectiveKeyword });
+  const narrowed = period !== null && manualRefresh && checkListPeriod(period) === 'TOO_LONG';
   const periodFrom =
     narrowed && periodTo !== undefined
       ? new Date(Date.parse(periodTo) - MAX_LIST_PERIOD_DAYS * MS_PER_DAY).toISOString()
@@ -119,7 +119,18 @@ export function SourceDataSection(props: SourceDataSectionProps): ReactNode {
       cursor,
     ],
   );
-  const { data, error, reload } = usePolling(fetchPage);
+  const { data, error, reload, version } = usePolling(
+    fetchPage,
+    manualRefresh ? null : POLLING_INTERVAL_MS,
+  );
+  const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
+  const refreshing = refreshFrom !== null && refreshFrom === version;
+  const refresh = (): void => {
+    if (!refreshing) {
+      setRefreshFrom(version);
+      reload();
+    }
+  };
   const statusNames = useStatusNames();
 
   let body: ReactNode;
@@ -261,6 +272,27 @@ export function SourceDataSection(props: SourceDataSectionProps): ReactNode {
           ))}
         </select>
       </div>
+      {manualRefresh ? (
+        <>
+          <div className="filter-chips">
+            <button
+              type="button"
+              className="refresh-button"
+              aria-disabled={refreshing}
+              aria-busy={refreshing}
+              onClick={refresh}
+            >
+              <Icon name="refresh" size={16} />
+              {refreshing
+                ? MESSAGES.viewpoint.sourceDataRefreshing
+                : MESSAGES.viewpoint.sourceDataRefresh}
+            </button>
+          </div>
+          <p className="muted" data-testid="source-data-manual-refresh-note">
+            {MESSAGES.viewpoint.sourceDataManualRefreshNote}
+          </p>
+        </>
+      ) : null}
       {body}
     </CollapsiblePanel>
   );
