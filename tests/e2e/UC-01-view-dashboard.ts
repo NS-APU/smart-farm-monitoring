@@ -111,7 +111,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await shot(page, testInfo, 'dashboard-mixed');
   });
 
-  test('ロボットが複数台のとき、ハウスの結果は、最も悪いロボットの結果になる（最新のロボットの正常で、転倒を見逃さない）。診断メッセージ（観点の詳細）に、どのロボットかが示される（D-19）', async ({
+  test('ロボットが複数台のとき、ハウスの結果は、最も悪いロボットの結果になる（正常なロボットがあっても、悪いロボットを見逃さない）。診断メッセージ（観点の詳細）に、どのロボットかが示される（D-19）', async ({
     page,
     request,
   }) => {
@@ -123,17 +123,10 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
       facilityId: HOUSE_ID,
       externalId: 'ROBOT-SAMPLE-02',
     });
-    // ロボット 2 が転倒し、その 1 分後に、ロボット 1 が収穫中（ハウスの最新のステータスは、ロボット 1 の「収穫中」）
+    // ロボット 2 は、復旧に時間がかかった（MTTR 10 時間。異常）。ロボット 1 は、MTTR 1.5 時間（正常）
     const manualAt = hoursAgo(1);
     await seed(request, {
       observations: [
-        {
-          equipmentId: 'ROBOT-02',
-          itemKey: 'statusCode',
-          observedAt: hoursAgo(1.02),
-          value: 'FALLEN',
-        },
-        { equipmentId: ROBOT, itemKey: 'statusCode', observedAt: hoursAgo(1), value: 'HARVESTING' },
         ...[ROBOT, 'ROBOT-02'].flatMap((equipmentId) => [
           {
             equipmentId,
@@ -146,7 +139,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
             equipmentId,
             itemKey: 'recoveryMinutes',
             observedAt: manualAt,
-            value: 90,
+            value: equipmentId === 'ROBOT-02' ? 600 : 90,
             source: 'MANUAL' as const,
           },
         ]),
@@ -164,7 +157,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
       .getByRole('dialog', { name: 'メンテナンス性の詳細' })
       .getByTestId('diagnosis');
     await expect(diagnosis).toContainText('（収穫ロボット2）メンテナンス性: 異常');
-    await expect(diagnosis).toContainText('ステータス 転倒（姿勢異常）');
+    await expect(diagnosis).toContainText('MTTR');
   });
 
   test('主要メトリクスの値と、メトリクスごとの判定（アイコン・文字・色）が表示される。ステータスコードは名称で表示する', async ({
@@ -181,11 +174,14 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await expect(accuracy.locator('dd.metric-normal').first()).toContainText('98.7%');
     await expect(accuracy.locator('dt', { hasText: '可販果率' })).toBeVisible();
     await expect(accuracy.locator('dt', { hasText: '認識精度' })).toBeVisible();
-    // 収穫速度（注意）: 平均処理時間 64.8秒/果実（注意）、走行停止率 2.0%（正常）、ステータスは名称（収穫中）
+    // 収穫速度（注意）: 平均処理時間 64.8秒/果実（注意）、走行停止率 2.0%（正常）。ステータスは、「現在」のカードだけに、名称（収穫中）で出す
     const speed = dashboardPeriod(page, 'harvestSpeed');
     await expect(speed.locator('dd.metric-caution')).toContainText('64.8秒/果実');
     await expect(speed.locator('dd.metric-normal').filter({ hasText: '2.0%' })).toBeVisible();
-    await expect(speed.locator('dd', { hasText: '収穫中' })).toHaveClass(/metric-normal/);
+    await expect(speed.locator('dd', { hasText: '収穫中' })).toHaveCount(0);
+    await expect(
+      dashboardCurrent(page, 'harvestSpeed').locator('dd', { hasText: '収穫中' }),
+    ).toHaveClass(/metric-normal/);
     // 環境適応性（異常）: 温度 40.0℃（異常）、湿度・照度・CO2 は正常
     const environment = dashboardPeriod(page, 'environmentalAdaptability');
     await expect(environment.locator('dd.metric-error')).toContainText('40.0℃');
@@ -205,11 +201,12 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await page.setViewportSize({ width: 1280, height: 900 });
     await openDashboard(page);
 
-    // 収穫速度（現在・期間）: 平均処理時間・走行停止率・ステータス（名前）の 3 つ → 2 列の格子（2 + 1）
-    for (const scope of [
-      dashboardCurrent(page, 'harvestSpeed'),
-      dashboardPeriod(page, 'harvestSpeed'),
-    ]) {
+    // 収穫速度（期間の評価）: 平均処理時間・走行停止率の 2 つ（ステータスは、「現在」だけ）
+    await expect(
+      dashboardPeriod(page, 'harvestSpeed').locator('dl.metrics > .metric-card'),
+    ).toHaveCount(2);
+    // 収穫速度（現在）: 平均処理時間・走行停止率・ステータス（名前）の 3 つ → 2 列の格子（2 + 1）
+    for (const scope of [dashboardCurrent(page, 'harvestSpeed')]) {
       const minis = scope.locator('dl.metrics > .metric-card');
       await expect(minis).toHaveCount(3);
       const boxes = await minis.evaluateAll((nodes) =>
@@ -255,7 +252,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
       await expect(first.locator('dd .metric-unit')).toBeVisible();
     }
     // ステータス（名前）のミニカードも、同じ形（印と名前）。判定の印と値の色は状態の色のまま（枠・背景は中立）
-    const status = dashboardPeriod(page, 'harvestSpeed').locator('.metric-card', {
+    const status = dashboardCurrent(page, 'harvestSpeed').locator('.metric-card', {
       hasText: '収穫中',
     });
     await expect(status.locator('dd .metric-mark svg')).toBeVisible();
@@ -276,10 +273,7 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await page.setViewportSize({ width: 375, height: 800 });
     await openDashboard(page);
 
-    for (const scope of [
-      dashboardCurrent(page, 'harvestSpeed'),
-      dashboardPeriod(page, 'harvestSpeed'),
-    ]) {
+    for (const scope of [dashboardCurrent(page, 'harvestSpeed')]) {
       const minis = scope.locator('dl.metrics > .metric-card');
       const boxes = await minis.evaluateAll((nodes) =>
         nodes.map((node) => {

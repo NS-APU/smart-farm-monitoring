@@ -45,11 +45,14 @@ import {
 import { E2E_USER } from './support/e2e-user.ts';
 import { dashboardCard, userLabelText } from './support/pages.ts';
 
-/** 復旧の記録が使うステータスコード（ロボットデータから取り込み済みの想定）。 */
-async function seedStatusCode(request: Parameters<typeof prepareApp>[0]): Promise<void> {
+/**
+ * 取り込み済みのロボットデータ（収穫数）を、前提として置く。データ活用度合い（ハウス単位）の通知は、データが 1 つでもあると作られるため、
+ * 通知の件数を数えるテストで、復旧の記録より前に作っておく（復旧の記録の保存で、はじめて作られないようにする）。
+ */
+async function seedRobotData(request: Parameters<typeof prepareApp>[0]): Promise<void> {
   await seed(request, {
     observations: [
-      { equipmentId: ROBOT_ID, itemKey: 'statusCode', value: 'STANDBY', observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 100, observedAt: hoursAgo(1) },
     ],
   });
 }
@@ -83,7 +86,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }, testInfo) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
 
     // 1. 入力画面を開き、対象を選ぶ。カテゴリを選ぶと、そのカテゴリの項目だけを表示する
@@ -117,7 +119,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }, testInfo) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await page.setViewportSize({ width: 375, height: 667 });
     await openEntry(page);
     await fillEntryForm(page, {
@@ -147,7 +148,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }, testInfo) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     await recordRecovery(page, {
       failures: '2',
@@ -178,7 +178,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }, testInfo) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     await recordRecovery(page, { failures: '1', minutes: '45', note: '復旧した' });
     await expect(page.getByTestId('entry-result')).toBeVisible();
@@ -210,7 +209,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     await recordRecovery(page, { failures: '1', minutes: '30', note: '1回目' });
     await expect(page.getByTestId('entry-result')).toBeVisible();
@@ -254,7 +252,6 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     await recordRecovery(page, { failures: '1', minutes: '30' });
     await expect(page.getByTestId('entry-result')).toBeVisible();
@@ -358,7 +355,6 @@ test.describe('復旧に要した時間（MTTR = 復旧に要した時間 ÷ 故
       request,
     }) => {
       await prepareApp(request);
-      await seedStatusCode(request);
       await openEntry(page);
 
       await recordRecovery(page, { failures: item.failures, minutes: item.minutes });
@@ -376,7 +372,7 @@ test.describe('保存後の通知（UC-10への連携）: 注意・異常があ�
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
+    await seedRobotData(request);
     await openEntry(page);
     // 前提のデータで、すでに作られている通知（メンテナンス性以外）の件数
     const unreadBefore = Number(await unreadBadge(page).textContent());
@@ -395,7 +391,6 @@ test.describe('保存後の通知（UC-10への連携）: 注意・異常があ�
 
   test('正常になる記録では、メンテナンス性の通知は作られない', async ({ page, request }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
 
     await recordRecovery(page, { failures: '1', minutes: '30' });
@@ -506,7 +501,6 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
 
     await recordRecovery(page, { failures: '0', minutes: '0' });
@@ -519,7 +513,6 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
 
     await recordRecovery(page, { failures: '1', minutes: '30', note: 'あ'.repeat(2001) });
@@ -536,7 +529,6 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     const record = async (observedAt: string) => {
       await fillEntryForm(page, {
@@ -556,7 +548,6 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
 
   test('エラーを修正して、もう一度保存できる（再入力）', async ({ page, request }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await openEntry(page);
     await recordRecovery(page, { failures: '1.5', minutes: '30' });
     await expect(fieldError(page, 'items.failureCount')).toBeVisible();
@@ -576,7 +567,6 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     request,
   }) => {
     await prepareApp(request);
-    await seedStatusCode(request);
     await addEntry(request, {
       category: 'FAILURE',
       observedAt: '2026-10-09T02:00:00.000Z',

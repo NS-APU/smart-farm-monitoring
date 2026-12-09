@@ -619,8 +619,8 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     expect(
       Array.from(speed.querySelectorAll('.metric-reading')).map((value) => value.textContent),
     ).toEqual(['72.0秒/果実', '2.0%']);
-    // ステータスコードは、カテゴリ名ではなく名称で表示する
-    expect(within(speed).getByText('収穫中')).toBeDefined();
+    // ステータスコードは、「現在」のカードだけに出す。「期間の評価」のカードには出さない（ADR-0029）
+    expect(within(speed).queryByText('収穫中')).toBeNull();
     expect(within(speed).getByText('カスタムの判断基準')).toBeDefined();
     // 診断メッセージ・推奨アクションは、カードに出さない（推奨アクションの帯と、観点の詳細で読む）
     expect(within(speed).queryByText(/推奨アクション/)).toBeNull();

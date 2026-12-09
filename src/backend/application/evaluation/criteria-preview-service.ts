@@ -95,6 +95,7 @@ export function createCriteriaPreviewService(
           ...result,
           status: rejudgeStatus({
             definition,
+            horizon: result.horizon,
             status: result.status,
             metrics: result.metrics,
             statusDetail: result.statusDetail,

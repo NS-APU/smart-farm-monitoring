@@ -155,13 +155,13 @@
 
 ### ステータスコードで判定する指標・存在しない観点
 
-**E19-028 ステータスコードでも判定する観点（収穫速度・メンテナンス性・耐久性）では、ステータスの判定は、ここでは編集できない旨と、ステータスコードへの導線を示す**
+**E19-028 ステータスコードでも判定する観点（収穫速度の「現在」）では、ステータスの判定は、ここでは編集できない旨と、ステータスコードへの導線を示す。メンテナンス性・耐久性では、示さない**
 
-- 検証内容: ステータスコードを使う 3 つの観点の編集画面の案内と、使わない観点での非表示。
+- 検証内容: ステータスコードを使う観点（収穫速度）の編集画面の案内と、使わない観点（メンテナンス性・耐久性・収穫精度）での非表示。
 - 前提: `prepareApp`。`harvestSpeedData('NORMAL')` と `durabilityData('NORMAL')` を併せて投入。
-- 操作: `/viewpoints/harvestSpeed/criteria`、`/viewpoints/maintainability/criteria`、`/viewpoints/durability/criteria` を順に開く（収穫速度では、ブラウザの時計を固定し、ログインする）。続けて、`/viewpoints/harvestAccuracy/criteria` を開く。
-- 期待結果: 3 つの観点で、案内（`criteria-status-note`）が `ステータスコードのカテゴリ（正常・注意・異常）でも判定します` を含み、案内の中のリンク「ステータスコードへ」の `href` が `/settings/status-codes`。収穫精度では、案内が 0 件。
-- 観点: 観点の同値分割（ステータスを使う 3 観点、使わない観点）。
+- 操作: `/viewpoints/harvestSpeed/criteria` を開く（ブラウザの時計を固定し、ログインする）。続けて、`/viewpoints/maintainability/criteria`、`/viewpoints/durability/criteria`、`/viewpoints/harvestAccuracy/criteria` を順に開く。
+- 期待結果: 収穫速度で、案内（`criteria-status-note`）が `ステータスコードのカテゴリ（正常・注意・異常）でも判定します` と `「期間の評価」では使いません` を含み、案内の中のリンク「ステータスコードへ」の `href` が `/settings/status-codes`。メンテナンス性・耐久性・収穫精度では、案内が 0 件。
+- 観点: 観点の同値分割（ステータスを使う観点〔収穫速度〕、使わない観点）。
 - データ: 収穫速度・耐久性の正常データ。
 
 **E19-029 存在しない観点を開くと、その旨を表示する**

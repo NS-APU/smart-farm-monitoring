@@ -7,7 +7,7 @@
  *               3. システムが、入力内容を検証して保存する
  *   代替フロー  ・同じコード値を重複して登録しようとした場合は、エラーとする
  *               ・削除する場合は、確認を求める
- *   事後条件    ステータスコードの定義が保存され、ロボットの状態の判定と、観点の評価（収穫速度・メンテナンス性・耐久性）に使われる
+ *   事後条件    ステータスコードの定義が保存され、ロボットの状態の判定と、観点の評価（収穫速度の「現在」）に使われる
  *
  * 値の同値分割: カテゴリ（正常・注意・異常）、コード値（形式・長さの境界・重複・削除済み）、名称・説明の長さの境界、
  * 操作（登録・編集・削除・確認の取り消し）、評価への影響（カテゴリの変更・削除）、権限（変更できる・参照のみ）。
@@ -138,7 +138,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
       '農作業者の対応が必要',
     );
     await expect(page.getByTestId('status-code-legend-UNKNOWN')).toHaveCount(0);
-    await expect(body).toContainText('収穫速度・メンテナンス性・耐久性');
+    await expect(body).toContainText('収穫速度の「現在」の判定にそのまま使われます');
     // 個々のコードの説明（初期の定義は説明なし）は、この変更では変えない
     await expect(rowOf(page, 'STANDBY').locator('td').nth(3)).toHaveText('—');
     await shot(page, testInfo, 'uc17-legend');
@@ -186,7 +186,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await expect(edit.getByLabel('コード値')).toHaveCount(0);
     // カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、カテゴリの欄に示す
     await expect(edit.locator('[data-field="category"]')).toContainText(
-      'カテゴリを変えると、次の評価から反映されます。過去の評価は、そのまま保持します。影響する観点: 収穫速度・メンテナンス性・耐久性',
+      'カテゴリを変えると、次の評価から反映されます。過去の評価は、そのまま保持します。影響する観点: 収穫速度（「現在」の評価）',
     );
     await shot(page, testInfo, 'uc17-edit');
     await edit.getByLabel('名称').fill('電池残量わずか');
@@ -250,7 +250,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
       '過去の評価は、そのまま保持します',
     );
     await expect(page.getByTestId('confirm-dialog')).toContainText(
-      '影響する観点: 収穫速度・メンテナンス性・耐久性',
+      '影響する観点: 収穫速度（「現在」の評価）',
     );
     await shot(page, testInfo, 'uc17-confirm');
     await page.getByTestId('confirm-dialog').getByRole('button', { name: 'キャンセル' }).click();
@@ -474,43 +474,31 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
 });
 
 test.describe('事後条件: ステータスコードの定義は、観点の評価に使われる（カテゴリの変更・削除・名称の表示）', () => {
-  /** ロボットのデータ: 待機中（STANDBY）で、故障 1 回・復旧 60 分（MTTR 1時間。正常）。 */
-  async function maintainabilityData(request: Parameters<typeof prepareApp>[0]): Promise<void> {
+  /**
+   * ロボットのデータ: 待機中（STANDBY）。収穫速度の「現在」の入力（累積値の比は、正常: 平均処理時間 36 秒・走行停止率 4%）を、
+   * ステータスコードと同じ記録（同じ計測日時）で置く。
+   */
+  async function speedData(request: Parameters<typeof prepareApp>[0]): Promise<void> {
+    const observedAt = hoursAgo(1);
     await seed(request, {
       observations: [
-        {
-          equipmentId: 'ROBOT-01',
-          itemKey: 'statusCode',
-          value: 'STANDBY',
-          observedAt: hoursAgo(1),
-        },
-        {
-          equipmentId: 'ROBOT-01',
-          itemKey: 'failureCount',
-          value: 1,
-          observedAt: hoursAgo(1),
-          source: 'MANUAL',
-        },
-        {
-          equipmentId: 'ROBOT-01',
-          itemKey: 'recoveryMinutes',
-          value: 60,
-          observedAt: hoursAgo(1),
-          source: 'MANUAL',
-        },
+        { equipmentId: 'ROBOT-01', itemKey: 'harvestOperatingHours', value: 1, observedAt },
+        { equipmentId: 'ROBOT-01', itemKey: 'travelStoppedHours', value: 0.04, observedAt },
+        { equipmentId: 'ROBOT-01', itemKey: 'harvestCount', value: 100, observedAt },
+        { equipmentId: 'ROBOT-01', itemKey: 'statusCode', value: 'STANDBY', observedAt },
       ],
     });
   }
 
   const dashboardBadge = (page: Page) =>
-    page.getByTestId('period-maintainability').locator('.status-badge');
+    page.getByTestId('current-harvestSpeed').locator('.status-badge');
 
-  test('カテゴリを「正常」→「異常」に変更すると、そのコードを使う観点（メンテナンス性）の評価が、異常に変わる（評価に反映される）', async ({
+  test('カテゴリを「正常」→「異常」に変更すると、そのコードを使う観点（収穫速度の「現在」）の評価が、異常に変わる（評価に反映される）', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
-    await maintainabilityData(request);
+    await speedData(request);
     await openStatusCodes(page);
     await page.goto('/');
     await expect(dashboardBadge(page)).toContainText('正常');
@@ -526,7 +514,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await expect(dashboardBadge(page)).toContainText('異常');
   });
 
-  test('カテゴリを「正常」→「異常」に変更すると、耐久性（長期視点。期間内の最も悪いカテゴリ）の評価も、異常に変わる', async ({
+  test('カテゴリを「正常」→「異常」に変更しても、耐久性（期間の評価）は、変わらない（ステータスを、判定にも表示にも使わない）', async ({
     page,
     request,
   }) => {
@@ -546,9 +534,9 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await expect(notice(page)).toHaveText('修正しました');
 
     await goToMenu(page, 'ダッシュボード');
-    await expect(durability).toContainText('異常');
+    await expect(durability).toContainText('正常');
     await page.goto('/viewpoints/durability');
-    await expect(page.getByTestId('diagnostic-message')).toContainText('ステータス 待機中（異常）');
+    await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
   });
 
   test('登録・編集・削除は、変更履歴に残る（操作・コード値・操作した利用者・変更前後の定義）', async ({
@@ -595,12 +583,12 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await shot(page, testInfo, 'uc17-history');
   });
 
-  test('名称を変更すると、観点の詳細（ステータスのメトリクス）の表示名が、変わる', async ({
+  test('名称を変更すると、観点の詳細（収穫速度の「現在」のステータスのメトリクス）の表示名が、変わる', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
-    await maintainabilityData(request);
+    await speedData(request);
     await openStatusCodes(page);
     await rowOf(page, 'STANDBY').getByRole('button', { name: '修正' }).click();
     const edit = page.getByTestId('status-code-edit');
@@ -608,19 +596,19 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await edit.getByRole('button', { name: '保存' }).click();
     await expect(notice(page)).toHaveText('修正しました');
 
-    await page.goto('/viewpoints/maintainability');
+    await page.goto('/viewpoints/harvestSpeed');
 
-    await expect(page.getByTestId('metric-period-status').locator('.metric-cell-value')).toHaveText(
-      '待機（充電待ち）',
-    );
+    await expect(
+      page.getByTestId('metric-current-status').locator('.metric-cell-value'),
+    ).toHaveText('待機（充電待ち）');
   });
 
-  test('コードを削除すると、そのコード値のデータは「不正な値」として扱われ、評価に使われない（メンテナンス性は、不明になる）', async ({
+  test('コードを削除すると、そのコード値のデータは「不正な値」として扱われ、評価に使われない（収穫速度の「現在」は、不明になる）', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
-    await maintainabilityData(request);
+    await speedData(request);
     await openStatusCodes(page);
     await rowOf(page, 'STANDBY').getByRole('button', { name: '削除' }).click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('不正な値');
@@ -653,10 +641,10 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
 
     await goToMenu(page, 'ダッシュボード');
 
-    await expect(page.getByTestId('period-harvestSpeed').locator('.status-badge')).toContainText(
+    await expect(page.getByTestId('current-harvestSpeed').locator('.status-badge')).toContainText(
       '注意',
     );
-    await expect(page.getByTestId('period-harvestSpeed')).toContainText('充電待ち');
+    await expect(page.getByTestId('current-harvestSpeed')).toContainText('充電待ち');
   });
 });
 

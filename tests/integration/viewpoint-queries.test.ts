@@ -303,7 +303,7 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     expect(month.metrics[0]).toMatchObject({ value: 27.5, indicatorStatus: 'CAUTION' });
   });
 
-  it('ステータスコードで判定する観点は、ステータスコードの名称（カテゴリ名ではなく）を返す', async () => {
+  it('ステータスコードで判定する観点（収穫速度の「現在」）は、ステータスコードの名称（カテゴリ名ではなく）を返す。「期間の評価」は、ステータスを返さない', async () => {
     const context = await setup();
     await seed(context, [
       {
@@ -330,13 +330,37 @@ describe('観点の詳細（UC-02。GET /viewpoints/{id}）', () => {
     const detail = await detailOf(context, '', 'harvestSpeed');
 
     expect(detail.usesStatusIndicator).toBe(true);
-    expect(detail.selected?.statusDetail).toEqual({
+    expect(detail.short?.statusDetail).toEqual({
       code: 'HARVEST_ERROR',
       name: '収穫異常',
       category: 'ERROR',
     });
+    expect(detail.short?.diagnosticMessage).toContain('ステータス 収穫異常（異常）');
+    // 「期間の評価」は、ステータスを判定にも表示にも使わない（平均処理時間・走行停止率だけで、正常）
+    expect(detail.long?.statusDetail).toBeNull();
+    expect(detail.long?.diagnosticMessage).not.toContain('ステータス');
+    expect(detail.selected?.statusDetail).toBeNull();
+    expect(detail.long?.status).toBe('NORMAL');
+    // 観点の最終ステータスは、「現在」と「期間の評価」の悪い方
     expect(detail.status).toBe('ERROR');
-    expect(detail.selected?.diagnosticMessage).toContain('ステータス 収穫異常（異常）');
+  });
+
+  it('メンテナンス性・耐久性は、ステータスコードを判定に使わない（詳細は、ステータスを返さない）', async () => {
+    const context = await setup();
+    await seed(context, [
+      { equipmentId: ROBOT_ID, itemKey: 'failureCount', value: 1, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'recoveryMinutes', value: 60, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'operatingHours', value: 1000, observedAt: hoursAgo(1) },
+      { equipmentId: ROBOT_ID, itemKey: 'statusCode', value: 'FALLEN', observedAt: hoursAgo(1) },
+    ]);
+
+    for (const viewpointId of ['maintainability', 'durability']) {
+      const detail = await detailOf(context, '', viewpointId);
+
+      expect(detail.usesStatusIndicator).toBe(false);
+      expect(detail.long?.statusDetail).toBeNull();
+      expect(detail.long?.status).toBe('NORMAL');
+    }
   });
 
   it('変更した判断基準による判定は、変更済みの判断基準と、その旨の診断メッセージを返す', async () => {

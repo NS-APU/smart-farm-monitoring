@@ -517,12 +517,6 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     request,
   }, testInfo) => {
     await prepareApp(request);
-    // メンテナンス性の評価に使う、取り込み済みのステータス（UC-06 と同じ）
-    await seed(request, {
-      observations: [
-        { equipmentId: ROBOT_ID, itemKey: 'statusCode', value: 'STANDBY', observedAt: hoursAgo(2) },
-      ],
-    });
     await addEntry(request, {
       category: 'FAILURE',
       observedAt: hoursAgo(1),
