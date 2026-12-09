@@ -112,7 +112,7 @@
 ## 依存パッケージ
 
 - 追加・更新・削除は、目的と選定理由をPRに記載し、事前に確認を取る（AGENTS.md の「必ず事前確認が必要なこと」）
-- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む）。依存を追加・更新したら、`pnpm licenses list`（[commands.md](../00_project/commands.md)）で、ライセンスを再確認する
+- メンテナンスされており、ライセンスが問題ないものを選ぶ。**コピーレフトのライセンス（GPL・AGPL・LGPL・MPL・EPL・CDDL・CC-BY-SA など）の依存は、追加しない**（推移的な依存を含む）。依存を追加・更新したら、`pnpm licenses list`（[commands.md](../00_project/commands.md)）で、ライセンスを再確認する。**画面（`src/frontend`）の依存を追加・更新したら、`pnpm licenses:generate` で、画面に表示するライセンス情報（`src/frontend/third-party-licenses.json`）を出力し直して、コミットする**（古いと、単体テストが失敗する。[ADR-0030](../10_design/adr/0030-third-party-licenses-display.md)）
 - **例外: `web-push`（MPL-2.0）は、Web Push の送信のために、例外として認める**。条件: (1) ライブラリの中身を変更しない（`pnpm patch`・ソースの書き換え・フォークをしない）。(2) サーバー側（Lambda）だけで使い、画面の配布物には含めない。(3) 版を固定し、更新するときは、ライセンスを再確認する。経緯は [ADR-0019](../10_design/adr/0019-notification-rules.md)
 - pnpm の公開後の待機期間（`minimumReleaseAge`。pnpm 12 の組み込みの既定は 1440 分〔1 日〕）に満たない版は、使わない。回避するための除外（`minimumReleaseAgeExclude`）は、追加しない
 - 標準ライブラリや既存の依存で足りる場合は、新しい依存を追加しない
