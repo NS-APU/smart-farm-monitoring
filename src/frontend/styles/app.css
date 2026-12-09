@@ -1031,6 +1031,7 @@ input:not([type='radio']) {
 
 /* 日数が少ないとき（月初）に、棒が広がりすぎないよう、幅の上限を、日数に応じて付ける（インラインの max-width）。ラベルも、同じ幅 */
 .harvest-chart-plot {
+  position: relative;
   min-width: 0;
 }
 
@@ -1067,6 +1068,63 @@ input:not([type='radio']) {
   stroke: var(--color-text);
   stroke-width: 2;
   stroke-dasharray: none;
+}
+
+/* ホバー・タップで、ツールチップを開いている日の棒は、枠を太くする（色だけに頼らない。手動入力の破線・今日の枠は、そのまま） */
+.harvest-bar.is-active {
+  stroke: var(--color-text);
+  stroke-width: 3;
+}
+
+/*
+ * ツールチップの操作の層: 絵（SVG。高さ 56px）の真上に重ね、1 日分の縦の列（棒の上の空白・記録のない日を含む）を、操作の対象にする。
+ * ラベルは、層の外（下）にある。ツールチップは、層の中に置き、列の上に出す（左右の位置は、インラインで、端の列が端にそろうようにする）。
+ */
+.harvest-chart-hits {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 100%;
+  height: 56px;
+}
+
+.harvest-chart-hit {
+  min-width: 0;
+}
+
+/* 列は、棒（SVG）の上に重なるため、背景は半透明にする（棒を隠さない）。記録のない日（棒がない）の列も、これで分かる */
+.harvest-chart-hit.is-active {
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+
+.harvest-chart-tooltip {
+  position: absolute;
+  bottom: 100%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 48px));
+  margin-bottom: 4px;
+  padding: 6px 10px;
+  border: 2px solid var(--color-border-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.harvest-chart-tooltip-date {
+  color: var(--color-muted);
+}
+
+.harvest-chart-tooltip-count {
+  font-weight: 700;
 }
 
 .harvest-chart-labels {
