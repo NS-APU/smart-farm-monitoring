@@ -3,11 +3,12 @@
  * 満足度の詳細（UC-21。SC-04）の画面の単体テスト。API はスタブ（tests/support）。
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNKNOWN_ACTION } from '@smart-farm/shared/constants/status';
 import type { SeriesResponse } from '@smart-farm/shared/schemas/evaluation';
 import { App } from '../../../src/frontend/app.tsx';
+import { POLLING_INTERVAL_MS } from '../../../src/frontend/hooks/use-polling.ts';
 import {
   WORKER_LOGIN,
   card,
@@ -2319,5 +2320,116 @@ describe('ダッシュボード: 「現在」の見出し', () => {
     expect(screen.queryByTestId('current-harvestAccuracy')).toBeNull();
     expect(screen.queryByTestId('current-safety')).toBeNull();
     expect(document.body.textContent).not.toContain('直近24時間');
+  });
+});
+
+describe('観点の詳細: 元データは、キーワード・値/カテゴリの順の並べ替えを指定している間、自動で更新せず、手動の「更新」で取り直す', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function tick(ms: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  const observationCalls = (calls: readonly FakeRequest[]) =>
+    calls.filter((call) => call.path === '/observations');
+
+  async function renderSource() {
+    const view = renderPath('/viewpoints/environmentalAdaptability');
+    const source = await screen.findByTestId('source-data');
+    await within(source).findByText('27.5℃');
+    return { ...view, source };
+  }
+
+  it('既定（日時順・キーワードなし）は、これまでどおり、定期に取得する。「更新」のボタンは示さない', async () => {
+    const { calls, source } = await renderSource();
+    const initial = observationCalls(calls).length;
+
+    await tick(POLLING_INTERVAL_MS * 2);
+
+    await waitFor(() => {
+      expect(observationCalls(calls).length).toBeGreaterThan(initial);
+    });
+    expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
+    expect(within(source).queryByTestId('source-data-manual-refresh-note')).toBeNull();
+  });
+
+  it.each([
+    ['キーワード', 'キーワード', '温度'],
+    ['値の順の並べ替え', '並べ替え', 'value'],
+    ['カテゴリの順の並べ替え', '並べ替え', 'category'],
+  ])(
+    '%s: 定期の取得も、タブへ戻ったときの取得もしない。「更新」を押すと、取り直す。自動で更新しない旨を示す',
+    async (_name, label, value) => {
+      const { calls, source } = await renderSource();
+
+      fireEvent.change(within(source).getByLabelText(label, { selector: 'input, select' }), {
+        target: { value },
+      });
+      await waitFor(() => {
+        expect(within(source).getByRole('button', { name: '更新' })).toBeDefined();
+      });
+      await tick(0);
+      const afterChange = observationCalls(calls).length;
+
+      await tick(POLLING_INTERVAL_MS * 6);
+      expect(observationCalls(calls)).toHaveLength(afterChange);
+
+      fireEvent(document, new Event('visibilitychange'));
+      await tick(0);
+      expect(observationCalls(calls)).toHaveLength(afterChange);
+
+      fireEvent.click(within(source).getByRole('button', { name: '更新' }));
+      await waitFor(() => {
+        expect(observationCalls(calls)).toHaveLength(afterChange + 1);
+      });
+      expect(within(source).getByTestId('source-data-manual-refresh-note').textContent).toContain(
+        '自動では更新',
+      );
+    },
+  );
+
+  it('指定を外す（キーワードを空にする・日時順に戻す）と、手動の「更新」は消え、定期の取得に戻る', async () => {
+    const { calls, source } = await renderSource();
+    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '温度' } });
+    await waitFor(() => {
+      expect(within(source).getByRole('button', { name: '更新' })).toBeDefined();
+    });
+
+    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '  ' } });
+    await waitFor(() => {
+      expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
+    });
+    const afterClear = observationCalls(calls).length;
+    await tick(POLLING_INTERVAL_MS * 2);
+
+    await waitFor(() => {
+      expect(observationCalls(calls).length).toBeGreaterThan(afterClear);
+    });
+  });
+
+  it('並べ替えの向きだけを変えても、定期の取得のまま（日時順なら、読み取りは増えない）', async () => {
+    const { calls, source } = await renderSource();
+
+    fireEvent.change(within(source).getByLabelText('並べ替えの向き'), {
+      target: { value: 'asc' },
+    });
+    await waitFor(() => {
+      expect(observationCalls(calls).at(-1)?.query.get('direction')).toBe('asc');
+    });
+    const afterChange = observationCalls(calls).length;
+    await tick(POLLING_INTERVAL_MS * 2);
+
+    await waitFor(() => {
+      expect(observationCalls(calls).length).toBeGreaterThan(afterChange);
+    });
+    expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
   });
 });
