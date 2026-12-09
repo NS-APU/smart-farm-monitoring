@@ -35,7 +35,7 @@ Status・Sprint の変更は、AI エージェントが自分で行う（AGENTS.
 
 ## 3. PR の作り方（定型）
 
-- マージ先は `develop`。本文は `.github/pull_request_template.md` に沿う。作成: `gh pr create --base develop --head <ブランチ> --title <タイトル> --body-file <本文のファイル> --label task [--label ci:full] --assignee T-Ishikawa-R`。
+- マージ先は `develop`。本文は `.github/pull_request_template.md` に沿う。作成: `gh pr create --base develop --head <ブランチ> --title <タイトル> --body-file <本文のファイル> --label task [--label ci:full] --assignee <自分のアカウント名>`。
 - ラベル: コード・テスト・設定を変える PR は `task` + `ci:full`、**docs のみの PR は `task` だけ**。
 - `develop` 宛ての PR では、`ci:full` がないと、`e2e`・`stress` は実行されない（skipping）。docs のみの PR では、これが正しい。
 - **CI の表示**: 「e2e-shard (${{ matrix.shard }}/4)」が fail（0 秒）と表示されるのは、重複して起動された run（取り消されたもの）の表示で、失敗ではない。判断は、`build`・`lint`・`typecheck`・`unit-test`（`ci:full` の PR は、`stress`・`e2e-shard (1/4)〜(4/4)`・`e2e`）の結果で行う。

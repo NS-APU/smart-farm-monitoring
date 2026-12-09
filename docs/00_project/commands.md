@@ -92,15 +92,12 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 
 - `DYNAMODB_ENDPOINT` を指定すると、起動時にテーブルを作る（すでにあれば、そのまま使う）。AWS では、指定しない（テーブルは、IaC で作る。Lambda の実行ロールの認証情報を使う）
 - `DEV_API_ENABLED`（リセットで全データを消す開発用 API）は、`PERSISTENCE=dynamodb` では使えない。`APP_MODE=production` は、`AUTH_PROVIDER=cognito` と `PERSISTENCE=dynamodb`（と、それぞれの設定）が必須で、Lambda の設定は、`SEED_MODE` も使えない（[ADR-0009](../10_design/adr/0009-lambda-production-assembly.md)）
-- 2026-10-15 に、この構成（デモデータの投入・評価・通知・ログイン・観測値の一覧）が動くことを確認した（DynamoDB Local 3.3.1）
 
 ## 評価環境（IaC。`infra/`）
 
-**状態**: 確認済み（2026-10-15）。大学の AWS アカウント（東京リージョン）で、この節の手順（bootstrap・OIDC のロールの作成・GitHub の設定・GitHub Actions からのデプロイ・動作確認・削除と再作成）を実行し、すべて成功した。自動のトリガ（`develop` へのマージなど）は、まだない（手動実行のみ。方針を決めて、追加する）。
-
 顧客評価環境（サーバーレス構成。[ADR-0006](../10_design/adr/0006-iac-cdk-and-same-origin-delivery.md)）を、AWS CDK で作る。リージョンは東京（ap-northeast-1）。画面（S3 + CloudFront）と、最小の API（`/health` だけに答える Lambda。関数の URL）が、CloudFront の同じオリジンで配信される。
 
-データ（DynamoDB のテーブル。観測値の `Observations` と、そのほかの `Main`。**Cognito のユーザープールとアプリクライアント**）は、評価環境とは**別のスタック（`SfmData`）**で作る（`deploy` に含まれる）。テーブル名・ユーザープールの ID は、CloudFormation が生成し、スタックの出力（`ObservationsTableName`・`MainTableName`・`UserPoolId`・`UserPoolClientId`）で参照する（確認: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"`）。**このスタックは、2026-10-16 に、ユーザーが AWS に適用し、動作を確認した**（下の「最初のユーザー（Cognito）」と「AWS に、手元のバックエンドを向けて確認する」）。データを消す手順（`destroy:data`）は、まだ実行していない。API の Lambda は、このスタックの出力（ID・テーブル名）を、環境変数に取り込む（ADR-0009）ため、**`SfmData` を更新（出力の追加）してから、評価環境をデプロイする**。
+データ（DynamoDB のテーブル。観測値の `Observations` と、そのほかの `Main`。**Cognito のユーザープールとアプリクライアント**）は、評価環境とは**別のスタック（`SfmData`）**で作る（`deploy` に含まれる）。テーブル名・ユーザープールの ID は、CloudFormation が生成し、スタックの出力（`ObservationsTableName`・`MainTableName`・`UserPoolId`・`UserPoolClientId`）で参照する（確認: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"`）。API の Lambda は、このスタックの出力（ID・テーブル名）を、環境変数に取り込む（ADR-0009）ため、**`SfmData` を更新（出力の追加）してから、評価環境をデプロイする**。
 
 | 目的 | コマンド（リポジトリのルートで実行） | AWS への接続 |
 |------|--------------------------------------|--------------|
@@ -126,8 +123,8 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
 4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト。旧 `evaluation`）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
 5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
-6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010。**2026-10-20 に、確認済み**。自分の IP と一致した）
-7. **ジョブ（EventBridge。ADR-0011）の確認**（**確認済み**。2026-10-20。結果は、ADR-0011 の「検証」）: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータの投入と、デモ用の HTTP 配信の設定で、取り込み元を用意する）
+6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010）
+7. **ジョブ（EventBridge。ADR-0011）の確認**: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータの投入と、デモ用の HTTP 配信の設定で、取り込み元を用意する）
 
 ### 開発サイトと本番サイトの切り替え・Environment の改名の移行（ADR-0013）
 
@@ -159,7 +156,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 
 - 削除: `pnpm --filter @smart-farm/infra run destroy`。評価環境のスタック（`SfmEvaluation*`。本番サイトは `SfmProductionEvaluation*`。S3 のバケット・CloudFront・Lambda・ログ。独自ドメインのとき、証明書・DNS のレコードも）を、中身ごと削除する。**データのスタック（`SfmData`。本番サイトは `SfmProductionData`。DynamoDB のテーブル）、bootstrap、OIDC のロールは、残る**（評価環境を、削除・再作成しても、データを失わない）
 - 再作成: 同じ手順（`deploy`、または GitHub Actions の「Deploy development」。本番サイトは「Deploy production」）。削除前と同じ構成が、コードから作られる
-- **データ（DynamoDB のテーブル）の削除**（**AWS で確認済み**。2026-10-21。ユーザーを含む全データの削除 → 再作成 → 最初のユーザー → デモデータの投入が、成功した。operations.md 7.5）: `SfmData` のスタックは、誤って消さないよう、スタックの削除の保護と、テーブルの削除の保護を有効にし、スタックを削除してもテーブルを残す設定（RETAIN）にしている。データまで消すときだけ、次の順に行う。(0) **先に、評価環境（`SfmEvaluation`）を削除する**（`pnpm build` のあと、`pnpm --filter @smart-farm/infra run destroy`。約 10 分。`SfmEvaluation` は、`SfmData` の出力（テーブル名・ユーザープールの ID）を、スタック間の参照で使うため、CloudFormation は、参照されている出力を持つ `SfmData` の削除を、拒否する。今回の確認は、この順序で、成功した）。(1) テーブル名を控える（`SfmData` の出力 `ObservationsTableName`・`MainTableName`）。(2) `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name SfmData`。(3) `pnpm --filter @smart-farm/infra run destroy:data`。(4) テーブルごとに、`aws dynamodb update-table --table-name <名前> --no-deletion-protection-enabled` のあと、`aws dynamodb delete-table --table-name <名前>`。(5) Cognito のユーザープール: AWS のコンソール（Cognito）で、削除の保護を無効にして、削除する（CLI の `update-user-pool` は、指定しない設定を既定値に戻すため、使わない）。**データ（ユーザーを含む）は、元に戻せない**（PITR を有効にしたテーブルを削除すると、削除の直前の「システムバックアップ」が 35 日、残る。AWS のドキュメントによる。実機では未確認。[backup-restore.md](../40_operations/backup-restore.md)。ただし、その時点より前には戻せず、Cognito のユーザーは含まれない）。実行の前に、必要なら、オンデマンドのバックアップを取る。(6) **再作成**: GitHub Actions の「Deploy evaluation」（`develop`）で、`SfmData`（新しいテーブル・ユーザープール）→ `SfmEvaluation` が作られる。**`SiteUrl`（CloudFront のドメイン）も、新しくなる**（独自ドメインを使うときは、変わらない）。続けて、最初のユーザー（`pnpm initial-user`）と、デモデータ（`pnpm demo-data seed`）。評価環境は、削除から再作成の完了まで、使えない
+- **データ（DynamoDB のテーブル）の削除**（operations.md 7.5）: `SfmData` のスタックは、誤って消さないよう、スタックの削除の保護と、テーブルの削除の保護を有効にし、スタックを削除してもテーブルを残す設定（RETAIN）にしている。データまで消すときだけ、次の順に行う。(0) **先に、評価環境（`SfmEvaluation`）を削除する**（`pnpm build` のあと、`pnpm --filter @smart-farm/infra run destroy`。約 10 分。`SfmEvaluation` は、`SfmData` の出力（テーブル名・ユーザープールの ID）を、スタック間の参照で使うため、CloudFormation は、参照されている出力を持つ `SfmData` の削除を、拒否する）。(1) テーブル名を控える（`SfmData` の出力 `ObservationsTableName`・`MainTableName`）。(2) `aws cloudformation update-termination-protection --no-enable-termination-protection --stack-name SfmData`。(3) `pnpm --filter @smart-farm/infra run destroy:data`。(4) テーブルごとに、`aws dynamodb update-table --table-name <名前> --no-deletion-protection-enabled` のあと、`aws dynamodb delete-table --table-name <名前>`。(5) Cognito のユーザープール: AWS のコンソール（Cognito）で、削除の保護を無効にして、削除する（CLI の `update-user-pool` は、指定しない設定を既定値に戻すため、使わない）。**データ（ユーザーを含む）は、元に戻せない**（PITR を有効にしたテーブルを削除すると、削除の直前の「システムバックアップ」が 35 日、残る。AWS のドキュメントによる。実機では未確認。[backup-restore.md](../40_operations/backup-restore.md)。ただし、その時点より前には戻せず、Cognito のユーザーは含まれない）。実行の前に、必要なら、オンデマンドのバックアップを取る。(6) **再作成**: GitHub Actions の「Deploy evaluation」（`develop`）で、`SfmData`（新しいテーブル・ユーザープール）→ `SfmEvaluation` が作られる。**`SiteUrl`（CloudFront のドメイン）も、新しくなる**（独自ドメインを使うときは、変わらない）。続けて、最初のユーザー（`pnpm initial-user`）と、デモデータ（`pnpm demo-data seed`）。評価環境は、削除から再作成の完了まで、使えない
 - OIDC のロールまで削除する: `pnpm --filter @smart-farm/infra run destroy:oidc`（GitHub Actions からデプロイできなくなる）。bootstrap（`CDKToolkit` のスタック）の削除は、通常は不要
 
 ### 最初のユーザー（Cognito。ADR-0008）
@@ -185,7 +182,6 @@ Remove-Item Env:INITIAL_USER_ID, Env:INITIAL_USER_NAME, Env:INITIAL_USER_PASSWOR
 - パスワードは、保存・出力されない。AWS のエラーは、**名前だけ**が出力される（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）。エラーの原因は、AWS のコンソール（CloudTrail）で、確認する
 - ロール（`INITIAL_USER_ROLE`）の既定は、ユーザー管理の権限を持つ最初のロール。リージョン（`AWS_REGION`）の既定は ap-northeast-1。`.env` は、読み込まない（ローカル開発用の設定が、混ざらないように）
 - 使う AWS のプロファイルに必要な権限: Cognito のユーザープールへの `AdminCreateUser`・`AdminSetUserPassword`・`AdminDeleteUser`（途中の失敗の後始末）・`AdminUserGlobalSignOut`、DynamoDB の `Main` テーブルへの読み書き
-- **状態: AWS で確認済み**（2026-10-16。最初のユーザーを作成できた。結果は、ADR-0008 の「検証」）。Lambda から Cognito・DynamoDB を使うこと（ADR-0009）も、**AWS で確認済み**（2026-10-20。ログイン・認証つきの呼び出し・画面）
 - 本番サイトの最初のユーザーは、`SfmProductionData` の出力を使う。手順は、operations.md 9.5
 
 ### デモデータの投入とリセット（評価環境。ADR-0012）
@@ -218,12 +214,11 @@ Remove-Item Env:PERSISTENCE, Env:DYNAMODB_OBSERVATIONS_TABLE, Env:DYNAMODB_MAIN_
 - `reset` が消すもの: DynamoDB の観測値のテーブルの全項目と、Main テーブルの、ユーザー（`USER`）・ログイン失敗の記録（`LOGINFAIL`）・ジョブのロック（`JOBLOCK`）以外の全項目。テーブルの定義は、変えない。消したあと、ステータスコードの初期データは、入れ直す
 - AWS のエラーは、**名前だけ**が出力される（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）
 - 使う AWS のプロファイルに必要な権限: DynamoDB の 2 テーブルの読み書き・Scan・削除
-- **状態: 確認済み**（2026-10-20。`seed`・`reset`（`--yes` なし・あり）・ユーザーが残ること・投入し直し。結果は、ADR-0012 の「検証」）。operations.md 7.5
 - **開発サイト専用**。**本番サイトでは、実行できない**（環境変数 `SFM_ENVIRONMENT=production` のとき、`seed`・`reset` とも、何もせずに終了する安全装置。本番サイトは、合成データを入れず、`reset` は、実データを消すため）
 
 ### AWS に、手元のバックエンドを向けて確認する（Cognito・DynamoDB）
 
-Lambda を AWS につなぐ前の確認の方法として、**手元のバックエンドを、実際の Cognito と DynamoDB に向けて起動し、API を直接呼ぶ**ことで、認証とデータの接続を確認できる（2026-10-16 に、この方法で確認した。結果は、ADR-0008 の「検証」）。AWS に接続するため、**ユーザーが実行する**（AI エージェントは、実行しない）。
+Lambda を AWS につなぐ前の確認の方法として、**手元のバックエンドを、実際の Cognito と DynamoDB に向けて起動し、API を直接呼ぶ**ことで、認証とデータの接続を確認できる。AWS に接続するため、**ユーザーが実行する**（AI エージェントは、実行しない）。
 
 1. **`SfmData` を適用する**: `pnpm build` のあと、`pnpm --filter @smart-farm/infra exec cdk deploy SfmData --require-approval never`（先に `cdk diff SfmData` で、変更を確認する）。`AWS_PROFILE` を指定する
 2. **出力を、環境変数に入れる**（バックエンドを起動するターミナルで）: `aws cloudformation describe-stacks --stack-name SfmData --query "Stacks[0].Outputs"` の `UserPoolId`・`UserPoolClientId`・`ObservationsTableName`・`MainTableName` を、`COGNITO_USER_POOL_ID`・`COGNITO_CLIENT_ID`・`DYNAMODB_OBSERVATIONS_TABLE`・`DYNAMODB_MAIN_TABLE` に。`AWS_REGION=ap-northeast-1`、`AUTH_PROVIDER=cognito`、`PERSISTENCE=dynamodb`
@@ -285,7 +280,7 @@ Lambda を AWS につなぐ前の確認の方法として、**手元のバック
 ## 画面の CSP の確認
 
 ```bash
-pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を付けて、主な画面を一巡し、CSP の違反が出ないことを確認する。約 20 秒
+pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を付けて、主な画面を一巡し、CSP の違反が出ないことを確認する
 ```
 
 - バックエンドと、フロントエンド（本番ビルドを `vite preview` で配信）を起動して実行する。ポートは E2E と同じ（5173・8787）のため、`pnpm test:e2e` と同時に実行しない
@@ -296,7 +291,7 @@ pnpm test:csp     # 本番ビルドの画面に、CloudFront と同じ CSP を�
 ## 負荷テスト
 
 ```bash
-pnpm test:stress     # 大量データの状態で、全ユースケースの操作の応答時間を計測する（単独利用・同時接続・取り込みの大量実行）と、375px・768px 幅の表示の確認。約2分
+pnpm test:stress     # 大量データの状態で、全ユースケースの操作の応答時間を計測する（単独利用・同時接続・取り込みの大量実行）と、375px・768px 幅の表示の確認
 ```
 
 - バックエンド（起動時に、約63万件の観測値などの合成データを投入）と、フロントエンド（本番ビルドを `vite preview` で配信）を起動して実行する。ポートは E2E と同じ（5173・8787）のため、`pnpm test:e2e` と同時に実行しない
@@ -330,7 +325,6 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - 出力: `./test-result/smoketest.result.log`（操作ごとの応答時間・次の操作が可能になるまでの時間・判定、集計、取り込みの実行時間。環境の URL・ユーザーは、載せない）、`./test-result/smoke/`（HTML レポート。Git 管理外）。時間は、**端末のブラウザから見た時間**（端末と環境の間の通信を含む）
 - 許容時間は `tests/stress/support/limits.ts`（負荷テストと同じ。NFR-3.x）。超えた操作があると、テストは失敗する。倍率の環境変数 `STRESS_LIMIT_FACTOR` も、同じように使える（NFR の確認は、既定の 1）
 - 構成の詳細は [smoke.md](../30_quality/test-spec/smoke.md)
-- **状態: 実行済み**（2026-10-21。AWS の評価環境。スモークテスト・初期表示・自動更新・推移・取り込みの実行時間。結果は `test-result/smoketest.result.log`）。コールドスタート（`smoke-03`）も、実行済み（2026-10-21。コールドは、次の操作可能まで 3.21 秒で、通常の 3 秒を約 0.2 秒超過。コールドスタートの許容（6 秒以内）の範囲内。2026-10-28 に、NFR-3.4 に明記し、対策はしないと決めた）
 
 ### 認証の確認（評価環境。D-44・D-45）
 
@@ -351,7 +345,6 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - **確認する内容**（`tests/smoke/auth/auth-01-password-change.ts`）: 管理者が決めたパスワードで、最初にログインすると、変更が必要（ほかの API は 403 `PASSWORD_CHANGE_REQUIRED`）→ 現在のパスワードの誤りは 400 → 本人が変更すると、新しいセッションが返り、変更が必要な旨が外れる → 古いセッション（変更に使った端末・別の端末）のアクセストークン・リフレッシュトークンは、すぐに使えなくなる → 管理者が決めたパスワードでは、ログインできない → 管理者が再設定したパスワードも、一時のもの（管理者自身のセッションは、そのまま）→ 変更履歴に、パスワードの変更が残り、パスワードは残らない。これで、Lambda の IAM の権限（`AdminSetUserPassword`・`AdminInitiateAuth`・`AdminUserGlobalSignOut`）が足りること、Cognito が、全セッションの失効を、すぐに反映することを確かめる
 - **環境に書き込む**: 確認用のユーザー（`smoke-pw-<乱数>`）を 1 人登録し、終わりに削除する（変更履歴には残る）。途中で失敗しても、削除を試みる。削除できなかったときは、ユーザーの画面で、`smoke-pw-` で始まるユーザーを削除する
 - **任意: ログインの失敗の制限（D-44）の確認**: `$env:SMOKE_LOGIN_LIMIT = '<回数>'` を指定すると、その回数の失敗のあと、429 になることを確かめる（存在しないユーザーの失敗を、接続元ごとに数える）。**この端末の接続元が、制限の時間（既定 15 分）、ログインできなくなる**ため、最後に行う（確認用のユーザーの削除のあと）。回数を変えて確かめるには、GitHub の Environment（development）の変数 `SFM_LOGIN_FAILURE_LIMIT`・`SFM_LOGIN_FAILURE_WINDOW_MINUTES` を設定し、「Deploy development」を実行したあと、同じ回数を `SMOKE_LOGIN_LIMIT` に指定する。確認したら、変数を消して（既定の 5 回 / 15 分に戻す）、もう一度デプロイする
-- **状態**: ローカル（メモリ・ローカル認証。`LOGIN_FAILURE_LIMIT=3`）で、テストの論理は確認済み（2026-11-02。2 件成功）。**AWS の評価環境での 1 回目（2026-11-02。ユーザーが実行）で、不具合を見つけた**: パスワード変更の直後に返した、新しいセッションのアクセストークンが、401 になった（Cognito が、全セッションの失効と同じ秒に発行したトークンも、失効として扱うと推定）。新しいセッションが有効になるまで、間隔を置いて、ログインし直す修正を入れた（dev_spec.md 4章。偽の Cognito に、同じ秒の失効を再現するオプションを加えて、再現・回帰のテストにした）。**修正後の再実行（2026-11-02。ユーザーが実行。その修正のデプロイ後）で、1 件目が成功**（1 passed・1 skipped。9.8 秒。確認した内容: 管理者が決めたパスワードの強制変更・本人による変更・古いセッションの失効・再設定後の一時のパスワード・変更履歴にパスワードを残さないこと。これで、Lambda の IAM の権限が足りること、Cognito が全セッションの失効を反映することを、確認した）。**2 件目（ログインの失敗の制限）も、AWS で確認済み**（2026-11-02。ユーザーが実行）: 既定（失敗 5 回 / 15 分。`SMOKE_LOGIN_LIMIT=5`）で、2 passed。**制限値の変更も確認済み**: GitHub の Environment（development）の変数 `SFM_LOGIN_FAILURE_LIMIT=3`・`SFM_LOGIN_FAILURE_WINDOW_MINUTES=1` を設定して「Deploy development」を実行 → `SMOKE_LOGIN_LIMIT=3` で、2 passed（3 回の失敗のあと、429）。確認後、変数を削除し、再デプロイして、既定（5 回 / 15 分）に戻した
 
 ## CI（GitHub Actions）
 
@@ -370,8 +363,8 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 
 - 実行環境は、ubuntu-24.04（GitHub Actions のランナー。`ubuntu-latest` は、Ubuntu 26 へ移行するため、固定している）・Node.js 24・`packageManager` に指定した pnpm。E2E・負荷テストは、Playwright の公式のコンテナ（`mcr.microsoft.com/playwright:v<版>-noble`。ブラウザとシステムのライブラリを含む。ダイジェストで固定）で実行する。Playwright の版（`package.json`・`pnpm-lock.yaml`）を上げるときは、`.github/workflows/ci.yml` のコンテナの版とダイジェストも、合わせて更新する（合っていないと、`e2e-shard` ジョブの「Playwright の版を確かめる」が失敗して知らせる）
 - 手元（Windows）では実行しないファイル権限のテスト（2 件）は、CI（Linux）で実行される
-- CI の `stress` ジョブは、`STRESS_LIMIT_FACTOR=1.5`（許容時間を 1.5 倍）で実行する。GitHub のランナーは、CPU の速さが実行のたびに違い、同時 10 人の保存（UC-06）が、許容 3 秒付近（約 2〜3.5 秒）で、超えたり超えなかったりしたため。NFR の値そのものは、変えていない
-- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得だけで 20 分近くかかったため、使わない。**取得したフォントは、`actions/cache` に保存する**（GitHub の障害で、フォントの取得が失敗し、E2E・負荷テストの全ジョブが、テストの前に止まったため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
+- CI の `stress` ジョブは、`STRESS_LIMIT_FACTOR=1.5`（許容時間を 1.5 倍）で実行する。GitHub のランナーは、CPU の速さが実行のたびに違い、同時 10 人の保存（UC-06）が、許容 3 秒付近で、超えたり超えなかったりしたため。NFR の値そのものは、変えていない
+- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得に時間がかかることがあるため、使わない。**取得したフォントは、`actions/cache` に保存する**（GitHub の障害で、フォントの取得が失敗し、E2E・負荷テストの全ジョブが、テストの前に止まったため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
 - 失敗したときの E2E のスクリーンショット・トレース・エラーの文脈（シャードごと。`e2e-failure-<番号>`）と、負荷テストの結果ログは、Actions の成果物（Artifacts）から取得できる。CI では、E2E の動画を撮らない（手元は、常に撮る）
 
 ## 環境変数

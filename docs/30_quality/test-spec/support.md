@@ -2,7 +2,7 @@
 
 目的: E2E・単体・結合テストの、共通の検査（レイアウト・スクリーンショット・動画・カバレッジ）・補助（`tests/e2e/support/`・`tests/support/`）・合成データと設定の仕様を示す。
 
-E2E の共通の検査（レイアウト・スクリーンショット・動画）と、カバレッジの仕様。値は、コード（`tests/e2e/support/viewpoint-scenarios.ts`、`tests/e2e/support/app.ts`、`tests/e2e/support/e2e-options.ts`、`playwright.config.ts`、`vitest.config.ts`）から確認した。
+E2E の共通の検査（レイアウト・スクリーンショット・動画）と、カバレッジの仕様。値は、コード（`tests/e2e/support/viewpoint-scenarios.ts`、`tests/e2e/support/app.ts`、`tests/e2e/support/e2e-options.ts`、`playwright.config.ts`、`vitest.config.ts`）を正とする。
 
 ## expectCleanLayout（レイアウトの検査）
 
