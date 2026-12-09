@@ -1405,3 +1405,65 @@ test.describe('画面の表示（レイアウト）', () => {
     await shot(page, testInfo, 'detail-tablet-source-data');
   });
 });
+
+test.describe('元データ: キーワード・並べ替えを指定している間は、自動で更新しない', () => {
+  test('キーワード・値の順の並べ替えを指定している間は、自動では更新せず、手動の「更新」で取り直す。外すと、「更新」は消える', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    // 環境センサーの湿度を、15 分ごとに 2 時間分（9 件）
+    await seed(request, {
+      series: [
+        {
+          equipmentId: SENSOR,
+          itemKey: 'humidityPercent',
+          from: hoursAgo(3),
+          to: hoursAgo(1),
+          intervalMinutes: 15,
+          value: 60,
+        },
+      ],
+    });
+    await openDetail(page, 'environmentalAdaptability');
+    await expandPanel(page, 'source-data');
+    const source = page.getByTestId('source-data');
+    const rows = source.locator('tbody tr');
+    // 指定していないときは、自動で更新する（手動の「更新」は、ない）
+    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
+
+    await source.getByLabel('キーワード').fill('湿度');
+
+    await expect(rows).toHaveCount(9);
+    await expect(source.getByTestId('source-data-manual-refresh-note')).toContainText(
+      '自動では更新しません',
+    );
+    // 一致するデータが増えても、自動では更新せず、「更新」を押すと取り直す
+    await seed(request, {
+      observations: [
+        { equipmentId: SENSOR, itemKey: 'humidityPercent', value: 61, observedAt: hoursAgo(4) },
+      ],
+    });
+    await expect(rows).toHaveCount(9);
+    await source.getByRole('button', { name: '更新' }).click();
+    await expect(rows).toHaveCount(10);
+
+    // 値の順の並べ替えも、同じ
+    await source.getByLabel('キーワード').fill('');
+    await source
+      .locator('label', { hasText: '並べ替え' })
+      .locator('select')
+      .selectOption({ label: '値' });
+    await expect(rows).toHaveCount(10);
+    await expect(source.getByRole('button', { name: '更新' })).toBeVisible();
+
+    // 外す（日時順に戻す）と、手動の「更新」は消える
+    await source
+      .locator('label', { hasText: '並べ替え' })
+      .locator('select')
+      .selectOption({ label: '計測日時' });
+    await expect(rows).toHaveCount(10);
+    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
+    await expect(source.getByTestId('source-data-manual-refresh-note')).toHaveCount(0);
+  });
+});

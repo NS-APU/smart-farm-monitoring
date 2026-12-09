@@ -366,6 +366,11 @@ export const MESSAGES = {
     sourceDataEmpty: '該当するデータがありません',
     sourceDataPeriodNote: `並べ替え・検索の対象は、診断期間のうち、終了日時から ${String(MAX_LIST_PERIOD_DAYS)} 日分です`,
     sourceDataPeriodGuidance: '診断（評価）がまだないため、並べ替え・キーワード検索は使えません',
+    // キーワード・値/カテゴリの順の並べ替えは、読んだ後に絞るため（読み取りが多い）、自動では更新しない（ADR-0007）
+    sourceDataRefresh: '更新',
+    sourceDataRefreshing: '更新中…',
+    sourceDataManualRefreshNote:
+      'キーワード・並べ替え（値・カテゴリ）を指定した表示は、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
     previousPage: '前へ',
     nextPage: '次へ',
     observedAt: '計測日時',

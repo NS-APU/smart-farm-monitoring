@@ -304,13 +304,14 @@ export const MANAGEMENT_MESSAGES = {
     itemsAndValues: '項目と値',
     itemCount: (count: number) => `${String(count)} 項目`,
     qualityAllValid: 'すべて有効',
-    // 「問題あり」の絞り込み（SC-09-3）。期間が必須で、選んでいる間は、自動で更新しない（読み取りが多いため。ADR-0007）
+    // 「問題あり」の絞り込み（SC-09-3）。期間が必須で、選んでいる間は、自動で更新しない（読み取りが多いため。ADR-0007）。
+    // キーワード・値/カテゴリの順の並べ替えも、同じ
     problemOnly: '問題あり（欠損・遅延・不正を含む）',
     problemOnlyNote: '期間は 31 日以内。多いときは、期間を狭めてください',
     refresh: '更新',
     refreshing: '更新中…',
     manualRefreshNote:
-      '「問題あり」の絞り込みは、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
+      'キーワード・並べ替え（値・カテゴリ）・「問題あり」の絞り込みは、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
     // 評価に使われない手動入力の印（D-26。SC-09-4）。理由の文は、保存の結果（entry.usageNotUsed・usagePartial）と同じ
     usageTag: '評価に使われていません',
     usageTagPartial: '一部の評価に使われていません',
