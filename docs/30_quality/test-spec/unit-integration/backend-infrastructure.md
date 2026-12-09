@@ -11,7 +11,7 @@
 - `src/backend/infrastructure/local/password-hasher.ts`（`hashPassword`・`verifyPassword`。ソルトつきハッシュ）、`initial-user.ts`（`ensureInitialUser`。最初のユーザーの作成）、`local-auth.ts`（`createLocalAuth`。ローカルの認証（AuthPort）。ログイン・トークン・リフレッシュ・ログアウト・失敗回数の制限）
 - `src/backend/infrastructure/local/mock-file-server.ts`（`createDirectoryFileSource`。ファイルサーバーのモック）、`mock-federation.ts`（`createMockFederation`。農業情報基盤のモック）、`dummy-web-push.ts`（`createDummyWebPush`。Web Push のダミー）
 - `src/backend/infrastructure/local/local-repositories.ts`（`createLocalRepositories`。メモリ上のリポジトリ。認証・最初のユーザーのテストの準備に使う）
-- `src/backend/infrastructure/format-profiles/declarative-profile.ts`（`createDefaultFormatProfileRegistry`・`createDeclarativeProfile`・`createFormatProfileRegistry`。仮決めのロボット JSON・環境センサー CSV の読み取り）
+- `src/backend/infrastructure/format-profiles/declarative-profile.ts`（`createDefaultFormatProfileRegistry`・`createDeclarativeProfile`・`createFormatProfileRegistry`。ロボット JSON・環境センサー JSON の読み取り）
 - `src/backend/infrastructure/logging/json-logger.ts`（`createJsonLogger`・`maskSensitiveFields`・`STDOUT_SINK`。構造化ログ）
 - `src/backend/infrastructure/local/synthetic-data.ts`（`createRandom`・`generateAutoObservations`・`generateManualObservations`・`buildDemoEquipment`。合成データの生成）
 
@@ -102,7 +102,7 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-adapters-039 | 配信した内容を記録する。リセットで消える                             | `deliver(notification, subscription)` が `'DELIVERED'`。`delivered` が `[{ notificationId: 'n-1', subscriptionId: 's-1' }]`。`reset` 後は空配列 |
 | U-adapters-040 | 停止中は配信に失敗し、拒否中は購読が無効（解除・期限切れ）として扱う | `DOWN` で `deliver` が `NotificationDeliveryError`。`REJECT` で `deliver` が `'SUBSCRIPTION_GONE'`。`delivered` が空配列                          |
 
-#### FormatProfile（仮決めのロボット JSON・環境センサー CSV）
+#### FormatProfile（ロボット JSON・環境センサー JSON）
 
 前提: `createDefaultFormatProfileRegistry` から `robot-json`・`environment-sensor-csv` を取得（なければテスト全体を失敗させる）。
 
@@ -540,7 +540,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 
 ### 概要
 
-性能の改善で入れた、索引・キャッシュ・上位件数の選択が、 従来の全件走査・全件の並べ替えと同じ結果を返すことのテスト。
+索引・キャッシュ・上位件数の選択が、全件走査・全件の並べ替えと同じ結果を返すことのテスト。
 
 ### 詳細を持たないテスト
 

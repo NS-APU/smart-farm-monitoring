@@ -121,19 +121,14 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 1. **認証**: 上のとおり、`AWS_PROFILE` を指定し、`aws sts get-caller-identity` で、大学のアカウントであることを確認する
 2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）
 3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
-4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト。旧 `evaluation`）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
+4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
 5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
 6. **確認**（ジョブは、7）: `<SiteUrl>/health` が、`{"status":"ok","time":"…"}` を返す。ブラウザで `<SiteUrl>` を開くと、ログイン画面が表示される。API は、バックエンド本体の Lambda（ADR-0009）のため、「最初のユーザー（Cognito）」の手順で作ったユーザーで、ログインできる。ログインの確認のあと、CloudWatch Logs の API の Lambda のロググループで、ログインのログ（`auth.login.succeeded`）の `clientKey` が、**自分の IP になっている**ことを確認する（CloudFront の Function が入れるヘッダー `x-sfm-viewer-ip` の確認。違えば、CloudFront のエッジの IP になっている。ADR-0010）
 7. **ジョブ（EventBridge。ADR-0011）の確認**: スタックの出力 `JobFunctionName` の関数のロググループ（`aws lambda get-function-configuration --function-name <JobFunctionName> --query LoggingConfig.LogGroup`）で、`ジョブを終了しました`（`jobId`・`outcome`・`durationMs`）が、周期どおり（JB-01・JB-04 は 1 分、JB-02・JB-03 は 5 分）に出ること、`ジョブの実行に失敗しました` がないこと、IAM の不足（`AccessDeniedException`）がないことを確認する。**検索の文字列は、英数字だけにする**（Windows の PowerShell は、AWS CLI に渡す日本語を文字化けさせることがある。例: `--filter-pattern 'EXECUTED'`・`'level error'`）。`filter-log-events` に `--query "length(events)"` を付けると、改ページごとの件数が並ぶ（合計は足す）。取り込み元がまだない間は、JB-01 は、何も取り込まない（デモデータの投入と、デモ用の HTTP 配信の設定で、取り込み元を用意する）
 
-### 開発サイトと本番サイトの切り替え・Environment の改名の移行（ADR-0013）
+### 開発サイトと本番サイトの切り替え（ADR-0013）
 
 - **サイトの環境は、環境変数 `SFM_ENVIRONMENT`（`development`・`production`）で指定する**。未設定は、**開発サイト**。`production` を指定すると、`diff`・`deploy`・`destroy`・`destroy:data` が、本番サイトのスタック（`SfmProductionData`・`SfmProductionEvaluation`・独自ドメインのとき `SfmProductionEvaluationCertificate`）だけを対象にする（開発サイトのスタックは、対象外）。本番の操作のあとは、必ず `Remove-Item Env:SFM_ENVIRONMENT` で消す。本番サイトの手順は、operations.md 9 章
-- **開発サイトの GitHub の Environment を、`evaluation` から `development` に改名する**。**次の順で、ユーザーが行う**:
-  1. GitHub: Environment `development` を作る（デプロイできるブランチ: `develop`・`feature/*`・`release/*`・`hotfix/*`。シークレット `AWS_DEPLOY_ROLE_ARN` は、これまでと同じ値（開発サイトの `DeployRoleArn`）。独自ドメインの変数があれば、`evaluation` から写す）
-  2. `pnpm --filter @smart-farm/infra run deploy:oidc`（開発サイトのロールの信頼条件を、`environment:development` に更新し、本番サイトのロールを作る。**開発サイトのロールは、置き換わらない**）。このコマンドの前に、`develop` に、ワークフローの改名（`deploy-development.yml`）が入っていること
-  3. 「Deploy development」を実行して、開発サイトのデプロイが成功することを確認する。開発サイトの全リソースの `Environment` タグの値が、`development` に変わる（リソースの置き換えは、ない。`diff` で、タグの変更だけであることを確認できる）
-  4. 古い Environment `evaluation` を削除する
 - **開発サイトに、PR の前に、ブランチを選んでデプロイする**: Actions の「Deploy development」→ Run workflow → 「Use workflow from」で、ブランチ（`feature/*`・`release/*`・`hotfix/*`・`develop`）を選ぶ。コマンドなら `gh workflow run deploy-development.yml --ref <ブランチ>`。`main` は、選べない（Environment の制限）。確認のあとは、`develop` をデプロイして戻す
 
 ### トラブルシューティング（GitHub Actions の「AWS の認証（OIDC）」の失敗）
@@ -243,7 +238,7 @@ Lambda を AWS につなぐ前の確認の方法として、**手元のバック
 - `.env.example` を `.env` にコピーして使う（値はダミー。`.env` は Git 管理外）。`SEED_MODE=DEMO` で、デモの設備・合成データ・評価が入る。ログインは、`.env` の `INITIAL_USER_ID`・`INITIAL_USER_PASSWORD`
 - バックエンドとフロントエンドを、それぞれ別のターミナルで起動し、`http://127.0.0.1:5173` を開く
 - 初期ユーザーでのログイン手順は、次節
-- 取り込み（ファイルサーバー）をローカルで試すには、デモ用の合成データの HTTP 配信を使う（接続方式は HTTP だけ。ディレクトリのモックは廃止した。ADR-0025）:
+- 取り込み（ファイルサーバー）をローカルで試すには、デモ用の合成データの HTTP 配信を使う（接続方式は HTTP だけ。ADR-0025）:
   1. `pnpm dev:demo-feed` を別のターミナルで起動する（127.0.0.1 だけ。既定ポート 8790。ファイルは `/robot/latest.json`・`/environment-sensor/latest.json`。停止は Ctrl+C）
   2. `.env` に `HTTP_FILE_SOURCE_ALLOW_PRIVATE=true` を指定して、バックエンドを起動する（手元の配信など、内部のアドレスに接続するため。ローカル・テストだけ。`APP_MODE=production` では無効）
   3. 画面の SC-10（設備）で、ロボット・環境センサーの「ファイルのパス」に、上のファイルのパスを設定する（`SEED_MODE=DEMO` のデモの設備は、ファイルのパスを持たない）
@@ -364,7 +359,7 @@ Remove-Item Env:SMOKE_BASE_URL, Env:SMOKE_USER_ID, Env:SMOKE_PASSWORD, Env:SMOKE
 - 実行環境は、ubuntu-24.04（GitHub Actions のランナー。`ubuntu-latest` は、Ubuntu 26 へ移行するため、固定している）・Node.js 24・`packageManager` に指定した pnpm。E2E・負荷テストは、Playwright の公式のコンテナ（`mcr.microsoft.com/playwright:v<版>-noble`。ブラウザとシステムのライブラリを含む。ダイジェストで固定）で実行する。Playwright の版（`package.json`・`pnpm-lock.yaml`）を上げるときは、`.github/workflows/ci.yml` のコンテナの版とダイジェストも、合わせて更新する（合っていないと、`e2e-shard` ジョブの「Playwright の版を確かめる」が失敗して知らせる）
 - 手元（Windows）では実行しないファイル権限のテスト（2 件）は、CI（Linux）で実行される
 - CI の `stress` ジョブは、`STRESS_LIMIT_FACTOR=1.5`（許容時間を 1.5 倍）で実行する。GitHub のランナーは、CPU の速さが実行のたびに違い、同時 10 人の保存（UC-06）が、許容 3 秒付近で、超えたり超えなかったりしたため。NFR の値そのものは、変えていない
-- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得に時間がかかることがあるため、使わない。**取得したフォントは、`actions/cache` に保存する**（GitHub の障害で、フォントの取得が失敗し、E2E・負荷テストの全ジョブが、テストの前に止まったため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
+- 画面のレイアウトの検査（E2E・負荷テスト）は、フォントに依存するため、`e2e-shard`・`stress` のジョブで、日本語のフォント（Noto Sans CJK JP の Regular・Bold）を入れる。GitHub 上の公式のファイル（notofonts/noto-cjk のタグ `Sans2.004`）を、ハッシュで検証して取得する（`.github/actions/install-japanese-fonts`。Ubuntu のパッケージ `fonts-noto-cjk` 1:20230817+repack1-3 と、バイト単位で同じ）。`apt` は、Ubuntu のミラーが遅いと、取得に時間がかかることがあるため、使わない。**取得したフォントは、`actions/cache` に保存する**（GitHub の障害でフォントの取得が失敗しても、E2E・負荷テストの全ジョブを、テストの前に止めないため）。キャッシュを復元したあとも、ハッシュを検証し、合わなければ、取得し直す（処理は `install-fonts.sh`）。PR の CI は、その PR 自身のキャッシュと、`develop` のキャッシュだけを読める（別の PR のものは読めない）ため、`develop` のキャッシュを、専用のワークフロー（`.github/workflows/warm-font-cache.yml`。フォントのアクションを変えたときの push、週 1 回、手動実行）で作る・更新する。このワークフローは、必須のチェックではない（失敗しても、PR のマージには影響しない）。キャッシュは、7 日間使われないと消える。取得元のコミット・ハッシュを変えると、キャッシュのキー（アクションの定義のハッシュ）が変わり、作り直される
 - 失敗したときの E2E のスクリーンショット・トレース・エラーの文脈（シャードごと。`e2e-failure-<番号>`）と、負荷テストの結果ログは、Actions の成果物（Artifacts）から取得できる。CI では、E2E の動画を撮らない（手元は、常に撮る）
 
 ## 環境変数
