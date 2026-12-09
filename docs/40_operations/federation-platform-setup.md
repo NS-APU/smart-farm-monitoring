@@ -37,7 +37,7 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 
 ### 2.2 QuantumLeap が、`observedAt` を時刻にすること
 
-1. Orion-LD から QuantumLeap への購読を、型ごと（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）に、テナントを指定して作る。型ごとに、次の要求を送る（`entities` の型だけを変える。形は、初回の実機確認で通ったもの）。
+1. Orion-LD から QuantumLeap への購読を、型ごと（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）に、テナントを指定して作る。型ごとに、次の要求を送る（`entities` の型だけを変える）。
 
 ```bash
 curl -i -X POST '<接続先>/subscriptions/' \
@@ -76,13 +76,13 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 2 回目は、`value` を 2、`observedAt` を `2026-11-13T00:05:00Z` にする。
 
 - 期待: QuantumLeap に、2 行（時刻が `00:00` と `00:05`）が入る。時刻が、送った時刻ではなく、`observedAt` であること。
-- 読み方: QuantumLeap の API `GET <QuantumLeap の URL>/v2/entities/<ID>?type=<型>`（直近だけなら、`&lastN=5`）に、ヘッダー `Fiware-Service: <テナント名>`（書き込みと同じ値）を付ける。応答の `index` が時刻、`attributes[].values` が値。Grafana の Infinity データソースでも、同じ API を読める（初回の実機確認で確認した）。
+- 読み方: QuantumLeap の API `GET <QuantumLeap の URL>/v2/entities/<ID>?type=<型>`（直近だけなら、`&lastN=5`）に、ヘッダー `Fiware-Service: <テナント名>`（書き込みと同じ値）を付ける。応答の `index` が時刻、`attributes[].values` が値。Grafana の Infinity データソースでも、同じ API を読める。
 
 ### 2.3 再送で、時系列に行が重なること（重複を受け入れる）
 
 2.2 の 2 回目と**同じ内容**（同じエンティティ・属性・`observedAt`）を、もう一度送る。前の確認の行が混ざらないよう、新しいエンティティの ID（`CHECK-02` など）で行い、再送の前後の `index` の点の数を比べる。
 
-- 結果（初回の実機確認。2026-11-16）: QuantumLeap の行が、**増える**（同じ時刻の行が重なる）。Orion-LD は、値が変わらなくても通知を出す（購読の `timesSent` が増える）。
+- 挙動: QuantumLeap の行が、**増える**（同じ時刻の行が重なる）。Orion-LD は、値が変わらなくても通知を出す（購読の `timesSent` が増える）。
 - **重複は受け入れる**（本システム・基盤は変えない。[ADR-0024](../10_design/adr/0024-agri-platform-federation-ngsi-ld.md) の 5 章）。時系列の集計では、同じ時刻の行を除く。
 
 ### 2.4 テナントが、初回の書き込みで作られること
@@ -99,4 +99,4 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 
 ## 4. 長い停止のあとの、送信の時間
 
-基盤を長く停止したあと（30 日分など）に起動すると、溜まった項目を、5 分ごとに最大 100 項目ずつ送る。**1 回の送信（30 秒の上限）の時間**を確かめる: 基盤の応答が遅いと（1 回 0.4 秒以上など）、1 回の送信に要求が数十回かかり、30 秒を超えて「保留」のままになりうる。連携の結果（SC-11）で、「保留」が続くときは、確認を行う Issue に記録する（バッチの件数・時間の上限の見直し）。初回の実機確認では、この確認を行っていない。
+基盤を長く停止したあと（30 日分など）に起動すると、溜まった項目を、5 分ごとに最大 100 項目ずつ送る。**1 回の送信（30 秒の上限）の時間**を確かめる: 基盤の応答が遅いと（1 回 0.4 秒以上など）、1 回の送信に要求が数十回かかり、30 秒を超えて「保留」のままになりうる。連携の結果（SC-11）で、「保留」が続くときは、確認を行う Issue に記録する（バッチの件数・時間の上限の見直し）。この確認は、未確認（実機で確認が要る）。

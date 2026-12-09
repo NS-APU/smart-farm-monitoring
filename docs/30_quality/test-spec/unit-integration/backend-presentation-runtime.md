@@ -194,7 +194,7 @@ ROLE_DEFINITIONS_JSON が不正なケース（it.each）。共通の操作と期
 
 ### 対象のコード
 
-- `src/backend/runtime/container.ts`（組み立て（コンポジションルート）。`createContainer`、`initialize`、`close`。本番用のアダプタ（Cognito・DynamoDB）は実装済み。本番設定の必須の構成は、config.ts で検証する）
+- `src/backend/runtime/container.ts`（組み立て（コンポジションルート）。`createContainer`、`initialize`、`close`。本番用のアダプタ（Cognito・DynamoDB）を含む。本番設定の必須の構成は、config.ts で検証する）
 - `src/backend/runtime/config.ts`（`parseConfig`、`ConfigError`）
 - `src/backend/runtime/node-server.ts`（Node サーバー。`startNodeServer`。ローカル・E2E・負荷テストで、同じ Hono アプリを HTTP で提供し、スケジューラを動かす）
 - `src/backend/runtime/lambda.ts`（Lambda のハンドラ。`createLambdaHandler`。関数の URL のイベントを処理し、組み立ては最初の呼び出しで1度だけ行う）

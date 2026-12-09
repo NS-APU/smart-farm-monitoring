@@ -63,7 +63,7 @@
 
 ## Projects（Sprint）の使い方
 
-作業の管理は、GitHub Projects（NS-APU 組織の [Projects #2](https://github.com/orgs/NS-APU/projects/2)）で行う。Sprint は 1 週間ごと（Sprint 1 は 2026-10-12 開始）。
+作業の管理は、GitHub Projects（NS-APU 組織の [Projects #2](https://github.com/orgs/NS-APU/projects/2)）で行う。Sprint は 1 週間ごと。
 
 - Issue を起票したら、Projects に追加し、**Sprint・Assignee・Status** を設定する。取り組む Sprint の Issue は、Status を Ready にする
 - Status の進め方:
