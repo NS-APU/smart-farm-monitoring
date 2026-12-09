@@ -11,7 +11,7 @@
  * 設備の種別（ハウス・ロボット・センサー）、データの状態（なし・古い・新しい・欠損・不正・遅延）、境界値（古いの基準 45分）。
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { HOUSE_ID, alignBrowserClock, apiOk, setEquipmentInterval } from './support/app.ts';
 import { assignPlaceholderPaths } from './support/http-files.ts';
 import { gotoAuthenticated, loginViaUi } from './support/helpers.ts';
@@ -2616,5 +2616,136 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     }
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'dashboard-actions-375');
+  });
+});
+
+test.describe('「収穫の情報」のグラフ: ツールチップ（日ごとの収穫数）', () => {
+  /** 5 日分の収穫数。直近 7 日のうち、最初の 2 日（10/3・10/4）は記録がない。値そのものは、確かめない。 */
+  const fiveDays = {
+    series: [
+      {
+        equipmentId: ROBOT,
+        itemKey: 'harvestCount',
+        from: daysAgo(5),
+        to: hoursAgo(1),
+        intervalMinutes: 60,
+        value: 10,
+      },
+    ],
+  };
+  const weekDay = (page: Page, date: string): Locator =>
+    page.getByTestId(`harvest-today-chart-day-${date}`);
+  const monthDay = (page: Page, date: string): Locator =>
+    page.getByTestId(`harvest-month-chart-day-${date}`);
+
+  test('マウス: 列にホバーすると、その日の収穫数が出る（棒のない日の列でも）。今日は「（今日）」。別のグラフの列へ動くと、そちらだけが開く。Esc で閉じる', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await openDashboard(page);
+
+    const weekTooltip = page.getByTestId('harvest-today-chart-tooltip');
+    const monthTooltip = page.getByTestId('harvest-month-chart-tooltip');
+    await expect(weekTooltip).toHaveCount(0);
+
+    // 記録のない日（棒がない）も、列の中央にホバーすれば出る
+    await weekDay(page, '2026-10-03').hover();
+    await expect(weekTooltip).toBeVisible();
+    await expect(weekTooltip).toHaveText('10/3記録なし');
+
+    await weekDay(page, '2026-10-09').hover();
+    await expect(weekTooltip.locator('.harvest-chart-tooltip-date')).toHaveText('10/9（今日）');
+    await expect(weekTooltip.locator('.harvest-chart-tooltip-count')).toContainText('個');
+    // ツールチップは、画面の中に収まる
+    const box = await weekTooltip.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1280);
+    await shot(page, testInfo, 'dashboard-harvest-tooltip');
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(weekTooltip).toBeVisible();
+    await shot(page, testInfo, 'dashboard-harvest-tooltip-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // 今月のグラフの列へ動くと、直近 7 日のグラフのツールチップは閉じる（同時に 1 つ）
+    await monthDay(page, '2026-10-09').hover();
+    await expect(monthTooltip).toBeVisible();
+    await expect(weekTooltip).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(monthTooltip).toHaveCount(0);
+  });
+
+  test('キーボードでは開かない: 列は Tab の停止点ではなく、読み上げ用の表は、そのまま（ツールチップは、読み上げの対象にならない）', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, fiveDays);
+    await openDashboard(page);
+
+    const week = page.getByTestId('harvest-today-chart');
+    await expect(week.locator('.harvest-chart-hit[tabindex]')).toHaveCount(0);
+    await weekDay(page, '2026-10-09').hover();
+    const tooltip = page.getByTestId('harvest-today-chart-tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip.locator('xpath=ancestor-or-self::*[@aria-hidden="true"]')).not.toHaveCount(
+      0,
+    );
+    await expect(
+      week.getByRole('table', { name: '直近 7 日の日ごとの収穫数' }).getByRole('row'),
+    ).toHaveCount(1 + 7);
+  });
+});
+
+test.describe('「収穫の情報」のグラフ: ツールチップ（タッチ操作）', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 900 } });
+
+  test('列のタップで開き、同じ列をもう一度タップで閉じる。別の列のタップで移る。外側のタップで閉じる。狭い幅でも、画面の中に収まる', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    await seed(request, {
+      series: [
+        {
+          equipmentId: ROBOT,
+          itemKey: 'harvestCount',
+          from: daysAgo(5),
+          to: hoursAgo(1),
+          intervalMinutes: 60,
+          value: 10,
+        },
+      ],
+    });
+    await openDashboard(page);
+
+    const tooltip = page.getByTestId('harvest-today-chart-tooltip');
+    const first = page.getByTestId('harvest-today-chart-day-2026-10-03');
+    const today = page.getByTestId('harvest-today-chart-day-2026-10-09');
+
+    await first.tap();
+    await expect(tooltip).toHaveText('10/3記録なし');
+    await today.tap();
+    await expect(tooltip.locator('.harvest-chart-tooltip-date')).toHaveText('10/9（今日）');
+    const box = await tooltip.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+    await expectNoHorizontalScroll(page);
+
+    await today.tap();
+    await expect(tooltip).toHaveCount(0);
+
+    await first.tap();
+    await expect(tooltip).toBeVisible();
+    await page.getByRole('heading', { level: 1 }).tap();
+    await expect(tooltip).toHaveCount(0);
+
+    // スクリーンショットは、最後に撮る（全体の撮影で、レイアウトが変わると、ブラウザが、前のマウスの位置で、ホバーを再計算して、別の日を開くことがあるため）
+    await today.tap();
+    await expect(tooltip).toBeVisible();
+    await shot(page, testInfo, 'dashboard-harvest-tooltip-375');
   });
 });
