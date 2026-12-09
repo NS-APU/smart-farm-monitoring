@@ -147,7 +147,7 @@ CloudFront を経由しない、関数の URL への直接の呼び出しは、4
 - **デモデータの投入・リセット**（ユーザーを残して、データだけを作り直す）: 手元で、`pnpm demo-data` を実行する（[commands.md](../00_project/commands.md) の「デモデータの投入とリセット」。ADR-0012）。本番の組み立て（`APP_MODE=production`）は、`SEED_MODE`・開発用 API を使えないため、別の入口とした。
   - `pnpm demo-data seed`: デモの設備・直近 3 日分の合成データ・評価を投入する。設備がすでにあれば、何もしない
   - `pnpm demo-data reset`: **何も消さず**、消す対象の件数を示す。`pnpm demo-data reset --yes` で、ユーザー・ログインの試行回数の記録・ジョブのロック以外の全データを消す（**元に戻せない**。必要なら、先に、オンデマンドバックアップを取る。[backup-restore.md](./backup-restore.md)）
-  - `pnpm demo-data use-http-feed --url <DemoFeedUrl の値>`（または環境変数 `DEMO_FEED_URL`。`seed` にも `--url` を付けられる）: **取り込みを、デモ用の HTTP 配信に向ける**（ADR-0025）。取り込み元（ロボット・環境センサー）の接続と、デモの設備ごとの接続（ADR-0026）を、HTTP（認証なし）にし、デモの設備（`ROBOT-01`・`SENSOR-01`）にファイルのパスを設定する。何度実行しても同じ。デモの設備がなければ、先に `seed`。URL（スタックの出力 `DemoFeedUrl`）は、チャット・Issue・PR に貼らない。実行後、SC-11 の設備ごとの「接続テスト」と「即時取得」で、確認する（Function URL が `HEAD` に `Last-Modified` つきで応答することは、実際の環境で、未確認）。接続方式は HTTP の 1 つだけ（MOCK は廃止した。ADR-0025 の PR 3b）。ローカルのデモは、`pnpm dev:demo-feed`（commands.md）
+  - `pnpm demo-data use-http-feed --url <DemoFeedUrl の値>`（または環境変数 `DEMO_FEED_URL`。`seed` にも `--url` を付けられる）: **取り込みを、デモ用の HTTP 配信に向ける**（ADR-0025）。取り込み元（ロボット・環境センサー）の接続と、デモの設備ごとの接続（ADR-0026）を、HTTP（認証なし）にし、デモの設備（`ROBOT-01`・`SENSOR-01`）にファイルのパスを設定する。何度実行しても同じ。デモの設備がなければ、先に `seed`。URL（スタックの出力 `DemoFeedUrl`）は、チャット・Issue・PR に貼らない。実行後、SC-11 の設備ごとの「接続テスト」と「即時取得」で、確認する（Function URL が `HEAD` に `Last-Modified` つきで応答することは、実際の環境で、未確認）。接続方式は HTTP の 1 つだけ（ADR-0025）。ローカルのデモは、`pnpm dev:demo-feed`（commands.md）
   - 消したあとは、`seed` で投入し直す。評価の直前に、`reset --yes` → `seed` で、最新の状態にできる
   - 投入したデータの鮮度は、**取り込み（JB-01）が、デモ用の HTTP 配信（ADR-0025）から、定期に取得する**ことで保つ。配信は、リクエストごとに、現在の時刻の直近 4 区間のデータを返す。**`reset` は、設備と取り込みの設定（接続）も消す**ため、`reset` のあとは、`seed` と `use-http-feed` を、続けて実行する（`DEMO_FEED_URL` を指定すれば、`seed` だけで、同じことをする）。設備がない間に取り込みが走ると、その区間のファイルは、設備が見つからないとして棄却され、取り込み済みの扱いになる
   - 取り込みを止めたいとき（デモを使わない期間）: SC-11 で、取り込み元の「自動取り込みを有効にする」を外す（配信の Lambda は、リクエストがなければ動かず、費用は、かからない）
@@ -353,7 +353,7 @@ filter @type = "REPORT" and ispresent(@initDuration)
 
 ### 9.2 初回の作成（1 回だけ。ユーザーが行う）
 
-前提: 開発サイトの初回の設定（bootstrap・OIDC のプロバイダー。commands.md「評価環境（IaC）」）と、Environment の改名の移行（commands.md）が済んでいる。
+前提: 開発サイトの初回の設定（bootstrap・OIDC のプロバイダー。commands.md「評価環境（IaC）」）と、GitHub の Environment `development` の設定（commands.md「初回の設定」の手順 4）が済んでいる。
 
 1. **OIDC のスタックを更新**（本番用のロールを作る）: `pnpm --filter @smart-farm/infra run deploy:oidc`。出力 `ProductionDeployRoleArn` を控える
 2. **GitHub の Environment `production` を作る**（Settings → Environments）:

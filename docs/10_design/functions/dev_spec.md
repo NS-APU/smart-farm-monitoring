@@ -16,7 +16,7 @@
 
 | ポート | 役割 | ローカル・テスト | 本番 |
 |--------|------|----------------------------|------------------|
-| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。取り込み元単位の `testConnection` は廃止。ADR-0026） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは廃止した（ADR-0025） |
+| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。ADR-0026） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは、ない（ADR-0025） |
 | `FormatProfile` / `FormatProfileRegistry` | ファイルの解釈（レイアウトと項目の対応づけ。版と状態） | `format-profiles/declarative-profile.ts`: 宣言的な設定（JSON）で、ロボット JSON・環境センサー CSV を読む | 確定仕様の FormatProfile を追加・差し替え（FR-1.12） |
 | `Repository`（15種） | 永続化。`Repositories` にまとめる | `local/local-repositories.ts`（組み立て）と `local/repositories/`（集約ごとの実装）: メモリ + JSON ファイル（3.4） | `dynamodb/dynamodb-repositories.ts`（組み立て）と、集約ごとの実装: DynamoDB（物理設計は [data-model.md](../data/data-model.md) 2章・[ADR-0007](../adr/0007-dynamodb-table-design.md)。対応は 4.3） |
 | `NotifierPort` | Web Push の配信（画面内の通知は、通知の保存そのもの） | `web-push/web-push-notifier.ts`: プッシュサービスへ実際に送る（`WEB_PUSH_DELIVERY=vapid`。送信は `library-sender.ts`〔`web-push` 3.6.7〕）。`local/dummy-web-push.ts`: 配信を記録（テスト通知は、別に記録する）。成功・失敗・購読無効を再現（既定。ローカル・テスト） | Web Push の配信サービス。メール等の追加 |
@@ -72,7 +72,7 @@ flowchart LR
 
 | モック | 内容 | 停止・遅延の再現 |
 |--------|------|------------------|
-| ファイルサーバー（HTTP） | テストのプロセスの中の HTTP サーバー（`tests/support/http-file-server.ts`。127.0.0.1。空きポート）。設備の `sourceFilePath` への `HEAD`・`GET` に答える（`Last-Modified`）。ファイルがなければ 404。リクエストを記録する。合成データは `tests/fixtures/file-server/`。バックエンドの `faults.fileServer` と開発用 API `/dev/mocks/file-server` は、廃止した | `UP`／`DOWN`（接続できない）／`SLOW`（`delayMs`）。時計の `sleep` を使うため、固定した時計では、待たずに時刻だけが進む |
+| ファイルサーバー（HTTP） | テストのプロセスの中の HTTP サーバー（`tests/support/http-file-server.ts`。127.0.0.1。空きポート）。設備の `sourceFilePath` への `HEAD`・`GET` に答える（`Last-Modified`）。ファイルがなければ 404。リクエストを記録する。合成データは `tests/fixtures/file-server/`。バックエンドの `faults.fileServer` と開発用 API `/dev/mocks/file-server` は、ない | `UP`／`DOWN`（接続できない）／`SLOW`（`delayMs`）。時計の `sleep` を使うため、固定した時計では、待たずに時刻だけが進む |
 | 農業情報基盤 | 受け取った項目を記録する（`received()`） | `UP`／`DOWN`（停止。連携は保留）／`SLOW`／`REJECT`（受け付けない。連携は失敗） |
 | Web Push | 配信を記録する（`delivered()`）。実際のブラウザへの配信は行わない | `UP`／`DOWN`（配信失敗。再送の検証）／`REJECT`（購読が無効。購読を無効にする検証） |
 
@@ -1049,7 +1049,7 @@ sequenceDiagram
 - 取り込み元は 2 つ（ロボット・環境センサー）で、ファイルは設備ごとに 1 つ（1 設備 = 1 ファイル）。設備はファイルのパスで決め、接続と認証情報も設備ごとに持つ。ファイルの置き場は HTTP のファイルサーバーのみ（ADR-0023・ADR-0026・ADR-0027）
 - 取得間隔は設備ごとで、最終の開始日時から判定する。取得に失敗しても、次の間隔が来るまで再試行しない（記録はジョブ全体の 1 分周期とは独立）。JB-01 は 1 分ごとに起動し、間隔が来た設備だけを取り込む
 - 1 つの設備の接続・認証の失敗は、同じ取り込み元のほかの設備を止めない。対象のすべての設備で一覧を取得できないときだけ、取り込み元全体の失敗として扱う。取り込み元ごとに独立して実行し、想定外のエラーで 1 つが失敗しても、他の取り込み元は実行する
-- 画面の「即時取得」（SC-11）は、設備すべてを同期して取り込み、結果の概要を 202 で返す。「接続テスト」は設備ごと（取り込み元単位は廃止。ADR-0026）
+- 画面の「即時取得」（SC-11）は、設備すべてを同期して取り込み、結果の概要を 202 で返す。「接続テスト」は設備ごと（取り込み元単位はない。ADR-0026）
 - 同じファイルを繰り返し読むため、重複は 2 段で防ぐ。ファイルは識別子とハッシュ（設備のファイルは最新の 1 件だけ記録）、観測値は一意キー（設備・項目・計測日時・取得元）で、値と品質が同じなら保存も連携もせず、受信日時も変えない（提供元が書き換え続けても「新しい計測がない」ことを受信日時で検知するため）。ファイルから消えた行は反映しない（ADR-0016 の D-08）
 - 更新から 1 秒以内のファイルは、途中までの内容を読まないよう次の周期に回す。回すのは続けて 2 周期までで、時計のずれや書き換えが続くファイルが永遠に取り込まれないようにする安全策
 - 読めない・大きすぎる・形式違いのファイルは、そのファイルだけを失敗として数え、ほかのファイルの取り込みは続ける。形式違いは「取り込み済み」として記録し、同じ内容を繰り返し取り込まない。想定外の例外（保存の失敗など）は記録を作らず、次回に再び取り込む
