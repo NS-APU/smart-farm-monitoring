@@ -312,14 +312,14 @@ flowchart LR
 
 ## 4. API仕様
 
-認証は、すべて必要（ログイン以外）。権限列は、ロール（管理者・一般。ADR-0013）ごとの可否を示す。「要ログイン」は、権限が不要で、ログインしていれば使える。一般が閲覧できる設備は、割り当てたハウス（配下を含む）に絞られる（範囲外は、404）。通知は、閲覧できるハウスの通知だけ（ハウスに属さない通知は、管理者のみ。範囲外は 404）。取り込み・連携の詳細なログ（`/ingestion/logs`・`/federation/logs`）は、取り込みの参照の権限（`ingestion:read`。既定では管理者）が要る。一般には、閲覧できるハウスに絞った、ハウス別の記録（`/ingestion/facility-logs`・`/federation/facility-logs`）を返す。権限は 10 種（設備の管理 `equipment:manage`・全設備の閲覧 `equipment:view-all`・取り込みの設定 `ingestion:configure`・取り込みの実行 `ingestion:run`・取り込みの状況とログの参照 `ingestion:read`・ステータスコードの管理 `status-code:manage`・手動入力 `manual-entry:write`・判断基準の編集 `criteria:edit`・ユーザーの管理 `user:manage`・変更履歴の参照 `audit:read`）。ロールへの割り当ては、設定（`ROLE_DEFINITIONS_JSON`）で決め、既定は、管理者＝全権限、一般＝手動入力のみ。
+認証は、すべて必要（ログインと、セッションの更新を除く）。権限列は、ロール（管理者・一般。ADR-0013）ごとの可否を示す。「要ログイン」は、権限が不要で、ログインしていれば使える。一般が閲覧できる設備は、割り当てたハウス（配下を含む）に絞られる（範囲外は、404）。通知は、閲覧できるハウスの通知だけ（ハウスに属さない通知は、管理者のみ。範囲外は 404）。取り込み・連携の詳細なログ（`/ingestion/logs`・`/federation/logs`）は、取り込みの参照の権限（`ingestion:read`。既定では管理者）が要る。一般には、閲覧できるハウスに絞った、ハウス別の記録（`/ingestion/facility-logs`・`/federation/facility-logs`）を返す。権限は 10 種（設備の管理 `equipment:manage`・全設備の閲覧 `equipment:view-all`・取り込みの設定 `ingestion:configure`・取り込みの実行 `ingestion:run`・取り込みの状況とログの参照 `ingestion:read`・ステータスコードの管理 `status-code:manage`・手動入力 `manual-entry:write`・判断基準の編集 `criteria:edit`・ユーザーの管理 `user:manage`・変更履歴の参照 `audit:read`）。ロールへの割り当ては、設定（`ROLE_DEFINITIONS_JSON`）で決め、既定は、管理者＝全権限、一般＝手動入力のみ。
 
 ### 4.1 一覧
 
 | 領域 | メソッドとパス | 概要 | 権限 | 要件 |
 |------|----------------|------|------|------|
 | 認証 | `POST /auth/login` | ログイン | 不要 | FR-9.1 |
-| | `POST /auth/refresh` | セッションの更新 | 要トークン | FR-9.3 |
+| | `POST /auth/refresh` | セッションの更新（アクセストークンは要らない。本文のリフレッシュトークンで検証し、無効・期限切れは 401） | 不要 | FR-9.3 |
 | | `POST /auth/logout` | ログアウト | 要ログイン | FR-9.1 |
 | | `PUT /auth/profile` | 本人のユーザー名の変更（入力は `{ userName }`。ロール・ユーザーID・パスワードは変えられない）。応答は、変更後のユーザー情報（`userId`・`userName`・`role`・`lastLoginAt?`）。ユーザー名が空・200 文字を超える場合は 400。管理者が決めたパスワードの変更が済むまでは、使えない | 要ログイン（本人。権限は不要） | FR-9.7 |
 | | `POST /auth/password` | 本人のパスワードの変更（現在のパスワードの入力が要る）。管理者が決めたパスワードの変更が済むまで、使える API は、この API とログアウトだけ | 要ログイン（本人。権限は不要） | FR-9.4、FR-9.7 |
