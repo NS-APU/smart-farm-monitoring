@@ -34,6 +34,9 @@ pnpm build           # フロントエンドを dist/frontend へ出力
 # 依存のライセンスの一覧（依存を追加・更新したら、コピーレフトのライセンスがないことを確認する）
 pnpm licenses list
 
+# 画面に表示するライセンス情報の出力（src/frontend/third-party-licenses.json。画面の依存を追加・更新したら実行して、出力をコミットする。古いと pnpm test:unit が失敗する。ADR-0030）
+pnpm licenses:generate
+
 # テスト（全体）: 単体・結合（カバレッジつき）→ E2E。出力は ./test-result/
 pnpm test
 

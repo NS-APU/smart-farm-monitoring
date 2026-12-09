@@ -208,3 +208,28 @@ E2E の実行まわりの単体テスト: ポートのずらし（dev-ports.ts�
 | U-e2e-tooling-009 | scripts/e2e-parallel-args.ts（parseArgs） | --shards N と --shards=N を読む（1 と上限を含む） |
 | U-e2e-tooling-010 | scripts/e2e-parallel-args.ts（parseArgs） | それ以外の引数は、順序を保って、Playwright に渡す |
 | U-e2e-tooling-011 | scripts/e2e-parallel-args.ts（parseArgs） | --shards が範囲外・整数でない・値がない（〈…〉）は、エラーにする |
+
+## `tests/unit/tooling/license-notices.test.ts`
+
+### 概要
+
+サイトに表示するライセンス情報の生成（scripts/license-notices.ts）の単体テスト。 画面（ブラウザ）に配布する依存の、名前・版・ライセンス名・ライセンスの本文を集める。 最後のグループは、コミット済みの出力（src/frontend/third-party-licenses.json）が、いまの依存と一致することを確かめる（古いと失敗する。ADR-0030）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-license-notices-001 | collectLicenseNotices | 依存（dependencies）の名前・版・ライセンス名・本文を、名前の順に集める |
+| U-license-notices-002 | collectLicenseNotices | 依存の依存（推移的な依存）も、集める。上の階層の node_modules（兄弟の配置）から探す |
+| U-license-notices-003 | collectLicenseNotices | 同じ名前・版は、1 件にまとめる。版が違えば、別々に示す |
+| U-license-notices-004 | collectLicenseNotices | ワークスペースの依存（workspace:）は、一覧に載せず、その依存を集める |
+| U-license-notices-005 | collectLicenseNotices | 本文の改行を LF にそろえ、前後の空白を除く（Windows と Linux で、同じ出力にする） |
+| U-license-notices-006 | collectLicenseNotices | ライセンス名が、旧形式（{ type }）でも読める |
+| U-license-notices-007 | collectLicenseNotices | ライセンスのファイルがない依存は、黙って飛ばさず、名前を示して失敗する |
+| U-license-notices-008 | collectLicenseNotices | ライセンス名がない依存は、名前を示して失敗する |
+| U-license-notices-009 | collectLicenseNotices | 見つからない依存は、名前を示して失敗する（インストール漏れを、出力が欠けたまま通さない） |
+| U-license-notices-010 | renderLicenseNotices | 整形した JSON（末尾に改行）にする。絶対パスなど、環境で変わる値を含まない |
+| U-license-notices-011 | コミット済みの出力（src/frontend/third-party-licenses.json） | 画面の依存の、いまのライセンス情報と一致する（依存を更新したら、pnpm licenses:generate を実行して、コミットする） |
+| U-license-notices-012 | コミット済みの出力（src/frontend/third-party-licenses.json） | 画面に含まれる依存（react・react-dom・zod）を含み、コピーレフトのライセンスを含まない |

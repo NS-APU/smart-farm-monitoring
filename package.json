@@ -12,6 +12,7 @@
     "dev:backend": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backend/runtime/main.ts",
     "dev:frontend": "vite src/frontend",
     "build": "vite build src/frontend",
+    "licenses:generate": "node --disable-warning=ExperimentalWarning scripts/generate-licenses.ts",
     "test": "vitest run --coverage && playwright test",
     "test:unit": "vitest run --coverage",
     "test:e2e": "playwright test",
