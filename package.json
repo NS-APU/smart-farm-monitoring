@@ -2,7 +2,7 @@
   "name": "smart-farm-monitoring",
   "version": "0.8.0",
   "private": true,
-  "description": "イチゴ収穫ロボット・スマートハウス向け稼働モニタリング基盤",
+  "description": "いちご収穫ロボット・スマートハウス向け稼働モニタリング基盤",
   "type": "module",
   "engines": {
     "node": ">=24"
