@@ -15,13 +15,13 @@
 
 - UI を持たないユースケース（SC-05・SC-11。FR-1.9、FR-7.4、FR-7.7）。HTTP のテスト用ファイルサーバーを停止し（`setFileServerMode` の `DOWN`）、取り込みを実行して（SC-11 の「即時取得」、API の `POST /ingestion/<取り込み元>/run`、ジョブ JB-01、スケジューラの tick）、結果を SC-05（通知の一覧）・SC-11（取り込みの状況のログ）・通知の API で確認する。
 - ユースケースシナリオとの対応
-  - 基本フロー 1（取り込みを再試行する）: E24-001（即時取得の結果の表示「取得しました（失敗）」）、E24-002（再試行の回数 3 回（初回を含む）と待ち時間）。
+  - 基本フロー 1（取り込みを再試行する）: E24-001（即時取得の結果の表示「取得しました（失敗）」、再試行の回数 3 回の確認）、E24-002（再試行の回数 3 回（初回を含む）と待ち時間）。
   - 基本フロー 2（再試行しても失敗した場合は、農作業者へ通知する）・3（通知を未読として記録する）: E24-001（未読・ヘッダーの件数・通知の一覧）、E24-003（通知から取り込みの状況を開く。UC-16）。
   - 起動の経路: E24-009（JB-01）、E24-010（スケジューラの tick）。即時取得は E24-001 ほか。
   - 事後条件（他の機能の動作を妨げない）: E24-011。
   - 複数の利用者（A・B）のシナリオ: E24-012（UC-08 → UC-24 → UC-22 → UC-16 → UC-15）。通知は全員が受け取り、既読は利用者ごと。
 - 共通の前提の作り方
-  - 各テストの最初に `prepareApp`（ファイルサーバーのモックのファイルを空にし、`POST /dev/reset`（seed: `EQUIPMENT`。デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、`PUT /dev/clock`（`FREEZE`）で時計を 2026-10-09 12:00 JST（`2026-10-09T03:00:00.000Z`）に固定する）を呼ぶ。サーバーの時計は、`POST /dev/clock/advance`（`advanceMinutes`）で進める。
+  - 各テストの最初に `prepareApp`（`POST /dev/reset`（seed: `EQUIPMENT`。デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、`PUT /dev/clock`（`FREEZE`）で時計を 2026-10-09 12:00 JST（`2026-10-09T03:00:00.000Z`）に固定する。ファイルサーバーには触れない）を呼ぶ。HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`。テストのプロセスの中で動く）は、補助が最初に呼ばれたときに、空にする。停止・復旧は `setFileServerMode(request, 'UP'|'DOWN'|'SLOW'|'REJECT', delayMs?)`。サーバーの時計は、`POST /dev/clock/advance`（`advanceMinutes`）で進める。
   - 画面のテストは、`alignBrowserClock`（ブラウザの時計を同じ時刻に固定）のあと `openAs`（E2E ユーザー `e2e-user` でログイン）で開く。利用者 B は、`addUser`（`POST /users`。userId `e2e-user-b`・ロール admin・ダミーのパスワード）で追加し、別のブラウザのコンテキスト（`newUserSession`）で開く。
   - 共通のヘルパー: `failureRows(page)` = 通知の行（`notification-row`）のうち、文字「データ取得失敗」を含む行。`openIngestion` = `/settings/ingestion` を開き、見出し（level 1）「取り込み」が表示されること。`runNow(page, 取り込み元)` = 取り込み元のカードの「即時取得」を押し、結果の表示（`result-<取り込み元>`）を待つ。`logRows` = 取り込みのログの行（`ingestion-log-row`。新しい順）。`unreadBadge` = ヘッダーの未読の件数（`unread-count`）。`listNotifications` = `GET /notifications?limit=100`（ログイン中の利用者。E2E ユーザー）の `items`。
   - 取り込み元は 2 つ: `robot`（ロボットデータ）・`environment-sensor`（環境センサーデータ）。失敗の理由の文言は「ファイルサーバーに接続できませんでした」。通知のメッセージは「【データ取得失敗】<取り込み元の名称>」で始まる。
@@ -34,22 +34,21 @@
 **E24-001 ファイルサーバーに接続できないと、再試行（3回）して失敗し、取り込み失敗の通知を作る。通知は未読で、ヘッダーの件数に反映され、通知の一覧で確認できる**
 
 - 検証内容: 接続できないファイルサーバーに対して、ロボットデータの即時取得が失敗として表示され、取り込み失敗の通知が 1 件、未読で作られ、ヘッダーの件数と通知の一覧に反映されること。
-- 前提: `prepareApp`。ファイルサーバーのモックを `DOWN`。`openIngestion` で `/settings/ingestion` を開き、未読の件数が `0`。
+- 前提: `prepareApp`。ファイルサーバーを停止（`setFileServerMode(request, 'DOWN')`）。`openIngestion` で `/settings/ingestion` を開き、未読の件数が `0`。
 - 操作: ロボットデータのカードの「即時取得」を押す。続いて、ヘッダーのリンク「未読の通知: 1件」を押す。
 - 期待結果:
-  - 結果の表示に「取得しました（失敗）」を含む。レイアウトの検査あり（shot。スクリーンショット名 `uc24-failed`）。
+  - 結果の表示に「取得しました（失敗）」を含む。取り込みのログ（`GET /ingestion/logs`）の先頭の `attempts` が `3`。レイアウトの検査あり（shot。スクリーンショット名 `uc24-failed`）。
   - 未読の件数が `1`。
   - 通知の一覧で、「データ取得失敗」を含む行が 1 件。その行の `data-read-state` が `UNREAD`。行に「【データ取得失敗】ロボットデータ」「ファイルサーバーに接続できませんでした」「ロボットデータ」を含む。レイアウトの検査あり（shot。スクリーンショット名 `uc24-notification`）。
-- 観点: 通常ケース（基本フロー。失敗の種類は接続できない）。再試行の回数（3 回）は、このテストでは確認しない（E24-002）。
+- 観点: 通常ケース（基本フロー。失敗の種類は接続できない）。
 - データ: ロボットデータ。ファイルサーバーは `DOWN`。
-- 追加の検証: 再試行の回数 3 回
 
 **E24-002 再試行は最大3回（初回を含む）。待ち時間（基準の2倍ずつ。E2E の基準は 10 ミリ秒）は、固定した時計を進めるだけで、待たない**
 
 - 検証内容: 取り込みの再試行が 3 回（初回を含む）で、取り込みのログに、試行回数・結果・エラー内容が記録されること。待ち時間が、固定した時計を進める形で消化されること。
-- 前提: `prepareApp`。ファイルサーバーのモックを `DOWN`。`GET /dev/clock` で時計の現在値（before）を得る。
+- 前提: `prepareApp`。ファイルサーバーを停止（`setFileServerMode(request, 'DOWN')`）。`GET /dev/clock` で時計の現在値（before）を得る。
 - 操作: `POST /ingestion/robot/run`。続いて、`GET /ingestion/logs` と `GET /dev/clock`（after）。
-- 期待結果: ログの先頭（`items[0]`）が、`attempts` = 3、`result` = `FAILURE`、`errorMessage` = 「ファイルサーバーに接続できませんでした」を含む。after − before が 30 ミリ秒（コードのコメント: 実行時の待ち時間の設定が 10 ミリ秒の基準。10ms + 20ms = 30ms）。
+- 期待結果: ログの先頭（`items[0]`）が、`attempts` = 3、`result` = `FAILURE`、`errorMessage` = 「ファイルサーバーに接続できませんでした」（完全一致）。after − before が 30 ミリ秒（コードのコメント: 実行時の待ち時間の設定が 10 ミリ秒の基準。10ms + 20ms = 30ms）。
 - 観点: 境界値（再試行の最大回数 3 回。待ち時間が倍々）。
 - データ: ロボットデータ。ファイルサーバーは `DOWN`。
 
@@ -103,10 +102,9 @@
   1. ダッシュボード（`/`）を表示する。
   2. `/data-entry` を開き、main の「対象の設備」に ROBOT-01、「カテゴリ」に `SAFETY` を選び、`entry-items` の「緊急停止回数」に `0` を入力して、「保存する」を押す。
   3. `/notifications` を開き、「データ取得失敗」の先頭の行のボタン「既読にする」を押す。
-- 期待結果: ダッシュボードの `card-harvestSpeed` が表示される。`entry-result` が表示される。その行の `data-read-state` が `READ`。
+- 期待結果: ダッシュボードの `period-harvestSpeed` が表示される。`entry-result` が表示される。保存結果に、関連する観点（安全性）の `related-safety` が表示される（評価の更新）。その行の `data-read-state` が `READ`。
 - 観点: 通常ケース（事後条件）。
 - データ: 緊急停止回数 0（ROBOT-01）。
-- 追加の検証: 評価の更新＝関連する観点の表示
 
 ### シナリオ: 取り込みの失敗の通知を、別の利用者が確認し、設定を見直して、復旧を確認する（UC-08 → UC-24 → UC-22 → UC-16 → UC-15）
 
@@ -133,7 +131,7 @@
 - 前提: `prepareApp`。`PUT /push-subscription`（endpoint `https://push.example.invalid/e2e/uc24-retry`）。ファイルサーバーを `DOWN`。`POST /ingestion/robot/run`。`GET /notifications` の種別 `INGESTION_FAILURE` の通知（created）の `readState` が `UNREAD`。
 - 操作と期待結果（順に）:
   1. Web Push のモックを `DOWN`。`POST /dev/jobs/JB-04/run`。配信の記録（`GET /dev/mocks/web-push/delivered`）が 0 件。`/notifications` を開く。「データ取得失敗」の行が 1 件で、`data-read-state` が `UNREAD`。レイアウトの検査あり（shot。スクリーンショット名 `uc24-push-failed`）。
-  2. Web Push のモックを `UP`。JB-04 を実行。配信の記録の `notificationId` が `[created.notificationId]` と等しい。
+  2. Web Push のモックを `UP`。サーバーの時計を 1 分進める（次の試行の日時は、失敗の 1 分後）。JB-04 を実行。配信の記録の `notificationId` が `[created.notificationId]` と等しい。
   3. JB-04 をもう一度実行。配信の記録が 1 件のまま。
 - 観点: 通常ケース（失敗 → 復旧 → 再送）。二重配信なし。
 - データ: 購読のダミーの endpoint。取り込み失敗の通知 1 件。
@@ -149,5 +147,5 @@
 | E24-017 | `UC-24-notify-ingestion-failure.ts` | 代替フロー: 同じ内容の通知を重複して出さない（同じ失敗が続く間は、再通知しない。D-38） | 同じ失敗が続く間は、60分・24時間たっても、通知は増えない |
 | E24-018 | `UC-24-notify-ingestion-failure.ts` | 代替フロー: 同じ内容の通知を重複して出さない（同じ失敗が続く間は、再通知しない。D-38） | 同じ取り込み元の失敗を、復旧後にもう一度失敗したときは、新しい通知を作る。そのあと同じ失敗が続いても、増えない |
 | E24-019 | `UC-24-notify-ingestion-failure.ts` | 代替フロー: 通知（Web Push）の配信に失敗した場合は、再送する（FR-7.7）。画面内の通知は、未読で残る | 再送は、1 分から倍々の間隔で、通知を作ってから 1 時間まで。1 時間を過ぎた取り込み失敗の通知は、復旧後も配信されないが、画面内の通知は残る |
-| E24-020 | `UC-24-notify-ingestion-failure.ts` | 代替フロー: 通知（Web Push）の配信に失敗した場合は、再送する（FR-7.7）。画面内の通知は、未読で残る / ${viewport.name}: 取り込みの失敗の通知（SC-05）・失敗の取り込みの状況（SC-11）が、潰れず、はみ出さない | SC-05: 2つの取り込み元の失敗の通知が、取り込み元の名称・失敗の理由とともに収まり、「取り込みの状況を確認」に届く |
-| E24-021 | `UC-24-notify-ingestion-failure.ts` | 代替フロー: 通知（Web Push）の配信に失敗した場合は、再送する（FR-7.7）。画面内の通知は、未読で残る / ${viewport.name}: 取り込みの失敗の通知（SC-05）・失敗の取り込みの状況（SC-11）が、潰れず、はみ出さない | SC-11: 失敗の取り込み（長いファイルのパス・失敗のログ23件・2ページ）でも、取り込み元のカード・設備ごとの表・結果の表示・ログの表が崩れない |
+| E24-020 | `UC-24-notify-ingestion-failure.ts` | ${viewport.name}: 取り込みの失敗の通知（SC-05）・失敗の取り込みの状況（SC-11）が、潰れず、はみ出さない | SC-05: 2つの取り込み元の失敗の通知が、取り込み元の名称・失敗の理由とともに収まり、「取り込みの状況を確認」に届く |
+| E24-021 | `UC-24-notify-ingestion-failure.ts` | ${viewport.name}: 取り込みの失敗の通知（SC-05）・失敗の取り込みの状況（SC-11）が、潰れず、はみ出さない | SC-11: 失敗の取り込み（長いファイルのパス・失敗のログ23件・2ページ）でも、取り込み元のカード・設備ごとの表・結果の表示・ログの表が崩れない |
