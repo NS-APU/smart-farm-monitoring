@@ -1139,7 +1139,7 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
         ),
       ),
     );
-    let { form, section } = await openEditConnection(1);
+    const { form, section } = await openEditConnection(1);
     const token = within(section).getByLabelText<HTMLInputElement>('トークン', { exact: false });
     expect(token.type).toBe('password');
     fireEvent.change(token, { target: { value: 'dummy-token' } });
@@ -1147,12 +1147,14 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
     await within(section).findByTestId('equipment-connection-result');
     fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));
 
-    ({ form, section } = await openEditConnection(2));
-    const apiKey = within(section).getByLabelText<HTMLInputElement>('API キー', { exact: true });
+    const { section: sensorSection } = await openEditConnection(2);
+    const apiKey = within(sensorSection).getByLabelText<HTMLInputElement>('API キー', {
+      exact: true,
+    });
     expect(apiKey.type).toBe('password');
     fireEvent.change(apiKey, { target: { value: 'dummy-api-key' } });
-    fireEvent.click(within(section).getByRole('button', { name: '認証情報を保存' }));
-    await within(section).findByTestId('equipment-connection-result');
+    fireEvent.click(within(sensorSection).getByRole('button', { name: '認証情報を保存' }));
+    await within(sensorSection).findByTestId('equipment-connection-result');
 
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')[0]?.body).toEqual({
       authMethod: 'BEARER',

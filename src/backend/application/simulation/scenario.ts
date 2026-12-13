@@ -64,7 +64,7 @@ const RobotSegmentSchema = z
     equipment: z.array(z.number().int().min(1).max(1000)).min(1).optional(),
   })
   .refine((segment) => minutesOf(segment.from) < minutesOf(segment.to), {
-    message: '開始（from）は、終了（to）より前にしてください',
+    error: '開始（from）は、終了（to）より前にしてください',
   });
 
 function curve(min: number, max: number) {
@@ -82,7 +82,7 @@ function curve(min: number, max: number) {
           const previous = points[index - 1];
           return previous === undefined || minutesOf(previous.at) < minutesOf(point.at);
         }),
-      { message: '点の時刻（at）は、増える順に、重ならないように並べてください' },
+      { error: '点の時刻（at）は、増える順に、重ならないように並べてください' },
     );
 }
 

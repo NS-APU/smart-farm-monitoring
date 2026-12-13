@@ -653,7 +653,7 @@ D-08（変わった分だけ取り込む）と、認証情報の状態確認で�
 | パッケージ管理 | pnpm | npm、pip/uv | 最新の安定版（実装の開始時に確認。メジャーバージョンの更新では、互換性を確認する） |
 | テスト | 単体・結合: Vitest。画面の単体テスト: Testing Library（`@testing-library/react`・`@testing-library/dom`）+ jsdom（Vitest の `frontend` プロジェクト）。E2E: Playwright。詳細は [test-policy.md](../../30_quality/test-policy.md) | pytest | Vitest 4系、Testing Library は react 16系・dom 10系、jsdom 30系、Playwright 最新の安定版（実装の開始時に確認） |
 | 入力・応答の検証 | **Zod**（`src/shared/` のスキーマを、API の境界・フロントエンドの応答の検証・フォームの検証で共有する。coding-standards.md の、外部入力を境界で検証する規約） | - | Zod 4系 |
-| Formatter / Linter | Prettier、ESLint（flat config + typescript-eslint）、oxlint（フロントエンドのアクセシビリティ（jsx-a11y）の検査のみ。`eslint-plugin-jsx-a11y` の代わり。ライセンスの確認の結果）。詳細は [coding-standards.md](../../20_development/coding-standards.md) | Biome | 最新の安定版（実装の開始時に確認）。oxlint は 1.84系 |
+| Formatter / Linter | Prettier、ESLint（flat config + typescript-eslint）、oxlint（フロントエンドのアクセシビリティ（jsx-a11y）の検査のみ。`eslint-plugin-jsx-a11y` の代わり。ライセンスの確認の結果）。詳細は [coding-standards.md](../../20_development/coding-standards.md) | Biome | 最新の安定版（実装の開始時に確認）。ESLint は 10系、oxlint は 1.84系 |
 
 - 実装で使っている依存と版は、`package.json`・`pnpm-lock.yaml` を参照する（この表は、技術選定の記録）
 - バージョンの情報は、第三者の記事にもとづく。実装の開始時に、各パッケージの公式のレジストリで確認し、ロックファイルで固定する

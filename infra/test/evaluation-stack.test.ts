@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { App, Stack } from 'aws-cdk-lib';
 import { Capture, Match, Template } from 'aws-cdk-lib/assertions';
-import { Certificate } from 'aws-cdk-lib/aws-certificatemanager';
+import { Certificate, type ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
 import { describe, expect, it } from 'vitest';
 import { DEMO_FEED_HTTP_TIMEOUT_SECONDS } from '../../src/backend/application/demo/demo-feed-schedule.ts';
 import {
@@ -57,12 +57,12 @@ function plainStack(): { stack: EvaluationStack; template: Template } {
 }
 
 /** CloudFront 用の証明書は、us-east-1 のもの（実際は、証明書のスタックが作る）。 */
-function dummyCertificate(app: App): Certificate {
+function dummyCertificate(app: App): ICertificate {
   return Certificate.fromCertificateArn(
     new Stack(app, 'Dummy', { env: ENV }),
     'Certificate',
     CERTIFICATE_ARN,
-  ) as Certificate;
+  );
 }
 
 function domainStack(): { stack: EvaluationStack; template: Template } {
