@@ -74,8 +74,7 @@ export const FederationEndpointInputSchema = z
   .string()
   .trim()
   .refine((value) => parseFederationEndpoint(value) !== undefined, {
-    message:
-      '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+    error: '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
   });
 
 export const FederationTenantSchema = z
@@ -89,7 +88,7 @@ export const FederationContextUrlSchema = z
   .string()
   .trim()
   .refine((value) => parseHttpUrl(value) !== undefined, {
-    message:
+    error:
       'context の URL は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
   });
 

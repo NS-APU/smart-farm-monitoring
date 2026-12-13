@@ -177,7 +177,7 @@ export const PushEndpointSchema = z
     protocol: /^https$/,
     // 内部の名前・IP アドレスの直接指定は不可（プッシュサービスは、ドメイン名で提供される）
     hostname: /^(?!localhost$)(?!\d+(?:\.\d+){3}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i,
-    message: '購読の宛先（endpoint）が正しくありません',
+    error: '購読の宛先（endpoint）が正しくありません',
   })
   .max(2000);
 

@@ -382,9 +382,6 @@ export function createObservationQuery(deps: ObservationQueryDeps): ObservationQ
       const chunk = Math.min(MAX_CHUNK, Math.max(100, wanted * ITEMS_PER_MEASUREMENT_HINT));
       const rows: Observation[] = [];
       let repoCursor: string | undefined;
-      let exhausted = false;
-      let selected: TimeSlot[] = [];
-      let measurementCount = 0;
       for (;;) {
         const page = await repositories.observations.query(
           filter,
@@ -393,12 +390,12 @@ export function createObservationQuery(deps: ObservationQueryDeps): ObservationQ
         );
         rows.push(...page.items);
         repoCursor = page.nextCursor ?? undefined;
-        exhausted = page.nextCursor === null;
+        const exhausted = page.nextCursor === null;
         const slots = toTimeSlots(rows);
         // データが続く間は、最後の枠は、まだ、そろっていない
         const complete = exhausted ? slots : slots.slice(0, -1);
-        selected = [];
-        measurementCount = 0;
+        const selected: TimeSlot[] = [];
+        let measurementCount = 0;
         for (const slot of complete) {
           if (measurementCount >= wanted) {
             break;

@@ -293,8 +293,8 @@ export async function measureRefresh(
   trackApi(page);
   const limit = effectiveLimit(spec.limit);
   const notes: string[] = [];
-  let responseMs = 0;
-  let readyMs = 0;
+  let responseMs: number;
+  let readyMs: number;
   let responded = true;
   let apiMs: number | null = null;
   let apiPath = '';

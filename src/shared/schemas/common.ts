@@ -21,7 +21,7 @@ import { VIEWPOINT_IDS } from '../constants/viewpoints.ts';
 
 /** 時刻は UTC の ISO 8601（末尾 Z）で保存・受け渡しする（data-dictionary.md 1章）。 */
 export const IsoDateTimeSchema = z.iso.datetime({
-  message: '日時は ISO 8601（UTC）で指定してください',
+  error: '日時は ISO 8601（UTC）で指定してください',
 });
 export type IsoDateTime = z.infer<typeof IsoDateTimeSchema>;
 

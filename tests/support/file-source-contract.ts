@@ -25,13 +25,16 @@ export interface ContractSubject {
   readonly equipmentIdOf: (name: string) => string;
 }
 
+/** `fileIdOf` を省略したときの既定（名前そのものが識別子）。 */
+const nameAsFileId = (name: string): string => name;
+
 export function describeFileSourceContract(name: string, create: () => ContractSubject): void {
   describe(`FileSourcePort の契約（${name}）`, () => {
     const OLD = new Date('2026-10-09T01:00:00Z');
     const NEW = new Date('2026-10-09T02:00:00Z');
 
     it('一覧は、更新日時の古い順に、識別子・名前・更新日時・大きさ（バイト）を返す。同じ更新日時は名前の順', async () => {
-      const { source, putFile, fileIdOf = (name) => name } = create();
+      const { source, putFile, fileIdOf = nameAsFileId } = create();
       putFile('robot', 'new.json', '{"n":1}', NEW);
       putFile('robot', 'b.json', '{}', OLD);
       putFile('robot', 'a.json', '{}', OLD);
@@ -46,14 +49,14 @@ export function describeFileSourceContract(name: string, create: () => ContractS
     });
 
     it('ファイルの内容を、UTF-8 のテキストとして返す（日本語を含む）', async () => {
-      const { source, putFile, fileIdOf = (name) => name } = create();
+      const { source, putFile, fileIdOf = nameAsFileId } = create();
       putFile('robot', 'jp.json', '{"名前":"収穫ロボット"}', OLD);
 
       expect(await source.readFile('robot', fileIdOf('jp.json'))).toBe('{"名前":"収穫ロボット"}');
     });
 
     it('存在しないファイル・取り込み元の外へ出る識別子は、FileSourceUnavailableError で失敗する', async () => {
-      const { source, putFile, fileIdOf = (name) => name } = create();
+      const { source, putFile, fileIdOf = nameAsFileId } = create();
       putFile('robot', 'a.json', '{}', OLD);
 
       await expect(source.readFile('robot', fileIdOf('none.json'))).rejects.toBeInstanceOf(
@@ -66,7 +69,7 @@ export function describeFileSourceContract(name: string, create: () => ContractS
     });
 
     it('停止中は、接続テスト・一覧・読み取りのすべてが、FileSourceUnavailableError で失敗する', async () => {
-      const { source, putFile, setDown, fileIdOf = (name) => name, equipmentIdOf } = create();
+      const { source, putFile, setDown, fileIdOf = nameAsFileId, equipmentIdOf } = create();
       putFile('robot', 'a.json', '{}', OLD);
 
       setDown();
