@@ -371,6 +371,26 @@ input:not([type='radio']) {
   white-space: nowrap;
 }
 
+/* 通知とユーザーは、ヘッダーの右に寄せる（題名が、余った幅をとる） */
+.app-title {
+  margin-right: auto;
+}
+
+/* 略称は、狭い幅（モバイル）だけ */
+.app-title-short {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .app-title-full {
+    display: none;
+  }
+
+  .app-title > .app-title-short {
+    display: inline;
+  }
+}
+
 .app-nav {
   padding: 8px 0 16px;
 }
@@ -436,7 +456,11 @@ input:not([type='radio']) {
   min-width: 0;
 }
 
+/* スクロールしても、画面の上に固定する。ダイアログ（z-index 20 以上）・狭い幅のメニューの背景（20）より下 */
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }

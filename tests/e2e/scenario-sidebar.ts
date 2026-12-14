@@ -156,7 +156,8 @@ for (const viewport of [
         Math.abs((titleBox?.y ?? 0) - (toggleBox?.y ?? 100)),
         '☰ とタイトルが、同じ行',
       ).toBeLessThan(20);
-      await expect(title(page)).toContainText('Greenhouse Monitor');
+      // 599px 以下（モバイル）の題名は、略称（名前は、正式名のまま）
+      await expect(title(page)).toContainText(viewport.width <= 599 ? 'GM' : 'Greenhouse Monitor');
 
       // ヘッダーの要素どうしが、重ならない
       const rects = await page
