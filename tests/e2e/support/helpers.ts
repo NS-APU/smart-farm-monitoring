@@ -11,6 +11,8 @@ export async function loginViaUi(
   await page.getByLabel('ユーザーID').fill(userId);
   await page.getByLabel('パスワード').fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
+  // 押した位置に、マウスが残ると、ログイン後の画面の同じ位置の要素（グラフの棒など）に、ホバーが掛かる。画面の端へ退かす
+  await page.mouse.move(0, 0);
 }
 
 /** パスワードの変更の画面で、現在のパスワードと、新しいパスワード（確認も同じ）を入力して、変更する。 */
