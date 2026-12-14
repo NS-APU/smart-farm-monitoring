@@ -342,7 +342,7 @@ input:not([type='radio']) {
   overflow-x: hidden;
 }
 
-/* サイドメニューの列の先頭（広い幅）。上部のバーと同じ高さで、☰ とタイトルを置く */
+/* サイドメニューの列の先頭（広い幅）。上部のバーと同じ高さで、☰ を置く（タイトルは、上部のバーの左） */
 .sidebar-top {
   display: flex;
   flex: none;
@@ -365,23 +365,9 @@ input:not([type='radio']) {
   background: var(--color-nav-current-bg);
 }
 
-.sidebar-top .app-title {
-  margin-right: 0;
-  color: var(--color-primary-text);
-  font-size: 0.95rem;
-}
-
-.sidebar-top .app-title > .icon {
-  color: var(--color-nav-current-bar);
-}
-
 .sidebar-collapsed .sidebar-top {
   justify-content: center;
   padding: 0;
-}
-
-.sidebar-collapsed .sidebar-top .app-title {
-  display: none;
 }
 
 .sidebar-collapsed .nav-label {

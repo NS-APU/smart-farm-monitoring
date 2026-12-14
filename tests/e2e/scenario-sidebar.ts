@@ -1,7 +1,7 @@
 /**
  * シナリオ: ☰ とタイトルと、サイドメニューの開閉・アイコンの列。
- * - ☰（メニューの開閉）と、タイトル「Greenhouse Monitor」（ダッシュボードへのリンク）は、広い幅では、サイドメニューの列の先頭
- *   （ヘッダーと同じ高さ）に、狭い幅では、ヘッダーの左に置く
+ * - タイトル「Greenhouse Monitor」（ダッシュボードへのリンク）は、ヘッダーの左に置く。☰（メニューの開閉）は、広い幅では、サイドメニューの列の先頭
+ *   （ヘッダーと同じ高さ）に、狭い幅では、ヘッダーの左（タイトルの前）に置く
  * - 広い幅: サイドメニューは、既定で開いている。☰ で閉じると、アイコンだけの細い列になる（☰ とアイコンが残る。文字は、読み上げ・ツールチップに残す）。
  *   閉じた状態は、保存しない（再読み込みで、開く）
  * - 新しい項目: 「データ入力」の次の「入力済みデータ一覧」、「設定」の「変更履歴」（変更履歴を参照できる権限がある利用者だけ）
@@ -20,7 +20,7 @@ function toggle(page: Page) {
   return page.getByRole('button', { name: 'メニューの開閉' });
 }
 
-/** タイトル（広い幅は、サイドメニューの列の先頭。狭い幅は、ヘッダー）。 */
+/** タイトル（ヘッダーの左）。 */
 function title(page: Page) {
   return page.getByRole('link', { name: 'Greenhouse Monitor' });
 }
@@ -76,8 +76,8 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect
       .poll(async () => (await body.boundingBox())?.width ?? 0)
       .toBeGreaterThan(openWidth + (openSidebar - 80) - 5);
-    // 細い列のとき、タイトルは隠れる。Tab は、☰ の次が、メニューの先頭の項目
-    await expect(title(page)).toBeHidden();
+    // 細い列でも、タイトルは、ヘッダーに残る。Tab は、☰ の次が、メニューの先頭の項目
+    await expect(title(page)).toBeVisible();
     await toggle(page).focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'ダッシュボード' })).toBeFocused();
@@ -110,23 +110,23 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect(page.locator('#app-sidebar .nav-label').first()).toBeVisible();
   });
 
-  test('タイトルは、サイドメニューの列の先頭にあり、ダッシュボードへのリンク（サイドメニューは、開閉しない）。ヘッダーには、置かない', async ({
+  test('タイトルは、ヘッダーの左にあり、ダッシュボードへのリンク（サイドメニューは、開閉しない）。サイドメニューの列の先頭には、☰ だけを置く', async ({
     page,
   }) => {
     await page.goto('/observations');
     await expect(page.getByRole('heading', { name: '計測データ', level: 1 })).toBeVisible();
     await expect(title(page)).toHaveAttribute('href', '/');
-    await expect(page.locator('#app-sidebar .sidebar-top').getByRole('link')).toHaveText(
-      /Greenhouse Monitor/,
-    );
     await expect(
       page.getByRole('banner').getByRole('link', { name: 'Greenhouse Monitor' }),
-    ).toHaveCount(0);
-    // ☰・タイトルの行は、ヘッダーと同じ高さ（上端・下端がそろう）
-    const top = await page.locator('#app-sidebar .sidebar-top').boundingBox();
+    ).toBeVisible();
+    const top = page.locator('#app-sidebar .sidebar-top');
+    await expect(top.getByRole('link')).toHaveCount(0);
+    await expect(top.getByRole('button', { name: 'メニューの開閉' })).toBeVisible();
+    // ☰ の行は、ヘッダーと同じ高さ（上端・下端がそろう）
+    const topBox = await top.boundingBox();
     const header = await page.getByRole('banner').boundingBox();
-    expect(top?.y ?? -1).toBeCloseTo(header?.y ?? -2, 0);
-    expect((top?.y ?? 0) + (top?.height ?? 0)).toBeCloseTo(
+    expect(topBox?.y ?? -1).toBeCloseTo(header?.y ?? -2, 0);
+    expect((topBox?.y ?? 0) + (topBox?.height ?? 0)).toBeCloseTo(
       (header?.y ?? 0) + (header?.height ?? 0),
       0,
     );

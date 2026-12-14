@@ -478,7 +478,7 @@ describe('広い幅: サイドメニューを閉じたときの、アイコン�
 });
 
 describe('ヘッダーの ☰ とタイトル', () => {
-  it('広い幅: ☰（メニューの開閉）と、タイトル（ダッシュボードへのリンク）を、この順に、サイドメニューの列の先頭に置く。ヘッダーには、置かない', async () => {
+  it('広い幅: ☰（メニューの開閉）は、サイドメニューの列の先頭に、タイトル（ダッシュボードへのリンク）は、ヘッダーの左に置く', async () => {
     stubViewport(false);
     renderApp();
     const header = await screen.findByRole('banner');
@@ -486,12 +486,15 @@ describe('ヘッダーの ☰ とタイトル', () => {
     const top = must(document.querySelector<HTMLElement>('#app-sidebar .sidebar-top'));
 
     const toggle = within(top).getByRole('button', { name: 'メニューの開閉' });
-    const title = within(top).getByRole('link', { name: 'Greenhouse Monitor' });
+    const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
 
+    expect(toggle).toBeDefined();
     expect(title.getAttribute('href')).toBe('/');
-    expect(toggle.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(top).queryByRole('link', { name: 'Greenhouse Monitor' })).toBeNull();
     expect(within(header).queryByRole('button', { name: 'メニューの開閉' })).toBeNull();
-    expect(within(header).queryByRole('link', { name: 'Greenhouse Monitor' })).toBeNull();
+    // タイトルは、サイドメニューの列が閉じていても（アイコンの列でも）、ヘッダーに残る
+    fireEvent.click(toggle);
+    expect(within(header).getByRole('link', { name: 'Greenhouse Monitor' })).toBeDefined();
   });
 
   it('狭い幅: ヘッダーの左に、☰ とタイトルを、この順に置く。サイドメニュー（引き出し）の中に、タイトルはない', async () => {

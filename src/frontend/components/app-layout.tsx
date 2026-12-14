@@ -1,8 +1,8 @@
 /**
  * 共通のレイアウト（functional-specification.md 2.3。ui-design-guidelines.md 8 章）。
  * 左のサイドメニュー（アイコン + 文字）と、上部のバー（通知のアイコンと未読の件数のバッジ・ユーザーメニュー）。
- * 広い幅では、☰・タイトルは、サイドメニューの列の先頭（上部のバーと同じ高さ）に置き、サイドメニューを閉じても、アイコンの列（☰ とアイコン）が残る。
- * 狭い幅では、☰・タイトルを、上部のバーの左に置く。
+ * タイトル（ロゴ）は、上部のバーの左に置く。広い幅では、☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ）に置き、サイドメニューを閉じても、アイコンの列（☰ とアイコン）が残る。
+ * 狭い幅では、☰ も、上部のバーの左（タイトルの前）に置く。
  * 対象の設備の選択・最終のデータ取得日時は、ヘッダーに置かず、各画面の中に置く（設備の選択は、ダッシュボード・観点の詳細・満足度の詳細。
  * 最終のデータ取得日時は、ダッシュボード）。
  * 狭い幅（900px 以下）では、メニューを、☰ で開閉する引き出しにする（アイコンの列はない）。メニューの項目・名前・遷移先は、広い幅と同じ。
@@ -268,8 +268,8 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
     toggleRef.current?.focus();
   }, []);
 
-  // ☰（メニューの開閉）と、タイトル（ダッシュボードへのリンク）。広い幅は、サイドメニューの列の先頭、狭い幅は、上部のバーの左に置く
-  const brand = (
+  // ☰（メニューの開閉）。広い幅は、サイドメニューの列の先頭、狭い幅は、上部のバーの左に置く
+  const toggle = (
     <>
       <button
         type="button"
@@ -290,6 +290,12 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
       >
         <Icon name="menu" size={22} />
       </button>
+    </>
+  );
+
+  // タイトル（ダッシュボードへのリンク）。上部のバーの左に置く
+  const title = (
+    <>
       {/* タイトル（ダッシュボードへのリンク） */}
       <Link to={PATHS.dashboard} className="app-title" aria-label={MESSAGES.appName}>
         <Icon name="brand" size={22} />
@@ -311,8 +317,8 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
         className={`app-shell${drawerOpen ? ' menu-is-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}
       >
         <aside id="app-sidebar" ref={sidebarRef} className="app-sidebar">
-          {/* 広い幅: ☰・タイトルは、サイドメニューの列の先頭（上部のバーと同じ高さ） */}
-          {narrow ? null : <div className="sidebar-top">{brand}</div>}
+          {/* 広い幅: ☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ） */}
+          {narrow ? null : <div className="sidebar-top">{toggle}</div>}
           <div className="sidebar-head">
             <button
               type="button"
@@ -336,7 +342,8 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
         <div className="app-body">
           <header className="app-header">
             <div className="app-header-row">
-              {narrow ? brand : null}
+              {narrow ? toggle : null}
+              {title}
               <NotificationLink />
               <UserMenu />
             </div>
