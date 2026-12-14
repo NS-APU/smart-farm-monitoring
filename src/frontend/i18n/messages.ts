@@ -121,6 +121,8 @@ export const MESSAGES = {
   nav: {
     dashboard: 'ダッシュボード',
     dataEntry: 'データ入力',
+    entryList: '入力済みデータ一覧',
+    history: '変更履歴',
     observations: '計測データ',
     settings: '設定',
     equipment: 'ハウス・設備',

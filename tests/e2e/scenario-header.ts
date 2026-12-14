@@ -35,7 +35,9 @@ for (const viewport of [
     await expect(header(page)).toBeVisible();
 
     expect(await headerTopAfterScroll(page)).toBe(0);
-    await expect(title(page)).toBeInViewport();
+    await expect(header(page).getByRole('link', { name: /未読の通知/ })).toBeInViewport();
+    // 広い幅は、サイドメニューの列（☰・タイトル）も、固定される
+    await expect(page.getByRole('button', { name: 'メニューの開閉' })).toBeInViewport();
     await shot(page, testInfo, `header-sticky-${String(viewport.width)}`);
   });
 }
@@ -58,7 +60,7 @@ test('固定のヘッダーに、フォーカスした要素・ページ内リ�
   }
 });
 
-test('広い幅では、題名は正式名。通知とユーザーは、ヘッダーの右に寄る', async ({
+test('広い幅では、題名は正式名で、サイドメニューの列の先頭にある。通知とユーザーは、ヘッダーの右に寄る', async ({
   page,
   request,
 }) => {
@@ -66,18 +68,18 @@ test('広い幅では、題名は正式名。通知とユーザーは、ヘッ�
   await page.setViewportSize({ width: 1280, height: 720 });
   await openAs(page, '/');
 
-  await expect(title(page).locator('.app-title-full')).toBeVisible();
-  await expect(title(page).locator('.app-title-full')).toHaveText('Greenhouse Monitor');
-  await expect(title(page).locator('.app-title-short')).toBeHidden();
+  const brand = page.locator('#app-sidebar .sidebar-top').getByRole('link', {
+    name: 'Greenhouse Monitor',
+  });
+  await expect(brand.locator('.app-title-full')).toBeVisible();
+  await expect(brand.locator('.app-title-full')).toHaveText('Greenhouse Monitor');
+  await expect(brand.locator('.app-title-short')).toBeHidden();
   const user = (await header(page).locator('.user-menu').boundingBox())?.x ?? 0;
   const userRight = user + ((await header(page).locator('.user-menu').boundingBox())?.width ?? 0);
   const notification = await header(page).locator('.header-unread').boundingBox();
-  const titleBox = await title(page).boundingBox();
-  // 右端は、ヘッダーの右の余白（24px 以内）まで寄る。通知は、ユーザーの左、題名より右
+  // 右端は、ヘッダーの右の余白（40px 以内）まで寄る。通知は、ユーザーの左。ヘッダーの左半分には、置かない
   expect(1280 - userRight).toBeLessThan(40);
-  expect(notification?.x ?? 0).toBeGreaterThan((titleBox?.x ?? 0) + (titleBox?.width ?? 0));
   expect((notification?.x ?? 0) + (notification?.width ?? 0)).toBeLessThanOrEqual(user);
-  // 通知は、題名のすぐ隣ではなく、右側にある（左半分には、置かない）
   expect(notification?.x ?? 0).toBeGreaterThan(640);
 });
 
