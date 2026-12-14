@@ -127,7 +127,6 @@ export const MESSAGES = {
     settings: '設定',
     equipment: 'ハウス・設備',
     ingestion: '取り込み',
-    statusCodes: 'ステータスコード',
     users: 'ユーザー',
     pushSettings: '通知の設定',
   },
@@ -257,10 +256,6 @@ export const MESSAGES = {
     /** ヘルプヒントのボタンの名前（読み上げ）。対象の名前を含める。 */
     hintLabel: (name: string) => `${name}の説明`,
     example: '例',
-    statusCodeLegendTitle: 'カテゴリの見かた',
-    /** ステータスコードのカテゴリの凡例の注記（ADR-0017 D-23。evaluation.md 3 章）。 */
-    statusCodeLegendNote:
-      'ステータスコードのカテゴリは、収穫速度の「現在」の判定にそのまま使われます。観点の状態は、指標の判定のうち最も悪いものです',
     qualityLegendTitle: 'データの状態の見かた',
     usedInEvaluation: '評価に使います',
     notUsedInEvaluation: '評価に使いません',

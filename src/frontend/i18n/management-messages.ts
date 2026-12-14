@@ -487,7 +487,7 @@ export const MANAGEMENT_MESSAGES = {
   },
   statusCodes: {
     title: 'ステータスコード',
-    lead: 'ロボットの状態を表すコードの定義です。カテゴリは、収穫速度・メンテナンス性・耐久性の判定に使われます',
+    lead: 'ロボットの状態を表すコードの定義です。カテゴリは、収穫速度・メンテナンス性・耐久性の判定に使われます。',
     code: 'コード値',
     codeHint: '英大文字・数字・アンダースコア（例: CHARGING）',
     name: '名称',
@@ -495,11 +495,12 @@ export const MANAGEMENT_MESSAGES = {
     category: 'カテゴリ',
     categoryLabels: { NORMAL: '正常', CAUTION: '注意', ERROR: '異常' },
     actions: '操作',
-    add: 'ステータスコードを登録',
+    add: 'ステータスコードの登録',
+    editTitle: 'ステータスコードの修正',
     openAdd: 'ステータスコードの登録',
     addSubmit: '登録する',
     empty: 'ステータスコードは登録されていません',
-    deleteTitle: 'ステータスコードを削除しますか',
+    deleteTitle: 'ステータスコードの削除',
     deleteMessage:
       '削除したコード値のデータは、評価で「不正な値」として扱われます。評価に影響するため、確認してください',
     // 影響の説明（静的。最近の観測値の件数などは、示さない）。評価への反映は次の評価から、過去の評価は保持する（ADR-0017）
@@ -511,31 +512,8 @@ export const MANAGEMENT_MESSAGES = {
     created: '登録しました',
     updated: '修正しました',
     deleted: '削除しました',
-    impact: 'カテゴリの変更は、評価に反映されます（変更の履歴は変更履歴に残ります）',
-    readOnly: 'ステータスコードを変更する権限がありません。参照のみできます',
-    // 未登録のコード値の一覧（管理者のみ。SC-12-5）
-    unregistered: {
-      title: '未登録のコード値',
-      lead: '取り込んだデータに現れた、ステータスコードの定義にないコード値です（件数の多い順）。削除したコード値も、ここに現れます',
-      effectNote:
-        '登録した後に取り込むデータから、定義のとおりに評価されます。すでに保存した値（「不正な値」のもの）は、評価し直しません',
-      refreshNote:
-        'この一覧は、自動では更新しません。取り込みのあとは、「更新」を押して、読み直してください',
-      refresh: '更新',
-      refreshing: '更新中…',
-      count: '件数',
-      countValue: (count: number) => `${String(count)} 件`,
-      lastSeenAt: '最後に取り込んだ日時',
-      register: '登録',
-      unregistrable: '登録できない形式',
-      unregistrableExample: (suggestedCode: string) =>
-        `「${suggestedCode}」のような形式なら、登録できます`,
-      unregistrableNote:
-        '登録できるのは、英大文字で始まり、英大文字・数字・アンダースコアだけのコード値です。取り込んだデータの値が、この形式ではありません',
-      empty: '未登録のコード値はありません',
-      registerNote: (observedCode: string) =>
-        `取り込んだデータに現れたコード値「${observedCode}」を登録します`,
-    },
+    impact: 'カテゴリの変更は、評価に反映されます（変更の履歴は変更履歴に残ります）。',
+    readOnly: 'ステータスコードを変更する権限がありません。参照のみできます。',
   },
   criteria: {
     title: '判断基準の編集',
@@ -598,8 +576,8 @@ export const MANAGEMENT_MESSAGES = {
     conflictNote: '読み込み直すと、入力中の内容は破棄され、最新の判断基準を表示します',
     reload: '読み込み直す',
     statusNote:
-      'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、メニューの「ステータスコード」で行います',
-    goStatusCodes: 'ステータスコードへ',
+      'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、このページの下の「ステータスコード」で行います。',
+    goStatusCodes: '下のステータスコードへ',
     readOnly: '判断基準を編集する権限がありません。参照のみできます',
     unknownViewpoint: '観点が見つかりません',
     // 影響の確認（SC-13-2。ADR-0017 の D-24）。保存済みの評価結果に、入力途中の閾値を当てた再判定（保存しない）

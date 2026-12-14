@@ -1221,15 +1221,13 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const codeAdd = page.getByTestId('status-code-add');
   await m(
     'UC-17',
-    'メニューから「ステータスコード」を開く',
+    '収穫速度の判断基準の編集を開く（ステータスコードの区画）',
     'ステータスコード（SC-12）',
     'screen',
     {
-      act: () => menu('ステータスコード').click(),
+      act: () => page.goto('/viewpoints/harvestSpeed/criteria'),
       respond: async () => {
-        await expect(
-          page.getByRole('heading', { name: 'ステータスコード', level: 1 }),
-        ).toBeVisible();
+        await expect(page.getByTestId('status-codes-section')).toBeVisible();
         await expectListShown(page, 'status-code-row');
       },
     },

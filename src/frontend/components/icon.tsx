@@ -122,12 +122,6 @@ const GLYPHS = {
       <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />
     </>
   ),
-  'nav-status-codes': (
-    <>
-      <path d="M3.5 12.5V4.5h8l9 9-8 8z" />
-      <circle cx="8" cy="9" r="1.3" fill="currentColor" />
-    </>
-  ),
   'nav-users': (
     <>
       <circle cx="9" cy="8.5" r="3.2" />

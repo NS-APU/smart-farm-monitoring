@@ -105,9 +105,10 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     expect(state.textContent).toContain('2026');
     expect(state.textContent).not.toContain('版');
     expect(state.textContent).not.toContain('v2');
+    // ステータスコードの設定は、この画面の下の区画（同じ画面の中のアンカー）
     expect(
       within(screen.getByTestId('criteria-status-note')).getByRole('link').getAttribute('href'),
-    ).toBe('/settings/status-codes');
+    ).toBe('#status-codes');
   });
 
   it('最終変更の変更者は、「ユーザー名（ID）」で示す（SC-07-7）。ユーザー名がなければ（削除済みの利用者）、ID だけを示す', async () => {

@@ -16,7 +16,7 @@ const SCREENS = [
   { name: 'notifications', path: '/notifications', heading: '通知' },
   { name: 'entry-list', path: '/data-entry/list', heading: '入力済みデータ' },
   { name: 'equipment', path: '/settings/equipment', heading: 'ハウス・設備' },
-  { name: 'status-codes', path: '/settings/status-codes', heading: 'ステータスコード' },
+  { name: 'status-codes', path: '/viewpoints/harvestSpeed/criteria', heading: '判断基準の編集' },
   { name: 'users', path: '/settings/users', heading: 'ユーザー' },
 ] as const;
 

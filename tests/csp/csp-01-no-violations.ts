@@ -32,7 +32,6 @@ const SCREEN_PATHS: readonly string[] = [
   '/observations',
   '/settings/equipment',
   '/settings/ingestion',
-  '/settings/status-codes',
   '/settings/users',
 ];
 

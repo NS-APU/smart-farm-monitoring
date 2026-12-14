@@ -52,7 +52,9 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
 
     // UC-17: 利用者Aが、ステータスコード「充電待ち」（注意）を登録する
     await openAs(page, '/');
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     // ステータスコードの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ステータスコードの登録' }).click();
     const addForm = page.getByTestId('status-code-add');
@@ -99,7 +101,9 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
 
     // UC-17: Aが、コード「充電待ち」のカテゴリを、異常へ変更する（変更後の評価が、更新される）
     await advanceMinutes(request, 1);
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     await page
       .locator('[data-testid="status-code-row"][data-code="CHARGING_WAIT"]')
       .getByRole('button', { name: '修正' })

@@ -157,10 +157,12 @@ test.describe('ユーザー・ステータスコードの登録も、ダイア�
     await expect(dialog(page)).toHaveCount(0);
     await expect(addUser).toBeFocused();
 
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     const addCode = page.getByRole('button', { name: 'ステータスコードの登録' });
     await addCode.click();
-    await expect(dialog(page)).toHaveAccessibleName('ステータスコードを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ステータスコードの登録');
     await expect(dialog(page).getByLabel('コード値')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
