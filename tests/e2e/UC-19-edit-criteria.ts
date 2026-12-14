@@ -539,8 +539,10 @@ test.describe('ステータスコードで判定する指標・存在しない�
       '「期間の評価」では使いません',
     );
     await expect(
-      page.getByTestId('criteria-status-note').getByRole('link', { name: 'ステータスコードへ' }),
-    ).toHaveAttribute('href', '/settings/status-codes');
+      page
+        .getByTestId('criteria-status-note')
+        .getByRole('link', { name: '下のステータスコードへ' }),
+    ).toHaveAttribute('href', '#status-codes');
     // ステータスを使わない観点（メンテナンス性・耐久性・収穫精度）では、表示しない
     for (const viewpointId of ['maintainability', 'durability', 'harvestAccuracy']) {
       await page.goto(`/viewpoints/${viewpointId}/criteria`);

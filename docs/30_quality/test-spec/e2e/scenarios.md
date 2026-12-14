@@ -204,11 +204,11 @@
 
 #### 検証内容（ステップ順）
 
-1. A がログインし、メニュー「ステータスコード」を開く。追加フォーム（`status-code-add`）に、コード値 `CHARGING_WAIT`、名称 `充電待ち`、カテゴリ `CAUTION`、説明「充電のため、収穫を待っている」を入れて「登録する」を押す。期待: `status-codes-notice` が「登録しました」
+1. A がログインし、収穫速度の判断基準の編集（`/viewpoints/harvestSpeed/criteria`）を開く。追加フォーム（`status-code-add`）に、コード値 `CHARGING_WAIT`、名称 `充電待ち`、カテゴリ `CAUTION`、説明「充電のため、収穫を待っている」を入れて「登録する」を押す。期待: `status-codes-notice` が「登録しました」
 2. A がロボットのファイル `robot/robot.json` を置く（`placeFile` と `robotJson`。スナップショット 1 つ: 15 分前（hoursAgo 0.25）、harvestCount 10、harvestSecondsPerFruit 36、operatingHours 0.25、harvestOperatingHours 0.1、travelStoppedHours 0.002、statusCode `CHARGING_WAIT`）。メニュー「取り込み」で、ロボットの「即時取得」を実行する（`runNow`）。期待: 結果に「取得しました（成功）」が含まれる
 3. B がログインし、ダッシュボード（`/`）を見る。期待: 収穫速度の「現在」のカード（`current-harvestSpeed`）の `.status-badge` に「注意」。カードに「充電待ち」（コードの名称）が含まれ、「推奨アクション」は含まれない。推奨アクションの帯の項目（`action-harvestSpeed` の `.action-item-text`）に「確認が望ましい状態です」が含まれる。shot `scenario-config-b-caution`
 4. B がメニュー「計測データ」を開く（UC-20）。「ステータスコード」を含む `measurement-row` で確認する。期待: 1 件。1 行目に「充電待ち」と「自動取り込み」が含まれる
-5. サーバーの時計を 1 分進める。A がメニュー「ステータスコード」で、コード `CHARGING_WAIT` の行（`status-code-row`、`data-code="CHARGING_WAIT"`）の「修正」を押し、編集欄（`status-code-edit`）のカテゴリを `ERROR` にして「保存」を押す。期待: `status-codes-notice` が「修正しました」
+5. サーバーの時計を 1 分進める。A が収穫速度の判断基準の編集のステータスコードの区画で、コード `CHARGING_WAIT` の行（`status-code-row`、`data-code="CHARGING_WAIT"`）の「修正」を押し、編集欄（`status-code-edit`）のカテゴリを `ERROR` にして「保存」を押す。期待: `status-codes-notice` が「修正しました」
 6. B の未読件数（`unread-count`）を `unreadBefore` に保存する。B が `/` を開く。期待: 収穫速度の「現在」のカードのバッジに「異常」。推奨アクションの帯の項目（`action-harvestSpeed` の `.action-item-text`）に「対応が必要な状態です」が含まれる
 7. B が `/notifications` を開く。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「収穫速度」と「【異常】」を含む通知の行の 1 件目の `data-read-state` が `UNREAD`。shot `scenario-config-b-error`
 8. サーバーの時計を 1 分進める。A がメニュー「ハウス・設備」で、ロボット `ROBOT-01` の行（`equipment-row`、`data-equipment-id="ROBOT-01"`）の「修正」を押し、編集欄（`equipment-edit`）の名称を `改名ロボット` にして「保存」を押す。期待: `equipment-notice` が「修正しました」

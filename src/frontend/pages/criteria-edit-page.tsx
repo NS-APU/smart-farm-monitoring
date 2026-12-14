@@ -2,7 +2,7 @@
  * SC-13 判断基準の編集（UC-19。FR-5.7、FR-5.8）。観点の判断基準（指標ごとの型・閾値・条件名）の参照・編集・保存と、
  * 既定値へ戻す操作。変更はシステム全体（すべての利用者）に適用し、変更済みであることを識別できる（「変更済み」と、最終変更〔変更者・日時〕。内部の版は示さない。SC-13-5）。
  * 大小関係・数値・条件名（空欄・200文字超）を検証し、不正な組み合わせは保存できない。
- * ステータスコードで判定する指標は、ここでは編集できない（ステータスコード〔SC-12〕で設定する）。
+ * ステータスコードで判定する指標（収穫速度）の閾値の下に、ステータスコード（SC-12）の区画を置き、その場で登録・修正・削除できる。
  * 同時編集の検出（SC-13-1）: 読み込んだときの版（ETag）を、保存・既定値へ戻す操作の If-Match に付ける。
  * 他の管理者が先に変更していたら（409）、その旨と「読み込み直す」を示す。
  * 既定値の併記（SC-13-3）: 各閾値の横に「既定: xx」を示し、保存されている値が既定値と違うとき（変更済み）は強調する。
@@ -29,6 +29,7 @@ import {
   updateCriteria,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
+import { StatusCodesSection } from '../components/status-codes-section.tsx';
 import { CriteriaImpactPreview } from '../components/criteria-impact-preview.tsx';
 import { ConfirmDialog, Field, FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
@@ -336,7 +337,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
       )}
       {criteria.usesStatusIndicator ? (
         <p className="muted" data-testid="criteria-status-note">
-          {TEXT.statusNote}（<Link to={PATHS.settingsStatusCodes}>{TEXT.goStatusCodes}</Link>）
+          {TEXT.statusNote}（<a href="#status-codes">{TEXT.goStatusCodes}</a>）
         </p>
       ) : null}
       {props.canEdit ? (
@@ -501,6 +502,8 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
       <section className="panel" aria-label={TEXT.title}>
         {body}
       </section>
+      {/* ステータスコードの区画は、閾値のフォームの外（フォームの入れ子を避ける）に置く */}
+      {data?.usesStatusIndicator === true ? <StatusCodesSection /> : null}
     </div>
   );
 }

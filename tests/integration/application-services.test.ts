@@ -123,6 +123,18 @@ describe('判断基準・設備・ステータスコードの参照', () => {
     expect(list.items.map((item) => item.code)).toEqual(['A', 'A_X', 'B']);
   });
 
+  it('ステータスコードの初期の定義（プリセット）は、すべて、説明を持つ（一覧に、説明を示す）', async () => {
+    const { repositories } = createLocalRepositories();
+
+    await seedInitialStatusCodes(repositories.statusCodes);
+
+    const stored = await repositories.statusCodes.list({ includeDeleted: false });
+    expect(stored).toHaveLength(INITIAL_STATUS_CODES.length);
+    for (const definition of stored) {
+      expect(definition.description, definition.code).toMatch(/。$/);
+    }
+  });
+
   it('ステータスコードの初期の定義は、1件もなければ投入し、あれば何もしない', async () => {
     const { repositories } = createLocalRepositories();
 

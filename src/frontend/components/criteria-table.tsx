@@ -67,7 +67,10 @@ export function CriteriaTable(props: { readonly detail: ViewpointDetailResponse 
       {detail.usesStatusIndicator ? (
         <p className="muted" data-testid="criteria-status-note">
           {MESSAGES.viewpoint.criteriaStatusNote}（
-          <Link to={PATHS.settingsStatusCodes}>{MESSAGES.viewpoint.statusCodeSettings}</Link>）
+          <Link to={PATHS.criteria(detail.viewpointId)}>
+            {MESSAGES.viewpoint.statusCodeSettings}
+          </Link>
+          ）
         </p>
       ) : null}
     </section>

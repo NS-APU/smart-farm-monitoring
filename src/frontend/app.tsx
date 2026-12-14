@@ -41,9 +41,6 @@ const EquipmentPage = lazy(() =>
 const IngestionPage = lazy(() =>
   import('./pages/ingestion-page.tsx').then((module) => ({ default: module.IngestionPage })),
 );
-const StatusCodesPage = lazy(() =>
-  import('./pages/status-codes-page.tsx').then((module) => ({ default: module.StatusCodesPage })),
-);
 const UsersPage = lazy(() =>
   import('./pages/users-page.tsx').then((module) => ({ default: module.UsersPage })),
 );
@@ -67,7 +64,11 @@ export const SCREEN_ROUTES: readonly RouteDefinition[] = [
   { path: PATHS.observations, render: () => <ObservationsPage /> },
   { path: PATHS.settingsEquipment, render: () => <EquipmentPage /> },
   { path: PATHS.settingsIngestion, render: () => <IngestionPage /> },
-  { path: PATHS.settingsStatusCodes, render: () => <StatusCodesPage /> },
+  // ステータスコードは、収穫速度の判断基準の編集の画面の中へ移した。以前の URL（ブックマークなど）は、そこへ移す
+  {
+    path: PATHS.settingsStatusCodes,
+    render: () => <Redirect to={PATHS.criteria('harvestSpeed')} />,
+  },
   { path: PATHS.settingsUsers, render: () => <UsersPage /> },
 ];
 

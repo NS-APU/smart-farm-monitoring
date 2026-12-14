@@ -157,7 +157,7 @@
 - 検証内容: ステータスコードを使う観点（収穫速度）の編集画面の案内と、使わない観点（メンテナンス性・耐久性・収穫精度）での非表示。
 - 前提: `prepareApp`。`harvestSpeedData('NORMAL')` と `durabilityData('NORMAL')` を併せて投入。
 - 操作: `/viewpoints/harvestSpeed/criteria` を開く（ブラウザの時計を固定し、ログインする）。続けて、`/viewpoints/maintainability/criteria`、`/viewpoints/durability/criteria`、`/viewpoints/harvestAccuracy/criteria` を順に開く。
-- 期待結果: 収穫速度で、案内（`criteria-status-note`）が `ステータスコードのカテゴリ（正常・注意・異常）でも判定します` と `「期間の評価」では使いません` を含み、案内の中のリンク「ステータスコードへ」の `href` が `/settings/status-codes`。メンテナンス性・耐久性・収穫精度では、案内が 0 件。
+- 期待結果: 収穫速度で、案内（`criteria-status-note`）が `ステータスコードのカテゴリ（正常・注意・異常）でも判定します` と `「期間の評価」では使いません` を含み、案内の中のリンク「下のステータスコードへ」の `href` が `#status-codes`。メンテナンス性・耐久性・収穫精度では、案内が 0 件。
 - 観点: 観点の同値分割（ステータスを使う観点〔収穫速度〕、使わない観点）。
 - データ: 収穫速度・耐久性の正常データ。
 

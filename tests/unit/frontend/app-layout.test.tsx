@@ -70,8 +70,8 @@ describe('共通のレイアウト', () => {
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
     await screen.findByRole('heading', { name: '安全性' });
 
-    // メニューの中のリンクは、9 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
-    expect(within(menu).getAllByRole('link')).toHaveLength(9);
+    // メニューの中のリンクは、8 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「ステータスコード」は、収穫速度の判断基準の編集の中へ移した。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
+    expect(within(menu).getAllByRole('link')).toHaveLength(8);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
     const main = must(document.getElementById('main'));
@@ -144,7 +144,7 @@ describe('共通のレイアウト', () => {
     ).toBeTruthy();
   });
 
-  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 5 項目（変更履歴を含む。「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
+  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 4 項目（変更履歴を含む。「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -154,7 +154,6 @@ describe('共通のレイアウト', () => {
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
       '取り込み',
-      'ステータスコード',
       'ユーザー',
       '変更履歴',
     ]);
@@ -171,7 +170,6 @@ describe('共通のレイアウト', () => {
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
       '取り込み',
-      'ステータスコード',
     ]);
   });
 
@@ -190,7 +188,6 @@ describe('共通のレイアウト', () => {
     ['/observations', '計測データ'],
     ['/settings/equipment', 'ハウス・設備'],
     ['/settings/ingestion', '取り込み'],
-    ['/settings/status-codes', 'ステータスコード'],
     ['/settings/users', 'ユーザー'],
     ['/', 'ダッシュボード'],
   ])('%s では、メニューの「%s」だけを、現在の画面として強調する', async (path, label) => {
@@ -457,7 +454,7 @@ describe('広い幅: サイドメニューを閉じたときの、アイコン�
     expect(menu.querySelector('details')).toBeNull();
     expect(menu.querySelector('.nav-rail-heading')?.getAttribute('title')).toBe('設定');
     const links = within(menu).getAllByRole('link');
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(8);
     for (const link of links) {
       expect(link.getAttribute('title')).toBe(link.textContent);
     }

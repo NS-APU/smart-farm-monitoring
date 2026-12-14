@@ -45,7 +45,6 @@ const SETTINGS_ITEMS: readonly NavItem[] = [
   { to: PATHS.settingsEquipment, label: MESSAGES.nav.equipment, icon: 'nav-equipment' },
   // 取り込みの参照権限がない利用者（一般）には、閲覧できるハウスの記録だけを示す。メニューは、全員に表示する
   { to: PATHS.settingsIngestion, label: MESSAGES.nav.ingestion, icon: 'nav-ingestion' },
-  { to: PATHS.settingsStatusCodes, label: MESSAGES.nav.statusCodes, icon: 'nav-status-codes' },
   {
     to: PATHS.settingsUsers,
     label: MESSAGES.nav.users,

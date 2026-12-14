@@ -151,7 +151,6 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect(sidebar(page).locator('details a')).toHaveText([
       'ハウス・設備',
       '取り込み',
-      'ステータスコード',
       'ユーザー',
       '変更履歴',
     ]);
@@ -175,7 +174,6 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
       ['/observations', '計測データ'],
       ['/settings/equipment', 'ハウス・設備'],
       ['/settings/ingestion', '取り込み'],
-      ['/settings/status-codes', 'ステータスコード'],
       ['/settings/users', 'ユーザー'],
     ] as const) {
       await page.goto(path);
