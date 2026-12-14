@@ -1,6 +1,6 @@
 # シナリオ（複数のユースケース・利用者をまたぐ E2E テスト）
 
-目的: 複数のユースケース・複数の利用者をまたぐ流れを、1 つのテストで通しで確かめる E2E テスト（`tests/e2e/scenario-*.ts`）の仕様を示す。利用者 A は初期ユーザー（`e2e-user`。Playwright の既定の `page`）、利用者 B は `addUser`（API）で追加した別のユーザー（`e2e-user-b`）で、`newUserSession` による別のブラウザのコンテキスト。各ユースケースの値の同値分割は、UC ごとのファイル（`UC-NN-*.md`）が担い、シナリオは、UC の連携を確かめる。
+目的: 複数のユースケース・複数の利用者をまたぐ流れを、1 つのテストで通しで確かめる E2E テスト（`tests/e2e/scenario-*.ts`）の仕様を示す。利用者 A は初期ユーザー（`e2e-user`。Playwright の既定の `page`）、利用者 B は別のユーザー（`e2e-user-b`）で、`newUserSession` による別のブラウザのコンテキスト（ES-01〜05 は `addUser`（API）で追加し、ES-06 は A が画面で登録する）。各ユースケースの値の同値分割は、UC ごとのファイル（`UC-NN-*.md`）が担い、シナリオは、UC の連携を確かめる。
 
 ## 複数のユースケースを通すシナリオ
 
@@ -15,7 +15,7 @@
 | ES-05 | `scenario-scheduled-ingestion.ts`   | UC-15 → UC-08・09 → UC-01 → UC-09・10 → UC-01・22 → UC-15 → UC-16 → UC-11                     | A が取り込みを設定、B が画面で確認                     |
 | ES-06 | `scenario-user-onboarding.ts`       | UC-13 → UC-14 → UC-12 → UC-01 → UC-14 → UC-13 → UC-12 → UC-14 → UC-13                         | A が B を登録・変更・削除、B がログイン・構成を登録    |
 
-各シナリオは、3.3節以降に、通る UC・A と B の切替の流れ・検証内容（ステップ順）を示す。
+各シナリオは、下の各節に、通る UC・A と B の切替の流れ・検証内容（ステップ順）を示す。
 
 ## UC ごとのファイルの中にあるシナリオ
 
@@ -45,28 +45,28 @@
 #### 利用者 A・B の切替の流れ
 
 - A: 初期ユーザー（`e2e-user`。ロール admin）。Playwright の既定の `page`（フィクスチャ）を使う。`openAs(page, '/')` でログイン（`E2E_USER`）
-- B: テストの中で、画面の操作で登録するユーザー（`USER_B`: userId `e2e-user-b`、userName `E2E利用者B`、password `Dummy-Passw0rd-b1`、ロール admin）。A がユーザー管理の画面（メニュー「ユーザー」）から登録する（API の `addUser` は使わない）。B のブラウザは `newUserSession(browser, testInfo, 'user-b')` で作る別のコンテキスト（動画つき、1280x720、時計は NOW に固定）。`openAs(b.page, '/', USER_B)` でログインする
+- B: テストの中で、画面の操作で登録するユーザー（`USER_B`: userId `e2e-user-b`、userName `E2E利用者B`、初期パスワード `Dummy-Passw0rd-b1`、ロール admin）。A がユーザー管理の画面（メニュー「ユーザー」）から登録する（API の `addUser` は使わない）。B のブラウザは `newUserSession(browser, testInfo, 'user-b')` で作る別のコンテキスト（1280x720。動画は `E2E_VIDEO=1` のときだけ）。`alignBrowserClock(b.page)` で時計を NOW に合わせ、`b.page.goto('/')` のあと `loginViaUi`（`USER_B` の userId・初期パスワード `Dummy-Passw0rd-b1`）でログインする。管理者が決めたパスワードは一時のもので、最初のログインでは、パスワードの変更の画面だけが表示される。`changePasswordViaUi` で本人のパスワード `Own-Passw0rd-b1`（`B_OWN_PASSWORD`）に変えたあと、以降のログインは、このパスワードを使う
 - 前提の準備: `prepareApp(request, { equipment: false })`（設備が1つもない状態。時計は NOW = 2026-10-09 12:00 JST に固定）、`alignBrowserClock(page)`（A のページ）
-- 切替: A（登録）→ B（ログイン・設備の登録）→ A（ダッシュボード・最終ログイン日時・ロール変更）→ B（ログアウトして再ログイン・参照のみ）→ A（削除）→ B（ログイン画面へ戻る・再ログイン失敗）→ A（設備の確認・ログアウト）。最後に B のコンテキストを閉じる（`b.context.close`。A の最後の操作の前）
+- 切替: A（登録）→ B（ログイン・パスワードの変更・設備の登録）→ A（ダッシュボード・最終ログイン日時・ロール変更）→ B（ログアウトして再ログイン・参照のみ）→ A（削除）→ B（ログイン画面へ戻る・再ログイン失敗）→ A（設備の確認・ログアウト）。最後に B のコンテキストを閉じる（`b.context.close`。A の最後の操作の前）
 
 #### 検証内容（ステップ順）
 
 1. A がログインする（`openAs(page, '/')`）。期待: テキスト「設備が登録されていません。設備を登録してください」が表示される
-2. A がメニュー「ユーザー」を開き、ユーザー追加フォーム（`user-add`）に、ユーザーID `e2e-user-b`、ユーザー名 `E2E利用者B`、パスワード `Dummy-Passw0rd-b1` を入力し、ロール `admin` を選び、「登録する」を押す。期待: `users-notice` が「登録しました」。B の行（`user-row`、`data-user-id="e2e-user-b"`）に「農作業者」と「未ログイン」が含まれる。shot `scenario-onboarding-a-registered`（レイアウトの検査あり）
-3. B のブラウザを開き、`USER_B` でログインする。期待: ユーザー名「E2E利用者B」（完全一致）のテキストが表示される。「設備が登録されていません。設備を登録してください」が表示される
-4. B がメニュー「設備」を開き、フォーム「ハウスを登録」に設備ID `HOUSE-N`、名称 `B新設ハウス` を入れて「登録する」を押す。期待: `equipment-notice` が「登録しました」
+2. A がメニュー「ユーザー」を開き、ユーザー追加フォーム（`user-add`）に、ユーザーID `e2e-user-b`、ユーザー名 `E2E利用者B`、パスワード `Dummy-Passw0rd-b1` を入力し、ロール `admin` を選び、「登録する」を押す。期待: `users-notice` が「登録しました」。B の行（`user-row`、`data-user-id="e2e-user-b"`）に「管理者」と「未ログイン」が含まれる。shot `scenario-onboarding-a-registered`（レイアウトの検査あり）
+3. B のブラウザを開き、`b.page.goto('/')` のあと `loginViaUi` で `USER_B` の userId・初期パスワードでログインする。期待: 見出し「パスワードの変更」（レベル 1）が表示される。`changePasswordViaUi` で新しいパスワード `Own-Passw0rd-b1` に変えると、ユーザー名「E2E利用者B」（完全一致）のテキストが表示される。「設備が登録されていません。設備を登録してください」が表示される
+4. B がメニュー「ハウス・設備」を開き、フォーム「ハウスを登録」に設備ID `HOUSE-N`、名称 `B新設ハウス` を入れて「登録する」を押す。期待: `equipment-notice` が「登録しました」
 5. B がフォーム「ロボット・環境センサーを登録」で、種別 `ROBOT`、親のハウス `HOUSE-N`、設備ID `ROBOT-N`、名称 `B新設ロボット`、データ上の識別子 `ROBOT-NEW-01` を入れて「登録する」を押す。期待: `equipment-row` が 2 件。shot `scenario-onboarding-b-equipment`
-6. A が `/`（ダッシュボード）を開く（UC-01）。期待: `.page-meta` に「対象: B新設ハウス」。`.viewpoint-card` が 10 件。ヘッダー（banner）の「対象の設備」で `ROBOT-N` を選ぶと、`.viewpoint-card` が 7 件で、`.page-meta` に「対象: B新設ロボット」
+6. A が `/`（ダッシュボード）を開く（UC-01）。期待: 「対象」のラベルつきの要素に「B新設ハウス」が含まれる。`.viewpoint-card` が 10 件。A が `/viewpoints/harvestSpeed` を開き、「対象の設備」で `ROBOT-N` を選ぶ。期待: 見出し「収穫速度」（レベル 1）が表示される。「対象の設備」の選択中の項目に「B新設ロボット」が含まれる。`not-applicable` が 0 件
 7. A がメニュー「ユーザー」を開き、B の最終ログイン日時を確認する（UC-14）。期待: B の行に「未ログイン」が含まれない。B の行に「2026/10/09 12:00:00」が含まれる
 8. A が B の行の「修正」を押し、`user-edit` のロールを `viewer` にして「保存」を押す。期待: `users-notice` が「修正しました」。B の行に「閲覧者」が含まれる
-9. B が「ログアウト」ボタンを押す。期待: 見出し「ログイン」（レベル 2）が表示される。続けて `loginViaUi`（`e2e-user-b`、`Dummy-Passw0rd-b1`）で再ログインし、メニュー「設備」を開く
+9. B がヘッダーのユーザーメニューの「ログアウト」を選ぶ（`logout`）。期待: 見出し「ログイン」（レベル 2）が表示される。続けて `loginViaUi`（`e2e-user-b`、`Own-Passw0rd-b1`）で再ログインし、メニュー「ハウス・設備」を開く
 10. B の画面（参照のみ）の期待: `permission-notice` が「設備を変更する権限がありません。参照のみできます」。`equipment-row` が 2 件。フォーム「ハウスを登録」が 0 件。ボタン「削除」が 0 件。メニューのリンク「ユーザー」が 0 件。shot `scenario-onboarding-b-readonly`
 11. A が B の行の「削除」を押す。期待: `confirm-dialog` に「ユーザーを削除しますか」が含まれる。shot `scenario-onboarding-a-confirm`。確認ダイアログの「削除」（`confirmDialog`）で実行する。期待: `users-notice` が「削除しました」。B の行が 0 件
-12. B がメニュー「ダッシュボード」を選ぶ。期待: 見出し「ログイン」（レベル 2）が表示される（待機時間 20 秒）。B が同じ認証情報（`e2e-user-b`、`Dummy-Passw0rd-b1`）でログインを試みる。期待: alert が「ユーザーIDまたはパスワードが正しくありません」。shot `scenario-onboarding-b-denied`。B のコンテキストを閉じる
-13. A がメニュー「設備」を開く。期待: `equipment-row` が 2 件（B が登録した構成が残る）。「ログアウト」を押す。期待: 見出し「ログイン」（レベル 2）が表示される
+12. B がメニュー「ダッシュボード」を選ぶ。期待: 見出し「ログイン」（レベル 2）が表示される（待機時間 20 秒）。B が同じ認証情報（`e2e-user-b`、`Own-Passw0rd-b1`）でログインを試みる。期待: alert が「ユーザーIDまたはパスワードが正しくありません」。shot `scenario-onboarding-b-denied`。B のコンテキストを閉じる
+13. A がメニュー「ハウス・設備」を開く。期待: `equipment-row` が 2 件（B が登録した構成が残る）。ヘッダーのユーザーメニューの「ログアウト」を選ぶ。期待: 見出し「ログイン」（レベル 2）が表示される
 
 - shot の名前（出現順）: `scenario-onboarding-a-registered`、`scenario-onboarding-b-equipment`、`scenario-onboarding-b-readonly`、`scenario-onboarding-a-confirm`、`scenario-onboarding-b-denied`（5 回）
-- 使うデータの値: ハウス `HOUSE-N`（B新設ハウス）、ロボット `ROBOT-N`（B新設ロボット。データ上の識別子 `ROBOT-NEW-01`）、時計 2026-10-09 12:00 JST（最終ログイン日時の表示 `2026/10/09 12:00:00`）
+- 使うデータの値: B の初期パスワード `Dummy-Passw0rd-b1`・本人のパスワード `Own-Passw0rd-b1`、ハウス `HOUSE-N`（B新設ハウス）、ロボット `ROBOT-N`（B新設ロボット。データ上の識別子 `ROBOT-NEW-01`）、時計 2026-10-09 12:00 JST（最終ログイン日時の表示 `2026/10/09 12:00:00`）
 
 ### scenario-manual-entry-sharing.ts（ID ES-03）
 
@@ -74,8 +74,9 @@
 
 #### 通るユースケース
 
-- ファイル冒頭のコメントの順・describe 名: UC-07（A がセンサーの値を手動で補完。異常な温度）→ UC-10（異常の通知）→ UC-22（B が通知を確認）→ UC-20（B が計測データの一覧で手動入力として閲覧）→ UC-02・UC-04（B が診断・根拠・推奨アクションを確認）→ UC-18（B が A の入力を修正）→ UC-01（A がダッシュボードで改善を確認）→ UC-20（A が一覧で修正後の値を確認）→ UC-18（A が履歴で登録（A）・編集（B）を確認）→ UC-18（A が入力を削除）→ UC-20・UC-01（B の一覧・ダッシュボードから消え、観点は不明）→ UC-18（B が履歴で削除を確認）
-- コードの実際の流れ: 上の流れに、最後の手順が 1 つ加わる。UC-22（A の通知の既読は B と独立。B が確認した通知も A には未読のまま）。この手順は、ファイル冒頭のコメントの流れ・describe 名には書かれていない（コード内のコメントには「UC-22」と書かれている）
+- ファイル冒頭のコメントの順: UC-07（A がセンサーの値を手動で補完。異常な温度）→ UC-10（異常の通知）→ UC-22（B が通知を確認）→ UC-20（B が計測データの一覧で手動入力として閲覧）→ UC-02・UC-04（B が診断・根拠・推奨アクションを確認）→ UC-18（B が A の入力を修正）→ UC-01（A がダッシュボードで改善を確認）→ UC-20（A が一覧で修正後の値を確認）→ UC-18（A が履歴で登録（A）・編集（B）を確認）→ UC-18（A が入力を削除）→ UC-20・UC-01（B の一覧・ダッシュボードから消え、観点は不明）→ UC-18（B が履歴で削除を確認）
+- describe 名: UC-07 → UC-10 → UC-22 → UC-20 → UC-02・04 → UC-18 → UC-01 → UC-20 → UC-18（冒頭のコメントの後半〔A の削除・B の一覧・ダッシュボードから消える確認・B の履歴の確認〕を、別の区間として含まない）
+- コードの実際の流れ: ファイル冒頭のコメントの流れに、最後の手順が 1 つ加わる。UC-22（A の通知の既読は B と独立。B が確認した通知も A には未読のまま）。この手順は、ファイル冒頭のコメントの流れ・describe 名には書かれていない（コード内のコメントには「UC-22」と書かれている）
 - コードの中で、UC-18 の履歴の確認は、A が（削除の前）と B が（削除の後）の 2 回
 
 #### 利用者 A・B の切替の流れ
@@ -88,20 +89,20 @@
 
 #### 検証内容（ステップ順）
 
-1. A が `/data-entry`（手動入力。UC-07）を開き、フォームに入力して保存する。入力値: 対象の設備 `SENSOR-01`、カテゴリ `ENVIRONMENT`、計測日時 `2026-10-09T10:00`、項目 温度 `40`・湿度 `60`・照度 `30000`・CO2濃度 `900`、備考「現場の温度計で、40℃を確認した」。期待: 保存後の結果の欄 `related-environmentalAdaptability` の `.status-badge` に「異常」が含まれる
-2. B がログインする（UC-22）。期待: 未読件数（`unread-count`）が「0」でない。その値を `unreadForB` に保存する。メニュー「通知」を開く。期待: 通知の行（`notification-row`）のうち「環境適応性」と「ハウス1」を含む行に「異常」が含まれ、`data-read-state` が `UNREAD`
-3. B がメニュー「計測データ」を開く（UC-20）。期待: `observation-row` が 4 件。「温度」を含む行に「40℃」「手動入力」「環境センサー1」が含まれる。shot `scenario-entry-b-observations`
-4. B がメニュー「通知」を開き、上の通知の行の「詳細を確認」リンクを押す（UC-02・UC-04）。期待: `diagnostic-message` に「温度 40.0℃（異常）」。`source-data` に「手動入力」。`recommended-action` に「対応が必要な状態です」。未読件数が `unreadForB - 1`（確認した通知は B の既読になる）。shot `scenario-entry-b-detail`
-5. サーバーの時計を 1 分進める。B が `/data-entry/list` を開く（UC-18）。期待: `entry-row` が 1 件で、1 行目に「e2e-user」が含まれる。1 行目の「修正」を押し、編集欄（`entry-edit`）で、温度を `22`、備考を「Bが再確認し、22℃に訂正した」にする。shot `scenario-entry-b-edit`。編集欄の「保存」（完全一致）を押す。期待: `entries-notice` が「修正しました」
-6. B が `/` を開く。期待: 環境適応性のカード（`card-environmentalAdaptability`）の `.status-badge` に「正常」が含まれる
-7. A が `/` を開く（UC-01）。期待: 環境適応性のバッジに「正常」。カードに「推奨アクション: 現在の状態を維持し」が含まれる
-8. A がメニュー「計測データ」を開く（UC-20）。期待: `observation-row` が 4 件。「温度」を含む行に「22℃」が含まれ、「40℃」が含まれない
+1. A が `/data-entry`（手動入力。UC-07）を開き、フォームに入力して保存する。入力値: 対象の設備 `SENSOR-01`、カテゴリ `ENVIRONMENT`、計測日時 `2026-10-09T10:00`、項目 温度 `40`・湿度 `60`・照度 `30000`・CO2濃度 `900`、備考「現場の温度計で、40℃を確認した」。期待: 保存後の結果の欄「期間の評価」（`related-period-environmentalAdaptability`）の `.status-badge` に「異常」が含まれる
+2. B がログインする（UC-22）。期待: 未読件数（`unread-count`）が「0」でない。その値を `unreadForB` に保存する。ヘッダーの通知のアイコンで通知を開く（`goToNotifications`）。期待: 通知の行（`notification-row`）のうち「環境適応性」と「環境センサー1」を含む行に「異常」が含まれ、`data-read-state` が `UNREAD`
+3. B がメニュー「計測データ」を開く（UC-20）。期待: 1 回の計測ごとの一覧の行（`measurement-row`）が 1 件で、その中の項目（`measurement-item`）が 4 件。行に「手動入力」「環境センサー1」が含まれる。「温度」を含む項目に「40℃」が含まれる。shot `scenario-entry-b-observations`
+4. B がヘッダーの通知のアイコンで通知を開き、上の通知の行の「詳細を確認」リンクを押す（UC-02・UC-04）。期待: 名前が「…の詳細」で終わるダイアログが表示される。`diagnostic-message` に「温度 40.0℃（異常）」。折りたたみの欄 `source-data` を開く（`expandPanel`）と「手動入力」が含まれる。`recommended-action` に「対応が必要な状態です」。未読件数が `unreadForB - 1`（確認した通知は B の既読になる）。shot `scenario-entry-b-detail`。Esc でダイアログを閉じる
+5. サーバーの時計を 1 分進める。B が `/data-entry/list` を開く（UC-18）。期待: `entry-row` が 1 件で、1 行目に入力者の表示「E2Eテスト用ユーザー（e2e-user）」（`userLabelText`）が含まれる。1 行目の「修正」を押し、編集欄（`entry-edit`）で、温度を `22`、備考を「Bが再確認し、22℃に訂正した」にする。shot `scenario-entry-b-edit`。編集欄の「保存」（完全一致）を押す。期待: `entries-notice` の見出しが「修正しました」
+6. B が `/` を開く。期待: 環境適応性の「期間の評価」のカード（`period-environmentalAdaptability`）の `.status-badge` に「正常」が含まれる
+7. A が `/` を開く（UC-01）。期待: 環境適応性のバッジに「正常」。`period-environmentalAdaptability` に「推奨アクション」が含まれない。`action-environmentalAdaptability`（推奨アクションの帯の項目）が 0 件
+8. A がメニュー「計測データ」を開く（UC-20）。期待: `measurement-row` が 1 件で、`measurement-item` が 4 件。「温度」を含む項目に「22℃」が含まれ、「40℃」が含まれない
 9. A が `/data-entry/list` を開く（UC-18）。期待: `entry-row` の 1 行目に「Bが再確認し、22℃に訂正した」が含まれ、「e2e-user-b」が含まれない（入力者は A のまま）
-10. A が `/data-entry/history?targetType=manual-entry` を開く。期待: `audit-row` が 2 件。0 番目に「編集」と「e2e-user-b」。1 番目に「登録」。shot `scenario-entry-a-history`
-11. サーバーの時計を 1 分進める。A が `/data-entry/list` で 1 行目の「削除」を押す（UC-18）。期待: `confirm-dialog` に「入力データを削除しますか」が含まれる。ダイアログの「削除」を選ぶ。期待: `entries-notice` が「削除しました」。`entry-row` が 0 件
-12. B が `/observations` を開く（UC-20・UC-01）。期待: `observation-row` が 0 件。`observations-empty` が表示される。B が `/` を開く。期待: 環境適応性のバッジに「不明」。shot `scenario-entry-b-after-delete`
-13. B が `/data-entry/history?targetType=manual-entry` を開く（UC-18）。期待: `audit-row` が 3 件。0 番目に「削除」と「e2e-user」。1 番目に「編集」。2 番目に「登録」
-14. A が `/notifications` を開く（UC-22）。期待: 「環境適応性」と「ハウス1」を含む通知の行の `data-read-state` が `UNREAD`（B が確認した通知も、A には未読のまま）。B のコンテキストを閉じる
+10. A が `/data-entry/history?targetType=manual-entry` を開く。期待: `audit-row` が 2 件。0 番目に「編集」と変更者の表示「E2E利用者B（e2e-user-b）」。1 番目に「登録」。shot `scenario-entry-a-history`
+11. サーバーの時計を 1 分進める。A が `/data-entry/list` で 1 行目の「削除」を押す（UC-18）。期待: `confirm-dialog` に「入力データを削除しますか」が含まれる。ダイアログの「削除」を選ぶ。期待: `entries-notice` の見出しが「削除しました」。`entry-row` が 0 件
+12. B が `/observations`（項目ごとの一覧: 並べ替え「カテゴリ」、期間 2026-09-10〜2026-10-09。`itemListQuery()`）を開く（UC-20・UC-01）。期待: `observation-row` が 0 件。`observations-empty` が表示される。B が `/` を開く。期待: 環境適応性のバッジに「不明」。shot `scenario-entry-b-after-delete`
+13. B が `/data-entry/history?targetType=manual-entry` を開く（UC-18）。期待: `audit-row` が 3 件。0 番目に「削除」と「E2Eテスト用ユーザー（e2e-user）」。1 番目に「編集」。2 番目に「登録」
+14. A が `/notifications` を開く（UC-22）。期待: 「環境適応性」と「環境センサー1」を含む通知の行の `data-read-state` が `UNREAD`（B が確認した通知も、A には未読のまま）。B のコンテキストを閉じる
 
 - shot の名前（出現順）: `scenario-entry-b-observations`、`scenario-entry-b-detail`、`scenario-entry-b-edit`、`scenario-entry-a-history`、`scenario-entry-b-after-delete`（5 回）
 - 使うデータの値: 温度 40（異常）→ 22（正常）。他の環境値は 湿度 60・照度 30000・CO2 900（正常値）。計測日時 2026-10-09 10:00 JST。時計 2026-10-09 12:00 JST から、1 分ずつ 2 回進める
@@ -128,23 +129,23 @@
 
 前提のデータ: `seed(request, merge(environmentData({ temperature: 27 }), satisfactionData([4, 4, 4, 4, 4, 4, 4, 4, 3])))`。環境データは温度 27℃・湿度 60・照度 30000・CO2 900（コメント: 温度 27℃ は既定の基準では「注意」で、正常は 25℃未満）。満足度は 9 観点の点数が 4 を 8 個と 3（耐久性）で、総合満足度 3.9（コメント: 既定の基準では「注意」。正常は 4.0 以上）。
 
-1. B がログインし、変更前のダッシュボードを確認する（UC-01・UC-04）。期待: 環境適応性のカード（`card-environmentalAdaptability`）の `.status-badge` に「注意」。カードに「推奨アクション: 確認が望ましい状態です」。満足度のカード（`card-satisfaction`）の `.status-badge` に「注意」。サマリーの注意の件数（`summary-CAUTION` の `.summary-count`）を `cautionBefore`、未読件数を `unreadBefore` に保存する。shot `scenario-criteria-b-before`
-2. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き（`openCriteria`）、温度（`criterion-edit-temperatureCelsius`）の「正常上限（未満で正常）」を `30`（既定 25 から変更）にして「保存する」を押す（UC-19）。期待: `criteria-notice` が「保存しました。現在の評価を更新しました」。`criteria-state` に「版: CUSTOM-1」が含まれる。shot `scenario-criteria-a-saved`
+1. B がログインし、変更前のダッシュボードを確認する（UC-01・UC-04）。期待: 環境適応性の「期間の評価」のカード（`period-environmentalAdaptability`）の `.status-badge` に「注意」。カードに「推奨アクション」が含まれない。推奨アクションの帯の項目（`action-environmentalAdaptability` の `.action-item-text`）に「確認が望ましい状態です」が含まれる。満足度のカード（`period-satisfaction`）の `.status-badge` に「注意」。注意の件数（`breakdown-CAUTION` の 1 つ目の `td`）を `cautionBefore`、未読件数を `unreadBefore` に保存する。shot `scenario-criteria-b-before`
+2. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き（`openCriteria`）、温度（`criterion-edit-temperatureCelsius`）の「正常上限（未満で正常）」を `30`（既定 25 から変更）にして「保存する」を押す（UC-19）。期待: `criteria-notice` が「保存しました。現在の評価を更新しました」。`criteria-state` に「変更済み」が含まれ、「版」は含まれない。温度の 3 つ目の `threshold-default` が「既定: 25℃（変更済み）」。shot `scenario-criteria-a-saved`
 3. A が `/viewpoints/satisfaction/criteria` を開き、総合満足度（`criterion-edit-overallSatisfaction`）の「注意下限（未満で注意）」を `3.5`（既定 4.0 から変更）にして「保存する」を押す。期待: `criteria-notice` が表示される
-4. B が再読み込みする（UC-01・UC-04・UC-02）。期待: 環境適応性のバッジに「正常」。カードに「推奨アクション: 現在の状態を維持し」。満足度のバッジに「正常」。注意の件数が `cautionBefore - 2`。shot `scenario-criteria-b-relaxed`
+4. B が再読み込みする（UC-01・UC-04・UC-02）。期待: 環境適応性のバッジに「正常」。カードに「推奨アクション」が含まれず、`action-environmentalAdaptability` が 0 件（推奨アクションの帯の項目から外れる）。満足度のバッジに「正常」。注意の件数が `cautionBefore - 2`。shot `scenario-criteria-b-relaxed`
 5. B が `/viewpoints/environmentalAdaptability` を開く。期待: `criteria-state` に「変更済み」（版は含まない）。`diagnostic-message` に「カスタムの判断基準による判定です」
 6. B が `/satisfaction` を開く（UC-21）。期待: `overall-score` が「3.9」。`.overall .status-badge` に「正常」
-7. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開く（UC-03）。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」
-8. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、温度の「正常上限（未満で正常）」を `20`、「異常上限（以上で異常）」を `26` にして保存する（温度 27℃ は異常になる）。期待: `criteria-notice` が表示される。`criteria-state` に「版: CUSTOM-2」
-9. B が `/notifications` を開く（UC-10・UC-22・UC-05）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」「ハウス1」「【異常】」を含む通知の行の `data-read-state` が `UNREAD`。その行に「カスタムの判断基準による判定です」が含まれる。shot `scenario-criteria-b-notification`
-10. B がその通知の「詳細を確認」リンクを押す。期待: `recommended-action` に「対応が必要な状態です」。`diagnosis` の `.diagnosis-head .status-badge` に「異常」
-11. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、「既定値へ戻す」ボタンを押し、確認ダイアログの「既定値へ戻す」を選ぶ（UC-19）。期待: `criteria-notice` が「既定値へ戻しました」。`criteria-state` に「既定値」が含まれる
+7. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開き、折りたたみの欄「推移」（`trend`）を開く（`expandPanel`。UC-03）。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」
+8. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、温度の「正常上限（未満で正常）」を `20`、「異常上限（以上で異常）」を `26` にして保存する（温度 27℃ は異常になる）。期待: `criteria-notice` が表示される。`criteria-state` に「変更済み」が含まれる
+9. B が `/notifications` を開く（UC-10・UC-22・UC-05）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」「環境センサー1」「【異常】」を含む通知の行の `data-read-state` が `UNREAD`。その行に「カスタムの判断基準による判定です」が含まれる。shot `scenario-criteria-b-notification`
+10. B がその通知の「詳細を確認」リンクを押す。期待: 名前が「環境適応性の詳細」のダイアログが表示される。`recommended-action` に「対応が必要な状態です」。`diagnosis-period` の `.diagnosis-block-head .status-badge` に「異常」
+11. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、「既定値へ戻す」ボタンを押し、確認ダイアログの「既定値へ戻す」を選ぶ（UC-19）。期待: `criteria-notice` が「既定値へ戻しました」。`criteria-state` に「既定値」が含まれる。温度の 3 つ目の `threshold-default` が「既定: 25℃」（「変更済み」の強調がない）
 12. B が `/` を開く（UC-01・UC-02・UC-03）。期待: 環境適応性のバッジに「注意」。カードに「カスタムの判断基準」が含まれない。満足度のバッジに「正常」。満足度のカードに「カスタムの判断基準」が含まれる
-13. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開く。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」「異常」「注意」。shot `scenario-criteria-b-reset`
-14. A が `/data-entry/history?targetType=criteria` を開く（UC-18）。期待: `audit-row` が 4 件。1 件目に「environmentalAdaptability」と「e2e-user」が含まれる。メニュー「ダッシュボード」を選ぶ。B のコンテキストを閉じる
+13. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開き、折りたたみの欄「推移」（`trend`）を開く。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」「異常」「注意」。shot `scenario-criteria-b-reset`
+14. A が `/data-entry/history?targetType=criteria` を開く（UC-18）。期待: `audit-row` が 4 件で、すべての行の操作種別（2 列目）が「編集」。1 件目に「environmentalAdaptability」と「E2Eテスト用ユーザー（e2e-user）」が含まれる。メニュー「ダッシュボード」を選ぶ。B のコンテキストを閉じる
 
 - shot の名前（出現順）: `scenario-criteria-b-before`、`scenario-criteria-a-saved`、`scenario-criteria-b-relaxed`、`scenario-criteria-b-notification`、`scenario-criteria-b-reset`（5 回）。すべてレイアウトの検査あり
-- 使うデータの値: 温度 27℃、総合満足度 3.9、環境適応性の温度の正常上限 25（既定）→ 30 → 20（異常上限 26）→ 既定、満足度の注意下限 4.0（既定）→ 3.5（最後まで変更済み）、判断基準の版 `CUSTOM-1`・`CUSTOM-2`
+- 使うデータの値: 温度 27℃、総合満足度 3.9、環境適応性の温度の正常上限 25（既定）→ 30 → 20（異常上限 26）→ 既定、満足度の注意下限 4.0（既定）→ 3.5（最後まで変更済み）、判断基準の状態の表示（変更済み → 既定値）
 
 ### scenario-outage-recovery.ts（ID ES-04）
 
@@ -161,27 +162,27 @@
 - B: `addUser(request, USER_B)`（API）で追加したユーザー（`e2e-user-b`、`Dummy-Passw0rd-b1`、admin）。`newUserSession(browser, testInfo, 'user-b')` の別のコンテキストで、`openAs(b.page, '/', USER_B)`。B は Web Push のスタブも有効化もしない
 - 前提: `prepareApp(request)`（デモの設備。時計は NOW = 2026-10-09 12:00 JST に固定）、`addUser`。A のページには `alignBrowserClock(page)`
 - 切替: A（Web Push の有効化・センサーの取り込み・失敗の確認）→ B（ログイン・通知・状況・ダッシュボード・復旧の取り込み・連携の結果）→ A（通知の既読）→ B（再読み込み）。最後に B のコンテキストを閉じる
-- モックの操作は、API で行う: `setMock`（`file-server`・`federation` の UP・DOWN）、`runJob`（JB-03＝連携、JB-04＝通知の作成・配信）、`advanceMinutes`
+- 農業情報基盤の停止・復旧は、API の `setMock(request, 'federation', 'DOWN' | 'UP')`。ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用ファイルサーバー（`support/http-files.ts`）で、停止・復旧は `setFileServerMode(request, 'DOWN' | 'UP')`、ファイルの配置は `placeFile`。ほかに `runJob`（JB-03＝連携、JB-04＝通知の作成・配信）、`advanceMinutes`
 - 補助の関数（ファイル内）: `queueCount(page, status)` は `queue-<status>` の `strong`（連携キューの件数）。`unreadOf(page)` は未読件数の数値
 
 #### 検証内容（ステップ順）
 
 1. A が `/settings/push` を開く（UC-23）。ボタン「有効にする」を押す。期待: `push-state` に「有効」が含まれる
-2. A が、環境センサーのファイル `environment-sensor/sensor.csv` を置く（`sensorCsv`。1 行: 30 分前、温度 40、湿度 60、照度 30000、CO2 900）。メニュー「取り込み」で、環境センサーの「即時取得」を実行する（UC-09・UC-10）。期待: 結果に「取得しました（成功）」が含まれる
+2. A が、環境センサーのファイル `environment-sensor/sensor.json` を置く（`placeFile` と `sensorJson`。スナップショット 1 つ: 30 分前、温度 40、湿度 60、照度 30000、CO2 900）。メニュー「取り込み」で、環境センサーの「即時取得」を実行する（UC-09・UC-10）。期待: 結果に「取得しました（成功）」が含まれる
 3. 農業情報基盤のモックを DOWN にし（`setMock(request, 'federation', 'DOWN')`）、JB-03 を実行する（UC-11）。A がボタン「最新の状況を読み込む」を押す。期待: 連携の結果の行（`federation-log-row`）の 1 件目の `.log-result` が「保留」。`queue-HELD` の件数が「0」でない
-4. ファイルサーバーのモックを DOWN にする。A がロボットの「即時取得」を実行する（UC-24）。期待: 結果に「取得しました（失敗）」が含まれる。shot `scenario-outage-a-failed`
+4. テスト用 HTTP ファイルサーバーを停止する（`setFileServerMode(request, 'DOWN')`）。A がロボットの「即時取得」を実行する（UC-24）。期待: 結果に「取得しました（失敗）」が含まれる。shot `scenario-outage-a-failed`
 5. JB-04（通知の作成・配信）を実行する（UC-23）。A の通知の一覧を API で取得する（`listNotifications`）。期待: 通知が 2 件以上（`created.length >= 2`）。Web Push のダミーの配信（`GET /dev/mocks/web-push/delivered`）の `notificationId` を並べ替えたものが、A の通知の `notificationId` を並べ替えたものと等しい（すべての通知が配信されている）
-6. B がログインする（UC-22・UC-05）。期待: 未読件数が `created.length`（A の通知の件数）と同じ。メニュー「通知」を開く。「データ取得失敗」と「ロボットデータ」を含む通知の行に「ファイルサーバーに接続できませんでした」が含まれる。shot `scenario-outage-b-notifications`。その行の「取り込みの状況を確認」リンクを押す
+6. B がログインする（UC-22・UC-05）。期待: 未読件数が `created.length`（A の通知の件数）と同じ。ヘッダーの通知のアイコンで通知を開く（`goToNotifications`）。「データ取得失敗」と「ロボットデータ」を含む通知の行に「ファイルサーバーに接続できませんでした」が含まれる。shot `scenario-outage-b-notifications`。その行の「取り込みの状況を確認」リンクを押す
 7. B の取り込みの状況の画面（UC-16）。期待: 取り込みのログの行（`ingestion-log-row`）が 2 件。「ロボットデータ」の行に「失敗」。「環境センサーデータ」の行に「成功」。連携の結果の 1 件目の `.log-result` が「保留」。`queue-HELD` の件数が 0 より大きい（`heldWhileDown` に保存）。未読件数が `created.length - 1`（リンクを押した通知が既読になる）。shot `scenario-outage-b-status`
-8. B がメニュー「ダッシュボード」を選ぶ（UC-01）。期待: 環境適応性のカード（`card-environmentalAdaptability`）の `.status-badge` に「異常」が含まれる（停止中も、ダッシュボードが使える）
-9. 復旧: ファイルサーバーのモックを UP にする。ロボットのファイル `robot/robot.json` を置く（`robotJson`。1 レコード: 15 分前、`harvestCount` 8）。B がメニュー「取り込み」を開く（UC-15・UC-08）。「接続テスト」（`testConnection`）。期待: 結果が「接続できました」（完全一致）。ロボットの「即時取得」。期待: 結果に「取得しました（成功）」が含まれる。取り込みのログが 3 件。1 件目に「成功」が含まれる
+8. B がメニュー「ダッシュボード」を選ぶ（UC-01）。期待: 環境適応性の「期間の評価」のカード（`period-environmentalAdaptability`）の `.status-badge` に「異常」が含まれる（停止中も、ダッシュボードが使える）
+9. 復旧: テスト用 HTTP ファイルサーバーを復旧する（`setFileServerMode(request, 'UP')`）。ロボットのファイル `robot/robot.json` を置く（`placeFile` と `robotJson`。スナップショット 1 つ: 15 分前、`harvestCount` 8）。B がメニュー「取り込み」を開く（UC-15・UC-08）。ロボットの設備（`ROBOT-01`）の行の「接続テスト」（`testEquipmentConnection`）。期待: 結果が「接続できました」（完全一致）。ロボットの「即時取得」。期待: 結果に「取得しました（成功）」が含まれる。取り込みのログが 3 件。1 件目に「成功」が含まれる
 10. 農業情報基盤のモックを UP にし、サーバーの時計を 6 分進め、JB-03 を実行する。B がボタン「最新の状況を読み込む」を押す（UC-11・UC-16）。期待: 連携の結果の 1 件目の `.log-result` が「送信済み」。`queue-HELD` が「0」。`queue-PENDING` が「0」
 11. 農業情報基盤のダミーが受け取った内容（`GET /dev/mocks/federation/received`）を確認する。期待: `items.length >= heldWhileDown`。`targetType` が `EVALUATION` の項目がある。`targetType` が `OBSERVATION` の項目がある。shot `scenario-outage-b-recovered`
 12. JB-04 を実行し、A の通知の一覧（API）と Web Push の配信を取得する（UC-23。復旧後に作られた通知）。期待: 配信された `notificationId`（並べ替え）が、A の全通知の `notificationId`（並べ替え）と等しい
 13. A が `/notifications` を開く（UC-22）。期待: 「データ取得失敗」「ロボットデータ」を含む通知の行の `data-read-state` が `UNREAD`（B が読んだ影響を受けない）。B の未読件数を `unreadForB` に保存する。A がボタン「すべての通知を既読にする」を押し、件数つきの確認ダイアログで「既読にする」を選ぶ。期待: A の未読件数が「0」。B が再読み込みする。期待: B の未読件数が `unreadForB` と同じ
 
 - shot の名前（出現順）: `scenario-outage-a-failed`、`scenario-outage-b-notifications`、`scenario-outage-b-status`、`scenario-outage-b-recovered`（4 回）。すべてレイアウトの検査あり
-- 使うデータの値: センサー温度 40℃（異常。他は湿度 60・照度 30000・CO2 900）、ロボット harvestCount 8、Web Push の端末の識別 `a-phone`（endpoint `https://push.example.invalid/e2e/a-phone`）、モックの状態の遷移（連携 DOWN→UP、ファイルサーバー DOWN→UP）、時計を 6 分進める
+- 使うデータの値: センサー温度 40℃（異常。他は湿度 60・照度 30000・CO2 900）、ロボット harvestCount 8、Web Push の端末の識別 `a-phone`（endpoint `https://push.example.invalid/e2e/a-phone`）、状態の遷移（農業情報基盤のダミー: 連携 DOWN→UP、テスト用 HTTP ファイルサーバー: DOWN→UP）、時計を 6 分進める
 
 ### scenario-configuration-changes.ts（ID ES-01）
 
@@ -189,7 +190,7 @@
 
 #### 通るユースケース
 
-- ファイル冒頭のコメントの順: UC-17（A がステータスコード「充電待ち」（注意）を登録）→ UC-15・UC-08（A が、そのコードを含むロボットデータを取り込み）→ UC-01・UC-04（B がダッシュボードで、収穫速度の注意・コードの名称・推奨アクションを確認）→ UC-20（B が一覧でコードの名称を確認）→ UC-17（A がコードのカテゴリを異常へ変更）→ UC-01・UC-10・UC-22（B の画面は異常になり、通知が届く）→ UC-12（A がロボットの名称を変更）→ UC-20・UC-22（B の一覧・通知・設備の選択に新しい名称）→ UC-12（A がロボットを削除）→ UC-01・UC-20（評価の対象から外れて不明。過去のデータは残る）→ UC-18（A が変更履歴で各操作を確認）
+- ファイル冒頭のコメントの順: UC-17（A がステータスコード「充電待ち」（注意）を登録）→ UC-15・UC-08（A が、そのコードを含むロボットデータを取り込み）→ UC-01・UC-04（B がダッシュボードで、収穫速度の注意・コードの名称・推奨アクションを確認）→ UC-20（B が一覧でコードの名称を確認）→ UC-17（A がコードのカテゴリを異常へ変更）→ UC-01・UC-10・UC-22（B の画面は異常になり、通知が届く）→ UC-12（A がロボットの名称を変更）→ UC-20・UC-22（B の一覧・通知・設備の選択に新しい名称）→ UC-12（A がロボットを削除）→ UC-01・UC-20（評価の対象から外れて不明。設備のデータは削除され、一覧にも出ない）→ UC-18（A が変更履歴で各操作を確認）
 - describe 名: UC-17 → UC-15・08 → UC-01・04 → UC-20 → UC-17 → UC-10・22 → UC-12 → UC-20 → UC-12 → UC-18（コメント・コードの流れの「UC-01・UC-10・UC-22」のうち UC-01 を省いた形。UC-12 の 2 回目の後の UC-01・UC-20 も省いた形）
 - コードの実際の流れは、ファイル冒頭のコメントと一致する（各ステップのコメントの UC 番号も同じ）。テスト名・コードは、履歴（UC-18）も確認する
 
@@ -204,18 +205,18 @@
 #### 検証内容（ステップ順）
 
 1. A がログインし、メニュー「ステータスコード」を開く。追加フォーム（`status-code-add`）に、コード値 `CHARGING_WAIT`、名称 `充電待ち`、カテゴリ `CAUTION`、説明「充電のため、収穫を待っている」を入れて「登録する」を押す。期待: `status-codes-notice` が「登録しました」
-2. A がロボットのファイル `robot/robot.json` を置く（`robotJson`。2 レコード: 30 分前（hoursAgo 0.5）と 15 分前（0.25）。どちらも harvestCount 10、harvestSecondsPerFruit 36、operatingHours 0.25、harvestOperatingHours 0.1、travelStoppedHours 0.002、statusCode `CHARGING_WAIT`）。メニュー「取り込み」で、ロボットの「即時取得」を実行する（`runNow`）。期待: 結果に「取得しました（成功）」が含まれる
-3. B がログインし、ダッシュボード（`/`）を見る。期待: 収穫速度のカード（`card-harvestSpeed`）の `.status-badge` に「注意」。カードに「充電待ち」（コードの名称）。カードに「推奨アクション: 確認が望ましい状態です」。shot `scenario-config-b-caution`
-4. B がメニュー「計測データ」を開く（UC-20）。「ステータスコード」を含む `observation-row` で確認する。期待: 2 件。1 行目に「充電待ち」と「自動取り込み」が含まれる
+2. A がロボットのファイル `robot/robot.json` を置く（`placeFile` と `robotJson`。スナップショット 1 つ: 15 分前（hoursAgo 0.25）、harvestCount 10、harvestSecondsPerFruit 36、operatingHours 0.25、harvestOperatingHours 0.1、travelStoppedHours 0.002、statusCode `CHARGING_WAIT`）。メニュー「取り込み」で、ロボットの「即時取得」を実行する（`runNow`）。期待: 結果に「取得しました（成功）」が含まれる
+3. B がログインし、ダッシュボード（`/`）を見る。期待: 収穫速度の「現在」のカード（`current-harvestSpeed`）の `.status-badge` に「注意」。カードに「充電待ち」（コードの名称）が含まれ、「推奨アクション」は含まれない。推奨アクションの帯の項目（`action-harvestSpeed` の `.action-item-text`）に「確認が望ましい状態です」が含まれる。shot `scenario-config-b-caution`
+4. B がメニュー「計測データ」を開く（UC-20）。「ステータスコード」を含む `measurement-row` で確認する。期待: 1 件。1 行目に「充電待ち」と「自動取り込み」が含まれる
 5. サーバーの時計を 1 分進める。A がメニュー「ステータスコード」で、コード `CHARGING_WAIT` の行（`status-code-row`、`data-code="CHARGING_WAIT"`）の「修正」を押し、編集欄（`status-code-edit`）のカテゴリを `ERROR` にして「保存」を押す。期待: `status-codes-notice` が「修正しました」
-6. B の未読件数（`unread-count`）を `unreadBefore` に保存する。B が `/` を開く。期待: 収穫速度のバッジに「異常」。カードに「推奨アクション: 対応が必要な状態です」
+6. B の未読件数（`unread-count`）を `unreadBefore` に保存する。B が `/` を開く。期待: 収穫速度の「現在」のカードのバッジに「異常」。推奨アクションの帯の項目（`action-harvestSpeed` の `.action-item-text`）に「対応が必要な状態です」が含まれる
 7. B が `/notifications` を開く。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「収穫速度」と「【異常】」を含む通知の行の 1 件目の `data-read-state` が `UNREAD`。shot `scenario-config-b-error`
-8. サーバーの時計を 1 分進める。A がメニュー「設備」で、ロボット `ROBOT-01` の行（`equipment-row`、`data-equipment-id="ROBOT-01"`）の「修正」を押し、編集欄（`equipment-edit`）の名称を `改名ロボット` にして「保存」を押す。期待: `equipment-notice` が「修正しました」
-9. B が画面を再読み込みする。期待: ヘッダー（banner）の「対象の設備」に「改名ロボット」が含まれる。通知の行のうち「改名ロボット」を含む行の 1 件目が表示される。B が `/observations` を開く。期待: 「改名ロボット」を含む `observation-row` の 1 件目が表示される。「収穫ロボット1」を含む行が 0 件
-10. サーバーの時計を 1 分進める。A がメニュー「設備」で、`ROBOT-01` の行の「削除」を押す。期待: `confirm-dialog` に「過去のデータは残ります」が含まれる。ダイアログの「削除」を選ぶ。期待: `equipment-notice` が「削除しました」
-11. B が `/` を開く。期待: ヘッダーの「対象の設備」に「改名ロボット」が含まれない。収穫速度のバッジに「不明」。B が `/observations` を開く。期待: 「ROBOT-01」を含む `observation-row` の 1 件目が表示される（過去のデータが残る）。shot `scenario-config-b-deleted`
+8. サーバーの時計を 1 分進める。A がメニュー「ハウス・設備」で、ロボット `ROBOT-01` の行（`equipment-row`、`data-equipment-id="ROBOT-01"`）の「修正」を押し、編集欄（`equipment-edit`）の名称を `改名ロボット` にして「保存」を押す。期待: `equipment-notice` が「修正しました」
+9. B が画面を再読み込みする（`/notifications`）。期待: 通知の行のうち「改名ロボット」を含む行の 1 件目が表示される。B が `/viewpoints/harvestSpeed` を開く。期待: 本文の「対象の設備」に「改名ロボット」が含まれる。B が `/observations`（項目ごとの一覧。`itemListQuery()`）を開く。期待: 「改名ロボット」を含む `observation-row` の 1 件目が表示される。「収穫ロボット1」を含む行が 0 件
+10. サーバーの時計を 1 分進める。A がメニュー「ハウス・設備」で、`ROBOT-01` の行の「削除」を押す。期待: `confirm-dialog` に「観測値・手動入力・評価結果」が含まれる。ダイアログの「削除」を選ぶ。期待: `equipment-notice` が「削除を始めました。データの削除には、数分かかることがあります」
+11. B が `/viewpoints/harvestSpeed` を開く。期待: 本文の「対象の設備」に「改名ロボット」が含まれない。B が `/` を開く。期待: 収穫速度の「期間の評価」のカード（`period-harvestSpeed`）のバッジに「不明」。B が `/observations`（項目ごとの一覧）を開く。期待: 「ROBOT-01」を含む `observation-row` が 0 件（設備のデータは、一覧に出ない）。shot `scenario-config-b-deleted`
 12. A が `/data-entry/history?targetType=status-code` を開く（UC-18）。期待: `audit-row` が 2 件。0 番目に「編集」、1 番目に「登録」
-13. A が `/data-entry/history?targetType=equipment` を開く。期待: `audit-row` が 2 件。0 番目に「削除」、1 番目に「編集」。shot `scenario-config-a-history`。B のコンテキストを閉じる
+13. A が `/data-entry/history?targetType=equipment` を開く。期待: `audit-row` が 3 件。0 番目に「削除」、1・2 番目に「編集」（2 番目は、手順 2 の `placeFile` が、設備のファイルのパスを API で設定した操作）。shot `scenario-config-a-history`。B のコンテキストを閉じる
 
 - shot の名前（出現順）: `scenario-config-b-caution`、`scenario-config-b-error`、`scenario-config-b-deleted`、`scenario-config-a-history`（4 回）。すべてレイアウトの検査あり
 - 使うデータの値: ステータスコード `CHARGING_WAIT`（充電待ち。カテゴリ CAUTION → ERROR）、ロボット `ROBOT-01`（収穫ロボット1 → 改名ロボット → 削除）、ロボットのファイルの値は上のとおり（`harvestSecondsPerFruit` 36 秒）
@@ -226,33 +227,36 @@
 
 #### 通るユースケース
 
-- ファイル冒頭のコメントの順・describe 名: UC-15（A が環境センサーの取得間隔を 5 分に変更）→ UC-08・UC-09（定期の取り込み（JB-01）で、ロボット・センサーのデータが入る）→ UC-01（B が最新のデータで評価を確認）→ UC-01（取得間隔 × 3 を超えて新しいデータがないと、B の画面に「データが古い」旨が出る）→ UC-09・UC-10（新しいセンサーのデータ（異常な温度）が、定期の取り込みで入る）→ UC-01・UC-22（古い旨が消え、異常の通知が B に届く。取得間隔が来ていないロボットは取り込まない）→ UC-15（A がロボットの取り込みを無効にする）→ UC-16（B が取り込みのログで、無効にしたロボットの取り込みがないことを確認）→ UC-11（連携の結果（成功）を確認）
-- コードの実際の流れ: 上のとおり。コードの中の順は、「ロボットの取得間隔（15分）はまだ来ていないので取り込まない」の確認（API のログの件数）が、B の画面の確認（古い旨が消える・異常・通知）より前に入る。また、「新しいファイルがないまま JB-01 を実行しても、古いまま」の手順（UC-01 の続き）が、古い旨の表示の後に入る。これらは、冒頭のコメントでは別の記述（「（取得間隔が来ていないロボットは取り込まない）」はカッコ書き）になっている
+- ファイル冒頭のコメントの順: UC-12（A が、設備ごとの取得間隔〔ロボット 15 分・環境センサー 5 分〕を設定）→ UC-08・UC-09（定期の取り込み（JB-01）で、ロボット・センサーのデータが入る）→ UC-01（B が最新のデータで評価を確認）→ UC-01（取得間隔 × 3 を超えて新しいデータがないと、B の画面に「データが古い」旨が出る）→ UC-09・UC-10（新しいセンサーのデータ（異常な温度）が、定期の取り込みで入る）→ UC-01・UC-22（古い旨が消え、異常の通知が B に届く。取得間隔が来ていないロボットは取り込まない）→ UC-15（A がロボットの取り込みを無効にする）→ UC-16（B が取り込みのログで、無効にしたロボットの取り込みがないことを確認）→ UC-11（連携の結果（送信済み）を確認）
+- describe 名: UC-15 → UC-08・09 → UC-01 → UC-09・10 → UC-01・22 → UC-15 → UC-16 → UC-11（先頭の UC を、冒頭のコメントの UC-12 でなく UC-15 と書いている）
+- コードの実際の流れ: ファイル冒頭のコメントのとおり。コードの中の順は、「ロボットの取得間隔（15分）はまだ来ていないので取り込まない」の確認（API のログの件数）が、B の画面の確認（古い旨が消える・異常・通知）より前に入る。また、「新しいファイルがないまま JB-01 を実行しても、古いまま」の手順（UC-01 の続き）が、古い旨の表示の後に入る。これらは、冒頭のコメントでは別の記述（「（取得間隔が来ていないロボットは取り込まない）」はカッコ書き）になっている。冒頭のコメントにない手順が、ほかに 2 つある: 「センサーは新しいデータが入ったが、ロボットは取り込まれていないため、設備のいずれかが古ければ警告」の画面の確認（UC-01）と、「ロボットの新しいファイルが置かれ、取得間隔（15 分）が来ると、取り込まれて、「古い」旨が消える」ための取り込み（UC-08）。「データが古い」旨は、折りたたみの帯「データの情報」（`band-data-info`）の中にある
 
 #### 利用者 A・B の切替の流れ
 
-- A: 初期ユーザー（`e2e-user`）。既定の `page`。`openAs(page, '/')` でログイン。画面の操作は、メニュー「取り込み」の設定のみ（取得間隔・有効／無効）。ジョブの実行・時計・ファイルの配置は、API・ファイル操作（`request`、`placeFile`）で行う
+- A: 初期ユーザー（`e2e-user`）。既定の `page`。`openAs(page, '/')` でログイン。画面の操作は、メニュー「取り込み」の、ロボットの自動取り込みの有効／無効の設定のみ。取得間隔は、API（`setEquipmentInterval`）で設定し、画面にはその入力欄がないことを確認する。ジョブの実行・時計・ファイルの配置は、API・ファイル操作（`request`、`placeFile`）で行う
 - B: `addUser(request, USER_B)`（API）で追加したユーザー（`e2e-user-b`、`Dummy-Passw0rd-b1`、admin）。`newUserSession(browser, testInfo, 'user-b')` の別のコンテキストで、`openAs(b.page, '/', USER_B)`
 - 前提: `prepareApp(request)`（デモの設備。時計は NOW = 2026-10-09 12:00 JST に固定）、`addUser`、`alignBrowserClock(page)`
-- 切替: A（取得間隔の設定）→（API でファイル・JB-01）→ B（最新の評価・古い旨・異常の通知）→ A（ロボットの無効化）→（API でファイル・JB-01）→ B（取り込みのログ・連携の結果）。最後に B のコンテキストを閉じる
-- 補助の関数（ファイル内）: `staleWarning(page)` は role=alert で「データが古くなっています」を含むもの。`environmentBadge(page)` は環境適応性のカードの `.status-badge`。`logCount(request, sourceId)` は `GET /ingestion/logs?sourceId=<id>&limit=100` の `items.length`
+- 切替: A（ログイン・取得間隔の入力欄がないことの確認。取得間隔は API で設定）→（API でファイル・JB-01）→ B（最新の評価・古い旨・異常の通知）→ A（ロボットの無効化）→（API でファイル・JB-01）→ B（取り込みのログ・連携の結果）。最後に B のコンテキストを閉じる
+- 補助の関数（ファイル内）: `staleWarning(page)` は role=alert で「データが古くなっています」を含むもの。`openDataInfoBand(page)` は、「データの情報」の帯（`band-data-info`。既定は閉じ。警告があっても閉じている）を開く（すでに開いていれば、何もしない）。`environmentBadge(page)` は、環境適応性の「現在」のカード（`current-environmentalAdaptability`）の `.status-badge`。`logCount(request, sourceId)` は `GET /ingestion/logs?sourceId=<id>&limit=100` の `items.length`
 
 #### 検証内容（ステップ順）
 
-1. A がログインし、メニュー「取り込み」を開く（UC-15）。環境センサーのカード（`source-environment-sensor`）の「取得間隔」を `5` にして、「設定を保存」を押す。期待: `result-environment-sensor` が「設定を保存しました」（完全一致）。ロボットは 15 分のまま（コメントのみ。アサーションなし）
-2. ファイルサーバーのモックに、`robot/robot-1.json`（`robotJson`。1 レコード: 1 時間前、harvestCount 10）と、`environment-sensor/sensor-1.csv`（`sensorCsv`。1 行: 1 時間前、温度 20、湿度 60、照度 30000、CO2 900）を置く。JB-01 を実行する（UC-08・UC-09）。期待: ロボットの取り込みのログの件数（API）が 1。環境センサーのログの件数が 1
-3. B がログインし、ダッシュボードを見る（UC-01）。期待: 環境適応性のバッジに「正常」。`.header-data-status` に「最終のデータ取得」が含まれ、「古い」が含まれない。「データが古くなっています」の alert が 0 件。shot `scenario-scheduled-b-fresh`
-4. サーバーの時計を 16 分進める（最短の取得間隔 5 分 × 3 = 15 分を超える）。B が再読み込みする。期待: 「データが古くなっています」の alert が表示される。`.header-data-status` に「（古い）」が含まれる。shot `scenario-scheduled-b-stale`
-5. JB-01 を実行する（新しいファイルはない）。B が再読み込みする。期待: 「データが古くなっています」の alert が表示される（古いまま）。コードのコメント: 重複して取り込まない。アサーションは、alert の表示のみ（ログの件数は、この時点では確認しない）
-6. B の未読件数を `unreadBefore`、ロボットのログの件数を `robotLogsBefore` に保存する。センサーのファイル `environment-sensor/sensor-2.csv`（30 分前、温度 40、湿度 60、照度 30000、CO2 900）を置く。サーバーの時計を 6 分進め、JB-01 を実行する（UC-09・UC-10）。期待: ロボットのログの件数が `robotLogsBefore` と同じ（ロボットの取得間隔 15 分が来ていない）。環境センサーのログの件数が 1 より大きい
-7. B が再読み込みする（UC-01・UC-22）。期待: 古い旨の alert が 0 件。`.header-data-status` に「古い」が含まれない。B が `/?horizon=SHORT` を開く。期待: 環境適応性のバッジに「異常」。メニュー「通知」を開く。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」と「【異常】」を含む通知の行の 1 件目の `data-read-state` が `UNREAD`。shot `scenario-scheduled-b-alert`
-8. A が再読み込みし、ロボットのカード（`source-robot`）の「自動取り込みを有効にする」のチェックを外し、「設定を保存」を押す（UC-15）。期待: `result-robot` が「設定を保存しました」（完全一致）
-9. センサーのログの件数を `sensorLogsBefore` に保存する。ロボットのファイル `robot/robot-2.json`（15 分前、harvestCount 5）と、センサーのファイル `environment-sensor/sensor-3.csv`（15 分前、温度 21、湿度 60、照度 30000、CO2 900）を置く。サーバーの時計を 20 分進め、JB-01 を実行する。期待: ロボットのログの件数が `robotLogsBefore` と同じ（無効なロボットは取り込まない）。センサーのログの件数が `sensorLogsBefore` より大きい
-10. B がメニュー「取り込み」を開く（UC-16）。期待: 「ロボットデータ」を含む `ingestion-log-row` が `robotLogsBefore` 件。「環境センサーデータ」を含む行が `sensorLogsBefore + 1` 件。ロボットのカードの「自動取り込みを有効にする」が、チェックされていない
-11. JB-03 を実行し、B がボタン「最新の状況を読み込む」を押す（UC-11・UC-16）。期待: 連携の結果の行（`federation-log-row`）の 1 件目の `.log-result` が「送信済み」。shot `scenario-scheduled-b-status`。B のコンテキストを閉じる
+1. API で、設備ごとの取得間隔を、ロボット 15 分・環境センサー 5 分にする（`setEquipmentInterval`）。A がログインし（`openAs(page, '/')`）、メニュー「取り込み」を開く（UC-12）。期待: ロボットのカード（`source-robot`）に、ラベル「取得間隔」の入力欄がない（0 件）
+2. テスト用 HTTP ファイルサーバーに、`robot/robot-1.json`（`placeFile` と `robotJson`。スナップショット 1 つ: 3 分前、harvestCount 10）と、`environment-sensor/sensor-1.json`（`placeFile` と `sensorJson`。スナップショット 1 つ: 3 分前、温度 20、湿度 60、照度 30000、CO2 900）を置く。JB-01 を実行する（UC-08・UC-09）。期待: ロボットの取り込みのログの件数（API）が 1。環境センサーのログの件数が 1
+3. B がログインし、ダッシュボードを見る（UC-01）。期待: 環境適応性の「現在」のバッジに「正常」。`data-status` に「最終のデータ取得」が含まれ、「古い」が含まれない。「データが古くなっています」の alert が 0 件。shot `scenario-scheduled-b-fresh`
+4. サーバーの時計を 46 分進める（設備ごとの基準: 取得間隔 × 3。ロボット 45 分・センサー 15 分を超える）。B が再読み込みする。期待: 「データの情報」の帯が閉じていて、見出し行の `data-info-badge-stale` が表示され、「データが古くなっています」の alert は表示されない。帯を開く（`openDataInfoBand`）と alert が表示される。`data-status` に「（古い）」が含まれる。`stale-equipment` に「古い設備」が含まれる。shot `scenario-scheduled-b-stale`
+5. JB-01 を実行する（新しいファイルはない）。B が再読み込みし、帯を開く。期待: 「データが古くなっています」の alert が表示される（古いまま）。コードのコメント: 取得間隔が来たジョブが、新しいファイルがないまま動いても、データは古いまま（取り込むデータがない）。アサーションは、alert の表示のみ（ログの件数は、この時点では確認しない）
+6. B の未読件数を `unreadBefore`、ロボットのログの件数を `robotLogsBefore` に保存する。センサーのファイルを、同じ名前 `environment-sensor/sensor-1.json` で置き換える（`sensorJson`。計測日時は、固定した時刻の 50 分後。温度 40、湿度 60、照度 30000、CO2 900）。サーバーの時計を 6 分進め、JB-01 を実行する（UC-09・UC-10）。期待: ロボットのログの件数が `robotLogsBefore` と同じ（ロボットの取得間隔 15 分が来ていない）。環境センサーのログの件数が 1 より大きい
+7. B が再読み込みし、帯を開く（UC-01）。期待: 「データが古くなっています」の alert が表示される。`stale-equipment` に「古い設備」が含まれる（センサーは新しいデータが入ったが、ロボットは取り込まれていないため）
+8. ロボットのファイル `robot/robot-1.json` を、同じ名前で置き換える（`robotJson`。15 分前、harvestCount 8）。サーバーの時計を 10 分進め、JB-01 を実行する（UC-08）。期待: ロボットのログの件数（`robotLogsAfterRecovery` に保存）が `robotLogsBefore` より大きい（ロボットの取得間隔 15 分が来て、取り込まれる）
+9. B が再読み込みする（UC-01・UC-22）。期待: 古い旨の alert が 0 件。`data-status` に「古い」が含まれない。B が `/` を開く。期待: 環境適応性の「現在」のバッジに「異常」。ヘッダーの通知のアイコンで通知を開く（`goToNotifications`）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」と「【異常】」を含む通知の行の 1 件目の `data-read-state` が `UNREAD`。shot `scenario-scheduled-b-alert`
+10. A が再読み込みし、ロボットのカード（`source-robot`）の「自動取り込みを有効にする」のチェックを外し、「設定を保存」を押す（UC-15）。期待: `result-robot` が「設定を保存しました」（完全一致）
+11. センサーのログの件数を `sensorLogsBefore` に保存する。ロボットのファイル `robot/robot-1.json`（15 分前、harvestCount 5）と、センサーのファイル `environment-sensor/sensor-1.json`（15 分前、温度 21、湿度 60、照度 30000、CO2 900）を、同じ名前で置き換える。サーバーの時計を 20 分進め、JB-01 を実行する。期待: ロボットのログの件数が `robotLogsAfterRecovery` と同じ（無効なロボットは取り込まない）。センサーのログの件数が `sensorLogsBefore` より大きい
+12. B がメニュー「取り込み」を開く（UC-16）。期待: 「ロボットデータ」を含む `ingestion-log-row` が `robotLogsAfterRecovery` 件。「環境センサーデータ」を含む行が `sensorLogsBefore + 1` 件。ロボットのカードの「自動取り込みを有効にする」が、チェックされていない
+13. JB-03 を実行し、B がボタン「最新の状況を読み込む」を押す（UC-11・UC-16）。期待: 連携の結果の行（`federation-log-row`）の 1 件目の `.log-result` が「送信済み」。shot `scenario-scheduled-b-status`。B のコンテキストを閉じる
 
 - shot の名前（出現順）: `scenario-scheduled-b-fresh`、`scenario-scheduled-b-stale`、`scenario-scheduled-b-alert`、`scenario-scheduled-b-status`（4 回）。すべてレイアウトの検査あり
-- 使うデータの値: センサーの取得間隔 5 分（ロボットは 15 分のまま。コード内のコメント）、温度 20（正常）→ 40（異常）→ 21、時計を 16 分・6 分・20 分進める。ロボットの harvestCount 10・5
+- 使うデータの値: 取得間隔 ロボット 15 分・環境センサー 5 分（API で設定）、温度 20（正常）→ 40（異常）→ 21、時計を 46 分・6 分・10 分・20 分進める。ロボットの harvestCount 10・8・5
 
 ## 画面の部品ごとのシナリオ
 
@@ -292,7 +296,7 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-08-05 | ダイアログの操作（ハウス・設備の登録） | エラーのときは、ダイアログは閉じず、エラーを項目に示す（入力は、残る） |
 | ES-08-06 | ダイアログの操作（ハウス・設備の登録） | 修正も、ダイアログ（名前は、種別と設備 ID を含む）。キャンセルで閉じる |
 | ES-08-07 | ユーザー・ステータスコードの登録も、ダイアログ | 「ユーザーの登録」「ステータスコードの登録」のボタンで開き、Esc で閉じる。開いたボタンにフォーカスが戻る |
-| ES-08-08 | ユーザー・ステータスコードの登録も、ダイアログ / ${viewport.name}: ダイアログが、画面に収まる | ロボット・環境センサーの登録（項目が多いフォーム）は、画面の幅・高さの中に収まり、長い内容は、ダイアログの中でスクロールする。背面は、スクロールしない |
+| ES-08-08 | ${viewport.name}: ダイアログが、画面に収まる | ロボット・環境センサーの登録（項目が多いフォーム）は、画面の幅・高さの中に収まり、長い内容は、ダイアログの中でスクロールする。背面は、スクロールしない |
 
 ### scenario-entry-category.ts（ID ES-09）
 
@@ -325,13 +329,13 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-10-03 | 数値の項目の、スライダー | ステータスコード（選択）と、満足度（スター）には、スライダーを出さない |
 | ES-10-04 | 満足度の 9 観点の並べ方（広い幅で 3 つずつ。狭い幅で 1 列） | 広い幅（1280px）は、3 つずつ（3 行）。スターの組は、枠からはみ出さない |
 | ES-10-05 | 満足度の 9 観点の並べ方（広い幅で 3 つずつ。狭い幅で 1 列） | スマートフォン幅（375px）は、1 列（9 行）。横にはみ出さず、スターは、押せる大きさ |
-| ES-10-06 | 満足度の 9 観点の並べ方（広い幅で 3 つずつ。狭い幅で 1 列） | 〈…〉: 数値の項目の、スライダー・数値の欄・目安が、はみ出さず、押せる大きさで並ぶ |
+| ES-10-06 |  | 〈…〉: 数値の項目の、スライダー・数値の欄・目安が、はみ出さず、押せる大きさで並ぶ |
 
 ### scenario-responsive-layout.ts（ID ES-11）
 
 シナリオ: スマートフォン幅（375px）・タブレット幅（768px）で、主要な画面が、横にはみ出さず、重ならず、操作できる
 （NFR-7.1・NFR-7.3）。デスクトップ幅（1280px）だけでは、モバイルの表示崩れを見つけられないため、
-現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・設備・取り込み）を、両方の幅で開く。
+現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・ハウス・設備・取り込み・入力済みデータ・変更履歴・ステータスコード・ユーザーの 11 画面）を、両方の幅で開く。
 各画面は、`shot`（横スクロール・重なり・はみ出しの検査つきのスクリーンショット）で確認する。
 観点の詳細の元データの表は、長い設備名（200文字）でも、列が1文字ずつ折り返すほど潰れないことを確認する。
 
@@ -360,8 +364,8 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-12-03 | 広い幅（1280px）: サイドメニューの開閉 | タイトルは、ダッシュボードへのリンク（サイドメニューは、開閉しない）。サイドメニューの中には、タイトルがない |
 | ES-12-04 | 広い幅（1280px）: サイドメニューの開閉 | 現在地の強調（aria-current）は、パスの前方一致で、メニューの 1 項目だけ。ダッシュボードは、完全一致のみ（SC-COM-4） |
 | ES-12-05 | 広い幅（1280px）: サイドメニューの開閉 | サイドメニューの「設定」のアイコンは、歯車（太陽に似た絵柄ではない） |
-| ES-12-06 | 広い幅（1280px）: サイドメニューの開閉 / ヘッダーの ☰ とタイトル・サイドメニュー: ${viewport.name} | ヘッダーの左に、☰ とタイトルが、この順に、1 行で並び、ページの幅に収まり、他の要素と重ならない |
-| ES-12-07 | 広い幅（1280px）: サイドメニューの開閉 / ヘッダーの ☰ とタイトル・サイドメニュー: ${viewport.name} | ☰ で、引き出しを開くと、引き出しは、画面の高さまで届く（上端から下端まで）。閉じるボタン・Esc・外側で閉じる |
+| ES-12-06 | ヘッダーの ☰ とタイトル・サイドメニュー: ${viewport.name} | ヘッダーの左に、☰ とタイトルが、この順に、1 行で並び、ページの幅に収まり、他の要素と重ならない |
+| ES-12-07 | ヘッダーの ☰ とタイトル・サイドメニュー: ${viewport.name} | ☰ で、引き出しを開くと、引き出しは、画面の高さまで届く（上端から下端まで）。閉じるボタン・Esc・外側で閉じる |
 
 ### scenario-theme.ts（ID ES-13）
 
@@ -385,7 +389,7 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-13-07 | テーマの切り替え | キーボードで操作できる: Enter で開き、↓ で項目を移り、Enter で選ぶ。Esc で閉じ、ユーザーのボタンにフォーカスが戻る |
 | ES-13-08 | テーマの切り替え | メニューの外を押すと、設定を変えずに閉じる |
 | ES-13-09 | テーマの切り替え | 初期の適用スクリプト（/theme-init.js）は、画面と同じオリジンの JavaScript として、配信される（CSP のもとで動く） |
-| ES-13-10 | テーマの切り替え / テーマの切り替え: ${viewport.name} | 〈…〉で、ヘッダー・ユーザーメニューが、はみ出さず、他の要素と重ならない |
+| ES-13-10 | テーマの切り替え: ${viewport.name} | 〈…〉で、ヘッダー・ユーザーメニューが、はみ出さず、他の要素と重ならない |
 
 ### scenario-user-menu.ts（ID ES-14）
 
@@ -404,7 +408,7 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-14-02 | ユーザーメニュー: 表示と項目 | 開くと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（3 項目）・ライセンス・ログアウトを、この順に示し、サイドメニューに「通知の設定」はない |
 | ES-14-03 | ユーザーメニュー: 表示と項目 | 項目を選ぶと、その画面へ移り、メニューが閉じる。個人の設定の画面にいる間は、ユーザーのボタンが、現在の画面を示す |
 | ES-14-04 | ユーザーメニュー: 表示と項目 | 「ライセンス」を選ぶと、ダイアログで、画面に含まれる依存のライセンスを示し、Esc で閉じて、ユーザーのボタンにフォーカスが戻る |
-| ES-14-05 | ユーザーメニュー: 表示と項目 | 長いユーザー名（200 文字）でも、ヘッダーが崩れない（〈…〉）。〈…〉全文は、ボタンの名前とツールチップにある |
+| ES-14-05 |  | 長いユーザー名（200 文字）でも、ヘッダーが崩れない（〈…〉）。〈…〉全文は、ボタンの名前とツールチップにある |
 
 ### scenario-viewpoint-drawer.ts（ID ES-15）
 
@@ -430,7 +434,7 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 | ES-15-07 | ドロワーの中の操作とフォーカス | 開くと、フォーカスは、ドロワーの中にある。Tab を繰り返しても、ドロワーの外へ出ない（Shift+Tab も） |
 | ES-15-08 | ドロワーの中の操作とフォーカス | ドロワーの中で、期間を切り替えても、ドロワーは開いたまま。期間は、背面のダッシュボードにも反映される |
 | ES-15-09 | ドロワーの中の操作とフォーカス | ドロワーの中で、対象の設備にロボットを選べる（選択は、ハウスに戻されない）。閉じると、ダッシュボードは、そのハウス |
-| ES-15-10 | ドロワーの中の操作とフォーカス / ${viewport.name}: 全画面 | ドロワーは、全画面（幅・高さとも、画面いっぱい）。中身は、ドロワーの中でスクロールし、背面は、スクロールしない。閉じられる |
+| ES-15-10 | ${viewport.name}: 全画面 | ドロワーは、全画面（幅・高さとも、画面いっぱい）。中身は、ドロワーの中でスクロールし、背面は、スクロールしない。閉じられる |
 | ES-15-11 |  | ダークでも、ドロワーが読める（背景・文字の色の確認はテーマのトークンで担保。画面のレイアウトを確認する） |
 | ES-15-12 | 前の観点・次の観点（SC-03-6） | ダッシュボードの観点の並びで、前後の観点へ切り替わる。期間は保つ。最初では「前の観点」、最後では「次の観点」が無効 |
 | ES-15-13 | 前の観点・次の観点（SC-03-6） | スマートフォン幅（375px）でも、前後の観点・「ページで開く」・閉じるが、横にはみ出さず、押せる |

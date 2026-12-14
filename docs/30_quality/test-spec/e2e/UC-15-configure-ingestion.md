@@ -16,12 +16,13 @@
 ## テストの概要
 
 - ユースケースシナリオ（SC-11。FR-1.3〜FR-1.5、FR-1.7、NFR-5.4）の対応は次のとおり。
-  - 権限（設定・実行できる／参照のみ）: E15-033（閲覧者）。ほかのテストは、農作業者（`e2e-user`）で操作する。
+  - 権限（設定・実行できる／参照のみ）: E15-033（閲覧者）。ほかのテストは、管理者（`e2e-user`）で操作する。
 - 共通の前提:
-  - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST に固定し、ファイルサーバーのモックを空にする）から始める。
+  - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST に固定する。設備ごとの接続は消える）から始める。テスト用のファイルサーバーは、`placeFixture`・`setFileServerMode` などの補助を最初に呼んだときに、空にして接続される。
   - 画面を開く補助 `openIngestion`: ブラウザの時計を固定し、`/` を開いて `e2e-user` でログインし、メニューの「取り込み」を押して、見出し「取り込み」（h1）が見えるまで待つ。
-  - 取り込み元は `robot`（ロボットデータ）と `environment-sensor`（環境センサーデータ）。画面の操作の補助は `tests/e2e/support/ingestion.ts`: 取り込み元のカード（`source-<id>`）、即時取得（カードの「即時取得」ボタンを押して `result-<id>` を待つ）、接続テスト（「接続テスト」ボタンを押して `result-<id>` を待つ）、取り込みのログ行（`ingestion-log-row`）。
-  - ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用サーバー。`placeFixture` で、合成データのフィクスチャ（`tests/fixtures/file-server/` 配下）を、取り込み元のパスへ置く。サーバーの状態は `setFileServerMode`（`UP` `DOWN` `SLOW` `REJECT`）で切り替える。
+  - 取り込み元は `robot`（ロボットデータ）と `environment-sensor`（環境センサーデータ）。画面の操作の補助は `tests/e2e/support/ingestion.ts`: 取り込み元のカード（`source-<id>`）、即時取得（カードの「即時取得」ボタンを押して `result-<id>` を待つ）、接続テスト（設備ごとの表の「接続テスト」ボタン `equipment-test-<設備 ID>` を押して `equipment-test-result-<設備 ID>` を待つ）、設備ごとの表の行（`equipment-run-<設備 ID>`）、取り込みのログ行（`ingestion-log-row`）。
+  - ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用サーバー（`tests/e2e/support/http-files.ts`）。`placeFixture` は、その種別（ロボット・環境センサー）の最初の設備のファイルのパスを `/<取り込み元>/<フィクスチャの名前>` にし、設備ごとの接続（このサーバー）を保存したうえで、合成データのフィクスチャ（`tests/fixtures/file-server/` 配下）の内容をそのパスに置く。サーバーの状態は `setFileServerMode(request, 'UP' | 'DOWN' | 'SLOW' | 'REJECT', delayMs?)` で切り替える。
+  - `placeFixture`・`setFileServerMode` を使うのは、`UC-15-configure-ingestion.ts` のテスト。`UC-15-configure-file-server-connection.ts`・`UC-15-place-source-file.ts` のテストは、`http-files.ts` から `assignFilePath`（設備のファイルのパスの設定）だけを使う。`UC-15-place-source-file.ts` のテストは、ブラウザから置いたファイルを、バックエンドのメモリの保管先に置くところまでを確かめ、HTTP のファイルサーバー経由の取り込みは扱わない。
 
 ## テスト詳細
 
@@ -30,21 +31,21 @@
 **E15-021 ファイルサーバーが停止していると、失敗した旨と、確認の案内を表示し、パスなどの内部情報を含めない**
 
 - 検証内容: ファイルサーバー停止時の接続テストの失敗表示。
-- 前提: ロボットの取り込み元にフィクスチャを置く。ファイルサーバーのモックを `DOWN` にする。`openIngestion`。
-- 操作: ロボットの「接続テスト」を押す。
+- 前提: ロボットの設備にフィクスチャを置く（`placeFixture`）。ファイルサーバーを `setFileServerMode(request, 'DOWN')` で停止する。`openIngestion`。
+- 操作: 設備ごとの表の、ロボット（`ROBOT-01`）の行の「接続テスト」を押す。
 - 期待結果: 結果表示が `接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください` と一致し、`form-error` のクラスを持ち、`127.0.0.1` と `/robot/` を含まない。
 - 観点: 失敗（ファイルサーバー停止）。
-- データ: モック `DOWN`、`robot-sample-001.json`。
+- データ: ファイルサーバー `DOWN`、`robot-sample-001.json`。
 - レイアウトの検査あり（shot）: `uc15-test-failed`。
 
 **E15-023 停止が復旧すると、接続テストに成功する**
 
 - 検証内容: ファイルサーバーの復旧後に、接続テストが成功に戻る。
-- 前提: フィクスチャを置く。モックを `DOWN` にする。`openIngestion`。
-- 操作: ロボットの「接続テスト」を押す（`form-error` のクラスを確認）。モックを `UP` にして、もう一度「接続テスト」を押す。
+- 前提: フィクスチャを置く。ファイルサーバーを `DOWN`（`setFileServerMode`）にする。`openIngestion`。
+- 操作: 設備ごとの表の、ロボットの行の「接続テスト」を押す（結果の `form-error` のクラスを確認）。`setFileServerMode(request, 'UP')` で復旧して、もう一度「接続テスト」を押す。
 - 期待結果: 1 回目は結果に `form-error` のクラス。2 回目は結果が `接続できました`。
 - 観点: 失敗 → 成功（復旧）。
-- データ: モック `DOWN` → `UP`。
+- データ: ファイルサーバー `DOWN` → `UP`。
 
 ### 即時取得（手動で即時に取得する）の同値分割
 
@@ -87,18 +88,18 @@
 **E15-029 ファイルサーバーが停止していると、取得できず、失敗を表示し、取り込みのログに記録する**
 
 - 検証内容: ファイルサーバー停止時の即時取得の失敗表示と、ログへの記録。
-- 前提: モックを `DOWN` にする。`openIngestion`。
+- 前提: ファイルは置かず、ファイルサーバーを `setFileServerMode(request, 'DOWN')` で停止する（ファイルのパスのない設備には、仮のパスと設備ごとの接続が自動で割り当てられ、取得の対象になる）。`openIngestion`。
 - 操作: ロボットの「即時取得」を押す。
 - 期待結果: 結果が `取得しました（失敗）` を含む。取り込みのログの先頭の行が `ファイルサーバーに接続できませんでした` を含む。
 - 観点: 失敗（ファイルサーバー停止）。
-- データ: モック `DOWN`。
+- データ: ファイルサーバー `DOWN`。
 
 **E15-030 実行中は、二重実行を防ぐ（実行中に、もう一度即時取得を要求すると、競合として拒否する）**
 
 - 検証内容: 実行中のボタンの無効化と、二重の実行要求の拒否（HTTP 409）。
-- 前提: ロボットにフィクスチャを置く。サーバーの時計を実時間で進める（`PUT /api/v1/dev/clock` `{mode: 'RUNNING'}`）。ファイルサーバーのモックを `SLOW`（遅延 1500ms）にする。`openIngestion`。
+- 前提: ロボットにフィクスチャを置く。サーバーの時計を実時間で進める（`PUT /api/v1/dev/clock` `{mode: 'RUNNING'}`）。ファイルサーバーを `setFileServerMode(request, 'SLOW', 1500)`（遅延 1500ms）にする。`openIngestion`。
 - 操作: ロボットの「即時取得」を押す。実行中に、API で `POST /api/v1/ingestion/robot/run` を呼ぶ。
-- 期待結果: ロボットのカードの「取得中…」ボタンが無効。「接続テスト」ボタンと「設定を保存」ボタンも無効。環境センサーの「即時取得」ボタンは有効。API は HTTP 409 で、本文が `error.code = 'CONFLICT'`、`error.message = '取り込みを実行中です'` を含む。その後、ロボットの結果が `取得しました` を含む（待機は最大 15 秒）。
+- 期待結果: ロボットのカードの「取得中…」ボタンが無効。設備ごとの表のロボットの「接続テスト」ボタン（`equipment-test-ROBOT-01`）と、ロボットのカードの「設定を保存」ボタンも無効。環境センサーの「即時取得」ボタンは有効。API は HTTP 409 で、本文が `error.code = 'CONFLICT'`、`error.message = '取り込みを実行中です'` を含む。その後、ロボットの結果が `取得しました` を含む（待機は最大 15 秒）。
 - 観点: 二重実行（競合）。
 - データ: 遅延 1500ms。
 
@@ -107,9 +108,9 @@
 **E15-032 自動取り込みを無効にした取り込み元は、定期の取り込みで実行しない（即時取得は、できる）**
 
 - 検証内容: 無効にしたロボットが JB-01 で実行されない。即時取得は実行できる。
-- 前提: `prepareApp`、`openIngestion`。ロボットの「自動取り込みを有効にする」のチェックを外して保存する（結果 `設定を保存しました`）。
-- 操作: JB-01 を実行する。「最新の状況を読み込む」を押す。ロボットにフィクスチャ `robot/robot-sample-001.json` を置き、ロボットの「即時取得」を押す。
-- 期待結果: JB-01 の後、ロボットのログ行が 0 件、環境センサーのログ行が 1 件。即時取得の後、ロボットのログ行が 1 件。
+- 前提: `prepareApp`。環境センサーにフィクスチャ `environment-sensor/sensor-sample-001.json` を置く。`openIngestion`。ロボットの「自動取り込みを有効にする」のチェックを外して保存する（結果 `設定を保存しました`）。
+- 操作: JB-01 を実行する。`openIngestion` で画面を開き直す。ロボットにフィクスチャ `robot/robot-sample-001.json` を置き、ロボットの「即時取得」を押す。
+- 期待結果: JB-01 の後、ロボットの最終の実行（`last-started-robot`）が `まだ実行していません`、環境センサー（`last-started-environment-sensor`）が `2026/10/09 12:00:00`。ロボットのログ行が 0 件、環境センサーのログ行が 1 件。即時取得の後、ロボットのログ行が 1 件。
 - 観点: 無効（自動取り込み）。
 - データ: ロボットのみ無効。
 
@@ -117,10 +118,10 @@
 
 **E15-033 閲覧者には、設定の保存・接続テスト・即時取得の操作を表示せず、入力欄を変更できない。サーバー側でも拒否する**
 
-- 検証内容: 閲覧者の画面の参照専用の表示と、サーバー側の拒否（3 つの API）。
+- 検証内容: 閲覧者の画面の参照専用の表示と、サーバー側の拒否（6 つの API）。
 - 前提: 閲覧者 `e2e-viewer`（`Dummy-Passw0rd-v1`）を API で追加する。閲覧者で `openIngestion`。
-- 操作: 画面を確認する。API で閲覧者としてログインし、`PUT /api/v1/ingestion/settings`（本文はロボットの `connectionRef: 'X'`、5 分、無効）、`POST /api/v1/ingestion/robot/test`、`POST /api/v1/ingestion/robot/run` を呼ぶ。
-- 期待結果: `permission-notice` が `取り込みを設定・実行する権限がありません。参照のみできます`。ロボットのカードの「設定を保存」「接続テスト」「即時取得」のボタンが 0 件。接続先欄が `readonly` 属性を持ち、取得間隔の選択が無効。3 つの API はいずれも HTTP 403。
+- 操作: 画面を確認する。API で閲覧者としてログインし、`PUT /api/v1/ingestion/settings`（本文はロボットの `isEnabled: false`）、`POST /api/v1/ingestion/robot/run`、`POST /api/v1/ingestion/equipment/ROBOT-01/test`、`PUT /api/v1/ingestion/equipment/ROBOT-01/connection`、`DELETE /api/v1/ingestion/equipment/ROBOT-01/connection`、`PUT /api/v1/ingestion/equipment/ROBOT-01/credentials`（本文はダミーのトークン）を呼ぶ。
+- 期待結果: `permission-notice` が `取り込みを設定・実行する権限がありません。参照のみできます`。ロボットのカードの「設定を保存」と「即時取得」、設備ごとの表の「接続テスト」（`equipment-test-ROBOT-01`）が 0 件。設備ごとの表のロボットの行（`equipment-run-ROBOT-01`）は見え、設備のダイアログへのリンク（`equipment-configure-ROBOT-01`）が 0 件。「自動取り込みを有効にする」のチェックボックスが無効。6 つの API はいずれも HTTP 403。
 - 観点: 権限なし（閲覧者）。
 - データ: `e2e-viewer`。
 - レイアウトの検査あり（shot）: `uc15-readonly`。
