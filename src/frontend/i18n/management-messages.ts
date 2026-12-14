@@ -629,14 +629,14 @@ export const MANAGEMENT_MESSAGES = {
     userName: 'ユーザー名',
     password: 'パスワード',
     passwordHint: '8文字以上で、英大文字・英小文字・数字を含めてください',
-    passwordEditHint:
-      '変更する場合のみ入力してください（8文字以上で、英大文字・英小文字・数字を含む）',
     role: 'ロール',
     lastLogin: '最終ログイン',
     never: '未ログイン',
     actions: '操作',
     add: 'ユーザーを登録',
     openAdd: 'ユーザーの登録',
+    editTitle: 'ユーザーの修正',
+    changePassword: 'パスワードの変更',
     addSubmit: '登録する',
     deleteTitle: 'ユーザーを削除しますか',
     deleteMessage:

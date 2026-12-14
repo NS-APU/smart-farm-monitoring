@@ -1509,11 +1509,18 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     await previewButton(page).click();
     await expect(previewNotice(page)).toBeVisible();
-    const button = await previewButton(page).boundingBox();
-    const noticeBox = await previewNotice(page).boundingBox();
-    expect((noticeBox?.y ?? 0) - ((button?.y ?? 0) + (button?.height ?? 0))).toBeGreaterThanOrEqual(
-      8,
-    );
+    // ボタンとメッセージの位置は、同じ時点で測る（結果の表示で、画面が自動でスクロールするため、別々に測ると、ずれる）
+    const gap = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(
+        (element) => element.textContent.trim() === '影響を確認',
+      );
+      const notice = document.querySelector('[data-testid="criteria-preview-notice"]');
+      if (button === undefined || notice === null) {
+        return Number.NaN;
+      }
+      return notice.getBoundingClientRect().top - button.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(8);
   });
 
   test('権限のない利用者（閲覧者）には、「影響を確認」を出さない。サーバー側でも拒否する（403）', async ({
