@@ -51,6 +51,16 @@ async function openAddUser(page: Page): Promise<void> {
 }
 
 const editForm = (page: Page) => page.getByTestId('user-edit');
+const passwordForm = (page: Page) => page.getByTestId('password-change-form');
+/** パスワードの変更は、ダイアログで行う。行の「パスワードの変更」で開き、新しいパスワード（確認も同じ）を入れる。 */
+async function openPasswordDialog(page: Page, userId: string): Promise<void> {
+  await rowOf(page, userId).getByRole('button', { name: 'パスワードの変更' }).click();
+  await expect(passwordForm(page)).toBeVisible();
+}
+async function fillNewPassword(page: Page, password: string, confirm = password): Promise<void> {
+  await passwordForm(page).getByLabel('新しいパスワード', { exact: true }).fill(password);
+  await passwordForm(page).getByLabel('新しいパスワード（確認）').fill(confirm);
+}
 const notice = locatorOf('users-notice');
 
 async function openUsers(page: Page, user?: Parameters<typeof openAs>[2]): Promise<void> {
@@ -244,10 +254,13 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await addUser(request, USER_B);
     await openUsers(page);
 
-    await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
-    await editForm(page).getByLabel('パスワード').fill('Changed-Pw1');
-    await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await openPasswordDialog(page, USER_B.userId);
+    await expect(passwordForm(page).getByLabel('現在のパスワード')).toHaveCount(0);
+    await fillNewPassword(page, 'Changed-Pw1');
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(notice(page)).toContainText(
+      `${USER_B.userName}のパスワードを変更しました。決めたパスワードは一時のもの`,
+    );
 
     const other = await newUserSession(browser, testInfo, 'user-b');
     await tryLogin(other.page, USER_B);
@@ -473,7 +486,7 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await expect(rows(page)).toHaveCount(1);
   });
 
-  test('編集で、パスワードを変更する場合に条件を満たさなければエラー（空のままなら、変更しない）', async ({
+  test('パスワードの変更で、条件を満たさない・確認が一致しなければエラー（送らず、パスワードは変わらない）', async ({
     page,
     request,
     browser,
@@ -481,16 +494,23 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await prepareApp(request);
     await addUser(request, USER_B);
     await openUsers(page);
-    await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
-    await editForm(page).getByLabel('パスワード').fill('short');
+    await openPasswordDialog(page, USER_B.userId);
+    await fillNewPassword(page, 'short');
 
-    await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(editForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
-    await editForm(page).getByLabel('パスワード').fill('');
-    await editForm(page).getByRole('button', { name: '保存' }).click();
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(
+      passwordForm(page).locator('[data-field="newPassword"] .field-error'),
+    ).toBeVisible();
+    await fillNewPassword(page, 'Changed-Pw1', 'Changed-Pw2');
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(
+      passwordForm(page).locator('[data-field="confirmPassword"] .field-error'),
+    ).toBeVisible();
+    await passwordForm(page).getByRole('button', { name: 'キャンセル' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
-    // 空のままなら、パスワードは変わらない → 元のパスワードでログインできる
+    await expect(passwordForm(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    // 送っていないため、パスワードは変わらない → 元のパスワードでログインできる
     const other = await newUserSession(browser, testInfo, 'user-b');
     await tryLogin(other.page, USER_B);
     await expect(other.page.getByText(USER_B.userName, { exact: true })).toBeVisible();
@@ -682,7 +702,8 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
     await expect(editForm(page)).toBeVisible();
     await expect(editForm(page).getByLabel('ユーザー名')).toHaveValue(USER_B.userName);
-    await expect(editForm(page).getByLabel('パスワード')).toHaveValue('');
+    // パスワードは、修正ダイアログでは変えない（専用の「パスワードの変更」で行う）
+    await expect(editForm(page).getByLabel('パスワード')).toHaveCount(0);
     await expect(editForm(page).getByLabel('ロール')).toHaveValue('admin');
     await shot(page, testInfo, 'uc14-edit');
     await editForm(page).getByLabel('ユーザー名').fill('保存された名前');

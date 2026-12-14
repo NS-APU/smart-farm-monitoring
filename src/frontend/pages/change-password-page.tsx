@@ -7,10 +7,10 @@
  */
 
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { findPasswordPolicyViolation } from '@smart-farm/shared/schemas/auth';
 import { useAuth } from '../auth/auth-context.tsx';
 import { Field, FormError } from '../components/form-controls.tsx';
 import { HouseAndStrawberry } from '../components/illustration.tsx';
+import { validatePasswordChange } from '../components/password-change-dialog.tsx';
 import { PasswordInput } from '../components/password-input.tsx';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
@@ -22,31 +22,6 @@ const TEXT = MESSAGES.changePassword;
 export interface ChangePasswordPageProps {
   /** 管理者が決めたパスワードの変更が済むまで、ほかの画面へ移れない（変更が必要な利用者）。 */
   readonly forced?: boolean;
-}
-
-function validate(
-  current: string,
-  next: string,
-  confirm: string,
-): Readonly<Record<string, string>> {
-  const errors: Record<string, string> = {};
-  if (current === '') {
-    errors.currentPassword = TEXT.currentRequired;
-  }
-  if (next === '') {
-    errors.newPassword = TEXT.newRequired;
-  } else {
-    const violation = findPasswordPolicyViolation(next);
-    if (violation !== null) {
-      errors.newPassword = violation;
-    } else if (next === current) {
-      errors.newPassword = TEXT.sameAsCurrent;
-    }
-  }
-  if (confirm !== next && errors.newPassword === undefined) {
-    errors.confirmPassword = TEXT.confirmMismatch;
-  }
-  return errors;
 }
 
 export function ChangePasswordPage(props: ChangePasswordPageProps): ReactNode {
@@ -62,7 +37,7 @@ export function ChangePasswordPage(props: ChangePasswordPageProps): ReactNode {
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
-    const found = validate(current, next, confirm);
+    const found = validatePasswordChange(current, next, confirm);
     setClientErrors(found);
     if (Object.keys(found).length > 0) {
       return;
