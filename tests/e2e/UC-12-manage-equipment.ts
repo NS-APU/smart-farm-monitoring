@@ -1130,7 +1130,8 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     const userForm = page.getByTestId('user-add');
     await userForm.getByLabel('ユーザーID').fill(USER_B.userId);
     await userForm.getByLabel('ユーザー名').fill(USER_B.userName);
-    await userForm.getByLabel('パスワード').fill(USER_B.password);
+    await userForm.getByLabel(/^パスワード(?!の確認)/).fill(USER_B.password);
+    await userForm.getByLabel('パスワードの確認').fill(USER_B.password);
     await userForm.getByLabel('ロール').selectOption(USER_B.role);
     await userForm.getByRole('button', { name: '登録する' }).click();
     await expect(page.getByTestId('users-notice')).toHaveText('登録しました');

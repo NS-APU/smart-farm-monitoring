@@ -51,7 +51,8 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     const addForm = page.getByTestId('user-add');
     await addForm.getByLabel('ユーザーID').fill(USER_B.userId);
     await addForm.getByLabel('ユーザー名').fill(USER_B.userName);
-    await addForm.getByLabel('パスワード').fill(USER_B.password);
+    await addForm.getByLabel(/^パスワード(?!の確認)/).fill(USER_B.password);
+    await addForm.getByLabel('パスワードの確認').fill(USER_B.password);
     await addForm.getByLabel('ロール').selectOption('admin');
     await addForm.getByRole('button', { name: '登録する' }).click();
     await expect(page.getByTestId('users-notice')).toHaveText('登録しました');
@@ -132,7 +133,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
 
     // UC-14: Aが、Bを削除する（確認を求める）
     await userRow(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
-    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーを削除しますか');
+    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーの削除');
     await shot(page, testInfo, 'scenario-onboarding-a-confirm');
     await confirmDialog(page, '削除');
     await expect(page.getByTestId('users-notice')).toHaveText('削除しました');

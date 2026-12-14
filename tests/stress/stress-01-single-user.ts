@@ -1316,7 +1316,8 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByRole('button', { name: 'ユーザーの登録' }).click();
   await userAdd.getByLabel('ユーザーID').fill('stress-added-user');
   await userAdd.getByLabel('ユーザー名').fill('負荷試験の追加ユーザー');
-  await userAdd.getByLabel('パスワード').fill('Dummy-Passw0rd-added1');
+  await userAdd.getByLabel(/^パスワード(?!の確認)/).fill('Dummy-Passw0rd-added1');
+  await userAdd.getByLabel('パスワードの確認').fill('Dummy-Passw0rd-added1');
   await m(
     'UC-14',
     'ユーザーを登録する（ユーザーID・ユーザー名・パスワードを入力して「登録する」）',
