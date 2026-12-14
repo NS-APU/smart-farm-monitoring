@@ -15,8 +15,9 @@ import {
   AUDIT_TARGET_TYPES,
   type AuditLogListItem,
 } from '@smart-farm/shared/schemas/audit';
+import type { PublicUser } from '@smart-farm/shared/schemas/auth';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import { listAuditLogs } from '../api/management-endpoints.ts';
+import { listAuditLogs, listUsers } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { AuditValue } from '../components/audit-value.tsx';
@@ -98,6 +99,26 @@ function targetNameOf(
   return undefined;
 }
 
+/**
+ * 変更者の選択肢（「ユーザー名（ID）」）。ユーザーの一覧を読めていない（権限がない・読み込み中）ときは、undefined（入力欄にする）。
+ * 絞り込み中の ID が一覧にない（削除済みの利用者。URL で指定）ときは、その ID も選べるようにする。
+ */
+function actorOptionsOf(
+  users: readonly PublicUser[] | undefined,
+  actor: string,
+): { value: string; label: string }[] | undefined {
+  if (users === undefined) {
+    return undefined;
+  }
+  const options = users.map((user) => ({
+    value: user.userId,
+    label: userLabel(user.userId, user.userName),
+  }));
+  return actor === '' || options.some((option) => option.value === actor)
+    ? options
+    : [...options, { value: actor, label: actor }];
+}
+
 export function EntryHistoryPage(): ReactNode {
   const { api } = useAuth();
   const canRead = usePermission('audit:read');
@@ -157,6 +178,14 @@ export function EntryHistoryPage(): ReactNode {
     direction,
     cursor,
   ]);
+  // 変更者の選択肢。ユーザーの一覧を読む権限（user:manage）があるときだけ、一覧から選ぶ（一度だけ読む）。ないときは、ID を入力する
+  const canListUsers = usePermission('user:manage');
+  const fetchUsers = useCallback(
+    async () => (canListUsers ? listUsers(api) : undefined),
+    [api, canListUsers],
+  );
+  const { data: userList } = usePolling(fetchUsers, null);
+  const actorOptions = actorOptionsOf(userList?.items, actor);
   // 対象を絞った表示は、期間内の履歴を読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
   const { data, error, reload, version } = usePolling(
     fetchPage,
@@ -295,13 +324,25 @@ export function EntryHistoryPage(): ReactNode {
                 query.set({ targetType: value });
               }}
             />
-            <InputFilter
-              label={TEXT.actor}
-              value={query.get('actor')}
-              onChange={(value) => {
-                query.set({ actor: value });
-              }}
-            />
+            {actorOptions === undefined ? (
+              <InputFilter
+                label={TEXT.actor}
+                value={query.get('actor')}
+                onChange={(value) => {
+                  query.set({ actor: value });
+                }}
+              />
+            ) : (
+              <SelectFilter
+                label={TEXT.actor}
+                value={actor}
+                withAll
+                options={actorOptions}
+                onChange={(value) => {
+                  query.set({ actor: value });
+                }}
+              />
+            )}
             <InputFilter
               label={MESSAGES.form.from}
               type="date"

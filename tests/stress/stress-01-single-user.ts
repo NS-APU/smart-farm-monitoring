@@ -719,13 +719,13 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-18', '変更者「stress-user-03」で絞り込む', '変更履歴（SC-08）', 'screen', {
     act: async () => {
       await page.getByLabel('操作種別').selectOption('');
-      await page.getByLabel('変更者').fill('stress-user-03');
+      await page.getByLabel('変更者').selectOption('stress-user-03');
     },
     respond: () => expectEveryRowContains(rowsOf(page, 'audit-row'), 'stress-user-03'),
   });
   await m('UC-18', '絞り込みを解除し、次のページを開く', '変更履歴（SC-08）', 'screen', {
     act: async () => {
-      await page.getByLabel('変更者').fill('');
+      await page.getByLabel('変更者').selectOption('');
       await page.getByRole('button', { name: '次へ' }).click();
     },
     respond: async () => {
