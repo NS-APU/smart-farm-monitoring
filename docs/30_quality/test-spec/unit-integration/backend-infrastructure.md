@@ -9,7 +9,7 @@
 - `src/backend/infrastructure/local/clocks.ts`（`createSystemClock`・`createControllableClock`。システム時計と、固定・設定・進行ができる時計）
 - `src/backend/infrastructure/local/ids.ts`（`createSequentialIdGenerator`・`createUuidGenerator`。識別子の生成）、`env-secret.ts`（`createEnvSecretPort`。環境変数 `SECRET_<参照名>` から秘密情報を読む）、`faults.ts`（`createFaultController`。停止・遅延・拒否の再現の設定）
 - `src/backend/infrastructure/local/password-hasher.ts`（`hashPassword`・`verifyPassword`。ソルトつきハッシュ）、`initial-user.ts`（`ensureInitialUser`。最初のユーザーの作成）、`local-auth.ts`（`createLocalAuth`。ローカルの認証（AuthPort）。ログイン・トークン・リフレッシュ・ログアウト・失敗回数の制限）
-- `src/backend/infrastructure/local/mock-file-server.ts`（`createDirectoryFileSource`。ファイルサーバーのモック）、`mock-federation.ts`（`createMockFederation`。農業情報基盤のモック）、`dummy-web-push.ts`（`createDummyWebPush`。Web Push のダミー）
+- `src/backend/infrastructure/local/mock-federation.ts`（`createMockFederation`。農業情報基盤のモック）、`dummy-web-push.ts`（`createDummyWebPush`。Web Push のダミー）
 - `src/backend/infrastructure/local/local-repositories.ts`（`createLocalRepositories`。メモリ上のリポジトリ。認証・最初のユーザーのテストの準備に使う）
 - `src/backend/infrastructure/format-profiles/declarative-profile.ts`（`createDefaultFormatProfileRegistry`・`createDeclarativeProfile`・`createFormatProfileRegistry`。ロボット JSON・環境センサー JSON の読み取り）
 - `src/backend/infrastructure/logging/json-logger.ts`（`createJsonLogger`・`maskSensitiveFields`・`STDOUT_SINK`。構造化ログ）
@@ -18,13 +18,13 @@
 ### 概要
 
 - ローカル実行用のアダプタ（ポートの実装）の振る舞いを、ポートの契約に沿って検証する単体テスト。Repository 以外のアダプタの契約は、本ファイルで検証する（Repository は `repository-contract.test.ts`）。
-- 共通の準備: 固定の現在時刻 `NOW`（2026-10-09T03:00:00Z）で `createControllableClock(NOW)` を作り、時刻を進める操作はこの時計で行う（実時間は待たない）。メモリ上のリポジトリは `createLocalRepositories`。ファイルサーバーのモックは、テストごとの一時ディレクトリ（`robot/` に `a.json`・`b.json`、サブディレクトリ `subdir`）に作る。FormatProfile のテストは、`tests/fixtures/file-server/` の合成データ（`robot/robot-sample-001.json`・`robot-sample-002-partial.json`・`robot-sample-003-broken.json`、`environment-sensor/sensor-sample-001.csv`・`sensor-sample-002-invalid.csv`・`sensor-sample-003-bad-header.csv`）を読む。ロボット ID・センサー ID は `tests/support/builders.ts` の `ROBOT_ID`・`SENSOR_ID`。
+- 共通の準備: 固定の現在時刻 `NOW`（2026-10-09T03:00:00Z）で `createControllableClock(NOW)` を作り、時刻を進める操作はこの時計で行う（実時間は待たない）。メモリ上のリポジトリは `createLocalRepositories`。FormatProfile のテストは、`tests/fixtures/file-server/` の合成データ（`robot/robot-sample-001.json`・`robot-sample-002-partial.json`・`robot-sample-003-broken.json`・`robot-sample-004-no-timestamp.json`、`environment-sensor/sensor-sample-001.json`・`sensor-sample-002-invalid.json`・`sensor-sample-003-bad-structure.json`）を読む。ロボット ID・センサー ID は `tests/support/builders.ts` の `ROBOT_ID`・`SENSOR_ID`。
 - パスワード・秘密情報には、明らかにダミーの値（`Dummy-Passw0rd-a`・`dummy-secret` など）を使う。
 - 実時間に依存するテストは、システム時計（U-adapters-001。5ms 待つ）と、固定を解除した時計（U-adapters-005・006。20ms 待つ）のみ。
 
 ### 関連する UC
 
-UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイルは、UC-08・09 の FormatProfile・ファイルサーバーのモック、UC-11 の農業情報基盤のモック、UC-13 のローカルの認証を担う。ファイルサーバーのモックの接続テストは UC-15 の接続テスト、Web Push のダミーの配信・購読の無効は UC-23 の通知の配信に関わる。最初のユーザーの作成は UC-13・UC-14 の事前条件。時計・識別子・秘密情報・停止の再現・構造化ログ・合成データは、UC に直接対応しない基盤: 開発・テスト用の差し替え部品）。
+UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイルは、UC-08・09 の FormatProfile、UC-11 の農業情報基盤のモック、UC-13 のローカルの認証を担う。Web Push のダミーの配信・購読の無効は UC-23 の通知の配信に関わる。最初のユーザーの作成は UC-13・UC-14 の事前条件。時計・識別子・秘密情報・停止の再現・構造化ログ・合成データは、UC に直接対応しない基盤: 開発・テスト用の差し替え部品）。
 
 ### テスト詳細
 
@@ -104,17 +104,17 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 
 #### FormatProfile（ロボット JSON・環境センサー JSON）
 
-前提: `createDefaultFormatProfileRegistry` から `robot-json`・`environment-sensor-csv` を取得（なければテスト全体を失敗させる）。
+前提: `createDefaultFormatProfileRegistry` から `robot-json`・`environment-sensor-json` を取得（なければテスト全体を失敗させる）。
 
 | ID             | テスト名                                                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | U-adapters-044 | ロボットデータ: JSON として読み取れない ファイルは、形式違いとして扱う                                 | （`it.each` 1件目）値 `robot-sample-003-broken.json`（途中で切れた JSON）。`parse` が `FormatError` を投げる                                                                                                                                                                           |
-| U-adapters-045 | ロボットデータ: 記録の配列がない ファイルは、形式違いとして扱う                                        | （2件目）値 `{"robotId":"R","other":[]}`。`parse` が `FormatError`                                                                                                                                                                                                                     |
-| U-adapters-046 | ロボットデータ: 設備の識別子がない ファイルは、形式違いとして扱う                                      | （3件目）値 `{"records":[]}`。`parse` が `FormatError`                                                                                                                                                                                                                                 |
-| U-adapters-047 | ロボットデータ: 設備の識別子が空 ファイルは、形式違いとして扱う                                        | （4件目）値 `{"robotId":"","records":[]}`。`parse` が `FormatError`                                                                                                                                                                                                                    |
-| U-adapters-048 | ロボットデータ: トップが配列 ファイルは、形式違いとして扱う                                            | （5件目）値 `[]`。`parse` が `FormatError`                                                                                                                                                                                                                                             |
-| U-adapters-052 | 環境センサー: 見出し行がない ファイルは、形式違いとして扱う                                            | （`it.each` 1件目）値 空文字。`parse` が `FormatError`                                                                                                                                                                                                                                 |
-| U-adapters-053 | 環境センサー: 見出しが仕様と異なる ファイルは、形式違いとして扱う                                      | （2件目）値 `sensor-sample-003-bad-header.csv`（見出し `id,time,temp`）。`parse` が `FormatError`                                                                                                                                                                                      |
+| U-adapters-045 | ロボットデータ: トップが配列 ファイルは、形式違いとして扱う | （2件目）値 `[]`。`parse` が `FormatError` |
+| U-adapters-046 | ロボットデータ: トップが数値 ファイルは、形式違いとして扱う | （3件目）値 `1`。`parse` が `FormatError` |
+| U-adapters-047 | ロボットデータ: 空のオブジェクト（計測日時も項目もない） ファイルは、形式違いとして扱う | （4件目）値 `{}`。`parse` が `FormatError` |
+| U-adapters-048 | ロボットデータ: 旧構造（設備の識別子 + 記録の配列。読まない） ファイルは、形式違いとして扱う | （5件目）値 `{"robotId":"R","records":[{"timestamp":"2026-10-09T01:00:00Z","harvestCount":1}]}`。`parse` が `FormatError` |
+| U-adapters-052 | 環境センサー: JSON として読み取れない ファイルは、形式違いとして扱う | （`it.each` 1件目）値 `header,only\n1,2\n`。`parse` が `FormatError` |
+| U-adapters-053 | 環境センサー: 空の ファイルは、形式違いとして扱う | （2件目）値 空文字。`parse` が `FormatError` |
 | U-adapters-055 | 設定が不正な FormatProfile は作れない                                                                  | `createDeclarativeProfile({ profileId: 'x' })`（他の設定なし）が例外を投げる                                                                                                                                                                                                           |
 | U-adapters-056 | 設定から FormatProfile の一覧を作り、識別子で引ける                                                    | `createFormatProfileRegistry([robot]).get('robot-json')` が `robot` と同一のオブジェクト                                                                                                                                                                                               |
 
@@ -244,9 +244,12 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-data-backup-003 | データファイルのバックアップ・復元 | 壊れたファイル・版が新しいファイル・存在しないファイルは、バックアップしない |
 | U-data-backup-004 | データファイルのバックアップ・復元 | 復元: 現在のファイルを退避してから、バックアップで置き換える。現在のファイルがなければ、退避なし |
 | U-data-backup-005 | データファイルのバックアップ・復元 | 復元: 壊れたバックアップでは、現在のファイルに触れない |
+| U-data-backup-009 | データファイルのバックアップ・復元 | バックアップは、所有者のみが読み書きできる権限で作る |
 | U-data-backup-006 | コマンド（pnpm data:backup） | backup・list・restore の一連の操作ができる |
 | U-data-backup-007 | コマンド（pnpm data:backup） | 使い方の誤り（コマンドなし・不正な keep・復元のファイル名の不正）は、終了コード 2。失敗は、終了コード 1 |
 | U-data-backup-008 | コマンド（pnpm data:backup） | 環境変数がなければ、既定の場所（.local-data）を使う |
+
+U-data-backup-009 は、ファイルの権限（モード）を確かめるため、Windows では実行しない（`it.skipIf(process.platform === 'win32')`）。
 
 ## `tests/unit/backend/infrastructure/dynamodb/keys-cursor-merge.test.ts`
 
@@ -709,11 +712,14 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-store-and-logging-hardening-001 | データファイルの読み込み | 版が、このアプリより新しいファイルは、読み込まず、原因を示すエラーにする。元のファイルは残し、控えを作る |
 | U-store-and-logging-hardening-002 | データファイルの読み込み | 壊れたファイル（JSON でない・値がスキーマに合わない）は、明確なエラーにし、控えを残す（自動では消さない） |
 | U-store-and-logging-hardening-003 | データファイルの読み込み | 版が現在と同じ、または版の記載がないファイルは読み込める |
+| U-store-and-logging-hardening-009 | データファイルの権限 | データファイルは所有者のみ、ディレクトリも所有者のみが読み書きできる権限で作る |
 | U-store-and-logging-hardening-004 | 書き込みの失敗 | タイマーでの書き込みが失敗しても、例外でプロセスを落とさず、通知して、メモリ上の変更を保持し、再び書き込む |
 | U-store-and-logging-hardening-005 | 書き込みの失敗 | onFlushError がなくても、タイマーの失敗で例外を投げない。明示的な flush は、失敗を呼び出し元へ伝える |
 | U-store-and-logging-hardening-006 | ロガー | ネストした秘密情報（ヘッダーの authorization など）も、値をマスクする |
 | U-store-and-logging-hardening-007 | ロガー | 循環参照・BigInt・Error・Date・関数を含む値でも、例外を投げずに出力する |
 | U-store-and-logging-hardening-008 | ロガー | 深すぎる値は切り詰める。値の取得で例外を投げるプロパティがあっても、出力の失敗で呼び出し元を止めない |
+
+U-store-and-logging-hardening-009 は、ファイルの権限（モード）を確かめるため、Windows では実行しない（`it.skipIf(process.platform === 'win32')`）。
 
 ## `tests/unit/backend/infrastructure/web-push-library-sender.test.ts`
 

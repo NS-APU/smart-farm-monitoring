@@ -61,7 +61,7 @@
 
 ### 対象のコード
 
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`・`DEFAULT_CRITERIA_VERSION`。観点ごとの判断基準の既定値。呼ぶたびに `structuredClone` した複製を返す）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`・`DEFAULT_CRITERIA_VERSION`。観点ごとの判断基準の既定値。呼ぶたびに、判断基準と閾値を複製（`copyOf`）した新しいオブジェクトを返す）
 - `src/backend/domain/evaluation/scope-evaluator.ts`（`evaluateScope`・`SHORT_HORIZON_HOURS`。評価の単位の全観点・全期間の評価の下書きを作る）、`src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`）
 - `src/backend/domain/status-code.ts`（`describeRobotState`。ステータスコードから走行・停止、姿勢異常、故障を判定する）
 - `src/backend/domain/notification-rules.ts`（通知すべき状態の変化の判定、重複抑制のキー・期間、通知メッセージの組み立て）
@@ -133,7 +133,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 
 #### 通知の規則
 
-共通: 通知すべき状態の変化は `isNotifiableTransition(直前, 新しい状態)`（直前は null か最終ステータス）で判定し、新しい状態が CAUTION か ERROR で、かつ直前と異なるときだけ true。
+共通: `src/backend/domain/notification-rules.ts` の、通知の単位（`isStatusChangeNotificationUnit`）・重複抑制のキー（`buildStatusChangeDedupKey`・`buildIngestionFailureDedupKey`）・抑制の期間（`isWithinSuppression`）・通知の文面（`buildStatusChangeMessage`・`buildIngestionFailureMessage`）・評価の種類の選び方（`selectStatusChangeHorizon`）を検証する。状態の変化を通知するかの判定（`isNotifiableStatusChange`）は、`status-change-notification.test.ts` の節で扱う。
 
 | ID                 | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                             |
 | ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -599,7 +599,7 @@ Web Push の配信の規則（ADR-0019 の D-38）の単体テスト。 配信�
 
 ### 概要
 
-保存済みの評価結果の再判定（`rejudgeStatus`。SC-13-2。判断基準の影響のプレビュー）。 検証: 「閾値 A で評価した結果のメトリクスを、閾値 B で再判定した結果」と「閾値 B で評価した結果」が、一致すること。 （プレビューと実際の評価で、判定のロジックが 1 か所であることの確認）
+保存済みの評価結果の再判定（`rejudgeStatus`。SC-13-2。判断基準の影響のプレビュー）。 検証: 「閾値 A で評価した結果のメトリクスを、閾値 B で再判定した結果」と「閾値 B で評価した結果」が、一致すること。 （プレビューと実際の評価で、判定のロジックが 1 か所であることの確認）。ステータスコードのカテゴリを使う観点は、「現在」（短期）で評価・再判定する。
 
 ### 詳細を持たないテスト
 
@@ -607,7 +607,7 @@ Web Push の配信の規則（ADR-0019 の D-38）の単体テスト。 配信�
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-rejudge-001 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 〈…〉: 欠損・0・境界値・ステータスコードのカテゴリを含む入力と、閾値の組み合わせで、一致する（ステータスコードを使う観点は、「現在」〔短期〕で評価・再判定する） |
+| U-rejudge-001 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 〈…〉: 欠損・0・境界値・ステータスコードのカテゴリを含む入力と、閾値の組み合わせで、一致する |
 | U-rejudge-002 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 境界値: 閾値ちょうどの値は、上限型は以上、下限型は未満、範囲型は [正常下限, 正常上限) で、評価と一致する |
 | U-rejudge-003 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 「不明」の結果は、閾値を変えても「不明」のまま（未取得・算出できない・観測値がない） |
 | U-rejudge-004 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 環境適応性の部分判定: 一部の指標だけ取得できているとき、取得できた指標だけで再判定する |
@@ -862,7 +862,7 @@ UC-01〜UC-04・UC-19・UC-21（観点の定義は、評価・ダッシュボー
 
 - `src/backend/domain/evaluation/engine.ts`（`evaluateHorizon`。観点1つ・1つの期間の評価。必要な入力が未取得なら「不明」、指標ごとに判断基準で判定して最も悪い判定を最終ステータスにする）
 - `src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`・`VIEWPOINT_DEFINITIONS`。10観点の定義の一覧）、同 `viewpoints/robot-viewpoints.ts`・`operation-viewpoints.ts`・`house-viewpoints.ts`・`helpers.ts`（観点ごとのメトリクスの算出式）
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`。判断基準の既定値）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。判断基準の既定値）
 - `src/backend/domain/evaluation/messages.ts`（`CUSTOM_CRITERIA_NOTE`・`UNKNOWN_ACTION`、診断メッセージ・推奨アクションの文言）
 
 ### 概要

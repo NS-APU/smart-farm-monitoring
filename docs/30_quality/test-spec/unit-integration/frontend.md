@@ -54,7 +54,7 @@
 | ID               | テスト名                                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | U-api-client-001 | 認証トークンとクエリ（未指定は除く）を付けて呼び出し、応答をスキーマで検証して返す   | 前提: セッションは WORKER_LOGIN、応答は `{value:3}`。操作: `api.request('/items', {query:{a:1, b:undefined, c:'x'}, schema})`。期待結果: 戻り値は `{value:3}`。記録した要求は GET・`/items`・Authorization は `Bearer access-token-1`。クエリは a=`1`、c=`x`、b は含まれない                                             |
-| U-api-client-002 | 本文つきの操作は JSON で送る。応答の本文がない操作は undefined を返す                | 前提: 応答は 204（本文なし）。操作: `api.command('/items', {method:'POST', body:{a:1}})`。期待結果: 記録した要求が POST で本文 `{a:1}`（JSON として送られ、スタブ側で解析された値）。（「undefined を返す」ことのアサーションはない。テスト名と検証内容の差を参照）                                                      |
+| U-api-client-002 | 本文つきの操作は JSON で送る。応答の本文がない操作は undefined を返す                | 前提: 応答は 204（本文なし）。操作: `api.command('/items', {method:'POST', body:{a:1}})`。期待結果: 記録した要求が POST で本文 `{a:1}`（JSON として送られ、スタブ側で解析された値）。（「undefined を返す」ことのアサーションはない）                                                      |
 | U-api-client-003 | 認証が不要な呼び出し（anonymous）には、トークンを付けない                            | 前提: セッションは WORKER_LOGIN。操作: `request('/items', {schema, anonymous:true})`。期待結果: 記録した要求の Authorization が null                                                                                                                                                                                     |
 | U-api-client-004 | セッションがなければ、トークンを付けず、401 でも更新を試みない                       | 前提: セッションなし（null）、応答は 401 `UNAUTHENTICATED`「認証が必要です」。操作: `request('/items')`。期待結果: status 401・code `UNAUTHENTICATED` で reject。呼び出しは1回だけ（更新の呼び出しなし）、Authorization は null、`onSessionExpired` は呼ばれない                                                         |
 | U-api-client-005 | エラー応答（共通形式）は、コード・メッセージ・項目ごとのエラーを持つ ApiError にする | 前提: 400 で `{error:{code:'VALIDATION_ERROR', message:'入力内容に誤りがあります', fields:[{name:'a', message:'b'}]}}`。操作: `request('/items')`。期待結果: reject された値が `ApiError` のインスタンスで、status 400・code `VALIDATION_ERROR`・message「入力内容に誤りがあります」・fields `[{name:'a', message:'b'}]` |
@@ -325,7 +325,7 @@ UC-13（ログイン・ログアウト。SC-01。describe 名に記載）、UC-0
 - `src/frontend/components/line-chart.tsx`（折れ線グラフ `LineChart`。SVG）
 - `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG）
 - `src/shared/criteria-text.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う）
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
 
 ### 概要
 

@@ -19,7 +19,7 @@
 ### 対象のコード
 
 - `src/shared/criteria-text.ts`（判断基準の表示用の変換。`formatThreshold`（閾値の整形）、`describeCriterionRows`（正常・注意・異常の条件の文言）、`criterionBands`（グラフの背景の帯））
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`。テストの入力に使う判断基準の既定値）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。テストの入力に使う判断基準の既定値）
 - `src/shared/constants/observation-labels.ts`（観測値の取得元・状態の表示名 `OBSERVATION_SOURCE_LABELS`・`OBSERVATION_QUALITY_LABELS`）
 
 ### 概要
