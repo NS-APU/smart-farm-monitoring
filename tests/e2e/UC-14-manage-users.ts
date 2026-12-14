@@ -670,7 +670,7 @@ test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・
     await openAs(page, '/', GENERAL);
 
     await goToUserMenu(page, 'ユーザー名の変更');
-    await expect(page.getByRole('heading', { name: 'ユーザー名の変更', level: 1 })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'ユーザー名の変更' })).toBeVisible();
     await expect(page.getByTestId('profile-user-id')).toHaveText(GENERAL.userId);
     await expect(page.getByLabel('ユーザー名', { exact: true })).toHaveValue(GENERAL.userName);
     await expect(page.getByLabel('ロール')).toHaveCount(0);
