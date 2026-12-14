@@ -167,6 +167,37 @@ test.describe('基本フロー: ログインし、利用し、ログアウトす
     expect(text).not.toMatch(/@|\d{2,4}-\d{2,4}-\d{3,4}/);
   });
 
+  test('PC 幅でも、システムの目的の説明文は、短い行を残さずに折り返し、ログインの枠は、画面の縦の中心にある', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await expect(page.getByText(PURPOSE_MESSAGE)).toBeVisible();
+
+    // 行ごとの幅（同じ縦位置の矩形をまとめる）。最も短い行が、最も長い行の 6 割以上
+    const lineWidths = await page.getByText(PURPOSE_MESSAGE).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = new Map<number, { left: number; right: number }>();
+      for (const rect of range.getClientRects()) {
+        const top = Math.round(rect.top);
+        const line = lines.get(top);
+        lines.set(top, {
+          left: Math.min(line?.left ?? rect.left, rect.left),
+          right: Math.max(line?.right ?? rect.right, rect.right),
+        });
+      }
+      return [...lines.values()].map((line) => line.right - line.left);
+    });
+    expect(lineWidths.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...lineWidths) / Math.max(...lineWidths)).toBeGreaterThanOrEqual(0.6);
+
+    const form = await page.locator('.login-form').boundingBox();
+    expect(form).not.toBeNull();
+    const center = (form?.y ?? 0) + (form?.height ?? 0) / 2;
+    expect(Math.abs(center - 400)).toBeLessThanOrEqual(2);
+  });
+
   test('ログイン済みで、ログイン画面を開くと、ダッシュボードへ移る', async ({ page }) => {
     await page.goto('/');
     await loginViaUi(page);
