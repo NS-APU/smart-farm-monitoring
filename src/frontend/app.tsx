@@ -9,7 +9,6 @@ import { AuthProvider, useAuth } from './auth/auth-context.tsx';
 import { AppLayout } from './components/app-layout.tsx';
 import { ErrorBoundary } from './components/error-boundary.tsx';
 import { ChangePasswordPage } from './pages/change-password-page.tsx';
-import { ProfilePage } from './pages/profile-page.tsx';
 import { LoadingView } from './components/state-views.tsx';
 import { DashboardPage } from './pages/dashboard-page.tsx';
 import { LoginPage, loginRedirectPath } from './pages/login-page.tsx';
@@ -48,9 +47,6 @@ const StatusCodesPage = lazy(() =>
 const UsersPage = lazy(() =>
   import('./pages/users-page.tsx').then((module) => ({ default: module.UsersPage })),
 );
-const PushSettingsPage = lazy(() =>
-  import('./pages/push-settings-page.tsx').then((module) => ({ default: module.PushSettingsPage })),
-);
 
 /** 画面の一覧（機能仕様書 2.1）。 */
 export const SCREEN_ROUTES: readonly RouteDefinition[] = [
@@ -73,9 +69,6 @@ export const SCREEN_ROUTES: readonly RouteDefinition[] = [
   { path: PATHS.settingsIngestion, render: () => <IngestionPage /> },
   { path: PATHS.settingsStatusCodes, render: () => <StatusCodesPage /> },
   { path: PATHS.settingsUsers, render: () => <UsersPage /> },
-  { path: PATHS.settingsPush, render: () => <PushSettingsPage /> },
-  { path: PATHS.changePassword, render: () => <ChangePasswordPage /> },
-  { path: PATHS.profile, render: () => <ProfilePage /> },
 ];
 
 function Redirect(props: { readonly to: string }): ReactNode {
@@ -101,7 +94,7 @@ function AppRoutes(): ReactNode {
   }
   // 管理者が決めたパスワードの変更が済むまでは、変更の画面だけを表示する（ほかの画面・メニューへ移れない。D-45）
   if (user.mustChangePassword) {
-    return <ChangePasswordPage forced />;
+    return <ChangePasswordPage />;
   }
   if (pathname === PATHS.login) {
     // ログイン済みでログイン画面を開いた（ログインの直後・ブックマークなど）。戻り先への遷移は、LoginPage の 1 か所だけで行う

@@ -117,7 +117,7 @@ describe('ユーザーメニュー: 表示', () => {
 });
 
 describe('ユーザーメニュー: 項目と操作', () => {
-  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定（リンク）、テーマ（3 項目）、ライセンス・ログアウト（ボタン）を、この順に示す', async () => {
+  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定・ライセンス（いずれも、ダイアログを開くボタン）、テーマ（3 項目）、ログアウトを、この順に示す', async () => {
     renderApp();
 
     const menu = await openMenu();
@@ -130,11 +130,12 @@ describe('ユーザーメニュー: 項目と操作', () => {
       'ライセンス',
       'ログアウト',
     ]);
-    expect(items.map((item) => item.tagName)).toEqual(['A', 'A', 'A', 'BUTTON', 'BUTTON']);
-    expect(items.slice(0, 3).map((item) => item.getAttribute('href'))).toEqual([
-      '/profile',
-      '/change-password',
-      '/settings/push',
+    expect(items.map((item) => item.tagName)).toEqual([
+      'BUTTON',
+      'BUTTON',
+      'BUTTON',
+      'BUTTON',
+      'BUTTON',
     ]);
     expect(
       within(menu)
@@ -145,10 +146,10 @@ describe('ユーザーメニュー: 項目と操作', () => {
       'ユーザー名の変更',
       'パスワードの変更',
       '通知の設定',
+      'ライセンス',
       'システム（既定）',
       'ライト',
       'ダーク',
-      'ライセンス',
       'ログアウト',
     ]);
     expect((await findTrigger()).getAttribute('aria-expanded')).toBe('true');
@@ -158,45 +159,27 @@ describe('ユーザーメニュー: 項目と操作', () => {
     ['ユーザー名の変更', 'ユーザー名の変更'],
     ['パスワードの変更', 'パスワードの変更'],
     ['通知の設定', '通知の設定'],
-  ])('「%s」を選ぶと、その画面へ移り、メニューを閉じる', async (item, heading) => {
-    renderApp();
-    const menu = await openMenu();
+    ['ライセンス', 'ライセンス'],
+  ])(
+    '「%s」を選ぶと、ダイアログが開き、メニューを閉じる（画面は、移らない）',
+    async (item, title) => {
+      renderApp();
+      const menu = await openMenu();
 
-    fireEvent.click(within(menu).getByRole('menuitem', { name: item }));
+      fireEvent.click(within(menu).getByRole('menuitem', { name: item }));
 
-    expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeDefined();
-    expect(screen.queryByRole('menu')).toBeNull();
-  });
-
-  it('個人の設定の画面（通知の設定など）にいる間は、ユーザーのボタンと、メニューの該当の項目が、現在の画面を示す', async () => {
-    window.history.pushState(null, '', '/settings/push');
-    renderApp();
-    const trigger = await findTrigger();
-    await screen.findByRole('heading', { name: '通知の設定', level: 1 });
-    expect(trigger.getAttribute('aria-current')).toBe('page');
-
-    const menu = await openMenu();
-
-    expect(
-      within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.getAttribute('aria-current')),
-    ).toEqual([null, null, 'page', null, null]);
-  });
-
-  it('ほかの画面（ダッシュボードなど）では、現在の画面を示さない', async () => {
-    renderApp();
-    const trigger = await findTrigger();
-
-    expect(trigger.getAttribute('aria-current')).toBeNull();
-  });
+      expect(await screen.findByRole('dialog', { name: title })).toBeDefined();
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(window.location.pathname).toBe('/');
+    },
+  );
 });
 
 describe('ユーザーメニュー: キーボードと、閉じ方', () => {
   it('開くと、最初の項目にフォーカスがあり、↑↓・Home・End で、リンク・テーマ・ライセンス・ログアウトの全項目を移れる（端で折り返す）', async () => {
     renderApp();
     const menu = await openMenu();
-    const [profile, password, push, system, , , , logout] = menuItems(menu);
+    const [profile, password, push, licenses, system, , , logout] = menuItems(menu);
 
     await waitFor(() => {
       expect(document.activeElement).toBe(profile);
@@ -205,6 +188,8 @@ describe('ユーザーメニュー: キーボードと、閉じ方', () => {
     expect(document.activeElement).toBe(password);
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(push);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(licenses);
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(system);
     fireEvent.keyDown(menu, { key: 'Home' });

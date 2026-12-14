@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LoginResponse } from '@smart-farm/shared/schemas/auth';
 import { App } from '../../../src/frontend/app.tsx';
@@ -219,14 +219,13 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
 });
 
 describe('本人によるパスワードの変更（変更が必要でない利用者。FR-9.7）', () => {
-  it('ヘッダーのユーザーメニューの「パスワードの変更」から、変更の画面を開ける（共通のレイアウトの中）。変更すると、ダッシュボードへ戻る', async () => {
+  it('ヘッダーのユーザーメニューの「パスワードの変更」から、ダイアログで変更できる。変更すると、結果を示し、画面は、そのまま（ダッシュボード）', async () => {
     const { session } = renderApp({ session: WORKER_LOGIN, path: '/' });
 
     fireEvent.click(await screen.findByRole('button', { name: /^ログイン中のユーザー/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'パスワードの変更' }));
 
-    const main = await screen.findByRole('main');
-    expect(within(main).getByRole('heading', { name: 'パスワードの変更', level: 1 })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'パスワードの変更' })).toBeDefined();
     // 強制の案内は、出さない
     expect(screen.queryByText(/管理者が決めたパスワードは、一時のもの/)).toBeNull();
     fillForm('Dummy-Passw0rd-1', 'Dummy-Passw0rd-own');
@@ -234,7 +233,10 @@ describe('本人によるパスワードの変更（変更が必要でない利�
     await waitFor(() => {
       expect(session.current?.accessToken).toBe('access-token-2');
     });
-    expect(await screen.findByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
+    expect((await screen.findByTestId('password-change-done')).textContent).toContain(
+      'パスワードを変更しました',
+    );
+    expect(screen.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
   });
 });
 

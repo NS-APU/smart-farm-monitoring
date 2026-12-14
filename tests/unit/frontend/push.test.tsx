@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, within } from '@testing-library/react';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,7 +10,13 @@ import {
 } from '../../../src/frontend/push/browser-push.ts';
 import { usePushBrowser } from '../../../src/frontend/push/push-context.tsx';
 import { jsonResponse } from '../../support/frontend.ts';
-import { callsOf, errorBody, noContent, renderApp } from '../../support/management-frontend.ts';
+import {
+  callsOf,
+  errorBody,
+  noContent,
+  renderApp,
+  type Routes,
+} from '../../support/management-frontend.ts';
 
 const PUBLIC_KEY = 'ZHVtbXktcHVibGljLWtleQ';
 
@@ -355,16 +361,29 @@ const AVAILABLE = {
   isInvalidated: false,
 };
 
+/** ダイアログの中のアラート（背面の画面の、ほかのアラートと区別する）。 */
+async function dialogAlert(): Promise<HTMLElement> {
+  return within(await screen.findByRole('dialog', { name: '通知の設定' })).findByRole('alert');
+}
+
 beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
+
+/** 通知の設定のダイアログを、ヘッダーのユーザーメニューから開く。 */
+async function renderPushSettings(routes: Routes, options?: Parameters<typeof renderApp>[2]) {
+  const rendered = renderApp('/', routes, options);
+  fireEvent.click(await screen.findByRole('button', { name: /^ログイン中のユーザー/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '通知の設定' }));
+  await screen.findByRole('dialog', { name: '通知の設定' });
+  return rendered;
+}
 
 describe('通知の設定（UC-23。SC-15）', () => {
   it('無効のとき: 状態を「無効」と示し、有効にできる。有効にすると、許可を求めて購読し、サーバーへ登録する', async () => {
     let subscribed = false;
     const pushBrowser = fakePush();
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: subscribed }),
         'PUT /push-subscription': () => {
@@ -394,8 +413,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('購読が暗号鍵を返さない場合は、宛先だけを登録する（鍵のない購読。本文なしで配信される）', async () => {
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: false }),
         'PUT /push-subscription': () => noContent(),
@@ -414,8 +432,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('宛先は、この端末のものでサーバーに問い合わせる。サーバーが有効でも、この端末が購読していなければ無効', async () => {
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: true }) },
       { pushBrowser: fakePush({ endpoint: undefined }) },
     );
@@ -425,8 +442,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
 
   it('この端末が購読していれば、宛先を付けて問い合わせ、「有効」と示す。解除できる', async () => {
     let subscribed = true;
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: subscribed }),
         'DELETE /push-subscription': () => {
@@ -457,8 +473,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('宛先を取得できなくても、状態の確認は続ける（無効として扱う）。解除に宛先がなければ、宛先なしで解除する', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: true }) },
       { pushBrowser: fakePush({ currentEndpointFails: true }) },
     );
@@ -468,8 +483,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   it('解除の宛先がなければ（購読がなければ）、宛先なしで API を呼ぶ', async () => {
     const pushBrowser = fakePush({ endpoint: 'https://push.example.invalid/mine' });
     pushBrowser.unsubscribe = () => Promise.resolve(undefined);
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: true }),
         'DELETE /push-subscription': () => noContent(),
@@ -484,8 +498,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('解除に失敗した場合は、エラーを表示する', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse({ ...AVAILABLE, isSubscribed: true }),
         'DELETE /push-subscription': () => errorBody(500, 'INTERNAL_ERROR', '解除できません'),
@@ -495,12 +508,11 @@ describe('通知の設定（UC-23。SC-15）', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '解除する' }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe('解除できません');
+    expect((await dialogAlert()).textContent).toBe('解除できません');
   });
 
   it('ブラウザで通知が拒否されたとき: 有効にならない。許可の状態を反映して、案内を表示する', async () => {
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ requested: 'denied' }) },
     );
@@ -515,8 +527,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('すでに拒否されている場合は、有効にするボタンを押せない', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ permission: 'denied' }) },
     );
@@ -527,8 +538,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('ブラウザが未対応の場合は、その旨を示し、有効にできない', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ supported: false }) },
     );
@@ -541,8 +551,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('サーバーで Web Push を使えない（公開鍵の設定がない）場合は、その旨を示し、有効にできない', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () =>
           jsonResponse({
@@ -561,30 +570,28 @@ describe('通知の設定（UC-23。SC-15）', () => {
   });
 
   it('購読に失敗した場合は、内部の情報を含まない案内を表示する', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ subscribeFails: true }) },
     );
 
     fireEvent.click(await screen.findByRole('button', { name: '有効にする' }));
 
-    const alert = await screen.findByRole('alert');
+    const alert = await dialogAlert();
     expect(alert.textContent).toContain('Web Push 通知を設定できませんでした');
     expect(alert.textContent).not.toContain('内部の詳細');
   });
 
   it('状態の取得に失敗した場合は、エラーを表示する', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => errorBody(500, 'INTERNAL_ERROR', '取得できません') },
       { pushBrowser: fakePush() },
     );
-    expect((await screen.findByRole('alert')).textContent).toContain('取得できません');
+    expect((await dialogAlert()).textContent).toContain('取得できません');
   });
 
   it('実際のブラウザの機能を使う場合（jsdom は Web Push 未対応）は、未対応と示す', async () => {
-    renderApp('/settings/push', { 'GET /push-subscription': () => jsonResponse(AVAILABLE) });
+    await renderPushSettings({ 'GET /push-subscription': () => jsonResponse(AVAILABLE) });
     expect((await screen.findByTestId('push-limitation')).textContent).toContain(
       '対応していません',
     );
@@ -593,8 +600,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
 
 describe('通知の設定: iPhone・iPad のタブでの案内（SC-15-8）', () => {
   it('iOS・iPadOS の Safari のタブで開いているときは、「ホーム画面に追加して、アイコンから開き直してください」と案内する。有効にできない', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ supported: false, needsHomeScreen: true }) },
     );
@@ -611,8 +617,7 @@ describe('通知の設定: iPhone・iPad のタブでの案内（SC-15-8）', ()
   });
 
   it('それ以外の未対応（Web Push 非対応のブラウザなど）は、これまでの文言', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush({ supported: false, needsHomeScreen: false }) },
     );
@@ -627,8 +632,7 @@ describe('通知の設定: iPhone・iPad のタブでの案内（SC-15-8）', ()
 
 describe('通知の設定: 購読が無効になったときの案内（SC-15-6）', () => {
   it('購読が無効になっている（isInvalidated）ときは、「無効になりました。もう一度有効にしてください」と示す。状態は「無効」で、有効にできる', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () =>
           jsonResponse({ ...AVAILABLE, isSubscribed: false, isInvalidated: true }),
@@ -646,8 +650,7 @@ describe('通知の設定: 購読が無効になったときの案内（SC-15-6�
   });
 
   it('無効になっていない（ふつうの「無効」）ときは、示さない。有効なときも、示さない', async () => {
-    const { unmount } = renderApp(
-      '/settings/push',
+    const { unmount } = await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush() },
     );
@@ -655,8 +658,7 @@ describe('通知の設定: 購読が無効になったときの案内（SC-15-6�
     expect(screen.queryByTestId('push-invalidated')).toBeNull();
     unmount();
 
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () =>
           jsonResponse({ ...AVAILABLE, isSubscribed: true, isInvalidated: true }),
@@ -669,8 +671,7 @@ describe('通知の設定: 購読が無効になったときの案内（SC-15-6�
 
   it('もう一度有効にすると、案内は消える', async () => {
     let subscribed = false;
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () =>
           jsonResponse({ ...AVAILABLE, isSubscribed: subscribed, isInvalidated: !subscribed }),
@@ -697,8 +698,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
   const SUBSCRIBED = { ...AVAILABLE, isSubscribed: true };
 
   it('有効なときだけ、「テスト通知を送る」を示す。無効なときは、示さない', async () => {
-    const { unmount } = renderApp(
-      '/settings/push',
+    const { unmount } = await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(AVAILABLE) },
       { pushBrowser: fakePush() },
     );
@@ -706,8 +706,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
     expect(screen.queryByRole('button', { name: 'テスト通知を送る' })).toBeNull();
     unmount();
 
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       { 'GET /push-subscription': () => jsonResponse(SUBSCRIBED) },
       { pushBrowser: fakePush({ endpoint: MINE }) },
     );
@@ -715,8 +714,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
   });
 
   it('押すと、この端末の宛先で API を呼び、送ったことを示す（届くか確認するよう促す）', async () => {
-    const { calls } = renderApp(
-      '/settings/push',
+    const { calls } = await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse(SUBSCRIBED),
         'POST /push-subscription/test': () => noContent(),
@@ -734,8 +732,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
   });
 
   it('1 分以内の再送（429）は、サーバーのメッセージ（あと何秒か）を示す。成功の表示は出さない', async () => {
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () => jsonResponse(SUBSCRIBED),
         'POST /push-subscription/test': () =>
@@ -750,14 +747,13 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'テスト通知を送る' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('あと 40 秒');
+    expect((await dialogAlert()).textContent).toContain('あと 40 秒');
     expect(screen.queryByTestId('push-done')).toBeNull();
   });
 
   it('購読が無効になっていた（409）ときは、エラーを示し、状態を取り直して、「無効になりました」を示す', async () => {
     let invalidated = false;
-    renderApp(
-      '/settings/push',
+    await renderPushSettings(
       {
         'GET /push-subscription': () =>
           jsonResponse(
@@ -777,7 +773,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'テスト通知を送る' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('もう一度有効にしてください');
+    expect((await dialogAlert()).textContent).toContain('もう一度有効にしてください');
     expect(await screen.findByTestId('push-invalidated')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'テスト通知を送る' })).toBeNull();
   });
