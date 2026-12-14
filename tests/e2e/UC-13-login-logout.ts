@@ -526,7 +526,6 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
       '/settings/ingestion',
       '/settings/status-codes',
       '/settings/users',
-      '/settings/push',
       '/satisfaction',
       '/viewpoints/safety',
       '/viewpoints/safety/criteria',
@@ -880,15 +879,16 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await openAs(otherDevice.page, '/', USER_B);
 
     await goToUserMenu(page, 'パスワードの変更');
-    await expect(
-      page.getByRole('main').getByRole('heading', { name: 'パスワードの変更', level: 1 }),
-    ).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'パスワードの変更' })).toBeVisible();
     // 強制の案内は、出さない
     await expect(page.getByTestId('password-change-required')).toHaveCount(0);
     await changePasswordViaUi(page, TEMPORARY, OWN);
 
-    // この端末は、新しいセッションで、ダッシュボードへ戻る
+    // この端末は、新しいセッションで、結果を示す（画面は、ダッシュボードのまま）
+    await expect(page.getByTestId('password-change-done')).toHaveText('パスワードを変更しました');
     await expect(page.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('password-change-result')).toHaveCount(0);
     // ほかの端末は、次の操作（または、約 10 秒の更新）で、ログイン画面へ戻る
     await otherDevice.page.getByRole('link', { name: /^未読の通知/ }).click();
     await expect(otherDevice.page.getByRole('heading', { name: 'ログイン', level: 2 })).toBeVisible(

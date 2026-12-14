@@ -1,12 +1,12 @@
 /**
  * ヘッダーのユーザーメニュー（functional-specification.md 2.3・ui-design-guidelines.md 8 章）。
  * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、個人に関する操作を開く:
- * ユーザー名の変更・パスワードの変更・通知の設定（画面へ移るリンク）、テーマ（システム・ライト・ダーク。選ぶとすぐ切り替わる）、ライセンス（ダイアログで表示）、ログアウト。
+ * ユーザー名の変更・パスワードの変更・通知の設定・ライセンス（いずれも、ダイアログで行う・表示する）、テーマ（システム・ライト・ダーク。選ぶとすぐ切り替わる）、ログアウト。
  * 狭い幅（900px 以下）では、アイコンだけにする（名前・ロールは、ボタンの名前で読み上げる）。長いユーザー名は、省略する（全文は、ボタンの名前・ツールチップ）。
  * 開閉・キーボード（↑↓・Home・End・Esc）・位置の補正は、hooks/use-popup-menu.ts。
  */
 
-import { useId, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../auth/auth-context.tsx';
 import { usePopupMenu } from '../hooks/use-popup-menu.ts';
@@ -14,16 +14,27 @@ import { useThemePreference } from '../hooks/use-theme-preference.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { roleDisplayName } from '../lib/role-name.ts';
 import type { ThemePreference } from '../lib/theme.ts';
-import { PATHS } from '../router/paths.ts';
-import { Link, useLocation } from '../router/router.tsx';
 import { Icon, type IconName } from './icon.tsx';
 import { LicensesDialog } from './licenses-dialog.tsx';
+import { Modal } from './modal.tsx';
+import { PasswordChangeDialog } from './password-change-dialog.tsx';
+import { ProfileDialog } from './profile-dialog.tsx';
+import { ResultNotice } from './result-notice.tsx';
 
-/** 個人に関する画面（ユーザー名・パスワード・通知の設定）。 */
-const PERSONAL_LINKS: readonly { readonly to: string; readonly label: string }[] = [
-  { to: PATHS.profile, label: MESSAGES.profile.link },
-  { to: PATHS.changePassword, label: MESSAGES.changePassword.link },
-  { to: PATHS.settingsPush, label: MESSAGES.nav.pushSettings },
+// 通知の設定は、Web Push の部品を含むため、開くときに読み込む
+const PushSettingsDialog = lazy(() =>
+  import('./push-settings-dialog.tsx').then((module) => ({ default: module.PushSettingsDialog })),
+);
+
+/** ユーザーメニューから開くダイアログ。 */
+type MenuDialog = 'profile' | 'password' | 'push' | 'licenses';
+
+/** ユーザー名・パスワード・通知の設定・ライセンス（この順）。 */
+const DIALOG_ITEMS: readonly { readonly dialog: MenuDialog; readonly label: string }[] = [
+  { dialog: 'profile', label: MESSAGES.profile.link },
+  { dialog: 'password', label: MESSAGES.changePassword.link },
+  { dialog: 'push', label: MESSAGES.nav.pushSettings },
+  { dialog: 'licenses', label: MESSAGES.licenses.link },
 ];
 
 const THEME_OPTIONS: readonly {
@@ -38,20 +49,29 @@ const THEME_OPTIONS: readonly {
 
 export function UserMenu(): ReactNode {
   const { user, logout } = useAuth();
-  const { pathname } = useLocation();
   const { open, toggle, close, wrapperRef, triggerRef, listRef, onMenuKeyDown, onBlur } =
     usePopupMenu();
   const { preference, select } = useThemePreference();
   const themeHeadingId = useId();
-  const [licensesOpen, setLicensesOpen] = useState(false);
+  const [dialog, setDialog] = useState<MenuDialog | undefined>(undefined);
+  // 自分のパスワードを変えた結果（ダイアログを閉じたあとに、示す）
+  const [passwordResult, setPasswordResult] = useState<string | undefined>(undefined);
   if (user === null) {
     return null;
   }
 
   const roleName = roleDisplayName(user.role);
   const roleText = roleName === undefined ? '' : `（${roleName}）`;
-  // 個人に関する画面にいる間は、ボタンと、メニューの該当の項目で、現在の画面を示す（メニューに、これらの項目がないため）
-  const onPersonalPage = PERSONAL_LINKS.some((link) => link.to === pathname);
+
+  /** ダイアログを開く。閉じたとき、ユーザーのボタンにフォーカスが戻るよう、先に、ボタンへフォーカスを移してから、メニューを閉じる。 */
+  function closeDialog(): void {
+    setDialog(undefined);
+  }
+
+  function openDialog(next: MenuDialog): void {
+    close(true);
+    setDialog(next);
+  }
 
   return (
     <>
@@ -64,7 +84,6 @@ export function UserMenu(): ReactNode {
           title={`${user.userName}${roleText}`}
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-current={onPersonalPage ? 'page' : undefined}
           onClick={toggle}
         >
           <Icon name="user" size={18} />
@@ -88,19 +107,18 @@ export function UserMenu(): ReactNode {
             className="popup-list"
             onKeyDown={onMenuKeyDown}
           >
-            {PERSONAL_LINKS.map((link) => (
-              <Link
-                key={link.to}
-                to={link.to}
+            {DIALOG_ITEMS.map((item) => (
+              <button
+                key={item.dialog}
+                type="button"
                 role="menuitem"
                 className="popup-item"
-                aria-current={pathname === link.to ? 'page' : undefined}
                 onClick={() => {
-                  close();
+                  openDialog(item.dialog);
                 }}
               >
-                {link.label}
-              </Link>
+                {item.label}
+              </button>
             ))}
             <div role="separator" className="popup-separator" />
             <div role="group" aria-labelledby={themeHeadingId}>
@@ -133,18 +151,6 @@ export function UserMenu(): ReactNode {
               role="menuitem"
               className="popup-item"
               onClick={() => {
-                // ダイアログを閉じたとき、ユーザーのボタンにフォーカスが戻るよう、先に、ボタンへフォーカスを移してから閉じる
-                close(true);
-                setLicensesOpen(true);
-              }}
-            >
-              {MESSAGES.licenses.link}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="popup-item"
-              onClick={() => {
                 close();
                 void logout();
               }}
@@ -155,16 +161,40 @@ export function UserMenu(): ReactNode {
         ) : null}
       </div>
       {/* ヘッダーの行（横に並べる要素）の外（body）に描画する。行の中だと、ほかの要素と重なって、レイアウトが崩れる */}
-      {licensesOpen
-        ? createPortal(
-            <LicensesDialog
-              onClose={() => {
-                setLicensesOpen(false);
-              }}
-            />,
+      {dialog === undefined && passwordResult === undefined
+        ? null
+        : createPortal(
+            <>
+              {dialog === 'profile' ? <ProfileDialog onClose={closeDialog} /> : null}
+              {dialog === 'password' ? (
+                <PasswordChangeDialog
+                  onClose={closeDialog}
+                  onDone={(message) => {
+                    setDialog(undefined);
+                    setPasswordResult(message);
+                  }}
+                />
+              ) : null}
+              {dialog === 'push' ? (
+                <Suspense fallback={null}>
+                  <PushSettingsDialog onClose={closeDialog} />
+                </Suspense>
+              ) : null}
+              {dialog === 'licenses' ? <LicensesDialog onClose={closeDialog} /> : null}
+              {passwordResult === undefined ? null : (
+                <Modal
+                  title={MESSAGES.changePassword.title}
+                  testId="password-change-result"
+                  onClose={() => {
+                    setPasswordResult(undefined);
+                  }}
+                >
+                  <ResultNotice message={passwordResult} testId="password-change-done" />
+                </Modal>
+              )}
+            </>,
             document.body,
-          )
-        : null}
+          )}
     </>
   );
 }

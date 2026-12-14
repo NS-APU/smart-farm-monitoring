@@ -1,5 +1,5 @@
 /**
- * SC-15 通知の設定（UC-23。FR-7.2）。Web Push 通知の有効化（ブラウザの許可を求め、購読を登録）と解除。
+ * SC-15 通知の設定のダイアログ（UC-23。FR-7.2）。ヘッダーのユーザーメニューから開く。Web Push 通知の有効化（ブラウザの許可を求め、購読を登録）と解除。
  * 有効／無効を示す。ブラウザが未対応・許可されていない場合は、その旨と、画面内の通知のみとなることを示す。
  * iPhone・iPad の Safari のタブで開いているときは、ホーム画面に追加して開き直すよう案内する（SC-15-8）。
  * 購読がサーバーで無効にされたときは、その旨を示す（SC-15-6）。有効なときは、この端末へのテスト通知を送れる（SC-15-2）。
@@ -15,19 +15,20 @@ import {
   unsubscribePush,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import { FormError } from '../components/form-controls.tsx';
-import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { FormError } from './form-controls.tsx';
+import { ErrorView, LoadingView } from './state-views.tsx';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { usePushBrowser } from '../push/push-context.tsx';
 import type { PushPermission } from '../push/browser-push.ts';
-import { Icon } from '../components/icon.tsx';
-import { ResultNotice } from '../components/result-notice.tsx';
+import { Icon } from './icon.tsx';
+import { ResultNotice } from './result-notice.tsx';
+import { Modal } from './modal.tsx';
 
 const TEXT = MESSAGES.push;
 
-export function PushSettingsPage(): ReactNode {
+export function PushSettingsDialog(props: { readonly onClose: () => void }): ReactNode {
   const { api } = useAuth();
   const push = usePushBrowser();
   // この端末の購読の状態（端末ごとに、有効・無効が異なる）。端末が購読していなければ（宛先がなければ）、無効
@@ -173,15 +174,12 @@ export function PushSettingsPage(): ReactNode {
   }
 
   return (
-    <div className="push-settings-page">
-      <div className="page-head">
-        <h1>{TEXT.title}</h1>
-      </div>
+    <Modal title={TEXT.title} testId="push-settings-dialog" onClose={props.onClose}>
       <p className="muted">{TEXT.lead}</p>
-      <section className="panel" aria-label={TEXT.state}>
+      <section aria-label={TEXT.state}>
         {body}
         <p className="muted">{TEXT.scopeNote}</p>
       </section>
-    </div>
+    </Modal>
   );
 }

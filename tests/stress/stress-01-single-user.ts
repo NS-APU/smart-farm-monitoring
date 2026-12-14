@@ -1366,7 +1366,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-23', 'ユーザーメニューから「通知の設定」を開く', '通知の設定（SC-15）', 'screen', {
     act: () => page.getByRole('menuitem', { name: '通知の設定', exact: true }).click(),
     respond: async () => {
-      await expect(page.getByRole('heading', { name: '通知の設定', level: 1 })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '通知の設定' })).toBeVisible();
       await expect(page.getByTestId('push-state')).toBeVisible();
     },
   });
@@ -1390,6 +1390,9 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       respond: () => expect(page.getByTestId('push-done')).toContainText('解除'),
     },
   );
+  // 通知の設定のダイアログを閉じる（開いている間は、背面のヘッダーを操作できない）
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '通知の設定' })).toHaveCount(0);
 
   // ---------------------------------------------------------------------------------------------
   // UC-13 ログアウト

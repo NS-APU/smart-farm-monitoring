@@ -183,7 +183,7 @@
 
 - 検証内容: 14 の画面のすべてで、未認証だとログイン画面へ誘導される。
 - 前提: 未ログイン。
-- 操作: 次の各パスを順に開く: `/`、`/notifications`、`/data-entry`、`/data-entry/list`、`/data-entry/history`、`/observations`、`/settings/equipment`、`/settings/ingestion`、`/settings/status-codes`、`/settings/users`、`/settings/push`、`/satisfaction`、`/viewpoints/safety`、`/viewpoints/safety/criteria`。
+- 操作: 次の各パスを順に開く: `/`、`/notifications`、`/data-entry`、`/data-entry/list`、`/data-entry/history`、`/observations`、`/settings/equipment`、`/settings/ingestion`、`/settings/status-codes`、`/settings/users`、`/satisfaction`、`/viewpoints/safety`、`/viewpoints/safety/criteria`。
 - 期待結果: 各パスで、見出し「ログイン」（h2）が見え、URL が `/login?next=` で始まる。
 - 観点: 通常ケース（全画面の網羅）。
 - データ: 上の 14 パス。

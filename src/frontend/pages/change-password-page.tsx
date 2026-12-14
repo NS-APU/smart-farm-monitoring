@@ -1,8 +1,8 @@
 /**
  * パスワードの変更（SC-01。UC-13・UC-14。FR-9.4・FR-9.7。D-45）。
- * - 強制（`forced`）: 管理者が決めたパスワードで、最初にログインした利用者。新しいパスワードを決めるまで、ほかの画面へ移れない
- *   （共通のレイアウト・API 呼び出しなしの、この画面だけ）。管理者は、本人が決めたパスワードを知らない。
- * - 任意: ヘッダーから開く。現在のパスワードを入力して、自分のパスワードを変える。
+ * 管理者が決めたパスワードで、最初にログインした利用者（変更が必要な利用者）が、新しいパスワードを決めるまで、ほかの画面へ移れない
+ * （共通のレイアウト・API 呼び出しなしの、この画面だけ）。管理者は、本人が決めたパスワードを知らない。
+ * 変更が必要でない利用者の、自分のパスワードの変更は、ヘッダーのユーザーメニューのダイアログ（components/password-change-dialog.tsx）。
  * 変更すると、ほかの端末のセッションは失効し、この端末は、新しいセッションに替わる。
  */
 
@@ -14,18 +14,10 @@ import { validatePasswordChange } from '../components/password-change-dialog.tsx
 import { PasswordInput } from '../components/password-input.tsx';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
-import { PATHS } from '../router/paths.ts';
-import { navigate } from '../router/router.tsx';
 
 const TEXT = MESSAGES.changePassword;
 
-export interface ChangePasswordPageProps {
-  /** 管理者が決めたパスワードの変更が済むまで、ほかの画面へ移れない（変更が必要な利用者）。 */
-  readonly forced?: boolean;
-}
-
-export function ChangePasswordPage(props: ChangePasswordPageProps): ReactNode {
-  const forced = props.forced === true;
+export function ChangePasswordPage(): ReactNode {
   const { changePassword, logout } = useAuth();
   const submit = useSubmit();
   const headingId = useId();
@@ -42,23 +34,16 @@ export function ChangePasswordPage(props: ChangePasswordPageProps): ReactNode {
     if (Object.keys(found).length > 0) {
       return;
     }
-    const result = await submit.run(() => changePassword(current, next));
-    if (result.ok && !forced) {
-      // 変更が必要な利用者は、変更の状態が変わると、もとの画面が表示される。任意の変更は、ダッシュボードへ戻る
-      navigate(PATHS.dashboard, { replace: true });
-    }
+    // 変更すると、変更の状態が変わり、もとの画面が表示される
+    await submit.run(() => changePassword(current, next));
   }
 
   const content = (
     <section className="panel change-password" aria-labelledby={headingId}>
       <h1 id={headingId}>{TEXT.title}</h1>
-      {forced ? (
-        <p role="status" className="notice notice-info" data-testid="password-change-required">
-          {TEXT.forcedNotice}
-        </p>
-      ) : (
-        <p className="muted">{TEXT.lead}</p>
-      )}
+      <p role="status" className="notice notice-info" data-testid="password-change-required">
+        {TEXT.forcedNotice}
+      </p>
       <form
         className="entry-form"
         noValidate
@@ -112,25 +97,20 @@ export function ChangePasswordPage(props: ChangePasswordPageProps): ReactNode {
           <button type="submit" disabled={submit.busy}>
             {submit.busy ? TEXT.submitting : TEXT.submit}
           </button>
-          {forced ? (
-            <button
-              type="button"
-              className="button-secondary"
-              onClick={() => {
-                void logout();
-              }}
-            >
-              {MESSAGES.layout.logout}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              void logout();
+            }}
+          >
+            {MESSAGES.layout.logout}
+          </button>
         </div>
       </form>
     </section>
   );
 
-  if (!forced) {
-    return content;
-  }
   // 変更が必要な間は、共通のレイアウト（メニュー・ヘッダー）を出さない（ほかの画面へ移れない）
   return (
     <main className="login-page">

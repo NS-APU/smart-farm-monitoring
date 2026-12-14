@@ -21,6 +21,7 @@ import {
   confirmDialog,
   goToMenu,
   goToNotifications,
+  goToUserMenu,
   newUserSession,
   openAs,
   prepareApp,
@@ -54,7 +55,8 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
     // UC-23: 利用者Aが、Web Push を有効にする
     await stubPush(page, { device: 'a-phone' });
     await alignBrowserClock(page);
-    await openAs(page, '/settings/push');
+    await openAs(page, '/');
+    await goToUserMenu(page, '通知の設定');
     await page.getByRole('button', { name: '有効にする' }).click();
     await expect(page.getByTestId('push-state')).toContainText('有効');
 
@@ -65,6 +67,9 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       'sensor.json',
       sensorJson({ hoursAgo: 0.5, temperature: 40, humidity: 60, illuminance: 30000, co2: 900 }),
     );
+    // 通知の設定のダイアログを閉じてから、画面を操作する
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: '通知の設定' })).toHaveCount(0);
     await goToMenu(page, '取り込み');
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（成功）');
 
