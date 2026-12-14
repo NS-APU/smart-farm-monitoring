@@ -155,6 +155,24 @@ describe('ユーザーメニュー: 項目と操作', () => {
     expect((await findTrigger()).getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('区切り線は、ライセンスとテーマの間、テーマとログアウトの間に入る（ダイアログの項目・テーマ・ログアウトの 3 つのまとまりに分ける）', async () => {
+    renderApp();
+    const menu = await openMenu();
+
+    const children = Array.from(menu.children);
+    const roleAt = (label: string) =>
+      children.findIndex((child) => child.textContent.startsWith(label));
+    const separators = children
+      .map((child, index) => (child.getAttribute('role') === 'separator' ? index : -1))
+      .filter((index) => index >= 0);
+
+    expect(separators).toHaveLength(2);
+    expect(roleAt('ライセンス')).toBeLessThan(separators[0] ?? -1);
+    expect(separators[0] ?? -1).toBeLessThan(roleAt('テーマ'));
+    expect(roleAt('テーマ')).toBeLessThan(separators[1] ?? -1);
+    expect(separators[1] ?? -1).toBeLessThan(roleAt('ログアウト'));
+  });
+
   it.each([
     ['ユーザー名の変更', 'ユーザー名の変更'],
     ['パスワードの変更', 'パスワードの変更'],
