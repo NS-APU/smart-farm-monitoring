@@ -1474,6 +1474,48 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveText(message);
   });
 
+  test('満足度の判断基準の編集でも、「条件名」と「影響の確認」の「?」は、隣の文字と縦の中心がそろい、「影響を確認」の結果は、ボタンから間をあけて表示される', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, satisfactionData([4, 4, 4, 4, 4, 4, 4, 4, 3]));
+    await openAs(page, '/viewpoints/satisfaction/criteria');
+    await expect(page.locator('#criteria-preview-heading .help-hint')).toBeVisible();
+    await expect(page.locator('[data-field$=".label"] .help-hint').first()).toBeVisible();
+
+    // 「?」の丸の縦の中心と、同じ行の文字（同じ親の中の、文字だけの範囲）の縦の中心の差
+    const offsets = await page.evaluate(() => {
+      const gap = (hint: Element): number => {
+        const mark = hint.querySelector('.help-hint-mark')?.getBoundingClientRect();
+        const range = document.createRange();
+        const text = [...(hint.parentElement?.childNodes ?? [])].find(
+          (node) => node !== hint && node.textContent?.trim() !== '',
+        );
+        if (mark === undefined || text === undefined) {
+          return Number.NaN;
+        }
+        range.selectNodeContents(text);
+        const rect = range.getBoundingClientRect();
+        return Math.abs(mark.top + mark.height / 2 - (rect.top + rect.height / 2));
+      };
+      const label = document.querySelector('[data-field$=".label"] .help-hint');
+      const heading = document.querySelector('#criteria-preview-heading .help-hint');
+      return [label, heading].map((hint) => (hint === null ? Number.NaN : gap(hint)));
+    });
+    for (const offset of offsets) {
+      expect(offset).toBeLessThanOrEqual(1);
+    }
+
+    await previewButton(page).click();
+    await expect(previewNotice(page)).toBeVisible();
+    const button = await previewButton(page).boundingBox();
+    const noticeBox = await previewNotice(page).boundingBox();
+    expect((noticeBox?.y ?? 0) - ((button?.y ?? 0) + (button?.height ?? 0))).toBeGreaterThanOrEqual(
+      8,
+    );
+  });
+
   test('権限のない利用者（閲覧者）には、「影響を確認」を出さない。サーバー側でも拒否する（403）', async ({
     page,
     request,

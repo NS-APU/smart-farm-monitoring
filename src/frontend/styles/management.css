@@ -846,8 +846,16 @@ textarea {
 }
 
 .criteria-preview h2 {
+  display: flex;
+  align-items: center;
   margin: 0 0 4px;
   font-size: 1.1rem;
+}
+
+/* 「影響を確認」の結果のメッセージは、ボタンから間をあける */
+.criteria-preview > div > .form-success,
+.criteria-preview > div > .form-error {
+  margin-top: 12px;
 }
 
 .criteria-preview .data-table {
