@@ -36,7 +36,7 @@ for (const viewport of [
 
     expect(await headerTopAfterScroll(page)).toBe(0);
     await expect(header(page).getByRole('link', { name: /未読の通知/ })).toBeInViewport();
-    // 広い幅は、サイドメニューの列（☰・タイトル）も、固定される
+    // 広い幅は、サイドメニューの列（☰）も、固定される
     await expect(page.getByRole('button', { name: 'メニューの開閉' })).toBeInViewport();
     await shot(page, testInfo, `header-sticky-${String(viewport.width)}`);
   });
@@ -60,7 +60,7 @@ test('固定のヘッダーに、フォーカスした要素・ページ内リ�
   }
 });
 
-test('広い幅では、題名は正式名で、サイドメニューの列の先頭にある。通知とユーザーは、ヘッダーの右に寄る', async ({
+test('広い幅では、題名は正式名で、ヘッダーの左にある。通知とユーザーは、ヘッダーの右に寄る', async ({
   page,
   request,
 }) => {
@@ -68,16 +68,15 @@ test('広い幅では、題名は正式名で、サイドメニューの列の�
   await page.setViewportSize({ width: 1280, height: 720 });
   await openAs(page, '/');
 
-  const brand = page.locator('#app-sidebar .sidebar-top').getByRole('link', {
-    name: 'Greenhouse Monitor',
-  });
+  const brand = header(page).getByRole('link', { name: 'Greenhouse Monitor' });
   await expect(brand.locator('.app-title-full')).toBeVisible();
   await expect(brand.locator('.app-title-full')).toHaveText('Greenhouse Monitor');
   await expect(brand.locator('.app-title-short')).toBeHidden();
   const user = (await header(page).locator('.user-menu').boundingBox())?.x ?? 0;
   const userRight = user + ((await header(page).locator('.user-menu').boundingBox())?.width ?? 0);
   const notification = await header(page).locator('.header-unread').boundingBox();
-  // 右端は、ヘッダーの右の余白（40px 以内）まで寄る。通知は、ユーザーの左。ヘッダーの左半分には、置かない
+  // 題名は、ヘッダーの左（サイドメニューの列の右隣）。右端は、ヘッダーの右の余白（40px 以内）まで寄る。通知は、ユーザーの左。ヘッダーの左半分には、置かない
+  expect((await brand.boundingBox())?.x ?? 9999).toBeLessThan(320);
   expect(1280 - userRight).toBeLessThan(40);
   expect((notification?.x ?? 0) + (notification?.width ?? 0)).toBeLessThanOrEqual(user);
   expect(notification?.x ?? 0).toBeGreaterThan(640);

@@ -110,10 +110,11 @@ const GLYPHS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  // 設備（箱。家の形は、ホーム画面〔ダッシュボード〕を連想させるため使わない）
   'nav-equipment': (
     <>
-      <path d="M3 20v-8.5L12 5l9 6.5V20z" />
-      <path d="M9.5 20v-5h5v5" />
+      <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
+      <path d="M4 7.5 12 12l8-4.5M12 12v9" />
     </>
   ),
   'nav-ingestion': (
