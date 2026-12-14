@@ -125,7 +125,8 @@
 ### 7.5 アプリのアイコン
 
 - ブラウザのタブ・ホーム画面・Web Push の通知で、同じ絵柄を使う。ファイルは、`src/frontend/public/` に置く（サイトのルートで配信される。CSP の `img-src`・`manifest-src` は `'self'` のまま通る）。
-- 絵柄は、仮の案で、ロゴ・ブランドの画像が決まったら、同じファイル名・大きさで差し替える（大きさは、単体テストが確認する）。
+- 絵柄は、ログイン画面のイラスト（ハウスとイチゴ。`components/illustration.tsx`）を基準に、小さくても見分けられるよう、太い線・塗りで簡略にした形。ヘッダーのタイトルのロゴ（`components/icon.tsx` の `brand`）と、`icon.svg` は、同じ線のデータを使う（単体テストが一致を確認する）。
+- PNG・`favicon.ico` は、`icon.svg` から出力する（`pnpm icons:generate`。`scripts/generate-app-icons.ts`）。絵柄を変えるときは、`icon.svg` と `brand` を直して実行し、出力をコミットする。大きさは、単体テストが確認する。
 - Web Push のバッジは、透明の地に白だけで描く（Android の状態バーが、色を白に塗り替えるため）。
 
 ## 8. 共通のレイアウト

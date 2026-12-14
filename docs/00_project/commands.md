@@ -34,6 +34,9 @@ pnpm build           # フロントエンドを dist/frontend へ出力
 # 依存のライセンスの一覧（依存を追加・更新したら、コピーレフトのライセンスがないことを確認する）
 pnpm licenses list
 
+# アプリのアイコン（src/frontend/public/ の PNG・favicon.ico）の出力（icon.svg から。絵柄を変えたら実行して、出力をコミットする）
+pnpm icons:generate
+
 # 画面に表示するライセンス情報の出力（src/frontend/third-party-licenses.json。画面の依存を追加・更新したら実行して、出力をコミットする。古いと pnpm test:unit が失敗する。ADR-0030）
 pnpm licenses:generate
 
