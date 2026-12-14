@@ -5,6 +5,8 @@
  */
 :root {
   color-scheme: light dark;
+  /* 上部のバーと、サイドメニューの先頭の高さ（そろえる） */
+  --header-height: 3.75rem;
   /* 面・文字 */
   --color-bg: #f3f6f4;
   --color-surface: #ffffff;
@@ -334,8 +336,82 @@ input:not([type='radio']) {
   color: var(--color-nav-text);
 }
 
-.app-sidebar[hidden] {
+/* 広い幅で、サイドメニューを閉じたとき: アイコンだけの細い列にする（☰ とアイコンが残る。文字は、読み上げ・ツールチップに残す） */
+.sidebar-collapsed .app-sidebar {
+  width: 64px;
+  overflow-x: hidden;
+}
+
+/* サイドメニューの列の先頭（広い幅）。上部のバーと同じ高さで、☰ とタイトルを置く */
+.sidebar-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  /* 上部のバーの高さ + 下の線（1px）。上部のバーと、下の線の位置をそろえる */
+  height: calc(var(--header-height) + 1px);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-nav-current-bg);
+}
+
+.sidebar-top .menu-toggle {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-nav-text);
+}
+
+.sidebar-top .menu-toggle:hover {
+  background: var(--color-nav-current-bg);
+}
+
+.sidebar-top .app-title {
+  margin-right: 0;
+  color: var(--color-primary-text);
+  font-size: 0.95rem;
+}
+
+.sidebar-top .app-title > .icon {
+  color: var(--color-nav-current-bar);
+}
+
+.sidebar-collapsed .sidebar-top {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar-collapsed .sidebar-top .app-title {
   display: none;
+}
+
+.sidebar-collapsed .nav-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sidebar-collapsed .app-nav a {
+  justify-content: center;
+  padding: 11px 0;
+}
+
+.sidebar-collapsed .nav-group ul a {
+  padding-left: 0;
+}
+
+/* 細い列の「設定」: 見出しは、アイコンだけ（開閉しない）。項目のアイコンを、下に縦に並べる */
+.nav-rail-heading {
+  display: flex;
+  justify-content: center;
+  padding: 11px 0 5px;
+  margin-top: 4px;
+  border-top: 1px solid var(--color-nav-current-bg);
+  color: var(--color-nav-text);
+  opacity: 0.7;
 }
 
 /* サイドメニューの先頭: 引き出しの閉じるボタンだけ（狭い幅だけ表示する。題名は、ヘッダーの左へ移した） */
@@ -475,6 +551,8 @@ html {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px var(--space);
+  box-sizing: border-box;
+  min-height: var(--header-height);
   padding: 10px var(--space);
 }
 
@@ -615,6 +693,11 @@ html {
   flex: none;
   color: var(--color-muted);
   white-space: nowrap;
+}
+
+/* 通知とユーザーは、ヘッダーの右に寄せる（広い幅は、☰・タイトルが、サイドメニューの列にあるため、ここに題名はない） */
+.app-header-row > .header-unread {
+  margin-left: auto;
 }
 
 /* 通知のアイコン（丸い枠）。未読の件数のバッジを右上に重ねる。通知の画面にいる間は、現在の画面として強調する */

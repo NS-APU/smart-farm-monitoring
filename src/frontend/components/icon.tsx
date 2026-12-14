@@ -74,6 +74,21 @@ const GLYPHS = {
       <path d="m13.5 6.5 4 4" />
     </>
   ),
+  // 入力済みデータ一覧（行のある書類）
+  'nav-entry-list': (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+      <path d="M8 8.5h8M8 12.5h8M8 16.5h5" />
+    </>
+  ),
+  // 変更履歴（戻る矢印つきの時計）
+  'nav-history': (
+    <>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5" />
+      <path d="M4 4.5v4h4" />
+      <path d="M12 8v4.5l3 1.8" />
+    </>
+  ),
   'nav-notifications': (
     <>
       <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z" />
