@@ -1425,6 +1425,59 @@ describe('変更履歴（UC-18。SC-08）', () => {
     expect(rows[1]?.querySelectorAll('td')[3]?.textContent).toBe('gone-user');
   });
 
+  describe('変更者の絞り込み（ユーザーの一覧から選ぶ）', () => {
+    const USER_LIST = {
+      items: [
+        { userId: 'worker-1', userName: '作業者1', role: 'worker' },
+        { userId: 'worker-2', userName: '作業者2', role: 'worker' },
+      ],
+      roles: [{ roleId: 'worker', name: '農作業者' }],
+    };
+    const handlers = {
+      'GET /audit-logs': () => jsonResponse({ items: [AUDIT_ENTRY], nextCursor: null }),
+      'GET /users': () => jsonResponse(USER_LIST),
+    };
+
+    it('ユーザーの一覧を読める権限（user:manage）があれば、「すべて」と「ユーザー名（ID）」の選択肢から選ぶ。選ぶと、その ID で絞り込む', async () => {
+      const { calls } = renderApp('/data-entry/history', handlers);
+      await screen.findAllByTestId('audit-row');
+      const panel = screen.getByRole('region', { name: '検索' });
+
+      const select = await within(panel).findByRole('combobox', { name: '変更者' });
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['すべて', '作業者1（worker-1）', '作業者2（worker-2）']);
+      fireEvent.change(select, { target: { value: 'worker-2' } });
+
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/audit-logs').at(-1)?.query.get('actor')).toBe('worker-2');
+      });
+      fireEvent.change(select, { target: { value: '' } });
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/audit-logs').at(-1)?.query.get('actor')).toBeNull();
+      });
+    });
+
+    it('一覧にない ID（削除済みの利用者。URL で指定）で絞り込んでいるときも、その ID を選択肢に残す', async () => {
+      renderApp('/data-entry/history?actor=gone-user', handlers);
+      const select = await screen.findByRole('combobox', { name: '変更者' });
+
+      expect((select as HTMLSelectElement).value).toBe('gone-user');
+    });
+
+    it('ユーザーの一覧を読める権限がなければ、一覧は読まず、ID の入力欄のまま', async () => {
+      const { calls } = renderApp('/data-entry/history', handlers, {
+        login: loginWith(['audit:read']),
+      });
+      await screen.findAllByTestId('audit-row');
+
+      expect(screen.getByRole('textbox', { name: '変更者' })).toBeTruthy();
+      expect(callsOf(calls, 'GET', '/users')).toHaveLength(0);
+    });
+  });
+
   it('手動入力の履歴は、項目の値のほかに、計測日時・設備・カテゴリ・備考を示す（備考が空・カテゴリが未知でも表示できる）', async () => {
     renderApp('/data-entry/history', {
       'GET /audit-logs': () =>

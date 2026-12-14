@@ -910,7 +910,9 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(auditRows(page)).toHaveCount(4);
     await page.getByLabel('操作種別').selectOption('DELETE');
-    await page.getByLabel('変更者').fill('e2e-user-b');
+    // 変更者は、ユーザーの一覧（すべて + 2 人）から選ぶ
+    await expect(page.getByLabel('変更者').locator('option')).toHaveCount(3);
+    await page.getByLabel('変更者').selectOption('e2e-user-b');
     await expect(auditRows(page)).toHaveCount(1);
     await expect(page).toHaveURL(/operation=DELETE/);
     await expect(page).toHaveURL(/actor=e2e-user-b/);
