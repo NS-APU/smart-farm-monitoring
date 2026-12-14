@@ -125,6 +125,7 @@
 | U-app-icons-004 | アプリのアイコン: ブラウザのタブ（index.html） | favicon.ico は、ICO 形式で、32×32 の画像を 1 つ含む |
 | U-app-icons-005 | アプリのアイコン: ホーム画面（manifest.webmanifest） | icons に、192×192 と 512×512 の PNG を載せ、参照先のファイルが存在し、宣言の大きさと一致する |
 | U-app-icons-006 | アプリのアイコン: 通知（sw.js） | 通知のアイコンとバッジに指定するファイルが存在し、PNG（バッジは 72×72）である |
+| U-app-icons-007 | アプリのアイコン: ヘッダーのロゴ（components/icon.tsx の brand） | ブラウザのタブのアイコン（icon.svg）と、同じ絵柄（ハウスとイチゴ）を使う（線のデータが、すべて一致する） |
 
 ## `tests/unit/frontend/app-layout.test.tsx`
 

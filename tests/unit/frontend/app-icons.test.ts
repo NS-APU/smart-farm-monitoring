@@ -70,6 +70,19 @@ describe('アプリのアイコン: ブラウザのタブ（index.html）', () =
   });
 });
 
+describe('アプリのアイコン: ヘッダーのロゴ（components/icon.tsx の brand）', () => {
+  it('ブラウザのタブのアイコン（icon.svg）と、同じ絵柄（ハウスとイチゴ）を使う（線のデータが、すべて一致する）', () => {
+    const svg = readFileSync(publicFile('icon.svg'), 'utf8');
+    const glyphs = readFileSync(resolve(FRONTEND_DIR, 'components/icon.tsx'), 'utf8');
+    const brand = glyphs.slice(glyphs.indexOf('brand: ('), glyphs.indexOf('brand: (') + 900);
+    const pathData = [...svg.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1] ?? '');
+    expect(pathData.length).toBeGreaterThanOrEqual(4);
+    for (const data of pathData) {
+      expect(brand, data).toContain(data);
+    }
+  });
+});
+
 describe('アプリのアイコン: ホーム画面（manifest.webmanifest）', () => {
   it('icons に、192×192 と 512×512 の PNG を載せ、参照先のファイルが存在し、宣言の大きさと一致する', () => {
     const icons = readManifest().icons ?? [];
