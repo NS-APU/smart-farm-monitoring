@@ -10,6 +10,8 @@ import { MANAGEMENT_MESSAGES } from './management-messages.ts';
 export const MESSAGES = {
   ...MANAGEMENT_MESSAGES,
   appName: 'Greenhouse Monitor',
+  /** 狭い幅（モバイル）のヘッダーの題名。 */
+  appShortName: 'GM',
   common: {
     loading: '読み込み中…',
     retry: '再読み込み',

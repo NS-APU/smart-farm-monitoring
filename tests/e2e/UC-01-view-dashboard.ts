@@ -2056,7 +2056,10 @@ test.describe('「収穫の情報」の帯（ADR-0028 の D-3）', () => {
  */
 async function pointInsideSegment(page: Page, status: string): Promise<{ x: number; y: number }> {
   const segment = page.getByTestId(`breakdown-segment-${status}`);
-  await segment.scrollIntoViewIfNeeded();
+  // 固定のヘッダーの下に隠れないよう、画面の中央へスクロールする（「必要なときだけ」では、ヘッダーの下に残ることがある）
+  await segment.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
   const point = await segment.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     const steps = 40;

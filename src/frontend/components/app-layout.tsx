@@ -287,9 +287,13 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
                 <Icon name="menu" size={22} />
               </button>
               {/* タイトル（ダッシュボードへのリンク）。☰ とタイトルを、画面の幅に関わらず、ヘッダーの左に置く */}
-              <Link to={PATHS.dashboard} className="app-title">
+              <Link to={PATHS.dashboard} className="app-title" aria-label={MESSAGES.appName}>
                 <Icon name="brand" size={22} />
-                <span>{MESSAGES.appName}</span>
+                <span className="app-title-full">{MESSAGES.appName}</span>
+                {/* 狭い幅（モバイル）では、略称にする。名前（読み上げ）は、リンクの aria-label の正式名 */}
+                <span className="app-title-short" aria-hidden="true">
+                  {MESSAGES.appShortName}
+                </span>
               </Link>
               <NotificationLink />
               <UserMenu />

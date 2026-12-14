@@ -418,6 +418,19 @@ describe('ヘッダーの ☰ とタイトル', () => {
     },
   );
 
+  it('タイトルは、正式名と略称（GM。モバイルで表示。読み上げの対象外）の両方を持ち、リンクの名前は、正式名', async () => {
+    stubViewport(true);
+    renderApp();
+    const header = await screen.findByRole('banner');
+    const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
+
+    expect(title.getAttribute('aria-label')).toBe('Greenhouse Monitor');
+    expect(title.querySelector('.app-title-full')?.textContent).toBe('Greenhouse Monitor');
+    const short = title.querySelector('.app-title-short');
+    expect(short?.textContent).toBe('GM');
+    expect(short?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('タイトルを押すと、ダッシュボードへ移る（サイドメニューは、開閉しない）', async () => {
     stubViewport(false);
     window.history.pushState(null, '', '/observations');
