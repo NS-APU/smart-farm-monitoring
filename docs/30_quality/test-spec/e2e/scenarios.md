@@ -61,7 +61,7 @@
 8. A が B の行の「修正」を押し、`user-edit` のロールを `viewer` にして「保存」を押す。期待: `users-notice` が「修正しました」。B の行に「閲覧者」が含まれる
 9. B がヘッダーのユーザーメニューの「ログアウト」を選ぶ（`logout`）。期待: 見出し「ログイン」（レベル 2）が表示される。続けて `loginViaUi`（`e2e-user-b`、`Own-Passw0rd-b1`）で再ログインし、メニュー「ハウス・設備」を開く
 10. B の画面（参照のみ）の期待: `permission-notice` が「設備を変更する権限がありません。参照のみできます」。`equipment-row` が 2 件。フォーム「ハウスを登録」が 0 件。ボタン「削除」が 0 件。メニューのリンク「ユーザー」が 0 件。shot `scenario-onboarding-b-readonly`
-11. A が B の行の「削除」を押す。期待: `confirm-dialog` に「ユーザーを削除しますか」が含まれる。shot `scenario-onboarding-a-confirm`。確認ダイアログの「削除」（`confirmDialog`）で実行する。期待: `users-notice` が「削除しました」。B の行が 0 件
+11. A が B の行の「削除」を押す。期待: `confirm-dialog` に「ユーザーの削除」が含まれる。shot `scenario-onboarding-a-confirm`。確認ダイアログの「削除」（`confirmDialog`）で実行する。期待: `users-notice` が「削除しました」。B の行が 0 件
 12. B がメニュー「ダッシュボード」を選ぶ。期待: 見出し「ログイン」（レベル 2）が表示される（待機時間 20 秒）。B が同じ認証情報（`e2e-user-b`、`Own-Passw0rd-b1`）でログインを試みる。期待: alert が「ユーザーIDまたはパスワードが正しくありません」。shot `scenario-onboarding-b-denied`。B のコンテキストを閉じる
 13. A がメニュー「ハウス・設備」を開く。期待: `equipment-row` が 2 件（B が登録した構成が残る）。ヘッダーのユーザーメニューの「ログアウト」を選ぶ。期待: 見出し「ログイン」（レベル 2）が表示される
 

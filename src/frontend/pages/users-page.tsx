@@ -45,13 +45,21 @@ function UserForm(props: UserFormProps): ReactNode {
   const [userId, setUserId] = useState(user?.userId ?? '');
   const [userName, setUserName] = useState(user?.userName ?? '');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState(user?.role ?? props.roles[0]?.roleId ?? '');
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const errors = { ...clientErrors, ...submit.fieldErrors };
+  // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
+  const confirmMismatch =
+    user === undefined && confirmPassword !== '' && password !== confirmPassword;
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
     if (user === undefined) {
+      if (password !== confirmPassword) {
+        // 登録のボタンは、押せない（Enter キーなど、ほかの経路でも、送らない）
+        return;
+      }
       const parsed = UserCreateRequestSchema.safeParse({ userId, userName, password, role });
       if (!parsed.success) {
         setClientErrors(fieldErrorsOfZod(parsed.error));
@@ -63,6 +71,7 @@ function UserForm(props: UserFormProps): ReactNode {
         setUserId('');
         setUserName('');
         setPassword('');
+        setConfirmPassword('');
         props.onDone(TEXT.created);
       }
       return;
@@ -90,7 +99,7 @@ function UserForm(props: UserFormProps): ReactNode {
         void handleSubmit(event);
       }}
     >
-      <div className={user === undefined ? 'form-grid' : 'form-stack'}>
+      <div className="form-stack">
         {user === undefined ? (
           <Field label={TEXT.userId} name="userId" error={errors.userId} required>
             {(control) => (
@@ -116,6 +125,24 @@ function UserForm(props: UserFormProps): ReactNode {
             />
           )}
         </Field>
+        <Field label={TEXT.role} name="role" error={errors.role} required>
+          {(control) => (
+            <select
+              {...control}
+              value={role}
+              onChange={(event) => {
+                setRole(event.target.value);
+              }}
+            >
+              <option value="">{TEXT.selectRole}</option>
+              {props.roles.map((option) => (
+                <option key={option.roleId} value={option.roleId}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {user === undefined ? (
           <Field
             label={TEXT.password}
@@ -136,28 +163,32 @@ function UserForm(props: UserFormProps): ReactNode {
             )}
           </Field>
         ) : null}
-        <Field label={TEXT.role} name="role" error={errors.role} required>
-          {(control) => (
-            <select
-              {...control}
-              value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
-              }}
-            >
-              <option value="">{TEXT.selectRole}</option>
-              {props.roles.map((option) => (
-                <option key={option.roleId} value={option.roleId}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        {user === undefined ? (
+          <Field
+            label={TEXT.confirmPassword}
+            name="confirmPassword"
+            error={confirmMismatch ? TEXT.confirmMismatch : errors.confirmPassword}
+            required
+          >
+            {(control) => (
+              <PasswordInput
+                {...control}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        ) : null}
       </div>
       <FormError message={submit.formMessage} />
       <div className="form-actions">
-        <button type="submit" disabled={submit.busy}>
+        <button
+          type="submit"
+          disabled={submit.busy || (user === undefined && password !== confirmPassword)}
+        >
           {user === undefined ? TEXT.addSubmit : MESSAGES.form.save}
         </button>
         <button type="button" className="button-secondary" onClick={props.onCancel}>

@@ -151,7 +151,7 @@ test.describe('ユーザー・ステータスコードの登録も、ダイア�
     await goToMenu(page, 'ユーザー');
     const addUser = page.getByRole('button', { name: 'ユーザーの登録' });
     await addUser.click();
-    await expect(dialog(page)).toHaveAccessibleName('ユーザーを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ユーザーの登録');
     await expect(dialog(page).getByLabel('ユーザーID')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);

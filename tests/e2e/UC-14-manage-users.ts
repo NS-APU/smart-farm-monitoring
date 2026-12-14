@@ -78,7 +78,8 @@ async function register(
   const form = addForm(page);
   await form.getByLabel('ユーザーID').fill(values.userId);
   await form.getByLabel('ユーザー名').fill(values.userName);
-  await form.getByLabel('パスワード').fill(values.password);
+  await form.getByLabel(/^パスワード(?!の確認)/).fill(values.password);
+  await form.getByLabel('パスワードの確認').fill(values.password);
   if (values.role !== undefined) {
     await form.getByLabel('ロール').selectOption(values.role);
   }
@@ -128,8 +129,9 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await prepareApp(request);
     await openUsers(page);
     await openAddUser(page);
-    const password = addForm(page).getByLabel('パスワード');
-    const toggle = addForm(page).getByRole('button', { name: '入力した文字を表示' });
+    const password = addForm(page).getByLabel(/^パスワード(?!の確認)/);
+    // パスワードの欄と、確認の欄に、それぞれ切替がある。ここは、パスワードの欄（先に並ぶ方）
+    const toggle = addForm(page).getByRole('button', { name: '入力した文字を表示' }).first();
     await expect(password).toHaveAttribute('type', 'password');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
@@ -169,7 +171,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await expect(rowOf(page, 'worker-new')).toContainText('未ログイン');
     // 入力欄はクリアされる（パスワードを画面に残さない）
     await openAddUser(page);
-    await expect(addForm(page).getByLabel('パスワード')).toHaveValue('');
+    await expect(addForm(page).getByLabel(/^パスワード(?!の確認)/)).toHaveValue('');
     // 登録したユーザーが、別のブラウザで、そのパスワードでログインできる（UC-13）。管理者が決めたパスワードは、一時のもの
     // （最初のログインでは、パスワードの変更の画面だけが表示される。変更すると、使える。D-45）
     const other = await newUserSession(browser, testInfo, 'new-user');
@@ -287,7 +289,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await openUsers(page);
 
     await rowOf(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
-    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーを削除しますか');
+    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーの削除');
     // 対象（ユーザー名・ユーザーID）と、購読・セッションも削除される旨を示す
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userName);
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userId);
@@ -517,6 +519,56 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await other.context.close();
   });
 
+  test('登録のダイアログは、入力欄を縦に並べる。パスワードの確認が一致しない間は、メッセージを示し、「登録する」を押せない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openUsers(page);
+    await openAddUser(page);
+
+    // ユーザーID・ユーザー名・ロール・パスワード・パスワードの確認の順に、縦に並ぶ
+    const boxes = await addForm(page)
+      .locator('[data-field]')
+      .evaluateAll((fields) =>
+        fields.map((field) => ({
+          name: field.getAttribute('data-field'),
+          top: field.getBoundingClientRect().top,
+          left: field.getBoundingClientRect().left,
+        })),
+      );
+    expect(boxes.map((box) => box.name)).toEqual([
+      'userId',
+      'userName',
+      'role',
+      'password',
+      'confirmPassword',
+    ]);
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left).toBe(boxes[0]?.left);
+      if (index > 0) {
+        expect(box.top).toBeGreaterThan(boxes[index - 1]?.top ?? 0);
+      }
+    }
+
+    await addForm(page).getByLabel('ユーザーID').fill('user-confirm');
+    await addForm(page).getByLabel('ユーザー名').fill('確認の利用者');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef13');
+    await expect(addForm(page).locator('[data-field="confirmPassword"] .field-error')).toHaveText(
+      'パスワード（確認）が一致しません',
+    );
+    await expect(addForm(page).getByRole('button', { name: '登録する' })).toBeDisabled();
+
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
+    await expect(addForm(page).locator('.field-error')).toHaveCount(0);
+    await expect(addForm(page).getByRole('button', { name: '登録する' })).toBeEnabled();
+    await addForm(page).getByRole('button', { name: '登録する' }).click();
+    await expect(notice(page)).toHaveText('登録しました');
+  });
+
   test('エラーを直して、もう一度登録できる', async ({ page, request }) => {
     await prepareApp(request);
     await openUsers(page);
@@ -524,7 +576,11 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
 
-    await addForm(page).getByLabel('パスワード').fill('Abcdef12');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
     await addForm(page).getByRole('button', { name: '登録する' }).click();
 
     await expect(notice(page)).toHaveText('登録しました');
@@ -692,7 +748,10 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
     await shot(page, testInfo, 'uc14-validation-error');
-    await addForm(page).getByLabel('パスワード').fill('Abcdef12');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
     await addForm(page).getByLabel('ロール').selectOption('viewer');
     await addForm(page).getByRole('button', { name: '登録する' }).click();
     await expect(notice(page)).toHaveText('登録しました');
@@ -703,7 +762,7 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await expect(editForm(page)).toBeVisible();
     await expect(editForm(page).getByLabel('ユーザー名')).toHaveValue(USER_B.userName);
     // パスワードは、修正ダイアログでは変えない（専用の「パスワードの変更」で行う）
-    await expect(editForm(page).getByLabel('パスワード')).toHaveCount(0);
+    await expect(editForm(page).getByLabel(/^パスワード(?!の確認)/)).toHaveCount(0);
     await expect(editForm(page).getByLabel('ロール')).toHaveValue('admin');
     await shot(page, testInfo, 'uc14-edit');
     await editForm(page).getByLabel('ユーザー名').fill('保存された名前');
