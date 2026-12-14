@@ -40,6 +40,24 @@ for (const viewport of [
   });
 }
 
+test('固定のヘッダーに、フォーカスした要素・ページ内リンクの移動先が隠れないよう、スクロールの余白が、ヘッダーの高さ以上ある', async ({
+  page,
+  request,
+}) => {
+  await prepareApp(request);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 700 });
+    await openAs(page, '/');
+    await expect(header(page)).toBeVisible();
+
+    const padding = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+    );
+    const headerHeight = (await header(page).boundingBox())?.height ?? Number.POSITIVE_INFINITY;
+    expect(padding).toBeGreaterThanOrEqual(headerHeight);
+  }
+});
+
 test('広い幅では、題名は正式名。通知とユーザーは、ヘッダーの右に寄る', async ({
   page,
   request,

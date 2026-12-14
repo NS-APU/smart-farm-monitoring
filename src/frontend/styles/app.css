@@ -456,6 +456,11 @@ input:not([type='radio']) {
   min-width: 0;
 }
 
+/* 固定したヘッダーに、フォーカスした要素・ページ内リンクの移動先が隠れないよう、スクロールの余白をとる（ヘッダーの高さ + 余白） */
+html {
+  scroll-padding-top: 5rem;
+}
+
 /* スクロールしても、画面の上に固定する。ダイアログ（z-index 20 以上）・狭い幅のメニューの背景（20）より下 */
 .app-header {
   position: sticky;
