@@ -1098,7 +1098,8 @@
 /* ヘルプヒント（「?」。components/help-hint.tsx）と、折りたたみ式の凡例（components/legend.tsx） */
 .help-hint {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   margin-left: 4px;
   vertical-align: middle;
   font-weight: 400;
