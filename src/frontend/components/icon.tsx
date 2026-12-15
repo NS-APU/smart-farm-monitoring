@@ -192,6 +192,13 @@ const GLYPHS = {
   menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   chevron: <path d="m6 9 6 6 6-6" />,
+  // メモ（通知のメモがあるとき）
+  memo: (
+    <>
+      <path d="M6 3.5h9l3.5 3.5v13.5H6z" />
+      <path d="M9 11h6M9 14.5h6" />
+    </>
+  ),
   user: (
     <>
       <circle cx="12" cy="8.5" r="3.6" />

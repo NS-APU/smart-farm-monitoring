@@ -545,7 +545,8 @@ describe('共通のヘッダー・ナビゲーション', () => {
     fireEvent.click(link);
 
     expect(await screen.findByRole('heading', { name: '通知' })).toBeDefined();
-    expect(await screen.findByText('通知はありません')).toBeDefined();
+    // ヘッダーの未読の件数からは、既定（未読）の一覧が開く
+    expect(await screen.findByText('未読の通知はありません')).toBeDefined();
     expect(link.getAttribute('aria-current')).toBe('page');
     expect(
       screen.getByRole('navigation', { name: 'メニュー' }).querySelector('[aria-current="page"]'),

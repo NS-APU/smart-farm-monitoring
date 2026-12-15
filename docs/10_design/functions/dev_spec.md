@@ -1164,7 +1164,7 @@ sequenceDiagram
   participant NS as NotificationService
   participant NR as NotificationRepository
 
-  ING->>NS: notifyIngestionFailure(sourceId, 失敗の項目)<br>状況は失敗または停止
+  ING->>NS: notifyIngestionFailure(sourceId, 失敗の項目, 失敗した設備)<br>状況は失敗または停止。通知に失敗した設備を持たせる
   NS->>NR: getIngestionFailureKeys(dedupKey) 通知済みの項目
   NS->>NS: newIngestionFailureKeys いま失敗している項目のうち 通知済みにないもの
   alt 新しい項目がない

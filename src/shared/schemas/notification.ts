@@ -1,7 +1,7 @@
 /** 通知のスキーマ。data-dictionary.md 9.1、FR-7。 */
 
 import { z } from 'zod';
-import { MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import { MAX_NOTE_LENGTH, MAX_NOTIFICATION_FAILED_EQUIPMENT } from '../constants/limits.ts';
 import {
   EquipmentIdSchema,
   EvaluationStatusSchema,
@@ -57,6 +57,13 @@ export const NotificationSchema = z.object({
    */
   facilityId: EquipmentIdSchema.optional(),
   sourceId: z.string().optional(),
+  /**
+   * 取り込みの失敗・停止の通知で、失敗した（停止した）設備の ID（先頭の最大 50 件。重複なし）。取り込み元ごとに 1 通知のため、複数の設備を持ちうる。
+   * ない通知は、設備を特定できない（以前の通知など）。取り込みの失敗の通知は、ハウスに属さず、全設備を閲覧できる利用者だけが読むため、閲覧範囲の絞り込みは要らない。
+   */
+  failedEquipmentIds: z.array(EquipmentIdSchema).max(MAX_NOTIFICATION_FAILED_EQUIPMENT).optional(),
+  /** 失敗した設備の総数（`failedEquipmentIds` の件数以上。上限を超えた分を、「ほか N 件」と示すため）。 */
+  failedEquipmentCount: z.number().int().positive().optional(),
   /** 異常検知の場合のステータス（注意・異常）。 */
   status: EvaluationStatusSchema.optional(),
   message: z.string(),

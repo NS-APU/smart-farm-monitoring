@@ -249,7 +249,8 @@ describe('通知一覧（SC-05）への適用', () => {
     });
     await screen.findAllByTestId('notification-row');
 
-    expect(screen.getByTestId('filter-active-count').textContent).toBe('適用中の条件 2 件');
+    // 既読状態の初期値は「未読」。初期値と違う条件（種別）だけを数える
+    expect(screen.getByTestId('filter-active-count').textContent).toBe('適用中の条件 1 件');
     expect(screen.getByTestId('pager-range').textContent).toBe('1〜1 件目');
 
     fireEvent.click(screen.getByRole('button', { name: '条件のクリア' }));
@@ -260,7 +261,7 @@ describe('通知一覧（SC-05）への適用', () => {
     await waitFor(() => {
       const last = callsOf(calls, 'GET', '/notifications').at(-1)?.query;
       expect(last?.get('kind')).toBeNull();
-      expect(last?.get('readState')).toBeNull();
+      expect(last?.get('readState')).toBe('UNREAD');
     });
   });
 
@@ -645,6 +646,32 @@ describe('一覧の表の列ヘッダーでの並べ替え（PC 画面）', () =
 
       expect(document.querySelectorAll('.sort-button')).toHaveLength(0);
       expect(document.querySelector('.list-table-scroll table.notification-table')).not.toBeNull();
+    });
+  });
+});
+
+describe('通知一覧（SC-05）の既読状態の既定', () => {
+  it('既読状態を「すべて」にすると、条件の数に含め、条件のクリアで、初期値（未読）に戻る', async () => {
+    const { calls } = renderApp('/notifications?readState=ALL', {
+      'GET /notifications': () =>
+        jsonResponse({
+          items: [notification()],
+          nextCursor: null,
+          asOf: '2026-10-09T03:00:00.000Z',
+        }),
+    });
+    await screen.findAllByTestId('notification-row');
+
+    expect(screen.getByTestId('filter-active-count').textContent).toBe('適用中の条件 1 件');
+    expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('readState')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '条件のクリア' }));
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('');
+    });
+    await waitFor(() => {
+      expect(callsOf(calls, 'GET', '/notifications').at(-1)?.query.get('readState')).toBe('UNREAD');
     });
   });
 });

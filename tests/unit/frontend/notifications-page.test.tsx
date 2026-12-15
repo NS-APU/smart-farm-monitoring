@@ -9,6 +9,7 @@ import {
   renderApp,
   type Routes,
 } from '../../support/management-frontend.ts';
+import { must } from '../../support/builders.ts';
 
 const FAILURE = notification({
   notificationId: 'n-2' as never,
@@ -192,8 +193,8 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     ]);
   });
 
-  it('通知がなければ、その旨を表示する。絞り込み中は、条件に合う通知がない旨を表示する', async () => {
-    renderApp('/notifications', { 'GET /notifications': listOf([]) });
+  it('通知がなければ、その旨を表示する。既読状態が既定（未読）のときは、未読の通知がない旨を表示する', async () => {
+    renderApp('/notifications?readState=ALL', { 'GET /notifications': listOf([]) });
     expect(await screen.findByText('通知はありません')).toBeDefined();
   });
 
@@ -211,18 +212,21 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     await screen.findAllByTestId('notification-row');
     expect(screen.getByLabelText<HTMLSelectElement>('種別').value).toBe('');
     expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('kind')).toBeNull();
+    // 不正な既読状態は、既定（未読）にする
+    expect(screen.getByLabelText<HTMLSelectElement>('既読状態').value).toBe('UNREAD');
+    expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('readState')).toBe('UNREAD');
 
     fireEvent.change(screen.getByLabelText('種別'), { target: { value: 'STATUS_CHANGE' } });
-    fireEvent.change(screen.getByLabelText('既読状態'), { target: { value: 'UNREAD' } });
+    fireEvent.change(screen.getByLabelText('既読状態'), { target: { value: 'READ' } });
 
     await waitFor(() => {
       expect(window.location.search).toContain('kind=STATUS_CHANGE');
-      expect(window.location.search).toContain('readState=UNREAD');
+      expect(window.location.search).toContain('readState=READ');
     });
     await waitFor(() => {
       const last = callsOf(calls, 'GET', '/notifications').at(-1);
       expect(last?.query.get('kind')).toBe('STATUS_CHANGE');
-      expect(last?.query.get('readState')).toBe('UNREAD');
+      expect(last?.query.get('readState')).toBe('READ');
     });
     fireEvent.change(screen.getByLabelText('種別'), { target: { value: '' } });
     await waitFor(() => {
@@ -272,7 +276,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
   });
 
   it('絞り込みの範囲を既読にする: 読み込んだ時点までの範囲の未読の件数を確認してから、条件と時点を指定して API を呼ぶ（D-39）', async () => {
-    const { calls } = renderApp('/notifications?kind=STATUS_CHANGE', {
+    const { calls } = renderApp('/notifications?kind=STATUS_CHANGE&readState=ALL', {
       'GET /notifications': listOf([notification()]),
       'GET /notifications/unread-count': unreadCountOf(2),
       'POST /notifications/read-all': () => jsonResponse({ markedCount: 2 }),
@@ -306,8 +310,8 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('既読状態の絞り込みの範囲も、条件に含めて、既読にする', async () => {
-    const { calls } = renderApp('/notifications?readState=UNREAD', {
+  it('既読状態の絞り込みの範囲も、条件に含めて、既読にする（既定の未読も、範囲に含める）', async () => {
+    const { calls } = renderApp('/notifications', {
       'GET /notifications': listOf([notification()]),
       'GET /notifications/unread-count': unreadCountOf(1),
       'POST /notifications/read-all': () => jsonResponse({ markedCount: 1 }),
@@ -326,7 +330,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
   });
 
   it('すべての通知を既読にする: 読み込んだ時点までの未読の件数を確認してから、時点だけを指定して API を呼ぶ。絞り込みがないときは、絞り込みの範囲の操作は選べない', async () => {
-    const { calls } = renderApp('/notifications', {
+    const { calls } = renderApp('/notifications?readState=ALL', {
       'GET /notifications': listOf([notification()]),
       'GET /notifications/unread-count': unreadCountOf(5, 7),
       'POST /notifications/read-all': () => jsonResponse({ markedCount: 5 }),
@@ -636,5 +640,99 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
       (await screen.findAllByRole('status')).some((node) => node.textContent === '読み込み中…'),
     ).toBe(true);
     expect(within(document.body).queryAllByTestId('notification-row')).toHaveLength(0);
+  });
+
+  it('既読状態の既定は「未読」: クエリがなければ、未読で絞り込んで取得し、選択も「未読」。「すべて」に戻せる', async () => {
+    const { calls } = renderApp('/notifications', {
+      'GET /notifications': listOf([]),
+    });
+
+    expect(await screen.findByText('未読の通知はありません')).toBeDefined();
+    expect(screen.getByLabelText<HTMLSelectElement>('既読状態').value).toBe('UNREAD');
+    expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('readState')).toBe('UNREAD');
+    expect(
+      Array.from(screen.getByLabelText<HTMLSelectElement>('既読状態').options).map(
+        (option) => option.textContent,
+      ),
+    ).toEqual(['すべて', '未読', '既読']);
+
+    fireEvent.change(screen.getByLabelText('既読状態'), { target: { value: 'ALL' } });
+
+    await waitFor(() => {
+      expect(window.location.search).toContain('readState=ALL');
+    });
+    await waitFor(() => {
+      expect(callsOf(calls, 'GET', '/notifications').at(-1)?.query.get('readState')).toBeNull();
+    });
+    expect(await screen.findByText('通知はありません')).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText('既読状態'), { target: { value: 'UNREAD' } });
+    await waitFor(() => {
+      expect(window.location.search).not.toContain('readState');
+    });
+  });
+  it('取り込みの失敗の通知は、失敗した設備の名称（設備の列）と、そのハウスの名称（対象の列。取り込み元の名称の下）を示す。設備の情報がない通知は、これまでどおり', async () => {
+    renderApp('/notifications', {
+      'GET /notifications': listOf([
+        {
+          ...FAILURE,
+          notificationId: 'n-f1' as never,
+          failedEquipmentIds: ['ROBOT-01' as never, 'SENSOR-01' as never],
+          failedEquipmentCount: 2,
+        },
+        { ...FAILURE, notificationId: 'n-f0' as never },
+      ]),
+    });
+
+    const rows = await screen.findAllByTestId('notification-row');
+
+    const [withEquipment, without] = rows;
+    expect(within(must(withEquipment)).getByTestId('notification-equipment').textContent).toBe(
+      '収穫ロボット1、環境センサー1',
+    );
+    expect(within(must(withEquipment)).getByTestId('notification-houses').textContent).toBe(
+      'ハウス1',
+    );
+    expect(withEquipment?.querySelectorAll('td')[3]?.textContent).toContain('ロボットデータ');
+    expect(within(must(without)).getByTestId('notification-equipment').textContent).toBe('—');
+    expect(within(must(without)).queryByTestId('notification-houses')).toBeNull();
+  });
+
+  it('取り込みの失敗の通知: 設備・ハウスは、先頭の 3 つと「ほか N 件」。設備の一覧にない設備（削除・閲覧範囲外）は、名称も ID も示さず、「ほか N 件」に数える', async () => {
+    const ids = ['ROBOT-01', 'SENSOR-01', 'ROBOT-02', 'ROBOT-GONE', 'ROBOT-HIDDEN'];
+    renderApp('/notifications', {
+      'GET /equipment': () => jsonResponse(twoFacilityTree()),
+      'GET /notifications': listOf([
+        {
+          ...FAILURE,
+          failedEquipmentIds: ids as never,
+          // 上限を超えた分（保存は先頭の 50 件まで）も、総数に含める
+          failedEquipmentCount: 60,
+        },
+      ]),
+    });
+
+    const [row] = await screen.findAllByTestId('notification-row');
+
+    const equipment = within(must(row)).getByTestId('notification-equipment').textContent;
+    expect(equipment).toBe('収穫ロボット1、環境センサー1、収穫ロボット2 ほか 57 件');
+    expect(equipment).not.toContain('ROBOT-GONE');
+    expect(row?.textContent).not.toContain('ROBOT-HIDDEN');
+    expect(within(must(row)).getByTestId('notification-houses').textContent).toBe(
+      'ハウス1、ハウス2',
+    );
+  });
+
+  it('取り込みの失敗の通知: 設備がすべて設備の一覧にないときは、設備の情報がない通知と同じ（設備は「—」。ID を示さない）', async () => {
+    renderApp('/notifications', {
+      'GET /notifications': listOf([
+        { ...FAILURE, failedEquipmentIds: ['ROBOT-GONE' as never], failedEquipmentCount: 1 },
+      ]),
+    });
+
+    const [row] = await screen.findAllByTestId('notification-row');
+
+    expect(within(must(row)).getByTestId('notification-equipment').textContent).toBe('—');
+    expect(row?.textContent).not.toContain('ROBOT-GONE');
   });
 });

@@ -30,6 +30,7 @@ import {
   robotJson,
   runJob,
   setMock,
+  showAllNotifications,
   unreadBadge,
 } from './support/app.ts';
 import {
@@ -275,6 +276,8 @@ test.describe('取り込みの失敗が、他の機能の動作を妨げない',
     // 通知は、既読にできる
     await page.goto('/notifications');
     await failureRows(page).first().getByRole('button', { name: '既読にする' }).click();
+    // 既読状態の既定は「未読」のため、既読にした通知は、一覧から外れる。「すべて」にすると、既読として表示される
+    await showAllNotifications(page);
     await expect(failureRows(page).first()).toHaveAttribute('data-read-state', 'READ');
   });
 });
@@ -471,8 +474,10 @@ for (const viewport of VIEWPORTS) {
       for (const name of ['ロボットデータ', '環境センサーデータ']) {
         const row = failureRows(page).filter({ hasText: `【データ取得失敗】${name}` });
         await expect(row).toHaveCount(1);
-        // 対象の列も、取り込み元の名称（識別子ではない。dev_spec.md 4.1 No.28）
-        await expect(row.locator('td[data-label="対象"]')).toHaveText(name);
+        // 対象の列も、取り込み元の名称（識別子ではない。dev_spec.md 4.1 No.28）。その下に、失敗した設備のハウスを示す
+        const target = row.locator('td[data-label="対象"]');
+        await expect(target).toHaveText(new RegExp(`^${name}`));
+        await expect(target.getByTestId('notification-houses')).toHaveText('ハウス1');
         await expect(row).toContainText('ファイルサーバーに接続できませんでした');
       }
       await expectTableIntact(page, '.notification-table', 'tbody td.notification-message', [
@@ -596,3 +601,31 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+test.describe('失敗した設備の表示（SC-05）', () => {
+  test('通知は、失敗した設備（ロボット）と、そのハウスを示す。設備の列に設備の名称、対象の列に、取り込み元の名称とハウスの名称', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await placeFile(
+      request,
+      'robot',
+      'a.json',
+      robotJson({ hoursAgo: 1, fields: { harvestCount: 1 } }),
+    );
+    await setFileServerMode(request, 'DOWN');
+    await apiOk(request, 'POST', '/ingestion/robot/run');
+
+    const [notification] = await listNotifications(request);
+    expect(notification?.failedEquipmentIds).toEqual([ROBOT_ID]);
+    expect(notification?.failedEquipmentCount).toBe(1);
+    await alignBrowserClock(page);
+    await openAs(page, '/notifications');
+
+    const row = failureRows(page).first();
+    await expect(row.getByTestId('notification-equipment')).toHaveText('収穫ロボット1');
+    await expect(row.getByTestId('notification-houses')).toHaveText('ハウス1');
+    await expect(row.locator('td').nth(3)).toContainText('ロボットデータ');
+  });
+});

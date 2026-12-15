@@ -597,11 +597,45 @@ textarea {
   margin: 0 0 4px;
 }
 
-.notification-details summary {
-  cursor: pointer;
-  min-height: 32px;
-  display: flex;
+/* 開閉の見出し（アコーディオン）: 矢印を示し、開くと矢印が上を向く。メモがあるときは、枠と太字で強調する（アイコンと件数の文字も添える） */
+.notification-details-toggle {
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.notification-details-toggle .icon:first-child {
+  transition: transform 0.15s;
+}
+
+.notification-details-toggle[aria-expanded='true'] .icon:first-child {
+  transform: rotate(180deg);
+}
+
+.notification-details.has-memo .notification-details-toggle {
+  border-color: var(--color-primary-ink);
+  border-width: 2px;
+  font-weight: 700;
+}
+
+.notification-details-panel {
+  margin-top: 4px;
+}
+
+/* 既読にする操作の結果（成功・失敗）は、ボタンとの間をあける */
+.notification-action-results:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .notification-progress {
