@@ -11,10 +11,11 @@ import { FederationSettingsUpdateRequestSchema } from '@smart-farm/shared/schema
 import {
   EquipmentConnectionUpdateSchema,
   IngestionCredentialsInputSchema,
+  IngestionRunRequestSchema,
 } from '@smart-farm/shared/schemas/ingestion';
 import type { ApiDeps } from './api-deps.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
-import { parseInput, parseJsonBody, parseQuery } from './request-parsing.ts';
+import { parseInput, parseJsonBody, parseOptionalJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 
 /** 取り込みログの絞り込み。結果: SUCCESS＝成功、FAILURE＝失敗（一部成功を含む）。期間: 開始日時（両端を含む）。 */
@@ -87,7 +88,14 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
     },
     async 'POST /ingestion/:sourceId/run'(c) {
       // ローカルでは、実行を待って、結果の概要を返す（本番は非同期に実行し、結果は取り込みログで確認する）
-      return c.json(await deps.ingestionService.runSource(pathParam(c, 'sourceId')), 202);
+      // 本文は省略できる（省略: 取り込み元全体。`equipmentId` を指定: その設備だけ）
+      const input = await parseOptionalJsonBody(c, IngestionRunRequestSchema);
+      return c.json(
+        await deps.ingestionService.runSource(pathParam(c, 'sourceId'), {
+          ...(input.equipmentId === undefined ? {} : { equipmentId: input.equipmentId }),
+        }),
+        202,
+      );
     },
     async 'GET /ingestion/logs'(c) {
       const query = parseQuery(c, IngestionLogQuerySchema);

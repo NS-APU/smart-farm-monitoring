@@ -12,7 +12,7 @@
  * 設備の種別、元データ（絞り込み・並べ替え・ページ分割・取得元・状態）。
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expandPanel, gotoAuthenticated, loginViaUi } from './support/helpers.ts';
 import {
   ROBOT,
@@ -518,8 +518,8 @@ const VIEWPOINT_CASES: readonly {
         metrics: [
           ['marketableFruitRatePercent', '98.7%', '正常'],
           ['recognitionAccuracyPercent', '98.7%', '正常'],
-          ['missedFruitRatePercent', '1.3%', '判定なし'],
-          ['damagedFruitRatePercent', '0.9%', '判定なし'],
+          ['missedFruitRatePercent', '1.3%', '—'],
+          ['damagedFruitRatePercent', '0.9%', '—'],
         ],
       },
       {
@@ -628,7 +628,7 @@ const VIEWPOINT_CASES: readonly {
           ['averageSecondsPerFruit', '36.0秒/果実', '正常'],
           ['availabilityPercent', '95.8%', '正常'],
           ['economicProductivity', '0.00', '異常'],
-          ['operatingCostYen', '35400円', '判定なし'],
+          ['operatingCostYen', '35400円', '—'],
         ],
       },
     ],
@@ -811,7 +811,7 @@ test.describe('ステータスコードで判定する観点（収穫速度の�
       // 「期間の評価」は、ステータスを使わない（平均処理時間・走行停止率だけで、正常）
       const period = page.getByTestId('metric-period-status');
       await expect(period.locator('.metric-cell-value')).toHaveText('—');
-      await expect(period.locator('.metric-cell-judgement')).toContainText('判定なし');
+      await expect(period.locator('.metric-cell-judgement')).toHaveText('—');
       await expect(badge(page)).toContainText('正常');
       await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
       await expect(page.getByTestId('criteria-status-note')).toContainText(
@@ -1465,5 +1465,125 @@ test.describe('元データ: キーワード・並べ替えを指定している
     await expect(rows).toHaveCount(10);
     await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
     await expect(source.getByTestId('source-data-manual-refresh-note')).toHaveCount(0);
+  });
+});
+
+test.describe('見出しと根拠の指標の表の見た目（位置・揃え）', () => {
+  /** 要素の中身（文字）の矩形の、縦・横の中心。 */
+  async function contentCenter(
+    locator: Locator,
+  ): Promise<{ readonly x: number; readonly y: number }> {
+    return await locator.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+  }
+
+  async function boxCenter(locator: Locator): Promise<{ readonly x: number; readonly y: number }> {
+    const box = await locator.boundingBox();
+    if (box === null) {
+      throw new Error('要素の位置を取得できない');
+    }
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  for (const [path, name] of [
+    ['/viewpoints/harvestSpeed', '観点の詳細'],
+    ['/satisfaction', '満足度の詳細'],
+  ] as const) {
+    test(`${name}の見出し: アイコンと文字の中心の縦の位置が、そろっている`, async ({
+      page,
+      request,
+    }) => {
+      await prepare(request);
+      await seed(request, mixedScenario());
+
+      await gotoAuthenticated(page, path);
+      const head = page.getByRole('heading', { level: 1 });
+      const icon = head.locator('.viewpoint-icon');
+      await expect(icon).toBeVisible();
+
+      const iconCenter = await boxCenter(icon);
+      const textCenter = await head.evaluate((node) => {
+        const range = document.createRange();
+        const text = [...node.childNodes].find(
+          (child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '',
+        );
+        if (text === undefined) {
+          throw new Error('見出しの文字がない');
+        }
+        range.selectNodeContents(text);
+        const rect = range.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      expect(Math.abs(iconCenter.y - textCenter)).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('根拠の指標の表: 行の中の要素（指標名・現在・期間の評価）の中心が、行の縦の中心にそろい、「期間の評価」の列は、中央にそろう', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+
+    await openDetail(page, 'harvestSpeed');
+
+    const rows = page.getByTestId('basis').locator('tbody tr');
+    await expect(rows.first()).toBeVisible();
+    const count = await rows.count();
+    for (let index = 0; index < count; index += 1) {
+      const row = rows.nth(index);
+      const rowCenter = await boxCenter(row);
+      // 指標名は、見えるまとまり（読み上げ用の隠し文字を含まない）の中心。値・判定のセルは、文字の中心
+      const centers = [
+        await boxCenter(row.locator('th .metric-name-cell')),
+        ...(await Promise.all((await row.locator('td').all()).map((cell) => contentCenter(cell)))),
+      ];
+      for (const center of centers) {
+        expect(
+          Math.abs(center.y - rowCenter.y),
+          `${String(index + 1)} 行目の縦の中心`,
+        ).toBeLessThanOrEqual(2);
+      }
+      // 「期間の評価」の列（最後の列）は、見出しも、値も、判定も、列の中央にそろう
+      const period = row.locator('td').last();
+      const periodCenter = await boxCenter(period);
+      for (const part of ['.metric-cell-value', '.metric-cell-judgement']) {
+        const center = await contentCenter(period.locator(part));
+        expect(
+          Math.abs(center.x - periodCenter.x),
+          `${String(index + 1)} 行目 ${part}`,
+        ).toBeLessThanOrEqual(2);
+      }
+    }
+    const headerCell = page.getByTestId('basis').locator('thead th').last();
+    const headerCenter = await contentCenter(headerCell);
+    const columnCenter = await boxCenter(rows.first().locator('td').last());
+    expect(Math.abs(headerCenter.x - columnCenter.x)).toBeLessThanOrEqual(2);
+  });
+
+  test('狭い幅（スマートフォン）でも、「期間の評価」の列は、中央にそろい、根拠の指標の表が、横にはみ出さない', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, mixedScenario());
+    await page.setViewportSize({ width: 375, height: 800 });
+
+    await openDetail(page, 'harvestSpeed');
+
+    const basis = page.getByTestId('basis');
+    await expect(basis).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const period = basis.locator('tbody tr').first().locator('td').last();
+    const periodCenter = await boxCenter(period);
+    const valueCenter = await contentCenter(period.locator('.metric-cell-value'));
+    expect(Math.abs(valueCenter.x - periodCenter.x)).toBeLessThanOrEqual(2);
   });
 });

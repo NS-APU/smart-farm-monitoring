@@ -39,6 +39,7 @@ import {
 } from './support/app.ts';
 import { placeFile, setFileServerMode } from './support/http-files.ts';
 import { fillEntryForm, saveEntry } from './support/entry.ts';
+import { runNow } from './support/ingestion.ts';
 import { seedAbnormalEnvironment } from './support/notifications.ts';
 import {
   environmentData,
@@ -241,7 +242,7 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     await setFileServerMode(request, 'DOWN');
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion');
-    await page.getByTestId('source-robot').getByRole('button', { name: '即時取得' }).click();
+    await runNow(page, 'robot');
     await expect(page.getByTestId('result-robot')).toContainText('取得しました（失敗）');
     await expect(unreadBadge(page)).toHaveText('1');
 
@@ -280,8 +281,8 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await goToMenu(page, '取り込み状況');
-    // 復旧後は、即時取得で、取り込める
-    await page.getByTestId('source-robot').getByRole('button', { name: '即時取得' }).click();
+    // 復旧後は、「すべての設備を即時取得」で、取り込める
+    await runNow(page, 'robot');
     await expect(page.getByTestId('result-robot')).toContainText('取得しました（成功）');
     await expect(page.getByTestId('result-robot')).toContainText('取り込み 1 件');
     await shot(page, testInfo, 'uc05-ingestion-recovered');

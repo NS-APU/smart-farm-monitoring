@@ -213,7 +213,7 @@ export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }
   return (
     <div className="satisfaction">
       <div className="page-head">
-        <Heading>
+        <Heading className="viewpoint-heading">
           <ViewpointIcon viewpointId="satisfaction" size={22} />
           {MESSAGES.satisfaction.title}
           {data === undefined ? null : <StatusBadge status={data.status} />}

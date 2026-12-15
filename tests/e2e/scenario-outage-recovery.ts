@@ -11,7 +11,12 @@
  * 各ユースケースの値の同値分割は、UC-NN-*.ts が担う。ここでは、ユースケースの連なりと、利用者をまたぐ影響を確かめる。
  */
 
-import { showIngestionStatus, showIngestionLogs, showFederation } from './support/pages.ts';
+import {
+  openIngestion,
+  showIngestionStatus,
+  showIngestionLogs,
+  showFederation,
+} from './support/pages.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
   USER_B,
@@ -137,8 +142,9 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       'robot.json',
       robotJson({ hoursAgo: 0.25, fields: { harvestCount: 8 } }),
     );
-    await showIngestionStatus(b.page);
+    // 接続テストは、設備の「接続設定」のダイアログで行う（開いたまま）。終わったら、取り込み状況へ戻る
     await expect(await testEquipmentConnection(b.page, ROBOT_ID)).toHaveText('接続できました');
+    await openIngestion(b.page, USER_B);
     await expect(await runNow(b.page, 'robot')).toContainText('取得しました（成功）');
     await showIngestionLogs(b.page);
     await expect(logRows(b.page)).toHaveCount(3);

@@ -2056,6 +2056,28 @@ describe('取り込み（UC-15、UC-16）', () => {
     );
   }
 
+  it('即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400', async () => {
+    const context = await withHttpFiles();
+    await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
+
+    const unknown = await send(context, 'POST', '/ingestion/robot/run', { equipmentId: 'NO-SUCH' });
+    const wrongKind = await send(context, 'POST', '/ingestion/robot/run', {
+      equipmentId: SENSOR_ID,
+    });
+    const facility = await send(context, 'POST', '/ingestion/robot/run', {
+      equipmentId: FACILITY_ID,
+    });
+    const invalid = await send(context, 'POST', '/ingestion/robot/run', { equipmentId: 1 });
+    const empty = await send(context, 'POST', '/ingestion/robot/run', {});
+
+    expect(unknown.status).toBe(404);
+    expect(wrongKind.status).toBe(400);
+    expect(facility.status).toBe(400);
+    expect(invalid.status).toBe(400);
+    expect((await errorOf(wrongKind)).fields).toMatchObject([{ name: 'equipmentId' }]);
+    expect(empty.status).toBe(202);
+  });
+
   it('即時取得: 取り込んだ件数を返し、ログに記録する。同じファイルは、2回目は取り込まない（新しいデータがなければ、ログに残さない）', async () => {
     const context = await withHttpFiles();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');

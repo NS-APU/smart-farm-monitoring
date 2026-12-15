@@ -17,7 +17,12 @@
  * 拒否そのものは、単体テスト（address-guard・http-probe）と結合テストで確かめる。
  */
 
-import { openConnectionSettings, showIngestionStatus, showIngestionLogs } from './support/pages.ts';
+import {
+  openConnectionSettings,
+  openIngestion,
+  showIngestionStatus,
+  showIngestionLogs,
+} from './support/pages.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -34,7 +39,7 @@ import {
   robotJson,
 } from './support/app.ts';
 import { assignFilePath } from './support/http-files.ts';
-import { logRows, runNow, testEquipmentConnection } from './support/ingestion.ts';
+import { logRows, openSource, runNow, testEquipmentConnection } from './support/ingestion.ts';
 import { NOW, shot } from './support/viewpoint-scenarios.ts';
 
 const FILE_PATH = '/data/robot/latest.json';
@@ -157,6 +162,46 @@ async function saveConnectionByApi(
   });
 }
 
+/** 取り込み状況の API（GET /ingestion/settings）が返す、設備ごとの状況。 */
+interface IngestionEquipment {
+  equipmentId: string;
+  sourceFilePath?: string;
+  intervalMinutes?: number;
+  autoIngestEnabled: boolean;
+  connection?: { protocol: string; host: string; port?: number; authMethod: string };
+  credentials: { state: string };
+}
+
+/**
+ * 設備のファイルのパス・接続・認証情報の状態を、API で取得する。
+ * 取り込み状況の設備ごとの表には、ファイルのパス・接続先・認証情報の列がないため、これらの保存は API と「接続設定」のダイアログで確かめる。
+ */
+async function ingestionEquipment(
+  request: APIRequestContext,
+  equipmentId: string,
+): Promise<IngestionEquipment> {
+  const settings = await apiOk<{ sources: { equipment: IngestionEquipment[] }[] }>(
+    request,
+    'GET',
+    '/ingestion/settings',
+  );
+  const found = settings.sources
+    .flatMap((source) => source.equipment)
+    .find((item) => item.equipmentId === equipmentId);
+  if (found === undefined) {
+    throw new Error(`設備が取り込み状況にありません: ${equipmentId}`);
+  }
+  return found;
+}
+
+/** 取り込み状況の設備ごとの表に、ファイルのパス・接続先・認証情報の表示が出ないこと（設備の行は、ある）。 */
+async function expectNoConnectionColumns(page: Page, equipmentId: string): Promise<void> {
+  await expect(page.getByTestId(`equipment-run-${equipmentId}`)).toBeVisible();
+  await expect(page.getByTestId(`equipment-path-${equipmentId}`)).toHaveCount(0);
+  await expect(page.getByTestId(`equipment-target-${equipmentId}`)).toHaveCount(0);
+  await expect(page.getByTestId(`equipment-credentials-${equipmentId}`)).toHaveCount(0);
+}
+
 /** HTTP の接続設定を入力する（手元のテスト用サーバー。プロトコルは HTTP）。 */
 async function fillConnection(page: Page, overrides: { auth?: string } = {}) {
   await protocol(page).selectOption('HTTP');
@@ -230,9 +275,16 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
     await expect(dialog(page).getByLabel('ファイルパス')).toHaveValue(FILE_PATH);
     await expect(dialog(page).getByLabel('取得間隔')).toHaveValue('60');
     await expect(page.getByTestId('connection-auto-ingest')).not.toBeChecked();
+    // 取り込み状況の反映: ファイルのパスは、表の列にはなく、API（と、上の「接続設定」）で確かめる。自動取り込みは、表の列に出る
+    expect(await ingestionEquipment(request, ROBOT_ID)).toMatchObject({
+      sourceFilePath: FILE_PATH,
+      intervalMinutes: 60,
+      autoIngestEnabled: false,
+    });
     await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-path-${ROBOT_ID}`)).toHaveText(FILE_PATH);
+    await expectNoConnectionColumns(page, ROBOT_ID);
     await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
+    await openSource(page, 'environment-sensor');
     await expect(page.getByTestId(`equipment-auto-${SENSOR_ID}`)).toHaveText('有効');
   });
 
@@ -254,7 +306,10 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
     await expect(dialog(page)).toHaveCount(0);
     await expect(notice(page)).toHaveCount(0);
     await page.goto('/settings/ingestion');
+    // ファイルのパスは未設定のまま。設備の行の「即時取得」は、使えない
     await expect(page.getByTestId(`equipment-nopath-${ROBOT_ID}`)).toBeVisible();
+    await expect(page.getByTestId(`equipment-run-button-${ROBOT_ID}`)).toBeDisabled();
+    expect((await ingestionEquipment(request, ROBOT_ID)).sourceFilePath).toBeUndefined();
   });
 
   test('接続を保存すると、再読み込みしても保持される。接続テストに成功し、テスト用サーバーには、設備のファイルの有無の確認（HEAD）だけが届く', async ({
@@ -294,12 +349,15 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
 
     await expect(unsetNote(page)).toBeVisible();
     await expect(host(page)).toHaveValue('');
-    // 取り込みの、設備ごとの表の接続先
+    // 取り込みの、設備ごとの接続（API で確かめる。表には、接続先の列はない）
+    expect((await ingestionEquipment(request, ROBOT_ID)).connection).toMatchObject({
+      protocol: 'HTTP',
+      host: '127.0.0.1',
+      port,
+    });
+    expect((await ingestionEquipment(request, SENSOR_ID)).connection).toBeUndefined();
     await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_ID}`)).toHaveText(
-      `http://127.0.0.1:${String(port)}`,
-    );
-    await expect(page.getByTestId(`equipment-target-${SENSOR_ID}`)).toHaveText('未設定');
+    await expectNoConnectionColumns(page, ROBOT_ID);
   });
 
   test('接続の入力を変えて、まだ保存していないときは、接続テストを使えず、保存してからテストする旨を示す', async ({
@@ -484,11 +542,12 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
     await testButton(page).click();
     await expect(connectionResult(page)).toHaveText('接続できました');
     expect(requests).toEqual([`HEAD ${SECURE_PATH}`]);
-    // 取り込みの、設備ごとの表にも、認証情報の状態を示す（値は示さない）
+    // 取り込みの API には、認証情報の状態（値は含めない）が出る。設備ごとの表には、認証情報の列はなく、値も出ない
+    const status = await ingestionEquipment(request, ROBOT_ID);
+    expect(status.credentials.state).toBe('CONFIGURED');
+    expect(JSON.stringify(status)).not.toContain(DUMMY_PASSWORD);
     await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-credentials-${ROBOT_ID}`)).toContainText(
-      '設定済み（更新:',
-    );
+    await expectNoConnectionColumns(page, ROBOT_ID);
     expect(await page.content()).not.toContain(DUMMY_PASSWORD);
     await shot(page, testInfo, 'uc15-credentials');
   });
@@ -582,12 +641,14 @@ test.describe('コピー: 同じ種別の既存設備から、接続を写す（
     await expect(host(page)).toHaveValue('127.0.0.1');
     await expect(authMethod(page)).toHaveValue('BASIC');
     await expect(credentialsStatus(page)).toContainText('未設定');
+    // 取り込みの API で確かめる（設備ごとの表には、接続先・認証情報の列はない）
+    const copied = await ingestionEquipment(request, ROBOT_ID);
+    expect(copied.connection).toMatchObject({ host: '127.0.0.1', port, authMethod: 'BASIC' });
+    expect(copied.credentials.state).toBe('NOT_CONFIGURED');
+    expect((await ingestionEquipment(request, ROBOT_2_ID)).credentials.state).toBe('CONFIGURED');
     await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_ID}`)).toHaveText(
-      `http://127.0.0.1:${String(port)}`,
-    );
-    await expect(page.getByTestId(`equipment-credentials-${ROBOT_ID}`)).toHaveText('未設定');
-    await expect(page.getByTestId(`equipment-credentials-${ROBOT_2_ID}`)).toContainText('設定済み');
+    await expectNoConnectionColumns(page, ROBOT_ID);
+    await expectNoConnectionColumns(page, ROBOT_2_ID);
   });
 });
 
@@ -619,8 +680,8 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await expect(unsetNote(page)).toBeVisible();
     await expect(host(page)).toHaveValue('');
     await expect(page.getByTestId('equipment-connection-remove')).toHaveCount(0);
-    await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_ID}`)).toHaveText('未設定');
+    // 取り込みの API で、接続が未設定に戻っている（設備ごとの表には、接続先の列はない）
+    expect((await ingestionEquipment(request, ROBOT_ID)).connection).toBeUndefined();
   });
 
   test('未設定に戻すと、接続テストは「接続先が設定されていません」で、取り込みは接続できないとして、失敗する。接続は、設備ごとのため、ほかの設備には影響しない', async ({
@@ -641,14 +702,17 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await expect(connectionResult(page)).toHaveText('接続を未設定に戻しました');
     requests.length = 0;
 
-    await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_ID}`)).toHaveText('未設定');
-    await expect(page.getByTestId(`equipment-target-${SENSOR_ID}`)).toHaveText(
-      `http://127.0.0.1:${String(port)}`,
-    );
+    // 取り込みの API で、ロボットだけが未設定に戻り、センサーの接続は残っている
+    expect((await ingestionEquipment(request, ROBOT_ID)).connection).toBeUndefined();
+    expect((await ingestionEquipment(request, SENSOR_ID)).connection).toMatchObject({
+      host: '127.0.0.1',
+      port,
+    });
     const tested = await testEquipmentConnection(page, ROBOT_ID);
     await expect(tested).toContainText('接続先が設定されていません');
     await expect(tested).toHaveClass(/form-error/);
+    // 接続テストは、設備のダイアログで行った。取り込み状況へ戻って、取り込み元全体を即時取得する
+    await openIngestion(page);
     const ran = await runNow(page, 'robot');
     await expect(ran).toContainText('取得しました（失敗）');
     await showIngestionLogs(page);
@@ -659,7 +723,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('失敗');
     // 未設定の設備には、接続しない
     expect(requests).toEqual([]);
-    // もう一方の設備（接続あり）は、取り込める
+    // もう一方の設備（接続あり）は、接続できる
     const sensor = await testEquipmentConnection(page, SENSOR_ID);
     await expect(sensor).toHaveText('接続できました');
   });
@@ -770,11 +834,13 @@ test.describe('登録と接続設定: ファイルパス・取得間隔・接続
     await saveEquipment(page).click();
 
     await expect(notice(page)).toHaveText(SAVED_NOTICE);
+    // ファイルのパス・接続は、API で確かめる（設備ごとの表には、列がない）。自動取り込みは、表の列に出る
+    expect(await ingestionEquipment(request, ROBOT_2_ID)).toMatchObject({
+      sourceFilePath: FILE_PATH,
+      connection: { host: '127.0.0.1', port },
+    });
     await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-path-${ROBOT_2_ID}`)).toHaveText(FILE_PATH);
-    await expect(page.getByTestId(`equipment-target-${ROBOT_2_ID}`)).toHaveText(
-      `http://127.0.0.1:${String(port)}`,
-    );
+    await expectNoConnectionColumns(page, ROBOT_2_ID);
     await expect(page.getByTestId(`equipment-auto-${ROBOT_2_ID}`)).toHaveText('有効');
   });
 
@@ -827,10 +893,10 @@ test.describe('登録と接続設定: ファイルパス・取得間隔・接続
 
     await expect(notice(page)).toHaveText(SAVED_NOTICE);
     await expect(dialog(page)).toHaveCount(0);
-    await page.goto('/settings/ingestion');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_2_ID}`)).toHaveText(
-      `http://127.0.0.1:${String(port)}`,
-    );
+    expect((await ingestionEquipment(request, ROBOT_2_ID)).connection).toMatchObject({
+      host: '127.0.0.1',
+      port,
+    });
   });
 });
 
@@ -842,11 +908,12 @@ test.describe('SC-11 から、設備の「接続設定」へ', () => {
     await prepareApp(request);
     await setRobotFilePath(request, FILE_PATH);
     await saveConnectionByApi(request, ROBOT_ID);
-    await alignBrowserClock(page);
-    await openAs(page, '/settings/ingestion');
 
+    // 接続テストは、設備の「接続設定」のダイアログで行う（取り込み状況の表には、接続テストのボタンはない）
     await expect(await testEquipmentConnection(page, ROBOT_ID)).toHaveText('接続できました');
     expect(requests).toEqual([`HEAD ${FILE_PATH}`]);
+    await openIngestion(page);
+    await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toHaveCount(0);
     await expect(page.getByTestId(`equipment-configure-${ROBOT_ID}`)).toHaveText('接続設定');
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
 

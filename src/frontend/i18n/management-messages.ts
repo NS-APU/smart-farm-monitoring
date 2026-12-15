@@ -677,16 +677,24 @@ export const MANAGEMENT_MESSAGES = {
       'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します',
     connectionHeading: '接続は設備ごとに設定します',
     connectionLead:
-      '接続先（ホスト名・ポート・認証方式・認証情報）は、設備ごとの「接続設定」ダイアログで設定します。この画面では、設備ごとの接続の状況を確認し、接続テストができます',
-    profile: '解釈に使っている仕様',
-    profileStatus: { PROVISIONAL: '仮決め', CONFIRMED: '確定' },
-    lastStarted: '最終の実行',
+      '接続先（ホスト名・ポート・認証方式・認証情報）は、設備ごとの「接続設定」ダイアログで設定します。接続テストも、そのダイアログで行います。この画面では、設備ごとの取り込みの状況を確認し、即時取得ができます',
     neverRun: 'まだ実行していません',
-    test: '接続テスト',
-    testing: '接続テスト中…',
+    /** 設備の行の「即時取得」（その設備だけを取り込む）。 */
     run: '即時取得',
     running: '取得中…',
+    runLabel: (name: string) => `${name}を即時取得`,
+    runNoPath:
+      'ファイルのパスが設定されていません。設備の「接続設定」でファイルのパスを設定すると、取り込めます',
+    runNoPathShort: 'ファイルのパス未設定',
+    /** 取り込み元の「すべての設備を即時取得」（取り込み元全体を取り込む）。 */
+    runAll: 'すべての設備を即時取得',
     runDone: '取得しました',
+    runEquipmentDone: (name: string) => `${name}を取得しました`,
+    /** 「最新の状況を読み込む」の、押した結果の伝え方。 */
+    reloading: '読み込み中…',
+    reloaded: (time: string) => `最新の状況を読み込みました（時刻 ${time}）`,
+    reloadFailed: '最新の状況を読み込めませんでした。しばらくしてから、もう一度お試しください',
+    sourceTabs: '取り込み元',
     runResultLabels: { SUCCESS: '成功', PARTIAL: '一部成功', FAILURE: '失敗' },
     runSummary: (files: number, records: number, rejected: number, deletedEquipment = 0) =>
       `ファイル ${String(files)} 件、取り込み ${String(records)} 件、読み取れなかった記録 ${String(rejected)} 件${
@@ -706,25 +714,11 @@ export const MANAGEMENT_MESSAGES = {
     logResultFilterLabels: { SUCCESS: '成功', FAILURE: '失敗' },
     equipmentRuns: '設備ごとの接続と状況',
     equipmentRunData: '最後にデータが取れた日時',
-    equipmentFilePath: 'ファイルのパス',
-    equipmentFilePathNone: 'ファイルのパスを設定すると、取り込みの対象になります',
-    equipmentConnectionTarget: '接続先',
     equipmentLastRun: '最終の実行（結果）',
-    equipmentConnectionUnset: '未設定',
-    equipmentCredentials: '認証情報',
-    equipmentCredentialsLabels: {
-      NOT_REQUIRED: '不要',
-      NOT_CONFIGURED: '未設定',
-      CONFIGURED: '設定済み',
-      UNAVAILABLE: '確認できません',
-    },
     equipmentStopped: '停止中',
     equipmentStoppedTitle: (minutes: number) =>
       `最後にデータが取れてから、基準（${String(minutes)} 分）を超えています（ダッシュボードの「データが古い」と同じ基準）`,
     equipmentActions: '操作',
-    equipmentTest: '接続テスト',
-    equipmentTesting: '接続テスト中…',
-    equipmentTestLabel: (name: string) => `${name}の接続テスト`,
     /** ブラウザから、取り込み用のファイルを置く（ADR-0027）。 */
     sourceFile: {
       button: 'ファイルを置く',
