@@ -11,9 +11,6 @@ export const PATHS = {
   satisfaction: '/satisfaction',
   notifications: '/notifications',
   dataEntry: '/data-entry',
-  /** データ入力を、対象の設備を指定して開く（「対応の結果を記録する」から。初期値は、直前に入力した設備より優先する）。 */
-  dataEntryFor: (equipmentId: string) =>
-    `/data-entry?${new URLSearchParams({ equipmentId }).toString()}`,
   dataEntryList: '/data-entry/list',
   dataEntryHistory: '/data-entry/history',
   /** 変更履歴を、対象の種類と ID で絞って開く（クエリは、変更履歴の絞り込みの条件）。 */

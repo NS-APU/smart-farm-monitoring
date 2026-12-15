@@ -2092,11 +2092,6 @@ html {
   cursor: not-allowed;
 }
 
-/* 「対応の結果を記録する」（異常・注意の観点の詳細。SC-02-10） */
-.record-response {
-  margin: 8px 0 0;
-}
-
 .drawer-close {
   display: inline-flex;
   align-items: center;

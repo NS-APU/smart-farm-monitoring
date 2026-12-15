@@ -276,7 +276,6 @@ export const MESSAGES = {
       next: '次の観点',
     },
     /** 異常・注意の観点から、データ入力（UC-06）へ移るリンク（SC-02-10）。 */
-    recordResponse: '対応の結果を記録する',
     equipment: '対象の設備',
     diagnosis: '診断結果',
     diagnosticMessage: '診断メッセージ',
