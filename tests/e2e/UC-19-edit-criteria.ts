@@ -1171,7 +1171,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await expect(page).toHaveURL(/\/satisfaction$/);
     await expect(page.locator('.overall .status-badge')).toContainText('正常');
     await expect(page.getByTestId('criteria-state')).toContainText('変更済み');
-    await expect(page.getByRole('list', { name: '判断基準' })).toContainText('3.5以上');
+    await expect(page.getByTestId('criteria')).toContainText('3.5以上');
   });
 
   test('編集の権限がなければ、スライダーは操作できない（無効）。現在値・帯は見える', async ({
