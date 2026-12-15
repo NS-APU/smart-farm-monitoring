@@ -110,7 +110,7 @@ for (const viewport of [
         'true',
       );
       await expect(page.getByLabel('キーワード')).toBeVisible();
-      await expect(page.getByLabel('カテゴリ')).toBeVisible();
+      await expect(page.getByLabel('カテゴリ', { exact: true })).toBeVisible();
       await shot(page, testInfo, `responsive-${viewport.label}-filter-open`);
 
       await page.getByRole('button', { name: '絞り込みを閉じる' }).click();
@@ -158,6 +158,6 @@ test('デスクトップ幅（1280px）: 絞り込みの項目は、常に開い
 
   await page.getByRole('button', { name: '条件のクリア' }).click();
 
-  await expect(page.getByLabel('カテゴリ')).toHaveValue('');
+  await expect(page.getByLabel('カテゴリ', { exact: true })).toHaveValue('');
   await expect(page.getByTestId('filter-active-count')).toHaveCount(0);
 });

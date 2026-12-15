@@ -32,6 +32,9 @@ export const MANAGEMENT_MESSAGES = {
     keyword: 'キーワード',
     sort: '並べ替え',
     direction: '並べ替えの向き',
+    /** 列ヘッダーの並べ替えのボタンの名前（並べ替え中の列は、向きを添える）。 */
+    sortByLabel: (column: string, direction: string | undefined) =>
+      direction === undefined ? `${column}で並べ替える` : `${column}で並べ替える（${direction}）`,
     directionDesc: '降順',
     directionAsc: '昇順',
     newestFirst: '新しい順',

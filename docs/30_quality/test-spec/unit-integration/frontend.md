@@ -1554,7 +1554,7 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 
 ### 概要
 
-一覧の共通部品の、各画面への適用（SC-05・SC-07・SC-08・SC-09・SC-11）の単体テスト。 条件のクリアは、URL・API の条件を初期値に戻す。適用中の条件の数と、ページ送りの表示範囲を示す。 部品そのものは、list-filter-parts.test.tsx。
+一覧の共通部品の、各画面への適用（SC-05・SC-07・SC-08・SC-09・SC-11）の単体テスト。 条件のクリアは、URL・API の条件を初期値に戻す。適用中の条件の数と、ページ送りの表示範囲を示す。 PC 画面（matchMedia で幅の条件に一致させる）では、列ヘッダーのボタンで並べ替える（並べ替えの選択は出さない）。狭い幅（matchMedia なし）では、従来どおり選択を出す。 部品そのものは、list-filter-parts.test.tsx・sortable-header.test.tsx。
 
 ### 詳細を持たないテスト
 
@@ -1575,6 +1575,22 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-list-filter-pages-011 | 通知一覧（SC-05）への適用 | 既読にする操作（絞り込みの範囲・すべて）は、絞り込みの枠の中のまま（条件のクリアと並ぶ） |
 | U-list-filter-pages-012 | 取り込み・連携のログ（SC-11）への適用 | 適用中の条件の数を示し、条件のクリアで、ログの条件（設備・結果・期間）だけが初期値に戻る（ほかのクエリは残す） |
 | U-list-filter-pages-013 | 取り込み・連携のログ（SC-11）への適用 | ログの設備の絞り込みは、取り込み元ごとの設備の名称のまま。ページの表示範囲を示す |
+| U-list-filter-pages-014 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | PC 画面: 並べ替えの選択は出さず、計測日時・カテゴリ・入力者の列ヘッダーにだけボタンを出す |
+| U-list-filter-pages-015 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | PC 画面: 既定は計測日時の降順（aria-sort・ボタンの名前）。ほかの列は none |
+| U-list-filter-pages-016 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | PC 画面: 別の列を押すと、その列の既定の向きで並べ替え（URL・API の sort・direction）、同じ列を押すと向きが逆になる |
+| U-list-filter-pages-017 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | PC 画面: 入力者の列は昇順から。計測日時の列は降順から始まり、もう一度押すと昇順になる |
+| U-list-filter-pages-018 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | PC 画面: 表は、表の枠（list-table-scroll）の中にある |
+| U-list-filter-pages-019 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 入力済みデータ一覧 | 狭い幅: 並べ替えの選択を出し、列ヘッダーにボタンを出さない（表の枠は同じ） |
+| U-list-filter-pages-020 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 変更履歴 | PC 画面: 並べ替えの選択は出さず、日時の列だけにボタンを出す。向きは aria-sort で示す |
+| U-list-filter-pages-021 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 変更履歴 | PC 画面: 日時の列を押すと、向きだけを切り替え（direction。sort は付けない）、API を取得し直す |
+| U-list-filter-pages-022 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 変更履歴 | PC 画面: 表は、表の枠（list-table-scroll）の中にある |
+| U-list-filter-pages-023 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 変更履歴 | 狭い幅: 並べ替えの選択を出し、列ヘッダーにボタンを出さない |
+| U-list-filter-pages-024 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 計測データ | PC 画面（計測単位）: 並べ替えの選択は出さず、日時・カテゴリの列にボタンを出す。日時が降順（aria-sort） |
+| U-list-filter-pages-025 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 計測データ | PC 画面（計測単位）: カテゴリの列を押すと、項目ごとの一覧（sort=category・昇順）に切り替わり、API のクエリに反映される |
+| U-list-filter-pages-026 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 計測データ | PC 画面（項目ごと）: 日時・カテゴリ・値の列にボタンを出す。値の列を押すと降順から、もう一度押すと昇順になる |
+| U-list-filter-pages-027 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 計測データ | 狭い幅: 並べ替えの選択を出し、列ヘッダーにボタンを出さない（計測単位・項目ごとのどちらも） |
+| U-list-filter-pages-028 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 通知一覧 | PC 画面: 並べ替えのボタンは出さず、表は、表の枠（list-table-scroll）の中にある |
+| U-list-filter-pages-029 | 一覧の表の列ヘッダーでの並べ替え（PC 画面） > 通知一覧 | 狭い幅: 並べ替えのボタンはなく、表の枠は同じ |
 
 ## `tests/unit/frontend/list-filter-parts.test.tsx`
 
@@ -2211,6 +2227,33 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-service-worker-002 | サービスワーカー（push の受信） | 〈…〉: 例外にせず、既定の文言で通知を表示する（通知を失わない） |
 | U-service-worker-003 | サービスワーカー（push の受信） | 本文がない push も、既定の文言で表示する |
 | U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、通知を閉じて、通知の画面を開く |
+
+## `tests/unit/frontend/sortable-header.test.tsx`
+
+### 概要
+
+一覧の表の共通部品（列ヘッダーでの並べ替え・表の枠）の単体テスト。 各画面への適用は、list-filter-pages.test.tsx。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-sortable-header-001 | nextSort（列ヘッダーを押したときの、次の並べ替え） | 並べ替え中の列を押すと、向きを逆にする（降順 → 昇順、昇順 → 降順） |
+| U-sortable-header-002 | nextSort（列ヘッダーを押したときの、次の並べ替え） | ほかの列を押すと、その列の既定の向きで並べ替える（現在の向きには依存しない） |
+| U-sortable-header-003 | SortableHeader | 並べ替え中でない列は、aria-sort が none・名前は「{列}で並べ替える」・矢印は sort-none |
+| U-sortable-header-004 | SortableHeader | 昇順で並べ替え中の列は、aria-sort が ascending・名前に（昇順）・矢印は sort-asc |
+| U-sortable-header-005 | SortableHeader | 降順で並べ替え中の列は、aria-sort が descending・名前に（降順）・矢印は sort-desc |
+| U-sortable-header-006 | SortableHeader | 並べ替え中の列を押すと、向きを逆にした並べ替えを渡す |
+| U-sortable-header-007 | SortableHeader | ほかの列の並べ替え中に押すと、この列の既定の向きの並べ替えを渡す |
+| U-sortable-header-008 | SortableHeader | ボタンはフォーカスでき、type は button（フォームを送信しない） |
+| U-sortable-header-009 | SortableHeader | className は、列ヘッダー（th）に付く |
+| U-sortable-header-010 | ListTableFrame | 子を、表の枠（table-scroll と list-table-scroll）に入れ、テスト ID を付けられる |
+| U-sortable-header-011 | useWideTable（PC 画面の幅か） | matchMedia がない環境は、狭い幅の扱い（false） |
+| U-sortable-header-012 | useWideTable（PC 画面の幅か） | (min-width: 901px) に一致すれば true、一致しなければ false |
+| U-sortable-header-013 | useWideTable（PC 画面の幅か） | 画面の幅が変わると（change）、読み直す |
+| U-sortable-header-014 | SortableHeader: フォーカスの復帰 | 押したあと、一覧を読み直してヘッダーが作り直されても、押した列のボタンにフォーカスが戻る |
 
 ## `tests/unit/frontend/source-file-dialog.test.tsx`
 

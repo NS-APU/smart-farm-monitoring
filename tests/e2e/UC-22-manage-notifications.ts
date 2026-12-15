@@ -54,6 +54,7 @@ import {
 } from './support/viewpoint-scenarios.ts';
 import { E2E_USER } from './support/e2e-user.ts';
 import { expectHeaderIntact, locatorOf, userLabelText } from './support/pages.ts';
+import { expectTableScrollsInFrame, listTableFrame } from './support/sort-header.ts';
 
 const rows = locatorOf('notification-row');
 const kindFilter = (page: Page) => page.getByLabel('種別');
@@ -1122,5 +1123,39 @@ test.describe('通知の閲覧範囲（ハウスごと。ADR-0013・ADR-0019 の
     await apiOk(request, 'PUT', '/facility-access/HOUSE-02', { userIds: [GENERAL.userId] });
 
     expect(await unreadOf()).toBeGreaterThan(0);
+  });
+});
+
+test.describe('通知一覧の表（SC-05）: PC 画面は、データ行が枠の中でスクロールし、ヘッダー行は固定される', () => {
+  test('通知が多いと、表の枠の中でスクロールし、スクロールしてもヘッダー行は枠の上端に見える。ページ全体は、横にスクロールしない。並べ替えの操作はない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await failIngestionRepeatedly(request, 21);
+    await openNotifications(page);
+    await expect(rows(page)).toHaveCount(20);
+
+    await expectTableScrollsInFrame(page);
+    // 通知は、新しい順に固定（列ヘッダーのボタンも、並べ替えの選択もない）
+    await expect(page.locator('thead th[data-sort-key]')).toHaveCount(0);
+    await expect(page.locator('thead th button')).toHaveCount(0);
+    await expect(page.getByLabel('並べ替え', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('並べ替えの向き')).toHaveCount(0);
+  });
+
+  test('タブレット幅（768px）: 表の枠は、データ行をスクロールしない（ページ全体がスクロールする）', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await failIngestionRepeatedly(request, 21);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await openNotifications(page);
+    await expect(rows(page)).toHaveCount(20);
+
+    expect(await listTableFrame(page).evaluate((node) => getComputedStyle(node).maxHeight)).toBe(
+      'none',
+    );
   });
 });

@@ -140,6 +140,45 @@
   overflow-x: auto;
 }
 
+/* 一覧の表（PC 画面。900px を超える幅）: データ行を枠の中でスクロールし、ヘッダー行は固定する。狭い幅は、card-table で、ページ全体のスクロール */
+@media (min-width: 901px) {
+  .list-table-scroll {
+    max-height: min(70vh, 44rem);
+    overflow-y: auto;
+  }
+
+  .list-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+/* 列ヘッダーの並べ替えのボタン（SortableHeader）。見た目は、ヘッダーの文字。フォーカスの枠は、ブラウザの既定を使う */
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.sort-button svg {
+  flex: none;
+  opacity: 0.6;
+}
+
+th[aria-sort='ascending'] .sort-button svg,
+th[aria-sort='descending'] .sort-button svg {
+  opacity: 1;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;

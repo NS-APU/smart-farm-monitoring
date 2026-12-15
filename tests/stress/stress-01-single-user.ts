@@ -12,6 +12,7 @@ import { CATEGORY_LABELS } from '@smart-farm/shared/constants/items';
 import { VIEWPOINTS } from '@smart-farm/shared/constants/viewpoints';
 import { expandPanel } from '../e2e/support/helpers.ts';
 import { stubPush } from '../e2e/support/push.ts';
+import { sortTo } from '../e2e/support/sort-header.ts';
 import {
   putSeededFiles,
   seededUnits,
@@ -364,7 +365,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await screenshot(page, '07-observations');
   await m('UC-20', 'カテゴリ「環境情報」で絞り込む', '計測データ（SC-09）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption('ENVIRONMENT'),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption('ENVIRONMENT'),
     respond: () => expectEveryRowContains(measurementRows, CATEGORY_LABELS.ENVIRONMENT),
   });
   await m('UC-20', '取得元「手動入力」で絞り込む', '計測データ（SC-09）', 'screen', {
@@ -374,7 +375,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-20', '取得元・カテゴリの絞り込みを解除する', '計測データ（SC-09）', 'screen', {
     act: async () => {
       await page.getByLabel('取得元').selectOption('');
-      await page.getByLabel('カテゴリ').selectOption('');
+      await page.getByLabel('カテゴリ', { exact: true }).selectOption('');
     },
     respond: () => expectListShown(page, 'measurement-row'),
   });
@@ -403,19 +404,19 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await m('UC-20', '値の昇順で並べ替える', '計測データ（SC-09）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
-      await page.getByLabel('並べ替えの向き').selectOption('asc');
+      // 値の列は、項目ごとの一覧（カテゴリ順）の列ヘッダーにある
+      await sortTo(page, 'category', 'asc');
+      await sortTo(page, 'value', 'asc');
     },
     respond: () => expectListShown(page, 'observation-row'),
   });
   await m('UC-20', 'カテゴリ順に並べ替える', '計測データ（SC-09）', 'screen', {
-    act: () => page.getByLabel('並べ替え', { exact: true }).selectOption('category'),
+    act: () => sortTo(page, 'category', 'asc'),
     respond: () => expectListShown(page, 'observation-row'),
   });
   await m('UC-20', '日時の新しい順に戻す', '計測データ（SC-09）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
-      await page.getByLabel('並べ替えの向き').selectOption('desc');
+      await sortTo(page, 'observedAt', 'desc');
     },
     respond: () => expectListShown(page, 'measurement-row'),
   });
@@ -595,11 +596,11 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', 'カテゴリ「故障情報」で絞り込む', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption('FAILURE'),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption('FAILURE'),
     respond: () => expectEveryRowContains(entryRows, CATEGORY_LABELS.FAILURE),
   });
   await m('UC-18', 'カテゴリの絞り込みを解除する', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption(''),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption(''),
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '設備「ロボット」で絞り込む', '入力済みデータ（SC-07）', 'screen', {
@@ -626,19 +627,17 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await m('UC-18', 'カテゴリの昇順に並べ替える', '入力済みデータ（SC-07）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('category');
-      await page.getByLabel('並べ替えの向き').selectOption('asc');
+      await sortTo(page, 'category', 'asc');
     },
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '入力者の順に並べ替える', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('並べ替え', { exact: true }).selectOption('enteredBy'),
+    act: () => sortTo(page, 'enteredBy', 'asc'),
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '計測日時の新しい順に戻す', '入力済みデータ（SC-07）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
-      await page.getByLabel('並べ替えの向き').selectOption('desc');
+      await sortTo(page, 'observedAt', 'desc');
     },
     respond: () => expectListShown(page, 'entry-row'),
   });

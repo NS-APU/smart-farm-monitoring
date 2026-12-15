@@ -27,6 +27,7 @@ import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/forma
 import { jstDateToIso } from '../components/jst.ts';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { recordOf } from '../lib/audit-diff.ts';
 import { userLabel } from '../lib/user-label.ts';
@@ -133,6 +134,8 @@ export function EntryHistoryPage(): ReactNode {
   const from = query.get('from');
   const to = query.get('to');
   const direction = readSortDirection(query);
+  // PC 画面は、列ヘッダー（日時）で並べ替える（狭い幅は、一覧の上の選択）
+  const wide = useWideTable();
   const paging = useCursorPaging(
     [operation, targetType, targetId, actor, from, to, direction].join('|'),
   );
@@ -251,11 +254,23 @@ export function EntryHistoryPage(): ReactNode {
   } else {
     body = (
       <>
-        <div className="table-scroll">
+        <ListTableFrame>
           <table className="data-table card-table audit-table">
             <thead>
               <tr>
-                <th scope="col">{TEXT.occurredAt}</th>
+                {wide ? (
+                  <SortableHeader
+                    label={TEXT.occurredAt}
+                    sortKey="occurredAt"
+                    current={{ sort: 'occurredAt', direction }}
+                    defaultDirection="desc"
+                    onSort={(next) => {
+                      query.set({ direction: next.direction });
+                    }}
+                  />
+                ) : (
+                  <th scope="col">{TEXT.occurredAt}</th>
+                )}
                 <th scope="col">{TEXT.operation}</th>
                 <th scope="col">{TEXT.target}</th>
                 <th scope="col">{TEXT.actor}</th>
@@ -265,7 +280,7 @@ export function EntryHistoryPage(): ReactNode {
             </thead>
             <tbody>{data.items.map(row)}</tbody>
           </table>
-        </div>
+        </ListTableFrame>
         <Pager
           pageNumber={paging.pageNumber}
           hasPrevious={paging.hasPrevious}
@@ -359,17 +374,19 @@ export function EntryHistoryPage(): ReactNode {
                 query.set({ to: value });
               }}
             />
-            <SelectFilter
-              label={MESSAGES.form.sort}
-              value={direction}
-              options={[
-                { value: 'desc', label: MESSAGES.form.newestFirst },
-                { value: 'asc', label: MESSAGES.form.oldestFirst },
-              ]}
-              onChange={(value) => {
-                query.set({ direction: value });
-              }}
-            />
+            {wide ? null : (
+              <SelectFilter
+                label={MESSAGES.form.sort}
+                value={direction}
+                options={[
+                  { value: 'desc', label: MESSAGES.form.newestFirst },
+                  { value: 'asc', label: MESSAGES.form.oldestFirst },
+                ]}
+                onChange={(value) => {
+                  query.set({ direction: value });
+                }}
+              />
+            )}
           </FilterPanel>
           {hasTarget ? (
             <>

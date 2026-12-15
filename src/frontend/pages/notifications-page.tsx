@@ -34,6 +34,7 @@ import { FilterPanel, SelectFilter } from '../components/filter-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { notifyUnreadChanged } from '../components/unread-events.ts';
+import { ListTableFrame } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { useHoldNewItems } from '../hooks/use-hold-new-items.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -224,7 +225,7 @@ export function NotificationsPage(): ReactNode {
   } else {
     body = (
       <>
-        <div className="table-scroll">
+        <ListTableFrame>
           <table className="data-table notification-table">
             <thead>
               <tr>
@@ -315,7 +316,7 @@ export function NotificationsPage(): ReactNode {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListTableFrame>
         <Pager
           pageNumber={paging.pageNumber}
           hasPrevious={paging.hasPrevious}
