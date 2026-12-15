@@ -699,8 +699,8 @@ test.describe('対応の結果の記録は、観点の詳細・満足度の詳�
     await openAs(page, `/data-entry?equipmentId=${HOUSE_ID}`);
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(HOUSE_ID);
-    // 記憶したカテゴリ（故障情報）は、ハウスに合わないので、空にする
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('');
+    // 記憶したカテゴリ（故障情報）は、ハウスに合わないので、「すべて」にする
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
     await shot(page, testInfo, 'uc06-from-viewpoint-detail');
 
     // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備
