@@ -51,6 +51,7 @@ import {
   locatorOf,
   rowBy,
   itemListQuery,
+  openIngestion,
   showIngestionLogs,
   showFederation,
 } from './support/pages.ts';
@@ -1478,9 +1479,11 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     // UC-15: 取り込みの設定を確認し、設備の接続テストを行う（ファイルのパス・接続を設定していない設備は、接続できない旨を示す）
     await goToMenu(page, '取り込み状況');
     await expect(page.getByTestId('source-robot')).toBeVisible();
+    // （接続テストは、設備の「接続設定」のダイアログで行う。終わったら、取り込み状況へ戻る）
     await expect(await testEquipmentConnection(page, 'ROBOT-01')).toContainText('接続');
+    await openIngestion(page);
 
-    // UC-08・UC-09: ファイルサーバーのファイルを、即時取得で取り込む（環境センサーは、異常な温度）
+    // UC-08・UC-09: ファイルサーバーのファイルを、「すべての設備を即時取得」で取り込む（環境センサーは、異常な温度）
     await placeFile(
       request,
       'robot',

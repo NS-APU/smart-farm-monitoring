@@ -4,20 +4,21 @@
  * ユースケースシナリオ（use-cases.md）:
  *   基本フロー  1. 農作業者が、取り込みの設定（接続先、認証情報、自動取り込みの有効／無効）を入力する（すべて設備ごとの設定。設備の「接続設定」。UC-15 のファイルサーバー接続の E2E）
  *               2. システムが、設定を保存する
- *               3. 農作業者が、接続テストを実行し、結果を確認する（SC-11 の設備ごとの表）
- *               4. 農作業者が、必要に応じて、手動で即時に取得する
+ *               3. 農作業者が、接続テストを実行し、結果を確認する（設備の「接続設定」のダイアログ）
+ *               4. 農作業者が、必要に応じて、手動で即時に取得する（SC-11。取り込み元のタブを選び、設備の行の「即時取得」、または「すべての設備を即時取得」）
  *   代替フロー  接続テストに失敗した場合は、失敗した旨を表示する（内部情報は表示しない。NFR-5.6）。設定の値が不正な場合は、保存しない
  *   事後条件    取り込みの設定が保存されている。以降の自動取り込み（UC-08、UC-09）に使われる
  *
  * 値の同値分割: 設備ごとの取り込みの設定の変更（API。ファイルパス・取得間隔・自動取り込みの 3 項目。接続は設備ごとのため、取り込み元ごとの設定は持たない。
  * 正常・ハウス・存在しない設備・ファイルパスの重複・自動取り込みが真偽値でない・自動取り込みがない・取得間隔・ファイルパスが不正・廃止した取り込み元ごとの API）、
- * 自動取り込みの有効/無効（設備ごと）、接続テスト（設備ごと。成功・ファイルサーバー停止・接続先が未設定・ファイルのパスなし）、即時取得（成功・一部成功・失敗・二重実行）、
- * 権限（設定・実行できる・参照のみ）。
+ * 自動取り込みの有効/無効（設備ごと）、接続テスト（設備ごと。成功・ファイルサーバー停止・接続先が未設定・ファイルのパスなし）、即時取得（成功・一部成功・失敗・二重実行。
+ * 取り込み元全体と、設備の行の 1 設備だけ。ファイルのパスがない設備は行の即時取得が使えない）、取り込み元のタブ（選択状態・URL・矢印キー・選んだ取り込み元のカードだけを描画）、
+ * 設備ごとの表の列（5 列。ファイルのパス・接続先・認証情報の列はない）と、PC 幅でのスクロール、権限（設定・実行できる・参照のみ）。
  * 関連するユースケース: UC-08・UC-09（設定が自動取り込みに使われる）、UC-16（実行の記録を確認）、UC-24（失敗の通知）。
  */
 
 import { showIngestionStatus, showIngestionLogs } from './support/pages.ts';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   HOUSE_ID,
   ROBOT_ID,
@@ -31,14 +32,22 @@ import {
   goToMenu,
   openAs,
   prepareApp,
+  robotJson,
   runJob,
   setEquipmentInterval,
 } from './support/app.ts';
-import { assignFilePath, placeFixture, setFileServerMode } from './support/http-files.ts';
+import {
+  assignFilePath,
+  placeFile,
+  placeFixture,
+  setFileServerMode,
+} from './support/http-files.ts';
 import {
   SOURCE_NAMES,
   equipmentRow,
   logRows,
+  openSource,
+  runEquipmentNow,
   runNow,
   sourceCard,
   testEquipmentConnection,
@@ -57,6 +66,43 @@ async function openIngestion(page: Page, user?: Parameters<typeof openAs>[2]): P
 const autoCell = (page: Page, equipmentId: string) =>
   page.getByTestId(`equipment-auto-${equipmentId}`);
 const result = (page: Page, sourceId: SourceId) => page.getByTestId(`result-${sourceId}`);
+/** 設備の行の「最終の実行（結果）」の列（実行した日時と、結果。一度も実行していなければ「まだ実行していません」）。 */
+const lastRunCell = (page: Page, equipmentId: string): Locator =>
+  equipmentRow(page, equipmentId).locator('td[data-label="最終の実行（結果）"]');
+/** 設備の行の「即時取得」（その設備だけを取り込む）。 */
+const runButton = (page: Page, equipmentId: string): Locator =>
+  page.getByTestId(`equipment-run-button-${equipmentId}`);
+/** 取り込み元のタブを選び、その設備の行の「最終の実行（結果）」を確かめる（取り込み元ごとの「最終の実行」の代わり）。 */
+async function expectLastRun(
+  page: Page,
+  sourceId: SourceId,
+  equipmentId: string,
+  text: string,
+): Promise<void> {
+  await openSource(page, sourceId);
+  await expect(lastRunCell(page, equipmentId)).toContainText(text);
+}
+const ROBOT_2_ID = 'ROBOT-02';
+const ROBOT_2_NAME = '収穫ロボット2';
+
+/** ロボットを 1 台追加し（ROBOT-02）、ROBOT-01 と ROBOT-02 に、別のファイルを置く（合成データ）。 */
+async function prepareTwoRobots(request: Parameters<typeof prepareApp>[0]): Promise<void> {
+  await apiOk(request, 'POST', '/equipment', {
+    equipmentId: ROBOT_2_ID,
+    equipmentType: 'ROBOT',
+    name: ROBOT_2_NAME,
+    facilityId: HOUSE_ID,
+    externalId: 'ROBOT-SAMPLE-02',
+  });
+  await placeFixture(request, 'robot', 'robot/robot-sample-001.json', { equipmentId: ROBOT_ID });
+  await placeFile(
+    request,
+    'robot',
+    'second.json',
+    robotJson({ hoursAgo: 1, fields: { harvestCount: 5, statusCode: 'HARVESTING' } }),
+    { equipmentId: ROBOT_2_ID },
+  );
+}
 const SETTINGS_PATH = (equipmentId: string) => `/ingestion/equipment/${equipmentId}/settings`;
 
 /** 設備の「接続設定」のダイアログで、自動取り込みを無効にして、保存する（取り込み状況の「接続設定」のリンクから開く）。 */
@@ -73,7 +119,7 @@ async function disableAutoIngestByDialog(page: Page, equipmentId: string): Promi
 }
 
 test.describe('基本フロー: 設備ごとの設定を入力・保存し、接続テストと即時取得を行う', () => {
-  test('取り込み元（ロボットデータ・環境センサーデータ）ごとに、設備ごとの自動取り込み・接続と状況の表と、解釈に使っている仕様の版・状態を表示する。取り込み元ごとの有効／無効・接続・認証情報の入力欄はない（設備の「接続設定」で入力する）', async ({
+  test('取り込み元（ロボットデータ・環境センサーデータ）ごとに、タブを選ぶと、設備ごとの自動取り込みと状況の表を表示する。取り込み元ごとの最終の実行・解釈に使っている仕様・有効／無効・接続・認証情報の入力欄はない（設備の「接続設定」で入力する）', async ({
     page,
     request,
   }, testInfo) => {
@@ -87,6 +133,8 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
       ['robot', ROBOT_ID],
       ['environment-sensor', SENSOR_ID],
     ] as const) {
+      // 取り込み元は、タブで切り替える。選んだ取り込み元のカードだけを表示する
+      await openSource(page, sourceId);
       const card = sourceCard(page, sourceId);
       await expect(card.getByRole('heading', { name: SOURCE_NAMES[sourceId] })).toBeVisible();
       // 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（「接続設定」）。この画面には、入力欄・保存の操作を出さず、案内を示す
@@ -99,23 +147,23 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
       );
       await expect(autoCell(page, equipmentId)).toHaveText('有効');
       await expect(page.getByTestId(`equipment-configure-${equipmentId}`)).toHaveText('接続設定');
-      await expect(card.getByTestId(`last-started-${sourceId}`)).toHaveText('まだ実行していません');
-      // 設備ごとの表: ファイルのパスも接続も、まだない設備
+      // 取り込み元のカードには、最終の実行も、解釈に使っている仕様も出さない。最終の実行は、設備の行の「最終の実行（結果）」の列で示す
+      // （旧: 取り込み元ごとの「最終の実行」が「まだ実行していません」であること。設備の行で、同じことを確かめる）
+      await expect(card.getByTestId(`last-started-${sourceId}`)).toHaveCount(0);
+      await expect(card).not.toContainText('解釈に使っている仕様');
+      await expect(card).not.toContainText('@1.0.0');
+      await expect(lastRunCell(page, equipmentId)).toHaveText('まだ実行していません');
+      // 設備ごとの表: ファイルのパスも接続も、まだない設備（「ファイルのパス未設定」を示す。接続先・認証情報の列は、表にない）
       await expect(equipmentRow(page, equipmentId)).toBeVisible();
       await expect(page.getByTestId(`equipment-nopath-${equipmentId}`)).toBeVisible();
-      await expect(page.getByTestId(`equipment-target-${equipmentId}`)).toHaveText('未設定');
+      await expect(page.getByTestId(`equipment-target-${equipmentId}`)).toHaveCount(0);
+      await expect(page.getByTestId(`equipment-credentials-${equipmentId}`)).toHaveCount(0);
       // 接続の入力欄と、認証情報（パスワード・秘密鍵）を入力・表示する欄は、この画面にはない。接続の出どころを示す表示もない（接続は設備ごとだけ）
       await expect(page.getByTestId(`equipment-origin-${equipmentId}`)).toHaveCount(0);
       await expect(page.getByTestId(`shared-connection-notice-${sourceId}`)).toHaveCount(0);
       await expect(card.getByLabel('ホスト名')).toHaveCount(0);
       await expect(card.locator('input[type="password"]')).toHaveCount(0);
     }
-    await expect(sourceCard(page, 'robot')).toContainText(
-      '解釈に使っている仕様: robot-json@1.0.0(CONFIRMED)（確定）',
-    );
-    await expect(sourceCard(page, 'environment-sensor')).toContainText(
-      'environment-sensor-json@1.0.0(CONFIRMED)（確定）',
-    );
     await expect(page.getByText('認証情報は、画面に表示しません')).toBeVisible();
     await shot(page, testInfo, 'uc15-settings');
   });
@@ -141,15 +189,18 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
 
     await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
     await expect(dialog).toHaveCount(0);
+    // ロボットのタブ（既定）と、環境センサーのタブで、それぞれの設備の列を確認する（取り込み元は、タブで切り替える）
     await page.goto('/settings/ingestion');
     await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
+    await openSource(page, 'environment-sensor');
     await expect(autoCell(page, SENSOR_ID)).toHaveText('有効');
     await page.reload();
-    await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
     await expect(autoCell(page, SENSOR_ID)).toHaveText('有効');
+    await openSource(page, 'robot');
+    await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
   });
 
-  test('接続テストに成功すると、「接続できました」を表示する（設備ごとの表）。続けて、即時取得で、取り込む', async ({
+  test('接続テストに成功すると、「接続できました」を表示する（設備の「接続設定」のダイアログ）。続けて、取り込み状況の「すべての設備を即時取得」で、取り込む', async ({
     page,
     request,
   }, testInfo) => {
@@ -162,7 +213,8 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
     await expect(tested).toHaveText('接続できました');
     await expect(tested).toHaveClass(/form-success/);
 
-    // 4. 手動で即時に取得する
+    // 4. 取り込み状況へ戻り、手動で即時に取得する
+    await openIngestion(page);
     const ran = await runNow(page, 'robot');
     await expect(ran).toContainText('取得しました（成功）');
     await expect(ran).toContainText('ファイル 1 件、取り込み 7 件、読み取れなかった記録 0 件');
@@ -520,7 +572,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
   });
 
-  test('実行中は、二重実行を防ぐ（実行中に、もう一度即時取得を要求すると、競合として拒否する）', async ({
+  test('実行中は、二重実行を防ぐ（「すべての設備を即時取得」の実行中に、もう一度即時取得を要求すると、競合として拒否する）', async ({
     page,
     request,
   }) => {
@@ -530,24 +582,287 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     await apiOk(request, 'PUT', '/dev/clock', { mode: 'RUNNING' });
     await setFileServerMode(request, 'SLOW', 1500);
     await openIngestion(page);
-    await sourceCard(page, 'robot').getByRole('button', { name: '即時取得' }).click();
-    // 実行中は、画面のボタンが使えない。「取得中」の表示は、即時取得のボタンだけに出す
+    await sourceCard(page, 'robot').getByRole('button', { name: 'すべての設備を即時取得' }).click();
+    // 実行中は、画面のボタンが使えない。「取得中」の表示は、「すべての設備を即時取得」のボタンだけに出す
     const running = sourceCard(page, 'robot').getByRole('button', { name: '取得中…' });
     await expect(running).toBeDisabled();
-    await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toBeDisabled();
-    // もう一方の取り込み元は、使える
-    await expect(
-      sourceCard(page, 'environment-sensor').getByRole('button', { name: '即時取得' }),
-    ).toBeEnabled();
+    // 設備の行の「即時取得」も、実行中は使えない（行のボタンは、「取得中」を示さない）
+    await expect(runButton(page, ROBOT_ID)).toBeDisabled();
+    await expect(runButton(page, ROBOT_ID)).toHaveText('即時取得');
 
     const duplicated = await api(request, 'POST', '/ingestion/robot/run');
+    // もう一方の取り込み元は、実行できる（競合しない）。画面では、結果が出てから、そのタブのボタンが使えることを確かめる
+    const other = await api(request, 'POST', '/ingestion/environment-sensor/run');
 
     expect(duplicated.status()).toBe(409);
     expect(await duplicated.json()).toMatchObject({
       error: { code: 'CONFLICT', message: '取り込みを実行中です' },
     });
+    expect(other.status()).not.toBe(409);
     await expect(result(page, 'robot')).toContainText('取得しました', { timeout: 15_000 });
+    await openSource(page, 'environment-sensor');
+    await expect(
+      sourceCard(page, 'environment-sensor').getByRole('button', {
+        name: 'すべての設備を即時取得',
+      }),
+    ).toBeEnabled();
   });
+
+  test('設備の行の「即時取得」の実行中は、その行のボタンに「取得中…」を示して二重に押せず、「すべての設備を即時取得」も使えない。実行中に、同じ取り込み元の即時取得を要求すると、競合として拒否する', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await placeFixture(request, 'robot', 'robot/robot-sample-001.json');
+    await apiOk(request, 'PUT', '/dev/clock', { mode: 'RUNNING' });
+    await setFileServerMode(request, 'SLOW', 1500);
+    await openIngestion(page);
+
+    await runButton(page, ROBOT_ID).click();
+
+    await expect(runButton(page, ROBOT_ID)).toHaveText('取得中…');
+    await expect(runButton(page, ROBOT_ID)).toHaveAttribute('aria-busy', 'true');
+    await expect(runButton(page, ROBOT_ID)).toBeDisabled();
+    await expect(
+      sourceCard(page, 'robot').getByRole('button', { name: 'すべての設備を即時取得' }),
+    ).toBeDisabled();
+    const duplicated = await api(request, 'POST', '/ingestion/robot/run', {
+      equipmentId: ROBOT_ID,
+    });
+    expect(duplicated.status()).toBe(409);
+    expect(await duplicated.json()).toMatchObject({
+      error: { code: 'CONFLICT', message: '取り込みを実行中です' },
+    });
+    await expect(result(page, 'robot')).toContainText('収穫ロボット1を取得しました', {
+      timeout: 15_000,
+    });
+    await expect(runButton(page, ROBOT_ID)).toHaveText('即時取得');
+    await expect(runButton(page, ROBOT_ID)).toHaveAttribute('aria-busy', 'false');
+    await expect(runButton(page, ROBOT_ID)).toBeEnabled();
+  });
+});
+
+test.describe('即時取得: 設備の行は、その設備だけ。「すべての設備を即時取得」は、取り込み元全体', () => {
+  test('設備の行の「即時取得」は、その設備だけを取り込む。結果の文に設備名を示し、ほかの設備の最終の実行は変わらない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await prepareTwoRobots(request);
+    await openIngestion(page);
+    await expect(runButton(page, ROBOT_2_ID)).toHaveAccessibleName(`${ROBOT_2_NAME}を即時取得`);
+    await expect(runButton(page, ROBOT_2_ID)).toBeEnabled();
+
+    const ran = await runEquipmentNow(page, 'robot', ROBOT_2_ID);
+
+    await expect(ran).toContainText(`${ROBOT_2_NAME}を取得しました（成功）`);
+    await expect(ran).toContainText('ファイル 1 件');
+    await expect(lastRunCell(page, ROBOT_2_ID)).toContainText('2026/10/09 12:00:00');
+    await expect(page.getByTestId(`equipment-result-${ROBOT_2_ID}`)).toHaveText('成功');
+    // ほかの設備（ROBOT-01）は、取り込んでいない（最終の実行は、そのまま）
+    await expect(lastRunCell(page, ROBOT_ID)).toHaveText('まだ実行していません');
+    await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveCount(0);
+    await expect(page.getByTestId(`equipment-data-${ROBOT_ID}`)).toHaveText('—');
+
+    // もう一方の設備の行の「即時取得」は、その設備のファイルを取り込む（先に取り込んだ設備は、取り込み直さない）
+    const second = await runEquipmentNow(page, 'robot', ROBOT_ID);
+    await expect(second).toContainText('収穫ロボット1を取得しました（成功）');
+    await expect(second).toContainText('ファイル 1 件、取り込み 7 件');
+    await expect(page.getByTestId(`equipment-data-${ROBOT_ID}`)).toHaveText('2026/10/09 12:00:00');
+  });
+
+  test('設備の行の「即時取得」は、ファイルのパスがない設備では使えない（ボタンは無効で、理由を title と近くの文で示す）。ファイルのパスを設定すると使える', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openIngestion(page);
+
+    const button = runButton(page, ROBOT_ID);
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveText('即時取得');
+    await expect(button).toHaveAccessibleName('収穫ロボット1を即時取得');
+    await expect(button).toHaveAttribute('title', /^ファイルのパスが設定されていません。/);
+    await expect(page.getByTestId(`equipment-nopath-${ROBOT_ID}`)).toHaveText(
+      'ファイルのパス未設定',
+    );
+
+    await assignFilePath(request, ROBOT_ID, '/robot/enabled.json');
+    await page.reload();
+
+    await expect(runButton(page, ROBOT_ID)).toBeEnabled();
+    await expect(runButton(page, ROBOT_ID)).not.toHaveAttribute('title', /.+/);
+    await expect(page.getByTestId(`equipment-nopath-${ROBOT_ID}`)).toHaveCount(0);
+  });
+
+  test('「すべての設備を即時取得」は、取り込み元のすべての設備を取り込む（設備の行の「即時取得」とは別のボタン）。別の取り込み元は、取り込まない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await prepareTwoRobots(request);
+    await openIngestion(page);
+    await expect(
+      sourceCard(page, 'robot').getByRole('button', {
+        name: 'すべての設備を即時取得',
+        exact: true,
+      }),
+    ).toHaveCount(1);
+
+    const ran = await runNow(page, 'robot');
+
+    // 取り込み元全体の結果の文には、設備名を含めない
+    await expect(ran).toContainText('取得しました（成功）');
+    await expect(ran).not.toContainText('を取得しました');
+    await expect(ran).toContainText('ファイル 2 件');
+    for (const equipmentId of [ROBOT_ID, ROBOT_2_ID]) {
+      await expect(lastRunCell(page, equipmentId)).toContainText('2026/10/09 12:00:00');
+      await expect(page.getByTestId(`equipment-result-${equipmentId}`)).toHaveText('成功');
+    }
+    // 別の取り込み元（環境センサー）の設備は、取り込んでいない
+    await expectLastRun(page, 'environment-sensor', SENSOR_ID, 'まだ実行していません');
+  });
+});
+
+test.describe('取り込み元のタブ: 選んだ取り込み元のカードだけを表示する', () => {
+  const tab = (page: Page, sourceId: SourceId) =>
+    page.getByRole('tab', { name: SOURCE_NAMES[sourceId] });
+
+  test('既定は、ロボットのタブ。タブを選ぶと、選択状態・URL の source・表示するカードが変わり、別の取り込み元のカード・設備の行は、画面にない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openIngestion(page);
+
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(tab(page, 'robot')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByTestId('source-tab-robot')).toBeVisible();
+    await expect(sourceCard(page, 'robot')).toBeVisible();
+    await expect(sourceCard(page, 'environment-sensor')).toHaveCount(0);
+    await expect(equipmentRow(page, ROBOT_ID)).toBeVisible();
+    await expect(equipmentRow(page, SENSOR_ID)).toHaveCount(0);
+
+    await tab(page, 'environment-sensor').click();
+
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'robot')).toHaveAttribute('aria-selected', 'false');
+    await expect(page).toHaveURL(/[?&]source=environment-sensor(&|$)/);
+    await expect(sourceCard(page, 'environment-sensor')).toBeVisible();
+    await expect(sourceCard(page, 'robot')).toHaveCount(0);
+    await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
+    await expect(equipmentRow(page, ROBOT_ID)).toHaveCount(0);
+    // 選んだタブは、再読み込みしても保持する
+    await page.reload();
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'true');
+    await expect(sourceCard(page, 'environment-sensor')).toBeVisible();
+  });
+
+  test('URL の source で、開くタブを指定できる。取り込み元にない値は、ロボットのタブになる', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openIngestion(page);
+
+    await page.goto('/settings/ingestion?source=environment-sensor');
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'true');
+    await expect(sourceCard(page, 'environment-sensor')).toBeVisible();
+    await expect(sourceCard(page, 'robot')).toHaveCount(0);
+
+    await page.goto('/settings/ingestion?source=no-such-source');
+    await expect(tab(page, 'robot')).toHaveAttribute('aria-selected', 'true');
+    await expect(sourceCard(page, 'robot')).toBeVisible();
+    await expect(sourceCard(page, 'environment-sensor')).toHaveCount(0);
+  });
+
+  test('矢印キー（左右・Home・End）で、タブを移れる。移ると、選択・フォーカス・URL が追従し、選んでいないタブは、Tab キーの順に入らない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openIngestion(page);
+    await expect(tab(page, 'robot')).toHaveAttribute('tabindex', '0');
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('tabindex', '-1');
+
+    await tab(page, 'robot').focus();
+    await page.keyboard.press('ArrowRight');
+
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'environment-sensor')).toBeFocused();
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('tabindex', '0');
+    await expect(tab(page, 'robot')).toHaveAttribute('tabindex', '-1');
+    await expect(page).toHaveURL(/[?&]source=environment-sensor(&|$)/);
+    await expect(sourceCard(page, 'robot')).toHaveCount(0);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(tab(page, 'robot')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'robot')).toBeFocused();
+    await expect(page).toHaveURL(/[?&]source=robot(&|$)/);
+    await expect(sourceCard(page, 'robot')).toBeVisible();
+    await expect(sourceCard(page, 'environment-sensor')).toHaveCount(0);
+
+    await page.keyboard.press('End');
+    await expect(tab(page, 'environment-sensor')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'environment-sensor')).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(tab(page, 'robot')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'robot')).toBeFocused();
+  });
+});
+
+test.describe('設備ごとの表: 列は 5 つ。PC 幅では、データ行を枠の中でスクロールする', () => {
+  for (const [sourceId, equipmentId] of [
+    ['robot', ROBOT_ID],
+    ['environment-sensor', SENSOR_ID],
+  ] as const) {
+    test(`${SOURCE_NAMES[sourceId]}: 列は、設備・自動取り込み・最終の実行（結果）・最後にデータが取れた日時・操作の 5 つだけ。ファイルのパス・接続先・認証情報は出ない。横にスクロールしない`, async ({
+      page,
+      request,
+    }, testInfo) => {
+      await prepareApp(request);
+      await assignFilePath(request, equipmentId, `/${sourceId}/columns.json`);
+      await openIngestion(page);
+      await openSource(page, sourceId);
+
+      const table = page.getByTestId(`equipment-table-${sourceId}`);
+      await expect(table).toBeVisible();
+      await expect(table).toHaveClass(/list-table-scroll/);
+      await expect(table.getByRole('columnheader')).toHaveText([
+        '設備',
+        '自動取り込み',
+        '最終の実行（結果）',
+        '最後にデータが取れた日時',
+        '操作',
+      ]);
+      for (const removed of ['ファイルのパス', '接続先', '認証情報']) {
+        await expect(table.getByRole('columnheader', { name: removed })).toHaveCount(0);
+      }
+      // 設定済みのファイルのパスも、表には出ない（「接続設定」で確かめる）
+      await expect(table).not.toContainText(`/${sourceId}/columns.json`);
+      await expect(page.getByTestId(`equipment-path-${equipmentId}`)).toHaveCount(0);
+      await expect(page.getByTestId(`equipment-target-${equipmentId}`)).toHaveCount(0);
+      await expect(page.getByTestId(`equipment-credentials-${equipmentId}`)).toHaveCount(0);
+
+      // PC 幅（901px 以上）: 枠の中でスクロールできる設定（最大の高さ・縦のスクロール）で、ヘッダー行は固定する。列が減り、横にスクロールしない
+      const metrics = await table.evaluate((node) => ({
+        overflowY: getComputedStyle(node).overflowY,
+        clientHeight: node.clientHeight,
+        viewportHeight: window.innerHeight,
+        headerPosition: getComputedStyle(node.querySelector('thead th') ?? node).position,
+        tableOverflows: node.scrollWidth > node.clientWidth,
+        pageOverflows: document.documentElement.scrollWidth > window.innerWidth,
+      }));
+      expect(page.viewportSize()?.width).toBeGreaterThan(900);
+      expect(metrics.overflowY).toBe('auto');
+      expect(metrics.clientHeight).toBeLessThanOrEqual(metrics.viewportHeight * 0.7 + 1);
+      expect(metrics.headerPosition).toBe('sticky');
+      expect(metrics.tableOverflows).toBe(false);
+      expect(metrics.pageOverflows).toBe(false);
+      await shot(page, testInfo, `uc15-table-${sourceId}`);
+    });
+  }
 });
 
 test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる（取得間隔・有効／無効）', () => {
@@ -563,25 +878,21 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
     await placeFixture(request, 'environment-sensor', 'environment-sensor/sensor-sample-001.json');
     await openIngestion(page);
 
-    // 新しいデータがない実行は、取り込みのログに残さないため、取り込み元ごとの「最終の実行」で、実行したかを確かめる
+    // 新しいデータがない実行は、取り込みのログに残さないため、設備の行の「最終の実行（結果）」で、実行したかを確かめる
     await runJob(request, 'JB-01');
     await advanceMinutes(request, 30);
     await runJob(request, 'JB-01');
     await openIngestion(page);
     // 30 分後: ロボット（1 時間）は、実行しない（最初の実行のまま）。既定（5 分）のままの環境センサーは、実行する
-    await expect(page.getByTestId('last-started-robot')).toHaveText('2026/10/09 12:00:00');
-    await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
-      '2026/10/09 12:30:00',
-    );
+    await expectLastRun(page, 'robot', ROBOT_ID, '2026/10/09 12:00:00');
+    await expectLastRun(page, 'environment-sensor', SENSOR_ID, '2026/10/09 12:30:00');
     await advanceMinutes(request, 31);
     await runJob(request, 'JB-01');
 
     await openIngestion(page);
     // 61 分後: ロボットも、実行する
-    await expect(page.getByTestId('last-started-robot')).toHaveText('2026/10/09 13:01:00');
-    await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
-      '2026/10/09 13:01:00',
-    );
+    await expectLastRun(page, 'robot', ROBOT_ID, '2026/10/09 13:01:00');
+    await expectLastRun(page, 'environment-sensor', SENSOR_ID, '2026/10/09 13:01:00');
   });
 
   test('自動取り込みを無効にした設備は、定期の取り込みで実行しない（即時取得は、できる）。ほかの設備は、実行する', async ({
@@ -600,10 +911,8 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
 
     // 無効にした設備は、実行しない。有効な設備は、実行する（環境センサーのファイルを取り込む）
     await openIngestion(page);
-    await expect(page.getByTestId('last-started-robot')).toHaveText('まだ実行していません');
-    await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
-      '2026/10/09 12:00:00',
-    );
+    await expectLastRun(page, 'robot', ROBOT_ID, 'まだ実行していません');
+    await expectLastRun(page, 'environment-sensor', SENSOR_ID, '2026/10/09 12:00:00');
     await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(0);
     await expect(logRows(page).filter({ hasText: '環境センサーデータ' })).toHaveCount(1);
@@ -616,7 +925,7 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
 });
 
 test.describe('権限: 設定・実行する権限のない利用者（閲覧者）は、参照のみ', () => {
-  test('閲覧者には、設定の保存・接続テスト・即時取得の操作を表示せず、入力欄を変更できない。サーバー側でも拒否する', async ({
+  test('閲覧者には、設定の保存・接続テスト・即時取得（設備の行・すべての設備）の操作を表示せず、入力欄を変更できない。サーバー側でも拒否する', async ({
     page,
     request,
   }, testInfo) => {
@@ -632,9 +941,19 @@ test.describe('権限: 設定・実行する権限のない利用者（閲覧者
       0,
     );
     await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toHaveCount(0);
-    await expect(sourceCard(page, 'robot').getByRole('button', { name: '即時取得' })).toHaveCount(
-      0,
-    );
+    // 「即時取得」（「すべての設備を即時取得」と、設備の行の「<設備名>を即時取得」の、どちらも）は、実行の権限がないと、出ない（どちらのタブも）
+    for (const sourceId of ['robot', 'environment-sensor'] as const) {
+      await openSource(page, sourceId);
+      await expect(
+        sourceCard(page, sourceId).getByRole('button', { name: '即時取得' }),
+      ).toHaveCount(0);
+      await expect(
+        sourceCard(page, sourceId).getByRole('button', { name: 'すべての設備を即時取得' }),
+      ).toHaveCount(0);
+      await expect(page.locator('[data-testid^="equipment-run-button-"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid^="equipment-nopath-"]')).toHaveCount(0);
+    }
+    await openSource(page, 'robot');
     // 「接続設定」へのリンクは、取り込みを参照できる利用者に出す（設備ごとの表は、参照できる）。開くと、参照のみ（入力は読み取り専用で、保存の操作はない）
     await expect(equipmentRow(page, ROBOT_ID)).toBeVisible();
     await expect(autoCell(page, ROBOT_ID)).toHaveText('有効');
@@ -661,11 +980,16 @@ test.describe('権限: 設定・実行する権限のない利用者（閲覧者
       data: { autoIngestEnabled: false },
     });
     expect(denied.status()).toBe(403);
-    // 即時取得・設備ごとの接続テスト・接続・認証情報の登録も、サーバー側で拒否する
-    for (const path of ['/ingestion/robot/run', `/ingestion/equipment/${ROBOT_ID}/test`]) {
-      const refused = await request.fetch(`/api/v1${path}`, {
+    // 即時取得（取り込み元全体・設備だけ）・設備ごとの接続テスト・接続・認証情報の登録も、サーバー側で拒否する
+    for (const attempt of [
+      { path: '/ingestion/robot/run', data: undefined },
+      { path: '/ingestion/robot/run', data: { equipmentId: ROBOT_ID } },
+      { path: `/ingestion/equipment/${ROBOT_ID}/test`, data: undefined },
+    ]) {
+      const refused = await request.fetch(`/api/v1${attempt.path}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${accessToken}` },
+        ...(attempt.data === undefined ? {} : { data: attempt.data }),
       });
       expect(refused.status()).toBe(403);
     }

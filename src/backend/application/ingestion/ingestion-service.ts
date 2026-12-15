@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { findItemDefinition } from '@smart-farm/shared/constants/items';
 import { MIN_STALE_THRESHOLD_MINUTES } from '@smart-farm/shared/constants/status';
-import { AppError } from '@smart-farm/shared/errors';
+import { AppError, validationError } from '@smart-farm/shared/errors';
 import { toEquipmentId, type EquipmentId } from '@smart-farm/shared/schemas/common';
 import {
   effectiveIntervalMinutes,
@@ -104,8 +104,15 @@ export interface ConnectionTestResult {
 }
 
 export interface IngestionService {
-  /** 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止）。 */
-  runSource(sourceId: string): Promise<IngestionRunSummary>;
+  /**
+   * 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止。設備を指定しても、取り込み元単位）。
+   * `equipmentId` を指定すると、その設備のファイルだけを取り込む（設備がなければ NOT_FOUND、
+   * 取り込み元の種別の設備でない・ファイルのパスがなければ VALIDATION_ERROR）。
+   */
+  runSource(
+    sourceId: string,
+    options?: { readonly equipmentId?: string },
+  ): Promise<IngestionRunSummary>;
   /** 取得間隔が来ている取り込み元を実行する（スケジューラ。JB-01）。 */
   runDueSources(): Promise<IngestionRunSummary[]>;
   /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス）。設備がなければ NOT_FOUND。 */
@@ -1290,21 +1297,53 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   async function runLocked(
     sourceId: string,
     dueEquipmentIds?: ReadonlySet<EquipmentId>,
+    resolveScope?: (source: IngestionSource) => Promise<ReadonlySet<EquipmentId>>,
   ): Promise<IngestionRunSummary> {
     const source = await findSource(sourceId);
+    // 設備の指定の検査は、実行中の判定より先に行う（誤った指定は、実行中でも、検証エラー・見つからない）
+    const scope = resolveScope === undefined ? dueEquipmentIds : await resolveScope(source);
     if (running.has(sourceId)) {
       throw new AppError('CONFLICT', '取り込みを実行中です');
     }
     running.add(sourceId);
     try {
-      return await runSourceUnlocked(source, dueEquipmentIds);
+      return await runSourceUnlocked(source, scope);
     } finally {
       running.delete(sourceId);
     }
   }
 
-  function runSource(sourceId: string): Promise<IngestionRunSummary> {
-    return runLocked(sourceId);
+  /** 設備を指定した実行の対象を検査し、取り込む設備の集合にする。 */
+  async function singleEquipmentScope(
+    source: IngestionSource,
+    equipmentId: string,
+  ): Promise<ReadonlySet<EquipmentId>> {
+    const equipment = await repositories.equipment.get(toEquipmentId(equipmentId));
+    if (equipment === undefined || equipment.isDeleted) {
+      throw new AppError('NOT_FOUND', '設備が見つかりません');
+    }
+    if (equipment.equipmentType !== source.kind) {
+      throw validationError([
+        { name: 'equipmentId', message: 'この取り込み元の設備ではありません' },
+      ]);
+    }
+    if (equipment.sourceFilePath === undefined) {
+      throw validationError([
+        { name: 'equipmentId', message: 'ファイルのパスが設定されていません' },
+      ]);
+    }
+    return new Set([equipment.equipmentId]);
+  }
+
+  async function runSource(
+    sourceId: string,
+    options?: { readonly equipmentId?: string },
+  ): Promise<IngestionRunSummary> {
+    if (options?.equipmentId === undefined) {
+      return runLocked(sourceId);
+    }
+    const equipmentId = options.equipmentId;
+    return runLocked(sourceId, undefined, (source) => singleEquipmentScope(source, equipmentId));
   }
 
   /**

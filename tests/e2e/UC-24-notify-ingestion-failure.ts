@@ -38,7 +38,7 @@ import {
   placeFixture,
   setFileServerMode,
 } from './support/http-files.ts';
-import { logRows, runNow } from './support/ingestion.ts';
+import { logRows, openSource, runNow } from './support/ingestion.ts';
 import { listNotifications } from './support/notifications.ts';
 import { deliveredPushes } from './support/push.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
@@ -516,7 +516,16 @@ for (const viewport of VIEWPORTS) {
       }
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await openIngestion(page);
-      await expect(page.getByTestId(`equipment-path-${ROBOT_ID}`)).toHaveText(LONG_FILE_PATH);
+      // 長いファイルのパスは、設備ごとの表の列には出さない（列にない）。設備に設定されていることは、API で確かめる
+      await expect(page.getByTestId(`equipment-path-${ROBOT_ID}`)).toHaveCount(0);
+      const settings = await apiOk<{
+        sources: { equipment: { equipmentId: string; sourceFilePath?: string }[] }[];
+      }>(request, 'GET', '/ingestion/settings');
+      expect(
+        settings.sources
+          .flatMap((source) => source.equipment)
+          .find((item) => item.equipmentId === ROBOT_ID)?.sourceFilePath,
+      ).toBe(LONG_FILE_PATH);
 
       const result = await runNow(page, 'robot');
 
@@ -544,8 +553,9 @@ for (const viewport of VIEWPORTS) {
         }
       }
       await showIngestionStatus(page);
-      // 取り込み元のカードの中身（ボタン・結果の表示。設備ごとの表の中は、表の枠の中で横にスクロールできるため、表の枠が、カードに収まることを確かめる）が、カードの枠に収まる
+      // 取り込み元のカードの中身（ボタン・結果の表示。設備ごとの表の中は、表の枠の中で横にスクロールできるため、表の枠が、カードに収まることを確かめる）が、カードの枠に収まる（取り込み元は、タブで切り替える）
       for (const sourceId of ['robot', 'environment-sensor'] as const) {
+        await openSource(page, sourceId);
         const card = await page.getByTestId(`source-${sourceId}`).boundingBox();
         const left = card?.x ?? -1;
         const right = (card?.x ?? 0) + (card?.width ?? 0);
