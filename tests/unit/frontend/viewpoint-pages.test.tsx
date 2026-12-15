@@ -29,6 +29,7 @@ import {
   diagnosis,
   observationList,
   satisfactionDetail,
+  satisfactionSeries,
   series,
   speedDetail,
 } from '../../support/viewpoint-fixtures.ts';
@@ -52,6 +53,9 @@ function handlerOf(scenario: Scenario = {}): FakeHandler {
     'GET /observations': scenario.observations ?? (() => jsonResponse(observationList())),
   });
   return (request) => {
+    if (request.path === '/viewpoints/satisfaction/series') {
+      return (scenario.series ?? (() => jsonResponse(satisfactionSeries())))(request);
+    }
     if (request.path.endsWith('/series')) {
       return (scenario.series ?? (() => jsonResponse(series())))(request);
     }
@@ -1110,7 +1114,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
       detail: () => jsonResponse(satisfactionDetail([5, 5, 5, 5, 5, 5, 5, 5, 5])),
     });
 
-    expect(await screen.findByRole('heading', { name: /満足度の詳細/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: '満足度' })).toBeDefined();
     expect(window.location.pathname).toBe('/satisfaction');
   });
 });
@@ -1427,17 +1431,21 @@ describe('観点の詳細: 推移（UC-03）', () => {
 describe('満足度の詳細（UC-21。SC-04）', () => {
   const FULL = [5, 4, 3, 4, 5, 4, 3, 4, 5];
 
-  it('総合満足度・判定・判断基準（4.0以上 正常 など）・レーダーチャート・観点ごとのスターを表示する', async () => {
+  it('総合満足度・判定・レーダーチャート・観点ごとのスターを、根拠の指標のパネルに表示する。正常・注意・異常の説明と、判断基準の編集への入口は、ここには出さない', async () => {
     renderPath('/satisfaction', { detail: () => jsonResponse(satisfactionDetail(FULL)) });
 
     const overall = await screen.findByTestId('overall');
+    const basis = screen.getByTestId('basis');
 
+    expect(within(basis).getByRole('heading', { level: 2 }).textContent).toBe('根拠の指標');
+    expect(basis.contains(overall)).toBe(true);
+    expect(basis.contains(screen.getByTestId('radar'))).toBe(true);
+    expect(within(overall).getByRole('heading', { level: 3 }).textContent).toBe('総合満足度');
     expect(within(overall).getByTestId('overall-score').textContent).toBe('4.1');
     expect(within(overall).getAllByText('正常').length).toBeGreaterThan(0);
-    const criteria = within(overall).getByRole('list', { name: '判断基準' });
-    expect(criteria.textContent).toContain('4.0以上');
-    expect(criteria.textContent).toContain('3.0以上4.0未満');
-    expect(criteria.textContent).toContain('3.0未満');
+    expect(within(overall).queryByRole('list')).toBeNull();
+    expect(within(basis).queryByTestId('criteria-state')).toBeNull();
+    expect(within(basis).queryByRole('link', { name: '判断基準を編集' })).toBeNull();
     expect(within(overall).queryByTestId('satisfaction-missing')).toBeNull();
 
     const radar = screen.getByTestId('radar');
@@ -1460,7 +1468,8 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
         .querySelector('[role="img"]')
         ?.getAttribute('aria-label'),
     ).toBe('5 / 5');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('満足度の詳細');
+    // 見出しは「満足度」だけ（評価〔ステータス〕は、見出しに示さない）
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('満足度');
     expect(screen.getByRole('heading', { level: 1 }).classList.contains('viewpoint-heading')).toBe(
       true,
     );
@@ -1469,18 +1478,23 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     ).not.toBeNull();
   });
 
-  it('総合満足度の判断基準の状態（既定値）と、判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ', async () => {
+  it('判断基準のパネルに、総合満足度の判断基準の状態（既定値）・判断基準の一覧・判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ', async () => {
     renderPath('/satisfaction', { detail: () => jsonResponse(satisfactionDetail(FULL)) });
 
-    const overall = await screen.findByTestId('overall');
+    const criteria = await screen.findByTestId('criteria');
 
-    expect(within(overall).getByTestId('criteria-state').textContent).toBe('既定値');
-    expect(within(overall).getByRole('link', { name: '判断基準を編集' }).getAttribute('href')).toBe(
-      '/viewpoints/satisfaction/criteria',
-    );
+    expect(within(criteria).getByRole('heading', { level: 2 }).textContent).toBe('判断基準');
+    expect(within(criteria).getByTestId('criteria-state').textContent).toBe('既定値');
+    expect(
+      within(criteria).getByRole('link', { name: '判断基準を編集' }).getAttribute('href'),
+    ).toBe('/viewpoints/satisfaction/criteria');
+    const row = within(criteria).getByTestId('criterion-overallSatisfaction');
+    expect(row.textContent).toContain('4.0以上');
+    expect(row.textContent).toContain('3.0以上4.0未満');
+    expect(row.textContent).toContain('3.0未満');
   });
 
-  it('総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧に示す', async () => {
+  it('総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧と、レーダーチャートの背景の範囲に示す', async () => {
     const changed = {
       ...getDefaultCriteria('satisfaction'),
       version: 'V3',
@@ -1498,13 +1512,135 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
       detail: () => jsonResponse(satisfactionDetail(FULL, { criteria: changed })),
     });
 
-    const overall = await screen.findByTestId('overall');
+    const criteria = await screen.findByTestId('criteria');
 
-    expect(within(overall).getByTestId('criteria-state').textContent).toBe('変更済み');
-    const criteria = within(overall).getByRole('list', { name: '判断基準' });
-    expect(criteria.textContent).toContain('3.5以上');
-    expect(criteria.textContent).toContain('2.5以上3.5未満');
-    expect(criteria.textContent).toContain('2.5未満');
+    expect(within(criteria).getByTestId('criteria-state').textContent).toBe('変更済み');
+    const row = within(criteria).getByTestId('criterion-overallSatisfaction');
+    expect(row.textContent).toContain('3.5以上');
+    expect(row.textContent).toContain('2.5以上3.5未満');
+    expect(row.textContent).toContain('2.5未満');
+    const radar = screen.getByTestId('radar');
+    expect(within(radar).getByTestId('radar-band-normal').textContent).toBe('正常 3.5以上');
+    expect(within(radar).getByTestId('radar-band-error').textContent).toBe('異常 2.5未満');
+  });
+
+  it('レーダーチャートの背景に、判断基準の範囲（正常・注意・異常）を、色の多角形と、名称・条件の文字で示す（色だけに頼らない）', async () => {
+    renderPath('/satisfaction', { detail: () => jsonResponse(satisfactionDetail(FULL)) });
+
+    const radar = await screen.findByTestId('radar');
+
+    const svg = must(radar.querySelector('svg.radar-chart'));
+    expect(svg.querySelectorAll('polygon.radar-band')).toHaveLength(3);
+    for (const status of ['normal', 'caution', 'error']) {
+      expect(svg.querySelectorAll(`polygon.radar-band-${status}`)).toHaveLength(1);
+    }
+    expect(within(radar).getByTestId('radar-band-normal').textContent).toBe('正常 4.0以上');
+    expect(within(radar).getByTestId('radar-band-caution').textContent).toBe('注意 3.0以上4.0未満');
+    expect(within(radar).getByTestId('radar-band-error').textContent).toBe('異常 3.0未満');
+    expect(within(radar).getByTestId('radar-band-note').textContent).toContain('判断基準');
+  });
+
+  it('構成は、上から、診断結果・根拠の指標・推移・判断基準の 4 つのパネル（観点の詳細と同じ）', async () => {
+    renderPath('/satisfaction', { detail: () => jsonResponse(satisfactionDetail(FULL)) });
+    await screen.findByTestId('trend');
+
+    const ids = ['diagnosis', 'basis', 'trend', 'criteria'];
+    const nodes = ids.map((id) => screen.getByTestId(id));
+    for (let index = 1; index < nodes.length; index += 1) {
+      expect(
+        must(nodes[index - 1]).compareDocumentPosition(must(nodes[index])) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(nodes.map((node) => node.querySelector('h2')?.textContent)).toEqual([
+      '診断結果',
+      '根拠の指標',
+      '推移',
+      '判断基準',
+    ]);
+  });
+
+  it('診断結果のパネルに、期間の評価・推奨アクション・判定の対象期間・評価日時を示す。「現在」の欄と、対応の結果を記録するリンクは、示さない', async () => {
+    renderPath('/satisfaction', {
+      detail: () => jsonResponse(satisfactionDetail([3, 3, 3, 3, 3, 3, 3, 3, 3])),
+    });
+
+    const diagnosisSection = await screen.findByTestId('diagnosis');
+
+    expect(within(diagnosisSection).getByTestId('diagnosis-period').textContent).toContain(
+      '期間の評価（直近7日）',
+    );
+    expect(within(diagnosisSection).queryByTestId('diagnosis-current')).toBeNull();
+    expect(within(diagnosisSection).getByTestId('recommended-action').textContent).toContain(
+      '満足度の低い観点について',
+    );
+    // 注意（満足度 3.0）: 診断メッセージも示す
+    expect(within(diagnosisSection).getByTestId('diagnostic-message').textContent).toContain(
+      '満足度: CAUTION',
+    );
+    expect(diagnosisSection.querySelector('.evaluated-period')?.textContent).toContain(
+      '判定の対象期間',
+    );
+    expect(diagnosisSection.querySelector('.evaluated-at')?.textContent).toContain('評価');
+    expect(
+      within(diagnosisSection).queryByRole('link', { name: '対応の結果を記録する' }),
+    ).toBeNull();
+  });
+
+  it('診断結果のパネルは、正常のとき、診断メッセージを示さず、推奨アクションは示す', async () => {
+    renderPath('/satisfaction', {
+      detail: () => jsonResponse(satisfactionDetail([5, 5, 5, 5, 5, 5, 5, 5, 5])),
+    });
+
+    const diagnosisSection = await screen.findByTestId('diagnosis');
+
+    expect(within(diagnosisSection).queryByTestId('diagnostic-message')).toBeNull();
+    expect(within(diagnosisSection).getByTestId('recommended-action')).toBeDefined();
+  });
+
+  it('推移のパネルは、総合満足度の推移（観点ごとの満足度は含めない）と、ステータスの推移（開閉できるパネル）を示す。パネル全体は、既定で閉じる', async () => {
+    const { calls } = renderPath('/satisfaction', {
+      detail: () => jsonResponse(satisfactionDetail(FULL)),
+    });
+
+    const trend = await screen.findByTestId('trend');
+
+    expect(trend.tagName).toBe('DETAILS');
+    expect((trend as HTMLDetailsElement).open).toBe(false);
+    expect(trend.querySelector('summary h2')?.textContent).toBe('推移');
+    const overall = within(trend).getByTestId('trend-overallSatisfaction');
+    expect(overall.tagName).toBe('DETAILS');
+    expect(within(overall).getByTestId('trend-average-overallSatisfaction').textContent).toContain(
+      '3.8',
+    );
+    expect(overall.querySelector('svg.line-chart')).not.toBeNull();
+    // 背景の帯は、総合満足度の判断基準（正常・注意・異常）
+    expect(overall.querySelectorAll('rect.chart-band').length).toBeGreaterThan(0);
+    expect(trend.querySelectorAll('[data-testid^="trend-satisfaction."]')).toHaveLength(0);
+    expect(trend.querySelectorAll('details.trend-metric')).toHaveLength(2);
+    const history = within(trend).getByTestId('status-history');
+    expect(history.tagName).toBe('DETAILS');
+    expect((history as HTMLDetailsElement).open).toBe(true);
+    expect(history.querySelector('summary')?.textContent).toBe('ステータスの推移');
+    expect(history.querySelectorAll('.status-segment')).toHaveLength(2);
+    const request = calls.find((call) => call.path === '/viewpoints/satisfaction/series');
+    expect(request?.query.get('horizon')).toBe('LONG');
+    expect(request?.query.get('periodDays')).toBe('30');
+
+    fireEvent.click(must(trend.querySelector('summary')));
+    expect((trend as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it('推移を取得できないときは、推移のパネルの場所に、エラーを示す（ほかのパネルは、示したまま）', async () => {
+    renderPath('/satisfaction', {
+      detail: () => jsonResponse(satisfactionDetail(FULL)),
+      series: () => errorResponse(500, 'INTERNAL_ERROR', '推移を取得できません'),
+    });
+
+    expect((await screen.findByRole('alert')).textContent).toContain('推移を取得できません');
+    expect(screen.getByTestId('diagnosis')).toBeDefined();
+    expect(screen.getByTestId('basis')).toBeDefined();
+    expect(screen.getByTestId('criteria')).toBeDefined();
   });
 
   it('9観点のいずれかが未入力なら、不明とし、未入力の観点を挙げて、データ入力へ促す', async () => {
@@ -1530,7 +1666,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     expect(screen.getByTestId('radar').querySelectorAll('circle.radar-dot')).toHaveLength(7);
   });
 
-  it('評価がまだなら、その旨を示す', async () => {
+  it('評価がまだなら、診断結果のパネルに、その旨を示す', async () => {
     renderPath('/satisfaction', {
       detail: () =>
         jsonResponse(
@@ -1542,9 +1678,9 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
         ),
     });
 
-    const overall = await screen.findByTestId('overall');
+    const diagnosisSection = await screen.findByTestId('diagnosis');
 
-    expect(overall.textContent).toContain('まだ評価されていません');
+    expect(diagnosisSection.textContent).toContain('まだ評価されていません');
     expect(screen.getByTestId('satisfaction-missing').textContent).toContain(
       '期間内に、満足度の入力がありません',
     );
@@ -1673,7 +1809,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
   it('読み込み中は、見出しのみを示す', () => {
     renderPath('/satisfaction');
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('満足度の詳細');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('満足度');
   });
 });
 

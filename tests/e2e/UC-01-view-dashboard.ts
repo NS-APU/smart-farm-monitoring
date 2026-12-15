@@ -325,7 +325,8 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction&periodDays=30$/);
     await expect(
       page.getByRole('dialog', { name: '満足度の詳細' }).getByRole('heading', {
-        name: /満足度の詳細/,
+        name: '満足度',
+        exact: true,
         level: 2,
       }),
     ).toBeVisible();

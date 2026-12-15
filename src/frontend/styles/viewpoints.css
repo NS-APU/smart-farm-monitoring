@@ -977,27 +977,8 @@ th[aria-sort='descending'] .sort-button svg {
   line-height: 1;
 }
 
-.criteria-edit-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin: 12px 0 0;
-}
-
-.criteria-inline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.criteria-inline li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.satisfaction-radar {
+  margin-top: 24px;
 }
 
 .radar-layout {
@@ -1013,6 +994,26 @@ th[aria-sort='descending'] .sort-button svg {
   max-width: 640px;
   height: auto;
   margin: 0 auto;
+}
+
+.radar-band-normal {
+  fill: var(--status-normal-soft);
+}
+
+.radar-band-caution {
+  fill: var(--status-caution-soft);
+}
+
+.radar-band-error {
+  fill: var(--status-error-soft);
+}
+
+/* 範囲の名称・条件の文字は、背景の色・線の上でも読めるよう、パネルの色の縁取りを付ける */
+.radar-band-label {
+  fill: var(--color-text);
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+  paint-order: stroke;
 }
 
 .radar-ring {

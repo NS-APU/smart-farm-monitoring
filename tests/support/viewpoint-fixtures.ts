@@ -159,6 +159,34 @@ export function satisfactionDetail(
   });
 }
 
+/** 満足度の推移（API は、総合満足度に加えて、観点ごとの満足度も返す）。 */
+export function satisfactionSeries(overrides: Partial<SeriesResponse> = {}): SeriesResponse {
+  const days = ['02', '03', '04', '05', '06', '07', '08'];
+  return series({
+    viewpointId: 'satisfaction',
+    hasShortHorizon: false,
+    metrics: [
+      {
+        metricId: 'overallSatisfaction',
+        isPrimary: true,
+        points: days.map((day, index) => ({
+          at: `2026-10-${day}T15:00:00.000Z`,
+          value: index === 2 ? null : 3.5 + index * 0.1,
+        })),
+        average: 3.8,
+      },
+      {
+        metricId: 'satisfaction.harvestAccuracy',
+        isPrimary: false,
+        points: days.map((day) => ({ at: `2026-10-${day}T15:00:00.000Z`, value: 4 })),
+        average: 4,
+      },
+    ],
+    feedback: { short: null, long: diagnosis() },
+    ...overrides,
+  });
+}
+
 export function series(overrides: Partial<SeriesResponse> = {}): SeriesResponse {
   const days = ['02', '03', '04', '05', '06', '07', '08'];
   return {

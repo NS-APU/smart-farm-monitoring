@@ -329,7 +329,7 @@ UC-13（ログイン・ログアウト。SC-01。describe 名に記載）、UC-0
 - `src/frontend/components/chart-geometry.ts`（グラフの幾何の純粋関数: `computeDomain`・`niceStep`・`niceTicks`・`formatTick`・`splitSegments`・`labelIndices`・`radarDirections`・`radarPoint`・`toPointsAttribute`・`toLinePath`・`estimateTextWidth`・`radarLabelLayout`・`unionRects`）
 - `src/frontend/components/bucket-label.ts`（`formatBucketLabel`。集計の区間（HOUR・DAY）の横軸ラベル）
 - `src/frontend/components/line-chart.tsx`（折れ線グラフ `LineChart`。SVG）
-- `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG）
+- `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG。判断基準を渡すと、背景に、正常・注意・異常の範囲を示す）
 - `src/shared/criteria-text.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う）
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
 
@@ -427,6 +427,8 @@ UC-03（トレンドの確認。LineChart が推移を表示）、UC-04（観点
 | U-charts-036 | 入力済みが [5,null,null,null,null,null,null,null,null] なら、折れ線 0・多角形 0 | 値: 入力済み1軸。期待結果: `polyline.radar-area` が0、`polygon.radar-area` が0（境界: 1軸では面を描かない）                                                                                                                                                                                    |
 | U-charts-037 | 入力済みが [5,4,null,null,null,null,null,null,null] なら、折れ線 1・多角形 0    | 値: 入力済み2軸。期待結果: `polyline.radar-area` が1、`polygon.radar-area` が0（2軸は折れ線）                                                                                                                                                                                                  |
 | U-charts-038 | 入力済みが [5,4,3,null,null,null,null,null,null] なら、折れ線 0・多角形 1       | 値: 入力済み3軸。期待結果: `polyline.radar-area` が0、`polygon.radar-area` が1（3軸以上は多角形）                                                                                                                                                                                              |
+| U-charts-053 | 判断基準を渡さなければ、背景の範囲は描かない | 前提: 上の9軸、判断基準なし。期待結果: `polygon.radar-band` が 0、`text.radar-band-label` が 0 |
+| U-charts-054 | 判断基準（下限型 4.0・3.0）を渡すと、正常・注意・異常の範囲を、外側から順に、同心の多角形で描き、名称と条件の文字を添える | 前提: 上の9軸、満足度の既定の判断基準（総合満足度）。期待結果: `polygon.radar-band` が、正常・注意・異常の順に 3 つ（class `radar-band-normal`・`radar-band-caution`・`radar-band-error`）。外側（正常）ほど頂点が中心から遠い。正常の多角形は目盛り 5 の環と、異常の多角形は目盛り 3 の環と、同じ頂点。範囲の文字（radar-band-normal・radar-band-caution・radar-band-error）が「正常 4.0以上」「注意 3.0以上4.0未満」「異常 3.0未満」 |
 
 #### レーダーチャートのラベルの配置（幾何）
 
@@ -2703,7 +2705,7 @@ UC-14（ユーザーを管理する）（根拠: describe 名が「ユーザー�
 - `src/frontend/app.tsx`（アプリ全体。ルーティングと、各ページを描画する。テストはここから描画する）
 - `src/frontend/pages/dashboard-page.tsx`（ダッシュボード。視点・期間の切替、観点のカード、データの鮮度の通知）
 - `src/frontend/pages/viewpoint-detail-page.tsx`（観点の詳細。診断結果・根拠のメトリクス・判断基準・推移の各欄を並べる）
-- `src/frontend/pages/satisfaction-page.tsx`（満足度の詳細。総合満足度・レーダーチャート・観点ごとのスター）
+- `src/frontend/pages/satisfaction-page.tsx`（満足度。診断結果・根拠の指標〔総合満足度・レーダーチャート・観点ごとのスター〕・推移・判断基準の 4 つのパネル）
 - `src/frontend/components/`（`diagnosis-section.tsx`、`metrics-table.tsx`、`criteria-table.tsx`、`trend-section.tsx`、`line-chart.tsx`、`radar-chart.tsx`、`horizon-controls.tsx` など。各欄の描画）
 
 ### 概要
@@ -2744,7 +2746,7 @@ UC-01（観点別の状態の確認）、UC-02（診断結果と根拠のメト�
 | U-viewpoint-pages-021 | その他のエラーは、利用者向けのメッセージと、再読み込みを示す                                                                                                              | 前提: 詳細が 500（INTERNAL_ERROR「サーバーでエラーが発生しました」）。期待: role=alert の文言に「サーバーでエラーが発生しました」、alert 内にボタン「再読み込み」がある                                                                                                                                                                                                                                                       |
 | U-viewpoint-pages-022 | 設備の階層を取得できなければ、エラーを示す                                                                                                                                | 前提: `GET /equipment` が 500（「設備を取得できません」）。期待: role=alert の文言に「設備を取得できません」                                                                                                                                                                                                                                                                                                                  |
 | U-viewpoint-pages-023 | 読み込み中は、その旨を示す                                                                                                                                                | 前提: `/viewpoints/environmentalAdaptability`。操作: 描画の直後（待機なし）。期待: h1 の文言がちょうど「ダッシュボード」（「読み込み中」の文言の確認はない）                                                                                                                                                                                                                                                                  |
-| U-viewpoint-pages-024 | 満足度の観点は、満足度の詳細へ移る                                                                                                                                        | 前提: `/viewpoints/satisfaction`、詳細は満足度（9 観点すべて 5）。期待: 見出し「満足度の詳細」が表示され、`window.location.pathname` が `/satisfaction`                                                                                                                                                                                                                                                                       |
+| U-viewpoint-pages-024 | 満足度の観点は、満足度の詳細へ移る | 前提: `/viewpoints/satisfaction`、詳細は満足度（9 観点すべて 5）。期待: 見出し「満足度」が表示され、`window.location.pathname` が `/satisfaction` |
 
 #### 観点の詳細: 推移（UC-03）
 
@@ -2765,13 +2767,13 @@ UC-01（観点別の状態の確認）、UC-02（診断結果と根拠のメト�
 
 | ID                    | テスト名                                                                                      | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-viewpoint-pages-044 | 総合満足度・判定・判断基準（4.0以上 正常 など）・レーダーチャート・観点ごとのスターを表示する | 前提: `/satisfaction`、スコアは FULL。期待: 総合満足度（overall-score）が「4.1」。「正常」が表示される。判断基準のリスト（名前「判断基準」）に「4.0以上」「3.0以上4.0未満」「3.0未満」。未入力の案内（satisfaction-missing）は無い。レーダー（radar）に `svg.radar-chart` があり、`circle.radar-dot` が 9 件。収穫精度のスコア（score-harvestAccuracy）に「★★★★★」、環境適応性（score-environmentalAdaptability）に「★★★☆☆」。収穫精度のスターの `[role="img"]` の aria-label が「5 / 5」。h1 に「満足度の詳細」。見出し（レベル 1）に、アイコン（`.viewpoint-icon`）と class `viewpoint-heading` がある |
+| U-viewpoint-pages-044 | 総合満足度・判定・レーダーチャート・観点ごとのスターを、根拠の指標のパネルに表示する。正常・注意・異常の説明と、判断基準の編集への入口は、ここには出さない | 前提: `/satisfaction`、スコアは FULL。期待: 根拠の指標のパネル（basis。見出し h2「根拠の指標」）の中に、総合満足度（overall。見出し h3「総合満足度」）と、レーダー（radar）がある。総合満足度（overall-score）が「4.1」。「正常」が表示される。総合満足度の欄に、一覧（正常・注意・異常の説明）は無い。根拠の指標のパネルに、判断基準の状態（criteria-state）と「判断基準を編集」のリンクは無い。未入力の案内（satisfaction-missing）は無い。レーダー（radar）に `svg.radar-chart` があり、`circle.radar-dot` が 9 件。表の列見出しは「指標」「値」（「メトリクス」と書かない）。収穫精度のスコア（score-harvestAccuracy）に「★★★★★」、環境適応性（score-environmentalAdaptability）に「★★★☆☆」。収穫精度のスターの `[role="img"]` の aria-label が「5 / 5」。h1 の文言がちょうど「満足度」（評価〔ステータス〕は、見出しに示さない）。見出し（レベル 1）に、アイコン（`.viewpoint-icon`）と class `viewpoint-heading` がある |
 | U-viewpoint-pages-045 | 9観点のいずれかが未入力なら、不明とし、未入力の観点を挙げて、データ入力へ促す                 | 前提: スコア [5, 4, 3, null, 5, 4, 3, 4, null]（操作性・耐久性が未入力）。期待: satisfaction-missing に「操作性、耐久性」、リンク「データ入力へ」（href `/data-entry`）。overall-score が「—」。総合の欄に「不明」。score-operability に「未入力」。`circle.radar-dot` が 7 件                                                                                                                                                                                                                                   |
-| U-viewpoint-pages-046 | 評価がまだなら、その旨を示す                                                                  | 前提: 9 観点すべて null、isEvaluated = false、selected・long = null。期待: overall に「まだ評価されていません」。satisfaction-missing に「収穫精度」                                                                                                                                                                                                                                                                                                                                                             |
+| U-viewpoint-pages-046 | 評価がまだなら、診断結果のパネルに、その旨を示す | 前提: 9 観点すべて null、isEvaluated = false、selected・long = null。期待: 診断結果のパネル（diagnosis）に「まだ評価されていません」。satisfaction-missing に「収穫精度」 |
 | U-viewpoint-pages-047 | 期間を選ぶと、その期間で取得し直す。URL のクエリで保持する                                    | 前提: `/satisfaction?periodDays=30`、スコアは FULL。期待: 「長期の期間」の選択値が 30。ラジオ「短期」は存在しない。操作: 「長期の期間」を 90 に変更。期待: URL のクエリが `?horizon=LONG&periodDays=90`。`GET /viewpoints/satisfaction` の最後の呼び出しが periodDays=90・horizon=LONG                                                                                                                                                                                                                           |
 | U-viewpoint-pages-048 | 満足度を評価しない設備（ロボット）を選んだ場合は、その旨と、設備の選び直しを示す              | 前提: `/satisfaction`、詳細が 404（「この設備では評価しない観点です」）。期待: not-applicable の文言に「この設備では評価しない観点です」「設備を選び直してください」。（ロボットを選ぶ操作はなく、404 の応答で再現している）                                                                                                                                                                                                                                                                                     |
 | U-viewpoint-pages-049 | その他のエラーは、エラーと再読み込みを示す。設備の階層のエラーも同様                          | 前提 1: 詳細が 500（「満足度を取得できません」）。期待: role=alert に「満足度を取得できません」。前提 2: アンマウントして再描画、`GET /equipment` が 500（「設備を取得できません」）。期待: role=alert に「設備を取得できません」。（「再読み込み」ボタンの確認はない）                                                                                                                                                                                                                                          |
-| U-viewpoint-pages-050 | 読み込み中は、見出しのみを示す                                                                | 前提: `/satisfaction`。操作: 描画の直後（待機なし）。期待: h1 の文言がちょうど「満足度の詳細」（他の要素がないことの確認はない）                                                                                                                                                                                                                                                                                                                                                                                 |
+| U-viewpoint-pages-050 | 読み込み中は、見出しのみを示す | 前提: `/satisfaction`。操作: 描画の直後（待機なし）。期待: h1 の文言がちょうど「満足度」（他の要素がないことの確認はない） |
 
 ### 詳細を持たないテスト
 
@@ -2818,11 +2820,17 @@ UC-01（観点別の状態の確認）、UC-02（診断結果と根拠のメト�
 | U-viewpoint-pages-085 | 観点の詳細: 推移（UC-03） | 開いた推移の欄は、期間を切り替えて、読み込み直しても、開いたままにする（SC-03-4） |
 | U-viewpoint-pages-086 | 観点の詳細: 推移（UC-03） | 推移に、値の表はない（グラフから読み取れるため）。グラフの点を選ぶと値を読める |
 | U-viewpoint-pages-127 | 観点の詳細: 推移（UC-03） | ステータスの推移は、ほかの推移（指標のグラフ）と同じ、開閉できるパネル（見出しは「ステータスの推移」）。説明に「短期と長期の悪いほう」は出さない |
+| U-viewpoint-pages-128 | 満足度の詳細（UC-21。SC-04） | レーダーチャートの背景に、判断基準の範囲（正常・注意・異常）を、色の多角形と、名称・条件の文字で示す（色だけに頼らない） |
+| U-viewpoint-pages-129 | 満足度の詳細（UC-21。SC-04） | 構成は、上から、診断結果・根拠の指標・推移・判断基準の 4 つのパネル（観点の詳細と同じ） |
+| U-viewpoint-pages-130 | 満足度の詳細（UC-21。SC-04） | 診断結果のパネルに、期間の評価・推奨アクション・判定の対象期間・評価日時を示す。「現在」の欄と、対応の結果を記録するリンクは、示さない |
+| U-viewpoint-pages-131 | 満足度の詳細（UC-21。SC-04） | 診断結果のパネルは、正常のとき、診断メッセージを示さず、推奨アクションは示す |
+| U-viewpoint-pages-132 | 満足度の詳細（UC-21。SC-04） | 推移のパネルは、総合満足度の推移（観点ごとの満足度は含めない）と、ステータスの推移（開閉できるパネル）を示す。パネル全体は、既定で閉じる |
+| U-viewpoint-pages-133 | 満足度の詳細（UC-21。SC-04） | 推移を取得できないときは、推移のパネルの場所に、エラーを示す（ほかのパネルは、示したまま） |
 | U-viewpoint-pages-087 | 観点の詳細: 推移（UC-03） | グラフの点を選ぶと、日時・値・状態を、グラフの下に表示する（SC-03-2） |
 | U-viewpoint-pages-088 | 観点の詳細: 推移（UC-03） | 推移の説明を、画面に出す: ステータスの推移は最終ステータスの履歴で期間を変えても同じ／背景の帯は現在の基準（SC-03-3。D-24・D-25） |
 | U-viewpoint-pages-089 | 観点の詳細: 推移（UC-03） | ステータスの帯の両端に、開始・終了の日時を表示する（SC-03-3） |
-| U-viewpoint-pages-094 | 満足度の詳細（UC-21。SC-04） | 総合満足度の判断基準の状態（既定値）と、判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ |
-| U-viewpoint-pages-095 | 満足度の詳細（UC-21。SC-04） | 総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧に示す |
+| U-viewpoint-pages-094 | 満足度の詳細（UC-21。SC-04） | 判断基準のパネルに、総合満足度の判断基準の状態（既定値）・判断基準の一覧・判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ |
+| U-viewpoint-pages-095 | 満足度の詳細（UC-21。SC-04） | 総合満足度の判断基準を変更しているときは、変更済み（版は示さない）と示し、変更後の閾値を、判断基準の一覧と、レーダーチャートの背景の範囲に示す |
 | U-viewpoint-pages-096 | 満足度の詳細（UC-21。SC-04） | 期間内に、入力が 1 件もない（9観点すべてが未入力）なら、期間内に入力がない旨と、月に 1 回の入力の目安・期間を長くする案内を示し、9観点の一覧は示さない |
 | U-viewpoint-pages-097 | 満足度の詳細（UC-21。SC-04） | 期間を選んでいないときは、満足度の既定の期間（30 日）で取得し、期間の選択も 30 日を示す |
 | U-viewpoint-pages-098 | 満足度の詳細（UC-21。SC-04） | 期間を選ぶと（30 日以外も）、他の観点と同じ期間（直近 24 時間・7・30・60・90 日）から選べ、選んだ期間で取得する |

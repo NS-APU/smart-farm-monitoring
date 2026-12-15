@@ -12,8 +12,12 @@ import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
 
-export function CriteriaTable(props: { readonly detail: ViewpointDetailResponse }): ReactNode {
-  const { detail } = props;
+export function CriteriaTable(props: {
+  readonly detail: ViewpointDetailResponse;
+  /** 閾値の小数の桁数（指定しなければ、そのまま表示する。満足度は、4.0 のように、小数第1位まで示す）。 */
+  readonly fractionDigits?: number;
+}): ReactNode {
+  const { detail, fractionDigits } = props;
   const { criteria } = detail;
   return (
     <section className="panel" aria-labelledby="criteria-heading" data-testid="criteria">
@@ -44,7 +48,10 @@ export function CriteriaTable(props: { readonly detail: ViewpointDetailResponse 
           </thead>
           <tbody>
             {criteria.criteria.map((criterion) => {
-              const rows = describeCriterionRows(criterion);
+              const rows = describeCriterionRows(
+                criterion,
+                fractionDigits === undefined ? {} : { fractionDigits },
+              );
               return (
                 <tr key={criterion.indicator} data-testid={`criterion-${criterion.indicator}`}>
                   <th scope="row">{getMetricMeta(criterion.indicator).label}</th>
