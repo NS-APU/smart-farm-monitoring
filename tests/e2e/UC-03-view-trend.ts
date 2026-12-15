@@ -526,11 +526,11 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
     const long = page.getByTestId('diagnosis-period');
     await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
-    await expect(short).toContainText('環境適応性: 異常。温度 40.0℃（異常）');
+    await expect(short).toContainText('環境適応性: 異常。原因: 温度 40.0℃（異常）。');
     await expect(short).toContainText('対応が必要な状態です');
     await expect(long).toContainText('期間の評価（直近30日）');
     await expect(long).toContainText('注意');
-    await expect(long).toContainText('温度 30.0℃（注意）');
+    await expect(long).toContainText('原因: 温度 30.0℃（注意）。');
     await expect(long).toContainText('確認が望ましい状態です');
     await short.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'trend-feedback');

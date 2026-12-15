@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-009 / FR-5.2、FR-5.5、FR-6.4 / NFR-7.2
-- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/viewpoint-pages.test.tsx`、`tests/integration/viewpoint-queries.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/backend/domain/diagnostic-message.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/viewpoint-pages.test.tsx`、`tests/integration/viewpoint-queries.test.ts`
 
 ## 対応するテストファイル
 
@@ -43,7 +43,7 @@
 - 操作: `/` を開き、`loginViaUi` でログインする。環境適応性のカード（`period-environmentalAdaptability`）の `h3` 内のリンクをクリックし、右からのドロワー（名前に「環境適応性」）が表示されることを確認して、ドロワー内のリンク「ページで開く」をクリックする。最後に、パンくず（ナビゲーション「パンくず」）の「ダッシュボード」をクリックする。
 - 期待結果:
   - 見出し h1 に「環境適応性」を含む。「対象の設備」の選択中の項目に「ハウス1」を含む。診断のバッジに「異常」。
-  - 診断メッセージ（`diagnostic-message`）に「環境適応性: 異常。温度 40.0℃（異常）」。推奨アクション（`recommended-action`）に「対応が必要な状態です」。`diagnosis-period` 内に「判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00」。
+  - 診断メッセージ（`diagnostic-message`）に「環境適応性: 異常。原因: 温度 40.0℃（異常）。」。推奨アクション（`recommended-action`）に「対応が必要な状態です」。`diagnosis-period` 内に「判定の対象期間: 2026/09/09 12:00:00 〜 2026/10/09 12:00:00」。
   - メトリクス: 温度 `40.0℃`＝異常、湿度 `60.0%`＝正常、照度 `30000lx`＝正常、CO2 `900ppm`＝正常。
   - 判断基準（`criteria`）・推移（`trend`）の各欄が表示される（各欄の中身までは検証していない）。元データの欄（`source-data`）と、見出し「元データ」は、ない（0 件）。レイアウトの検査あり（shot。`detail-environment-error`）。
   - パンくずのリンクで、見出し「ダッシュボード」（h1）が表示される。
@@ -57,7 +57,7 @@
 **ステータスの同値分割（E02-003〜E02-007）**
 
 - 操作: 環境適応性の詳細を開く。
-- 期待結果（5件共通）: 診断のバッジに期待するステータス。温度のメトリクスの値が `{温度（小数1桁）}℃`、判定が期待するステータス。診断メッセージに「温度 {温度（小数1桁）}℃（{ステータス}）」（正常のときは、診断メッセージを示さない: 0 件）。レイアウトの検査あり（shot。名前は `detail-environment-{ステータス}-{温度}`）。
+- 期待結果（5件共通）: 診断のバッジに期待するステータス。温度のメトリクスの値が `{温度（小数1桁）}℃`、判定が期待するステータス。診断メッセージに「原因: 温度 {温度（小数1桁）}℃（{ステータス}）」（正常のときは、診断メッセージを示さない: 0 件）。レイアウトの検査あり（shot。名前は `detail-environment-{ステータス}-{温度}`）。
 - 観点: 同値分割（範囲型の正常の中・正常の外の上側・下側・異常の上側・下側）。
 
 | ID      | テスト名                           | 値（ケース）               | 期待結果                                                       |
@@ -181,7 +181,7 @@
 - 操作: 収穫速度の詳細を開く。
 - 期待結果:
   - 「現在」のステータスのメトリクス（`metric-current-status`）の値（`.metric-cell-value`）が名称（全体一致）、判定（`.metric-cell-judgement`）に判定を含む。
-  - 「現在」の診断のバッジに判定を含む。「現在」の診断メッセージ（`current-diagnostic-message`）に「ステータス {名称}（{判定}）」（判定が正常のときは、診断メッセージを示さない: 0 件）。判断基準の注記（`criteria-status-note`）に「メニューの「ステータスコード」」を含む。
+  - 「現在」の診断のバッジに判定を含む。「現在」の診断メッセージ（`current-diagnostic-message`）に「原因: ステータス {名称}（{判定}）」（判定が正常のときは、診断メッセージを示さない: 0 件）。判断基準の注記（`criteria-status-note`）に「メニューの「ステータスコード」」を含む。
   - 「期間の評価」は、ステータスを使わない。ステータスのメトリクス（`metric-period-status`）の値（`.metric-cell-value`）が「—」、判定（`.metric-cell-judgement`）が「—」（全体一致）。「期間の評価」の診断のバッジが「正常」（平均処理時間・走行停止率だけで判定）。「期間の評価」の診断メッセージは示さない（正常のため。0 件）。
   - レイアウトの検査あり（shot。`detail-status-code`）は、HARVEST_ERROR のみ。
 - 観点: 同値分割（ステータスコードのカテゴリ: 正常・注意・異常。観点の期間: 「現在」・「期間の評価」）。
