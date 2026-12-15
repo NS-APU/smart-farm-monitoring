@@ -181,7 +181,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `changePasswordViaUi(page, currentPassword, newPassword)` | パスワードの変更の画面で、ラベル「現在のパスワード」「新しいパスワード」「新しいパスワード（確認）」に入力し、「パスワードを変更する」ボタンを押す（確認には、新しいパスワードと同じ値を入れる） |
 | `gotoAuthenticated(page, path)` | `page.goto(path)`。ログイン画面へ誘導されたときだけ、E2E_USER でログインする |
 | `resetBackend(request, seed: 'NONE' \| 'DEMO')` | E2E_USER でログインし、`POST /api/v1/dev/reset`（`{seed}`）を呼び、応答が 204 であることを確認する |
-| `expandPanel(page, testId: 'trend' \| 'source-data')` | 観点の詳細の折りたたみの欄（`trend`＝推移、`source-data`＝元データ）を開く。すでに開いていれば何もしない（見出し〔summary〕を押して開き、`open` 属性を確認する）。開いた欄の `Locator` を返す |
+| `expandPanel(page, testId: 'trend')` | 観点の詳細の折りたたみの欄（`trend`＝推移）を開く。すでに開いていれば何もしない（見出し〔summary〕を押して開き、`open` 属性を確認する）。開いた欄の `Locator` を返す |
 
 ### ingestion.ts（取り込み SC-11。UC-15、UC-16 の補助）
 
@@ -353,7 +353,7 @@ DynamoDB アダプタのテストが使う補助。テストごとに、名前�
 | `whenReady(repositories, ready)` | 関数 | `Repositories` の各メソッドを、テーブルの作成が終わってから実行するようにする |
 | `createDynamoRepositoriesForTest()` | 関数 | 契約テスト用: 新しい（空の）DynamoDB の `Repositories` |
 
-### tests/support/viewpoint-fixtures.ts（観点の詳細・推移・満足度・元データの画面のテスト用の応答データ。合成データ）
+### tests/support/viewpoint-fixtures.ts（観点の詳細・推移・満足度・計測データの画面のテスト用の応答データ。合成データ）
 
 内部の定数: `HOUSE` = 設備 ID `HOUSE-01`（ハウス）。
 

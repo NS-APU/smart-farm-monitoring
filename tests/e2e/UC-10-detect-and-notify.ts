@@ -716,12 +716,8 @@ test.describe('事後条件: 異常・注意の発生が記録されている', 
     const history = page.getByTestId('status-history');
     await expect(history).toBeVisible();
     await expect(history.locator('.status-segment')).toHaveText(['注意', '異常']);
-    const items = history.locator('ol li');
-    await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toContainText('2026/10/09 12:00:00');
-    await expect(items.nth(0)).toContainText('注意');
-    await expect(items.nth(1)).toContainText('2026/10/09 12:30:00');
-    await expect(items.nth(1)).toContainText('異常');
+    // 変化の一覧（値の履歴）は、示さない（帯から読み取れる）
+    await expect(history.locator('ol')).toHaveCount(0);
     await history.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'uc10-status-history');
   });

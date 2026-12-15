@@ -3,12 +3,11 @@
  * 満足度の詳細（UC-21。SC-04）の画面の単体テスト。API はスタブ（tests/support）。
  */
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_ACTION } from '@smart-farm/shared/constants/status';
 import type { SeriesResponse } from '@smart-farm/shared/schemas/evaluation';
 import { App } from '../../../src/frontend/app.tsx';
-import { POLLING_INTERVAL_MS } from '../../../src/frontend/hooks/use-polling.ts';
 import {
   WORKER_LOGIN,
   card,
@@ -634,9 +633,9 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(current.textContent).toContain('現在 ─ 最新の値');
     expect(current.textContent).not.toContain('直近24時間');
     expect(current.textContent).toContain('正常');
-    expect(within(current).getByTestId('current-diagnostic-message').textContent).toContain(
-      '温度 20.0℃（正常）',
-    );
+    // 正常のとき、診断メッセージは、根拠の指標を並べるだけのため、示さない（推奨アクションは、示す）
+    expect(within(current).queryByTestId('current-diagnostic-message')).toBeNull();
+    expect(current.textContent).not.toContain('診断メッセージ');
     expect(within(current).getByTestId('current-recommended-action').textContent).toContain(
       '現在の状態を維持し',
     );
@@ -911,33 +910,78 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     );
   });
 
-  it('「現在の評価はありません」に、理由のヘルプヒントを添える（「現在」の評価を持つのは、収穫速度・環境適応性だけ。SC-03-9）', async () => {
-    renderPath('/viewpoints/durability', {
-      detail: () =>
-        jsonResponse(
-          detail({
-            viewpointId: 'durability',
-            name: '耐久性',
-            hasShortHorizon: false,
-            short: null,
-          }),
-        ),
-    });
-
-    const card = await screen.findByTestId('diagnosis-current');
-    expect(card.textContent).toContain('現在の評価はありません');
-    // 空の欄の説明は、読み込み中の表示（`role="status"` の `state-view`）ではない（負荷テストが、読み込み中と見なさないため）
-    expect(document.querySelector('main [role="status"].state-view')).toBeNull();
-    fireEvent.click(within(card).getByRole('button', { name: '現在の評価の説明' }));
-
-    const panel = within(card).getByTestId('help-hint-panel');
-    expect(panel.textContent).toContain('収穫速度・環境適応性だけ');
-    expect(panel.textContent).not.toContain('収穫精度');
-    expect(panel.textContent).toContain('期間の評価だけ');
-    expect(panel.textContent).not.toContain('直近24時間');
+  it('「現在」の評価を持たない 7 観点（収穫精度・安全性・データ活用度合い・耐久性・コスト効率・メンテナンス性・操作性）は、「現在」の欄を出さず、「期間の評価」の欄だけを示す', async () => {
+    const viewpoints = [
+      ['harvestAccuracy', '収穫精度'],
+      ['safety', '安全性'],
+      ['dataUtilization', 'データ活用度合い'],
+      ['durability', '耐久性'],
+      ['costEfficiency', 'コスト効率'],
+      ['maintainability', 'メンテナンス性'],
+      ['operability', '操作性'],
+    ] as const;
+    for (const [viewpointId, name] of viewpoints) {
+      const { unmount } = renderPath(`/viewpoints/${viewpointId}`, {
+        detail: () =>
+          jsonResponse(detail({ viewpointId, name, hasShortHorizon: false, short: null })),
+      });
+      const panel = await screen.findByTestId('diagnosis');
+      expect(within(panel).queryByTestId('diagnosis-current')).toBeNull();
+      expect(within(panel).getByTestId('diagnosis-period')).toBeDefined();
+      expect(panel.textContent).not.toContain('現在の評価はありません');
+      expect(within(panel).queryByRole('button', { name: '現在の評価の説明' })).toBeNull();
+      // 空の欄の説明は、読み込み中の表示（`role="status"` の `state-view`）ではない（負荷テストが、読み込み中と見なさないため）
+      expect(document.querySelector('main [role="status"].state-view')).toBeNull();
+      unmount();
+    }
   });
 
-  it('短期評価を持たない観点: 「現在」の欄は「現在の評価はありません」。古い URL の視点（?horizon=SHORT）は使わず、「期間の評価」を示す。推移に、視点の注記は出ない', async () => {
+  it('「現在」の評価を持つ 2 観点（収穫速度・環境適応性）は、「現在」の欄を残す', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+    const panel = await screen.findByTestId('diagnosis');
+    expect(within(panel).getByTestId('diagnosis-current')).toBeDefined();
+    expect(within(panel).getByTestId('diagnosis-period')).toBeDefined();
+  });
+
+  it('診断メッセージは、正常のときは示さない（根拠の指標を並べるだけのため）。注意・異常・不明のときは示す（原因・理由を示すため）', async () => {
+    const cases = [
+      ['NORMAL', false],
+      ['CAUTION', true],
+      ['ERROR', true],
+      ['UNKNOWN', true],
+    ] as const;
+    for (const [status, shown] of cases) {
+      const { unmount } = renderPath('/viewpoints/durability', {
+        detail: () =>
+          jsonResponse(
+            detail({
+              viewpointId: 'durability',
+              name: '耐久性',
+              hasShortHorizon: false,
+              short: null,
+              long: diagnosis({
+                status,
+                diagnosticMessage: `耐久性: テストのメッセージ（${status}）`,
+              }),
+            }),
+          ),
+      });
+      const period = await screen.findByTestId('diagnosis-period');
+      if (shown) {
+        expect(within(period).getByTestId('diagnostic-message').textContent).toContain(
+          `テストのメッセージ（${status}）`,
+        );
+      } else {
+        expect(within(period).queryByTestId('diagnostic-message')).toBeNull();
+        expect(period.textContent).not.toContain('テストのメッセージ');
+      }
+      // 推奨アクションは、どの状態でも示す
+      expect(within(period).getByTestId('recommended-action')).toBeDefined();
+      unmount();
+    }
+  });
+
+  it('短期評価を持たない観点: 「現在」の欄は出さない。古い URL の視点（?horizon=SHORT）は使わず、「期間の評価」を示す。推移に、視点の注記は出ない', async () => {
     renderPath('/viewpoints/durability?horizon=SHORT', {
       detail: () =>
         jsonResponse(
@@ -962,9 +1006,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     const panel = await screen.findByTestId('diagnosis');
     const trend = await screen.findByTestId('trend');
 
-    expect(within(panel).getByTestId('diagnosis-current').textContent).toContain(
-      '現在の評価はありません',
-    );
+    expect(within(panel).queryByTestId('diagnosis-current')).toBeNull();
     expect(within(panel).getByTestId('diagnosis-period').textContent).toContain('注意');
     // 視点ごとの内容は、診断の欄の 1 箇所だけ（推移の欄に、同じ内容を繰り返さない。SC-03-4）
     expect(within(trend).queryByTestId('feedback-short')).toBeNull();
@@ -1136,27 +1178,25 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(trend).getByText(/1時間ごと/)).toBeDefined();
   });
 
-  it('ステータスの推移: 期間の開始時点と、期間内の変化を、時系列で表示する', async () => {
+  it('ステータスの推移: 期間の開始時点と、期間内の変化を、時系列の帯で表示する。変化の値の履歴（一覧）は、示さない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
 
-    const items = within(history).getAllByRole('listitem');
-    expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toContain('期間の開始時点');
-    expect(items[0]?.textContent).toContain('正常');
-    expect(items[1]?.textContent).toContain('2026/10/06 12:00:00');
-    expect(items[1]?.textContent).toContain('注意');
+    // 値の履歴（期間の開始時点・変化の日時とステータスの一覧）は、帯から読み取れるため、示さない
+    expect(within(history).queryAllByRole('listitem')).toHaveLength(0);
+    expect(history.textContent).not.toContain('期間の開始時点');
+    expect(history.textContent).not.toContain('2026/10/06 12:00:00');
     const segments = history.querySelectorAll('.status-segment');
     expect([...segments].map((segment) => segment.textContent)).toEqual(['正常', '注意']);
   });
 
   it.each<[SeriesResponse['statusHistory'], string, number]>([
     [{ initial: null, changes: [] }, 'この期間に記録されたステータスの変化はありません', 0],
-    [{ initial: 'ERROR', changes: [] }, '期間の開始時点', 1],
+    [{ initial: 'ERROR', changes: [] }, '異常', 1],
     [
       { initial: null, changes: [{ changedAt: '2026-10-08T03:00:00.000Z', status: 'ERROR' }] },
-      '2026/10/08 12:00:00',
+      '異常',
       1,
     ],
   ])('ステータスの推移（%j）の表示', async (statusHistory, expectedText, segmentCount) => {
@@ -1211,10 +1251,12 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     const current = within(diagnosisPanel).getByTestId('diagnosis-current');
     expect(current.textContent).toContain('正常');
-    expect(current.textContent).toContain('診断メッセージ');
+    // 正常の診断メッセージは、示さない（根拠の指標を並べるだけ）。推奨アクションは、示す
+    expect(current.textContent).not.toContain('診断メッセージ');
     expect(current.textContent).toContain('推奨アクション');
     expect(current.textContent).toContain('判定の対象期間');
     expect(within(diagnosisPanel).getByTestId('diagnosis-period').textContent).toContain('注意');
+    // 注意の診断メッセージは、示す（原因を示すため）
     expect(within(diagnosisPanel).getByTestId('diagnosis-period').textContent).toContain(
       '温度 27.0℃（注意）',
     );
@@ -1238,12 +1280,13 @@ describe('観点の詳細: 推移（UC-03）', () => {
     );
   });
 
-  it('観点の詳細の構成は、上から、診断・根拠の指標・推移・元データ・判断基準（SC-03-4）', async () => {
+  it('観点の詳細の構成は、上から、診断・根拠の指標・推移・判断基準（SC-03-4）。元データの欄はない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
     await screen.findByTestId('trend');
-    await screen.findByTestId('source-data');
 
-    const ids = ['diagnosis', 'basis', 'trend', 'source-data', 'criteria'];
+    expect(screen.queryByTestId('source-data')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '元データ' })).toBeNull();
+    const ids = ['diagnosis', 'basis', 'trend', 'criteria'];
     const nodes = ids.map((id) => screen.getByTestId(id));
     for (let index = 1; index < nodes.length; index += 1) {
       const previous = must(nodes[index - 1]);
@@ -1254,24 +1297,20 @@ describe('観点の詳細: 推移（UC-03）', () => {
     }
   });
 
-  it('推移と元データは、折りたたみ（既定は閉）。見出しを押すと開き、もう一度押すと閉じる（SC-03-4）', async () => {
+  it('推移は、折りたたみ（既定は閉）。見出しを押すと開き、もう一度押すと閉じる（SC-03-4）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const trend = await screen.findByTestId('trend');
-    const source = await screen.findByTestId('source-data');
 
-    for (const panel of [trend, source]) {
-      expect(panel.tagName).toBe('DETAILS');
-      expect((panel as HTMLDetailsElement).open).toBe(false);
-      const summary = must(panel.querySelector('summary'));
-      expect(summary.querySelector('h2')).not.toBeNull();
-      fireEvent.click(summary);
-      expect((panel as HTMLDetailsElement).open).toBe(true);
-      fireEvent.click(summary);
-      expect((panel as HTMLDetailsElement).open).toBe(false);
-    }
+    expect(trend.tagName).toBe('DETAILS');
+    expect((trend as HTMLDetailsElement).open).toBe(false);
+    const summary = must(trend.querySelector('summary'));
+    expect(summary.querySelector('h2')).not.toBeNull();
+    fireEvent.click(summary);
+    expect((trend as HTMLDetailsElement).open).toBe(true);
+    fireEvent.click(summary);
+    expect((trend as HTMLDetailsElement).open).toBe(false);
     expect(trend.querySelector('summary h2')?.textContent).toBe('推移');
-    expect(source.querySelector('summary h2')?.textContent).toBe('元データ');
   });
 
   it('開いた推移の欄は、期間を切り替えて、読み込み直しても、開いたままにする（SC-03-4）', async () => {
@@ -1291,28 +1330,33 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect((again as HTMLDetailsElement).open).toBe(true);
   });
 
-  it('グラフの下に、値の表を、見える折りたたみ（既定は閉）で示す。日時・値・状態の列がある（SC-03-2）', async () => {
+  it('推移に、値の表はない（グラフから読み取れるため）。グラフの点を選ぶと値を読める', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const trend = await screen.findByTestId('trend');
-    const values = within(trend).getByTestId('trend-values-temperatureCelsius');
 
-    expect(values.tagName).toBe('DETAILS');
-    expect((values as HTMLDetailsElement).open).toBe(false);
-    expect(values.closest('.visually-hidden')).toBeNull();
-    expect(values.querySelector('summary')?.textContent).toBe('値の表');
-    const table = within(values).getByTestId('trend-table-temperatureCelsius');
-    expect(table.closest('.visually-hidden')).toBeNull();
+    expect(within(trend).queryByTestId('trend-values-temperatureCelsius')).toBeNull();
+    expect(within(trend).queryByTestId('trend-table-temperatureCelsius')).toBeNull();
+    expect(within(trend).queryByText('値の表')).toBeNull();
+    expect(trend.querySelector('table')).toBeNull();
+    // グラフ（点を選んで値を読む）は、ある
     expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((header) => header.textContent),
-    ).toEqual(['日時', '温度（℃）', '状態']);
-    // 20℃は正常、欠損は「—」、26℃は注意
-    const rows = within(table).getAllByRole('row');
-    expect(rows[1]?.textContent).toContain('正常');
-    expect(rows[3]?.textContent).toContain('—');
-    expect(rows[7]?.textContent).toContain('注意');
+      within(trend).getByTestId('trend-temperatureCelsius').querySelector('svg'),
+    ).not.toBeNull();
+  });
+
+  it('ステータスの推移は、ほかの推移（指標のグラフ）と同じ、開閉できるパネル。見出しは「ステータスの推移」で、説明に「短期と長期の悪いほう」は出さない', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+
+    const history = await screen.findByTestId('status-history');
+    const temperature = await screen.findByTestId('trend-temperatureCelsius');
+
+    expect(history.tagName).toBe('DETAILS');
+    expect(history.className).toBe(temperature.className);
+    expect(history.querySelector('summary')?.textContent).toBe('ステータスの推移');
+    expect((history as HTMLDetailsElement).open).toBe(true);
+    expect(history.textContent).not.toContain('短期と長期の悪いほう');
+    expect(history.textContent).not.toContain('（短期と長期');
   });
 
   it('グラフの点を選ぶと、日時・値・状態を、グラフの下に表示する（SC-03-2）', async () => {
@@ -1377,278 +1421,6 @@ describe('観点の詳細: 推移（UC-03）', () => {
     await screen.findByTestId('diagnosis');
 
     expect(screen.queryByTestId('trend')).toBeNull();
-  });
-});
-
-describe('観点の詳細: 元データ（UC-02）', () => {
-  it('分析に使ったデータの一覧: 計測日時・設備・項目・値（単位つき）・取得元・状態を表示する', async () => {
-    const { calls } = renderPath('/viewpoints/environmentalAdaptability');
-
-    const source = await screen.findByTestId('source-data');
-    await within(source).findByText('27.5℃');
-
-    const rows = within(source).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(5);
-    expect(rows[0]?.textContent).toContain('2026/10/09 11:00:00');
-    expect(rows[0]?.textContent).toContain('環境センサー1');
-    expect(rows[0]?.textContent).toContain('温度（環境情報）');
-    expect(rows[0]?.textContent).toContain('自動取り込み');
-    expect(rows[0]?.textContent).toContain('有効');
-    // ステータスコードは名称。欠損は「—」。単位は項目カタログから。設備・項目が不明でも、識別子で表示する
-    expect(rows[1]?.textContent).toContain('収穫中');
-    expect(rows[1]?.textContent).toContain('収穫ロボット1');
-    expect(rows[2]?.textContent).toContain('—');
-    expect(rows[2]?.textContent).toContain('手動入力');
-    expect(rows[2]?.textContent).toContain('欠損');
-    expect(rows[3]?.textContent).toContain('30,000lx');
-    expect(rows[3]?.textContent).toContain('遅延');
-    expect(rows[4]?.textContent).toContain('GONE-01');
-    expect(rows[4]?.textContent).toContain('customUnknownItem');
-    expect(rows[4]?.textContent).toContain('UNDEFINED_CODE');
-    expect(rows[4]?.textContent).toContain('不正');
-    // 診断の対象期間・設備・観点で取得する
-    const request = calls.find((call) => call.path === '/observations');
-    expect(request?.query.get('equipmentId')).toBe('HOUSE-01');
-    expect(request?.query.get('viewpointId')).toBe('environmentalAdaptability');
-    expect(request?.query.get('from')).toBe('2026-10-02T03:00:00.000Z');
-    expect(request?.query.get('to')).toBe('2026-10-09T03:00:00.000Z');
-    expect(request?.query.get('sort')).toBe('observedAt');
-    expect(request?.query.get('direction')).toBe('desc');
-    expect(request?.query.get('limit')).toBe('10');
-    expect(request?.query.has('q')).toBe(false);
-    expect(
-      within(source).getByRole('link', { name: '計測データ一覧へ' }).getAttribute('href'),
-    ).toBe('/observations');
-  });
-
-  it('評価がまだなら、期間で絞り込まずに取得する', async () => {
-    const { calls } = renderPath('/viewpoints/environmentalAdaptability', {
-      detail: () =>
-        jsonResponse(detail({ isEvaluated: false, selected: null, short: null, long: null })),
-    });
-
-    await screen.findByTestId('source-data');
-
-    await waitFor(() => {
-      expect(calls.some((call) => call.path === '/observations')).toBe(true);
-    });
-    const request = calls.find((call) => call.path === '/observations');
-    expect(request?.query.has('from')).toBe(false);
-    expect(request?.query.has('to')).toBe(false);
-  });
-
-  it('キーワード・並べ替え・向きを変えると、その条件で取得し直す（先頭のページから）。空白だけのキーワードは送らない', async () => {
-    const { calls } = renderPath('/viewpoints/environmentalAdaptability');
-    const source = await screen.findByTestId('source-data');
-    await within(source).findByText('27.5℃');
-    const observationCalls = () => calls.filter((call) => call.path === '/observations');
-
-    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '  温度 ' } });
-    await waitFor(() => {
-      expect(observationCalls().at(-1)?.query.get('q')).toBe('温度');
-    });
-    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '   ' } });
-    await waitFor(() => {
-      expect(observationCalls().at(-1)?.query.has('q')).toBe(false);
-    });
-    fireEvent.change(within(source).getByLabelText('並べ替え', { selector: 'select' }), {
-      target: { value: 'value' },
-    });
-    await waitFor(() => {
-      expect(observationCalls().at(-1)?.query.get('sort')).toBe('value');
-    });
-    fireEvent.change(within(source).getByLabelText('並べ替えの向き'), { target: { value: 'asc' } });
-    await waitFor(() => {
-      expect(observationCalls().at(-1)?.query.get('direction')).toBe('asc');
-    });
-    fireEvent.change(within(source).getByLabelText('並べ替えの向き'), {
-      target: { value: 'desc' },
-    });
-    await waitFor(() => {
-      expect(observationCalls().at(-1)?.query.get('direction')).toBe('desc');
-    });
-    fireEvent.change(within(source).getByLabelText('並べ替え', { selector: 'select' }), {
-      target: { value: 'unknown-key' },
-    });
-    // 一覧にない並べ替えの指定は、無視する（直前の条件のまま）
-    expect(observationCalls().at(-1)?.query.get('sort')).toBe('value');
-  });
-
-  describe('並べ替え（値・カテゴリ）・キーワード検索の期間は、診断期間の終了から 31 日以内', () => {
-    const ninetyDays = () => {
-      const long = diagnosis({ evaluatedFrom: '2026-07-11T03:00:00.000Z', periodDays: 90 });
-      return jsonResponse(detail({ long, selected: long, periodDays: 90 }));
-    };
-    const observationCalls = (calls: { path: string; query: URLSearchParams }[]) =>
-      calls.filter((call) => call.path === '/observations');
-
-    it('診断期間が 31 日を超えるとき、既定（日時順・キーワードなし）は、診断期間の全体で取得し、案内は出さない', async () => {
-      const { calls } = renderPath('/viewpoints/environmentalAdaptability', { detail: ninetyDays });
-      const source = await screen.findByTestId('source-data');
-      await within(source).findByText('27.5℃');
-
-      expect(observationCalls(calls)[0]?.query.get('from')).toBe('2026-07-11T03:00:00.000Z');
-      expect(observationCalls(calls)[0]?.query.get('to')).toBe('2026-10-09T03:00:00.000Z');
-      expect(within(source).queryByTestId('source-data-period-note')).toBeNull();
-    });
-
-    it.each([
-      ['値の順', 'sort'],
-      ['キーワード', 'keyword'],
-    ])(
-      '診断期間が 31 日を超えるとき、%s を使うと、終了から 31 日分に絞って取得し、その旨を示す。戻すと、診断期間の全体に戻る',
-      async (_name, kind) => {
-        const { calls } = renderPath('/viewpoints/environmentalAdaptability', {
-          detail: ninetyDays,
-        });
-        const source = await screen.findByTestId('source-data');
-        await within(source).findByText('27.5℃');
-
-        if (kind === 'sort') {
-          fireEvent.change(within(source).getByLabelText('並べ替え', { selector: 'select' }), {
-            target: { value: 'value' },
-          });
-        } else {
-          fireEvent.change(within(source).getByLabelText('キーワード'), {
-            target: { value: '温度' },
-          });
-        }
-
-        await waitFor(() => {
-          expect(observationCalls(calls).at(-1)?.query.get('from')).toBe(
-            '2026-09-08T03:00:00.000Z',
-          );
-        });
-        expect(observationCalls(calls).at(-1)?.query.get('to')).toBe('2026-10-09T03:00:00.000Z');
-        expect(within(source).getByTestId('source-data-period-note').textContent).toBe(
-          '並べ替え・検索の対象は、診断期間のうち、終了日時から 31 日分です',
-        );
-
-        if (kind === 'sort') {
-          fireEvent.change(within(source).getByLabelText('並べ替え', { selector: 'select' }), {
-            target: { value: 'observedAt' },
-          });
-        } else {
-          fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '' } });
-        }
-        await waitFor(() => {
-          expect(observationCalls(calls).at(-1)?.query.get('from')).toBe(
-            '2026-07-11T03:00:00.000Z',
-          );
-        });
-        expect(within(source).queryByTestId('source-data-period-note')).toBeNull();
-      },
-    );
-
-    it('診断期間が 31 日以内なら、並べ替え・キーワードを使っても、診断期間のまま取得し、案内は出さない', async () => {
-      const { calls } = renderPath('/viewpoints/environmentalAdaptability');
-      const source = await screen.findByTestId('source-data');
-      await within(source).findByText('27.5℃');
-
-      fireEvent.change(within(source).getByLabelText('並べ替え', { selector: 'select' }), {
-        target: { value: 'value' },
-      });
-
-      await waitFor(() => {
-        expect(observationCalls(calls).at(-1)?.query.get('sort')).toBe('value');
-      });
-      expect(observationCalls(calls).at(-1)?.query.get('from')).toBe('2026-10-02T03:00:00.000Z');
-      expect(within(source).queryByTestId('source-data-period-note')).toBeNull();
-    });
-
-    it('評価がまだなく、診断期間がないときは、キーワード・値・カテゴリの順を使えない（案内を示す）。日時順は使える', async () => {
-      const { calls } = renderPath('/viewpoints/environmentalAdaptability', {
-        detail: () =>
-          jsonResponse(detail({ isEvaluated: false, selected: null, short: null, long: null })),
-      });
-      const source = await screen.findByTestId('source-data');
-      await waitFor(() => {
-        expect(observationCalls(calls)).not.toHaveLength(0);
-      });
-
-      expect(within(source).getByLabelText<HTMLInputElement>('キーワード').disabled).toBe(true);
-      expect(
-        within(source).getByLabelText<HTMLSelectElement>('並べ替え', { selector: 'select' })
-          .disabled,
-      ).toBe(true);
-      expect(within(source).getByTestId('source-data-period-guidance').textContent).toBe(
-        '診断（評価）がまだないため、並べ替え・キーワード検索は使えません',
-      );
-      expect(observationCalls(calls).every((call) => call.query.get('sort') === 'observedAt')).toBe(
-        true,
-      );
-    });
-  });
-
-  it('ページ分割: 次へ・前へで、カーソルを進め・戻す。先頭では前へ、最後では次へを無効にする', async () => {
-    const { calls } = renderPath('/viewpoints/environmentalAdaptability', {
-      observations: (request) =>
-        jsonResponse(
-          observationList({
-            nextCursor: request.query.get('cursor') === null ? 'cursor-2' : null,
-          }),
-        ),
-    });
-    const source = await screen.findByTestId('source-data');
-    await within(source).findByText('27.5℃');
-    const previous = within(source).getByRole<HTMLButtonElement>('button', { name: '前へ' });
-    const next = within(source).getByRole<HTMLButtonElement>('button', { name: '次へ' });
-    expect(previous.disabled).toBe(true);
-    expect(next.disabled).toBe(false);
-    expect(within(source).getByTestId('source-data-page').textContent).toBe('1');
-
-    fireEvent.click(next);
-    await waitFor(() => {
-      expect(within(source).getByTestId('source-data-page').textContent).toBe('2');
-    });
-    await waitFor(() => {
-      expect(
-        calls
-          .filter((call) => call.path === '/observations')
-          .at(-1)
-          ?.query.get('cursor'),
-      ).toBe('cursor-2');
-    });
-    await within(source).findByText('27.5℃');
-    expect(within(source).getByRole<HTMLButtonElement>('button', { name: '次へ' }).disabled).toBe(
-      true,
-    );
-
-    fireEvent.click(within(source).getByRole('button', { name: '前へ' }));
-    await waitFor(() => {
-      expect(within(source).getByTestId('source-data-page').textContent).toBe('1');
-    });
-  });
-
-  it('該当するデータがなければ、その旨を示す', async () => {
-    renderPath('/viewpoints/environmentalAdaptability', {
-      observations: () => jsonResponse(observationList({ items: [] })),
-    });
-
-    const source = await screen.findByTestId('source-data');
-
-    expect((await within(source).findByTestId('source-data-empty')).textContent).toContain(
-      '該当するデータがありません',
-    );
-  });
-
-  it('取得に失敗したら、エラーと再読み込みを示し、再読み込みで取得し直す', async () => {
-    let failing = true;
-    const { calls } = renderPath('/viewpoints/environmentalAdaptability', {
-      observations: () =>
-        failing
-          ? errorResponse(500, 'INTERNAL_ERROR', '元データを取得できません')
-          : jsonResponse(observationList()),
-    });
-    const source = await screen.findByTestId('source-data');
-    const alert = await within(source).findByRole('alert');
-    expect(alert.textContent).toContain('元データを取得できません');
-
-    failing = false;
-    fireEvent.click(within(alert).getByRole('button', { name: '再読み込み' }));
-
-    await within(source).findByText('27.5℃');
-    expect(calls.filter((call) => call.path === '/observations').length).toBeGreaterThan(1);
   });
 });
 
@@ -1914,10 +1686,10 @@ describe('判断基準の表の、狭い幅のカード（SC-03）', () => {
   });
 });
 
-describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
+describe('対応の結果を記録する導線は、観点の詳細・満足度の詳細・ダッシュボードのどこにも出さない（SC-02-10。UC-06）', () => {
   const RECORD = '対応の結果を記録する';
 
-  it('ダッシュボードのカード・推奨アクションの帯には出ない（観点の詳細に残る）。どの状態のカードにも、データ入力へのリンクの「対応の結果を記録する」はない', async () => {
+  it('ダッシュボードのカード・推奨アクションの帯には出ない。どの状態のカードにも、データ入力へのリンクの「対応の結果を記録する」はない', async () => {
     renderPath('/', {
       dashboard: () =>
         jsonResponse(
@@ -1949,57 +1721,42 @@ describe('対応の結果を記録する導線（SC-02-10。UC-06）', () => {
     ).toBe('/?viewpoint=harvestSpeed');
   });
 
-  it('観点の詳細: 注意・異常のとき、診断結果に出る（評価した設備を指定する）。正常のとき出さない。不明のときは、既存の案内（データ入力へ）だけで、重複して出さない', async () => {
-    const caution = renderPath('/viewpoints/environmentalAdaptability');
-    const diagnosisSection = await screen.findByTestId('diagnosis');
-    expect(within(diagnosisSection).getByRole('link', { name: RECORD }).getAttribute('href')).toBe(
-      '/data-entry?equipmentId=HOUSE-01',
-    );
-    caution.unmount();
-
-    const normal = renderPath('/viewpoints/environmentalAdaptability', {
-      detail: () =>
-        jsonResponse(detail({ status: 'NORMAL', selected: diagnosis({ status: 'NORMAL' }) })),
-    });
-    await screen.findByTestId('diagnosis');
-    expect(screen.queryByRole('link', { name: RECORD })).toBeNull();
-    normal.unmount();
-
-    renderPath('/viewpoints/environmentalAdaptability', {
-      detail: () =>
-        jsonResponse(
-          detail({
-            status: 'UNKNOWN',
-            isEvaluated: false,
-            selected: null,
-            short: null,
-            long: null,
-          }),
-        ),
-    });
-    const unknown = await screen.findByTestId('diagnosis');
-    expect(within(unknown).getByTestId('unknown-guide')).toBeDefined();
-    expect(within(unknown).queryByRole('link', { name: RECORD })).toBeNull();
+  it('観点の詳細: 注意・異常・正常・不明のどの状態でも、診断結果に出ない', async () => {
+    const cases: readonly [string, Parameters<typeof detail>[0]][] = [
+      ['注意', undefined],
+      ['異常', { status: 'ERROR', selected: diagnosis({ status: 'ERROR' }) }],
+      ['正常', { status: 'NORMAL', selected: diagnosis({ status: 'NORMAL' }) }],
+      ['不明', { status: 'UNKNOWN', isEvaluated: false, selected: null, short: null, long: null }],
+    ];
+    for (const [, overrides] of cases) {
+      const view = renderPath('/viewpoints/environmentalAdaptability', {
+        detail: () => jsonResponse(detail(overrides)),
+      });
+      const diagnosisSection = await screen.findByTestId('diagnosis');
+      expect(within(diagnosisSection).queryByRole('link', { name: RECORD })).toBeNull();
+      expect(screen.queryByText(RECORD)).toBeNull();
+      expect(diagnosisSection.querySelector('.record-response')).toBeNull();
+      view.unmount();
+    }
   });
 
-  it('ドロワーの中の観点の詳細にも出る。ロボットを選んでいれば、そのロボットを指定する', async () => {
+  it('ドロワーの中の観点の詳細にも出ない', async () => {
     renderPath('/?viewpoint=environmentalAdaptability', {
       detail: () => jsonResponse(detail({ equipmentId: toEquipmentId('ROBOT-01') })),
     });
 
     const dialog = await screen.findByRole('dialog');
-    const link = await within(dialog).findByRole('link', { name: RECORD });
+    await within(dialog).findByTestId('diagnosis');
 
-    expect(link.getAttribute('href')).toBe('/data-entry?equipmentId=ROBOT-01');
+    expect(within(dialog).queryByRole('link', { name: RECORD })).toBeNull();
   });
 
-  it('満足度の詳細: 総合満足度が注意・異常のとき出る。正常のとき出さない', async () => {
+  it('満足度の詳細: 総合満足度が注意・異常でも、正常でも、出ない', async () => {
     const low = renderPath('/satisfaction', {
       detail: () => jsonResponse(satisfactionDetail([3, 3, 3, 3, 3, 3, 3, 3, 3])),
     });
-    expect((await screen.findByRole('link', { name: RECORD })).getAttribute('href')).toBe(
-      '/data-entry?equipmentId=HOUSE-01',
-    );
+    await screen.findByTestId('overall');
+    expect(screen.queryByRole('link', { name: RECORD })).toBeNull();
     low.unmount();
 
     renderPath('/satisfaction', {
@@ -2063,7 +1820,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
     });
   }
 
-  it('収穫精度は、「現在」を持たない。「現在」の欄は「現在の評価はありません」。根拠の指標の表に、「現在」の列がない', async () => {
+  it('収穫精度は、「現在」を持たない。「現在」の欄は出さない。根拠の指標の表に、「現在」の列がない', async () => {
     renderPath('/viewpoints/harvestAccuracy', {
       detail: () =>
         jsonResponse(
@@ -2077,11 +1834,10 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
         ),
     });
 
-    const current = await screen.findByTestId('diagnosis-current');
+    await screen.findByTestId('diagnosis-period');
 
-    expect(current.textContent).toContain('現在の評価はありません');
-    expect(current.querySelector('h3')?.textContent).toBe('現在');
-    expect(current.textContent).not.toContain('本日');
+    expect(screen.queryByTestId('diagnosis-current')).toBeNull();
+    expect(screen.getByTestId('diagnosis').textContent).not.toContain('本日');
     const headers = within(screen.getByTestId('basis'))
       .getAllByRole('columnheader')
       .map((header) => header.textContent);
@@ -2145,7 +1901,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
     expect(screen.queryByTestId('current-cumulative-note')).toBeNull();
   });
 
-  it('「現在」を持たない観点の欄は、基準を付けない「現在」', async () => {
+  it('「現在」を持たない観点は、基準を付けない「現在」の欄も出さない', async () => {
     renderPath('/viewpoints/durability', {
       detail: () =>
         jsonResponse(
@@ -2159,9 +1915,11 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
         ),
     });
 
-    const current = await screen.findByTestId('diagnosis-current');
+    const period = await screen.findByTestId('diagnosis-period');
 
-    expect(current.querySelector('h3')?.textContent).toBe('現在');
+    expect(screen.queryByTestId('diagnosis-current')).toBeNull();
+    expect(screen.getByTestId('diagnosis').textContent).not.toContain('現在');
+    expect(period.querySelector('h3')?.textContent).toContain('期間の評価');
   });
 });
 
@@ -2354,116 +2112,5 @@ describe('ダッシュボード: 「現在」の見出し', () => {
     expect(screen.queryByTestId('current-harvestAccuracy')).toBeNull();
     expect(screen.queryByTestId('current-safety')).toBeNull();
     expect(document.body.textContent).not.toContain('直近24時間');
-  });
-});
-
-describe('観点の詳細: 元データは、キーワード・値/カテゴリの順の並べ替えを指定している間、自動で更新せず、手動の「更新」で取り直す', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  async function tick(ms: number): Promise<void> {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
-  }
-
-  const observationCalls = (calls: readonly FakeRequest[]) =>
-    calls.filter((call) => call.path === '/observations');
-
-  async function renderSource() {
-    const view = renderPath('/viewpoints/environmentalAdaptability');
-    const source = await screen.findByTestId('source-data');
-    await within(source).findByText('27.5℃');
-    return { ...view, source };
-  }
-
-  it('既定（日時順・キーワードなし）は、これまでどおり、定期に取得する。「更新」のボタンは示さない', async () => {
-    const { calls, source } = await renderSource();
-    const initial = observationCalls(calls).length;
-
-    await tick(POLLING_INTERVAL_MS * 2);
-
-    await waitFor(() => {
-      expect(observationCalls(calls).length).toBeGreaterThan(initial);
-    });
-    expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
-    expect(within(source).queryByTestId('source-data-manual-refresh-note')).toBeNull();
-  });
-
-  it.each([
-    ['キーワード', 'キーワード', '温度'],
-    ['値の順の並べ替え', '並べ替え', 'value'],
-    ['カテゴリの順の並べ替え', '並べ替え', 'category'],
-  ])(
-    '%s: 定期の取得も、タブへ戻ったときの取得もしない。「更新」を押すと、取り直す。自動で更新しない旨を示す',
-    async (_name, label, value) => {
-      const { calls, source } = await renderSource();
-
-      fireEvent.change(within(source).getByLabelText(label, { selector: 'input, select' }), {
-        target: { value },
-      });
-      await waitFor(() => {
-        expect(within(source).getByRole('button', { name: '更新' })).toBeDefined();
-      });
-      await tick(0);
-      const afterChange = observationCalls(calls).length;
-
-      await tick(POLLING_INTERVAL_MS * 6);
-      expect(observationCalls(calls)).toHaveLength(afterChange);
-
-      fireEvent(document, new Event('visibilitychange'));
-      await tick(0);
-      expect(observationCalls(calls)).toHaveLength(afterChange);
-
-      fireEvent.click(within(source).getByRole('button', { name: '更新' }));
-      await waitFor(() => {
-        expect(observationCalls(calls)).toHaveLength(afterChange + 1);
-      });
-      expect(within(source).getByTestId('source-data-manual-refresh-note').textContent).toContain(
-        '自動では更新',
-      );
-    },
-  );
-
-  it('指定を外す（キーワードを空にする・日時順に戻す）と、手動の「更新」は消え、定期の取得に戻る', async () => {
-    const { calls, source } = await renderSource();
-    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '温度' } });
-    await waitFor(() => {
-      expect(within(source).getByRole('button', { name: '更新' })).toBeDefined();
-    });
-
-    fireEvent.change(within(source).getByLabelText('キーワード'), { target: { value: '  ' } });
-    await waitFor(() => {
-      expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
-    });
-    const afterClear = observationCalls(calls).length;
-    await tick(POLLING_INTERVAL_MS * 2);
-
-    await waitFor(() => {
-      expect(observationCalls(calls).length).toBeGreaterThan(afterClear);
-    });
-  });
-
-  it('並べ替えの向きだけを変えても、定期の取得のまま（日時順なら、読み取りは増えない）', async () => {
-    const { calls, source } = await renderSource();
-
-    fireEvent.change(within(source).getByLabelText('並べ替えの向き'), {
-      target: { value: 'asc' },
-    });
-    await waitFor(() => {
-      expect(observationCalls(calls).at(-1)?.query.get('direction')).toBe('asc');
-    });
-    const afterChange = observationCalls(calls).length;
-    await tick(POLLING_INTERVAL_MS * 2);
-
-    await waitFor(() => {
-      expect(observationCalls(calls).length).toBeGreaterThan(afterChange);
-    });
-    expect(within(source).queryByRole('button', { name: '更新' })).toBeNull();
   });
 });

@@ -121,8 +121,9 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await shot(b.page, testInfo, 'scenario-criteria-b-relaxed');
     await b.page.goto('/viewpoints/environmentalAdaptability');
     await expect(b.page.getByTestId('criteria-state')).toHaveText('変更済み');
-    await expect(b.page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    await expect(b.page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(b.page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
 
     // UC-21: Bが、満足度の詳細で、総合満足度 3.9 が正常になったことを確認する

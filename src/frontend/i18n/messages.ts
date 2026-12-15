@@ -4,7 +4,6 @@
  */
 
 import { EVALUATION_INTERVAL_MINUTES } from '@smart-farm/shared/constants/evaluation-schedule';
-import { MAX_LIST_PERIOD_DAYS } from '@smart-farm/shared/observation-list-period';
 import { MANAGEMENT_MESSAGES } from './management-messages.ts';
 
 export const MESSAGES = {
@@ -294,12 +293,6 @@ export const MESSAGES = {
     /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
     currentCumulativeNote: '最新の累積値です（累積の基準は、提供元に確認中）',
     periodTitle: '期間の評価',
-    noCurrent: '現在の評価はありません',
-    /** 「現在の評価はありません」のヘルプヒント（ADR-0017 D-15・ADR-0028 D-1。「現在」を持つのは重点 2 観点だけ）。 */
-    noCurrentHint: {
-      name: '現在の評価',
-      help: '「現在」の評価を持つのは、収穫速度・環境適応性だけです。ほかの観点は、長い期間・一定期間の指標や、人の入力による指標のため、期間の評価だけを表示します',
-    },
     notEvaluated: 'この観点は、まだ評価されていません。データの取り込み・入力後に表示されます',
     unknownGuide:
       'データ不足のため評価できません。次の画面で、データの取得・入力を確認してください',
@@ -343,10 +336,6 @@ export const MESSAGES = {
     trendPeriod: '推移の期間',
     trendAverage: '期間の平均値',
     trendNoData: 'この期間のデータがありません',
-    trendTableCaption: (metricLabel: string) => `${metricLabel}の推移（数値）`,
-    trendTableTime: '日時',
-    trendTableStatus: '状態',
-    trendValues: '値の表',
     chartReadoutHint: '点を選ぶと、日時・値・状態を表示します（キーボードは、矢印キー）',
     chartReadoutTime: '日時',
     chartReadoutValue: '値',
@@ -358,26 +347,9 @@ export const MESSAGES = {
     /** 推移のグラフの背景の帯の説明（ADR-0017 D-24）。 */
     chartBandNote: '背景の帯は、現在の基準です（過去の評価は、当時の基準のままです）',
     /** ステータスの推移の説明（ADR-0017 D-25）。 */
-    statusHistoryNote: '最終ステータス（短期と長期の悪いほう）の履歴です。期間を変えても、同じです',
+    statusHistoryNote: '最終ステータスの履歴です。期間を変えても、同じです',
     statusHistory: 'ステータスの推移',
     statusHistoryNone: 'この期間に記録されたステータスの変化はありません',
-    statusHistoryInitial: '期間の開始時点',
-    sourceData: '元データ',
-    sourceDataLead: '診断に使った取り込みデータ・手動入力データです',
-    keyword: 'キーワード',
-    keywordPlaceholder: '項目・設備・値など',
-    sort: '並べ替え',
-    sortObservedAt: '計測日時',
-    sortValue: '値',
-    sortCategory: 'カテゴリ',
-    sourceDataEmpty: '該当するデータがありません',
-    sourceDataPeriodNote: `並べ替え・検索の対象は、診断期間のうち、終了日時から ${String(MAX_LIST_PERIOD_DAYS)} 日分です`,
-    sourceDataPeriodGuidance: '診断（評価）がまだないため、並べ替え・キーワード検索は使えません',
-    // キーワード・値/カテゴリの順の並べ替えは、読んだ後に絞るため（読み取りが多い）、自動では更新しない（ADR-0007）
-    sourceDataRefresh: '更新',
-    sourceDataRefreshing: '更新中…',
-    sourceDataManualRefreshNote:
-      'キーワード・並べ替え（値・カテゴリ）を指定した表示は、自動では更新しません。最新のデータを見るときは、「更新」を押してください',
     previousPage: '前へ',
     nextPage: '次へ',
     observedAt: '計測日時',

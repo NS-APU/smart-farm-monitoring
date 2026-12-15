@@ -26,9 +26,11 @@ import {
 import type {
   EvaluationUsage,
   Measurement,
+  Observation,
   ObservationRow,
 } from '@smart-farm/shared/schemas/observation';
 import { OBSERVATION_SOURCES } from '@smart-farm/shared/constants/status';
+import { formatThreshold } from '@smart-farm/shared/criteria-text';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import {
   checkListPeriod,
@@ -53,7 +55,6 @@ import {
 } from '../components/filter-controls.tsx';
 import { QualityLegend } from '../components/legend.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
-import { formatObservationValue } from '../components/source-data-section.tsx';
 import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -102,6 +103,21 @@ type ListResult =
     };
 
 const EMPTY_RESULT: ListResult = { mode: 'items', items: [], nextCursor: null };
+
+/** 値の表示（単位つき。ステータスコードは名称。欠損は「—」）。 */
+function formatObservationValue(
+  observation: Pick<Observation, 'itemKey' | 'value'>,
+  statusNames: ReadonlyMap<string, string>,
+): string {
+  if (observation.value === null) {
+    return MESSAGES.common.missingValue;
+  }
+  if (typeof observation.value === 'string') {
+    return statusNames.get(observation.value) ?? observation.value;
+  }
+  const unit = findItemDefinition(observation.itemKey)?.unit ?? '';
+  return `${formatThreshold(observation.value)}${unit}`;
+}
 
 /** 1 回の計測のカテゴリ（項目のカテゴリを、重複なしで、並べる）。 */
 function categoriesOf(measurement: Measurement): string {

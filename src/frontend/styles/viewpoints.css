@@ -717,34 +717,6 @@ th[aria-sort='descending'] .sort-button svg {
   margin: 0 0 4px;
 }
 
-/* 値の表（折りたたみ。SC-03-2） */
-.trend-values {
-  margin-bottom: 12px;
-}
-
-.trend-values summary {
-  cursor: pointer;
-  color: var(--color-muted);
-}
-
-.trend-values table {
-  width: 100%;
-  margin-top: 8px;
-  border-collapse: collapse;
-}
-
-.trend-values th,
-.trend-values td {
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-}
-
-.trend-values caption {
-  text-align: left;
-  color: var(--color-muted);
-}
-
 /* 推移 */
 .trend-list {
   display: grid;
@@ -930,35 +902,6 @@ th[aria-sort='descending'] .sort-button svg {
   margin-top: 4px;
   color: var(--color-muted);
   font-size: 0.85rem;
-}
-
-.status-changes {
-  display: grid;
-  gap: 6px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.status-changes li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-
-/* 元データ */
-.source-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-  margin-bottom: 12px;
-}
-
-.source-controls label {
-  display: grid;
-  gap: 4px;
 }
 
 .category-note {
@@ -1258,6 +1201,10 @@ th[aria-sort='descending'] .sort-button svg {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space);
+}
+
+.diagnosis-blocks-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .diagnosis-block {
