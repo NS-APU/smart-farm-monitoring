@@ -18,7 +18,7 @@
  * 関連するユースケース: UC-08・UC-09・UC-07（連携対象の元）、UC-10（評価・通知）、UC-16（連携の結果の確認）。
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   addEntry,
   advanceMinutes,
@@ -90,6 +90,14 @@ async function openStatus(page: Page): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, '/settings/ingestion/federation');
   await expect(page.getByTestId('federation-section')).toBeVisible();
+}
+
+/** 農業情報基盤連携の画面の「連携先の設定」ボタンで、設定のダイアログを開く（設定を読み込むまで待つ）。 */
+async function openFederationSettings(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: '連携先の設定', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '連携先の設定' });
+  await expect(dialog.getByTestId('federation-endpoint-status')).toBeVisible();
+  return dialog;
 }
 
 const queueCount = (page: Page, status: string) =>
@@ -543,14 +551,17 @@ test.describe('シナリオ: 取り込み → 評価・通知 → 連携 → 連
 test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み専用）', () => {
   const ENDPOINT = 'https://platform.example.test/api/orion/ngsi-ld/v1';
 
-  test('モックの環境では、設定が使われない旨を示す。接続先・テナント名・context の URL を保存でき、接続先の値は、画面に表示しない', async ({
+  test('モックの環境では、設定が使われない旨を示す。接続先・テナント名・コンテキストのURL を保存でき、接続先の値は、画面に表示しない', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion/federation');
-    const panel = page.getByTestId('federation-settings');
+    // 設定は、ページに置かず、ボタンから開くダイアログで行う
+    await expect(page.getByTestId('federation-endpoint-status')).toHaveCount(0);
+    const panel = await openFederationSettings(page);
+    await expect(panel.getByLabel('コンテキストのURL')).toHaveValue(/^https?:\/\//);
     await expect(panel.getByTestId('federation-mock-note')).toContainText('モック');
     await expect(panel.getByTestId('federation-endpoint-status')).toContainText('未設定');
     await expect(panel.getByLabel('テナント名')).toHaveValue('smart_farm_monitoring');
@@ -560,12 +571,13 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await panel.getByLabel('連携を有効にする').check();
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
 
-    await expect(panel.getByTestId('federation-settings-result')).toHaveText('保存しました');
-    await expect(panel.getByTestId('federation-endpoint-status')).toContainText('設定済み');
-    await expect(panel.getByLabel('接続先の URL（書き込み専用）')).toHaveValue('');
-    // 再読み込みしても、接続先の値は、画面のどこにも出ない（設定した内容は、保たれる）
+    // 保存に成功したら、ダイアログを閉じ、結果をページに示す
+    await expect(page.getByTestId('federation-settings-result')).toHaveText('保存しました');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // 開き直すと、接続先の入力欄は空で、設定済みを示す。再読み込みしても、接続先の値は、画面のどこにも出ない（設定した内容は、保たれる）
     await page.reload();
-    const reloaded = page.getByTestId('federation-settings');
+    const reloaded = await openFederationSettings(page);
+    await expect(reloaded.getByLabel('接続先の URL（書き込み専用）')).toHaveValue('');
     await expect(reloaded.getByTestId('federation-endpoint-status')).toContainText('設定済み');
     await expect(reloaded.getByLabel('テナント名')).toHaveValue('my_tenant');
     await expect(reloaded.getByLabel('連携を有効にする')).toBeChecked();
@@ -580,7 +592,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await prepareApp(request);
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion/federation');
-    const panel = page.getByTestId('federation-settings');
+    const panel = await openFederationSettings(page);
 
     await panel.getByRole('button', { name: '接続を確認' }).click();
     await expect(panel.getByTestId('federation-test-result')).toContainText('モック');
@@ -588,7 +600,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await panel.getByLabel('テナント名').fill('Bad Tenant');
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
     await expect(panel.getByText('テナント名は、英小文字で始まる')).toBeVisible();
-    await expect(panel.getByTestId('federation-settings-result')).toHaveCount(0);
+    await expect(page.getByTestId('federation-settings-result')).toHaveCount(0);
   });
 
   test('接続先が未設定のまま、連携を有効にして保存すると、エラーになる', async ({
@@ -598,7 +610,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await prepareApp(request);
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion/federation');
-    const panel = page.getByTestId('federation-settings');
+    const panel = await openFederationSettings(page);
 
     await panel.getByLabel('連携を有効にする').check();
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
@@ -606,12 +618,15 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await expect(panel.getByText('接続先を設定してから、有効にしてください')).toBeVisible();
   });
 
-  test('スマートフォン幅（375px）でも、設定の欄が、横にはみ出さない', async ({ page, request }) => {
+  test('スマートフォン幅（375px）でも、設定のダイアログが、横にはみ出さない', async ({
+    page,
+    request,
+  }) => {
     await prepareApp(request);
     await page.setViewportSize({ width: 375, height: 667 });
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion/federation');
-    await expect(page.getByTestId('federation-settings')).toBeVisible();
+    await openFederationSettings(page);
 
     await expectNoHorizontalScroll(page);
   });

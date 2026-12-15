@@ -190,4 +190,15 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
 
     expect((await screen.findAllByTestId('facility-ingestion-row')).length).toBe(1);
   });
+
+  it('取り込み・連携のハウス別の記録の表も、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
+    const logs = renderApp(LOGS_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
+    const logRows = await screen.findAllByTestId('facility-ingestion-row');
+    expect(logRows[0]?.closest('.list-table-scroll')).not.toBeNull();
+    logs.unmount();
+
+    renderApp(FEDERATION_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
+    const federationRows = await screen.findAllByTestId('facility-federation-row');
+    expect(federationRows[0]?.closest('.list-table-scroll')).not.toBeNull();
+  });
 });
