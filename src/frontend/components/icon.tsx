@@ -185,6 +185,10 @@ const GLYPHS = {
       <path d="M3.5 10h17M8 3v4M16 3v4" />
     </>
   ),
+  // 並べ替え（表の列ヘッダー。昇順・降順・並べ替えの対象でない列）
+  'sort-asc': <path d="M12 19V5M6 11l6-6 6 6" />,
+  'sort-desc': <path d="M12 5v14M6 13l6 6 6-6" />,
+  'sort-none': <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />,
   menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   chevron: <path d="m6 9 6 6 6-6" />,

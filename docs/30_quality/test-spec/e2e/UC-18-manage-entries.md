@@ -10,7 +10,7 @@
 ## 対応するテストファイル
 
 - `tests/e2e/UC-18-manage-entries.ts`
-- 補助: `tests/e2e/support/app.ts`（prepareApp・openAs・addEntry・addUser・api・confirmDialog・newUserSession・alignBrowserClock・advanceMinutes）、`tests/e2e/support/entry.ts`（fillEntryForm・saveEntry・fieldError・allSatisfactionStars・satisfactionApiItems・expectRelatedStatus）、`tests/e2e/support/viewpoint-scenarios.ts`（hoursAgo・seed・shot。`shot` が内部でレイアウトの検査 `expectCleanLayout` を行う）、`tests/e2e/support/pages.ts`（locatorOf・userLabelText）、`tests/e2e/support/e2e-user.ts`（E2E の初期ユーザー）
+- 補助: `tests/e2e/support/app.ts`（prepareApp・openAs・addEntry・addUser・api・confirmDialog・newUserSession・alignBrowserClock・advanceMinutes）、`tests/e2e/support/entry.ts`（fillEntryForm・saveEntry・fieldError・allSatisfactionStars・satisfactionApiItems・expectRelatedStatus）、`tests/e2e/support/viewpoint-scenarios.ts`（hoursAgo・seed・shot。`shot` が内部でレイアウトの検査 `expectCleanLayout` を行う）、`tests/e2e/support/pages.ts`（locatorOf・userLabelText）、`tests/e2e/support/e2e-user.ts`（E2E の初期ユーザー）、`tests/e2e/support/sort-header.ts`（列ヘッダーでの並べ替え `sortTo`・`sortHeader`、表の枠のスクロール・ヘッダー行の固定の検査 `expectTableScrollsInFrame`・`listTableFrame`、見出しが 1 行であることの検査 `expectHeadersOneLine`）
 
 ## テストの概要
 
@@ -89,7 +89,7 @@
 - 観点: 境界（日本時間の日付の変わり目 23:59 と 00:00。開始日・終了日を含む）、逆転した期間
 - データ: 上記 3 件
 
-並べ替え（E18-013〜E18-016）の共通: 前提は `prepareThree` の 3 件。操作は、一覧を開き、「並べ替え」でキー、「並べ替えの向き」で向きを選ぶ。期待結果は、設備の列が期待の並びになること（`expect.poll` で待つ）。
+並べ替え（E18-013〜E18-016）の共通: 前提は `prepareThree` の 3 件。操作は、一覧を開き、列ヘッダー（`th[data-sort-key]`）のボタンで、キー・向きに並べ替える（補助 `sortTo(page, キー, 向き)`: ボタンを押し、`aria-sort` が期待の向きになるまで確かめる。押すたびに、並べ替え中の列は向きが逆になり、別の列は、その列の既定の向き〔計測日時は降順、カテゴリ・入力者は昇順〕になる）。PC 画面（幅 901px 以上。既定の viewport 1280px）では、一覧の上の「並べ替え」「並べ替えの向き」の選択は出ない。期待結果は、設備の列が期待の並びになること（`expect.poll` で待つ）。
 
 | ID      | テスト名                             | 値（ケース）                   | 期待結果                                                                                              |
 | ------- | ------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------- |
@@ -102,7 +102,7 @@
 
 - 検証内容: 入力者での並べ替えと、同じ入力者の中の順序
 - 前提: 利用者 B（`e2e-user-b`）を追加。安全情報（ロボット）の入力 3 件: `e2e-user` が 2 時間前（緊急停止回数 1）、`e2e-user-b` が 1 時間前（緊急停止回数 1）と 3 時間前（緊急停止回数 3）。`e2e-user-b` の分は、`POST /api/v1/auth/login` で取得したトークンで `POST /api/v1/manual-entries` を呼んで登録する
-- 操作: 一覧を開き、「並べ替え」で `enteredBy`、向き `asc` → 向き `desc`
+- 操作: 一覧を開き、列ヘッダー「入力者」のボタンで、`asc` → `desc` に並べ替える
 - 期待結果: 昇順で入力者の列が、完全一致で「E2Eテスト用ユーザー（e2e-user）・E2E利用者B（e2e-user-b）・E2E利用者B（e2e-user-b）」。昇順の 2・3 行目の項目と値が「緊急停止回数: 1回」「緊急停止回数: 3回」（同じ入力者は新しい順）。降順で入力者の列が、完全一致で「E2E利用者B（e2e-user-b）・E2E利用者B（e2e-user-b）・E2Eテスト用ユーザー（e2e-user）」
 - 観点: 並べ替えのキー（入力者）、同順位の副キー
 - データ: 上記（利用者は `e2e-user`・`e2e-user-b`）
@@ -111,8 +111,8 @@
 
 - 検証内容: URL のクエリが画面の条件に反映され、再読み込み後も保持されること
 - 前提: `prepareThree` の 3 件
-- 操作: `/data-entry/list?category=FAILURE&sort=category&direction=asc` を開く → 再読み込み → 「並べ替えの向き」を `desc` にする → 「カテゴリ」を `SAFETY` にする
-- 期待結果: 「カテゴリ」が `FAILURE`、「並べ替え」が `category`、「並べ替えの向き」が `asc`。行が 1 件。再読み込み後も「カテゴリ」が `FAILURE`、行が 1 件。そのあと、画面で「並べ替えの向き」を `desc` にすると URL に `direction=desc` が含まれ、「カテゴリ」を `SAFETY` にすると URL に `category=SAFETY` が含まれる
+- 操作: `/data-entry/list?category=FAILURE&sort=category&direction=asc` を開く → 再読み込み → 列ヘッダー「カテゴリ」のボタンで `desc` にする → 「カテゴリ」（`exact: true`）を `SAFETY` にする
+- 期待結果: 「カテゴリ」が `FAILURE`、列ヘッダー「カテゴリ」の `aria-sort` が `ascending`。行が 1 件。再読み込み後も「カテゴリ」が `FAILURE`、列ヘッダー「カテゴリ」の `aria-sort` が `ascending`、行が 1 件。そのあと、列ヘッダー「カテゴリ」のボタンで `desc` にすると URL に `direction=desc` が含まれ、「カテゴリ」を `SAFETY` にすると URL に `category=SAFETY` が含まれる
 - 観点: 通常ケース（URL の複数の条件）
 - データ: クエリ `category=FAILURE&sort=category&direction=asc`
 
@@ -120,7 +120,7 @@
 
 - 検証内容: ページ当たり 20 件、ページ移動、条件の変更で先頭に戻ること
 - 前提: 安全情報の入力 21 件（`index` 0〜20。計測日時は `hoursAgo(22 - index)`、緊急停止回数は `index`）
-- 操作: 一覧を開く → 「次へ」→ 「並べ替えの向き」を `asc` にする
+- 操作: 一覧を開く → 「次へ」→ 列ヘッダー「計測日時」のボタンで `asc` にする
 - 期待結果: 1 ページ目は 20 行で、「前へ」が無効。「次へ」で 1 行になり、`pager-page` が「2」、その行に「緊急停止回数: 0回」（最も古い）。向きを変えると `pager-page` が「1」、20 行
 - 観点: 境界（20 件・21 件）
 - データ: 21 件（緊急停止回数 0〜20）
@@ -222,7 +222,7 @@
 
 - 検証内容: 履歴の並べ替え・期間・操作種別・変更者の絞り込みを画面で操作でき、URL に反映され、再読み込みで保持されること
 - 前提: `prepareHistory` の 4 件（履歴の日付は、すべて日本時間 2026-10-09）
-- 操作: `/data-entry/history?targetType=manual-entry` を開く → 「並べ替え」を `asc` → 「期間（開始日）」に `2026-10-10` → 開始日を `2026-10-09`、「期間（終了日）」に `2026-10-08` → 終了日を `2026-10-09` → 「操作種別」で `DELETE`、「変更者」の選択肢（「すべて」とユーザー 2 人の 3 件）から `e2e-user-b` を選ぶ → 再読み込み
+- 操作: `/data-entry/history?targetType=manual-entry` を開く → 列ヘッダー「日時」のボタンで `asc` にする → 「期間（開始日）」に `2026-10-10` → 開始日を `2026-10-09`、「期間（終了日）」に `2026-10-08` → 終了日を `2026-10-09` → 「操作種別」で `DELETE`、「変更者」の選択肢（「すべて」とユーザー 2 人の 3 件）から `e2e-user-b` を選ぶ → 再読み込み
 - 期待結果: 昇順で操作種別の列が「登録・編集・登録・削除」。開始 10/10 で 0 件。開始 10/09・終了 10/08（逆転）で 0 件。開始 10/09・終了 10/09 で 4 件。削除 × `e2e-user-b` で 1 件。URL に `operation=DELETE` と `actor=e2e-user-b` が含まれる。再読み込み後、「操作種別」が `DELETE`、行が 1 件
 - 観点: 境界（開始日が履歴の日の翌日、期間の逆転、開始日・終了日が履歴の日と同じ）
 - データ: 日付 2026-10-08・10-09・10-10
@@ -285,6 +285,77 @@
 - 観点: 通常ケース（項目の値が同じで、備考・計測日時だけが変わる修正）
 - データ: 備考 修正前の備考 → 修正後の備考、計測日時 10:00 → 11:30（日本時間）
 - レイアウトの検査あり（shot。スクリーンショット名 `uc18-history-meta`）
+
+### 一覧の表（SC-07・SC-08）: PC 画面は、データ行が枠の中でスクロールし、ヘッダー行は固定される
+
+共通: 補助 `expectTableScrollsInFrame` で確かめる。表の枠は `.list-table-scroll`。検査の内容は、枠の縦のスクロール（`overflow-y: auto`。データ行の高さが枠の高さを超える）、枠の高さが画面の高さの 70% 以下、枠を下までスクロールしても、ヘッダー行の枠の上端からの距離が変わらない（ヘッダー行が、枠の上端に見える）、最後の行が枠の中に見える、ページ全体が横にスクロールしない（`documentElement.scrollWidth <= innerWidth`）。前提は、安全情報の入力 21 件（`hoursAgo(22 - index)`、緊急停止回数 `index`）。既定の viewport（1280px × 720px）で開く。
+
+**E18-069 入力済みデータ（SC-07）: データ行が多いと、表の枠の中でスクロールし、スクロールしてもヘッダー行は枠の上端に見える。ページ全体は、横にスクロールしない**
+
+- 操作: `/data-entry/list` を開く
+- 期待結果: 行が 20 件。上の共通の検査をすべて満たす
+- 観点: 境界値（枠の高さを超える行数）
+- データ: 21 件
+
+**E18-070 変更履歴（SC-08）: データ行が多いと、表の枠の中でスクロールし、スクロールしてもヘッダー行は枠の上端に見える。ページ全体は、横にスクロールしない**
+
+- 操作: `/data-entry/history?targetType=manual-entry` を開く
+- 期待結果: 履歴の行が 20 件。上の共通の検査をすべて満たす
+- 観点: 境界値（枠の高さを超える行数）
+- データ: 21 件（履歴の登録 21 件）
+
+### 一覧の表の列ヘッダーでの並べ替え（PC 画面。SC-07・SC-08）
+
+**E18-071 入力済みデータ: 計測日時・カテゴリ・入力者の列ヘッダーのボタンで並べ替える。押すたびに、並べ替え中の列は向きが逆になり、別の列は、その列の既定の向きになる。aria-sort と URL に反映され、再読み込みしても保持される**
+
+- 検証内容: 列ヘッダーのボタンでの並べ替え、`aria-sort`・ボタンの名前・URL・再読み込みでの保持
+- 前提: `prepareThree` の 3 件
+- 操作と期待結果（順に）:
+  1. 並べ替えの列（`thead th[data-sort-key]`・`thead th button`）が 3 つ。「設備」の列にボタンはない。計測日時の `aria-sort` が `descending`、カテゴリ・入力者が `none`。ボタンの名前が「計測日時で並べ替える（降順）」「カテゴリで並べ替える」「入力者で並べ替える」
+  2. 計測日時のボタンを押す: `ascending`、URL に `direction=asc`、名前が「計測日時で並べ替える（昇順）」。設備の列が「収穫ロボット1・環境センサー1・ハウス1」
+  3. カテゴリのボタンを押す: カテゴリが `ascending`（既定の向き）、計測日時が `none`。URL に `sort=category` と `direction=asc`。設備の列が「環境センサー1・収穫ロボット1・ハウス1」
+  4. カテゴリのボタン（名前は「…（昇順）」）をもう一度押す: `descending`、URL に `direction=desc`。設備の列が「ハウス1・収穫ロボット1・環境センサー1」
+  5. 再読み込み: カテゴリが `descending`、計測日時が `none`、ボタンの名前が「カテゴリで並べ替える（降順）」、設備の列が 4 の並びのまま
+  6. 入力者のボタンを押す: 入力者が `ascending`、カテゴリが `none`、URL に `sort=enteredBy`
+- 観点: 同値分割（押すたびの向きの切り替え、別の列の既定の向き）、色だけに頼らない状態の表示（`aria-sort`・ボタンの名前）
+- データ: 上記 3 件
+
+**E18-072 変更履歴: 日時の列ヘッダーのボタンは、向きだけを切り替える（新しい順 ↔ 古い順）。aria-sort と URL に反映され、再読み込みしても保持される**
+
+- 前提: `prepareHistory` の 4 件
+- 操作と期待結果（順に）: `/data-entry/history?targetType=manual-entry` を開く: 並べ替えの列が 1 つ（日時）、`aria-sort` が `descending`、操作種別の列が「削除・登録・編集・登録」。ボタン（名前は「日時で並べ替える（降順）」）を押す: `ascending`、URL に `direction=asc`、名前が「日時で並べ替える（昇順）」、操作種別の列が「登録・編集・登録・削除」。再読み込み: `ascending` のまま、同じ並び。もう一度押す: `descending`、「削除・登録・編集・登録」
+- 観点: 同値分割（向きの切り替え）、URL への反映、再読み込みでの保持
+- データ: `prepareHistory` の 4 件
+
+**E18-073 キーボードで、列ヘッダーのボタンへ移動し、Enter・Space で並べ替えられる。Tab で、次の並べ替えのボタンへ移る**
+
+- 前提: `prepareThree` の 3 件
+- 操作と期待結果（順に）: カテゴリのボタンに `focus()`（フォーカスされる）→ Enter: カテゴリが `ascending`、設備の列が「環境センサー1・収穫ロボット1・ハウス1」。カテゴリのボタンに `focus()` → Space: `descending`、設備の列が「ハウス1・収穫ロボット1・環境センサー1」。カテゴリのボタンに `focus()` → Tab: 入力者のボタンにフォーカスが移る → Enter: 入力者が `ascending`
+- 観点: キーボード操作（Enter・Space・Tab の順）
+- データ: 上記 3 件
+
+### 並べ替えの操作は、画面の幅で切り替わる（SC-07・SC-08）
+
+**E18-074 PC 画面（1280px）は、一覧の上の「並べ替え」「並べ替えの向き」の選択がなく、列ヘッダーのボタンがある（入力済みデータ・変更履歴）**
+
+- 前提: `prepareThree` の 3 件
+- 操作と期待結果: 入力済みデータを開く: ラベル「並べ替え」（`exact: true`）・「並べ替えの向き」の欄が 0 個、`thead th button` が 3 個。変更履歴を開く: 同じく欄が 0 個、`thead th button` が 1 個
+- 観点: 画面の幅（PC）
+
+| ID      | テスト名                                                                                                   | 値（幅）         | 期待結果                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| E18-075 | 境界 901px（PC 画面の最小の幅）: 列ヘッダーのボタンで並べ替える（選択はない）                              | 901px × 900px    | 入力済みデータの `thead th button` が 3 個。ラベル「並べ替え」（`exact: true`）の欄が 0 個                   |
+| E18-076 | 境界 900px（タブレット・スマートフォン幅の最大の幅）: 一覧の上の選択で並べ替える（ヘッダーのボタンはない） | 900px × 900px    | `thead th button` が 0 個。「絞り込みを開く」を押すと、ラベル「並べ替え」（`exact: true`）の欄が 1 個        |
+
+**E18-077〜E18-078 タブレット幅・スマートフォン幅: 一覧の上の「並べ替え」「並べ替えの向き」の選択で並べ替える。列ヘッダーのボタンはなく、表の枠は、データ行をスクロールしない（ページ全体がスクロールする）**
+
+- 検証内容: 狭い幅（900px 以下）では、従来どおり、選択で並べ替え、表はカード表示で、ページ全体がスクロールすること。
+- 前提: `prepareThree` の 3 件と `prepareHistory` の 4 件（入力済みデータは、ロボットの安全情報が 1 件増えて 4 件）。`setViewportSize`: E18-077 はタブレット幅（768px × 1024px。NFR-7.3）、E18-078 はスマートフォン幅（375px × 667px）
+- 操作と期待結果（順に）:
+  1. 入力済みデータを開く: `thead th[data-sort-key]`・`thead th button` が 0 個。`.list-table-scroll` の `max-height` が `none`。ページ全体が横にスクロールしない
+  2. 「絞り込みを開く」を押し、「並べ替え」に `category`、「並べ替えの向き」に `asc`: URL に `sort=category`、設備の列が「環境センサー1・収穫ロボット1・収穫ロボット1・ハウス1」。向きを `desc`: 「ハウス1・収穫ロボット1・収穫ロボット1・環境センサー1」
+  3. 変更履歴（`targetType=manual-entry`）を開く: `thead th[data-sort-key]`・`thead th button` が 0 個。`.list-table-scroll` の `max-height` が `none`。「絞り込みを開く」を押し、「並べ替え」（日時の新しい順・古い順の選択）に `asc`: URL に `direction=asc`、最後の行の操作種別が「削除」。`desc`: 最初の行の操作種別が「削除」
+- 観点: 画面の幅（タブレット・スマートフォン）
 
 ## 詳細を持たないテスト
 
