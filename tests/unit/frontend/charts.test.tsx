@@ -331,6 +331,50 @@ describe('RadarChart', () => {
     expect(container.querySelector('svg')?.getAttribute('aria-label')).toContain('7観点が入力済み');
   });
 
+  it('判断基準を渡さなければ、背景の範囲は描かない', () => {
+    const { container } = render(<RadarChart axes={axes} max={5} />);
+
+    expect(container.querySelectorAll('polygon.radar-band')).toHaveLength(0);
+    expect(container.querySelectorAll('text.radar-band-label')).toHaveLength(0);
+  });
+
+  it('判断基準（下限型 4.0・3.0）を渡すと、正常・注意・異常の範囲を、外側から順に、同心の多角形で描き、名称と条件の文字を添える', () => {
+    const criterion = must(
+      getDefaultCriteria('satisfaction').criteria.find(
+        (item) => item.indicator === 'overallSatisfaction',
+      ),
+    );
+    const { container } = render(<RadarChart axes={axes} max={5} criterion={criterion} />);
+
+    const bands = [...container.querySelectorAll('polygon.radar-band')];
+    expect(bands.map((band) => band.getAttribute('class'))).toEqual([
+      'radar-band radar-band-normal',
+      'radar-band radar-band-caution',
+      'radar-band radar-band-error',
+    ]);
+    // 最も外側（正常）は、最大の目盛り。内側の範囲ほど、頂点が中心に近い
+    const topY = (band: Element): number =>
+      must(band.getAttribute('points'))
+        .split(' ')
+        .map((point) => Number(point.split(',')[1]))
+        .reduce((min, y) => Math.min(min, y), 0);
+    expect(topY(must(bands[0]))).toBeLessThan(topY(must(bands[1])));
+    expect(topY(must(bands[1]))).toBeLessThan(topY(must(bands[2])));
+    const ring5 = must(container.querySelectorAll('polygon.radar-ring')[4]);
+    expect(must(bands[0]).getAttribute('points')).toBe(ring5.getAttribute('points'));
+    const ring3 = must(container.querySelectorAll('polygon.radar-ring')[2]);
+    expect(must(bands[2]).getAttribute('points')).toBe(ring3.getAttribute('points'));
+    expect(container.querySelector('[data-testid="radar-band-normal"]')?.textContent).toBe(
+      '正常 4.0以上',
+    );
+    expect(container.querySelector('[data-testid="radar-band-caution"]')?.textContent).toBe(
+      '注意 3.0以上4.0未満',
+    );
+    expect(container.querySelector('[data-testid="radar-band-error"]')?.textContent).toBe(
+      '異常 3.0未満',
+    );
+  });
+
   it.each([
     [[5, null, null, null, null, null, null, null, null], 0, 0],
     [[5, 4, null, null, null, null, null, null, null], 1, 0],

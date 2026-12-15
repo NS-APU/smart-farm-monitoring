@@ -124,7 +124,7 @@ describe('観点の詳細のドロワー: 開く', () => {
 
     expect(window.location.search).toBe('?viewpoint=satisfaction');
     expect(
-      await within(satisfaction).findByRole('heading', { level: 2, name: /満足度の詳細/ }),
+      await within(satisfaction).findByRole('heading', { level: 2, name: '満足度' }),
     ).toBeDefined();
   });
 
@@ -404,7 +404,7 @@ describe('観点の詳細のドロワー: 前の観点・次の観点（SC-03-6�
 
     const satisfaction = await screen.findByRole('dialog', { name: '満足度の詳細' });
     expect(
-      await within(satisfaction).findByRole('heading', { level: 2, name: /満足度の詳細/ }),
+      await within(satisfaction).findByRole('heading', { level: 2, name: '満足度' }),
     ).toBeDefined();
     expect(window.location.search).toBe('?viewpoint=satisfaction');
   });

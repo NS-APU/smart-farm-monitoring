@@ -1157,7 +1157,7 @@ test.describe('見出しと根拠の指標の表の見た目（位置・揃え�
 
   for (const [path, name] of [
     ['/viewpoints/harvestSpeed', '観点の詳細'],
-    ['/satisfaction', '満足度の詳細'],
+    ['/satisfaction', '満足度'],
   ] as const) {
     test(`${name}の見出し: アイコンと文字の中心の縦の位置が、そろっている`, async ({
       page,
