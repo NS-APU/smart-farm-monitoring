@@ -455,10 +455,12 @@ export function placeSourceFile(api: ApiClient, equipmentId: string, content: st
   });
 }
 
-export function runIngestion(api: ApiClient, sourceId: string) {
+/** 取り込みを即時に実行する。`equipmentId` を指定すると、その設備だけを取り込む（なければ、取り込み元全体）。 */
+export function runIngestion(api: ApiClient, sourceId: string, equipmentId?: string) {
   return api.request(API_PATHS.ingestionRun(sourceId), {
     method: 'POST',
     schema: IngestionRunResponseSchema,
+    ...(equipmentId === undefined ? {} : { body: { equipmentId } }),
   });
 }
 

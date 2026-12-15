@@ -1,7 +1,9 @@
 /**
- * SC-11-1 取り込み状況（UC-15、UC-16。FR-1.4〜1.8）。取り込み元ごとの有効／無効の設定、即時取得（実行中は二重実行を防ぐ）、
- * 設備ごとの接続と状況の表（接続先・認証情報の状態・最後にデータが取れた日時・停止中・設備だけの接続テスト）、
- * 解釈に使っている仕様の版と状態。接続・認証情報の入力は、設備のダイアログ（SC-10）で行う。
+ * SC-11-1 取り込み状況（UC-15、UC-16。FR-1.4〜1.8）。取り込み元（ロボット・環境センサー）をタブで切り替える（選んだタブは、
+ * URL のクエリ `source` に保つ。既定はロボット）。タブごとに、設備ごとの状況の表（自動取り込み・最終の実行・最後にデータが取れた日時・
+ * 停止中）と、即時取得（設備の行は、その設備だけ。「すべての設備を即時取得」は、取り込み元全体。実行中は二重実行を防ぐ）。
+ * 「最新の状況を読み込む」は、読み込み中の表示と、読み込んだ時刻（失敗したときはエラー）を通知する。
+ * 接続・認証情報の入力と接続テストは、設備のダイアログ（SC-10）で行う。
  * 取り込みのログ（SC-11-2）・農業情報基盤連携（SC-11-3）は、別の画面（メニューの項目）。
  * 認証情報は、画面に表示しない。設定・実行の権限（ingestion:configure・ingestion:run）がなければ、参照のみ。
  * 設定の権限がある利用者は、ファイルのパスがある設備に、ブラウザから、取り込み用のファイルを置ける（「ファイルを置く」。
@@ -12,20 +14,15 @@
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { type IngestionSourceStatus } from '@smart-farm/shared/schemas/ingestion';
-import {
-  runIngestion,
-  testEquipmentConnection,
-  getIngestionSettings,
-} from '../api/management-endpoints.ts';
+import { runIngestion, getIngestionSettings } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import {
-  EquipmentIngestionTable,
-  type EquipmentTestResult,
-} from '../components/equipment-ingestion-table.tsx';
+import { EquipmentIngestionTable } from '../components/equipment-ingestion-table.tsx';
 import { FormError, PermissionNotice } from '../components/form-controls.tsx';
-import { formatDateTimeJst } from '../components/format.ts';
+import { formatDateTimeJst, formatTimeSecondsJst } from '../components/format.ts';
+import { Icon } from '../components/icon.tsx';
 import { SourceFileDialog } from '../components/source-file-dialog.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { Tabs } from '../components/tabs.tsx';
 import { notifyUnreadChanged } from '../components/unread-events.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -35,14 +32,19 @@ import { PATHS } from '../router/paths.ts';
 import { ResultNotice } from '../components/result-notice.tsx';
 
 import { Redirect } from '../router/redirect.tsx';
-import { useLocation } from '../router/router.tsx';
+import { navigate, useLocation } from '../router/router.tsx';
 import { sourceName } from '../lib/ingestion-source-name.ts';
 
 const TEXT = MESSAGES.ingestion;
 /** 分割前の URL に付いていた、取り込みのログの絞り込みの条件（URL のクエリ）。 */
 const LOG_CONDITION_NAMES = ['equipment', 'result', 'from', 'to'];
 
-/** 操作（保存・即時取得）の結果の表示。設定の保存で、カードが作り直されても、残す。 */
+/** 取り込み元の既定（タブの選択が URL にないとき）。 */
+const DEFAULT_SOURCE_ID = 'robot';
+/** 取り込み元のタブを保つ URL のクエリ。 */
+const SOURCE_QUERY = 'source';
+
+/** 操作（即時取得）の結果の表示。設定の保存で、カードが作り直されても、残す。 */
 interface OperationResult {
   readonly ok: boolean;
   readonly text: string;
@@ -54,8 +56,7 @@ interface SourceCardProps {
   readonly onResult: (result: OperationResult | undefined) => void;
   readonly canConfigure: boolean;
   readonly canRun: boolean;
-  /** 設備のダイアログ（SC-10）へのリンクを出す（設備を変更する権限がある）。 */
-  /** 設定の保存・即時取得の後に、画面の表示を更新する。 */
+  /** 即時取得の後に、画面の表示を更新する。 */
   readonly onChanged: () => void;
 }
 
@@ -63,13 +64,8 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const { source } = props;
   const { api } = useAuth();
   const submit = useSubmit();
-  /** 実行中の操作（実行中の表示を、その操作のボタンだけに出す）。 */
-  const [operation, setOperation] = useState<'run' | undefined>(undefined);
-  /** 接続テストを実行している設備と、設備ごとの接続テストの結果。 */
-  const [testingId, setTestingId] = useState<string | undefined>(undefined);
-  const [testResults, setTestResults] = useState<
-    Readonly<Record<string, EquipmentTestResult | undefined>>
-  >({});
+  /** 実行中の即時取得（'all': 取り込み元全体。設備の ID: その設備だけ。実行中の表示を、その操作のボタンだけに出す）。 */
+  const [operation, setOperation] = useState<string | undefined>(undefined);
   /** 「ファイルを置く」のダイアログを開いている設備。 */
   const [placing, setPlacing] = useState<
     { readonly equipmentId: string; readonly name: string; readonly path: string } | undefined
@@ -78,19 +74,6 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const [placedMessage, setPlacedMessage] = useState<string | undefined>(undefined);
   const { result, onResult: setResult } = props;
   const locked = submit.busy || source.isRunning;
-
-  async function handleTestEquipment(equipmentId: string): Promise<void> {
-    setResult(undefined);
-    setTestingId(equipmentId);
-    const tested = await submit.run(() => testEquipmentConnection(api, equipmentId));
-    setTestingId(undefined);
-    if (tested.ok) {
-      setTestResults((current) => ({
-        ...current,
-        [equipmentId]: { ok: tested.value.ok, text: tested.value.message },
-      }));
-    }
-  }
 
   function handlePlaceFile(equipmentId: string): void {
     const target = source.equipment.find((item) => item.equipmentId === equipmentId);
@@ -102,16 +85,21 @@ function SourceCard(props: SourceCardProps): ReactNode {
     setPlacing({ equipmentId, name: target.name, path: target.sourceFilePath });
   }
 
-  async function handleRun(): Promise<void> {
+  /** 即時取得。設備を指定すると、その設備だけ。指定しなければ、取り込み元全体。 */
+  async function handleRun(equipmentId?: string): Promise<void> {
+    const target =
+      equipmentId === undefined
+        ? undefined
+        : source.equipment.find((item) => item.equipmentId === equipmentId);
     setResult(undefined);
     setPlacedMessage(undefined);
-    setOperation('run');
-    const ran = await submit.run(() => runIngestion(api, source.sourceId));
+    setOperation(equipmentId ?? 'all');
+    const ran = await submit.run(() => runIngestion(api, source.sourceId, equipmentId));
     setOperation(undefined);
     if (ran.ok) {
       setResult({
         ok: ran.value.result !== 'FAILURE',
-        text: `${TEXT.runDone}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
+        text: `${target === undefined ? TEXT.runDone : TEXT.runEquipmentDone(target.name)}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
           ran.value.filesProcessed,
           ran.value.recordCount,
           ran.value.rejectedCount,
@@ -133,31 +121,16 @@ function SourceCard(props: SourceCardProps): ReactNode {
       <div className="panel-head">
         <h3 id={`source-${source.sourceId}`}>{sourceName(source.sourceId)}</h3>
         {source.isRunning ? <span className="tag tag-changed">{TEXT.isRunning}</span> : null}
-        <span className="tag">
-          {TEXT.profile}: {source.formatProfile.versionLabel}（
-          {TEXT.profileStatus[source.formatProfile.status]}）
-        </span>
       </div>
-      <dl className="source-meta">
-        <div>
-          <dt>{TEXT.lastStarted}</dt>
-          <dd data-testid={`last-started-${source.sourceId}`}>
-            {source.lastStartedAt === null
-              ? TEXT.neverRun
-              : formatDateTimeJst(source.lastStartedAt)}
-          </dd>
-        </div>
-      </dl>
       <EquipmentIngestionTable
         source={source}
         sourceLabel={sourceName(source.sourceId)}
         canRun={props.canRun}
         locked={locked}
-        testingId={testingId}
-        results={testResults}
+        runningId={operation === undefined || operation === 'all' ? undefined : operation}
         now={new Date()}
-        onTest={(equipmentId) => {
-          void handleTestEquipment(equipmentId);
+        onRun={(equipmentId) => {
+          void handleRun(equipmentId);
         }}
         canPlaceFile={props.canConfigure}
         onPlaceFile={handlePlaceFile}
@@ -217,7 +190,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
                 void handleRun();
               }}
             >
-              {operation === 'run' || source.isRunning ? TEXT.running : TEXT.run}
+              {operation === 'all' || source.isRunning ? TEXT.running : TEXT.runAll}
             </button>
           </div>
         ) : null}
@@ -240,23 +213,77 @@ export function IngestionPage(): ReactNode {
 
 function IngestionStatusContent(): ReactNode {
   const { api } = useAuth();
+  const { pathname, search } = useLocation();
   const [results, setResults] = useState<Readonly<Record<string, OperationResult | undefined>>>({});
   const canConfigure = usePermission('ingestion:configure');
   const canRun = usePermission('ingestion:run');
-  const fetchSettings = useCallback(() => getIngestionSettings(api), [api]);
+  // 取得した時刻も持つ（「最新の状況を読み込みました」の時刻）
+  const fetchSettings = useCallback(async () => {
+    const loaded = await getIngestionSettings(api);
+    return { ...loaded, loadedAt: new Date().toISOString() };
+  }, [api]);
   const settings = usePolling(fetchSettings);
-  const { reload: reloadSettings } = settings;
+  const { reload: reloadSettings, version, data, error, refreshError } = settings;
+  /** 「最新の状況を読み込む」を押したときの、取得の回数（これが変わったら、読み込みが終わった）。 */
+  const [reloadFrom, setReloadFrom] = useState<number | null>(null);
+  const reloading = reloadFrom !== null && reloadFrom === version;
+  const [reloadNotice, setReloadNotice] = useState<OperationResult | undefined>(undefined);
+
+  // 読み込みが終わったら、その結果（時刻・失敗）を通知する（描画の中で、この画面の状態を更新する）
+  if (reloadFrom !== null && reloadFrom !== version) {
+    setReloadFrom(null);
+    setReloadNotice(
+      error !== undefined || refreshError !== undefined || data === undefined
+        ? { ok: false, text: TEXT.reloadFailed }
+        : { ok: true, text: TEXT.reloaded(formatTimeSecondsJst(data.loadedAt)) },
+    );
+  }
+
+  function handleReload(): void {
+    if (reloading) {
+      return;
+    }
+    setReloadNotice(undefined);
+    setReloadFrom(version);
+    reloadSettings();
+  }
+
+  const sources = data?.sources ?? [];
+  const requested = search.get(SOURCE_QUERY);
+  const selected =
+    sources.find((source) => source.sourceId === requested) ??
+    sources.find((source) => source.sourceId === DEFAULT_SOURCE_ID) ??
+    sources[0];
+
+  function handleSelectSource(sourceId: string): void {
+    const next = new URLSearchParams(search);
+    next.set(SOURCE_QUERY, sourceId);
+    navigate(`${pathname}?${next.toString()}`, { replace: true });
+  }
 
   return (
     <div className="ingestion-page">
       <div className="page-head">
         <h1>{TEXT.statusTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={reloadSettings}>
-            {TEXT.reload}
+          <button
+            type="button"
+            className="refresh-button"
+            aria-disabled={reloading}
+            aria-busy={reloading}
+            data-testid="ingestion-reload"
+            onClick={handleReload}
+          >
+            <Icon name="refresh" size={16} />
+            {reloading ? TEXT.reloading : TEXT.reload}
           </button>
         </p>
       </div>
+      <ResultNotice
+        message={reloadNotice?.text}
+        ok={reloadNotice?.ok}
+        testId="ingestion-reload-result"
+      />
       <p className="muted">{TEXT.lead}</p>
       <p className="muted" data-testid="ingestion-connection-lead">
         <strong>{TEXT.connectionHeading}</strong> {TEXT.connectionLead}
@@ -264,24 +291,33 @@ function IngestionStatusContent(): ReactNode {
       {canConfigure || canRun ? null : <PermissionNotice message={TEXT.readOnly} />}
 
       <h2>{TEXT.sources}</h2>
-      {settings.error !== undefined ? (
-        <ErrorView error={settings.error} onRetry={settings.reload} />
-      ) : settings.data === undefined ? (
+      {error !== undefined ? (
+        <ErrorView error={error} onRetry={reloadSettings} />
+      ) : selected === undefined ? (
         <LoadingView />
       ) : (
-        settings.data.sources.map((source) => (
+        <Tabs
+          tabs={sources.map((source) => ({
+            id: source.sourceId,
+            label: sourceName(source.sourceId),
+          }))}
+          selectedId={selected.sourceId}
+          onSelect={handleSelectSource}
+          label={TEXT.sourceTabs}
+          idPrefix="source"
+        >
           <SourceCard
-            key={source.sourceId}
-            source={source}
-            result={results[source.sourceId]}
+            key={selected.sourceId}
+            source={selected}
+            result={results[selected.sourceId]}
             onResult={(result) => {
-              setResults((current) => ({ ...current, [source.sourceId]: result }));
+              setResults((current) => ({ ...current, [selected.sourceId]: result }));
             }}
             canConfigure={canConfigure}
             canRun={canRun}
             onChanged={reloadSettings}
           />
-        ))
+        </Tabs>
       )}
     </div>
   );

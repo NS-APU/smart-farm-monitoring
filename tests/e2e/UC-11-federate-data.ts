@@ -34,7 +34,7 @@ import {
   setMock,
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
-import { federationRows } from './support/ingestion.ts';
+import { federationRows, runNow } from './support/ingestion.ts';
 import { expectNoHorizontalScroll, itemListQuery, showFederation } from './support/pages.ts';
 import { hoursAgo, NOW, shot } from './support/viewpoint-scenarios.ts';
 
@@ -514,10 +514,7 @@ test.describe('シナリオ: 取り込み → 評価・通知 → 連携 → 連
     );
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion');
-    await page
-      .getByTestId('source-environment-sensor')
-      .getByRole('button', { name: '即時取得' })
-      .click();
+    await runNow(page, 'environment-sensor');
     await expect(page.getByTestId('result-environment-sensor')).toContainText(
       '取得しました（成功）',
     );

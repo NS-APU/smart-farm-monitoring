@@ -13,7 +13,7 @@
 
 ## テストの概要
 
-- UI を持たないユースケースのため、取り込みの起動は SC-11（取り込み）の「即時取得」ボタン、API（`POST /api/v1/ingestion/environment-sensor/run`）、または開発用 API（`POST /api/v1/dev/jobs/JB-01/run`）で行い、結果を SC-09（計測データ）・SC-02（ダッシュボード）・SC-11（取り込みログ）・通知の一覧で確認する。UC-08 と同じ方法で、対象が環境センサーデータ（JSON。その時点のスナップショット 1 件）である。
+- UI を持たないユースケースのため、取り込みの起動は SC-11（取り込み）の「すべての設備を即時取得」ボタン（取り込み元のタブごと）、API（`POST /api/v1/ingestion/environment-sensor/run`）、または開発用 API（`POST /api/v1/dev/jobs/JB-01/run`）で行い、結果を SC-09（計測データ）・SC-02（ダッシュボード）・SC-11（取り込みログ）・通知の一覧で確認する。UC-08 と同じ方法で、対象が環境センサーデータ（JSON。その時点のスナップショット 1 件）である。
 - 共通の前提の作り方: 各テストの最初に `prepareApp(request)` を呼ぶ。これは、`POST /dev/reset`（seed: EQUIPMENT。デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、`PUT /dev/clock`（FREEZE）でサーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する。HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`。テストのプロセスの中で動く）は、`placeFile`・`setFileServerMode` などが最初に呼ばれたときに、空にして、設備の接続を設定する。ブラウザの時計も `alignBrowserClock` で同じ時刻に固定する。
 - ファイルは `placeFile`（任意の内容）または `placeFixture`（`tests/fixtures/file-server/` の合成データ）で、HTTP のテスト用ファイルサーバーの `/environment-sensor/<名前>` に置く（置くと同時に、センサーの設備のファイルのパスと接続が設定される。1 設備 = 1 ファイルのため、2 つ目以降のファイルは、2 つ目のセンサー（`equipmentId` を指定）に置く）。環境センサーの JSON は `sensorJson` で作る（項目は `timestamp`・`temperature`・`humidity`・`illuminance`・`co2`。計測日時は固定した現在から相対（`hoursAgo`）。空の文字列は欠損（null）。設備の識別子はファイルに含まない）。
 - 共通の行データ `row(温度, 湿度=60)`: 15 分前の 1 件（照度 30000、CO2 900）。1 件は温度・湿度・照度・CO2 の 4 つの記録になる。

@@ -1071,27 +1071,6 @@ textarea {
   padding-right: 0;
 }
 
-.source-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 0 0 12px;
-}
-
-.source-meta div {
-  display: flex;
-  gap: 8px;
-}
-
-.source-meta dt {
-  color: var(--color-muted);
-}
-
-.source-meta dd {
-  margin: 0;
-  font-weight: 600;
-}
-
 .queue-counts {
   display: flex;
   flex-wrap: wrap;
@@ -1225,32 +1204,21 @@ textarea {
   }
 }
 
-/* 取り込み（SC-11）の、設備ごとの接続と状況の表（SC-11。.equipment-runs）: 7 列。列が 1 文字幅へ潰れず、見出し・タグが縦に伸びない。
-   設備名・日時・認証情報・見出しは折り返さず（最小の幅を保つ）、長くなりうるファイルのパス・接続先だけを、枠の中で折り返す。
-   表が枠より広い場合は、表の枠（.table-scroll）の中で横にスクロールする。900px 以下は、card-table で、設備ごとのカードにする */
-.equipment-runs {
-  min-width: 900px;
-}
-
+/* 取り込み（SC-11）の、設備ごとの状況の表（.equipment-runs）: 5 列（設備・自動取り込み・最終の実行・最後にデータが取れた日時・操作）。
+   設備名・日時・見出し・タグは折り返さず、列が 1 文字幅へ潰れない。表が枠より広い場合は、表の枠（.table-scroll）の中で横にスクロールする。
+   900px 以下は、card-table で、設備ごとのカードにする */
 .equipment-runs th {
   white-space: nowrap;
 }
 
 .equipment-runs td:nth-child(1),
-.equipment-runs td:nth-child(4),
-.equipment-runs td:nth-child(5),
-.equipment-runs td:nth-child(6) {
+.equipment-runs td:nth-child(3),
+.equipment-runs td:nth-child(4) {
   white-space: nowrap;
 }
 
 .equipment-runs td:nth-child(1) {
   min-width: 8em;
-}
-
-.equipment-runs td:nth-child(2),
-.equipment-runs td:nth-child(3) {
-  min-width: 11em;
-  overflow-wrap: anywhere;
 }
 
 .equipment-runs .tag,
@@ -1632,4 +1600,30 @@ textarea {
   font-size: 0.85rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* タブ（取り込み状況の、取り込み元の切り替え。Tabs）。選んだタブは、下線と太字で示す（色だけに頼らない） */
+.tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tab-button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.tab-button[aria-selected='true'] {
+  border-bottom-color: var(--color-primary-ink);
+  color: var(--color-primary-ink);
+  font-weight: 700;
 }

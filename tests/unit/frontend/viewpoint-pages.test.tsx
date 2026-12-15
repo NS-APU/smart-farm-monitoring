@@ -706,6 +706,29 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(within(co2).getByTestId('metric-current-co2Ppm').textContent).toContain('880ppm');
     expect(within(co2).getByTestId('metric-period-co2Ppm').textContent).toContain('900ppm');
     expect(co2.textContent).toContain('判定なし');
+    // 判定なしは、「現在」の列は「判定なし」、「期間の評価」の列は「—」。「期間の評価」の列は、見出しもセルも中央にそろえる（class）
+    expect(
+      must(within(co2).getByTestId('metric-current-co2Ppm').querySelector('.metric-cell-judgement'))
+        .textContent,
+    ).toBe('判定なし');
+    expect(
+      must(within(co2).getByTestId('metric-period-co2Ppm').querySelector('.metric-cell-judgement'))
+        .textContent,
+    ).toBe('—');
+    expect(
+      within(co2).getByTestId('metric-period-co2Ppm').classList.contains('metric-period-column'),
+    ).toBe(true);
+    expect(
+      within(basis).getAllByRole('columnheader').at(-1)?.classList.contains('metric-period-column'),
+    ).toBe(true);
+    expect(must(temperature.querySelector('th .metric-name-cell')).textContent).toContain('主要');
+    // 見出し（アイコンと文字）は、中心をそろえる専用の class を持つ
+    expect(
+      must(screen.getByRole('heading', { level: 1 }).querySelector('.viewpoint-icon')),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1 }).classList.contains('viewpoint-heading')).toBe(
+      true,
+    );
     expect(co2.textContent).not.toContain('主要');
     expect(within(basis).queryByTestId('metric-status')).toBeNull();
     // 画面での呼び方（用語集）: 「メトリクス」ではなく「指標」
@@ -776,7 +799,12 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(within(basis).getByTestId('metric-current-status').textContent).toContain('収穫中');
     expect(within(basis).getByTestId('metric-current-status').textContent).toContain('正常');
     expect(within(basis).getByTestId('metric-period-status').textContent).toContain('—');
-    expect(within(basis).getByTestId('metric-period-status').textContent).toContain('判定なし');
+    expect(
+      must(
+        within(basis).getByTestId('metric-period-status').querySelector('.metric-cell-judgement'),
+      ).textContent,
+    ).toBe('—');
+    expect(within(basis).getByTestId('metric-period-status').textContent).not.toContain('判定なし');
     expect(within(criteria).getByTestId('criteria-status-note').textContent).toContain(
       '「期間の評価」では使いません',
     );
@@ -1661,6 +1689,12 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
         ?.getAttribute('aria-label'),
     ).toBe('5 / 5');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('満足度の詳細');
+    expect(screen.getByRole('heading', { level: 1 }).classList.contains('viewpoint-heading')).toBe(
+      true,
+    );
+    expect(
+      screen.getByRole('heading', { level: 1 }).querySelector('.viewpoint-icon'),
+    ).not.toBeNull();
   });
 
   it('総合満足度の判断基準の状態（既定値）と、判断基準の編集への入口を示す。入口は、満足度の判断基準の編集（他の観点と同じ画面）へ', async () => {
