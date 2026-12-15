@@ -347,6 +347,9 @@ export const MESSAGES = {
     chartBandNote: '背景の帯は、現在の基準です（過去の評価は、当時の基準のままです）',
     /** ステータスの推移の説明（ADR-0017 D-25）。 */
     statusHistoryNote: '最終ステータスの履歴です。期間を変えても、同じです',
+    /** 「現在」の評価を持つ観点（収穫速度・環境適応性）の、最終ステータスの説明（ADR-0032）。 */
+    statusHistoryNoteCurrent:
+      'この観点は、「現在」と「期間の評価」のうち、悪い方の履歴です（通知・連携の基準と同じです）',
     statusHistory: 'ステータスの推移',
     statusHistoryNone: 'この期間に記録されたステータスの変化はありません',
     previousPage: '前へ',

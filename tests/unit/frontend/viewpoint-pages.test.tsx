@@ -1391,6 +1391,41 @@ describe('観点の詳細: 推移（UC-03）', () => {
     );
   });
 
+  it('ステータスの推移: 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を示す。「短期と長期の悪いほう」の表記は使わない（SC-03-3）', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+
+    const history = await screen.findByTestId('status-history');
+
+    const note = within(history).getByTestId('status-history-note-current').textContent;
+    expect(note).toContain('「現在」と「期間の評価」のうち、悪い方の履歴');
+    expect(note).toContain('通知・連携の基準と同じ');
+    expect(within(history).getByTestId('status-history-note').textContent).not.toContain(
+      '短期と長期の悪いほう',
+    );
+  });
+
+  it('ステータスの推移: 「現在」の評価を持たない観点（耐久性）は、「現在」との悪い方の説明を添えない（SC-03-3）', async () => {
+    renderPath('/viewpoints/durability', {
+      detail: () =>
+        jsonResponse(
+          detail({
+            viewpointId: 'durability',
+            name: '耐久性',
+            hasShortHorizon: false,
+            short: null,
+            currentMetrics: null,
+          }),
+        ),
+    });
+
+    const history = await screen.findByTestId('status-history');
+
+    expect(within(history).getByTestId('status-history-note').textContent).toContain(
+      '最終ステータスの履歴',
+    );
+    expect(within(history).queryByTestId('status-history-note-current')).toBeNull();
+  });
+
   it('ステータスの帯の両端に、開始・終了の日時を表示する（SC-03-3）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 

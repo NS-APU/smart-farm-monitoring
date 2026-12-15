@@ -86,7 +86,11 @@ function buildSegments(
   }));
 }
 
-function StatusHistory(props: { readonly series: SeriesResponse }): ReactNode {
+function StatusHistory(props: {
+  readonly series: SeriesResponse;
+  /** 「現在」の評価を持つ観点か（持つ観点は、最終ステータスが、「現在」と「期間の評価」の悪い方）。 */
+  readonly hasShortHorizon: boolean;
+}): ReactNode {
   const { series } = props;
   const { statusHistory } = series;
   const segments = buildSegments(statusHistory, series.from, series.to);
@@ -105,6 +109,11 @@ function StatusHistory(props: { readonly series: SeriesResponse }): ReactNode {
       <p className="muted" data-testid="status-history-note">
         {MESSAGES.viewpoint.statusHistoryNote}
       </p>
+      {props.hasShortHorizon ? (
+        <p className="muted" data-testid="status-history-note-current">
+          {MESSAGES.viewpoint.statusHistoryNoteCurrent}
+        </p>
+      ) : null}
       {segments.length === 0 ? (
         <p className="muted">{MESSAGES.viewpoint.statusHistoryNone}</p>
       ) : (
@@ -166,7 +175,7 @@ export function TrendSection(
           <MetricTrend key={metric.metricId} metric={metric} series={series} detail={detail} />
         ))}
       </div>
-      <StatusHistory series={series} />
+      <StatusHistory series={series} hasShortHorizon={detail.hasShortHorizon} />
     </CollapsiblePanel>
   );
 }
