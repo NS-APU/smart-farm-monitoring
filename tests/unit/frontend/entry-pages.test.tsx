@@ -54,7 +54,7 @@ function field(label: string): HTMLElement {
   return within(entryForm()).getByLabelText(label, { exact: false });
 }
 
-/** 満足度の観点のスター（ラジオ）のグループ。名前は、観点の項目名（例: 満足度（収穫精度））。 */
+/** 満足度の観点のスター（ラジオ）のグループ。名前は、観点の名前（例: 収穫精度）。 */
 function starGroup(container: HTMLElement, label: string): HTMLElement {
   return within(container).getByRole('radiogroup', { name: label });
 }
@@ -69,16 +69,17 @@ function pickStars(container: HTMLElement, label: string, stars: number): void {
   fireEvent.click(starRadio(container, label, stars));
 }
 
+/** 満足度の観点の入力欄の名前（観点の名前だけ）。 */
 const SATISFACTION_LABELS = [
-  '満足度（収穫精度）',
-  '満足度（収穫速度）',
-  '満足度（環境適応性）',
-  '満足度（操作性）',
-  '満足度（メンテナンス性）',
-  '満足度（コスト効率）',
-  '満足度（安全性）',
-  '満足度（データ活用度合い）',
-  '満足度（耐久性）',
+  '収穫精度',
+  '収穫速度',
+  '環境適応性',
+  '操作性',
+  'メンテナンス性',
+  'コスト効率',
+  '安全性',
+  'データ活用度合い',
+  '耐久性',
 ];
 
 afterEach(() => {
@@ -198,6 +199,15 @@ describe('データ入力（UC-06。SC-06）', () => {
       for (const label of SATISFACTION_LABELS) {
         expect(within(starGroup(items, label)).getAllByRole('radio')).toHaveLength(5);
       }
+      // 入力欄の名前は、観点の名前だけ（「満足度（」を付けない）
+      expect(
+        within(items)
+          .getAllByRole('radiogroup')
+          .map(
+            (group) =>
+              document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent,
+          ),
+      ).toEqual(SATISFACTION_LABELS);
       expect(within(items).queryByRole('textbox')).toBeNull();
       expect(within(items).queryByRole('spinbutton')).toBeNull();
       expect(within(items).getByText('9観点すべてを選んでください（1〜5 スター）')).toBeDefined();
@@ -206,12 +216,12 @@ describe('データ入力（UC-06。SC-06）', () => {
     it('スターを選ぶと、その値が選ばれた状態になる。選び直せる', async () => {
       const { items } = await openSatisfactionForm();
 
-      pickStars(items, '満足度（収穫精度）', 4);
-      expect(starRadio(items, '満足度（収穫精度）', 4).checked).toBe(true);
-      pickStars(items, '満足度（収穫精度）', 2);
+      pickStars(items, '収穫精度', 4);
+      expect(starRadio(items, '収穫精度', 4).checked).toBe(true);
+      pickStars(items, '収穫精度', 2);
 
-      expect(starRadio(items, '満足度（収穫精度）', 2).checked).toBe(true);
-      expect(starRadio(items, '満足度（収穫精度）', 4).checked).toBe(false);
+      expect(starRadio(items, '収穫精度', 2).checked).toBe(true);
+      expect(starRadio(items, '収穫精度', 4).checked).toBe(false);
     });
 
     it('何も選ばずに保存すると、9観点すべてのエラーを示し、API は呼ばない', async () => {
@@ -220,7 +230,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
       for (const label of SATISFACTION_LABELS) {
-        expect(await screen.findByText(`${label}を選択してください`)).toBeDefined();
+        expect(await screen.findByText(`満足度（${label}）を選択してください`)).toBeDefined();
         expect(starGroup(items, label).getAttribute('aria-invalid')).toBe('true');
       }
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
@@ -267,9 +277,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
     it('スターは、観点ごとに 1 つのラジオのグループ（矢印キーで選べ、Tab の停止は 1 つ）', async () => {
       const { items } = await openSatisfactionForm();
-      const radios = within(starGroup(items, '満足度（収穫精度）')).getAllByRole<HTMLInputElement>(
-        'radio',
-      );
+      const radios = within(starGroup(items, '収穫精度')).getAllByRole<HTMLInputElement>('radio');
 
       expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
       expect(radios.map((radio) => radio.value)).toEqual(['1', '2', '3', '4', '5']);
@@ -1006,14 +1014,14 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: '修正' }));
     const edit = await screen.findByTestId('entry-edit');
-    expect(starRadio(edit, '満足度（安全性）', 3).checked).toBe(true);
+    expect(starRadio(edit, '安全性', 3).checked).toBe(true);
 
     fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
     expect(await within(edit).findByText('満足度（収穫精度）を選択してください')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/manual-entries/e-1')).toHaveLength(0);
 
-    for (const label of SATISFACTION_LABELS.filter((item) => item !== '満足度（安全性）')) {
+    for (const label of SATISFACTION_LABELS.filter((item) => item !== '安全性')) {
       pickStars(edit, label, 5);
     }
     fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
@@ -1748,10 +1756,7 @@ describe('データ入力: 数値の項目の、スライダー', () => {
     const minutes = slider('復旧に要した時間のスライダー');
     expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '480', '5']);
     const metas = within(screen.getByTestId('entry-items')).getAllByTestId('entry-slider-meta');
-    expect(metas.map((meta) => meta.textContent)).toEqual([
-      '目安の範囲: 0〜20回',
-      '目安の範囲: 0〜480分',
-    ]);
+    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜20回', '範囲: 0〜480分']);
     expect(screen.getByText('0以上の整数')).toBeDefined();
     // 数値の欄は、これまでどおり、ラベル（単位つき）で 1 つだけ見つかる
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');

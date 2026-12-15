@@ -233,7 +233,8 @@ describe('データ入力（SC-06-9）: 入力欄のヘルプヒント', () => {
 
       const items = screen.getByTestId('entry-items');
 
-      expect(within(items).queryAllByRole('button')).toHaveLength(0);
+      // ヘルプヒントのボタン（名前が「…の説明」）だけを数える（数値の欄には、ステッパーのボタンがある）
+      expect(within(items).queryAllByRole('button', { name: /の説明$/ })).toHaveLength(0);
     },
   );
 });

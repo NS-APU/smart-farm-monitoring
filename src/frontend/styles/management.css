@@ -219,6 +219,9 @@ textarea {
 
 .entry-form .field {
   margin-bottom: 12px;
+
+  /* フォーカスの枠（3px + 間隔 2px）が、上のラベル・ヘルプのアイコンに重ならない間隔 */
+  gap: 8px;
 }
 
 .entry-form .form-grid .field,
@@ -995,6 +998,42 @@ textarea {
 .zone-invalid {
   margin: 0;
   font-size: 0.85rem;
+}
+
+/* データ入力の数値の欄: 数値の欄と、ステッパーのボタン（▲▼）を、1 行に並べる */
+.threshold-controls.entry-value-controls {
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
+}
+
+.entry-stepper {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.entry-stepper > input {
+  flex: 1 1 auto;
+}
+
+.entry-stepper-button {
+  flex: 0 0 auto;
+  min-width: 36px;
+  padding: 4px 6px;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄とステッパーを 2 行目に並べる（スライダーを押しつぶさない） */
+@media (width <= 480px) {
+  .threshold-controls.entry-value-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entry-stepper-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* 閾値の入力（スライダーと数値の欄） */

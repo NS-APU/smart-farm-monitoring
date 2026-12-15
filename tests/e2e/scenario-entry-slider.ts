@@ -35,9 +35,7 @@ test.describe('数値の項目の、スライダー', () => {
     await fillEntryForm(page, { equipment: ROBOT_ID, category: 'FAILURE' });
 
     // 範囲の目安（単位つき）と、入力できる値の説明（ヒント）
-    await expect(items(page).getByTestId('entry-slider-meta').first()).toHaveText(
-      '目安の範囲: 0〜20回',
-    );
+    await expect(items(page).getByTestId('entry-slider-meta').first()).toHaveText('範囲: 0〜20回');
     await expect(items(page)).toContainText('0以上の整数');
     await expect(slider(page, '故障回数のスライダー')).toHaveAttribute('max', '20');
 
@@ -95,6 +93,29 @@ test.describe('数値の項目の、スライダー', () => {
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
     await expect(items(page).getByRole('radiogroup')).toHaveCount(9);
     await expect(items(page).getByRole('slider')).toHaveCount(0);
+  });
+
+  test('数値の欄のステッパー（▲▼のボタンと上下キー）で、項目の刻みずつ増減する', async ({
+    page,
+  }) => {
+    await alignBrowserClock(page);
+    await openAs(page, '/data-entry');
+    await fillEntryForm(page, { equipment: SENSOR_ID, category: 'ENVIRONMENT' });
+
+    // 温度の刻みは 0.5、照度の刻みは 1000
+    await field(page, '温度').fill('20');
+    await items(page).getByRole('button', { name: '温度を刻みずつ増やす' }).click();
+    await expect(field(page, '温度')).toHaveValue('20.5');
+    await items(page).getByRole('button', { name: '温度を刻みずつ減らす' }).click();
+    await items(page).getByRole('button', { name: '温度を刻みずつ減らす' }).click();
+    await expect(field(page, '温度')).toHaveValue('19.5');
+    await field(page, '照度').fill('0');
+    await field(page, '照度').press('ArrowUp');
+    await expect(field(page, '照度')).toHaveValue('1000');
+    await field(page, '照度').press('ArrowDown');
+    await expect(field(page, '照度')).toHaveValue('0');
+    await field(page, '照度').press('ArrowDown');
+    await expect(field(page, '照度')).toHaveValue('0');
   });
 });
 

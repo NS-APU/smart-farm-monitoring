@@ -3,16 +3,18 @@
  * 数値の欄が入力の本体（ラベル・ヒント〔入力できる値の説明〕・エラー・検証は、これまでどおり）で、スライダーは、目安の範囲での調整の補助。
  * 目安を超える値は、数値の欄に入力でき（保存できる上限までは）、スライダーの範囲が、その値を含むように広がる。
  * 範囲の目安は、shared の entry-ranges.ts（仮の値）。保存できる範囲（最小・手動入力の上限）は、超えない。
+ * 数値の欄には、ステッパー（▲▼のボタンと、キーボードの上下キー）を設け、項目ごとの刻み（entry-ranges.ts の step）ずつ増減する。
+ * 刻みは入力の補助で、刻みの倍数でない値も入力できる（保存の検証は、これまでどおり）。
  */
 
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { manualMaxOf, type ItemDefinition } from '@smart-farm/shared/constants/items';
 import { findEntrySliderRange } from '@smart-farm/shared/constants/entry-ranges';
 import type { ThresholdSliderRange } from '@smart-farm/shared/constants/criteria-ranges';
 import { MESSAGES } from '../i18n/messages.ts';
 import type { FieldControlProps } from './form-controls.tsx';
 import { normalizeNumberText } from './number-text.ts';
-import { extendSliderRange, sliderValueText } from './threshold-slider.ts';
+import { extendSliderRange, roundToStep, sliderValueText } from './threshold-slider.ts';
 
 const TEXT = MESSAGES.entry;
 
@@ -40,6 +42,29 @@ function withinLimits(range: ThresholdSliderRange, item: ItemDefinition): Thresh
   };
 }
 
+/**
+ * ステッパーで増減した値の文字。入力欄が空・読めないときは、0 から増減する。
+ * 保存できる範囲（最小・手動入力の上限）の外へは出さない。浮動小数点の誤差は、刻みの桁数に丸めて除く。
+ */
+export function stepEntryValue(
+  text: string,
+  direction: 1 | -1,
+  step: number,
+  item: ItemDefinition,
+): string {
+  const current = toNumber(text);
+  const base = Number.isFinite(current) ? current : 0;
+  const limitMax = manualMaxOf(item);
+  let next = roundToStep(base + direction * step, step);
+  if (item.min !== undefined) {
+    next = Math.max(next, item.min);
+  }
+  if (limitMax !== undefined) {
+    next = Math.min(next, limitMax);
+  }
+  return String(next);
+}
+
 export function EntryValueInput(props: EntryValueInputProps): ReactNode {
   const { item, text } = props;
   const base = findEntrySliderRange(item.itemKey);
@@ -49,7 +74,7 @@ export function EntryValueInput(props: EntryValueInputProps): ReactNode {
     base === undefined ? undefined : withinLimits(extendSliderRange(base, [value]), item);
   return (
     <div className="threshold-input">
-      <div className="threshold-controls">
+      <div className="threshold-controls entry-value-controls">
         {range === undefined ? null : (
           <input
             type="range"
@@ -65,20 +90,55 @@ export function EntryValueInput(props: EntryValueInputProps): ReactNode {
             }}
           />
         )}
-        <input
-          {...props.control}
-          inputMode="decimal"
-          autoComplete="off"
-          value={text}
-          onChange={(event) => {
-            props.onChange(event.target.value);
-          }}
-        />
+        <div className="entry-stepper">
+          <input
+            {...props.control}
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            onChange={(event) => {
+              props.onChange(event.target.value);
+            }}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+              if (range === undefined || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
+                return;
+              }
+              event.preventDefault();
+              props.onChange(
+                stepEntryValue(text, event.key === 'ArrowUp' ? 1 : -1, range.step, item),
+              );
+            }}
+          />
+          {range === undefined ? null : (
+            <>
+              <button
+                type="button"
+                className="button-secondary entry-stepper-button"
+                aria-label={`${item.label}${TEXT.stepUpSuffix}`}
+                onClick={() => {
+                  props.onChange(stepEntryValue(text, 1, range.step, item));
+                }}
+              >
+                <span aria-hidden="true">▲</span>
+              </button>
+              <button
+                type="button"
+                className="button-secondary entry-stepper-button"
+                aria-label={`${item.label}${TEXT.stepDownSuffix}`}
+                onClick={() => {
+                  props.onChange(stepEntryValue(text, -1, range.step, item));
+                }}
+              >
+                <span aria-hidden="true">▼</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {range === undefined ? null : (
         <p className="threshold-meta muted" data-testid="entry-slider-meta">
           <span>
-            {MESSAGES.criteria.rangeHint}: {String(range.min)}〜{String(range.max)}
+            {TEXT.rangeHint}: {String(range.min)}〜{String(range.max)}
             {item.unit}
           </span>
         </p>
