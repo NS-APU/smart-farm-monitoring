@@ -18,6 +18,7 @@ import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { Pager } from '../components/form-controls.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
+import { ListTableFrame } from '../components/sortable-header.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -73,7 +74,7 @@ function IngestionTable(props: {
   }
   return (
     <>
-      <div className="table-scroll">
+      <ListTableFrame>
         <table className="data-table log-table">
           <thead>
             <tr>
@@ -108,7 +109,7 @@ function IngestionTable(props: {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListTableFrame>
       <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
     </>
   );
@@ -129,7 +130,7 @@ function FederationTable(props: {
   }
   return (
     <>
-      <div className="table-scroll">
+      <ListTableFrame>
         <table className="data-table log-table">
           <thead>
             <tr>
@@ -165,7 +166,7 @@ function FederationTable(props: {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListTableFrame>
       <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
     </>
   );

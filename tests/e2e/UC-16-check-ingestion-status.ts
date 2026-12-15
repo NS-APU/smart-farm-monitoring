@@ -14,6 +14,7 @@
  */
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expectTableScrollsInFrame } from './support/sort-header.ts';
 import {
   GENERAL,
   ROBOT_ID,
@@ -529,6 +530,11 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     await openLogs(page);
     const logs = page.getByTestId('ingestion-logs');
     await expect(logRows(page)).toHaveCount(20);
+    // 絞り込みと表は、別のパネル。PC 画面は、表のデータ行が枠の中でスクロールし、ヘッダー行は固定される（並べ替えの操作はない）
+    await expect(logs.getByRole('region', { name: '検索' })).toBeVisible();
+    await expect(logs.getByRole('region', { name: '取り込みのログ' })).toBeVisible();
+    await expectTableScrollsInFrame(page);
+    await expect(logs.locator('th .sort-button')).toHaveCount(0);
     await expect(logs.getByRole('button', { name: '前へ' })).toBeDisabled();
     await expect(logs.getByTestId('pager-range')).toHaveText('1〜20 件目');
     await shot(page, testInfo, 'uc16-page-1');
@@ -720,6 +726,8 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
 
     const section = page.getByTestId('federation-section');
     await expect(federationRows(page)).toHaveCount(20);
+    // PC 画面は、連携の結果の表のデータ行が枠の中でスクロールし、ヘッダー行は固定される
+    await expectTableScrollsInFrame(page);
     await section.getByRole('button', { name: '次へ' }).click();
     await expect(federationRows(page)).toHaveCount(1);
     await expect(section.getByTestId('pager-page')).toHaveText('2');
@@ -1120,5 +1128,30 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(reload).toHaveAttribute('aria-busy', 'false');
     await expect(reload).toContainText('最新の状況を読み込む');
     await page.unroute('**/ingestion/settings');
+  });
+});
+
+test.describe('連携キューの状態の説明（SC-11-3）', () => {
+  test('連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の横のヘルプヒントで、説明を読める', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openFederationPage(page);
+
+    const expected: readonly (readonly [string, string, string])[] = [
+      ['PENDING', '待機', 'まだ農業情報基盤へ送っていない'],
+      ['SENT', '送信済み（累計）', '90 日で消えた分も含む'],
+      ['FAILED', '失敗', '受け付けなかった'],
+      ['HELD', '保留', '接続先が未設定・無効'],
+      ['EXPIRED', '期限切れ', '破棄の期限（既定 30 日）'],
+    ];
+    for (const [status, label, text] of expected) {
+      const item = page.getByTestId(`queue-${status}`);
+      await item.getByRole('button', { name: `${label}の説明` }).click();
+      await expect(item.getByTestId('help-hint-panel')).toContainText(text);
+      await page.keyboard.press('Escape');
+      await expect(item.getByTestId('help-hint-panel')).toHaveCount(0);
+    }
   });
 });

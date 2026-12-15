@@ -268,7 +268,7 @@ export const MANAGEMENT_MESSAGES = {
       credentialsUpdated: '認証情報の更新',
       endpointUpdated: '接続先の更新',
       tenant: 'テナント名',
-      contextUrl: 'context の URL',
+      contextUrl: 'コンテキストのURL',
       enabled: '連携の有効・無効',
     },
     metaObservedAt: '計測日時',
@@ -786,7 +786,8 @@ export const MANAGEMENT_MESSAGES = {
       '連携の結果（送信済み・失敗・保留・期限切れ）です。農業情報基盤が停止中、または接続先が未設定・無効のときも、保留になります。復旧後（接続先を設定して有効にしたあとを含む）は、送信に成功したら、溜まった項目を、すぐ送ります。期限（既定 30 日）を過ぎても送れなかった項目は、破棄して、期限切れとして記録します',
     federationSettings: {
       heading: '連携先の設定',
-      lead: '農業情報基盤の接続先・テナント・context を設定します。接続先は書き込み専用で、設定後は、画面に表示しません',
+      open: '連携先の設定',
+      lead: '農業情報基盤の接続先・テナント・コンテキストを設定します。接続先は書き込み専用で、設定後は、画面に表示しません',
       mockNote:
         'この環境は、モックの連携先で動いています。ここで設定しても、実際の農業情報基盤には送りません',
       endpoint: '接続先の URL（書き込み専用）',
@@ -798,7 +799,7 @@ export const MANAGEMENT_MESSAGES = {
       endpointNotConfigured: '未設定',
       tenant: 'テナント名',
       tenantHint: '英小文字で始まる、英小文字・数字・_ の 64 文字以内（例: smart_farm_monitoring）',
-      contextUrl: 'context の URL',
+      contextUrl: 'コンテキストのURL',
       contextUrlHint: '独自の型・属性を定義した JSON-LD の URL（http または https）',
       enabled: '連携を有効にする',
       enabledHint:
@@ -818,6 +819,17 @@ export const MANAGEMENT_MESSAGES = {
       FAILED: '失敗',
       HELD: '保留',
       EXPIRED: '期限切れ',
+    },
+    /** 連携キューの状態の説明（ヘルプヒント）。根拠: ADR-0016 D-06、ADR-0024 1 章の結果の対応表、機能仕様書 SC-11・JB-03。 */
+    queueHelp: {
+      PENDING:
+        '連携キューに積まれて、まだ農業情報基盤へ送っていない項目です。次の送信（5 分ごと）で、送ります',
+      SENT: '農業情報基盤が受け取った（送信に成功した）項目です。90 日で消えた分も含む、累計の件数です',
+      FAILED:
+        '農業情報基盤が受け付けなかった（要求の誤り、または一部の失敗）項目です。間隔を広げて、再試行します',
+      HELD: '農業情報基盤が停止中などで送れなかった項目、または接続先が未設定・無効のため送れなかった項目です。復旧後に送ります',
+      EXPIRED:
+        '破棄の期限（既定 30 日）を過ぎても送れず、破棄した項目です。以後は送りません。連携のログと通知に残ります',
     },
     federationResultLabels: { SENT: '送信済み', FAILED: '失敗', HELD: '保留', EXPIRED: '期限切れ' },
     federationOccurred: '日時',
