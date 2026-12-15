@@ -89,7 +89,7 @@ export const FederationContextUrlSchema = z
   .trim()
   .refine((value) => parseHttpUrl(value) !== undefined, {
     error:
-      'context の URL は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+      'コンテキストのURLは、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
   });
 
 /** 連携先の通常の設定（接続先を除く）。 */

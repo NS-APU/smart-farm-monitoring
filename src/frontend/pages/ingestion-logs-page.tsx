@@ -16,6 +16,7 @@ import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-con
 import { Pager } from '../components/form-controls.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { isoToJstDateTimeInput, jstDateToIso } from '../components/jst.ts';
+import { ListTableFrame } from '../components/sortable-header.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -94,7 +95,7 @@ function LogTable(props: {
   }
   return (
     <>
-      <div className="table-scroll">
+      <ListTableFrame>
         <table className="data-table log-table">
           <thead>
             <tr>
@@ -159,7 +160,7 @@ function LogTable(props: {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListTableFrame>
       <Pager
         pageNumber={paging.pageNumber}
         hasPrevious={paging.hasPrevious}
@@ -275,59 +276,63 @@ function IngestionLogsContent(): ReactNode {
       </div>
       <p className="muted">{TEXT.logsLead}</p>
 
-      <section className="panel" aria-label={TEXT.logsTitle} data-testid="ingestion-logs">
-        <FilterPanel
-          activeCount={logActiveCount}
-          onClear={() => {
-            query.clear(LOG_CONDITION_NAMES);
-          }}
-        >
-          <SelectFilter
-            label={TEXT.logEquipment}
-            value={logEquipment}
-            withAll
-            options={equipmentOptions}
-            onChange={(value) => {
-              query.set({ equipment: value });
+      <div data-testid="ingestion-logs">
+        <section className="panel" aria-label={MESSAGES.form.search}>
+          <FilterPanel
+            activeCount={logActiveCount}
+            onClear={() => {
+              query.clear(LOG_CONDITION_NAMES);
             }}
-          />
-          <SelectFilter
-            label={TEXT.logResult}
-            value={logResultFilter}
-            withAll
-            options={[
-              { value: 'SUCCESS', label: TEXT.logResultFilterLabels.SUCCESS },
-              { value: 'FAILURE', label: TEXT.logResultFilterLabels.FAILURE },
-            ]}
-            onChange={(value) => {
-              query.set({ result: value });
-            }}
-          />
-          <InputFilter
-            label={MESSAGES.form.from}
-            type="date"
-            value={logFrom}
-            onChange={(value) => {
-              query.set({ from: value });
-            }}
-          />
-          <InputFilter
-            label={MESSAGES.form.to}
-            type="date"
-            value={logTo}
-            onChange={(value) => {
-              query.set({ to: value });
-            }}
-          />
-        </FilterPanel>
-        {logs.error !== undefined ? (
-          <ErrorView error={logs.error} onRetry={logs.reload} />
-        ) : logs.data === undefined ? (
-          <LoadingView />
-        ) : (
-          <LogTable data={logs.data} paging={logPaging} equipment={equipmentInfo} />
-        )}
-      </section>
+          >
+            <SelectFilter
+              label={TEXT.logEquipment}
+              value={logEquipment}
+              withAll
+              options={equipmentOptions}
+              onChange={(value) => {
+                query.set({ equipment: value });
+              }}
+            />
+            <SelectFilter
+              label={TEXT.logResult}
+              value={logResultFilter}
+              withAll
+              options={[
+                { value: 'SUCCESS', label: TEXT.logResultFilterLabels.SUCCESS },
+                { value: 'FAILURE', label: TEXT.logResultFilterLabels.FAILURE },
+              ]}
+              onChange={(value) => {
+                query.set({ result: value });
+              }}
+            />
+            <InputFilter
+              label={MESSAGES.form.from}
+              type="date"
+              value={logFrom}
+              onChange={(value) => {
+                query.set({ from: value });
+              }}
+            />
+            <InputFilter
+              label={MESSAGES.form.to}
+              type="date"
+              value={logTo}
+              onChange={(value) => {
+                query.set({ to: value });
+              }}
+            />
+          </FilterPanel>
+        </section>
+        <section className="panel" aria-label={TEXT.logsTitle}>
+          {logs.error !== undefined ? (
+            <ErrorView error={logs.error} onRetry={logs.reload} />
+          ) : logs.data === undefined ? (
+            <LoadingView />
+          ) : (
+            <LogTable data={logs.data} paging={logPaging} equipment={equipmentInfo} />
+          )}
+        </section>
+      </div>
     </div>
   );
 }

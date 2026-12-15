@@ -1290,3 +1290,58 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     );
   });
 });
+
+describe('SC-11: 取り込みのログ・農業情報基盤連携の画面の構成', () => {
+  it('取り込みのログ: 絞り込みと表は、それぞれ別のパネル。表は、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
+    renderApp(LOGS_PATH, baseRoutes());
+    const rows = await screen.findAllByTestId('ingestion-log-row');
+    const logs = screen.getByTestId('ingestion-logs');
+
+    const search = within(logs).getByRole('region', { name: '検索' });
+    const list = within(logs).getByRole('region', { name: '取り込みのログ' });
+    expect(search.classList.contains('panel')).toBe(true);
+    expect(list.classList.contains('panel')).toBe(true);
+    expect(within(search).getByLabelText('設備')).toBeDefined();
+    expect(within(search).queryByTestId('ingestion-log-row')).toBeNull();
+    expect(list.contains(rows[0] ?? null)).toBe(true);
+    expect(within(list).queryByLabelText('設備')).toBeNull();
+
+    const frame = rows[0]?.closest('.list-table-scroll');
+    expect(frame).not.toBeNull();
+    expect(list.contains(frame ?? null)).toBe(true);
+    // 並べ替えの操作は、ない（日時の降順の固定）
+    expect(within(list).queryAllByRole('button', { name: /で並べ替え/ })).toEqual([]);
+  });
+
+  it('連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の名前の横に、説明のヘルプヒントを置く。押すと、説明を開く', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+    await screen.findByTestId('federation-queue');
+
+    const expected = {
+      PENDING: ['待機', 'まだ農業情報基盤へ送っていない項目'],
+      SENT: ['送信済み（累計）', '90 日で消えた分も含む、累計'],
+      FAILED: ['失敗', '農業情報基盤が受け付けなかった'],
+      HELD: ['保留', '接続先が未設定・無効のため送れなかった'],
+      EXPIRED: ['期限切れ', '破棄の期限（既定 30 日）を過ぎても送れず、破棄した'],
+    } as const;
+    for (const [status, [label, help]] of Object.entries(expected)) {
+      const item = screen.getByTestId(`queue-${status}`);
+      const hint = within(item).getByTestId('help-hint');
+      const button = within(hint).getByRole('button', { name: `${label}の説明` });
+      fireEvent.click(button);
+      expect(within(hint).getByTestId('help-hint-panel').textContent).toContain(help);
+      fireEvent.click(button);
+    }
+  });
+
+  it('農業情報基盤連携: 連携の結果の表は、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+
+    const rows = await screen.findAllByTestId('federation-log-row');
+
+    const frame = rows[0]?.closest('.list-table-scroll');
+    expect(frame).not.toBeNull();
+    expect(frame?.classList.contains('table-scroll')).toBe(true);
+    expect(frame?.querySelector('thead')).not.toBeNull();
+  });
+});

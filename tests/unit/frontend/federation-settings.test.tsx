@@ -1,6 +1,6 @@
 /**
  * 連携先の設定（SC-11。UC-15。ADR-0024）の画面テスト。
- * 接続先は書き込み専用（値は表示しない。設定済みかと更新日時だけ）。テナント名・context の URL・有効／無効、保存、接続の確認、
+ * 接続先は書き込み専用（値は表示しない。設定済みかと更新日時だけ）。テナント名・コンテキストのURL・有効／無効、保存、接続の確認、
  * 入力の検証、モックの環境の案内、参照だけの権限。
  */
 
@@ -49,21 +49,22 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
+/** ページの「連携先の設定」ボタンで、ダイアログを開く。設定を読み込んで、フォームが出るまで待つ。 */
 async function panel(): Promise<HTMLElement> {
-  // 設定を読み込んで、フォームが出るまで待つ
+  fireEvent.click(await screen.findByRole('button', { name: '連携先の設定' }));
   await screen.findByTestId('federation-endpoint-status');
-  return screen.getByTestId('federation-settings');
+  return screen.getByRole('dialog', { name: '連携先の設定' });
 }
 
 describe('連携先の設定の表示', () => {
-  it('テナント名・context の URL・有効／無効と、接続先の状態（未設定）を示す。接続先の入力欄は、空', async () => {
+  it('テナント名・コンテキストのURL・有効／無効と、接続先の状態（未設定）を示す。接続先の入力欄は、空', async () => {
     renderApp('/settings/ingestion/federation', routes(settingsResponse()));
     const scope = await panel();
 
     expect(within(scope).getByLabelText<HTMLInputElement>('テナント名').value).toBe(
       'smart_farm_monitoring',
     );
-    expect(within(scope).getByLabelText<HTMLInputElement>('context の URL').value).toBe(
+    expect(within(scope).getByLabelText<HTMLInputElement>('コンテキストのURL').value).toBe(
       'https://example.test/context.jsonld',
     );
     expect(within(scope).getByLabelText<HTMLInputElement>('連携を有効にする').checked).toBe(false);
@@ -101,7 +102,7 @@ describe('連携先の設定の表示', () => {
 });
 
 describe('連携先の設定の保存', () => {
-  it('接続先・テナント名・context の URL・有効を送って保存する。保存後は、接続先の入力欄を空にし、設定済みを示す', async () => {
+  it('接続先・テナント名・コンテキストのURL・有効を送って保存する。保存後は、接続先の入力欄を空にし、設定済みを示す', async () => {
     let saved = false;
     const { calls } = renderApp(
       '/settings/ingestion/federation',
@@ -148,13 +149,24 @@ describe('連携先の設定の保存', () => {
       },
       endpoint: 'https://platform.example.test/api/orion/ngsi-ld/v1',
     });
-    expect((await within(scope).findByTestId('federation-settings-result')).textContent).toContain(
+    // 保存に成功したら、ダイアログを閉じて、結果をページに示す
+    expect((await screen.findByTestId('federation-settings-result')).textContent).toContain(
       '保存しました',
     );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.textContent).not.toContain('platform.example.test');
+
+    // 開き直すと、接続先の入力欄は空で、設定済みを示す
+    const reopened = await panel();
     expect(
-      within(scope).getByLabelText<HTMLInputElement>('接続先の URL（書き込み専用）').value,
+      within(reopened).getByLabelText<HTMLInputElement>('接続先の URL（書き込み専用）').value,
     ).toBe('');
-    expect(scope.textContent).not.toContain('platform.example.test');
+    expect(within(reopened).getByTestId('federation-endpoint-status').textContent).toContain(
+      '設定済み',
+    );
+    expect(reopened.textContent).not.toContain('platform.example.test');
+    // 開き直したとき、前回の保存の結果は、消える
+    expect(screen.queryByTestId('federation-settings-result')).toBeNull();
   });
 
   it('接続先の入力が空なら、接続先を送らない（保存済みの接続先を保つ）', async () => {
@@ -187,7 +199,7 @@ describe('連携先の設定の保存', () => {
       '接続先は、http または https',
     ],
     ['テナント名が不正', 'テナント名', 'Bad Tenant', 'テナント名は'],
-    ['context が URL でない', 'context の URL', 'x', 'context の URL は'],
+    ['コンテキストが URL でない', 'コンテキストのURL', 'x', 'コンテキストのURLは'],
   ])('入力の検証: %s は、項目のエラーを示し、送らない', async (_name, label, value, message) => {
     const { calls } = renderApp('/settings/ingestion/federation', routes(settingsResponse()));
     const scope = await panel();
@@ -264,5 +276,47 @@ describe('権限', () => {
     expect(within(scope).getByLabelText<HTMLInputElement>('連携を有効にする').disabled).toBe(true);
     expect(within(scope).queryByRole('button', { name: '連携先の設定を保存' })).toBeNull();
     expect(within(scope).queryByRole('button', { name: '接続を確認' })).toBeNull();
+  });
+});
+
+describe('連携先の設定のダイアログ', () => {
+  it('ページには、設定のフォームを置かず、「連携先の設定」ボタンで、ダイアログを開く。✕・Esc で、保存せずに閉じる', async () => {
+    const { calls } = renderApp('/settings/ingestion/federation', routes(settingsResponse()));
+    await screen.findByTestId('federation-queue');
+
+    expect(screen.queryByTestId('federation-endpoint-status')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const scope = await panel();
+    expect(within(scope).getByRole('heading', { name: '連携先の設定' })).toBeDefined();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.queryByTestId('federation-settings-result')).toBeNull();
+    expect(callsOf(calls, 'PUT', '/federation/settings')).toHaveLength(0);
+  });
+
+  it('保存に失敗したときは、ダイアログを閉じず、結果もページに示さない', async () => {
+    renderApp(
+      '/settings/ingestion/federation',
+      routes(settingsResponse(), {
+        'PUT /federation/settings': () =>
+          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
+            { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
+          ]),
+      }),
+    );
+    const scope = await panel();
+
+    fireEvent.click(within(scope).getByLabelText('連携を有効にする'));
+    fireEvent.click(within(scope).getByRole('button', { name: '連携先の設定を保存' }));
+
+    expect(
+      await within(scope).findByText('接続先を設定してから、有効にしてください'),
+    ).toBeDefined();
+    expect(screen.getByRole('dialog', { name: '連携先の設定' })).toBeDefined();
+    expect(screen.queryByTestId('federation-settings-result')).toBeNull();
   });
 });
