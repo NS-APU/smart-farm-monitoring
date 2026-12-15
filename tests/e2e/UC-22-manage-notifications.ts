@@ -67,7 +67,19 @@ async function prepareFourNotifications(request: Parameters<typeof prepareApp>[0
   await failIngestion(request, ['robot', 'environment-sensor']);
 }
 
+/**
+ * 通知の一覧を開く。既読状態の既定は「未読」のため、既読状態を指定しないときは、既読も含めて確かめられるよう、「すべて」（readState=ALL）にする。
+ * 既定（未読）の挙動は、`openNotificationsByDefault` で、クエリなしに開いて確かめる。
+ */
 async function openNotifications(page: Page, query = ''): Promise<void> {
+  let target = query;
+  if (!query.includes('readState=')) {
+    target = query === '' ? '?readState=ALL' : `${query}&readState=ALL`;
+  }
+  await openNotificationsByDefault(page, target);
+}
+
+async function openNotificationsByDefault(page: Page, query = ''): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, `/notifications${query}`);
   await expect(page.getByRole('heading', { name: '通知', level: 1 })).toBeVisible();
@@ -138,9 +150,9 @@ test.describe('基本フロー: ヘッダーの未読件数から、通知の一
 
 test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
   const combinations: readonly { kind: string; state: string; expected: number }[] = [
-    { kind: '', state: '', expected: 4 },
-    { kind: 'STATUS_CHANGE', state: '', expected: 2 },
-    { kind: 'INGESTION_FAILURE', state: '', expected: 2 },
+    { kind: '', state: 'ALL', expected: 4 },
+    { kind: 'STATUS_CHANGE', state: 'ALL', expected: 2 },
+    { kind: 'INGESTION_FAILURE', state: 'ALL', expected: 2 },
     { kind: '', state: 'UNREAD', expected: 2 },
     { kind: '', state: 'READ', expected: 2 },
     { kind: 'STATUS_CHANGE', state: 'UNREAD', expected: 1 },
@@ -150,7 +162,7 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
   ];
 
   for (const item of combinations) {
-    test(`種別「${item.kind === '' ? 'すべて' : item.kind === 'STATUS_CHANGE' ? '状態の悪化' : 'データ取得失敗'}」× 既読状態「${item.state === '' ? 'すべて' : item.state === 'UNREAD' ? '未読' : '既読'}」は ${String(item.expected)} 件`, async ({
+    test(`種別「${item.kind === '' ? 'すべて' : item.kind === 'STATUS_CHANGE' ? '状態の悪化' : 'データ取得失敗'}」× 既読状態「${item.state === 'ALL' ? 'すべて' : item.state === 'UNREAD' ? '未読' : '既読'}」は ${String(item.expected)} 件`, async ({
       page,
       request,
     }) => {
@@ -176,11 +188,14 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
       if (item.kind !== '') {
         await expect(page).toHaveURL(new RegExp(`kind=${item.kind}`));
       }
-      if (item.state !== '') {
+      // 既定（未読）は、URL のクエリに残さない。「すべて」は ALL、「既読」は READ
+      if (item.state === 'UNREAD') {
+        await expect(page).not.toHaveURL(/readState=/);
+      } else {
         await expect(page).toHaveURL(new RegExp(`readState=${item.state}`));
       }
       for (const row of await rows(page).all()) {
-        if (item.state !== '') {
+        if (item.state !== 'ALL') {
           await expect(row).toHaveAttribute('data-read-state', item.state);
         }
       }
@@ -205,25 +220,25 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
     await shot(page, testInfo, 'uc22-filtered-empty');
   });
 
-  test('適用中の条件の数を示し、条件のクリアで、種別・既読状態を初期値（すべて）に戻す（SC-07-3）', async ({
+  test('適用中の条件の数を示し、条件のクリアで、種別を「すべて」・既読状態を初期値（未読）に戻す（SC-07-3）', async ({
     page,
     request,
   }) => {
     await prepareFourNotifications(request);
-    await openNotifications(page, '?kind=STATUS_CHANGE&readState=UNREAD');
+    await openNotifications(page, '?kind=STATUS_CHANGE&readState=ALL');
     await expect(page.getByTestId('filter-active-count')).toHaveText('適用中の条件 2 件');
     await expect(rows(page)).toHaveCount(2);
 
     await page.getByRole('button', { name: '条件のクリア' }).click();
 
     await expect(kindFilter(page)).toHaveValue('');
-    await expect(stateFilter(page)).toHaveValue('');
+    await expect(stateFilter(page)).toHaveValue('UNREAD');
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByTestId('filter-active-count')).toHaveCount(0);
     await expect(page).not.toHaveURL(/kind=|readState=/);
   });
 
-  test('不正なクエリの値（種別・既読状態）は、無視して、すべてを表示する', async ({
+  test('不正なクエリの値（種別・既読状態）は、無視して、種別は「すべて」・既読状態は既定（未読）にする', async ({
     page,
     request,
   }) => {
@@ -232,7 +247,7 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
     await openNotifications(page, '?kind=UNKNOWN&readState=SOMETHING');
 
     await expect(kindFilter(page)).toHaveValue('');
-    await expect(stateFilter(page)).toHaveValue('');
+    await expect(stateFilter(page)).toHaveValue('UNREAD');
     await expect(rows(page)).toHaveCount(4);
   });
 });
@@ -322,6 +337,14 @@ test.describe('基本フロー 4: 通知を個別に、または一括で既読�
     await expect(page.getByTestId('notifications-notice')).toContainText(
       '4 件の通知を既読にしました',
     );
+    // 結果の表示領域は、既読にするボタンから、間をあけて表示する
+    const buttonBox = await page
+      .getByRole('button', { name: 'すべての通知を既読にする' })
+      .boundingBox();
+    const noticeBox = await page.getByTestId('notifications-notice').boundingBox();
+    expect(
+      (noticeBox?.y ?? 0) - ((buttonBox?.y ?? 0) + (buttonBox?.height ?? 0)),
+    ).toBeGreaterThanOrEqual(12);
     await page.getByRole('button', { name: 'すべての通知を既読にする' }).click();
     await expect(page.getByTestId('notifications-notice')).toContainText(
       '既読にする未読の通知はありません',
@@ -901,7 +924,7 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
       /^\d{2}:\d{2} に回復（5 分）$/,
     );
     await expect(latest.getByTestId('notification-recovery')).toHaveText('未回復');
-    await oldest.getByTestId('notification-details').locator('summary').click();
+    await oldest.getByTestId('notification-details-toggle').click();
     await expect(oldest.getByTestId('notification-progress')).toContainText(
       /\d{2}:\d{2} 異常 → \d{2}:\d{2} 正常 → \d{2}:\d{2} 異常/,
     );
@@ -922,9 +945,18 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
     await expect(row.getByTestId('notification-recovery')).toHaveCount(0);
     await expect(row.getByTestId('notification-progress')).toHaveCount(0);
     const details = row.getByTestId('notification-details');
-    await expect(details.locator('summary')).toHaveText('メモ（0 件）');
+    const toggle = row.getByTestId('notification-details-toggle');
+    await expect(toggle).toHaveText('メモ（0 件）');
+    // メモの欄は、アコーディオン: 見出しのボタンが、開閉の状態（aria-expanded）と、開閉する欄（aria-controls）を示す。メモがないときは、目立たせない
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(details).not.toHaveClass(/has-memo/);
+    const panelId = await toggle.getAttribute('aria-controls');
+    expect(panelId).not.toBeNull();
+    await expect(page.locator(`[id="${panelId ?? ''}"]`)).toBeHidden();
 
-    await details.locator('summary').click();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator(`[id="${panelId ?? ''}"]`)).toBeVisible();
     await expect(row.getByTestId('notification-memo-empty')).toHaveText('メモはありません');
     // 空のメモは、追記できない
     await row.getByRole('button', { name: 'メモを追加' }).click();
@@ -941,20 +973,23 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
     await expect(row.getByTestId('notification-memo')).toContainText('2026/');
     // 入力者は、「ユーザー名（ID）」（SC-07-7）
     await expect(row.getByTestId('notification-memo')).toContainText(userLabelText(E2E_USER));
-    await expect(details.locator('summary')).toHaveText('メモ（1 件）');
+    await expect(toggle).toHaveText('メモ（1 件）');
+    // メモがあるときは、見出しを目立たせる（メモのアイコンと件数の文字つき）
+    await expect(details).toHaveClass(/has-memo/);
+    await expect(toggle.locator('[data-icon="memo"]')).toBeVisible();
     await expect(row.getByRole('button', { name: /編集|削除/ })).toHaveCount(0);
     await shot(page, testInfo, 'uc22-memo');
 
     // 読み込み直しても残り、別の利用者にも見える（共有）
     await openNotifications(page);
-    await expect(
-      rows(page).first().getByTestId('notification-details').locator('summary'),
-    ).toHaveText('メモ（1 件）');
+    await expect(rows(page).first().getByTestId('notification-details-toggle')).toHaveText(
+      'メモ（1 件）',
+    );
     const other = await newUserSession(browser, testInfo, 'memo-other');
     try {
       await openAs(other.page, '/notifications', USER_B);
       const otherRow = rows(other.page).first();
-      await otherRow.getByTestId('notification-details').locator('summary').click();
+      await otherRow.getByTestId('notification-details-toggle').click();
       await expect(otherRow.getByTestId('notification-memo')).toContainText(
         'ファイルサーバーを再起動して復旧した',
       );
@@ -1157,5 +1192,93 @@ test.describe('通知一覧の表（SC-05）: PC 画面は、データ行が枠�
     expect(await listTableFrame(page).evaluate((node) => getComputedStyle(node).maxHeight)).toBe(
       'none',
     );
+  });
+});
+
+test.describe('既読状態の既定は「未読」（SC-05）', () => {
+  test('既読状態の既定は「未読」: クエリなしで開くと、未読だけを表示する。「すべて」にすると既読も表示し、URL に ALL を残す。「未読」に戻すと、クエリを外す', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepareFourNotifications(request);
+    const all = await listNotifications(request);
+    const first = all[0];
+    if (first === undefined) {
+      throw new Error('通知がありません');
+    }
+    await markReadViaApi(request, first.notificationId);
+
+    await openNotificationsByDefault(page);
+
+    await expect(stateFilter(page)).toHaveValue('UNREAD');
+    await expect(rows(page)).toHaveCount(3);
+    for (const row of await rows(page).all()) {
+      await expect(row).toHaveAttribute('data-read-state', 'UNREAD');
+    }
+    await expect(page.getByTestId('filter-active-count')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/readState=/);
+    await shot(page, testInfo, 'uc22-default-unread');
+
+    await stateFilter(page).selectOption('ALL');
+
+    await expect(page).toHaveURL(/readState=ALL/);
+    await expect(rows(page)).toHaveCount(4);
+    await expect(page.getByTestId('filter-active-count')).toHaveText('適用中の条件 1 件');
+
+    await stateFilter(page).selectOption('UNREAD');
+
+    await expect(page).not.toHaveURL(/readState=/);
+    await expect(rows(page)).toHaveCount(3);
+  });
+
+  test('未読の通知がなければ、既定の一覧では、未読の通知がない旨を示す。「すべて」にすると、既読の通知を表示する', async ({
+    page,
+    request,
+  }) => {
+    await prepareFourNotifications(request);
+    for (const notification of await listNotifications(request)) {
+      await markReadViaApi(request, notification.notificationId);
+    }
+
+    await openNotificationsByDefault(page);
+
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByTestId('notifications-empty')).toHaveText('未読の通知はありません');
+
+    await stateFilter(page).selectOption('ALL');
+
+    await expect(rows(page)).toHaveCount(4);
+  });
+});
+
+test.describe('通知のメモの表示（画面。SC-05-1）', () => {
+  test('メモは、新しい順に表示する。メモの見出しは、Enter・Space でも開閉できる', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await failIngestion(request, ['robot']);
+    const [notification] = await listNotifications(request);
+    const id = notification?.notificationId ?? '';
+    await apiOk(request, 'POST', `/notifications/${id}/memos`, { body: '最初のメモ' });
+    await advanceMinutes(request, 1);
+    await apiOk(request, 'POST', `/notifications/${id}/memos`, { body: '次のメモ' });
+
+    await openNotifications(page);
+    const row = rows(page).first();
+    const toggle = row.getByTestId('notification-details-toggle');
+    await expect(toggle).toHaveText('メモ（2 件）');
+    await expect(row.getByTestId('notification-details')).toHaveClass(/has-memo/);
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const memos = row.getByTestId('notification-memo');
+    await expect(memos).toHaveCount(2);
+    await expect(memos.first()).toContainText('次のメモ');
+    await expect(memos.last()).toContainText('最初のメモ');
+
+    await page.keyboard.press('Space');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 });

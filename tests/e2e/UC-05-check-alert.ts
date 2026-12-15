@@ -34,6 +34,7 @@ import {
   openAs,
   prepareApp,
   robotJson,
+  showAllNotifications,
   unreadBadge,
 } from './support/app.ts';
 import { placeFile, setFileServerMode } from './support/http-files.ts';
@@ -108,6 +109,11 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await goToNotifications(page);
+    // 既読状態の既定は「未読」のため、既読になった通知は、一覧から外れる。「すべて」にすると、既読として表示される
+    await expect(
+      rows(page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
+    ).toHaveCount(0);
+    await showAllNotifications(page);
     await expect(
       rows(page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
     ).toHaveAttribute('data-read-state', 'READ');
@@ -191,6 +197,10 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await goToNotifications(page);
+    await expect(
+      rows(page).filter({ hasText: '収穫精度' }).filter({ hasText: '収穫ロボット1' }),
+    ).toHaveCount(0);
+    await showAllNotifications(page);
     await expect(
       rows(page).filter({ hasText: '収穫精度' }).filter({ hasText: '収穫ロボット1' }),
     ).toHaveAttribute('data-read-state', 'READ');
@@ -365,7 +375,7 @@ test.describe('シナリオ: 異常の検知 → 通知 → 確認 → 復旧 �
     await confirmDialog(page, '既読にする');
     await expect(unreadBadge(page)).toHaveText('0');
     // 利用者B: 自分の既読は、そのまま（Aが全件を既読にしても、Bの既読・未読には影響しない）
-    await b.page.goto('/notifications');
+    await b.page.goto('/notifications?readState=ALL');
     await expect(
       rows(b.page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
     ).toHaveAttribute('data-read-state', 'READ');

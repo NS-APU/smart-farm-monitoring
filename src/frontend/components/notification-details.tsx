@@ -7,7 +7,7 @@
  * 推奨アクションは、一覧に載せない（リンク先の観点の詳細で確認する）。
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { STATUS_LABELS } from '@smart-farm/shared/constants/status';
 import {
   NotificationMemoInputSchema,
@@ -21,6 +21,7 @@ import { useSubmit } from '../hooks/use-submit.ts';
 import { userLabel } from '../lib/user-label.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { Field, FormError } from './form-controls.tsx';
+import { Icon } from './icon.tsx';
 import { formatDateTimeJst, formatElapsed, formatShortDateTimeJst } from './format.ts';
 import { ResultNotice } from './result-notice.tsx';
 
@@ -43,6 +44,11 @@ export function NotificationRecovery(props: { readonly item: NotificationItem })
           )}
     </div>
   );
+}
+
+/** メモを、新しい順（日時の降順）にする。 */
+function newestFirst(memos: readonly NotificationMemoView[]): readonly NotificationMemoView[] {
+  return [...memos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 function MemoSection(props: {
@@ -116,7 +122,7 @@ function MemoSection(props: {
   } else {
     list = (
       <ul className="notification-memo-list">
-        {memos.map((memo) => (
+        {newestFirst(memos).map((memo) => (
           <li key={memo.memoId} data-testid="notification-memo">
             <div className="notification-memo-meta muted">
               {userLabel(memo.enteredBy, memo.enteredByName)} / {formatDateTimeJst(memo.createdAt)}
@@ -172,42 +178,61 @@ function MemoSection(props: {
   );
 }
 
-/** 経過・メモの欄（開閉）。`onMemoAdded`: メモを追記したあと、通知の一覧を読み直す（メモの件数を更新する）。 */
+/**
+ * 経過・メモの欄（開閉）。見出しの行（ボタン）に、開閉の矢印を示し、`aria-expanded`・`aria-controls` で状態と対象を示す
+ * （Enter・Space で操作できる。既定は閉じる）。メモがあるときは、見出しを強調し、メモのアイコンを添える（色だけに頼らない。件数は文字で示す）。
+ * `onMemoAdded`: メモを追記したあと、通知の一覧を読み直す（メモの件数を更新する）。
+ */
 export function NotificationDetails(props: {
   readonly item: NotificationItem;
   readonly onMemoAdded: () => void;
 }): ReactNode {
   const { item } = props;
   const [open, setOpen] = useState(false);
+  const panelId = useId();
   const { progress } = item;
   const hasProgress = progress !== undefined && progress !== null;
+  const hasMemo = item.memoCount > 0;
   return (
-    <details
-      className="notification-details"
+    <div
+      className={`notification-details${open ? ' is-open' : ''}${hasMemo ? ' has-memo' : ''}`}
       data-testid="notification-details"
-      onToggle={(event) => {
-        setOpen(event.currentTarget.open);
-      }}
+      data-open={open}
     >
-      <summary>{TEXT.detailsSummary(hasProgress, item.memoCount)}</summary>
-      {hasProgress ? (
-        <div className="notification-progress" data-testid="notification-progress">
-          <span className="muted">{TEXT.progress}</span>{' '}
-          {progress.changes
-            .map(
-              (change) =>
-                `${formatShortDateTimeJst(change.changedAt, item.createdAt)} ${STATUS_LABELS[change.status]}`,
-            )
-            .join(' → ')}
-        </div>
-      ) : null}
-      {open ? (
-        <MemoSection
-          notificationId={item.notificationId}
-          memoCount={item.memoCount}
-          onAdded={props.onMemoAdded}
-        />
-      ) : null}
-    </details>
+      <button
+        type="button"
+        className="notification-details-toggle"
+        data-testid="notification-details-toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          setOpen((previous) => !previous);
+        }}
+      >
+        <Icon name="chevron" size={16} />
+        {hasMemo ? <Icon name="memo" size={16} /> : null}
+        <span>{TEXT.detailsSummary(hasProgress, item.memoCount)}</span>
+      </button>
+      <div id={panelId} className="notification-details-panel" hidden={!open}>
+        {hasProgress ? (
+          <div className="notification-progress" data-testid="notification-progress">
+            <span className="muted">{TEXT.progress}</span>{' '}
+            {progress.changes
+              .map(
+                (change) =>
+                  `${formatShortDateTimeJst(change.changedAt, item.createdAt)} ${STATUS_LABELS[change.status]}`,
+              )
+              .join(' → ')}
+          </div>
+        ) : null}
+        {open ? (
+          <MemoSection
+            notificationId={item.notificationId}
+            memoCount={item.memoCount}
+            onAdded={props.onMemoAdded}
+          />
+        ) : null}
+      </div>
+    </div>
   );
 }

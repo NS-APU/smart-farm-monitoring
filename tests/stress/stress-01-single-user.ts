@@ -1117,7 +1117,10 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByRole('link', { name: /^未読の通知/ }).click();
   await expectListShown(page, 'notification-row');
   await m('UC-22', '既読状態「未読」で絞り込む', '通知（SC-05）', 'screen', {
-    act: () => page.getByLabel('既読状態').selectOption('UNREAD'),
+    act: async () => {
+      await page.getByLabel('既読状態').selectOption('ALL');
+      await page.getByLabel('既読状態').selectOption('UNREAD');
+    },
     respond: () => expectEveryRowContains(notificationRows, '未読'),
   });
   for (const [action, button, expected] of [
@@ -1153,7 +1156,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: async () => {
-        await page.getByLabel('既読状態').selectOption('');
+        await page.getByLabel('既読状態').selectOption('ALL');
         // 直前の操作で、未読はなくなっているため、確認は開かず、既読にする通知がない旨が示される（D-39）
         await page.getByRole('button', { name: 'すべての通知を既読にする' }).click();
       },

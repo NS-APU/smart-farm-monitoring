@@ -107,6 +107,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `goToUserMenu(page, name)` | 関数 | `openUserMenu` で開き、名前が `name` に完全一致するメニュー項目（`menuitem`）をクリックする |
 | `logout(page)` | 関数 | `goToUserMenu(page, 'ログアウト')` |
 | `goToNotifications(page)` | 関数 | ヘッダーの、名前が「未読の通知」で始まるリンクをクリックする（通知の一覧は、メニューでなく、ヘッダーの通知のアイコンから開く） |
+| `showAllNotifications(page)` | 関数 | 通知の一覧で、「既読状態」を「すべて」（`ALL`）にし、URL が `readState=ALL` を含むことを確認する（既読状態の既定は「未読」のため、既読の通知を確かめるときに使う） |
 | `unreadBadge(page)`                                                                                | 関数     | ヘッダーの未読件数（`data-testid="unread-count"`）                                                                                                                                                                                                                                                  |
 | `confirmDialog(page, confirmLabel)`                                                                | 関数     | 確認ダイアログ（`confirm-dialog`）が表示されることを確認し、名前が `confirmLabel` に完全一致するボタンを押し、ダイアログが消えることを確認する                                                                                                                                                      |
 | `jstInput(iso)`                                                                                    | 関数     | ISO 日時を、日本時間の `datetime-local` の入力値（`YYYY-MM-DDTHH:mm`）へ変換する                                                                                                                                                                                                                    |
@@ -198,7 +199,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 
 | 名称                                      | 役割・主な引数                                                                                                                                                                        |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ApiNotification`（型） | `notificationId`、`kind`（`STATUS_CHANGE` \| `INGESTION_FAILURE`）、`viewpointId?`、`equipmentId?`、`sourceId?`、`status?`、`message`、`createdAt`、`readState`（`UNREAD` \| `READ`）、`memoCount`（通知に付いたメモの件数）、`progress?`（状態変化の通知だけ。`changes`〔`status`・`changedAt` の配列〕と `recovery`〔`recoveredAt`・`elapsedSeconds`。回復がなければ null〕。経過を示せないときは null） |
+| `ApiNotification`（型） | `notificationId`、`kind`（`STATUS_CHANGE` \| `INGESTION_FAILURE`）、`viewpointId?`、`equipmentId?`、`sourceId?`、`failedEquipmentIds?`・`failedEquipmentCount?`（取り込みの失敗・停止の通知の、失敗した設備と総数）、`status?`、`message`、`createdAt`、`readState`（`UNREAD` \| `READ`）、`memoCount`（通知に付いたメモの件数）、`progress?`（状態変化の通知だけ。`changes`〔`status`・`changedAt` の配列〕と `recovery`〔`recoveredAt`・`elapsedSeconds`。回復がなければ null〕。経過を示せないときは null） |
 | `seedAbnormalEnvironment(request)` | `seed(request, environmentData({ temperature: 40 }))`。温度 40℃（異常）の環境の値を入れて評価する（環境適応性（ハウス・センサー）とデータ活用度合い（ハウス）の通知が作られる） |
 | `failIngestion(request, sourceIds)` | ファイルサーバーを DOWN にし、各取り込み元へ `POST /ingestion/<sourceId>/run` を呼び、UP に戻す（取り込み失敗の通知を作る） |
 | `recoverIngestion(request, sourceIds)` | ファイルサーバーを UP に戻し、指定の取り込み元ごとに `POST /ingestion/<sourceId>/run` を呼ぶ（取り込みを回復させる。同じ失敗が続く間は再通知しないため、次の失敗を新しい出来事として通知させるには、回復の取り込みが要る） |

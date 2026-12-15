@@ -11,7 +11,8 @@ import type {
   NotificationKind,
   ReadState,
 } from '@smart-farm/shared/constants/status';
-import type { NotificationId, UserId } from '@smart-farm/shared/schemas/common';
+import type { EquipmentId, NotificationId, UserId } from '@smart-farm/shared/schemas/common';
+import { MAX_NOTIFICATION_FAILED_EQUIPMENT } from '@smart-farm/shared/constants/limits';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type {
   Notification,
@@ -102,6 +103,8 @@ export interface NotificationService {
     reason: string;
     situation?: IngestionNotificationSituation;
     failureKeys: readonly string[];
+    /** 失敗した（停止した）設備。通知に、先頭の 50 件と総数を持たせる（画面が、ハウス・設備の名称を示す）。省略・空は、持たせない */
+    equipmentIds?: readonly EquipmentId[];
   }): Promise<Notification | null>;
   /**
    * 回復した失敗の項目を、記録から消す（回復のあとの失敗を、新しい出来事として通知するため。D-38）。
@@ -204,11 +207,27 @@ function toNotificationItem(
       equipmentId: notification.equipmentId,
       sourceId: notification.sourceId,
       status: notification.status,
+      failedEquipmentIds: notification.failedEquipmentIds,
+      failedEquipmentCount: notification.failedEquipmentCount,
     }),
     message: notification.message,
     createdAt: notification.createdAt,
     readState: isRead ? 'READ' : 'UNREAD',
     memoCount,
+  };
+}
+
+/** 通知に持たせる、失敗した設備（重複を除き、先頭の上限まで。総数も持つ）。設備がなければ、項目を持たせない。 */
+function failedEquipmentFields(
+  equipmentIds: readonly EquipmentId[] | undefined,
+): Pick<Notification, 'failedEquipmentIds' | 'failedEquipmentCount'> {
+  const unique = [...new Set(equipmentIds ?? [])];
+  if (unique.length === 0) {
+    return {};
+  }
+  return {
+    failedEquipmentIds: unique.slice(0, MAX_NOTIFICATION_FAILED_EQUIPMENT),
+    failedEquipmentCount: unique.length,
   };
 }
 
@@ -442,6 +461,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       const created = await create({
         kind: 'INGESTION_FAILURE',
         sourceId: input.sourceId,
+        ...failedEquipmentFields(input.equipmentIds),
         message: buildIngestionFailureMessage(input.sourceName, input.reason, input.situation),
         dedupKey,
       });
