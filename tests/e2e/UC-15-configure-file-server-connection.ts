@@ -1,23 +1,23 @@
 /**
- * UC-15 取り込み元の接続設定（ファイルサーバーの HTTP）を、設備ごとに設定し、接続テスト・取り込みを行う（SC-10 設備のダイアログの「取り込み元の接続」・SC-11。
- * ADR-0022・ADR-0023・ADR-0026。FR-1.3、NFR-5.4）。
+ * UC-15 取り込み元の接続設定（ファイルサーバーの HTTP）を、設備ごとに設定し、接続テスト・取り込みを行う（SC-10 設備の「接続設定」ダイアログ・SC-11。
+ * ADR-0022・ADR-0023・ADR-0026・ADR-0031。FR-1.3、NFR-5.4）。
  *
  * ユースケースシナリオ（use-cases.md の UC-15 の基本フロー 1〜3）に対応する。
- *   1. 農作業者が、設備（ロボット・環境センサー）のダイアログで、接続先（プロトコル・ホスト・ポート・認証方式）を入力する（取得するファイルのパスも、設備ごと）
- *   2. システムが、設備を保存してから、接続を保存する
+ *   1. 農作業者が、設備（ロボット・環境センサー）の「接続設定」ダイアログで、接続先（プロトコル・ホスト・ポート・認証方式）を入力する（取得するファイルのパス・取得間隔・自動取り込みの有効/無効も、設備ごと）
+ *   2. システムが、取り込みの設定を保存してから、接続を保存する
  *   3. 農作業者が、その設備だけの接続テストを実行し、結果（成功、または、失敗の理由）を確認する
  *
  * 値の同値分割: 接続（未設定・設備ごと。接続方式の選択はない。HTTP のみ。ADR-0025。取り込み元の共通の接続は、廃止した）、プロトコル（HTTPS・HTTP。HTTP は警告）、ポート（省略・指定・不正）、
  * ホスト（正常・スキームつき）、設備のファイルパス（あり・なし・サーバーにない）、認証方式（なし・認証情報が未設定）、接続テスト（成功・ファイルなし）、
  * 取り込み（設備のファイルを、即時取得で取り込む）、コピー（同じ種別の設備から接続を写す。認証情報は写さない）、「接続を未設定に戻す」（解除。未設定に戻したあとは、取り込みが「接続先が設定されていません」で失敗する）、
- * 登録と同時の保存（設備は登録でき、接続の保存だけが失敗した場合）。
+ * 取り込みの設定の一部の成功（取り込みの設定は保存でき、接続の保存だけが失敗した場合）、登録のダイアログには、ファイルパス・取得間隔・接続の欄がないこと。
  * 認証情報の登録（D-47）: 認証方式（Basic）を選んで保存したあと、ユーザー名・パスワードを書き込み専用で登録し、
  * 「設定済み」と更新日時を示す。保存後は、値を再表示しない。登録した認証情報で、接続テストが成功する。
  * 内部のアドレスの拒否（SSRF の対策）は、E2E では、手元のサーバーに接続するため許可している（HTTP_FILE_SOURCE_ALLOW_PRIVATE）。
  * 拒否そのものは、単体テスト（address-guard・http-probe）と結合テストで確かめる。
  */
 
-import { showIngestionStatus, showIngestionLogs } from './support/pages.ts';
+import { openConnectionSettings, showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -99,32 +99,30 @@ test.beforeEach(() => {
   requests.length = 0;
 });
 
-/** 設備の修正のダイアログを開く（取り込みの「接続を設定・修正」のリンクと同じ URL）。接続の読み込みを待つ。 */
+/** 設備の「接続設定」のダイアログを開く（取り込み状況の「接続設定」のリンクと同じ URL）。接続の読み込みを待つ。 */
 async function openEquipmentDialog(
   page: Page,
   equipmentId: string = ROBOT_ID,
   user?: Parameters<typeof openAs>[2],
 ): Promise<void> {
-  await alignBrowserClock(page);
-  await openAs(page, `/settings/equipment?edit=${equipmentId}`, user);
-  await expect(page.getByTestId('equipment-edit')).toBeVisible();
-  await expect(page.getByTestId('equipment-connection')).toBeVisible();
-  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+  await openConnectionSettings(page, equipmentId, user);
 }
 
+const dialog = (page: Page) => page.getByTestId('connection-settings');
 const connection = (page: Page) => page.getByTestId('equipment-connection');
 const protocol = (page: Page) => connection(page).getByLabel('プロトコル');
 const host = (page: Page) => connection(page).getByLabel('ホスト名');
 const portInput = (page: Page) => connection(page).getByLabel('ポート番号');
 const authMethod = (page: Page) => connection(page).getByLabel('認証方式');
 const saveEquipment = (page: Page) =>
-  page.getByTestId('equipment-edit').getByRole('button', { name: '保存', exact: true });
+  dialog(page).getByRole('button', { name: '保存', exact: true });
 const testButton = (page: Page) => page.getByTestId('equipment-connection-test');
 const connectionResult = (page: Page) => page.getByTestId('equipment-connection-result');
 const unsetNote = (page: Page) => page.getByTestId('equipment-connection-unset');
 const credentialsBox = (page: Page) => page.getByTestId('equipment-credentials');
 const credentialsStatus = (page: Page) => page.getByTestId('equipment-credentials-status');
 const notice = (page: Page) => page.getByTestId('equipment-notice');
+const SAVED_NOTICE = '接続設定を保存しました';
 
 /** 設備（ロボット）に、取得するファイルのパスを設定する（取得するファイルは、設備ごと。ADR-0023）。 */
 async function setRobotFilePath(request: APIRequestContext, sourceFilePath: string): Promise<void> {
@@ -167,15 +165,15 @@ async function fillConnection(page: Page, overrides: { auth?: string } = {}) {
   await authMethod(page).selectOption(overrides.auth ?? 'NONE');
 }
 
-/** 接続を入力して、設備のダイアログの「保存」を押す。保存すると、ダイアログは閉じる（「修正しました」）。 */
+/** 接続を入力して、「接続設定」の「保存」を押す。保存すると、ダイアログは閉じる（「接続設定を保存しました」）。 */
 async function fillAndSave(page: Page, overrides: { auth?: string } = {}): Promise<void> {
   await fillConnection(page, overrides);
   await saveEquipment(page).click();
-  await expect(notice(page)).toHaveText('修正しました');
-  await expect(page.getByTestId('equipment-edit')).toHaveCount(0);
+  await expect(notice(page)).toHaveText(SAVED_NOTICE);
+  await expect(dialog(page)).toHaveCount(0);
 }
 
-test.describe('基本フロー: 設備のダイアログで接続設定を入力・保存し、その設備だけの接続テストで結果を確認する', () => {
+test.describe('基本フロー: 「接続設定」のダイアログで接続設定を入力・保存し、その設備だけの接続テストで結果を確認する', () => {
   test('既定は、接続が未設定（案内と、空の入力）。接続方式の選択はない。ファイルのパスと接続の案内を示す', async ({
     page,
     request,
@@ -197,8 +195,65 @@ test.describe('基本フロー: 設備のダイアログで接続設定を入力
     await expect(page.getByTestId('equipment-file-path-guide')).toContainText(
       'ファイルのパスを設定すると、取り込みの対象になります',
     );
-    await expect(page.getByTestId('equipment-edit').getByLabel('ファイルパス')).toBeVisible();
+    await expect(dialog(page).getByLabel('ファイルパス')).toBeVisible();
+    // 設備の登録・修正のダイアログにあった項目は、ここにある。自動取り込みは、既定で有効
+    await expect(connection(page).locator('legend')).toHaveText('取り込みの設定');
+    await expect(page.getByTestId('connection-settings-target')).toContainText('ROBOT-01');
+    await expect(dialog(page).getByLabel('取得間隔')).toBeVisible();
+    await expect(page.getByTestId('connection-auto-ingest')).toBeChecked();
+    // 入力欄のヒントは、「？」を押すと開く
+    await expect(dialog(page).locator('.field-hint')).toHaveCount(0);
+    await dialog(page)
+      .getByRole('button', { name: /^ホスト名.*の説明$/ })
+      .click();
+    await expect(dialog(page)).toContainText('スキーム（https://）・ポート・パスは含めません');
     await shot(page, testInfo, 'uc15-connection-unset');
+  });
+
+  test('ファイルパス・取得間隔・自動取り込みを変えて保存すると、設備に保存される（再び開いても保持され、設備の一覧・取り込み状況にも反映される）', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openEquipmentDialog(page);
+
+    await dialog(page).getByLabel('ファイルパス').fill(FILE_PATH);
+    await dialog(page).getByLabel('取得間隔').selectOption('60');
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await saveEquipment(page).click();
+
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.getByRole('row').filter({ hasText: ROBOT_ID })).toContainText(FILE_PATH);
+    await openEquipmentDialog(page);
+    await expect(dialog(page).getByLabel('ファイルパス')).toHaveValue(FILE_PATH);
+    await expect(dialog(page).getByLabel('取得間隔')).toHaveValue('60');
+    await expect(page.getByTestId('connection-auto-ingest')).not.toBeChecked();
+    await page.goto('/settings/ingestion');
+    await expect(page.getByTestId(`equipment-path-${ROBOT_ID}`)).toHaveText(FILE_PATH);
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
+    await expect(page.getByTestId(`equipment-auto-${SENSOR_ID}`)).toHaveText('有効');
+  });
+
+  test('「接続設定」は、設備の一覧のロボット・環境センサーの行から開く（ハウスの行にはない）。保存せずに閉じると、変更しない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await alignBrowserClock(page);
+    await openAs(page, '/settings/equipment');
+
+    await expect(page.getByTestId(`equipment-connect-${HOUSE_ID}`)).toHaveCount(0);
+    await expect(page.getByTestId(`equipment-connect-${SENSOR_ID}`)).toBeVisible();
+    await page.getByTestId(`equipment-connect-${ROBOT_ID}`).click();
+    await expect(dialog(page)).toBeVisible();
+    await dialog(page).getByLabel('ファイルパス').fill(FILE_PATH);
+    await dialog(page).getByRole('button', { name: 'キャンセル' }).click();
+
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    await page.goto('/settings/ingestion');
+    await expect(page.getByTestId(`equipment-nopath-${ROBOT_ID}`)).toBeVisible();
   });
 
   test('接続を保存すると、再読み込みしても保持される。接続テストに成功し、テスト用サーバーには、設備のファイルの有無の確認（HEAD）だけが届く', async ({
@@ -331,12 +386,12 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
       '1〜65535',
     );
     await expect(notice(page)).toHaveCount(0);
-    await expect(page.getByTestId('equipment-edit')).toBeVisible();
+    await expect(dialog(page)).toBeVisible();
     // 入力を直すと、保存できる
     await host(page).fill('127.0.0.1');
     await portInput(page).fill(String(port));
     await saveEquipment(page).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
   });
 
   test('設備のファイルがサーバーにないとき（404）は、「ファイルが見つかりません」を示す。接続先・ファイルパスは、表示しない', async ({
@@ -372,7 +427,7 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
     );
     await expect(credentialsBox(page)).toHaveCount(0);
     await saveEquipment(page).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
     await openEquipmentDialog(page);
     await expect(credentialsStatus(page)).toContainText('未設定');
 
@@ -437,7 +492,7 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
     await shot(page, testInfo, 'uc15-credentials');
   });
 
-  test('認証方式を変えて、まだ保存していないときは、先に設備を保存するよう案内し、認証情報を登録できない', async ({
+  test('認証方式を変えて、まだ保存していないときは、先に接続を保存するよう案内し、認証情報を登録できない', async ({
     page,
     request,
   }) => {
@@ -448,7 +503,7 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
 
     await authMethod(page).selectOption('BEARER');
 
-    await expect(page.getByTestId('equipment-credentials-unsaved')).toContainText('先に設備を保存');
+    await expect(page.getByTestId('equipment-credentials-unsaved')).toContainText('先に接続を保存');
     await expect(page.getByTestId('equipment-credentials-save')).toBeDisabled();
   });
 
@@ -519,7 +574,7 @@ test.describe('コピー: 同じ種別の既存設備から、接続を写す（
     await shot(page, testInfo, 'uc15-connection-copied');
 
     await saveEquipment(page).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
 
     // 保存した接続は、写した内容。認証情報は、写していない（コピー元は、設定済みのまま）
     await openEquipmentDialog(page);
@@ -609,7 +664,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
   });
 });
 
-test.describe('登録と同時の保存: ロボットを登録するときに、接続も保存する', () => {
+test.describe('登録と接続設定: ファイルパス・取得間隔・接続は、登録のダイアログにはなく、登録したあと、「接続設定」で設定する', () => {
   async function openRegisterDialog(page: Page): Promise<void> {
     await alignBrowserClock(page);
     await openAs(page, '/settings/equipment');
@@ -624,37 +679,114 @@ test.describe('登録と同時の保存: ロボットを登録するときに、
     await form.getByLabel('設備ID').fill(ROBOT_2_ID);
     await form.getByLabel('名称').fill(ROBOT_2_NAME);
     await form.getByLabel('データ上の識別子').fill(ROBOT_EXTERNAL_ID.replace('01', '02'));
-    await form.getByLabel('ファイルパス').fill(FILE_PATH);
   }
 
-  test('接続を入力して登録すると、設備と、設備ごとの接続の両方を保存する', async ({
+  /** 登録したロボット（ROBOT-02）の「接続設定」を、一覧のボタンから開く。 */
+  async function openRegisteredConnection(page: Page): Promise<void> {
+    await page.getByTestId(`equipment-connect-${ROBOT_2_ID}`).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+  }
+
+  test('登録のダイアログには、ファイルパス・取得間隔・接続の欄がなく、登録したあとに「接続設定」で設定する旨の案内がある', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openRegisterDialog(page);
+    const form = page.getByRole('form', { name: 'ロボット・環境センサーを登録' });
+
+    await expect(form.getByLabel('ファイルパス')).toHaveCount(0);
+    await expect(form.getByLabel('取得間隔')).toHaveCount(0);
+    await expect(form.getByLabel('自動取り込みを有効にする')).toHaveCount(0);
+    await expect(page.getByTestId('equipment-connection')).toHaveCount(0);
+    await expect(page.getByTestId('equipment-file-path-guide')).toHaveCount(0);
+    await expect(page.getByTestId('equipment-connection-after-register')).toHaveText(
+      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します',
+    );
+  });
+
+  test('設備の修正のダイアログにも、ファイルパス・取得間隔・接続の欄はない。修正しても、設備のファイルパス・取得間隔・自動取り込みは変わらない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await setRobotFilePath(request, FILE_PATH);
+    await apiOk(request, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      sourceFilePath: FILE_PATH,
+      intervalMinutes: 60,
+      autoIngestEnabled: false,
+    });
+    await alignBrowserClock(page);
+    await openAs(page, `/settings/equipment?edit=${ROBOT_ID}`);
+    const edit = page.getByTestId('equipment-edit');
+    await expect(edit).toBeVisible();
+
+    await expect(edit.getByLabel('ファイルパス')).toHaveCount(0);
+    await expect(edit.getByLabel('取得間隔')).toHaveCount(0);
+    await expect(page.getByTestId('equipment-connection')).toHaveCount(0);
+    await edit.getByLabel('名称').fill('改名ロボット');
+    await edit.getByRole('button', { name: '保存', exact: true }).click();
+
+    await expect(notice(page)).toHaveText('修正しました');
+    const tree = await apiOk<{
+      facilities: {
+        children: {
+          equipmentId: string;
+          name: string;
+          sourceFilePath?: string;
+          intervalMinutes?: number;
+          autoIngestEnabled?: boolean;
+        }[];
+      }[];
+    }>(request, 'GET', '/equipment');
+    const robot = tree.facilities
+      .flatMap((facility) => facility.children)
+      .find((item) => item.equipmentId === ROBOT_ID);
+    expect(robot).toMatchObject({
+      name: '改名ロボット',
+      sourceFilePath: FILE_PATH,
+      intervalMinutes: 60,
+      autoIngestEnabled: false,
+    });
+  });
+
+  test('登録したロボットに、「接続設定」で、ファイルパス・接続を設定して保存できる', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await openRegisterDialog(page);
     await fillRobot(page);
-    await expect(connection(page)).toBeVisible();
-    await expect(unsetNote(page)).toBeVisible();
-    await fillConnection(page);
 
     await page.getByRole('button', { name: '登録する' }).click();
 
     await expect(notice(page)).toHaveText('登録しました');
+    await expect(page.getByTestId('equipment-next-step')).toContainText('一覧の「接続設定」で');
+    await openRegisteredConnection(page);
+    await dialog(page).getByLabel('ファイルパス').fill(FILE_PATH);
+    await fillConnection(page);
+    await saveEquipment(page).click();
+
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
     await page.goto('/settings/ingestion');
     await expect(page.getByTestId(`equipment-path-${ROBOT_2_ID}`)).toHaveText(FILE_PATH);
     await expect(page.getByTestId(`equipment-target-${ROBOT_2_ID}`)).toHaveText(
       `http://127.0.0.1:${String(port)}`,
     );
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_2_ID}`)).toHaveText('有効');
   });
 
-  test('設備は登録できて、接続の保存だけが失敗したときは、その旨を示す。やり直すと、設備を重ねて登録せず、接続を保存する', async ({
+  test('取り込みの設定は保存できて、接続の保存だけが失敗したときは、その旨を示し、ダイアログは開いたまま。やり直すと、接続を保存する', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
-    await openRegisterDialog(page);
-    await fillRobot(page);
+    await addSecondRobot(request);
+    await alignBrowserClock(page);
+    await openAs(page, '/settings/equipment');
+    await openRegisteredConnection(page);
+    await dialog(page).getByLabel('ファイルパス').fill(FILE_PATH);
     await fillConnection(page);
     // 接続の保存だけを、一度、失敗させる（保管先の障害の再現）
     let failNext = true;
@@ -673,34 +805,27 @@ test.describe('登録と同時の保存: ロボットを登録するときに、
       await route.continue();
     });
 
-    await page.getByRole('button', { name: '登録する' }).click();
+    await saveEquipment(page).click();
 
     await expect(page.getByTestId('equipment-partial')).toContainText(
-      '設備は登録しました。取り込み元の接続は、保存できませんでした',
+      '取り込みの設定は保存しました。接続は、保存できませんでした',
     );
-    // 設備は、登録されている
-    const tree = await apiOk<{ facilities: { children: { equipmentId: string }[] }[] }>(
-      request,
-      'GET',
-      '/equipment',
-    );
+    await expect(dialog(page)).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
+    // 取り込みの設定（ファイルパス）は、保存されている
+    const tree = await apiOk<{
+      facilities: { children: { equipmentId: string; sourceFilePath?: string }[] }[];
+    }>(request, 'GET', '/equipment');
     expect(
-      tree.facilities.flatMap((facility) => facility.children).map((item) => item.equipmentId),
-    ).toContain(ROBOT_2_ID);
-
-    await page.getByRole('button', { name: '登録する' }).click();
-
-    await expect(notice(page)).toHaveText('登録しました');
-    const after = await apiOk<{ facilities: { children: { equipmentId: string }[] }[] }>(
-      request,
-      'GET',
-      '/equipment',
-    );
-    expect(
-      after.facilities
+      tree.facilities
         .flatMap((facility) => facility.children)
-        .filter((item) => item.equipmentId === ROBOT_2_ID),
-    ).toHaveLength(1);
+        .find((item) => item.equipmentId === ROBOT_2_ID)?.sourceFilePath,
+    ).toBe(FILE_PATH);
+
+    await saveEquipment(page).click();
+
+    await expect(notice(page)).toHaveText(SAVED_NOTICE);
+    await expect(dialog(page)).toHaveCount(0);
     await page.goto('/settings/ingestion');
     await expect(page.getByTestId(`equipment-target-${ROBOT_2_ID}`)).toHaveText(
       `http://127.0.0.1:${String(port)}`,
@@ -708,8 +833,8 @@ test.describe('登録と同時の保存: ロボットを登録するときに、
   });
 });
 
-test.describe('SC-11 から、設備のダイアログへ（接続を設定・修正）', () => {
-  test('設備ごとの表の「接続を設定・修正」から、その設備のダイアログを開く。接続テストは、その設備だけ', async ({
+test.describe('SC-11 から、設備の「接続設定」へ', () => {
+  test('設備ごとの表の「接続設定」から、その設備の「接続設定」ダイアログを開く。接続テストは、その設備だけ', async ({
     page,
     request,
   }) => {
@@ -721,10 +846,12 @@ test.describe('SC-11 から、設備のダイアログへ（接続を設定・�
 
     await expect(await testEquipmentConnection(page, ROBOT_ID)).toHaveText('接続できました');
     expect(requests).toEqual([`HEAD ${FILE_PATH}`]);
+    await expect(page.getByTestId(`equipment-configure-${ROBOT_ID}`)).toHaveText('接続設定');
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
 
-    await expect(page).toHaveURL(new RegExp(`/settings/equipment\\?edit=${ROBOT_ID}$`));
-    await expect(page.getByRole('dialog')).toHaveAccessibleName(/ロボット（ROBOT-01）を修正/);
+    await expect(page).toHaveURL(new RegExp(`/settings/equipment\\?connect=${ROBOT_ID}$`));
+    await expect(page.getByRole('dialog')).toHaveAccessibleName(/接続設定/);
+    await expect(page.getByTestId('connection-settings-target')).toContainText('ROBOT-01');
     await expect(host(page)).toHaveValue('127.0.0.1');
   });
 });

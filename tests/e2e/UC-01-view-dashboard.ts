@@ -12,7 +12,13 @@
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { HOUSE_ID, alignBrowserClock, apiOk, setEquipmentInterval } from './support/app.ts';
+import {
+  HOUSE_ID,
+  alignBrowserClock,
+  apiOk,
+  setEquipmentAutoIngest,
+  setEquipmentInterval,
+} from './support/app.ts';
 import { assignPlaceholderPaths } from './support/http-files.ts';
 import { gotoAuthenticated, loginViaUi } from './support/helpers.ts';
 import {
@@ -1070,13 +1076,12 @@ test.describe('手動のみの運用（自動取り込みが有効でない間�
         },
       ],
     });
-    const setEnabled = (isEnabled: boolean) =>
-      apiOk(request, 'PUT', '/ingestion/settings', {
-        sources: ['robot', 'environment-sensor'].map((sourceId) => ({
-          sourceId,
-          isEnabled,
-        })),
-      });
+    // 自動取り込みの有効／無効は、設備ごとの設定（ロボット・環境センサーの両方を切り替える）
+    const setEnabled = async (autoIngestEnabled: boolean): Promise<void> => {
+      for (const equipmentId of [ROBOT, SENSOR]) {
+        await setEquipmentAutoIngest(request, equipmentId, autoIngestEnabled);
+      }
+    };
 
     // 自動取り込みが有効（既定）: 自動取り込みのデータが古いため、警告する（帯は既定で閉じ、見出し行のバッジで知らせる。開くと、警告が見える）
     await openDashboard(page);

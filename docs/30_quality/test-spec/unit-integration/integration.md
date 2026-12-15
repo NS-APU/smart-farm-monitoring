@@ -138,7 +138,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-041 | PUT /push-subscription: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
 | I-api-042 | DELETE /push-subscription: 未認証・無効なトークンは 401                    | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で DELETE /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED       |
 | I-api-043 | GET /ingestion/settings: 未認証・無効なトークンは 401                      | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/ingestion/settings に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED         |
-| I-api-044 | PUT /ingestion/settings: 未認証・無効なトークンは 401                      | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/ingestion/settings に送る（必要な権限: ingestion:configure。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED        |
+| I-api-044 | PUT /ingestion/equipment/{equipmentId}/settings: 未認証・無効なトークンは 401                      | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/ingestion/equipment/x/settings に送る（必要な権限: ingestion:configure。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED        |
 | I-api-045 | POST /ingestion/:sourceId/test: 未認証・無効なトークンは 401               | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/ingestion/x/test に送る（必要な権限: ingestion:run。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED               |
 | I-api-046 | POST /ingestion/:sourceId/run: 未認証・無効なトークンは 401                | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/ingestion/x/run に送る（必要な権限: ingestion:run。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED                |
 | I-api-047 | GET /ingestion/logs: 未認証・無効なトークンは 401                          | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/ingestion/logs に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED             |
@@ -182,7 +182,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-079 | PUT /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
 | I-api-080 | DELETE /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                    | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、DELETE /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                  |
 | I-api-081 | GET /ingestion/settings: 権限がないロールは 403、権限があるロールは認可を通る                      | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/ingestion/settings を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                    |
-| I-api-082 | PUT /ingestion/settings: 権限がないロールは 403、権限があるロールは認可を通る                      | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/ingestion/settings を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: ingestion:configure。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持たないため、401 または 403 になる（「401・403 ではない」が偽であることを検証） |
+| I-api-082 | PUT /ingestion/equipment/{equipmentId}/settings: 権限がないロールは 403、権限があるロールは認可を通る                      | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/ingestion/equipment/x/settings を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: ingestion:configure。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持たないため、401 または 403 になる（「401・403 ではない」が偽であることを検証） |
 | I-api-083 | POST /ingestion/:sourceId/test: 権限がないロールは 403、権限があるロールは認可を通る               | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/ingestion/x/test を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: ingestion:run。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持つため 401・403 ではない                                                              |
 | I-api-084 | POST /ingestion/:sourceId/run: 権限がないロールは 403、権限があるロールは認可を通る                | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/ingestion/x/run を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: ingestion:run。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持つため 401・403 ではない                                                               |
 | I-api-085 | GET /ingestion/logs: 権限がないロールは 403、権限があるロールは認可を通る                          | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/ingestion/logs を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                        |
@@ -259,7 +259,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | --- | --- | --- |
 | I-api-125 | 認証（UC-13） | ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（SC-01-3） |
 | I-api-126 | 認証（UC-13） | ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
-| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
+| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
 
@@ -844,6 +844,26 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-equipment-deletion-api-008 | 削除中の設備のデータ（削除ジョブが消すまで、画面に出さない） | 手動入力の一覧に、削除中の設備の入力を出さず、その入力の修正・削除は、見つからない（404） |
 | I-equipment-deletion-api-009 | 削除中の設備のデータ（削除ジョブが消すまで、画面に出さない） | 設備を削除する前の手動入力・その変更履歴は、ジョブが、削除する（変更履歴の「手動入力」の履歴に、残らない） |
 
+## `tests/integration/equipment-auto-ingest.test.ts`
+
+### 概要
+
+設備ごとの自動取り込みの有効・無効（ADR-0031）の結合テスト。 ロボット・センサーごとに持つ。省略は、有効。ハウスは持てない。設備の修正（`PUT /equipment/{id}`）で省略したときは、いまの設定のまま。変更履歴に残す。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-equipment-auto-ingest-001 | 登録 | 自動取り込み（〈…〉）を指定して、ロボット・センサーを登録できる。応答に含まれる |
+| I-equipment-auto-ingest-002 | 登録 | 省略すると、持たない（有効として扱う） |
+| I-equipment-auto-ingest-003 | 登録 | ハウスには、指定できない（400） |
+| I-equipment-auto-ingest-004 | 設備の修正（PUT /equipment/{id}） | 自動取り込みを省略すると、いまの設定のまま（既定には戻さない） |
+| I-equipment-auto-ingest-005 | 設備の修正（PUT /equipment/{id}） | 指定すると、変更できる |
+| I-equipment-auto-ingest-006 | 設備の修正（PUT /equipment/{id}） | ハウスには、指定できない（400） |
+| I-equipment-auto-ingest-007 | 変更履歴 | 取り込みの設定の変更で、自動取り込みの前後の値を残す |
+
 ## `tests/integration/equipment-interval.test.ts`
 
 ### 概要
@@ -1080,7 +1100,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-070 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | ロボット・センサーとも自動取り込みが有効でなければ、警告せず（古い・未取得にしない）、最終の手動入力の日時を返す。以前の自動取り込みのデータが古くても、警告しない |
 | I-evaluation-notification-071 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 手動入力がまだなければ、最終の手動入力は、なし（null）。論理削除した手動入力は、数えない。警告はしない |
 | I-evaluation-notification-072 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 一部の種別だけ有効なら、有効な設備だけで、従来どおり判定する（無効な種別の設備は、判定しない）。無効な種別の設備を選べば、手動のみ |
-| I-evaluation-notification-073 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | HTTP は、設備ごとのファイルパスがない設備は、取り込み元が有効でも、手動のみ（取得されないため）。パスがある設備は、従来どおり |
+| I-evaluation-notification-073 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | HTTP は、設備ごとのファイルパスがない設備は、自動取り込みが有効でも、手動のみ（取得されないため）。パスがある設備は、従来どおり |
 | I-evaluation-notification-074 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 自動取り込みが有効な間は、従来どおり（手動入力は、判定に含めない。最終の手動入力は、なし） |
 | I-evaluation-notification-075 | ダッシュボード（UC-01） > 設備ごとの「古い」の基準（ADR-0016 の D-12） | 設備ごとに、その設備の取得間隔 × 3（既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）で判定する。ハウスは、配下のいずれかが古ければ、古い |
 | I-evaluation-notification-076 | ダッシュボード（UC-01） > 設備ごとの「古い」の基準（ADR-0016 の D-12） | 設備の取得間隔を変えると、その設備の基準が変わる（ロボットを 1 時間にすると 180 分） |
@@ -1193,7 +1213,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-short-basis-013 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 設定の倍数（STALE_AFTER_INTERVALS）に従う。倍数を 10 にすると、センサーの上限は 50 分（40 分は古くない・51 分は古い） |
 | I-evaluation-short-basis-014 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 設備ごとの取得間隔に従う。センサーを 15 分間隔にすると、上限は 45 分 |
 | I-evaluation-short-basis-015 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 手動入力だけの設備（取得先がない）は、24 時間の窓の中の最新の値を使う。古いデータにはならない |
-| I-evaluation-short-basis-016 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 取り込み元が無効なら、取得先があっても、手動入力だけの運用と同じ（24 時間の窓） |
+| I-evaluation-short-basis-016 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 設備の自動取り込みが無効なら、取得先があっても、手動入力だけの運用と同じ（24 時間の窓） |
 | I-evaluation-short-basis-017 | 最新の値の古さの上限（その設備の「データが古い」の基準。計測日時から数える） | 配下に設備がなく、ハウス自身の観測値で評価するときは、24 時間の窓（上限を設けない） |
 
 ## `tests/integration/facility-access.test.ts`
@@ -1470,8 +1490,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-http-file-source-002 | 接続設定の保存（設備ごと） | 接続方式 MOCK（廃止。ADR-0025）は、設備の接続に保存できない（検証エラー）。保存済みの設定は、変わらない |
 | I-http-file-source-003 | 接続設定の保存（設備ごと） | 以前に保存された取り込み元の接続（接続方式 MOCK）は、無視される。取り込み設定を取得できる（設備の接続は、未設定） |
 | I-http-file-source-004 | 接続設定の保存（設備ごと） | HTTP の接続設定を保存でき、変更履歴に残る。値（パスワードなど）は、含まれない |
-| I-http-file-source-005 | 接続設定の保存（設備ごと） | 取り込み元の設定（有効／無効）の保存は、設備ごとの接続を変えない。旧項目（connection・connectionRef）を送っても、無視される |
-| I-http-file-source-006 | 接続設定の保存（設備ごと） | 取り込み元の設定は、{ sourceId, isEnabled } だけで保存できる |
+| I-http-file-source-005 | 接続設定の保存（設備ごと） | 設備ごとの取り込みの設定の保存は、設備ごとの接続を変えない。本文に旧項目（connection）を含めても、無視される（取り込み元の設定にも残らない）。取り込みの設定の応答に、設備ごとの自動取り込み（`autoIngestEnabled`）が出る |
 | I-http-file-source-007 | 接続設定の保存（設備ごと） | 不正な接続設定（〈…〉）は、保存しない |
 | I-http-file-source-008 | 接続設定の保存（設備ごと） | 内部のアドレス（〈…〉）は、接続先に指定できない（SSRF の対策） |
 | I-http-file-source-009 | 接続設定の保存（設備ごと） | HTTP_FILE_SOURCE_ALLOW_PRIVATE を指定すると、内部のアドレスも指定できる（ローカル・テスト用） |
@@ -1585,7 +1604,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-per-equipment-005 | 接続方式 HTTP（設備ごとのファイル） | ファイルパスのない設備・削除済みの設備は、取り込まない（取り込みの記録も、更新しない） |
 | I-ingestion-per-equipment-006 | 接続方式 HTTP（設備ごとのファイル） | 接続できなかった場合も、開始の日時を更新する（間隔が来るまで、再試行しない） |
 | I-ingestion-per-equipment-007 | 接続方式 HTTP（設備ごとのファイル） | 即時取得（runSource）は、間隔に関係なく、その取り込み元のすべての設備を取り込み、開始の日時を更新する。そのあとの、定期の実行は、間隔が来るまで、動かない |
-| I-ingestion-per-equipment-008 | 接続方式 HTTP（設備ごとのファイル） | 無効にした取り込み元は、動かさず、その設備の記録も、更新しない |
+| I-ingestion-per-equipment-008 | 接続方式 HTTP（設備ごとのファイル） | 自動取り込みを無効にした設備は、動かさず、その設備の記録も、更新しない |
 | I-ingestion-per-equipment-009 | 取り込みログは、設備ごと。空振りは残さず、設備ごとの最終の実行を持つ（ADR-0016 の D-48） | 新しいデータがあった設備ごとに、ログを 1 件ずつ残す（設備・取り込み元・件数・結果・ハウス） |
 | I-ingestion-per-equipment-010 | 取り込みログは、設備ごと。空振りは残さず、設備ごとの最終の実行を持つ（ADR-0016 の D-48） | 空振り（新しいデータがない成功）は、ログに残さない。設備ごとの最終の実行（開始・終了・結果）は、更新し、最後にデータが取れた日時は、そのまま |
 | I-ingestion-per-equipment-011 | 取り込みログは、設備ごと。空振りは残さず、設備ごとの最終の実行を持つ（ADR-0016 の D-48） | 接続できない失敗は、設備に結びつかないため、取り込み元ごとに 1 件（設備の指定なし）。設備ごとの最終の実行は、失敗にする |
@@ -1615,9 +1634,9 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-008 | データ供給の停止の検知（無音の停止） | 新しいデータが届いて回復したあと、再び止まったら、新しい出来事として通知する |
 | I-ingestion-reliability-009 | データ供給の停止の検知（無音の停止） | 一度もデータを取り込んでいない取り込み元（未取得）は、通知しない |
 | I-ingestion-reliability-010 | データ供給の停止の検知（無音の停止） | 環境変数で、停止の通知を無効にできる |
-| I-ingestion-reliability-011 | データ供給の停止の検知（無音の停止） | 無効にした取り込み元は、停止していても通知しない |
+| I-ingestion-reliability-011 | データ供給の停止の検知（無音の停止） | 自動取り込みを無効にした設備は、停止していても通知しない |
 | I-ingestion-reliability-012 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 設備ごとの基準（その設備の取得間隔 × 3、最低 3 分）で判定する。既定のロボット 1 分は、3 分を超えたら通知する（取り込み元の最長の間隔に引きずられない） |
-| I-ingestion-reliability-013 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 自動取り込みの対象でない設備（HTTP で、設備ごとのファイルパスがない）は、取り込み元が有効でも、停止を通知しない（手動のみの運用）。ファイルパスがあれば、通知する |
+| I-ingestion-reliability-013 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 自動取り込みの対象でない設備（HTTP で、設備ごとのファイルパスがない）は、自動取り込みが有効でも、停止を通知しない（手動のみの運用）。ファイルパスがあれば、通知する |
 | I-ingestion-reliability-014 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 最低 3 分: 3 分までは通知しない（境界） |
 | I-ingestion-reliability-015 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 設備の取得間隔を長くすると、その設備の基準が延びる（ロボットを 30 分にすると、89 分は通知せず、91 分は通知する） |
 | I-ingestion-reliability-016 | データ供給の停止の検知: 設備ごとの基準（ADR-0016 の D-12） | 同じ種別の別の設備が新しくても、止まった設備は通知する（取り込み元の最終ではなく、設備ごと） |
@@ -1755,10 +1774,10 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-ingestion-021 | 実行中の取り込み元を重ねて実行すると、競合（二重実行の防止）にする                                                     | 前提: `robot/robot-sample-001.json` を置き、ファイルサーバーを mode=SLOW・delayMs=10 にする。操作: `runSource('robot')` を 2 つ同時に実行（`Promise.allSettled`）。期待結果: fulfilled が 1 件。rejected の理由が AppError で、code=CONFLICT。                                                                                                                                                     |
 | I-ingestion-023 | スケジューラからの実行: 取得間隔が来た取り込み元だけ実行する                                                           | 前提: `robot/robot-sample-001.json` を robot に、`environment-sensor/sensor-sample-001.json` を environment-sensor に置く（ファイルを持つ設備がある取り込み元だけが対象）。ロボット・センサーの設備の intervalMinutes を 15 にする。操作: `runDueSources` を (1) 最初、(2) 直後、(3) 時計を 14 分進めて、(4) さらに 1 分進めて（計 15 分）の順に呼ぶ。期待結果: (1) 要約の sourceId を整列して ['environment-sensor', 'robot']。(2) 空配列。(3) 空配列。(4) 2 件。                                                             |
 | I-ingestion-024 | スケジューラからの実行: ある取り込み元が想定外のエラーで失敗しても、他の取り込み元は実行し、エラーは呼び出し元へ伝える | 前提: `build` で、ファイル一覧が空のスタブと、robot-json の FormatProfile だけ返さない（undefined）レジストリを使う。設備（ハウス・ロボット・センサー）を、ロボット・センサーに sourceFilePath を設定して保存する。操作: `runDueSources`。期待結果: code=INTERNAL_ERROR で reject。設備ごとの最終の実行（`ingestion.listEquipmentRuns()`）に、SENSOR-T1 はあり、ROBOT-T1 はない（ロボットが失敗しても、環境センサーは実行された）。environment-sensor のログ（`listLogs({sourceId:'environment-sensor'})`）は 0 件（ファイルがなく、新しいデータもないため）。                             |
-| I-ingestion-025 | 無効にした取り込み元は、スケジューラから実行しない                                                                     | 前提: robot・environment-sensor にフィクスチャ（`robot/robot-sample-001.json`・`environment-sensor/sensor-sample-001.json`）を置く。`ingestionSettings.listSources` の取り込み元を、robot だけ isEnabled=true、他は false にして `saveSources`。操作: `runDueSources`。期待結果: 要約の sourceId が ['robot']。                                                                                                                                                                        |
+| I-ingestion-025 | 自動取り込みを無効にした設備は、スケジューラから実行しない（有効な設備のある取り込み元だけ動く） | 前提: robot・environment-sensor にフィクスチャ（`robot/robot-sample-001.json`・`environment-sensor/sensor-sample-001.json`）を置く。環境センサーの設備の `autoIngestEnabled` を false にする。操作: `runDueSources`。期待結果: 要約の sourceId が ['robot']。 |
 | I-ingestion-026 | FormatProfile が見つからない設定は、内部の設定の誤りとして扱う                                                         | 前提: すべての取り込み元の profileId を 'none' にして `saveSources`。操作: `runSource('robot')`。期待結果: code=INTERNAL_ERROR で reject。                                                                                                                                                                                                                   |
 | I-ingestion-027 | 取り込み後の評価が失敗しても、取り込みの結果は成功のままにする                                                         | 前提: `robot/robot-sample-001.json` を置き、`evaluationService.evaluateAffected` を、Error('評価の失敗') で reject するようにスパイ。操作: `runSource('robot')`。期待結果: 要約の result=SUCCESS。`evaluateAffected` が呼ばれている。                                                                                                                                        |
-| I-ingestion-028 | 取り込み設定の保存がなければ既定の取り込み元（ロボット・環境センサー）を返し、保存した設定を優先する                   | 前提: `withEquipment`（取り込み設定の保存なし。接続設定を保存する HTTP の準備〔`withHttpFiles`〕は使わない）。操作: `listSources`（既定）。先頭（robot）の isEnabled を false にした 1 件だけを `saveSources` し、再び `listSources`。期待結果: 既定は [sourceId, isEnabled] が [['robot', true], ['environment-sensor', true]]。保存後は、変更した 1 件だけの配列（`{...robot, isEnabled: false}`）と等しい。 |
+| I-ingestion-028 | 取り込み設定の保存がなければ既定の取り込み元（ロボット・環境センサー）を返し、保存した設定を優先する | 前提: `withEquipment`（取り込み設定の保存なし。接続設定を保存する HTTP の準備〔`withHttpFiles`〕は使わない）。操作: `listSources`（既定）。先頭（robot）の profileId を変えた 1 件だけを `saveSources` し、再び `listSources`。期待結果: 既定は sourceId が ['robot', 'environment-sensor']。保存後は、変更した 1 件だけの配列と等しい。 |
 
 #### 取り込みの境界（スタブのファイル取得）
 
@@ -2146,22 +2165,19 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID                   | テスト名                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-119 | 取り込み元の設定と状況（解釈に使う仕様の版・状態、最終の取得）を返す。認証情報の値は含めない | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置き、`POST /ingestion/robot/run` で取り込む。操作: `GET /ingestion/settings`。期待結果: sources の sourceId が ['robot', 'environment-sensor']。robot が connectionRef=FILE_SERVER_MOCK・intervalMinutes=15・isEnabled=true・isRunning=false・formatProfile={versionLabel:'robot-json@0.1.0(PROVISIONAL)', status:'PROVISIONAL'}・lastStartedAt と lastSuccessAt が TEST_NOW の ISO 文字列。environment-sensor は lastStartedAt=null・lastSuccessAt=null。（「認証情報の値は含めない」ことの確認はコードにない） |
+| I-management-api-119 | 取り込み元の設定と状況（解釈に使う仕様の版・状態、最終の取得）を返す。認証情報の値は含めない | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置き、`POST /ingestion/robot/run` で取り込む。操作: `GET /ingestion/settings`。期待結果: sources の sourceId が ['robot', 'environment-sensor']。robot が isRunning=false・formatProfile={versionLabel:'robot-json@0.1.0(PROVISIONAL)', status:'PROVISIONAL'}・lastStartedAt と lastSuccessAt が TEST_NOW の ISO 文字列。environment-sensor は lastStartedAt=null・lastSuccessAt=null。（「認証情報の値は含めない」ことの確認はコードにない） |
 
-取得間隔（it.each。`withEquipment` で、`PUT /ingestion/settings` に robot 1 件（connectionRef='FILE_SERVER_MOCK'・isEnabled=true・intervalMinutes=表の値）を指定。期待結果は、すべて 200）:
+設備ごとの取り込みの設定（`PUT /ingestion/equipment/{equipmentId}/settings`。ADR-0031）が不正（it.each。`withEquipment` で、`ROBOT_ID` に、表の本文を送る。期待結果は、すべて、400、`error.fields` の name に「期待する項目名」を含む）:
 
-| ID                   | テスト名                                   | 値（ケース）         | 期待結果 |
-| -------------------- | ------------------------------------------ | -------------------- | -------- |
+| ID                   | テスト名                                                | 値（ケース）                                         | 期待結果                              |
+| -------------------- | ------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------- |
+| I-management-api-192 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
+| I-management-api-193 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
 
-不正な設定（it.each。`withEquipment` で、`PUT /ingestion/settings` に、robot 1 件（既定: sourceId='robot'・connectionRef='FILE_SERVER_MOCK'・intervalMinutes=15・isEnabled=true）を、表の値で上書きして指定。期待結果は、すべて、400、`error.fields` の name に「期待する項目名」を含む）:
-
-| ID                   | テスト名                                       | 値（ケース）                 | 期待結果                                   |
-| -------------------- | ---------------------------------------------- | ---------------------------- | ------------------------------------------ |
-| I-management-api-131 | 不正な設定（存在しない取り込み元）は保存しない | sourceId='unknown'           | 400・fields に `sources.0.sourceId`        |
-
-| ID                   | テスト名                                                                                                   | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-132 | 同じ取り込み元を重複して指定した設定は保存しない                                                           | 前提: `withEquipment`。操作: `PUT /ingestion/settings` で、同じ robot の設定（FILE_SERVER_MOCK・15 分・有効）を 2 件指定。期待結果: 400（項目名の確認はない）。                                                                                                                                                                                                                                                                                                                                       |
+| ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-management-api-190 | 設備ごとの取り込みの設定: ハウスは、検証エラー（400）。存在しない設備は、404                                 | 前提: `withEquipment`。操作: ハウス（`FACILITY_ID`）と存在しない設備 ID に、`{ autoIngestEnabled: true }` を `PUT /ingestion/equipment/{id}/settings`。期待結果: ハウスは 400、存在しない設備は 404。 |
+| I-management-api-191 | 設備ごとの取り込みの設定: ほかの設備と同じファイルパスは、保存しない（409）                                  | 前提: `withEquipment`。センサーに `/sensors/shared.json` を設定する。操作: ロボットに同じパスを `PUT`。期待結果: 409。                                                                              |
 | I-management-api-135 | 取り込みログは、取り込み元で絞り込め、新しい順に、ページ分割して返す                                       | 前提: `withEquipment`（ファイルは置かない）。操作: `POST /ingestion/robot/run`、1 分進めて environment-sensor を run、1 分進めて robot を run（計 3 回）。`GET /ingestion/logs`、`?sourceId=robot`、`?limit=2`。期待結果: 全体が 3 件。robot だけが sourceId の並び ['robot', 'robot']。`limit=2` は 2 件で、nextCursor が null でない。（「新しい順」の並びの確認は、この `it` にはない）                                                                                                            |
 | I-management-api-136 | 連携の状況: 結果の記録（新しい順）と、連携キューの状態ごとの件数を返す                                     | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='DOWN' にして、ジョブ JB-03 を実行（保留になる）。mode='UP' に戻し、6 分進めて JB-03 を再実行（送信）。操作: `GET /federation/logs`。期待結果: items の result の並びが ['SENT', 'HELD']（新しい順）。queue.SENT が 0 より大きい。queue.HELD が 0。nextCursor が null。                                                                                                                                 |
 | I-management-api-137 | 連携の状況: 農業情報基盤が受け付けない場合は「失敗」、停止中は「保留」を、キューの件数とともに返す         | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='REJECT' にして JB-03 を実行。操作: `GET /federation/logs`。期待結果: items の result が ['FAILED']。items[0].message が「農業情報基盤への連携に失敗しました」。queue.FAILED が 0 より大きく、queue.SENT が 0。（停止中の「保留」は、この `it` では確認していない）                                                                                                   |
@@ -2230,9 +2246,9 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-176 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻す操作も、同じ扱い: If-Match がなければ 428、一致しなければ 409、一致すれば成功 |
 | I-management-api-177 | 取り込み（UC-15、UC-16） | ロボット・環境センサーの形式定義は、ともに「確定」（版 1.0.0）と返す |
 | I-management-api-178 | 取り込み（UC-15、UC-16） | 最終の実行・最終の成功は、設備ごとの最終の実行から求める。ログに残らない空振りでも更新し、失敗では、最終の成功を更新しない |
-| I-management-api-179 | 取り込み（UC-15、UC-16） | 有効／無効を保存し、変更履歴に残す。指定のない取り込み元はそのまま（接続設定の参照名は、持たない。ADR-0026） |
-| I-management-api-180 | 取り込み（UC-15、UC-16） | 取得間隔は、設備ごとの設定。以前のクライアントが、取り込み元の取得間隔・接続設定の参照名を送っても、無視して保存し、設定にも応答にも残らない |
-| I-management-api-181 | 取り込み（UC-15、UC-16） | 以前の接続設定の参照名（〈…〉）を送っても、検証せず、無視して保存する（共通の接続の廃止。ADR-0026） |
+| I-management-api-179 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み）を保存し、変更履歴（設備の変更）に残す。取り込みの設定の応答の、設備ごとの項目に、保存した値が出る（ADR-0031） |
+| I-management-api-180 | 取り込み（UC-15、UC-16） | 取り込みの設定の応答に、取り込み元ごとの有効／無効（`isEnabled`）は、ない。設備は、省略のとき、自動取り込みが有効 |
+| I-management-api-181 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定は、省略した項目を、持たない・既定に戻す（置き換え）。名称・ハウスは、変えない |
 | I-management-api-182 | 取り込み（UC-15、UC-16） | 接続テスト（設備ごと）: 接続できれば成功、ファイルサーバーが停止していれば、内部情報を含まない失敗を返す |
 | I-management-api-183 | 取り込み（UC-15、UC-16） | 即時取得: 取り込んだ件数を返し、ログに記録する。同じファイルは、2回目は取り込まない（新しいデータがなければ、ログに残さない） |
 | I-management-api-184 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 設備で絞り込むと、その設備のログと、その設備の取り込み元の、設備に結びつかないログ（接続の失敗）を返す |

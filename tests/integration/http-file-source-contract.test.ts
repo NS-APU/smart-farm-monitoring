@@ -68,7 +68,6 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
             sourceId: 'robot',
             kind: 'ROBOT' as const,
             profileId: 'robot-json',
-            isEnabled: true,
           },
         ]),
     },

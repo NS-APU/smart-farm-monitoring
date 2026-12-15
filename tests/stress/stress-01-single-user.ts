@@ -833,18 +833,38 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   );
   await menu('取り込み状況').click();
   await ingestionShown();
-  for (const [id, name] of [
-    ['robot', 'ロボットデータ'],
-    ['environment-sensor', '環境センサーデータ'],
-  ] as const) {
-    // 取得間隔・接続は、設備ごとの設定。この画面では、自動取り込みの有効／無効（変えずに）の保存を押す
-    await m('UC-15', `${name}の「設定を保存」を押す`, '取り込み（SC-11）', 'operation', {
-      act: () => sourceCard(id).getByRole('button', { name: '設定を保存' }).click(),
-      respond: () => expect(result(id)).toHaveText('設定を保存しました'),
-    });
-  }
-  // 接続テストは、設備ごとの表の「接続テスト」。シードの最初のロボットで行う
+  // 取得間隔・自動取り込み・接続は、設備ごとの設定。設備ごとの表の「接続設定」を開き、自動取り込みの有効／無効（変えずに）の保存を押す。
+  // シードの最初のロボットで行う
   const firstRobotId = seededUnits()[0]?.robot.equipmentId ?? '';
+  // 「接続設定」の保存は、設備のいまの値（ファイルパス・取得間隔）を送る。ファイルのパスは API で設定したため、設備の一覧を読み直してから開く
+  await page.reload();
+  await ingestionShown();
+  await m(
+    'UC-15',
+    'ロボット 1 台の「接続設定」を押す（設備ごとの表）',
+    '取り込み（SC-11）→ 接続設定のダイアログ（SC-10）',
+    'screen',
+    {
+      act: () => page.getByTestId(`equipment-configure-${firstRobotId}`).click(),
+      // 接続設定のダイアログは、接続の読み込み（取り込みの取得）まで含めて、表示できたとする
+      respond: async () => {
+        await expect(page.getByTestId('connection-settings')).toBeVisible();
+        await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+      },
+    },
+  );
+  await m('UC-15', '「接続設定」の「保存」を押す（ロボット）', '接続設定（SC-10）', 'operation', {
+    act: () =>
+      page
+        .getByTestId('connection-settings')
+        .getByRole('button', { name: '保存', exact: true })
+        .click(),
+    respond: () =>
+      expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました'),
+  });
+  await menu('取り込み状況').click();
+  await ingestionShown();
+  // 接続テストは、設備ごとの表の「接続テスト」
   await m(
     'UC-15',
     'ロボット 1 台の「接続テスト」を押す（設備ごとの表）',
@@ -1177,37 +1197,39 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .filter({ hasText: 'ROBOT-ADDED' })
         .getByRole('button', { name: '修正' })
         .click(),
-    // 設備のダイアログは、「取り込み元の接続」の欄の読み込み（取り込みの取得）まで含めて、表示できたとする
-    respond: async () => {
-      await expect(page.getByTestId('equipment-edit')).toBeVisible();
-      await expect(page.getByTestId('equipment-connection')).toBeVisible();
-      await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
-    },
+    respond: () => expect(page.getByTestId('equipment-edit')).toBeVisible(),
   });
   await page.getByTestId('equipment-edit').getByLabel('名称').fill('負荷試験の追加ロボット（改）');
   await m('UC-12', 'ロボットの名称を変更して「保存」を押す', '設備（SC-10）', 'operation', {
     act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
     respond: () => expect(equipmentNotice).toHaveText('修正しました'),
   });
-  // 設備ごとの接続: 修正のダイアログで、取り込み元の接続（ホスト名・ポート）を入力して保存する（設備を保存してから、接続を保存する）
-  await equipmentRows
-    .filter({ hasText: 'ROBOT-ADDED' })
-    .getByRole('button', { name: '修正' })
-    .click();
+  // 設備ごとの接続: 「接続設定」のダイアログで、取り込みの設定と、接続（ホスト名・ポート）を入力して保存する（取り込みの設定を保存してから、接続を保存する）
+  await m('UC-12', '追加したロボットの「接続設定」を押す', '設備（SC-10）', 'screen', {
+    act: () => page.getByTestId('equipment-connect-ROBOT-ADDED').click(),
+    // 接続設定のダイアログは、接続の読み込み（取り込みの取得）まで含めて、表示できたとする
+    respond: async () => {
+      await expect(page.getByTestId('connection-settings')).toBeVisible();
+      await expect(page.getByTestId('equipment-connection')).toBeVisible();
+      await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    },
+  });
   const connectionBox = page.getByTestId('equipment-connection');
-  await expect(connectionBox).toBeVisible();
-  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
   await connectionBox.getByLabel('プロトコル').selectOption('HTTP');
   await connectionBox.getByLabel('ホスト名').fill('127.0.0.1');
   await connectionBox.getByLabel('ポート番号').fill(String(fileServer.port));
   await m(
     'UC-12',
-    'ロボットの取り込み元の接続（ホスト名・ポート）を入力して「保存」を押す（設備と接続の保存）',
+    'ロボットの接続（ホスト名・ポート）を入力して「接続設定」の「保存」を押す（取り込みの設定と接続の保存）',
     '設備（SC-10）',
     'operation',
     {
-      act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
-      respond: () => expect(equipmentNotice).toHaveText('修正しました'),
+      act: () =>
+        page
+          .getByTestId('connection-settings')
+          .getByRole('button', { name: '保存', exact: true })
+          .click(),
+      respond: () => expect(equipmentNotice).toHaveText('接続設定を保存しました'),
     },
   );
   await m(

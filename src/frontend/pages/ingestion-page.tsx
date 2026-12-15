@@ -10,12 +10,11 @@
  * 分割前の URL に、取り込みのログの絞り込みの条件（equipment・result・from・to）が付いていたら、取り込みのログへ、条件ごと移す。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { type IngestionSourceStatus } from '@smart-farm/shared/schemas/ingestion';
 import {
   runIngestion,
   testEquipmentConnection,
-  updateIngestionSettings,
   getIngestionSettings,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
@@ -56,7 +55,6 @@ interface SourceCardProps {
   readonly canConfigure: boolean;
   readonly canRun: boolean;
   /** 設備のダイアログ（SC-10）へのリンクを出す（設備を変更する権限がある）。 */
-  readonly canOpenEquipment: boolean;
   /** 設定の保存・即時取得の後に、画面の表示を更新する。 */
   readonly onChanged: () => void;
 }
@@ -72,7 +70,6 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const [testResults, setTestResults] = useState<
     Readonly<Record<string, EquipmentTestResult | undefined>>
   >({});
-  const [isEnabled, setIsEnabled] = useState(source.isEnabled);
   /** 「ファイルを置く」のダイアログを開いている設備。 */
   const [placing, setPlacing] = useState<
     { readonly equipmentId: string; readonly name: string; readonly path: string } | undefined
@@ -81,19 +78,6 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const [placedMessage, setPlacedMessage] = useState<string | undefined>(undefined);
   const { result, onResult: setResult } = props;
   const locked = submit.busy || source.isRunning;
-
-  async function handleSave(event: SyntheticEvent): Promise<void> {
-    event.preventDefault();
-    setResult(undefined);
-    // 接続は、設備ごとに設定する（この画面では送らない。取り込み元ごとの設定は、有効／無効だけ）
-    const saved = await submit.run(() =>
-      updateIngestionSettings(api, { sources: [{ sourceId: source.sourceId, isEnabled }] }),
-    );
-    if (saved.ok) {
-      setResult({ ok: true, text: TEXT.saved });
-      props.onChanged();
-    }
-  }
 
   async function handleTestEquipment(equipmentId: string): Promise<void> {
     setResult(undefined);
@@ -168,7 +152,6 @@ function SourceCard(props: SourceCardProps): ReactNode {
         source={source}
         sourceLabel={sourceName(source.sourceId)}
         canRun={props.canRun}
-        canOpenEquipment={props.canOpenEquipment}
         locked={locked}
         testingId={testingId}
         results={testResults}
@@ -220,62 +203,26 @@ function SourceCard(props: SourceCardProps): ReactNode {
           }}
         />
       )}
-      <form
-        noValidate
-        aria-label={`${sourceName(source.sourceId)}の設定`}
-        onSubmit={(event) => {
-          void handleSave(event);
-        }}
-      >
-        <div className="form-grid">
-          <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
-            {TEXT.intervalMoved}
-          </p>
-          <div className="field field-checkbox">
-            <label>
-              <input
-                type="checkbox"
-                checked={isEnabled}
-                disabled={!props.canConfigure}
-                aria-describedby={`enabled-impact-${source.sourceId}`}
-                onChange={(event) => {
-                  setIsEnabled(event.target.checked);
-                }}
-              />
-              {TEXT.enabled}
-            </label>
-            <p
-              id={`enabled-impact-${source.sourceId}`}
-              className="field-hint"
-              data-testid={`enabled-impact-${source.sourceId}`}
-            >
-              {TEXT.enabledImpact}
-            </p>
-          </div>
-        </div>
+      <div aria-label={`${sourceName(source.sourceId)}の操作`} role="group">
+        <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
+          {TEXT.intervalMoved}
+        </p>
         <FormError message={submit.formMessage} />
-        {props.canConfigure || props.canRun ? (
+        {props.canRun ? (
           <div className="form-actions">
-            {props.canConfigure ? (
-              <button type="submit" disabled={locked}>
-                {TEXT.save}
-              </button>
-            ) : null}
-            {props.canRun ? (
-              <button
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  void handleRun();
-                }}
-              >
-                {operation === 'run' || source.isRunning ? TEXT.running : TEXT.run}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => {
+                void handleRun();
+              }}
+            >
+              {operation === 'run' || source.isRunning ? TEXT.running : TEXT.run}
+            </button>
           </div>
         ) : null}
         <ResultNotice message={result?.text} ok={result?.ok} testId={`result-${source.sourceId}`} />
-      </form>
+      </div>
     </section>
   );
 }
@@ -296,7 +243,6 @@ function IngestionStatusContent(): ReactNode {
   const [results, setResults] = useState<Readonly<Record<string, OperationResult | undefined>>>({});
   const canConfigure = usePermission('ingestion:configure');
   const canRun = usePermission('ingestion:run');
-  const canOpenEquipment = usePermission('equipment:manage');
   const fetchSettings = useCallback(() => getIngestionSettings(api), [api]);
   const settings = usePolling(fetchSettings);
   const { reload: reloadSettings } = settings;
@@ -325,7 +271,7 @@ function IngestionStatusContent(): ReactNode {
       ) : (
         settings.data.sources.map((source) => (
           <SourceCard
-            key={`${source.sourceId}|${String(source.isEnabled)}`}
+            key={source.sourceId}
             source={source}
             result={results[source.sourceId]}
             onResult={(result) => {
@@ -333,7 +279,6 @@ function IngestionStatusContent(): ReactNode {
             }}
             canConfigure={canConfigure}
             canRun={canRun}
-            canOpenEquipment={canOpenEquipment}
             onChanged={reloadSettings}
           />
         ))

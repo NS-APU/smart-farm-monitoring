@@ -42,13 +42,11 @@ function defaultIngestionSources(): IngestionSource[] {
       sourceId: ROBOT_SOURCE_ID,
       kind: 'ROBOT',
       profileId: 'robot-json',
-      isEnabled: true,
     },
     {
       sourceId: ENVIRONMENT_SENSOR_SOURCE_ID,
       kind: 'SENSOR',
       profileId: 'environment-sensor-json',
-      isEnabled: true,
     },
   ];
 }

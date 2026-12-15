@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import {
   FileServerConnectionSchema,
   IngestionSourceSchema,
-  IngestionSourceUpdateSchema,
   defaultHttpPort,
   describeConnectionTarget,
 } from '../../../src/shared/schemas/ingestion.ts';
@@ -184,7 +183,6 @@ describe('取り込み元の設定（共通の接続の廃止。ADR-0026）', ()
     sourceId: 'robot',
     kind: 'ROBOT',
     profileId: 'robot-json',
-    isEnabled: true,
   } as const;
 
   it('取り込み元の設定は、接続・接続設定の参照名を持たない（有効／無効だけ）', () => {
@@ -208,26 +206,6 @@ describe('取り込み元の設定（共通の接続の廃止。ADR-0026）', ()
       expect(parsed).toEqual(base);
     },
   );
-
-  it('変更の入力は、{ sourceId, isEnabled } だけで足りる', () => {
-    expect(IngestionSourceUpdateSchema.parse({ sourceId: 'robot', isEnabled: false })).toEqual({
-      sourceId: 'robot',
-      isEnabled: false,
-    });
-    expect(IngestionSourceUpdateSchema.safeParse({ sourceId: 'robot' }).success).toBe(false);
-  });
-
-  it('変更の入力に、旧項目（connection・connectionRef・intervalMinutes）を含めても、無視する（不正な接続設定でも、拒否しない）', () => {
-    const parsed = IngestionSourceUpdateSchema.parse({
-      sourceId: 'robot',
-      connectionRef: 'FILE_SERVER_MOCK',
-      connection: { ...VALID_HTTP, host: 'http://x' },
-      intervalMinutes: 30,
-      isEnabled: true,
-    });
-
-    expect(parsed).toEqual({ sourceId: 'robot', isEnabled: true });
-  });
 });
 
 describe('接続先の表示（describeConnectionTarget）', () => {

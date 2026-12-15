@@ -32,7 +32,6 @@ export interface EquipmentIngestionTableProps {
   /** 接続テストができる（取り込みの実行の権限がある）。 */
   readonly canRun: boolean;
   /** 設備のダイアログへのリンクを出す（設備を変更する権限がある）。 */
-  readonly canOpenEquipment: boolean;
   /** 操作を受け付けない（実行中）。 */
   readonly locked: boolean;
   /** 接続テストを実行している設備。 */
@@ -66,6 +65,7 @@ export function EquipmentIngestionTable(props: EquipmentIngestionTableProps): Re
           <tr>
             <th scope="col">{TEXT.logEquipment}</th>
             <th scope="col">{TEXT.equipmentFilePath}</th>
+            <th scope="col">{TEXT.equipmentAutoIngest}</th>
             <th scope="col">{TEXT.equipmentConnectionTarget}</th>
             <th scope="col">{TEXT.equipmentCredentials}</th>
             <th scope="col">{TEXT.equipmentLastRun}</th>
@@ -77,7 +77,7 @@ export function EquipmentIngestionTable(props: EquipmentIngestionTableProps): Re
           {source.equipment.map((item) => {
             const target = describeConnectionTarget(item.connection);
             const stopped = judgeStopped({
-              isEnabled: source.isEnabled,
+              isEnabled: item.autoIngestEnabled,
               sourceFilePath: item.sourceFilePath,
               staleThresholdMinutes: item.staleThresholdMinutes,
               lastDataAt: item.lastDataAt,
@@ -97,6 +97,15 @@ export function EquipmentIngestionTable(props: EquipmentIngestionTableProps): Re
                       {item.sourceFilePath}
                     </span>
                   )}
+                </td>
+                <td data-label={TEXT.equipmentAutoIngest}>
+                  <span data-testid={`equipment-auto-${item.equipmentId}`}>
+                    {
+                      TEXT.equipmentAutoIngestLabels[
+                        item.autoIngestEnabled ? 'enabled' : 'disabled'
+                      ]
+                    }
+                  </span>
                 </td>
                 <td data-label={TEXT.equipmentConnectionTarget}>
                   <span data-testid={`equipment-target-${item.equipmentId}`}>
@@ -180,15 +189,13 @@ export function EquipmentIngestionTable(props: EquipmentIngestionTableProps): Re
                         {TEXT.sourceFile.button}
                       </button>
                     ) : null}
-                    {props.canOpenEquipment ? (
-                      <Link
-                        to={`${PATHS.settingsEquipment}?edit=${encodeURIComponent(item.equipmentId)}`}
-                        aria-label={TEXT.equipmentConfigureLabel(item.name)}
-                        data-testid={`equipment-configure-${item.equipmentId}`}
-                      >
-                        {TEXT.equipmentConfigure}
-                      </Link>
-                    ) : null}
+                    <Link
+                      to={`${PATHS.settingsEquipment}?connect=${encodeURIComponent(item.equipmentId)}`}
+                      aria-label={TEXT.equipmentConfigureLabel(item.name)}
+                      data-testid={`equipment-configure-${item.equipmentId}`}
+                    >
+                      {TEXT.equipmentConfigure}
+                    </Link>
                   </div>
                   <ResultNotice
                     message={result?.text}

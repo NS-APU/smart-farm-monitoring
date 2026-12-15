@@ -252,7 +252,6 @@ const INGESTION_SETTINGS = {
       sourceId: 'robot',
       kind: 'ROBOT',
       profileId: 'robot-v1',
-      isEnabled: true,
       formatProfile: { versionLabel: 'v0.1', status: 'PROVISIONAL' },
       lastStartedAt: null,
       lastSuccessAt: null,
@@ -260,6 +259,7 @@ const INGESTION_SETTINGS = {
         {
           equipmentId: 'ROBOT-1',
           name: '収穫ロボット1',
+          autoIngestEnabled: true,
           lastStartedAt: null,
           lastResult: null,
           lastSuccessAt: null,

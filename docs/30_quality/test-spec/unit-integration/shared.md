@@ -220,10 +220,8 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-file-server-connection-014 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、有効 |
 | U-file-server-connection-015 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、無効 |
 | U-file-server-connection-016 | 接続設定 HTTP: 認証方式 | 認証情報の値（パスワード・トークン・API キー）は、接続設定に持てない（未知の項目は、除かれる） |
-| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（有効／無効だけ） |
+| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（識別子・種別・FormatProfile だけ） |
 | U-file-server-connection-018 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 以前に保存された取り込み元の connection（〈…〉）・connectionRef・intervalMinutes は、読み込むときに無視する |
-| U-file-server-connection-019 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 変更の入力は、{ sourceId, isEnabled } だけで足りる |
-| U-file-server-connection-020 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 変更の入力に、旧項目（connection・connectionRef・intervalMinutes）を含めても、無視する（不正な接続設定でも、拒否しない） |
 | U-file-server-connection-021 | 接続先の表示（describeConnectionTarget） | HTTP: プロトコル・ホスト・ポートを組み立てる（パスは、設備ごとのため含めない）。既定のポートは省略する |
 | U-file-server-connection-022 | 接続先の表示（describeConnectionTarget） | 未設定（undefined）は、undefined（接続先を持たない） |
 

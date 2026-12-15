@@ -187,9 +187,15 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     // UC-15: Aが、ロボットの自動取り込みを、無効にする
     await page.reload();
     await showIngestionStatus(page);
-    await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
-    await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
-    await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
+    // （取り込み元ごとではなく、設備ごとの「接続設定」で外す）
+    await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
+    await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await page
+      .getByTestId('connection-settings')
+      .getByRole('button', { name: '保存', exact: true })
+      .click();
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
 
     // ロボットの取得間隔を十分に過ぎても、無効なロボットは取り込まず、センサーは取り込まれる
     const sensorLogsBefore = await logCount(request, 'environment-sensor');
@@ -219,9 +225,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
       sensorLogsBefore + 1,
     );
     await showIngestionStatus(b.page);
-    await expect(
-      sourceCard(b.page, 'robot').getByLabel('自動取り込みを有効にする'),
-    ).not.toBeChecked();
+    await expect(b.page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
 
     // UC-11・UC-16: 連携のジョブで、取り込んだデータ・評価結果が送られ、連携の結果（送信済み）をBが確認する
     await runJob(request, 'JB-03');

@@ -49,7 +49,7 @@ describe('保存済みの設定の、旧い FormatProfile の識別子の読み�
       'robot-json',
       'environment-sensor-json',
     ]);
-    expect(sources[1]).toMatchObject({ sourceId: 'environment-sensor', isEnabled: true });
+    expect(sources[1]).toMatchObject({ sourceId: 'environment-sensor' });
   });
 
   it('以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと）。保存し直すと、残らない', async () => {
@@ -63,6 +63,22 @@ describe('保存済みの設定の、旧い FormatProfile の識別子の読み�
     expect(sources[0]).not.toHaveProperty('intervalMinutes');
     expect(JSON.stringify(await repositories.settings.get(INGESTION_SETTINGS_KEY))).not.toContain(
       'intervalMinutes',
+    );
+  });
+
+  it('以前に保存された、取り込み元ごとの有効／無効（isEnabled）は、読み込むときに無視する（自動取り込みの有効／無効は、設備ごと。ADR-0031）。保存し直すと、残らない', async () => {
+    const { repositories } = createLocalRepositories();
+    await repositories.settings.set(INGESTION_SETTINGS_KEY, [
+      { ...storedSource('robot', 'robot-json'), isEnabled: false },
+    ]);
+    const settings = createIngestionSettings(repositories.settings);
+
+    const sources = await settings.listSources();
+    await settings.saveSources(sources);
+
+    expect(sources[0]).not.toHaveProperty('isEnabled');
+    expect(JSON.stringify(await repositories.settings.get(INGESTION_SETTINGS_KEY))).not.toContain(
+      'isEnabled',
     );
   });
 
@@ -86,11 +102,7 @@ describe('保存済みの設定の、旧い FormatProfile の識別子の読み�
 
     expect(sources[0]).not.toHaveProperty('connection');
     expect(sources[0]).not.toHaveProperty('connectionRef');
-    expect(sources[0]).toMatchObject({
-      sourceId: 'robot',
-      profileId: 'robot-json',
-      isEnabled: true,
-    });
+    expect(sources[0]).toMatchObject({ sourceId: 'robot', profileId: 'robot-json' });
     const saved = JSON.stringify(await repositories.settings.get(INGESTION_SETTINGS_KEY));
     expect(saved).not.toContain('connection');
     expect(saved).not.toContain('dummy-files.example.invalid');

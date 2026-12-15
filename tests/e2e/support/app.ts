@@ -143,6 +143,34 @@ export async function setEquipmentInterval(
   });
 }
 
+/**
+ * 設備（ロボット・センサー）の自動取り込みの有効／無効を、API で設定する（設備ごとの設定）。
+ * 設定は、ファイルパス・取得間隔・自動取り込みをまとめて置き換えるため、現在の値を読み、自動取り込みだけを変えて、送る。
+ */
+export async function setEquipmentAutoIngest(
+  request: APIRequestContext,
+  equipmentId: string,
+  autoIngestEnabled: boolean,
+): Promise<void> {
+  const tree = await apiOk<{
+    facilities: {
+      facility: Record<string, unknown>;
+      children: Record<string, unknown>[];
+    }[];
+  }>(request, 'GET', '/equipment');
+  const item = tree.facilities
+    .flatMap((entry) => [entry.facility, ...entry.children])
+    .find((candidate) => candidate.equipmentId === equipmentId);
+  if (item === undefined) {
+    throw new Error(`設備が見つかりません: ${equipmentId}`);
+  }
+  await apiOk(request, 'PUT', `/ingestion/equipment/${equipmentId}/settings`, {
+    ...(item.sourceFilePath === undefined ? {} : { sourceFilePath: item.sourceFilePath }),
+    ...(item.intervalMinutes === undefined ? {} : { intervalMinutes: item.intervalMinutes }),
+    autoIngestEnabled,
+  });
+}
+
 /** ジョブ（JB-01〜JB-05）を起動する（開発用 API）。 */
 export async function runJob(
   request: APIRequestContext,

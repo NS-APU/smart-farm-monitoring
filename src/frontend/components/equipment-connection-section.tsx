@@ -32,6 +32,8 @@ export interface EquipmentConnectionSectionProps {
   readonly loadFailed: boolean;
   /** コピーできる設備（同じ種別で、設備ごとの接続を持つ設備）。 */
   readonly copyCandidates: readonly CopyCandidate[];
+  /** 「ほかの設備の接続をコピー」と、接続の項目（プロトコル〜）の間に置く入力欄（ファイルパス・取得間隔など）。 */
+  readonly leadingFields?: ReactNode;
 }
 
 function credentialStatusText(controller: EquipmentConnectionController): string {
@@ -143,8 +145,8 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
         </p>
       ) : null}
       {canEdit ? (
-        <div className="form-grid">
-          <Field label={TEXT.copyLabel} name="connectionCopy" hint={TEXT.copyHint}>
+        <div className="form-stack">
+          <Field label={TEXT.copyLabel} name="connectionCopy" help={{ help: TEXT.copyHint }}>
             {(control) => (
               <select
                 {...control}
@@ -178,7 +180,10 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
           {TEXT.copied(controller.copiedFrom)}
         </p>
       )}
-      <div className="form-grid">
+      {props.leadingFields === undefined ? null : (
+        <div className="form-stack">{props.leadingFields}</div>
+      )}
+      <div className="form-stack">
         <Field label={TEXT.protocol} name="protocol" error={errors.protocol}>
           {(control) => (
             <select
@@ -197,7 +202,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
             </select>
           )}
         </Field>
-        <Field label={TEXT.host} name="host" error={errors.host} hint={TEXT.hostHint}>
+        <Field label={TEXT.host} name="host" error={errors.host} help={{ help: TEXT.hostHint }}>
           {(control) => (
             <input
               {...control}
@@ -211,7 +216,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
             />
           )}
         </Field>
-        <Field label={TEXT.port} name="port" error={errors.port} hint={TEXT.portHint}>
+        <Field label={TEXT.port} name="port" error={errors.port} help={{ help: TEXT.portHint }}>
           {(control) => (
             <input
               {...control}
@@ -253,7 +258,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
             label={TEXT.apiKeyHeaderName}
             name="apiKeyHeaderName"
             error={errors.apiKeyHeaderName}
-            hint={TEXT.apiKeyHeaderNameHint}
+            help={{ help: TEXT.apiKeyHeaderNameHint }}
           >
             {(control) => (
               <input
@@ -299,7 +304,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
                   {TEXT.credentialsUnsaved}
                 </p>
               ) : null}
-              <div className="form-grid">
+              <div className="form-stack">
                 {savedAuthMethod === 'BASIC' ? (
                   <>
                     <Field

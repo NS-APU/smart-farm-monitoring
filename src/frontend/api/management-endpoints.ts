@@ -33,6 +33,7 @@ import {
   EquipmentDeletionListResponseSchema,
   EquipmentSaveResponseSchema,
   type EquipmentCreateRequest,
+  type EquipmentIngestionSettingsUpdate,
   type EquipmentUpdateRequest,
 } from '@smart-farm/shared/schemas/equipment';
 import {
@@ -49,7 +50,6 @@ import {
   SourceFilePlacedSchema,
   type FileServerConnection,
   type IngestionCredentialsInput,
-  type IngestionSettingsUpdateRequest,
 } from '@smart-farm/shared/schemas/ingestion';
 import {
   ManualEntryListResponseSchema,
@@ -379,11 +379,16 @@ export function getIngestionSettings(api: ApiClient) {
   return api.request('/ingestion/settings', { schema: IngestionSettingsResponseSchema });
 }
 
-export function updateIngestionSettings(api: ApiClient, input: IngestionSettingsUpdateRequest) {
-  return api.request('/ingestion/settings', {
+/** 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込みの有効／無効）を保存する（ADR-0031）。 */
+export function updateEquipmentIngestionSettings(
+  api: ApiClient,
+  equipmentId: string,
+  input: EquipmentIngestionSettingsUpdate,
+) {
+  return api.request(API_PATHS.ingestionEquipmentSettings(equipmentId), {
     method: 'PUT',
     body: input,
-    schema: IngestionSettingsResponseSchema,
+    schema: EquipmentSaveResponseSchema,
   });
 }
 

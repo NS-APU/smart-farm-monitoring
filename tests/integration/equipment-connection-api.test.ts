@@ -515,10 +515,11 @@ describe('GET /ingestion/settings の設備ごとの項目（接続・認証情�
     const text = await response.text();
     expect(text).not.toContain('dummy-shared.example.invalid');
     const body = IngestionSettingsResponseSchema.parse(JSON.parse(text));
-    expect(body.sources.map((source) => [source.sourceId, source.isEnabled])).toEqual([
-      ['robot', false],
-      ['environment-sensor', true],
-    ]);
+    // 以前に保存された、取り込み元ごとの有効／無効は、無視する（自動取り込みは、設備ごと）
+    expect(body.sources.map((source) => source.sourceId)).toEqual(['robot', 'environment-sensor']);
+    for (const source of body.sources) {
+      expect(source).not.toHaveProperty('isEnabled');
+    }
     for (const source of body.sources) {
       expect(Object.keys(source)).not.toContain('connection');
       expect(Object.keys(source)).not.toContain('connectionRef');
