@@ -137,6 +137,21 @@ export const MANAGEMENT_MESSAGES = {
     categoryHintNoEquipment: '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）',
     categoryCleared:
       '対象の設備を変えたため、カテゴリと入力値を空にしました（この設備には、そのカテゴリを入力できません）',
+    categoryAll: 'すべて',
+    categoryAllHint:
+      'カテゴリごとの区画に、入力する項目だけ、値を入力します。入力のあるカテゴリごとに、同じ計測日時で保存します',
+    categoryResetToAll:
+      '対象の設備を変えたため、カテゴリを「すべて」に戻し、入力値を空にしました（この設備には、そのカテゴリを入力できません）',
+    itemsHintAll:
+      '入力する項目だけ、値を入力してください（1つ以上）。入力のないカテゴリは、保存しません。満足度情報は、入力するときは、9観点すべてを選んでください',
+    noteHintAll: '入力のあるすべてのカテゴリの記録に、同じ備考を付けて保存します',
+    bulkResultTitle: '保存の結果（カテゴリごと）',
+    bulkSaved: '保存しました',
+    bulkFailed: (reason: string) => `保存できませんでした（${reason}）`,
+    bulkAllFailed:
+      'どのカテゴリも保存できませんでした。各カテゴリの結果を確認して、もう一度保存してください',
+    bulkPartialFailed:
+      '一部のカテゴリを保存できませんでした。保存済みのカテゴリは、入力欄から外しました。失敗したカテゴリを確認して、もう一度保存してください（保存済みのカテゴリは、再び保存されません）',
     itemsHint: '入力する項目だけ、値を入力してください（1つ以上）',
     itemsHintSatisfaction: '9観点すべてを選んでください（1〜5 スター）',
     starOption: (stars: number) => `${String(stars)}スター`,

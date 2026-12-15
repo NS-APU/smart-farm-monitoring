@@ -197,6 +197,40 @@ textarea {
   border-radius: 8px;
 }
 
+/* 「すべて」の入力: カテゴリごとの区画（枠と見出し）を縦に並べる。スマートフォン幅でも、区画の見出しで区切る */
+.entry-bulk {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.entry-bulk .entry-items {
+  margin: 0;
+}
+
+.entry-bulk-result {
+  padding: 12px var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.entry-bulk-result h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.entry-bulk-result ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-bulk-result li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* 満足度の入力（9 観点のスター）: 枠の幅が、3 列分（約 760px）あれば、3 つずつ。狭いときは、1 列（スターの 1 組は、約 220px） */
 .satisfaction-grid-frame {
   container-type: inline-size;
