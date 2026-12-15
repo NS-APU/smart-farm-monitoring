@@ -107,9 +107,7 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: '2026-10-09T11:00',
-      stars: Object.fromEntries(
-        VIEWPOINTS.map(([, name], index) => [`満足度（${name}）`, stars[index] ?? 4]),
-      ),
+      stars: Object.fromEntries(VIEWPOINTS.map(([, name], index) => [name, stars[index] ?? 4])),
     });
     await saveEntry(page);
     await expect(page.getByTestId('entry-result')).toBeVisible();
@@ -554,7 +552,7 @@ test.describe('シナリオ: 利用者Aが満足度を入力し、利用者Bが�
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: '2026-10-09T11:00',
-      stars: allSatisfactionStars(4, { '満足度（収穫精度）': 1 }),
+      stars: allSatisfactionStars(4, { 収穫精度: 1 }),
     });
     await saveEntry(b.page);
     await expect(b.page.getByTestId('entry-result')).toBeVisible();

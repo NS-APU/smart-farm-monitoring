@@ -46,4 +46,42 @@ describe('データ入力のスライダーの範囲の目安', () => {
     expect(findEntrySliderRange('statusCode')).toBeUndefined();
     expect(findEntrySliderRange('satisfaction.safety')).toBeUndefined();
   });
+
+  it('ステッパーの刻み（ロボット・環境センサーの項目）が、定めた値である', () => {
+    const steps = {
+      operationMinutes: 1,
+      operationStepCount: 1,
+      operationErrorCount: 1,
+      harvestCount: 10,
+      harvestSecondsPerFruit: 1,
+      harvestAttemptCount: 10,
+      harvestSuccessCount: 10,
+      damagedFruitCount: 1,
+      misrecognitionCount: 1,
+      wrongHarvestCount: 1,
+      missedFruitCount: 1,
+      operatingHours: 0.5,
+      standbyHours: 0.5,
+      harvestOperatingHours: 0.5,
+      travelStoppedHours: 0.5,
+      emergencyStopCount: 1,
+      nearMissCount: 1,
+      robotCostYenPerHour: 100,
+      laborCostYenPerHour: 1,
+      maintenanceCostYen: 1000,
+      electricityCostYen: 100,
+      failureCount: 1,
+      recoveryMinutes: 5,
+      temperatureCelsius: 0.5,
+      humidityPercent: 1,
+      illuminanceLux: 1000,
+      co2Ppm: 50,
+    };
+
+    expect(
+      Object.fromEntries(
+        Object.keys(steps).map((itemKey) => [itemKey, findEntrySliderRange(itemKey)?.step]),
+      ),
+    ).toEqual(steps);
+  });
 });

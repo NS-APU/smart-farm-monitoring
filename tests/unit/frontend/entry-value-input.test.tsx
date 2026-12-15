@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ItemDefinition } from '../../../src/shared/constants/items.ts';
-import { EntryValueInput } from '../../../src/frontend/components/entry-value-input.tsx';
+import {
+  EntryValueInput,
+  stepEntryValue,
+} from '../../../src/frontend/components/entry-value-input.tsx';
 
 const CONTROL = { id: 'field-1', 'aria-invalid': false, 'aria-describedby': undefined } as const;
 
@@ -60,7 +63,7 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
 
     const slider = screen.getByRole<HTMLInputElement>('slider');
     expect([slider.min, slider.max]).toEqual(['0', '20']);
-    expect(screen.getByTestId('entry-slider-meta').textContent).toBe('目安の範囲: 0〜20回');
+    expect(screen.getByTestId('entry-slider-meta').textContent).toBe('範囲: 0〜20回');
   });
 
   it('保存できる範囲（最小・上限）の中に、スライダーの範囲を収める。目安を超える値でも、上限は超えない', () => {
@@ -79,5 +82,54 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
 
     render(<EntryValueInput control={CONTROL} item={HUMIDITY} text="６０" onChange={vi.fn()} />);
     expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('60%');
+  });
+
+  describe('ステッパー（▲▼のボタンと、上下キー）', () => {
+    it('範囲の目安のない項目（刻みがない）は、ステッパーのボタンを出さない', () => {
+      renderInput(PLAIN_ITEM, '5');
+
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('▲▼のボタンで、項目の刻み（湿度は 1）ずつ増減する', () => {
+      const onChange = renderInput(HUMIDITY, '60');
+
+      fireEvent.click(screen.getByRole('button', { name: '湿度を刻みずつ増やす' }));
+      expect(onChange).toHaveBeenLastCalledWith('61');
+      fireEvent.click(screen.getByRole('button', { name: '湿度を刻みずつ減らす' }));
+      expect(onChange).toHaveBeenLastCalledWith('59');
+    });
+
+    it('数値の欄の上下キーで、刻みずつ増減する（ページのスクロールは止める）', () => {
+      const onChange = renderInput(HUMIDITY, '60');
+      const input = screen.getByRole('textbox');
+
+      expect(fireEvent.keyDown(input, { key: 'ArrowUp' })).toBe(false);
+      expect(onChange).toHaveBeenLastCalledWith('61');
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expect(onChange).toHaveBeenLastCalledWith('59');
+      onChange.mockClear();
+      expect(fireEvent.keyDown(input, { key: 'ArrowLeft' })).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('刻みの倍数でない値からも、刻みずつ増減する。小数の刻み（温度 0.5）の誤差は出さない', () => {
+      expect(stepEntryValue('60.3', 1, 0.5, HUMIDITY)).toBe('60.8');
+      expect(stepEntryValue('0.1', 1, 0.2, HUMIDITY)).toBe('0.3');
+      expect(stepEntryValue('13', 1, 10, OPEN_RANGE)).toBe('23');
+    });
+
+    it('空欄・読めない文字は、0 から増減する。全角の数字は読む', () => {
+      expect(stepEntryValue('', 1, 1, HUMIDITY)).toBe('1');
+      expect(stepEntryValue('abc', 1, 10, HUMIDITY)).toBe('10');
+      expect(stepEntryValue('６０', 1, 1, HUMIDITY)).toBe('61');
+    });
+
+    it('保存できる範囲（最小・上限）の外へは、増減しない。上限のない項目は、上限なしで増やせる', () => {
+      expect(stepEntryValue('0', -1, 1, HUMIDITY)).toBe('0');
+      expect(stepEntryValue('100', 1, 1, HUMIDITY)).toBe('100');
+      expect(stepEntryValue('99.5', 1, 1, HUMIDITY)).toBe('100');
+      expect(stepEntryValue('1000', 1, 10, OPEN_RANGE)).toBe('1010');
+    });
   });
 });

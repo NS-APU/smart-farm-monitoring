@@ -403,7 +403,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
                   // 満足度は、数値の文字入力ではなく、スターで選ぶ（D-18。9観点すべてが必須）
                   <StarRating
                     key={item.itemKey}
-                    label={item.label}
+                    label={item.entryLabel ?? item.label}
                     name={`items.${item.itemKey}`}
                     max={SATISFACTION_MAX_STARS}
                     value={starValue(values[item.itemKey])}
