@@ -9,14 +9,13 @@
  *
  * 値の同値分割: 観点（10観点）× ステータス（正常・注意・異常・不明）、閾値の境界値（上限型・下限型・範囲型）、
  * 複数指標（最も悪い判定）、一部の指標のみ、算出不能（分母 0）、ステータスコード（名称）、視点（短期・長期）と期間、
- * 設備の種別、元データ（絞り込み・並べ替え・ページ分割・取得元・状態）。
+ * 設備の種別。
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expandPanel, gotoAuthenticated, loginViaUi } from './support/helpers.ts';
 import {
   ROBOT,
-  SENSOR,
   costEfficiencyData,
   dataUtilizationData,
   durabilityData,
@@ -67,7 +66,7 @@ const currentBadge = (page: Page) =>
   page.getByTestId('diagnosis-current').locator('.diagnosis-block-head .status-badge');
 
 test.describe('基本フロー: 評価観点を選び、診断結果と根拠のメトリクスを確認する', () => {
-  test('ダッシュボードで観点を選ぶと、診断結果・根拠のメトリクス・判断基準・推移・元データが表示される', async ({
+  test('ダッシュボードで観点を選ぶと、診断結果・根拠のメトリクス・判断基準・推移が表示される。元データの欄はない', async ({
     page,
     request,
   }, testInfo) => {
@@ -109,10 +108,11 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expectMetric(page, 'humidityPercent', { value: '60.0%', judgement: '正常' });
     await expectMetric(page, 'illuminanceLux', { value: '30000lx', judgement: '正常' });
     await expectMetric(page, 'co2Ppm', { value: '900ppm', judgement: '正常' });
-    // 判断基準・推移・元データの各欄
+    // 判断基準・推移の各欄。元データの欄はない（計測データの画面で読める）
     await expect(page.getByTestId('criteria')).toBeVisible();
     await expect(page.getByTestId('trend')).toBeVisible();
-    await expect(page.getByTestId('source-data')).toBeVisible();
+    await expect(page.getByTestId('source-data')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '元データ' })).toHaveCount(0);
     await shot(page, testInfo, 'detail-environment-error');
 
     // ダッシュボードへ戻れる
@@ -123,7 +123,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(page.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeVisible();
   });
 
-  test('観点の詳細は、上から、診断・根拠の指標・推移・元データ・判断基準の順。推移と元データは、折りたたみ（既定は閉）', async ({
+  test('観点の詳細は、上から、診断・根拠の指標・推移・判断基準の順。推移は、折りたたみ（既定は閉）', async ({
     page,
     request,
   }) => {
@@ -137,13 +137,11 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
         .map((element) => element.getAttribute('data-testid') ?? '')
         .filter((id) => ['diagnosis', 'basis', 'trend', 'source-data', 'criteria'].includes(id)),
     );
-    expect(order).toEqual(['diagnosis', 'basis', 'trend', 'source-data', 'criteria']);
-    for (const id of ['trend', 'source-data'] as const) {
-      await expect(page.getByTestId(id)).not.toHaveAttribute('open', '');
-      await expandPanel(page, id);
-      await page.getByTestId(id).locator('summary').first().click();
-      await expect(page.getByTestId(id)).not.toHaveAttribute('open', '');
-    }
+    expect(order).toEqual(['diagnosis', 'basis', 'trend', 'criteria']);
+    await expect(page.getByTestId('trend')).not.toHaveAttribute('open', '');
+    await expandPanel(page, 'trend');
+    await page.getByTestId('trend').locator('summary').first().click();
+    await expect(page.getByTestId('trend')).not.toHaveAttribute('open', '');
     // 同じ内容（視点ごとの判定とフィードバック）は、1 箇所だけ
     await expect(page.getByTestId('diagnosis-current')).toContainText('診断メッセージ');
     await expect(page.getByTestId('diagnosis-current')).toContainText('推奨アクション');
@@ -177,10 +175,10 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(heading(page)).not.toContainText('異常');
     await expect(currentBadge(page)).toContainText('異常');
     await expect(badge(page)).toContainText('注意');
-    // 異常・注意のときの「対応の結果を記録する」は、1 つ（どちらかが異常・注意のとき）
+    // 異常・注意のときも、「対応の結果を記録する」のリンクは出さない
     await expect(
       page.getByTestId('diagnosis').getByRole('link', { name: '対応の結果を記録する' }),
-    ).toHaveCount(1);
+    ).toHaveCount(0);
     await shot(page, testInfo, 'detail-horizons');
   });
 });
@@ -208,9 +206,14 @@ test.describe('環境適応性: ステータスの同値分割と、閾値の境
         value: `${item.temperature.toFixed(1)}℃`,
         judgement: item.status,
       });
-      await expect(page.getByTestId('diagnostic-message')).toContainText(
-        `温度 ${item.temperature.toFixed(1)}℃（${item.status}）`,
-      );
+      if (item.status === '正常') {
+        // 正常の診断メッセージは、根拠の指標を並べるだけのため、示さない
+        await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId('diagnostic-message')).toContainText(
+          `温度 ${item.temperature.toFixed(1)}℃（${item.status}）`,
+        );
+      }
       await shot(page, testInfo, `detail-environment-${item.status}-${String(item.temperature)}`);
     });
   }
@@ -725,9 +728,14 @@ test.describe('観点ごとの診断結果と根拠のメトリクス（正常�
 
         await expect(heading(page)).toContainText(viewpoint.name);
         await expect(badge(page)).toContainText(item.status);
-        await expect(page.getByTestId('diagnostic-message')).toContainText(
-          `${viewpoint.name}: ${item.status}`,
-        );
+        if (item.status === '正常') {
+          // 正常の診断メッセージは、根拠の指標を並べるだけのため、示さない
+          await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+        } else {
+          await expect(page.getByTestId('diagnostic-message')).toContainText(
+            `${viewpoint.name}: ${item.status}`,
+          );
+        }
         for (const [metricId, value, judgement] of item.metrics) {
           await expectMetric(page, metricId, { value, judgement });
         }
@@ -805,15 +813,21 @@ test.describe('ステータスコードで判定する観点（収穫速度の�
       await expect(current.locator('.metric-cell-value')).toHaveText(item.name);
       await expect(current.locator('.metric-cell-judgement')).toContainText(item.status);
       await expect(currentBadge(page)).toContainText(item.status);
-      await expect(page.getByTestId('current-diagnostic-message')).toContainText(
-        `ステータス ${item.name}（${item.status}）`,
-      );
+      if (item.status === '正常') {
+        // 正常の診断メッセージは、根拠の指標を並べるだけのため、示さない
+        await expect(page.getByTestId('current-diagnostic-message')).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId('current-diagnostic-message')).toContainText(
+          `ステータス ${item.name}（${item.status}）`,
+        );
+      }
       // 「期間の評価」は、ステータスを使わない（平均処理時間・走行停止率だけで、正常）
       const period = page.getByTestId('metric-period-status');
       await expect(period.locator('.metric-cell-value')).toHaveText('—');
       await expect(period.locator('.metric-cell-judgement')).toHaveText('—');
       await expect(badge(page)).toContainText('正常');
-      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
+      // 正常の診断メッセージは、示さない（根拠の指標を並べるだけ。「期間の評価」は、ステータスを使わない）
+      await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
       await expect(page.getByTestId('criteria-status-note')).toContainText(
         'メニューの「ステータスコード」',
       );
@@ -838,7 +852,8 @@ test.describe('ステータスコードで判定する観点（収穫速度の�
 
       await expect(page.getByTestId('metric-status')).toHaveCount(0);
       await expect(badge(page)).toContainText('正常');
-      await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
+      // 正常の診断メッセージは、示さない（根拠の指標を並べるだけ）
+      await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
       await expect(page.getByTestId('criteria-status-note')).toHaveCount(0);
     }
   });
@@ -1078,7 +1093,7 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
     await expect(currentBadge(page)).toContainText('正常');
   });
 
-  test('短期評価を持たない観点（耐久性）は、「現在」の欄が「現在の評価はありません」。「期間の評価」だけを表示する。古い URL の視点（?horizon=SHORT）は、使わない', async ({
+  test('「現在」の評価を持たない観点（耐久性）は、「現在」の欄を出さない。「期間の評価」だけを表示する。古い URL の視点（?horizon=SHORT）は、使わない', async ({
     page,
     request,
   }, testInfo) => {
@@ -1087,265 +1102,14 @@ test.describe('期間の選択と、「現在」「期間の評価」（視点�
 
     await openDetail(page, 'durability', '?horizon=SHORT&periodDays=7');
 
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在の評価はありません');
+    await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+    await expect(page.getByText('現在の評価はありません')).toHaveCount(0);
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近7日）');
     await expect(page.getByText(/短期評価を持たないため/)).toHaveCount(0);
     await expectMetric(page, 'mtbfHours', { value: '600.3時間', judgement: '正常' });
     // 指標の表は、「期間の評価」の列だけ
     await expect(page.getByTestId('metric-current-mtbfHours')).toHaveCount(0);
     await shot(page, testInfo, 'detail-no-short-horizon');
-  });
-});
-
-test.describe('元データ: 分析に使った取り込みデータ・手動入力データ', () => {
-  /** 環境センサー 4項目を15分ごとに 2時間分（各9件 = 36件）。 */
-  function sensorRows(): SeedBody {
-    const series = (itemKey: string, value: number) => ({
-      equipmentId: SENSOR,
-      itemKey,
-      from: hoursAgo(3),
-      to: hoursAgo(1),
-      intervalMinutes: 15,
-      value,
-    });
-    return {
-      series: [
-        series('temperatureCelsius', 20),
-        series('humidityPercent', 60),
-        series('illuminanceLux', 30_000),
-        series('co2Ppm', 900),
-      ],
-    };
-  }
-
-  test('一覧（日時の新しい順）に、計測日時・設備・項目・値（単位つき）・取得元・状態を表示し、10件ごとにページを分ける', async ({
-    page,
-    request,
-  }, testInfo) => {
-    await prepare(request);
-    await seed(request, sensorRows());
-
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-
-    const source = page.getByTestId('source-data');
-    const rows = source.locator('tbody tr');
-    await expect(rows).toHaveCount(10);
-    // 同じ計測日時は、項目名の昇順。計測日時は日本時間
-    await expect(rows.first()).toContainText('2026/10/09 11:00:00');
-    await expect(rows.first()).toContainText('環境センサー1');
-    await expect(rows.first()).toContainText('CO2濃度（環境情報）');
-    await expect(rows.first()).toContainText('900ppm');
-    await expect(rows.first()).toContainText('自動取り込み');
-    await expect(rows.first()).toContainText('有効');
-    await expect(source.getByTestId('source-data-page')).toHaveText('1');
-    await shot(page, testInfo, 'detail-source-data');
-
-    // ページ分割（36件 = 10件 × 3ページ + 6件）
-    await expect(source.getByRole('button', { name: '前へ' })).toBeDisabled();
-    await source.getByRole('button', { name: '次へ' }).click();
-    await expect(source.getByTestId('source-data-page')).toHaveText('2');
-    await source.getByRole('button', { name: '次へ' }).click();
-    await source.getByRole('button', { name: '次へ' }).click();
-    await expect(source.getByTestId('source-data-page')).toHaveText('4');
-    await expect(rows).toHaveCount(6);
-    await expect(source.getByRole('button', { name: '次へ' })).toBeDisabled();
-    await source.getByRole('button', { name: '前へ' }).click();
-    await expect(source.getByTestId('source-data-page')).toHaveText('3');
-    await expect(rows).toHaveCount(10);
-  });
-
-  test('キーワードで絞り込める（項目名・設備名・値・取得元）。一致するデータがなければ、その旨を示す', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(
-      request,
-      merge(sensorRows(), {
-        observations: [
-          {
-            equipmentId: SENSOR,
-            itemKey: 'temperatureCelsius',
-            value: 21,
-            observedAt: hoursAgo(5),
-            source: 'MANUAL',
-          },
-        ],
-      }),
-    );
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-    const source = page.getByTestId('source-data');
-    const rows = source.locator('tbody tr');
-
-    await source.getByLabel('キーワード').fill('湿度');
-    await expect(rows).toHaveCount(9);
-    await expect(rows.filter({ hasNotText: '湿度' })).toHaveCount(0);
-
-    await source.getByLabel('キーワード').fill('手動');
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText('手動入力');
-    await expect(rows.first()).toContainText('21℃');
-
-    await source.getByLabel('キーワード').fill('30000');
-    await expect(rows).toHaveCount(9);
-    await expect(rows.first()).toContainText('照度');
-
-    // 設備名（センサーの値だけなので、すべての行が一致する。ロボットの名称では、一致しない）
-    await source.getByLabel('キーワード').fill('環境センサー1');
-    await expect(rows).toHaveCount(10);
-    await expect(rows.filter({ hasNotText: '環境センサー1' })).toHaveCount(0);
-    await source.getByLabel('キーワード').fill('収穫ロボット');
-    await expect(source.getByTestId('source-data-empty')).toBeVisible();
-
-    await source.getByLabel('キーワード').fill('該当しない語');
-    await expect(source.getByTestId('source-data-empty')).toContainText(
-      '該当するデータがありません',
-    );
-
-    await source.getByLabel('キーワード').fill('');
-    await expect(rows).toHaveCount(10);
-  });
-
-  test('並べ替え（日時・値）と向き（昇順・降順）を変えられる。条件を変えると、先頭のページに戻る', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(request, sensorRows());
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-    const source = page.getByTestId('source-data');
-    const rows = source.locator('tbody tr');
-    await source.getByRole('button', { name: '次へ' }).click();
-    await expect(source.getByTestId('source-data-page')).toHaveText('2');
-
-    await source
-      .locator('label', { hasText: '並べ替え' })
-      .locator('select')
-      .selectOption({ label: '値' });
-
-    await expect(source.getByTestId('source-data-page')).toHaveText('1');
-    // 値の降順: 照度 30,000lx が先頭
-    await expect(rows.first()).toContainText('30,000lx');
-    await source.getByLabel('並べ替えの向き').selectOption({ label: '昇順' });
-    // 値の昇順: 温度 20℃ が先頭
-    await expect(rows.first()).toContainText('20℃');
-    await source
-      .locator('label', { hasText: '並べ替え' })
-      .locator('select')
-      .selectOption({ label: '計測日時' });
-    // 計測日時の昇順: 最も古い 3時間前（09:00）が先頭
-    await expect(rows.first()).toContainText('2026/10/09 09:00:00');
-  });
-
-  test('手動入力・遅延・欠損のデータも、取得元と状態を示して表示する。ステータスコードは名称', async ({
-    page,
-    request,
-  }, testInfo) => {
-    await prepare(request);
-    await seed(request, {
-      observations: [
-        { equipmentId: ROBOT, itemKey: 'harvestCount', value: 100, observedAt: hoursAgo(1) },
-        {
-          equipmentId: ROBOT,
-          itemKey: 'damagedFruitCount',
-          value: 3,
-          observedAt: hoursAgo(2),
-          source: 'MANUAL',
-        },
-        {
-          equipmentId: ROBOT,
-          itemKey: 'wrongHarvestCount',
-          value: 1,
-          observedAt: hoursAgo(3),
-          source: 'MANUAL',
-          quality: 'LATE',
-          receivedAt: hoursAgo(2),
-        },
-        {
-          equipmentId: ROBOT,
-          itemKey: 'missedFruitCount',
-          value: null,
-          observedAt: hoursAgo(4),
-          source: 'MANUAL',
-          quality: 'MISSING',
-        },
-      ],
-    });
-
-    await openDetail(page, 'harvestAccuracy');
-    await expandPanel(page, 'source-data');
-
-    const rows = page.getByTestId('source-data').locator('tbody tr');
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0)).toContainText('収穫数');
-    await expect(rows.nth(0)).toContainText('100個');
-    await expect(rows.nth(0)).toContainText('収穫ロボット1');
-    await expect(rows.nth(1)).toContainText('手動入力');
-    await expect(rows.nth(1)).toContainText('果実損傷数（収穫情報）');
-    await expect(rows.nth(2)).toContainText('遅延');
-    await expect(rows.nth(3)).toContainText('欠損');
-    await expect(rows.nth(3)).toContainText('—');
-    await shot(page, testInfo, 'detail-source-data-kinds');
-
-    // 収穫速度: ステータスコードの値は名称（収穫中）
-    await seed(request, harvestSpeedData('NORMAL'));
-    await openDetail(page, 'harvestSpeed');
-    await expect(
-      page.getByTestId('source-data').locator('tbody tr', { hasText: 'ステータスコード' }).first(),
-    ).toContainText('収穫中');
-  });
-
-  test('元データがなければ、その旨を示す。計測データの一覧（SC-09）への導線がある', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(request, {});
-
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-
-    const source = page.getByTestId('source-data');
-    await expect(source.getByTestId('source-data-empty')).toContainText(
-      '該当するデータがありません',
-    );
-    await source.getByRole('link', { name: '計測データ一覧へ' }).click();
-    await expect(page).toHaveURL(/\/observations$/);
-  });
-
-  test('診断の対象期間の外のデータと、他の観点の項目は、元データに含めない', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(
-      request,
-      merge(
-        environmentData({ temperature: 20 }, 1),
-        environmentData({ temperature: 21 }, 24 * 10),
-        {
-          observations: [
-            { equipmentId: ROBOT, itemKey: 'harvestCount', value: 5, observedAt: hoursAgo(1) },
-          ],
-        },
-      ),
-    );
-
-    await openDetail(page, 'environmentalAdaptability', '?periodDays=7');
-    await expandPanel(page, 'source-data');
-
-    // 直近7日の環境の4件のみ（10日前の4件と、収穫数は含めない）
-    await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(4);
-    await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
-
-    // 期間を選ばないとき（表示の既定の 30 日）は、10日前の 4 件も含める（収穫数は、ほかの観点の項目のため、含めない）
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-    await expect(page.getByTestId('source-data').locator('tbody tr')).toHaveCount(8);
-    await expect(page.getByTestId('source-data')).not.toContainText('収穫数');
   });
 });
 
@@ -1359,112 +1123,14 @@ test.describe('画面の表示（レイアウト）', () => {
     await page.setViewportSize({ width: 768, height: 1024 });
 
     await openDetail(page, 'harvestSpeed');
-    // 推移・元データは、折りたたみ（既定は閉）。開いた状態の配置も確認する
+    // 推移は、折りたたみ（既定は閉）。開いた状態の配置も確認する
     await expandPanel(page, 'trend');
-    await expandPanel(page, 'source-data');
 
-    // 診断・根拠のメトリクス・判断基準・推移・元データの各欄が表示される
-    for (const section of ['diagnosis', 'basis', 'criteria', 'trend', 'source-data']) {
+    // 診断・根拠のメトリクス・判断基準・推移の各欄が表示される
+    for (const section of ['diagnosis', 'basis', 'criteria', 'trend']) {
       await expect(page.getByTestId(section)).toBeVisible();
     }
     await shot(page, testInfo, 'detail-tablet');
-  });
-
-  test('タブレット幅（768px）の元データの表は、計測日時・取得元・状態の文字を折り返さない（1文字ずつ縦に並ばない）', async ({
-    page,
-    request,
-  }, testInfo) => {
-    await prepare(request);
-    await seed(request, harvestSpeedData('NORMAL'));
-    await page.setViewportSize({ width: 768, height: 1024 });
-
-    await openDetail(page, 'harvestSpeed');
-    await expandPanel(page, 'source-data');
-    await expect(page.getByTestId('source-data').locator('tbody tr').first()).toBeVisible();
-
-    // 計測日時（1列目）・取得元（5列目）・状態（6列目）は、1行で表示する
-    const wrapped = await page.evaluate(() => {
-      const found: string[] = [];
-      document.querySelectorAll('[data-testid="source-data"] tbody tr').forEach((row, index) => {
-        for (const column of [1, 5, 6]) {
-          const cell = row.querySelector(`td:nth-child(${String(column)})`);
-          if (cell === null) {
-            continue;
-          }
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
-          if (lines.size > 1) {
-            found.push(`行${String(index + 1)} の ${String(column)} 列目: ${cell.textContent}`);
-          }
-        }
-      });
-      return found;
-    });
-    expect(wrapped, '折り返した文字').toEqual([]);
-    await shot(page, testInfo, 'detail-tablet-source-data');
-  });
-});
-
-test.describe('元データ: キーワード・並べ替えを指定している間は、自動で更新しない', () => {
-  test('キーワード・値の順の並べ替えを指定している間は、自動では更新せず、手動の「更新」で取り直す。外すと、「更新」は消える', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    // 環境センサーの湿度を、15 分ごとに 2 時間分（9 件）
-    await seed(request, {
-      series: [
-        {
-          equipmentId: SENSOR,
-          itemKey: 'humidityPercent',
-          from: hoursAgo(3),
-          to: hoursAgo(1),
-          intervalMinutes: 15,
-          value: 60,
-        },
-      ],
-    });
-    await openDetail(page, 'environmentalAdaptability');
-    await expandPanel(page, 'source-data');
-    const source = page.getByTestId('source-data');
-    const rows = source.locator('tbody tr');
-    // 指定していないときは、自動で更新する（手動の「更新」は、ない）
-    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
-
-    await source.getByLabel('キーワード').fill('湿度');
-
-    await expect(rows).toHaveCount(9);
-    await expect(source.getByTestId('source-data-manual-refresh-note')).toContainText(
-      '自動では更新しません',
-    );
-    // 一致するデータが増えても、自動では更新せず、「更新」を押すと取り直す
-    await seed(request, {
-      observations: [
-        { equipmentId: SENSOR, itemKey: 'humidityPercent', value: 61, observedAt: hoursAgo(4) },
-      ],
-    });
-    await expect(rows).toHaveCount(9);
-    await source.getByRole('button', { name: '更新' }).click();
-    await expect(rows).toHaveCount(10);
-
-    // 値の順の並べ替えも、同じ
-    await source.getByLabel('キーワード').fill('');
-    await source
-      .locator('label', { hasText: '並べ替え' })
-      .locator('select')
-      .selectOption({ label: '値' });
-    await expect(rows).toHaveCount(10);
-    await expect(source.getByRole('button', { name: '更新' })).toBeVisible();
-
-    // 外す（日時順に戻す）と、手動の「更新」は消える
-    await source
-      .locator('label', { hasText: '並べ替え' })
-      .locator('select')
-      .selectOption({ label: '計測日時' });
-    await expect(rows).toHaveCount(10);
-    await expect(source.getByRole('button', { name: '更新' })).toHaveCount(0);
-    await expect(source.getByTestId('source-data-manual-refresh-note')).toHaveCount(0);
   });
 });
 

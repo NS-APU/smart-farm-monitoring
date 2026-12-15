@@ -477,26 +477,16 @@ test.describe('観点のステータスの推移（FR-6.10）', () => {
 
     const history = page.getByTestId('status-history');
     await expect(history.locator('.status-segment')).toHaveText(['正常', '注意', '異常', '注意']);
-    const items = history.locator('ol li');
-    await expect(items).toHaveCount(4);
-    await expect(items.nth(0)).toContainText('2026/09/19 12:00:00');
-    await expect(items.nth(0)).toContainText('正常');
-    await expect(items.nth(1)).toContainText('2026/10/04 12:00:00');
-    await expect(items.nth(1)).toContainText('注意');
-    await expect(items.nth(2)).toContainText('2026/10/08 12:00:00');
-    await expect(items.nth(2)).toContainText('異常');
-    await expect(items.nth(3)).toContainText('2026/10/09 12:00:00');
-    await expect(items.nth(3)).toContainText('注意');
+    // 変化の一覧（値の履歴）は、示さない（帯から読み取れる）
+    await expect(history.locator('ol')).toHaveCount(0);
     await history.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'trend-status-history-30');
 
     // 直近7日: 期間の開始時点（20日前に正常になった状態）から始まる
     await page.getByLabel('期間').selectOption({ label: '直近7日' });
-    await expect(history.locator('ol li').first()).toContainText('期間の開始時点');
-    await expect(history.locator('ol li').first()).toContainText('正常');
+    // 期間の開始時点の状態（正常）と、期間内の変化の3件が、帯の区間になる
     await expect(history.locator('.status-segment')).toHaveText(['正常', '注意', '異常', '注意']);
-    // 期間の開始時点の1件 + 期間内の変化の3件
-    await expect(history.locator('ol li')).toHaveCount(4);
+    await expect(history.locator('ol')).toHaveCount(0);
     await shot(page, testInfo, 'trend-status-history-7');
   });
 
@@ -515,8 +505,7 @@ test.describe('観点のステータスの推移（FR-6.10）', () => {
 
     const history = page.getByTestId('status-history');
     await expect(history.locator('.status-segment')).toHaveText(['正常']);
-    await expect(history.locator('ol li')).toHaveCount(1);
-    await expect(history.locator('ol li')).toContainText('期間の開始時点');
+    await expect(history.locator('ol')).toHaveCount(0);
   });
 });
 
@@ -556,16 +545,10 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     await openDetail(page, 'durability', '?periodDays=30');
 
-    // 「現在」は、「現在の評価はありません」と、理由のヘルプヒント（診断の欄。推移の欄には、同じ内容を出さない）
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在の評価はありません');
-    await expect(page.getByTestId('diagnosis-current')).not.toContainText('診断メッセージ');
-    await expect(trend(page)).not.toContainText('現在の評価はありません');
-    await page
-      .getByTestId('diagnosis-current')
-      .getByRole('button', { name: '現在の評価の説明' })
-      .click();
-    await expect(page.getByTestId('help-hint-panel')).toContainText('長い期間');
-    await expect(page.getByTestId('help-hint-panel')).toContainText('一定期間');
+    // 「現在」の欄は、出さない（「現在の評価はありません」も、ヘルプヒントも出さない。推移の欄にも、同じ内容を出さない）
+    await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+    await expect(page.getByText('現在の評価はありません')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '現在の評価の説明' })).toHaveCount(0);
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(page.getByText(/短期評価を持たないため/)).toHaveCount(0);
     await expect(trend(page)).toContainText('（日ごと）');
@@ -582,8 +565,10 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     for (const viewpointId of ['costEfficiency', 'dataUtilization']) {
       await openDetail(page, viewpointId);
-      await expect(page.getByTestId('diagnosis-current')).toContainText('現在の評価はありません');
-      await expect(page.getByTestId('diagnosis-period')).toContainText('診断メッセージ');
+      await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+      // 正常のときは、診断メッセージを示さない（推奨アクションは、示す）
+      await expect(page.getByTestId('diagnosis-period')).toContainText('推奨アクション');
+      await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
     }
   });
 });
@@ -640,7 +625,7 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await shot(page, testInfo, 'trend-point-selected');
   });
 
-  test('値の表は、見える折りたたみ（既定は閉）。日時・値・状態の列がある', async ({
+  test('値の表は、ない（グラフから読み取れる）。ステータスの推移は、指標のグラフと同じ開閉できるパネルで、変化の一覧（値の履歴）はない', async ({
     page,
     request,
   }) => {
@@ -648,18 +633,21 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await seed(request, { observations: [temperatureAt(1, 20), temperatureAt(0, 30)] });
     await openDetail(page, 'environmentalAdaptability');
 
-    const values = page.getByTestId('trend-values-temperatureCelsius');
-    await expect(values).toBeVisible();
-    await expect(values).not.toHaveAttribute('open', '');
-    await expect(page.getByTestId('trend-table-temperatureCelsius')).toBeHidden();
+    await expect(page.getByTestId('trend-values-temperatureCelsius')).toHaveCount(0);
+    await expect(page.getByTestId('trend-table-temperatureCelsius')).toHaveCount(0);
+    await expect(trend(page).locator('table')).toHaveCount(0);
+    await expect(trend(page).getByText('値の表')).toHaveCount(0);
 
-    await values.locator('summary').click();
-
-    const table = page.getByTestId('trend-table-temperatureCelsius');
-    await expect(table).toBeVisible();
-    await expect(table.locator('thead th')).toHaveText(['日時', '温度（℃）', '状態']);
-    await expect(table.locator('tbody tr').filter({ hasText: '30.0℃' })).toContainText('注意');
-    await expect(table.locator('tbody tr').filter({ hasText: '20.0℃' })).toContainText('正常');
+    const history = page.getByTestId('status-history');
+    await expect(history).toHaveClass(/trend-metric/);
+    await expect(history.locator(':scope > summary')).toHaveText('ステータスの推移');
+    await expect(history).toHaveAttribute('open', '');
+    await history.locator(':scope > summary').click();
+    await expect(history).not.toHaveAttribute('open', '');
+    await expect(history.locator('.status-timeline')).toBeHidden();
+    await history.locator(':scope > summary').click();
+    await expect(history.locator('.status-timeline')).toBeVisible();
+    await expect(history.locator('ol')).toHaveCount(0);
   });
 
   test('推移の説明（最終ステータスの履歴で、期間を変えても同じ／背景の帯は現在の基準）と、ステータスの帯の両端の日時を表示する', async ({
@@ -672,6 +660,7 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
 
     await expect(page.getByTestId('status-history-note')).toContainText('最終ステータス');
     await expect(page.getByTestId('status-history-note')).toContainText('期間を変えても、同じです');
+    await expect(page.getByTestId('status-history-note')).not.toContainText('短期と長期の悪いほう');
     await expect(page.getByTestId('chart-band-note')).toContainText('背景の帯は、現在の基準');
     // 期間を選ばないとき（表示の既定の 30 日）は、30 日前の 0 時から
     await expect(page.getByTestId('status-timeline-from')).toHaveText('2026/09/10 00:00:00');

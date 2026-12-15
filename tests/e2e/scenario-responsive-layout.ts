@@ -3,7 +3,6 @@
  * （NFR-7.1・NFR-7.3。レビュー V-103・V-158）。デスクトップ幅（1280px）だけでは、モバイルの表示崩れを見つけられないため、
  * 現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・設備・取り込み）を、両方の幅で開く。
  * 各画面は、`shot`（横スクロール・重なり・はみ出しの検査つきのスクリーンショット）で確認する。
- * 観点の詳細の元データの表は、長い設備名（200文字）でも、列が1文字ずつ折り返すほど潰れないことを確認する（V-158）。
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -15,7 +14,6 @@ import {
   seed,
 } from './support/viewpoint-scenarios.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
-import { expandPanel } from './support/helpers.ts';
 
 const LONG_NAME = '収穫ロボットの非常に長い名称'.repeat(15).slice(0, 200);
 
@@ -115,29 +113,6 @@ for (const viewport of [
 
       await page.getByRole('button', { name: '絞り込みを閉じる' }).click();
       await expect(page.getByLabel('キーワード')).toBeHidden();
-    });
-
-    test('観点の詳細の元データの表は、長い設備名・桁の多い値でも、列が潰れず、表の枠の中で横にスクロールできる', async ({
-      page,
-      request,
-    }, testInfo) => {
-      await prepareData(request);
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await alignBrowserClock(page);
-      await openAs(page, '/viewpoints/harvestAccuracy');
-      await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('収穫精度');
-      // 元データの欄は、折りたたみ（既定は閉。SC-03-4）。開く
-      await expandPanel(page, 'source-data');
-
-      const table = page.locator('table.source-table');
-      await expect(table).toBeVisible();
-      await expect(table.getByText(LONG_NAME.slice(0, 20), { exact: false }).first()).toBeVisible();
-      // 列が、1文字ずつ折り返すほど押しつぶされない（見出しの高さが、1〜2行に収まる）
-      const headerHeights = await table
-        .getByRole('columnheader')
-        .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().height));
-      expect(Math.max(...headerHeights)).toBeLessThan(64);
-      await shot(page, testInfo, `responsive-${viewport.label}-source-table`);
     });
   });
 }

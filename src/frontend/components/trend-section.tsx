@@ -1,13 +1,13 @@
 /**
- * 観点の詳細: 推移（UC-03。FR-5.6、FR-6.5、FR-6.10）。メトリクスの時系列グラフ（指標ごとに開閉できる）と期間の平均値、値の表（折りたたみ）、
- * 観点のステータスの推移を示す。欄全体も、折りたたみ（既定は閉。SC-03-4）。
+ * 観点の詳細: 推移（UC-03。FR-5.6、FR-6.5、FR-6.10）。メトリクスの時系列グラフ（指標ごとに開閉できる）と期間の平均値、
+ * 観点のステータスの推移（指標のグラフと同じ、開閉できるパネル）を示す。値の表・ステータスの変化の一覧は、グラフ・帯から読み取れるため、示さない。欄全体も、折りたたみ（既定は閉。SC-03-4）。
  * 視点（短期・長期）ごとの診断メッセージ・推奨アクションは、診断の欄（diagnosis-section.tsx）に、1 箇所だけ示す。
  */
 
 import type { ReactNode } from 'react';
 import { formatMetricValue, getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import { STATUS_LABELS, type EvaluationStatus } from '@smart-farm/shared/constants/status';
-import { criterionBands, criterionStatusAt } from '@smart-farm/shared/criteria-text';
+import { criterionBands } from '@smart-farm/shared/criteria-text';
 import { MS_PER_MINUTE } from '@smart-farm/shared/time';
 import type {
   SeriesMetric,
@@ -15,11 +15,9 @@ import type {
   ViewpointDetailResponse,
 } from '@smart-farm/shared/schemas/evaluation';
 import { MESSAGES } from '../i18n/messages.ts';
-import { formatBucketLabel } from './bucket-label.ts';
 import { CollapsiblePanel, type PanelOpenProps } from './collapsible-panel.tsx';
 import { formatDateTimeJst } from './format.ts';
 import { LineChart } from './line-chart.tsx';
-import { StatusBadge } from './status-badge.tsx';
 
 function MetricTrend(props: {
   readonly metric: SeriesMetric;
@@ -44,58 +42,15 @@ function MetricTrend(props: {
         </span>
       </summary>
       {hasData ? (
-        <>
-          <LineChart
-            title={meta.label}
-            unit={meta.unit}
-            points={metric.points}
-            bucket={series.bucket}
-            bands={bands}
-            average={metric.average}
-            formatValue={(value) => formatMetricValue(metric.metricId, value)}
-          />
-          {/* 値の表: 点をタップしなくても、全区間の値を読める（見える折りたたみ。スクリーンリーダーでも読める。SC-03-2） */}
-          <details className="trend-values" data-testid={`trend-values-${metric.metricId}`}>
-            <summary>{MESSAGES.viewpoint.trendValues}</summary>
-            <div className="table-scroll">
-              <table data-testid={`trend-table-${metric.metricId}`}>
-                <caption>{MESSAGES.viewpoint.trendTableCaption(meta.label)}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{MESSAGES.viewpoint.trendTableTime}</th>
-                    <th scope="col">
-                      {meta.unit === '' ? meta.label : `${meta.label}（${meta.unit}）`}
-                    </th>
-                    <th scope="col">{MESSAGES.viewpoint.trendTableStatus}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {metric.points.map((point) => {
-                    const status =
-                      point.value === null ? null : criterionStatusAt(bands, point.value);
-                    return (
-                      <tr key={point.at}>
-                        <td>{formatBucketLabel(point.at, series.bucket)}</td>
-                        <td>
-                          {point.value === null
-                            ? MESSAGES.common.missingValue
-                            : formatMetricValue(metric.metricId, point.value)}
-                        </td>
-                        <td>
-                          {point.value === null
-                            ? MESSAGES.common.missingValue
-                            : status === null
-                              ? MESSAGES.viewpoint.noJudgement
-                              : STATUS_LABELS[status]}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </>
+        <LineChart
+          title={meta.label}
+          unit={meta.unit}
+          points={metric.points}
+          bucket={series.bucket}
+          bands={bands}
+          average={metric.average}
+          formatValue={(value) => formatMetricValue(metric.metricId, value)}
+        />
       ) : (
         <p className="muted trend-empty">{MESSAGES.viewpoint.trendNoData}</p>
       )}
@@ -143,8 +98,10 @@ function StatusHistory(props: { readonly series: SeriesResponse }): ReactNode {
   }));
   const totalMs = weighted.reduce((sum, item) => sum + item.weight, 0);
   return (
-    <div className="status-history" data-testid="status-history">
-      <h3>{MESSAGES.viewpoint.statusHistory}</h3>
+    <details className="trend-metric" open data-testid="status-history">
+      <summary>
+        <span className="trend-title">{MESSAGES.viewpoint.statusHistory}</span>
+      </summary>
       <p className="muted" data-testid="status-history-note">
         {MESSAGES.viewpoint.statusHistoryNote}
       </p>
@@ -173,23 +130,9 @@ function StatusHistory(props: { readonly series: SeriesResponse }): ReactNode {
               {formatDateTimeJst(series.to)}
             </time>
           </div>
-          <ol className="status-changes">
-            {statusHistory.initial === null ? null : (
-              <li>
-                <span>{MESSAGES.viewpoint.statusHistoryInitial}</span>
-                <StatusBadge status={statusHistory.initial} />
-              </li>
-            )}
-            {statusHistory.changes.map((change) => (
-              <li key={change.changedAt}>
-                <time dateTime={change.changedAt}>{formatDateTimeJst(change.changedAt)}</time>
-                <StatusBadge status={change.status} />
-              </li>
-            ))}
-          </ol>
         </>
       )}
-    </div>
+    </details>
   );
 }
 

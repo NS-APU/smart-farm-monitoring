@@ -10,7 +10,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CATEGORY_LABELS } from '@smart-farm/shared/constants/items';
 import { VIEWPOINTS } from '@smart-farm/shared/constants/viewpoints';
-import { expandPanel } from '../e2e/support/helpers.ts';
 import { stubPush } from '../e2e/support/push.ts';
 import { sortTo } from '../e2e/support/sort-header.ts';
 import {
@@ -261,15 +260,6 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       respond: () => expectDetailShown(page),
     },
   );
-  // 元データの表のページ送り（元データの欄は、折りたたみ。測定の前に開く）
-  await expandPanel(page, 'source-data');
-  await m('UC-02', '元データの表で、次のページを開く', '観点の詳細・元データ（SC-03）', 'screen', {
-    act: () => page.getByTestId('source-data').getByRole('button', { name: '次へ' }).click(),
-    respond: async () => {
-      await expect(page.getByTestId('source-data-page')).toHaveText('2');
-      await expect(loadingView(page)).toHaveCount(0);
-    },
-  });
   await backToDashboard();
 
   // 他の設備の観点の詳細（ロボット・センサー）: 観点の詳細を開いてから、「対象の設備」に選ぶ

@@ -22,7 +22,6 @@ import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { HorizonControls } from '../components/horizon-controls.tsx';
 import { Icon, ViewpointIcon } from '../components/icon.tsx';
 import { NotApplicableNotice } from '../components/not-applicable-notice.tsx';
-import { RecordResponseLink } from '../components/record-response-link.tsx';
 import { RadarChart } from '../components/radar-chart.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
@@ -104,7 +103,6 @@ function SatisfactionContent(props: {
             {MESSAGES.viewpoint.editCriteria}
           </Link>
         </p>
-        <RecordResponseLink status={detail.status} equipmentId={detail.equipmentId} />
         {detail.selected === null ? (
           <p className="state-view" role="status">
             {MESSAGES.viewpoint.notEvaluated}

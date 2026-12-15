@@ -535,7 +535,9 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await goToMenu(page, 'ダッシュボード');
     await expect(durability).toContainText('正常');
     await page.goto('/viewpoints/durability');
-    await expect(page.getByTestId('diagnostic-message')).not.toContainText('ステータス');
+    // 耐久性は、ステータスコードを使わない（正常の診断メッセージは、示さない）
+    await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(page.getByTestId('metric-status')).toHaveCount(0);
   });
 
   test('登録・編集・削除は、変更履歴に残る（操作・コード値・操作した利用者・変更前後の定義）', async ({

@@ -35,13 +35,12 @@ export async function expectDashboardShown(page: Page, equipmentName?: string): 
   await expect(page.locator('.viewpoint-card').first()).toBeVisible();
 }
 
-/** 観点の詳細の表示が完了している（診断結果・根拠のメトリクス・推移・元データ）。 */
+/** 観点の詳細の表示が完了している（診断結果・根拠のメトリクス・推移）。 */
 export async function expectDetailShown(page: Page): Promise<void> {
   await expect(loadingView(page)).toHaveCount(0);
   await expect(page.getByTestId('diagnosis')).toBeVisible();
   await expect(page.getByTestId('basis')).toBeVisible();
   await expect(page.getByTestId('trend')).toBeVisible();
-  await expect(page.getByTestId('source-data')).toBeVisible();
 }
 
 export { jstInput };

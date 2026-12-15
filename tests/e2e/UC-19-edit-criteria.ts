@@ -132,7 +132,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(panel).toHaveCount(0);
   });
 
-  test('閾値を編集して保存すると、変更済み（最終変更の変更者・日時つき。内部の版は示さない）になり、現在の評価が更新され、診断メッセージで、変更した基準による判定である旨を示す', async ({
+  test('閾値を編集して保存すると、変更済み（最終変更の変更者・日時つき。内部の版は示さない）になり、現在の評価が更新され、診断結果の欄で、変更した基準による判定である旨を示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -163,13 +163,15 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(state(page)).not.toContainText('版');
     await expect(state(page)).not.toContainText('CUSTOM');
     await shot(page, testInfo, 'uc19-saved');
-    // 観点の詳細: 変更済みの判断基準・評価の更新・診断メッセージ
+    // 観点の詳細: 変更済みの判断基準・評価の更新・カスタムの旨
     await page.getByRole('link', { name: '観点の詳細へ戻る' }).click();
     await expect(
       page.getByTestId('diagnosis-period').locator('.diagnosis-block-head .status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    // 正常の診断メッセージは、示さない。カスタムの判断基準による判定である旨は、欄の注記に示す
+    await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
     await expect(page.getByTestId('criteria-state')).toHaveText('変更済み');
     await expect(page.getByTestId('criterion-temperatureCelsius')).toContainText(
@@ -589,8 +591,9 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
       b.page.getByTestId('diagnosis-period').locator('.diagnosis-block-head .status-badge'),
     ).toContainText('正常');
     await expect(b.page.getByTestId('criteria-state')).toHaveText('変更済み');
-    await expect(b.page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    await expect(b.page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(b.page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
     await shot(b.page, testInfo, 'uc19-user-b');
     await b.context.close();

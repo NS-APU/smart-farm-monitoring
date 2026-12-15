@@ -92,7 +92,7 @@
 1. A が `/data-entry`（手動入力。UC-07）を開き、フォームに入力して保存する。入力値: 対象の設備 `SENSOR-01`、カテゴリ `ENVIRONMENT`、計測日時 `2026-10-09T10:00`、項目 温度 `40`・湿度 `60`・照度 `30000`・CO2濃度 `900`、備考「現場の温度計で、40℃を確認した」。期待: 保存後の結果の欄「期間の評価」（`related-period-environmentalAdaptability`）の `.status-badge` に「異常」が含まれる
 2. B がログインする（UC-22）。期待: 未読件数（`unread-count`）が「0」でない。その値を `unreadForB` に保存する。ヘッダーの通知のアイコンで通知を開く（`goToNotifications`）。期待: 通知の行（`notification-row`）のうち「環境適応性」と「環境センサー1」を含む行に「異常」が含まれ、`data-read-state` が `UNREAD`
 3. B がメニュー「計測データ」を開く（UC-20）。期待: 1 回の計測ごとの一覧の行（`measurement-row`）が 1 件で、その中の項目（`measurement-item`）が 4 件。行に「手動入力」「環境センサー1」が含まれる。「温度」を含む項目に「40℃」が含まれる。shot `scenario-entry-b-observations`
-4. B がヘッダーの通知のアイコンで通知を開き、上の通知の行の「詳細を確認」リンクを押す（UC-02・UC-04）。期待: 名前が「…の詳細」で終わるダイアログが表示される。`diagnostic-message` に「温度 40.0℃（異常）」。折りたたみの欄 `source-data` を開く（`expandPanel`）と「手動入力」が含まれる。`recommended-action` に「対応が必要な状態です」。未読件数が `unreadForB - 1`（確認した通知は B の既読になる）。shot `scenario-entry-b-detail`。Esc でダイアログを閉じる
+4. B がヘッダーの通知のアイコンで通知を開き、上の通知の行の「詳細を確認」リンクを押す（UC-02・UC-04）。期待: 名前が「…の詳細」で終わるダイアログが表示される。`diagnostic-message` に「温度 40.0℃（異常）」。元データの欄（`source-data`）は、ない（0 件）。`recommended-action` に「対応が必要な状態です」。未読件数が `unreadForB - 1`（確認した通知は B の既読になる）。shot `scenario-entry-b-detail`。Esc でダイアログを閉じる
 5. サーバーの時計を 1 分進める。B が `/data-entry/list` を開く（UC-18）。期待: `entry-row` が 1 件で、1 行目に入力者の表示「E2Eテスト用ユーザー（e2e-user）」（`userLabelText`）が含まれる。1 行目の「修正」を押し、編集欄（`entry-edit`）で、温度を `22`、備考を「Bが再確認し、22℃に訂正した」にする。shot `scenario-entry-b-edit`。編集欄の「保存」（完全一致）を押す。期待: `entries-notice` の見出しが「修正しました」
 6. B が `/` を開く。期待: 環境適応性の「期間の評価」のカード（`period-environmentalAdaptability`）の `.status-badge` に「正常」が含まれる
 7. A が `/` を開く（UC-01）。期待: 環境適応性のバッジに「正常」。`period-environmentalAdaptability` に「推奨アクション」が含まれない。`action-environmentalAdaptability`（推奨アクションの帯の項目）が 0 件
@@ -133,7 +133,7 @@
 2. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き（`openCriteria`）、温度（`criterion-edit-temperatureCelsius`）の「正常上限（未満で正常）」を `30`（既定 25 から変更）にして「保存する」を押す（UC-19）。期待: `criteria-notice` が「保存しました。現在の評価を更新しました」。`criteria-state` に「変更済み」が含まれ、「版」は含まれない。温度の 3 つ目の `threshold-default` が「既定: 25℃（変更済み）」。shot `scenario-criteria-a-saved`
 3. A が `/viewpoints/satisfaction/criteria` を開き、総合満足度（`criterion-edit-overallSatisfaction`）の「注意下限（未満で注意）」を `3.5`（既定 4.0 から変更）にして「保存する」を押す。期待: `criteria-notice` が表示される
 4. B が再読み込みする（UC-01・UC-04・UC-02）。期待: 環境適応性のバッジに「正常」。カードに「推奨アクション」が含まれず、`action-environmentalAdaptability` が 0 件（推奨アクションの帯の項目から外れる）。満足度のバッジに「正常」。注意の件数が `cautionBefore - 2`。shot `scenario-criteria-b-relaxed`
-5. B が `/viewpoints/environmentalAdaptability` を開く。期待: `criteria-state` に「変更済み」（版は含まない）。`diagnostic-message` に「カスタムの判断基準による判定です」
+5. B が `/viewpoints/environmentalAdaptability` を開く。期待: `criteria-state` に「変更済み」（版は含まない）。`diagnostic-message` は 0 件（正常のため）で、「期間の評価」の欄の `.custom-criteria` に「カスタムの判断基準」
 6. B が `/satisfaction` を開く（UC-21）。期待: `overall-score` が「3.9」。`.overall .status-badge` に「正常」
 7. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開き、折りたたみの欄「推移」（`trend`）を開く（`expandPanel`。UC-03）。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」
 8. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、温度の「正常上限（未満で正常）」を `20`、「異常上限（以上で異常）」を `26` にして保存する（温度 27℃ は異常になる）。期待: `criteria-notice` が表示される。`criteria-state` に「変更済み」が含まれる
@@ -338,13 +338,11 @@ index.html の `<link>` とマニフェストの `icons` の参照先が、実�
 （NFR-7.1・NFR-7.3）。デスクトップ幅（1280px）だけでは、モバイルの表示崩れを見つけられないため、
 現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・ハウス・設備・取り込み・入力済みデータ・変更履歴・ステータスコード・ユーザーの 11 画面）を、両方の幅で開く。
 各画面は、`shot`（横スクロール・重なり・はみ出しの検査つきのスクリーンショット）で確認する。
-観点の詳細の元データの表は、長い設備名（200文字）でも、列が1文字ずつ折り返すほど潰れないことを確認する。
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | ES-11-01 | ${viewport.label}px 幅 | 主要な画面が、横にはみ出さず、重ならずに表示できる |
 | ES-11-02 | ${viewport.label}px 幅 | 一覧の絞り込みは、折りたたまれ、条件の数と条件のクリアは見える。開閉のボタンで、項目を開閉できる（SC-07-3） |
-| ES-11-03 | ${viewport.label}px 幅 | 観点の詳細の元データの表は、長い設備名・桁の多い値でも、列が潰れず、表の枠の中で横にスクロールできる |
 | ES-11-04 |  | デスクトップ幅（1280px）: 絞り込みの項目は、常に開いていて、開閉のボタンは出ない。条件のクリアは使える（SC-07-3） |
 
 ### scenario-sidebar.ts（ID ES-12）

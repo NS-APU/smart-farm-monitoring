@@ -61,10 +61,10 @@ export async function resetBackend(
 }
 
 /**
- * 観点の詳細の、折りたたみの欄（推移 `trend`・元データ `source-data`。SC-03-4。既定は閉）を開く。すでに開いていれば、何もしない。
+ * 観点の詳細の、折りたたみの欄（推移 `trend`。SC-03-4。既定は閉）を開く。すでに開いていれば、何もしない。
  * 欄の見出し（summary）を押して開き、開いたことを確認する。
  */
-export async function expandPanel(page: Page, testId: 'trend' | 'source-data'): Promise<Locator> {
+export async function expandPanel(page: Page, testId: 'trend'): Promise<Locator> {
   const panel = page.getByTestId(testId);
   await expect(panel).toBeVisible();
   if ((await panel.getAttribute('open')) === null) {
