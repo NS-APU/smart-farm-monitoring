@@ -165,7 +165,7 @@ export function ViewpointDetailView(props: {
         </nav>
       )}
       <div className="page-head">
-        <Heading>
+        <Heading className="viewpoint-heading">
           {viewpointMeta === undefined || (detail.data === undefined && !isNotApplicable) ? null : (
             <ViewpointIcon viewpointId={viewpointMeta.id} size={22} />
           )}

@@ -45,12 +45,14 @@
   margin-bottom: var(--space);
 }
 
-.page-head h1 {
+.page-head h1,
+.page-head .viewpoint-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
   margin: 0;
+  line-height: 1.3;
 }
 
 .page-meta {
@@ -1286,6 +1288,25 @@ th[aria-sort='descending'] .sort-button svg {
 /* 根拠の指標の表: 値と判定を、1 つのセルに、縦に並べる */
 .metrics-detail-table td {
   min-width: 7rem;
+}
+
+/* 指標名（主要の印・ヘルプヒントを含む）は、行の中で、縦の中心にそろえる */
+.metric-name-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+}
+
+/* 「期間の評価」の列は、見出しもセルも、中央にそろえる（値と判定は、縦に並べたまま） */
+.metrics-detail-table .metric-period-column,
+.metrics-detail-table .metric-period-column .numeric {
+  text-align: center;
+}
+
+/* 「現在」の列は、値も判定も、左にそろえる（値の数字の右揃えを打ち消す） */
+.metrics-detail-table td .numeric {
+  text-align: left;
 }
 
 .metric-cell-value {
