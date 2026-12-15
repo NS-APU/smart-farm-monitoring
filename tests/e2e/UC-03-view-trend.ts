@@ -566,9 +566,17 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
     for (const viewpointId of ['costEfficiency', 'dataUtilization']) {
       await openDetail(page, viewpointId);
       await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
-      // 正常のときは、診断メッセージを示さない（推奨アクションは、示す）
       await expect(page.getByTestId('diagnosis-period')).toContainText('推奨アクション');
-      await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+      // 診断メッセージは、正常のときだけ示さない（注意・異常・不明は、原因・理由を示すため 1 件示す）。
+      // この 2 観点は、耐久性のデータだけでは正常にならない（異常・不明）ため、状態を読んで、期待を決める
+      const status = (
+        await page
+          .getByTestId('diagnosis-period')
+          .locator('.diagnosis-block-head .status-badge')
+          .innerText()
+      ).trim();
+      expect(['注意', '異常', '不明']).toContain(status);
+      await expect(page.getByTestId('diagnostic-message')).toHaveCount(1);
     }
   });
 });
