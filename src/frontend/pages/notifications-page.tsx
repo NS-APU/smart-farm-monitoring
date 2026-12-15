@@ -1,5 +1,5 @@
 /**
- * SC-05 通知一覧（UC-05、UC-22。FR-7.5、FR-7.6）。通知の一覧（新しい順）、種別・既読状態での絞り込み、
+ * SC-05 通知一覧（UC-05、UC-22。FR-7.5、FR-7.6）。通知の一覧（新しい順）、種別・既読状態での絞り込み（既読状態の既定は、未読）、
  * 個別・一括の既読化（一括は、画面に読み込んだ時点までの未読に限り、件数つきの確認をする。ADR-0019 の D-39）。通知から、対象の観点の詳細（ダッシュボード上のドロワー。SC-03）または取り込みの状況（SC-11）へ移る
  * （SC-05-6。ドロワーを開くとき、ダッシュボードの対象のハウスを、通知のハウスにする。通知時点の判定は再現しない。経過で示す）。
  * 約 10 秒の再取得で届いた新しい通知は、自動では加えず、「新着あり（N 件）」を示す（押すと更新する。操作中に、行が下へずれないように。SC-05-10）。
@@ -49,6 +49,54 @@ const PAGE_SIZE = 20;
 const TEXT = MESSAGES.notifications;
 /** 条件のクリアで、初期値に戻す条件（URL のクエリ）。 */
 const CONDITION_NAMES = ['kind', 'readState'];
+/** 既読状態の絞り込みで、「すべて」を示す URL のクエリの値（クエリがないときの既定は、未読）。 */
+const READ_STATE_ALL = 'ALL';
+/** 既読状態の既定（URL のクエリにないとき）。 */
+const DEFAULT_READ_STATE: ReadState = 'UNREAD';
+
+/** 取り込みの失敗の通知で、示す設備・ハウスの数（先頭から。超えた分は、「ほか N 件」）。 */
+const FAILED_SHOWN = 3;
+
+/** 先頭の数件の名称と、ほかの件数（「A、B、C ほか N 件」）。 */
+function namesWithRest(names: readonly string[], total: number): string {
+  const shown = names.slice(0, FAILED_SHOWN);
+  const rest = total - shown.length;
+  const text = shown.join('、');
+  return rest > 0 ? `${text} ${TEXT.othersCount(rest)}` : text;
+}
+
+/**
+ * 取り込みの失敗（停止）の通知の、失敗した設備の名称とハウスの名称。
+ * 設備の一覧にない設備（削除・閲覧範囲外）は、名称・ID を示さず、「ほか N 件」に数える。設備の情報がない通知（以前の通知）は、undefined。
+ */
+function failedEquipmentDisplay(
+  item: NotificationItem,
+  equipmentList: readonly Equipment[],
+  equipmentNames: ReadonlyMap<string, string>,
+): { readonly equipment: string; readonly houses: string } | undefined {
+  const ids = item.failedEquipmentIds;
+  if (ids === undefined || ids.length === 0) {
+    return undefined;
+  }
+  const found = ids.flatMap((id) => {
+    const equipment = equipmentList.find((candidate) => candidate.equipmentId === id);
+    return equipment === undefined ? [] : [equipment];
+  });
+  if (found.length === 0) {
+    return undefined;
+  }
+  const houseIds = [
+    ...new Set(found.map((equipment) => equipment.facilityId ?? equipment.equipmentId)),
+  ];
+  const houseNames = houseIds.map((id) => equipmentNames.get(id) ?? id);
+  return {
+    equipment: namesWithRest(
+      found.map((equipment) => equipment.name),
+      item.failedEquipmentCount ?? ids.length,
+    ),
+    houses: namesWithRest(houseNames, houseNames.length),
+  };
+}
 
 /**
  * 通知の「対象」と「設備」の表示。
@@ -60,12 +108,16 @@ function targetAndEquipment(
   item: NotificationItem,
   equipmentList: readonly Equipment[],
   equipmentNames: ReadonlyMap<string, string>,
-): { readonly target: string; readonly equipment: string } {
+): { readonly target: string; readonly equipment: string; readonly houses?: string } {
   const none = MESSAGES.common.missingValue;
   if (item.equipmentId === undefined) {
+    const failed = failedEquipmentDisplay(item, equipmentList, equipmentNames);
     const sourceNames: Readonly<Record<string, string>> = MESSAGES.ingestion.sourceNames;
     const source =
       (item.sourceId === undefined ? undefined : sourceNames[item.sourceId]) ?? item.sourceId;
+    if (failed !== undefined) {
+      return { target: source ?? none, equipment: failed.equipment, houses: failed.houses };
+    }
     return { target: source ?? none, equipment: none };
   }
   const found = equipmentList.find((candidate) => candidate.equipmentId === item.equipmentId);
@@ -109,7 +161,13 @@ export function NotificationsPage(): ReactNode {
   const { equipmentList, equipmentNames, selectEquipment } = useAppState();
   const query = useQueryParams();
   const kind = NOTIFICATION_KINDS.find((candidate) => candidate === query.get('kind')) ?? '';
-  const readState = READ_STATES.find((candidate) => candidate === query.get('readState')) ?? '';
+  // 既読状態: クエリがない・不正な値のときは、未読。「すべて」は ALL（絞り込みなし）
+  const readStateValue =
+    query.get('readState') === READ_STATE_ALL
+      ? READ_STATE_ALL
+      : (READ_STATES.find((candidate) => candidate === query.get('readState')) ??
+        DEFAULT_READ_STATE);
+  const readState: ReadState | '' = readStateValue === READ_STATE_ALL ? '' : readStateValue;
   const paging = useCursorPaging(`${kind}|${readState}`);
   const submit = useSubmit();
   const [pending, setPending] = useState<PendingMark | undefined>(undefined);
@@ -210,7 +268,14 @@ export function NotificationsPage(): ReactNode {
   }
 
   const hasFilter = kind !== '' || readState !== '';
-  const activeCount = countActiveConditions([kind !== '', readState !== '']);
+  // 条件の数は、初期値（種別: すべて、既読状態: 未読）と違うものだけを数える
+  const activeCount = countActiveConditions([kind !== '', readState !== DEFAULT_READ_STATE]);
+  let emptyText: string = TEXT.empty;
+  if (kind !== '' || readState === 'READ') {
+    emptyText = TEXT.emptyFiltered;
+  } else if (readState === 'UNREAD') {
+    emptyText = TEXT.emptyUnread;
+  }
   let body: ReactNode;
   if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
@@ -219,7 +284,7 @@ export function NotificationsPage(): ReactNode {
   } else if (data.items.length === 0) {
     body = (
       <EmptyState testId="notifications-empty">
-        <p>{hasFilter ? TEXT.emptyFiltered : TEXT.empty}</p>
+        <p>{emptyText}</p>
       </EmptyState>
     );
   } else {
@@ -240,80 +305,86 @@ export function NotificationsPage(): ReactNode {
               </tr>
             </thead>
             <tbody>
-              {data.items.map((item) => (
-                <tr
-                  key={item.notificationId}
-                  data-testid="notification-row"
-                  data-read-state={item.readState}
-                  className={item.readState === 'UNREAD' ? 'row-unread' : undefined}
-                >
-                  <td data-label={TEXT.createdAt}>
-                    <time dateTime={item.createdAt}>{formatDateTimeJst(item.createdAt)}</time>
-                  </td>
-                  <td data-label={TEXT.kind}>{TEXT.kindLabels[item.kind]}</td>
-                  <td data-label={TEXT.viewpoint}>
-                    {item.viewpointId === undefined
-                      ? MESSAGES.common.missingValue
-                      : (findViewpointMeta(item.viewpointId)?.name ?? item.viewpointId)}
-                  </td>
-                  <td data-label={TEXT.target}>
-                    {targetAndEquipment(item, equipmentList, equipmentNames).target}
-                  </td>
-                  <td data-label={TEXT.equipment}>
-                    {targetAndEquipment(item, equipmentList, equipmentNames).equipment}
-                  </td>
-                  <td data-label={TEXT.status}>
-                    {item.status === undefined ? (
-                      MESSAGES.common.missingValue
-                    ) : (
-                      <StatusBadge status={item.status} />
-                    )}
-                  </td>
-                  <td className="notification-message" data-label={TEXT.message}>
-                    <p>{item.message}</p>
-                    <NotificationRecovery item={item} />
-                    <NotificationDetails item={item} onMemoAdded={reload} />
-                    {item.kind === 'STATUS_CHANGE' && item.viewpointId !== undefined ? (
-                      <Link
-                        to={viewpointDrawerPath(item.viewpointId, undefined)}
-                        onClick={() => {
-                          open(item);
-                        }}
-                      >
-                        {TEXT.open}
-                      </Link>
-                    ) : (
-                      <Link
-                        to={PATHS.settingsIngestion}
-                        onClick={() => {
-                          open(item);
-                        }}
-                      >
-                        {TEXT.openIngestion}
-                      </Link>
-                    )}
-                  </td>
-                  <td data-label={TEXT.state}>
-                    <div className="notification-state">
-                      <span className={`read-state read-state-${item.readState.toLowerCase()}`}>
-                        {TEXT.readLabels[item.readState]}
-                      </span>
-                      {item.readState === 'UNREAD' ? (
-                        <button
-                          type="button"
-                          className="button-secondary"
-                          disabled={submit.busy}
+              {data.items.map((item) => {
+                const display = targetAndEquipment(item, equipmentList, equipmentNames);
+                return (
+                  <tr
+                    key={item.notificationId}
+                    data-testid="notification-row"
+                    data-read-state={item.readState}
+                    className={item.readState === 'UNREAD' ? 'row-unread' : undefined}
+                  >
+                    <td data-label={TEXT.createdAt}>
+                      <time dateTime={item.createdAt}>{formatDateTimeJst(item.createdAt)}</time>
+                    </td>
+                    <td data-label={TEXT.kind}>{TEXT.kindLabels[item.kind]}</td>
+                    <td data-label={TEXT.viewpoint}>
+                      {item.viewpointId === undefined
+                        ? MESSAGES.common.missingValue
+                        : (findViewpointMeta(item.viewpointId)?.name ?? item.viewpointId)}
+                    </td>
+                    <td data-label={TEXT.target}>
+                      <div>{display.target}</div>
+                      {display.houses === undefined ? null : (
+                        <div data-testid="notification-houses">{display.houses}</div>
+                      )}
+                    </td>
+                    <td data-label={TEXT.equipment} data-testid="notification-equipment">
+                      {display.equipment}
+                    </td>
+                    <td data-label={TEXT.status}>
+                      {item.status === undefined ? (
+                        MESSAGES.common.missingValue
+                      ) : (
+                        <StatusBadge status={item.status} />
+                      )}
+                    </td>
+                    <td className="notification-message" data-label={TEXT.message}>
+                      <p>{item.message}</p>
+                      <NotificationRecovery item={item} />
+                      <NotificationDetails item={item} onMemoAdded={reload} />
+                      {item.kind === 'STATUS_CHANGE' && item.viewpointId !== undefined ? (
+                        <Link
+                          to={viewpointDrawerPath(item.viewpointId, undefined)}
                           onClick={() => {
-                            void markRead(item);
+                            open(item);
                           }}
                         >
-                          {TEXT.markRead}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                          {TEXT.open}
+                        </Link>
+                      ) : (
+                        <Link
+                          to={PATHS.settingsIngestion}
+                          onClick={() => {
+                            open(item);
+                          }}
+                        >
+                          {TEXT.openIngestion}
+                        </Link>
+                      )}
+                    </td>
+                    <td data-label={TEXT.state}>
+                      <div className="notification-state">
+                        <span className={`read-state read-state-${item.readState.toLowerCase()}`}>
+                          {TEXT.readLabels[item.readState]}
+                        </span>
+                        {item.readState === 'UNREAD' ? (
+                          <button
+                            type="button"
+                            className="button-secondary"
+                            disabled={submit.busy}
+                            onClick={() => {
+                              void markRead(item);
+                            }}
+                          >
+                            {TEXT.markRead}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </ListTableFrame>
@@ -361,11 +432,14 @@ export function NotificationsPage(): ReactNode {
           />
           <SelectFilter
             label={TEXT.readState}
-            value={readState}
-            withAll
-            options={READ_STATES.map((value) => ({ value, label: TEXT.readLabels[value] }))}
+            value={readStateValue}
+            options={[
+              { value: READ_STATE_ALL, label: MESSAGES.form.all },
+              ...READ_STATES.map((value) => ({ value, label: TEXT.readLabels[value] })),
+            ]}
             onChange={(value) => {
-              query.set({ readState: value });
+              // 既定（未読）はクエリに残さない。「すべて」は ALL で示す
+              query.set({ readState: value === DEFAULT_READ_STATE ? undefined : value });
             }}
           />
         </FilterPanel>
@@ -394,8 +468,10 @@ export function NotificationsPage(): ReactNode {
             {TEXT.markAllRead}
           </button>
         </div>
-        <FormError message={submit.formMessage} />
-        <ResultNotice message={notice} testId="notifications-notice" />
+        <div className="notification-action-results">
+          <FormError message={submit.formMessage} />
+          <ResultNotice message={notice} testId="notifications-notice" />
+        </div>
       </section>
       <section className="panel" aria-label={TEXT.title}>
         {newCount === 0 ? null : (

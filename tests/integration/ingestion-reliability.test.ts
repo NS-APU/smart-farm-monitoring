@@ -231,7 +231,13 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
       item.message.includes('データ取得停止'),
     );
     expect(stopped).toHaveLength(1);
-    expect(stopped[0]).toMatchObject({ kind: 'INGESTION_FAILURE', sourceId: 'robot' });
+    expect(stopped[0]).toMatchObject({
+      kind: 'INGESTION_FAILURE',
+      sourceId: 'robot',
+      // 停止した設備を持つ
+      failedEquipmentIds: [ROBOT_ID],
+      failedEquipmentCount: 1,
+    });
     expect(stopped[0]?.message).toContain('ロボットデータ');
   });
 

@@ -92,6 +92,9 @@ export const MANAGEMENT_MESSAGES = {
     memoLoadFailed: 'メモを読み込めませんでした',
     memoNoPermission: 'メモを入力する権限がありません',
     empty: '通知はありません',
+    emptyUnread: '未読の通知はありません',
+    // 取り込みの失敗の通知: 失敗した設備・ハウスの、先頭の数件を超えた分
+    othersCount: (count: number) => `ほか ${String(count)} 件`,
     emptyFiltered: '条件に合う通知はありません',
   },
   push: {

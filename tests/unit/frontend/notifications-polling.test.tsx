@@ -101,8 +101,8 @@ describe('通知一覧の再取得（SC-05-10）', () => {
     });
     await flush();
     const row = must(screen.getAllByTestId('notification-row')[1]);
-    const details = within(row).getByTestId<HTMLDetailsElement>('notification-details');
-    fireEvent.click(within(details).getByText(/メモ（\d+ 件）/));
+    const details = within(row).getByTestId('notification-details');
+    fireEvent.click(within(details).getByTestId('notification-details-toggle'));
     await flush();
     const input = within(details).getByLabelText<HTMLTextAreaElement>('メモ');
     fireEvent.change(input, { target: { value: '入力の途中' } });
@@ -112,7 +112,9 @@ describe('通知一覧の再取得（SC-05-10）', () => {
 
     const same = must(screen.getAllByTestId('notification-row')[1]);
     expect(same).toBe(row);
-    expect(within(same).getByTestId<HTMLDetailsElement>('notification-details').open).toBe(true);
+    expect(
+      within(same).getByTestId('notification-details-toggle').getAttribute('aria-expanded'),
+    ).toBe('true');
     expect(within(same).getByLabelText<HTMLTextAreaElement>('メモ').value).toBe('入力の途中');
   });
 

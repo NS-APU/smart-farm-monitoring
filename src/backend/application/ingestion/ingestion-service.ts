@@ -901,6 +901,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     profile: FormatProfile,
     startedAt: Date,
     listing: Extract<Listing, { ok: false }>,
+    fetchedEquipmentIds: readonly EquipmentId[],
   ): Promise<IngestionRunSummary> {
     const reason =
       listing.error instanceof FileSourceUnavailableError
@@ -917,7 +918,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     };
     await writeLog(source, profile, startedAt, { ...summary, errorMessage: reason });
     // 再試行しても失敗した場合は、取り込み失敗を通知する
-    await notifyFailureSafely(source, reason, [ingestionFailureKey.listing(reason)]);
+    await notifyFailureSafely(
+      source,
+      reason,
+      [ingestionFailureKey.listing(reason)],
+      fetchedEquipmentIds,
+    );
     return summary;
   }
 
@@ -1016,11 +1022,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   /**
    * 取り込み失敗を通知する。通知の失敗は、取り込みの結果に影響させない（ログに残す）。
    * `failureKeys` は、いま失敗している項目（同じ項目が続く間は、再通知しない。D-38）。
+   * `equipmentIds` は、失敗した設備（通知に持たせ、画面が、ハウス・設備の名称を示す）。取り込み元全体の失敗は、取得の対象だった設備。
    */
   async function notifyFailureSafely(
     source: IngestionSource,
     reason: string,
     failureKeys: readonly string[],
+    equipmentIds: readonly EquipmentId[] = [],
   ): Promise<void> {
     try {
       await deps.notifications.notifyIngestionFailure({
@@ -1028,6 +1036,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         sourceName: sourceDisplayName(source.sourceId),
         reason,
         failureKeys,
+        equipmentIds,
       });
     } catch (error) {
       logger.error('取り込み失敗の通知に失敗しました', {
@@ -1114,6 +1123,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
             reason: `${stoppedEquipmentNames(stopped)}で、設備ごとの基準（取得間隔 × ${String(settings.stopAfterIntervals)}、最低 ${String(MIN_STALE_THRESHOLD_MINUTES)} 分）を超えて、新しいデータが届いていません。ロボット・センサーとファイルの出力を確認してください`,
             situation: 'STOPPED',
             failureKeys: [...activeKeys],
+            equipmentIds: stopped.map((item) => item.equipmentId),
           });
         } catch (error) {
           logger.error('データ取得の停止の通知に失敗しました', {
@@ -1170,7 +1180,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? { ok: false, error: found.failures[0]?.error, attempts: found.attempts }
         : found;
     if (!listing.ok) {
-      const failed = await handleListingFailure(source, profile, startedAt, listing);
+      const failed = await handleListingFailure(
+        source,
+        profile,
+        startedAt,
+        listing,
+        fetched.map((member) => member.equipmentId),
+      );
       await recordEquipmentRuns(fetched, startedAt, undefined);
       return failed;
     }
@@ -1199,9 +1215,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         facilities: tally.facilities,
       });
       await recordEquipmentRuns(fetched, startedAt, undefined);
-      await notifyFailureSafely(source, FAILURE_REASONS.UNEXPECTED, [
-        ingestionFailureKey.unexpected(),
-      ]);
+      await notifyFailureSafely(
+        source,
+        FAILURE_REASONS.UNEXPECTED,
+        [ingestionFailureKey.unexpected()],
+        fetched.map((member) => member.equipmentId),
+      );
       throw error;
     }
     const { failedFiles, firstFailureKind, affectedEquipmentIds, ...counts } =
@@ -1253,6 +1272,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         source,
         equipmentFailureReason(equipmentFailures, equipmentIndex),
         keys,
+        [...equipmentFailures.keys()],
       );
     }
     // ファイル単位の失敗（読み取り・形式違い・大きさ）は、設定で有効にした場合のみ通知する（FR-7.4。同じ失敗が続く間は、再通知しない。V-017。D-38）
@@ -1260,7 +1280,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       const key = ingestionFailureKey.file(firstFailureKind);
       activeFailureKeys.add(key);
       if (settings.notifyFileFailures) {
-        await notifyFailureSafely(source, FAILURE_REASONS[firstFailureKind], [key]);
+        // 失敗したファイルの設備（ファイルの持ち主。設備に結びつかないファイルは、含めない）
+        const failedOwners = outcomes.flatMap((outcome) => {
+          const owner =
+            outcome?.failed === true
+              ? equipmentIndex.equipmentByFile.get(outcome.fileId)
+              : undefined;
+          return owner === undefined ? [] : [owner];
+        });
+        await notifyFailureSafely(source, FAILURE_REASONS[firstFailureKind], [key], failedOwners);
       }
     }
     // 調べた範囲で、失敗していない項目は、回復とみなして消す。設備の項目は、今回、取得の対象だった設備（と、なくなった設備）だけ

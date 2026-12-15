@@ -449,6 +449,9 @@ describe('失敗の分離（1 台の接続の失敗が、ほかの設備の取�
       sourceId: 'robot',
       message:
         '【データ取得失敗】ロボットデータ: テストロボット2: ファイルサーバーに接続できません',
+      // 失敗した設備だけを持つ（成功した設備は含めない）
+      failedEquipmentIds: [ROBOT_2_ID],
+      failedEquipmentCount: 1,
     });
     expect(notifications[0]?.message).not.toContain(FILE_B);
     expect(notifications[0]?.message).not.toContain(String(serverB.port));
@@ -568,7 +571,13 @@ describe('失敗の分離（1 台の接続の失敗が、ほかの設備の取�
     ]);
     expect(await runResultOf(context, ROBOT_ID)).toBe('FAILURE');
     expect(await runResultOf(context, ROBOT_2_ID)).toBe('FAILURE');
-    expect(await notificationsOf(context)).toHaveLength(1);
+    const notifications = await notificationsOf(context);
+    expect(notifications).toHaveLength(1);
+    // 取り込み元全体の失敗は、取得の対象だった設備（ファイルのパスがある設備）すべてを、失敗した設備として持つ
+    expect([...(notifications[0]?.failedEquipmentIds ?? [])].sort()).toEqual(
+      [ROBOT_ID, ROBOT_2_ID].sort(),
+    );
+    expect(notifications[0]?.failedEquipmentCount).toBe(2);
   });
 
   it('取り込める設備が 1 つもなく、一部が失敗（残りは、ファイルがまだない）のときも、取り込み結果は失敗。失敗した設備に、設備ごとのログ', async () => {

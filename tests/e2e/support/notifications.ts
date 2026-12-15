@@ -13,6 +13,9 @@ export interface ApiNotification {
   readonly viewpointId?: string;
   readonly equipmentId?: string;
   readonly sourceId?: string;
+  /** 取り込みの失敗・停止の通知の、失敗した設備（先頭の最大 50 件）と総数。 */
+  readonly failedEquipmentIds?: readonly string[];
+  readonly failedEquipmentCount?: number;
   readonly status?: string;
   readonly message: string;
   readonly createdAt: string;

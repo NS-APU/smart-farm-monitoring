@@ -449,6 +449,15 @@ export async function goToNotifications(page: Page): Promise<void> {
   await page.getByRole('link', { name: /^未読の通知/ }).click();
 }
 
+/**
+ * 通知の一覧の、既読状態の絞り込みを「すべて」にする（既読の通知も表示する）。
+ * 通知の一覧の既読状態の既定は「未読」のため、既読になった通知を確かめるときに使う。
+ */
+export async function showAllNotifications(page: Page): Promise<void> {
+  await page.getByLabel('既読状態').selectOption('ALL');
+  await expect(page).toHaveURL(/readState=ALL/);
+}
+
 /** ヘッダーの未読の件数。 */
 export function unreadBadge(page: Page): Locator {
   return page.getByTestId('unread-count');
