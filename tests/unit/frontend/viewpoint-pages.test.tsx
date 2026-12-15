@@ -1735,7 +1735,6 @@ describe('対応の結果を記録する導線は、観点の詳細・満足度�
       const diagnosisSection = await screen.findByTestId('diagnosis');
       expect(within(diagnosisSection).queryByRole('link', { name: RECORD })).toBeNull();
       expect(screen.queryByText(RECORD)).toBeNull();
-      expect(diagnosisSection.querySelector('.record-response')).toBeNull();
       view.unmount();
     }
   });

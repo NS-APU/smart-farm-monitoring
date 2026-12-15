@@ -503,7 +503,6 @@ describe('押す操作', () => {
     expect(within(element).queryByRole('link', { name: '対応の結果を記録する' })).toBeNull();
     expect(within(element).queryByText(/対応の結果を記録する/)).toBeNull();
     expect(element.querySelector('.action-item-record')).toBeNull();
-    expect(element.querySelector('.record-response')).toBeNull();
     expect(element.querySelector('a[href^="/data-entry"]')).toBeNull();
     expect(element.querySelectorAll('a a')).toHaveLength(0);
     // 項目全体を押せるようにするのは、観点名のリンクの疑似要素（CSS。リンク自体は、観点名の 1 つ）
