@@ -786,11 +786,20 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   // ---------------------------------------------------------------------------------------------
   const sourceCard = (id: 'robot' | 'environment-sensor') => page.getByTestId(`source-${id}`);
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
+  /** 取り込み元のタブを選ぶ（選んだ取り込み元のカードだけが表示される）。 */
+  const selectSource = async (id: 'robot' | 'environment-sensor'): Promise<void> => {
+    const name = id === 'robot' ? 'ロボットデータ' : '環境センサーデータ';
+    await page.getByRole('tab', { name }).click();
+    await expect(sourceCard(id)).toBeVisible();
+  };
+  const runAllButton = (id: 'robot' | 'environment-sensor') =>
+    sourceCard(id).getByRole('button', { name: 'すべての設備を即時取得', exact: true });
   const logRows = rowsOf(page, 'ingestion-log-row');
   const ingestionShown = async (): Promise<void> => {
     await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'ロボットデータ' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '環境センサーデータ' })).toBeVisible();
     await expect(sourceCard('robot')).toBeVisible();
-    await expect(sourceCard('environment-sensor')).toBeVisible();
   };
   /** 取り込みのログの画面（メニューから）。 */
   const logsShown = async (): Promise<void> => {
@@ -863,37 +872,57 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await menu('取り込み状況').click();
   await ingestionShown();
-  // 接続テストは、設備ごとの表の「接続テスト」
+  // 接続テストは、設備の「接続設定」ダイアログの「接続テスト」だけ（設備ごとの表には、接続テストのボタンはない）。
+  // 計測の対象は、設備ごとの表のボタンから、ダイアログのボタンに変わった（ダイアログを開く操作は、計測に含めない）。しきい値（operation）は同じ
+  await page.getByTestId(`equipment-configure-${firstRobotId}`).click();
+  await expect(page.getByTestId('connection-settings')).toBeVisible();
+  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
   await m(
     'UC-15',
-    'ロボット 1 台の「接続テスト」を押す（設備ごとの表）',
-    '取り込み（SC-11）',
+    'ロボット 1 台の「接続設定」ダイアログで「接続テスト」を押す',
+    '接続設定のダイアログ（SC-10）',
     'operation',
     {
-      act: () => page.getByTestId(`equipment-test-${firstRobotId}`).click(),
-      respond: () =>
-        expect(page.getByTestId(`equipment-test-result-${firstRobotId}`)).toBeVisible(),
+      act: () => page.getByTestId('equipment-connection-test').click(),
+      respond: () => expect(page.getByTestId('equipment-connection-result')).toBeVisible(),
     },
   );
+  await page.keyboard.press('Escape');
+  await menu('取り込み状況').click();
+  await ingestionShown();
 
   // UC-08・UC-09 即時取得（ファイルサーバーにファイルを置き、画面の「即時取得」を押す）
   await m(
     'UC-08',
-    `ロボットのデータ（${String(FILES.count)} ファイル）を「即時取得」する`,
+    `ロボットのデータ（${String(FILES.count)} ファイル）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText(`ファイル ${String(FILES.count)} 件`),
+    },
+  );
+  // 設備の行の「即時取得」（その設備だけ。ファイルは取り込み済みのため、取り込み済みの判定のみ）
+  await m(
+    'UC-08',
+    'ロボット 1 台の行の「即時取得」を押す（その設備だけ）',
+    '取り込み（SC-11）',
+    'job',
+    {
+      act: () => page.getByTestId(`equipment-run-button-${firstRobotId}`).click(),
+      respond: () => expect(result('robot')).toBeVisible(),
     },
   );
   await m(
     'UC-09',
-    `環境センサーのデータ（${String(FILES.count)} ファイル）を「即時取得」する`,
+    `環境センサーのデータ（${String(FILES.count)} ファイル）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('environment-sensor').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await selectSource('environment-sensor');
+        await runAllButton('environment-sensor').click();
+      },
       respond: () =>
         expect(result('environment-sensor')).toContainText(`ファイル ${String(FILES.count)} 件`),
     },
@@ -1025,11 +1054,11 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await setFileServerMode('DOWN');
   await m(
     'UC-24',
-    'ファイルサーバーの停止中に「即時取得」を押す（再試行のあと失敗）',
+    'ファイルサーバーの停止中に「すべての設備を即時取得」を押す（再試行のあと失敗）',
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText('失敗'),
     },
   );

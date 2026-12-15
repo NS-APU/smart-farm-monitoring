@@ -54,6 +54,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name, exact: true });
   const sourceCard = (id: 'robot' | 'environment-sensor') => page.getByTestId(`source-${id}`);
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
+  const runAllButton = (id: 'robot' | 'environment-sensor') =>
+    sourceCard(id).getByRole('button', { name: 'すべての設備を即時取得', exact: true });
   const logRows = page.getByTestId('ingestion-log-row');
 
   // 取得間隔は、設備ごとの設定（既定: ロボット 1 分・センサー 5 分）。定期取り込みは、時計を 6 分進めて起動する
@@ -76,11 +78,11 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   });
   await m(
     'UC-08',
-    `ロボットのデータ（${ROBOT_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「即時取得」する`,
+    `ロボットのデータ（${ROBOT_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText(`ファイル ${String(robots)} 件`),
     },
   );
@@ -91,11 +93,14 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   });
   await m(
     'UC-09',
-    `環境センサーのデータ（${SENSOR_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「即時取得」する`,
+    `環境センサーのデータ（${SENSOR_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('environment-sensor').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await page.getByRole('tab', { name: '環境センサーデータ' }).click();
+        await runAllButton('environment-sensor').click();
+      },
       respond: () =>
         expect(result('environment-sensor')).toContainText(`ファイル ${String(sensors)} 件`),
     },
@@ -105,11 +110,14 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   // 2. 取り込み済みのファイルが数百ある状態での、再度の即時取得（新しいファイルなし。取り込み済みの判定のみ）
   await m(
     'UC-08',
-    `取り込み済みの ${String(robots)} ファイルがある状態で、もう一度「即時取得」する（新しいファイルなし）`,
+    `取り込み済みの ${String(robots)} ファイルがある状態で、もう一度「すべての設備を即時取得」する（新しいファイルなし）`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await page.getByRole('tab', { name: 'ロボットデータ' }).click();
+        await runAllButton('robot').click();
+      },
       respond: () => expect(result('robot')).toBeVisible(),
     },
   );

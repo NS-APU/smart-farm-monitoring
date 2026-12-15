@@ -32,7 +32,7 @@ import {
   prepareApp,
 } from './support/app.ts';
 import { assignFilePath } from './support/http-files.ts';
-import { equipmentRow, sourceCard } from './support/ingestion.ts';
+import { equipmentRow, openSource, sourceCard } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
 const ROBOT_FILE_PATH = '/robot/robot-01.json';
@@ -93,9 +93,11 @@ test.describe('基本フロー: 設備のファイルのパスを設定し、ブ
     await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
     await expect(equipmentRow(page, ROBOT_ID)).toBeVisible();
     await expect(placeButton(page, ROBOT_ID)).toHaveText('ファイルを置く');
-    // ファイルのパスのない設備（環境センサー）には、出さない
+    // ファイルのパスのない設備（環境センサー）には、出さない（取り込み元のタブを切り替えて確かめる。確かめたら、ロボットのタブへ戻る）
+    await openSource(page, 'environment-sensor');
     await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
     await expect(placeButton(page, SENSOR_ID)).toHaveCount(0);
+    await openSource(page, 'robot');
 
     // 2. ファイルを選ぶ
     await placeButton(page, ROBOT_ID).click();
@@ -167,6 +169,8 @@ test.describe('基本フロー: 設備のファイルのパスを設定し、ブ
     await prepareApp(request);
     await assignFilePath(request, SENSOR_ID, SENSOR_FILE_PATH);
     await openIngestion(page);
+    // 環境センサーの設備の行は、環境センサーのタブにある
+    await openSource(page, 'environment-sensor');
 
     await chooseAndCheck(page, SENSOR_ID, SENSOR_VALID_FILE);
     await expect(page.getByTestId('source-file-target')).toContainText('環境センサー1');

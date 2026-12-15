@@ -21,7 +21,14 @@ import { DEFAULT_APP_SETTINGS } from '../../src/backend/application/settings.ts'
 import { createControllableClock } from '../../src/backend/infrastructure/local/clocks.ts';
 import { createSequentialIdGenerator } from '../../src/backend/infrastructure/local/ids.ts';
 import { createLocalRepositories } from '../../src/backend/infrastructure/local/local-repositories.ts';
-import { equipmentSet, ROBOT_2_ID, ROBOT_ID, secondHouseSet } from '../support/builders.ts';
+import {
+  equipmentSet,
+  FACILITY_ID,
+  ROBOT_2_ID,
+  ROBOT_ID,
+  SENSOR_ID,
+  secondHouseSet,
+} from '../support/builders.ts';
 import { STUB_MODIFIED_AT } from '../support/test-constants.ts';
 import { TEST_NOW } from '../support/test-context.ts';
 
@@ -56,7 +63,7 @@ async function build(
   const clock = createControllableClock(TEST_NOW);
   const listCalls: ListCall[] = [];
   /** true の間は、ファイルの一覧の取得が、接続できずに失敗する。 */
-  const control = { listFails: false };
+  const control = { listFails: false, listDelayMs: 0 };
   const files: Record<string, string> = options.files ?? {
     [ROBOT_1_FILE]: 'OK',
     [ROBOT_2_FILE]: 'OK',
@@ -64,17 +71,18 @@ async function build(
   };
   const fileSource: FileSourcePort = {
     testEquipment: () => Promise.resolve(),
-    listFiles: (sourceId, listOptions) => {
+    listFiles: async (sourceId, listOptions) => {
       listCalls.push({ sourceId, paths: listOptions?.paths });
+      if (control.listDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, control.listDelayMs));
+      }
       if (control.listFails) {
-        return Promise.reject(new FileSourceUnavailableError('接続できません'));
+        throw new FileSourceUnavailableError('接続できません');
       }
       const names = listOptions?.paths ?? Object.keys(files);
-      return Promise.resolve(
-        names
-          .filter((name) => name in files)
-          .map((name) => ({ fileId: name, name, modifiedAt: STUB_MODIFIED_AT, sizeBytes: 1 })),
-      );
+      return names
+        .filter((name) => name in files)
+        .map((name) => ({ fileId: name, name, modifiedAt: STUB_MODIFIED_AT, sizeBytes: 1 }));
     },
     // 内容は、時刻ごとに変える（同じ内容は、取り込み済みとして、読み飛ばすため）
     readFile: (_sourceId, fileId) =>
@@ -428,5 +436,109 @@ describe('取り込みログは、設備ごと。空振りは残さず、設備�
       result: 'FAILURE',
     });
     expect(second).toHaveLength(1);
+  });
+});
+
+describe('設備を指定した即時取得（runSource の equipmentId）', () => {
+  const logsOf = async (repositories: Awaited<ReturnType<typeof build>>['repositories']) =>
+    (await repositories.ingestion.listLogs({}, { limit: 50 })).items;
+
+  it('指定した設備のファイルだけを取り込む: 一覧の問い合わせはその設備のファイルだけ。ほかの設備は、取り込まず、取り込みの記録・ログも作らない', async () => {
+    const { service, listCalls, repositories } = await build();
+
+    const summary = await service.runSource('robot', { equipmentId: ROBOT_ID });
+
+    expect(summary).toMatchObject({ sourceId: 'robot', result: 'SUCCESS', filesProcessed: 1 });
+    expect(listCalls).toEqual([{ sourceId: 'robot', paths: [ROBOT_1_FILE] }]);
+    expect([...(await repositories.ingestion.listEquipmentRuns()).keys()]).toEqual([ROBOT_ID]);
+    expect((await logsOf(repositories)).map((log) => log.equipmentId)).toEqual([ROBOT_ID]);
+  });
+
+  it('指定した設備の取得間隔が来ていなくても、取り込む。その設備の開始の日時を更新するため、定期の実行は、間隔が来るまで、その設備を動かさない', async () => {
+    const { service, runAfter, repositories } = await build();
+    await runAfter(0);
+
+    await service.runSource('robot', { equipmentId: ROBOT_2_ID });
+
+    const state = (await repositories.ingestion.listEquipmentRuns()).get(ROBOT_2_ID);
+    expect(state?.startedAt.toISOString()).toBe(TEST_NOW.toISOString());
+    const next = await runAfter(MINUTE);
+    expect(pathsOf(next.calls, 'robot')).toEqual([ROBOT_1_FILE]);
+  });
+
+  it('指定がなければ、これまでどおり、取り込み元の、すべての設備のファイルを取り込む（ファイルのパスの指定なし）', async () => {
+    const { service, listCalls, repositories } = await build();
+
+    await service.runSource('robot', {});
+
+    expect(listCalls).toEqual([{ sourceId: 'robot', paths: undefined }]);
+    expect([...(await repositories.ingestion.listEquipmentRuns()).keys()].sort()).toEqual([
+      ROBOT_ID,
+      ROBOT_2_ID,
+    ]);
+  });
+
+  it('設備が見つからない（存在しない・削除済み）ときは、NOT_FOUND。取り込まない', async () => {
+    const { service, listCalls, repositories } = await build();
+    const robot = await repositories.equipment.get(ROBOT_2_ID);
+    if (robot === undefined) {
+      throw new Error('設備がありません');
+    }
+    await repositories.equipment.save({ ...robot, isDeleted: true });
+
+    await expect(service.runSource('robot', { equipmentId: 'NO-SUCH' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(service.runSource('robot', { equipmentId: ROBOT_2_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(listCalls).toEqual([]);
+  });
+
+  it('その取り込み元の種別の設備でない（センサー・ハウス）ときは、検証エラー（項目 equipmentId）。取り込まない', async () => {
+    const { service, listCalls } = await build();
+
+    for (const equipmentId of [SENSOR_ID, FACILITY_ID]) {
+      await expect(service.runSource('robot', { equipmentId })).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        fields: [{ name: 'equipmentId' }],
+      });
+    }
+    expect(listCalls).toEqual([]);
+  });
+
+  it('ファイルのパスがない設備は、検証エラー（項目 equipmentId。「ファイルのパスが設定されていません」）。取り込まない', async () => {
+    const { service, listCalls, repositories } = await build();
+    const robot = await repositories.equipment.get(ROBOT_2_ID);
+    if (robot === undefined) {
+      throw new Error('設備がありません');
+    }
+    const withoutPath: Equipment = { ...robot };
+    delete withoutPath.sourceFilePath;
+    await repositories.equipment.save(withoutPath);
+
+    await expect(service.runSource('robot', { equipmentId: ROBOT_2_ID })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      fields: [{ name: 'equipmentId', message: 'ファイルのパスが設定されていません' }],
+    });
+    expect(listCalls).toEqual([]);
+  });
+
+  it('二重実行: 設備を指定しても、同じ取り込み元の実行は、同時に 1 つだけ（もう一方は CONFLICT）。実行が終われば、また実行できる', async () => {
+    const { service, control } = await build();
+    control.listDelayMs = 20;
+
+    const results = await Promise.allSettled([
+      service.runSource('robot', { equipmentId: ROBOT_ID }),
+      service.runSource('robot', { equipmentId: ROBOT_2_ID }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    expect(rejected?.status === 'rejected' && rejected.reason).toMatchObject({ code: 'CONFLICT' });
+    control.listDelayMs = 0;
+    await expect(service.runSource('robot', { equipmentId: ROBOT_ID })).resolves.toMatchObject({
+      sourceId: 'robot',
+    });
   });
 });

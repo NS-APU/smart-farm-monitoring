@@ -388,6 +388,15 @@ export const SourceFilePlacedSchema = SourceFileInspectionSchema.extend({
 });
 export type SourceFilePlaced = z.infer<typeof SourceFilePlacedSchema>;
 
+/**
+ * 取り込みの即時実行の本文（`POST /ingestion/{sourceId}/run`）。本文は省略できる。
+ * `equipmentId` を指定すると、その設備のファイルだけを取り込む。省略すると、取り込み元全体。
+ */
+export const IngestionRunRequestSchema = z.object({
+  equipmentId: EquipmentIdSchema.optional(),
+});
+export type IngestionRunRequest = z.infer<typeof IngestionRunRequestSchema>;
+
 export const IngestionRunResponseSchema = z.object({
   sourceId: z.string(),
   result: z.enum(INGESTION_RESULTS),
