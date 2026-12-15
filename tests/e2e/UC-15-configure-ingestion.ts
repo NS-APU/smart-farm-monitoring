@@ -16,6 +16,7 @@
  * 関連するユースケース: UC-08・UC-09（設定が自動取り込みに使われる）、UC-16（実行の記録を確認）、UC-24（失敗の通知）。
  */
 
+import { showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
   ROBOT_ID,
@@ -47,8 +48,8 @@ import { shot } from './support/viewpoint-scenarios.ts';
 async function openIngestion(page: Page, user?: Parameters<typeof openAs>[2]): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, '/', user);
-  await goToMenu(page, '取り込み');
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+  await goToMenu(page, '取り込み状況');
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 }
 
 const enabledBox = (page: Page, sourceId: SourceId) =>
@@ -367,6 +368,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
 
     await expect(ran).toContainText('取得しました（失敗）');
     await expect(ran).toHaveClass(/form-error/);
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('失敗');
     await expect(logRows(page).first()).toContainText('1件のファイルを取り込めませんでした');
   });
@@ -407,6 +409,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     const ran = await runNow(page, 'robot');
 
     await expect(ran).toContainText('取得しました（失敗）');
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
   });
 
@@ -497,10 +500,13 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
     await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
       '2026/10/09 12:00:00',
     );
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(0);
     await expect(logRows(page).filter({ hasText: '環境センサーデータ' })).toHaveCount(1);
     await placeFixture(request, 'robot', 'robot/robot-sample-001.json');
+    await showIngestionStatus(page);
     await runNow(page, 'robot');
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(1);
   });
 });

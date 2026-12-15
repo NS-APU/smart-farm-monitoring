@@ -43,8 +43,22 @@ const NAV_ITEMS: readonly NavItem[] = [
 /** 「設定」の下にまとめる項目（機能仕様書 2.3）。 */
 const SETTINGS_ITEMS: readonly NavItem[] = [
   { to: PATHS.settingsEquipment, label: MESSAGES.nav.equipment, icon: 'nav-equipment' },
-  // 取り込みの参照権限がない利用者（一般）には、閲覧できるハウスの記録だけを示す。メニューは、全員に表示する
-  { to: PATHS.settingsIngestion, label: MESSAGES.nav.ingestion, icon: 'nav-ingestion' },
+  // 取り込み状況は、取り込みの参照権限（管理者）がある利用者だけ。取り込みのログ・農業情報基盤連携は、全員に表示する
+  // （取り込みの参照権限がない利用者〔一般〕には、閲覧できるハウスの記録だけを示す）。設定の中の `/settings/ingestion/…` は、
+  // 「取り込み状況」の配下のパスだが、別の項目にする（完全一致）
+  {
+    to: PATHS.settingsIngestion,
+    label: MESSAGES.nav.ingestionStatus,
+    icon: 'nav-ingestion',
+    permission: 'ingestion:read',
+    exact: true,
+  },
+  {
+    to: PATHS.settingsIngestionLogs,
+    label: MESSAGES.nav.ingestionLogs,
+    icon: 'nav-ingestion-logs',
+  },
+  { to: PATHS.settingsFederation, label: MESSAGES.nav.federation, icon: 'nav-federation' },
   {
     to: PATHS.settingsUsers,
     label: MESSAGES.nav.users,

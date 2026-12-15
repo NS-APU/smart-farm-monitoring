@@ -61,9 +61,12 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
-describe('取り込み・連携のハウス別の記録（一般ユーザー向け）', () => {
-  it('取りこみの参照権限がなければ、ハウス別の記録を表示する。ハウス名・取り込み元・結果・件数を示す', async () => {
-    renderApp('/settings/ingestion', facilityRoutes(), { login: READ_ONLY_LOGIN });
+const LOGS_PATH = '/settings/ingestion/logs';
+const FEDERATION_PATH = '/settings/ingestion/federation';
+
+describe('取り込み・連携のハウス別の記録（一般ユーザー向け。取り込みのログ・農業情報基盤連携の画面）', () => {
+  it('取り込みの参照権限がなければ、取り込みのログの画面に、ハウス別の取り込みの記録を表示する。ハウス名・取り込み元・結果・件数を示す', async () => {
+    renderApp(LOGS_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
 
     const rows = await screen.findAllByTestId('facility-ingestion-row');
 
@@ -76,16 +79,25 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     // 取り込み元の名前が未定義でも、そのまま示す
     expect(rows[1]?.textContent).toContain('unknown');
     expect(rows[1]?.textContent).toContain('失敗');
+    // 連携の記録は、農業情報基盤連携の画面
+    expect(screen.queryByTestId('facility-federation-row')).toBeNull();
+  });
+
+  it('取り込みの参照権限がなければ、農業情報基盤連携の画面に、ハウス別の連携の記録を表示する', async () => {
+    renderApp(FEDERATION_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
+
     const federationRows = await screen.findAllByTestId('facility-federation-row');
+
     expect(federationRows).toHaveLength(2);
     expect(federationRows[0]?.textContent).toContain('ハウス1');
     expect(federationRows[0]?.textContent).toContain('送信済み');
     expect(federationRows[0]?.textContent).not.toContain('成功');
     expect(federationRows[1]?.textContent).toContain('保留');
+    expect(screen.queryByTestId('facility-ingestion-row')).toBeNull();
   });
 
   it('失敗の行にも、設備のファイルのパス・設備の識別子・失敗の理由は、示さない（ハウス名・取り込み元・結果だけ）', async () => {
-    renderApp('/settings/ingestion', facilityRoutes(), { login: READ_ONLY_LOGIN });
+    renderApp(LOGS_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
 
     const rows = await screen.findAllByTestId('facility-ingestion-row');
 
@@ -98,7 +110,7 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
   });
 
   it('管理用の取り込みの設定・ログ・連携のログ・認証情報・連携キューの件数は、取得も表示もしない', async () => {
-    const { calls } = renderApp('/settings/ingestion', facilityRoutes(), {
+    const { calls } = renderApp(LOGS_PATH, facilityRoutes(), {
       login: READ_ONLY_LOGIN,
     });
 
@@ -112,19 +124,19 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     expect(screen.queryByText('認証情報', { exact: false })).toBeNull();
   });
 
-  it('記録がなければ、割り当てたハウスに記録がない旨を示す', async () => {
-    renderApp(
-      '/settings/ingestion',
-      facilityRoutes({
-        'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
-        'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
-      }),
-      { login: READ_ONLY_LOGIN },
-    );
-
+  it('記録がなければ、割り当てたハウスに記録がない旨を示す（取り込みのログ・農業情報基盤連携の、それぞれの画面）', async () => {
+    const routes = facilityRoutes({
+      'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+      'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+    });
+    const logs = renderApp(LOGS_PATH, routes, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('facility-ingestion-empty')).textContent).toBe(
       '閲覧できるハウスの取り込みの記録はありません',
     );
+    logs.unmount();
+
+    window.history.pushState(null, '', '/');
+    renderApp(FEDERATION_PATH, routes, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('facility-federation-empty')).textContent).toBe(
       '閲覧できるハウスの連携の記録はありません',
     );
@@ -132,7 +144,7 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
 
   it('続きがあれば、ページで次の記録を取得する', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       facilityRoutes({
         'GET /ingestion/facility-logs': (request) =>
           jsonResponse(
@@ -161,7 +173,7 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
   it('取得に失敗したら、エラーを示して、再試行できる', async () => {
     let failing = true;
     renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       facilityRoutes({
         'GET /ingestion/facility-logs': () =>
           failing

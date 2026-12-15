@@ -35,7 +35,7 @@ import {
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
 import { federationRows } from './support/ingestion.ts';
-import { expectNoHorizontalScroll, itemListQuery } from './support/pages.ts';
+import { expectNoHorizontalScroll, itemListQuery, showFederation } from './support/pages.ts';
 import { hoursAgo, NOW, shot } from './support/viewpoint-scenarios.ts';
 
 interface ReceivedItem {
@@ -88,7 +88,7 @@ async function produceData(request: Parameters<typeof prepareApp>[0]): Promise<v
 
 async function openStatus(page: Page): Promise<void> {
   await alignBrowserClock(page);
-  await openAs(page, '/settings/ingestion');
+  await openAs(page, '/settings/ingestion/federation');
   await expect(page.getByTestId('federation-section')).toBeVisible();
 }
 
@@ -522,6 +522,7 @@ test.describe('シナリオ: 取り込み → 評価・通知 → 連携 → 連
     await runJob(request, 'JB-03');
     await page.goto('/settings/ingestion');
     await page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await showFederation(page);
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('保留');
 
     // 復旧 → 送信（評価結果を含む）
@@ -548,7 +549,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
   }) => {
     await prepareApp(request);
     await alignBrowserClock(page);
-    await openAs(page, '/settings/ingestion');
+    await openAs(page, '/settings/ingestion/federation');
     const panel = page.getByTestId('federation-settings');
     await expect(panel.getByTestId('federation-mock-note')).toContainText('モック');
     await expect(panel.getByTestId('federation-endpoint-status')).toContainText('未設定');
@@ -578,7 +579,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
   }) => {
     await prepareApp(request);
     await alignBrowserClock(page);
-    await openAs(page, '/settings/ingestion');
+    await openAs(page, '/settings/ingestion/federation');
     const panel = page.getByTestId('federation-settings');
 
     await panel.getByRole('button', { name: '接続を確認' }).click();
@@ -596,7 +597,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
   }) => {
     await prepareApp(request);
     await alignBrowserClock(page);
-    await openAs(page, '/settings/ingestion');
+    await openAs(page, '/settings/ingestion/federation');
     const panel = page.getByTestId('federation-settings');
 
     await panel.getByLabel('連携を有効にする').check();
@@ -609,7 +610,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await prepareApp(request);
     await page.setViewportSize({ width: 375, height: 667 });
     await alignBrowserClock(page);
-    await openAs(page, '/settings/ingestion');
+    await openAs(page, '/settings/ingestion/federation');
     await expect(page.getByTestId('federation-settings')).toBeVisible();
 
     await expectNoHorizontalScroll(page);

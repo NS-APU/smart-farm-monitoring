@@ -17,6 +17,7 @@
  * 関連するユースケース: UC-12（設備のファイルのパス）、UC-08・UC-09（置いたファイルの取り込み）、UC-15（接続の設定・即時取得）。
  */
 
+import { showIngestionLogs } from './support/pages.ts';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -49,8 +50,8 @@ const OVER_LIMIT = { name: 'too-big.json', mimeType: 'application/json', size: 1
 async function openIngestion(page: Page, user?: Parameters<typeof openAs>[2]): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, '/', user);
-  await goToMenu(page, '取り込み');
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+  await goToMenu(page, '取り込み状況');
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 }
 
 const placeButton = (page: Page, equipmentId: string) =>
@@ -88,8 +89,8 @@ test.describe('基本フロー: 設備のファイルのパスを設定し、ブ
     await edit.getByRole('button', { name: '保存', exact: true }).click();
     await expect(page.getByTestId('equipment-notice')).toHaveText('修正しました');
 
-    await goToMenu(page, '取り込み');
-    await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+    await goToMenu(page, '取り込み状況');
+    await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
     await expect(equipmentRow(page, ROBOT_ID)).toBeVisible();
     await expect(placeButton(page, ROBOT_ID)).toHaveText('ファイルを置く');
     // ファイルのパスのない設備（環境センサー）には、出さない
@@ -154,6 +155,7 @@ test.describe('基本フロー: 設備のファイルのパスを設定し、ブ
     await expect(
       page.getByTestId('source-file-placed-robot').getByRole('button', { name: '今すぐ取り込む' }),
     ).toBeVisible();
+    await showIngestionLogs(page);
     await expect(page.getByTestId('ingestion-logs-empty')).toBeVisible();
     await shot(page, testInfo, 'uc15-place-done');
   });
@@ -306,8 +308,11 @@ test.describe('権限: 取り込みを設定する権限（管理者）だけ', 
     await assignFilePath(request, ROBOT_ID, ROBOT_FILE_PATH);
     await addUser(request, GENERAL);
 
-    await openIngestion(page, GENERAL);
+    await alignBrowserClock(page);
+    await openAs(page, '/settings/ingestion', GENERAL);
 
+    // 取り込み状況は、取り込みの参照権限がないため、使えない（取り込みのログへ移る）
+    await expect(page).toHaveURL(/\/settings\/ingestion\/logs$/);
     await expect(page.getByRole('button', { name: /ファイルを置く/ })).toHaveCount(0);
     await expect(page.getByTestId(`equipment-run-${ROBOT_ID}`)).toHaveCount(0);
   });

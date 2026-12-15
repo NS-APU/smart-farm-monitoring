@@ -17,6 +17,7 @@
  * 拒否そのものは、単体テスト（address-guard・http-probe）と結合テストで確かめる。
  */
 
+import { showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -272,7 +273,7 @@ test.describe('取り込み: 設備のファイルを、即時取得で取り込
     await setRobotFilePath(request, FILE_PATH);
     await openEquipmentDialog(page);
     await fillAndSave(page);
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
 
     const first = await runNow(page, 'robot');
     await expect(first).toContainText('取得しました（成功）');
@@ -281,7 +282,9 @@ test.describe('取り込み: 設備のファイルを、即時取得で取り込
     await expect(second).toContainText('ファイル 0 件、取り込み 0 件');
 
     // 取り込みの成否は、ログに記録される。設備ごとの表にも、最終の実行の結果が出る
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toHaveAttribute('data-result', 'SUCCESS');
+    await showIngestionStatus(page);
     await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('成功');
     // サーバーには、設備のファイルへの、HEAD（一覧）と GET（取得）だけが届く
     expect(new Set(requests)).toEqual(new Set([`HEAD ${FILE_PATH}`, `GET ${FILE_PATH}`]));
@@ -592,9 +595,11 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await expect(tested).toHaveClass(/form-error/);
     const ran = await runNow(page, 'robot');
     await expect(ran).toContainText('取得しました（失敗）');
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toHaveAttribute('data-result', 'FAILURE');
     // 取り込みのログは、理由を細かく示さない（接続できなかった旨）。理由の「接続先が設定されていません」は、接続テストで示す
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
+    await showIngestionStatus(page);
     await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('失敗');
     // 未設定の設備には、接続しない
     expect(requests).toEqual([]);

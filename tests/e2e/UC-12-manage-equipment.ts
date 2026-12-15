@@ -45,7 +45,13 @@ import { E2E_USER } from './support/e2e-user.ts';
 import { expectRelatedStatus, fillEntryForm, saveEntry } from './support/entry.ts';
 import { federationRows, logRows, runNow, testEquipmentConnection } from './support/ingestion.ts';
 import { hoursAgo, seed, shot } from './support/viewpoint-scenarios.ts';
-import { locatorOf, rowBy, itemListQuery } from './support/pages.ts';
+import {
+  locatorOf,
+  rowBy,
+  itemListQuery,
+  showIngestionLogs,
+  showFederation,
+} from './support/pages.ts';
 
 const rows = locatorOf('equipment-row');
 const rowOf = rowBy('equipment-row', 'data-equipment-id');
@@ -916,7 +922,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await confirmDialog(page, '削除');
     await expect(rowOf(page, 'ROBOT-01')).toHaveCount(0);
 
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     // 削除したロボットのファイルは、取得しない（ファイル 1 件だけ）
     await expect(await runNow(page, 'robot')).toContainText(
       'ファイル 1 件、取り込み 1 件、読み取れなかった記録 0 件',
@@ -964,8 +970,9 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     );
     await runJob(request, 'JB-01');
 
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     // どちらのファイルも、そのファイルのパスの設備のログ（ファイル 1・取得 1・読み取れなかった 0）
+    await showIngestionLogs(page);
     const robotLogs = logRows(page).filter({ hasText: 'ロボット' });
     await expect(robotLogs).toHaveCount(2);
     for (const log of await robotLogs.all()) {
@@ -1162,7 +1169,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     await shot(page, testInfo, 'uc12-scenario-equipment');
 
     // UC-15: 取り込みの設定を確認し、設備の接続テストを行う（ファイルのパス・接続を設定していない設備は、接続できない旨を示す）
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     await expect(page.getByTestId('source-robot')).toBeVisible();
     await expect(await testEquipmentConnection(page, 'ROBOT-01')).toContainText('接続');
 
@@ -1184,6 +1191,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     );
     await expect(await runNow(page, 'robot')).toContainText('取得しました（成功）');
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（成功）');
+    await showIngestionLogs(page);
     await expect(logRows(page)).toHaveCount(2);
 
     // UC-01: ダッシュボードで、観点の状態を確認する（環境適応性は異常）
@@ -1243,8 +1251,9 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     // UC-11・UC-16: 連携を実行し、連携の状況（送信済み・キューの件数）を確認する
     await advanceMinutes(request, 6);
     await runJob(request, 'JB-03');
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     await page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await showFederation(page);
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('送信済み');
     await expect(page.getByTestId('queue-HELD')).toContainText('0');
     await shot(page, testInfo, 'uc12-scenario-federation');

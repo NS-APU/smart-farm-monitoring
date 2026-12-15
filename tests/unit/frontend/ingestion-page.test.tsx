@@ -152,6 +152,11 @@ function card(sourceId: string): HTMLElement {
   return screen.getByTestId(`source-${sourceId}`);
 }
 
+/** 取り込み状況・取り込みのログ・農業情報基盤連携は、別々の画面（メニューの項目）。 */
+const STATUS_PATH = '/settings/ingestion';
+const LOGS_PATH = '/settings/ingestion/logs';
+const FEDERATION_PATH = '/settings/ingestion/federation';
+
 describe('取り込み（UC-15・UC-16。SC-11）', () => {
   it('取り込み元ごとに、有効の設定と、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、最終の成功は、ない', async () => {
     renderApp('/settings/ingestion', baseRoutes());
@@ -198,7 +203,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
   it('連携の記録の「期限切れ」（破棄の期限を過ぎて破棄した）と、連携キューの期限切れの件数を表示する', async () => {
     renderApp(
-      '/settings/ingestion',
+      FEDERATION_PATH,
       baseRoutes({
         'GET /federation/logs': () =>
           jsonResponse({
@@ -225,8 +230,8 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-EXPIRED').textContent).toContain('5');
   });
 
-  it('取り込みのログ（日時・取り込み元・結果・件数・エラー内容）と、連携の状況（キューの件数・結果の記録）を表示する', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+  it('取り込みのログ（日時・取り込み元・結果・件数・エラー内容）を表示する', async () => {
+    renderApp(LOGS_PATH, baseRoutes());
 
     const logRows = await screen.findAllByTestId('ingestion-log-row');
     expect(logRows[0]?.getAttribute('data-result')).toBe('SUCCESS');
@@ -240,6 +245,10 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(logRows[1]?.querySelectorAll('td')[7]?.textContent).toBe('2');
     expect(logRows[1]?.textContent).toContain('unknown-src');
     expect(logRows[1]?.textContent).toContain('接続できませんでした');
+  });
+
+  it('連携の状況（キューの件数・結果の記録）を表示する', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const federationRows = await screen.findAllByTestId('federation-log-row');
     expect(federationRows).toHaveLength(2);
@@ -263,7 +272,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('失敗の行に、設備名と、その設備のファイルのパスを示す（接続先のホスト名・認証情報は示さない）', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({
             logId: 'l-f',
@@ -284,7 +293,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('成功・一部成功の行には、ファイルのパスを示さない（設備名だけ）', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({ logId: 'l-s' }),
           ingestionLog({ logId: 'l-p', result: 'PARTIAL' }),
@@ -302,7 +311,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('設備にファイルのパスがなければ、その旨を示す', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([ingestionLog({ logId: 'l-n', equipmentId: 'ROBOT-2', result: 'FAILURE' })]),
       );
 
@@ -315,7 +324,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('削除済みの設備の失敗は、「（削除済みの設備）」と示し、識別子・ファイルのパスは示さない', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([ingestionLog({ logId: 'l-d', equipmentId: 'ROBOT-9', result: 'FAILURE' })]),
       );
 
@@ -329,8 +338,8 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
 
     it('設備に結びつかない失敗（取り込み元単位）は、設備を「—」にし、ファイルのパスを示さない', async () => {
-      renderApp(
-        '/settings/ingestion',
+      const { calls } = renderApp(
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({
             logId: 'l-u',
@@ -345,7 +354,9 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
       expect(equipmentCellOf(row)?.textContent).toBe('—');
       // 設備の状況の応答が届いても、設備に結びつかない失敗には、ファイルのパスを示さない
-      await screen.findByTestId('source-robot');
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBeGreaterThan(0);
+      });
       expect(screen.queryByTestId('ingestion-log-path')).toBeNull();
     });
 
@@ -354,7 +365,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       const gate = new Promise<void>((resolve) => {
         release = resolve;
       });
-      renderApp('/settings/ingestion', {
+      renderApp(LOGS_PATH, {
         ...failureRoutes([ingestionLog({ logId: 'l-w', result: 'FAILURE' })]),
         'GET /ingestion/settings': async () => {
           await gate;
@@ -374,7 +385,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
   it('連携の結果の語は、連携キューの状態の語と同じ（送信済み・失敗・保留・期限切れ。SC-11-4）', async () => {
     renderApp(
-      '/settings/ingestion',
+      FEDERATION_PATH,
       baseRoutes({
         'GET /federation/logs': () =>
           jsonResponse({
@@ -402,7 +413,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('連携キューの「送信済み」は、90 日で消えた分を含む累計であることを示す（D-30）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const sent = await screen.findByTestId('queue-SENT');
 
@@ -412,7 +423,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('連携の説明に、保留になる場合（農業情報基盤の停止中、接続先が未設定・無効）と、復旧後に送ること・期限を示す（SC-11-10）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const section = await screen.findByTestId('federation-section');
     const lead = within(section).getByText(/連携の結果（送信済み・失敗・保留・期限切れ）です/);
@@ -427,10 +438,9 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('ログの表の各セルに、項目名（data-label）を持つ。狭い画面（900px 以下）では、表をログ 1 件ごとのカードにして、項目名を表示するため', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(LOGS_PATH, baseRoutes());
 
     const [logRow] = await screen.findAllByTestId('ingestion-log-row');
-    const [federationRow] = await screen.findAllByTestId('federation-log-row');
 
     const labelsOf = (row: HTMLElement | undefined) =>
       [...(row?.querySelectorAll('td') ?? [])].map((cell) => cell.getAttribute('data-label'));
@@ -446,13 +456,23 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       'エラー内容',
       '取得したデータ',
     ]);
-    expect(labelsOf(federationRow)).toHaveLength(4);
-    expect(labelsOf(federationRow).every((label) => label !== null && label !== '')).toBe(true);
+  });
+
+  it('連携の表の各セルに、項目名（data-label）を持つ（狭い画面で、カードにして、項目名を表示するため）', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+
+    const [federationRow] = await screen.findAllByTestId('federation-log-row');
+
+    const labels = [...(federationRow?.querySelectorAll('td') ?? [])].map((cell) =>
+      cell.getAttribute('data-label'),
+    );
+    expect(labels).toHaveLength(4);
+    expect(labels.every((label) => label !== null && label !== '')).toBe(true);
   });
 
   it('取り込みのログから、取得したデータ（計測データの一覧）へ移れる。設備・自動取り込み・実行の日付（日本時間）で絞る。取得件数が 0 の実行は、リンクを出さない', async () => {
     renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': () =>
           jsonResponse({
@@ -483,40 +503,83 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     );
   });
 
-  it('ログ・連携の記録がなければ、その旨を表示する', async () => {
+  it('取り込みのログがなければ、その旨を表示する', async () => {
     renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': () => jsonResponse({ items: [], nextCursor: null }),
-        'GET /federation/logs': () => jsonResponse({ items: [], nextCursor: null, queue: QUEUE }),
       }),
     );
     expect((await screen.findByTestId('ingestion-logs-empty')).textContent).toBe(
       '取り込みのログはありません',
+    );
+  });
+
+  it('連携の記録がなければ、その旨を表示する', async () => {
+    renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
+        'GET /federation/logs': () => jsonResponse({ items: [], nextCursor: null, queue: QUEUE }),
+      }),
     );
     expect((await screen.findByTestId('federation-logs-empty')).textContent).toBe(
       '連携の記録はありません',
     );
   });
 
-  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みの設定・ログ・連携のログを取得せず、ハウス別の記録を表示する', async () => {
+  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みのログの画面で、取り込みの設定・ログを取得せず、ハウス別の取り込みの記録を表示する', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
-        'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
       }),
       { login: READ_ONLY_LOGIN },
     );
 
     expect((await screen.findByTestId('facility-ingestion')).textContent).toContain(
-      '取り込みの記録',
+      '閲覧できるハウスの取り込みの記録はありません',
     );
     expect(screen.queryByTestId('source-robot')).toBeNull();
     expect(screen.queryByTestId('permission-notice')).toBeNull();
     expect(calls.filter((call) => call.path.startsWith('/ingestion/settings'))).toEqual([]);
     expect(calls.filter((call) => call.path === '/ingestion/logs')).toEqual([]);
+  });
+
+  it('閲覧の権限がなければ（一般）、農業情報基盤連携の画面で、連携のログを取得せず、ハウス別の連携の記録を表示する', async () => {
+    const { calls } = renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
+        'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+      }),
+      { login: READ_ONLY_LOGIN },
+    );
+
+    expect((await screen.findByTestId('facility-federation')).textContent).toContain(
+      '閲覧できるハウスの連携の記録はありません',
+    );
     expect(calls.filter((call) => call.path === '/federation/logs')).toEqual([]);
+  });
+
+  it('閲覧の権限がなければ（一般）、取り込み状況の URL は、取り込みのログへ移す', async () => {
+    renderApp(
+      STATUS_PATH,
+      baseRoutes({
+        'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+      }),
+      { login: READ_ONLY_LOGIN },
+    );
+
+    expect(await screen.findByTestId('facility-ingestion')).toBeDefined();
+    expect(window.location.pathname).toBe('/settings/ingestion/logs');
+  });
+
+  it('分割前の URL に、ログの絞り込みの条件が付いていれば、条件ごと、取り込みのログへ移す', async () => {
+    renderApp(`${STATUS_PATH}?result=FAILURE&equipment=ROBOT-01`, baseRoutes());
+
+    await screen.findByTestId('ingestion-logs');
+    expect(window.location.pathname).toBe('/settings/ingestion/logs');
+    expect(window.location.search).toContain('result=FAILURE');
+    expect(window.location.search).toContain('equipment=ROBOT-01');
   });
 
   it('閲覧の権限だけがあれば、参照のみ（自動取り込みは変更できず、保存・接続テスト・即時取得の操作を表示しない）', async () => {
@@ -673,7 +736,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     ['PARTIAL', '一部成功', 'form-success'],
     ['FAILURE', '失敗', 'form-error'],
   ])(
-    '即時取得（%s）: 結果と件数を示し、ログ・連携の状況を読み直す',
+    '即時取得（%s）: 結果と件数を示し、取り込みの状況を読み直す',
     async (result, label, className) => {
       const { calls } = renderApp(
         '/settings/ingestion',
@@ -690,7 +753,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
         }),
       );
       const robot = await screen.findByTestId('source-robot');
-      const logCalls = callsOf(calls, 'GET', '/ingestion/logs').length;
+      const settingsCalls = callsOf(calls, 'GET', '/ingestion/settings').length;
 
       fireEvent.click(within(robot).getByRole('button', { name: '即時取得' }));
 
@@ -700,7 +763,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       );
       expect(message.className).toContain(className);
       await waitFor(() => {
-        expect(callsOf(calls, 'GET', '/ingestion/logs').length).toBeGreaterThan(logCalls);
+        expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBeGreaterThan(settingsCalls);
       });
     },
   );
@@ -793,7 +856,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('ログは、設備・結果・期間（日本時間の日付）で絞り込める。API の条件と URL に反映し、1 ページ 20 件', async () => {
-    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+    const { calls } = renderApp(LOGS_PATH, baseRoutes());
     await screen.findAllByTestId('ingestion-log-row');
     const section = screen.getByTestId('ingestion-logs');
     const lastQuery = () => callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query;
@@ -834,7 +897,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
   it('絞り込みの条件を変えると、1 ページ目に戻る（次のページのカーソルを引き継がない）', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': (request) =>
           jsonResponse({
@@ -877,15 +940,36 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     ).toContain('まだ実行していません');
   });
 
-  it('ログ・連携の記録のページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
+  it('取り込みのログのページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': (request) =>
           jsonResponse({
             items: [ingestionLog()],
             nextCursor: request.query.get('cursor') === null ? 'log-2' : null,
           }),
+      }),
+    );
+    await screen.findAllByTestId('ingestion-log-row');
+    const logs = screen.getByTestId('ingestion-logs');
+
+    fireEvent.click(within(logs).getByRole('button', { name: '次へ' }));
+    await waitFor(() => {
+      expect(within(logs).getByTestId('pager-page').textContent).toBe('2');
+    });
+    expect(callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query.get('cursor')).toBe('log-2');
+
+    fireEvent.click(within(logs).getByRole('button', { name: '前へ' }));
+    await waitFor(() => {
+      expect(within(logs).getByTestId('pager-page').textContent).toBe('1');
+    });
+  });
+
+  it('連携の記録のページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
+    const { calls } = renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
         'GET /federation/logs': (request) =>
           jsonResponse({
             items: [federationLog()],
@@ -895,28 +979,22 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       }),
     );
     await screen.findAllByTestId('federation-log-row');
-    const logs = screen.getByTestId('ingestion-logs');
     const federation = screen.getByTestId('federation-section');
 
-    fireEvent.click(within(logs).getByRole('button', { name: '次へ' }));
     fireEvent.click(within(federation).getByRole('button', { name: '次へ' }));
     await waitFor(() => {
-      expect(within(logs).getByTestId('pager-page').textContent).toBe('2');
       expect(within(federation).getByTestId('pager-page').textContent).toBe('2');
     });
-    expect(callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query.get('cursor')).toBe('log-2');
     expect(callsOf(calls, 'GET', '/federation/logs').at(-1)?.query.get('cursor')).toBe('fed-2');
 
-    fireEvent.click(within(logs).getByRole('button', { name: '前へ' }));
     fireEvent.click(within(federation).getByRole('button', { name: '前へ' }));
     await waitFor(() => {
-      expect(within(logs).getByTestId('pager-page').textContent).toBe('1');
       expect(within(federation).getByTestId('pager-page').textContent).toBe('1');
     });
   });
 
-  it('「最新の状況を読み込む」で、設定・ログ・連携の状況を読み直す', async () => {
-    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+  it('「最新の状況を読み込む」で、取り込み状況（設定・状況）を読み直す', async () => {
+    const { calls } = renderApp(STATUS_PATH, baseRoutes());
     await screen.findByTestId('source-robot');
     const before = callsOf(calls, 'GET', '/ingestion/settings').length;
 
@@ -927,17 +1005,42 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
   });
 
-  it('設定・ログ・連携の取得に失敗した場合は、それぞれ、エラーを表示する', async () => {
-    renderApp('/settings/ingestion', {
+  it('取り込みのログ・農業情報基盤連携でも、「最新の状況を読み込む」で、その画面のログを読み直す', async () => {
+    const logs = renderApp(LOGS_PATH, baseRoutes());
+    await screen.findAllByTestId('ingestion-log-row');
+    const logsBefore = callsOf(logs.calls, 'GET', '/ingestion/logs').length;
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+    await waitFor(() => {
+      expect(callsOf(logs.calls, 'GET', '/ingestion/logs').length).toBeGreaterThan(logsBefore);
+    });
+    logs.unmount();
+
+    window.history.pushState(null, '', '/');
+    const federation = renderApp(FEDERATION_PATH, baseRoutes());
+    await screen.findAllByTestId('federation-log-row');
+    const federationBefore = callsOf(federation.calls, 'GET', '/federation/logs').length;
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+    await waitFor(() => {
+      expect(callsOf(federation.calls, 'GET', '/federation/logs').length).toBeGreaterThan(
+        federationBefore,
+      );
+    });
+  });
+
+  it.each([
+    ['取り込み状況', STATUS_PATH, '設定を取得できません'],
+    ['取り込みのログ', LOGS_PATH, 'ログを取得できません'],
+    ['農業情報基盤連携', FEDERATION_PATH, '連携を取得できません'],
+  ])('%s: 取得に失敗した場合は、エラーを表示する', async (_name, path, message) => {
+    renderApp(path, {
       'GET /ingestion/settings': () => errorBody(500, 'INTERNAL_ERROR', '設定を取得できません'),
       'GET /ingestion/logs': () => errorBody(500, 'INTERNAL_ERROR', 'ログを取得できません'),
       'GET /federation/logs': () => errorBody(500, 'INTERNAL_ERROR', '連携を取得できません'),
     });
+
     await waitFor(() => {
       const texts = screen.getAllByRole('alert').map((node) => node.textContent);
-      expect(texts.some((text) => text.includes('設定を取得できません'))).toBe(true);
-      expect(texts.some((text) => text.includes('ログを取得できません'))).toBe(true);
-      expect(texts.some((text) => text.includes('連携を取得できません'))).toBe(true);
+      expect(texts.some((text) => text.includes(message))).toBe(true);
     });
   });
 });

@@ -4,7 +4,7 @@
  */
 
 import { expect, type Locator, type Page } from '@playwright/test';
-import { alignBrowserClock, openAs } from './app.ts';
+import { alignBrowserClock, goToMenu, openAs } from './app.ts';
 import { gotoAuthenticated } from './helpers.ts';
 
 /** テスト ID から、要素を引く関数を作る（例: `const rows = locatorOf('user-row')` → `rows(page)`）。 */
@@ -42,14 +42,51 @@ export async function openDashboard(page: Page, query = '', at?: Date): Promise<
   await expect(page.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeVisible();
 }
 
-/** 取り込みの画面を開く（ブラウザの時計を揃える。ユーザーを指定すれば、そのユーザーで開く）。 */
+/** 取り込み状況の画面を開く（ブラウザの時計を揃える。ユーザーを指定すれば、そのユーザーで開く）。 */
 export async function openIngestion(
   page: Page,
   user?: Parameters<typeof openAs>[2],
 ): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, '/settings/ingestion', user);
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
+}
+
+/** 取り込みのログの画面を開く（ブラウザの時計を揃える）。`query` は、絞り込みの条件（`?result=FAILURE` など）。 */
+export async function openIngestionLogs(
+  page: Page,
+  user?: Parameters<typeof openAs>[2],
+  query = '',
+): Promise<void> {
+  await alignBrowserClock(page);
+  await openAs(page, `/settings/ingestion/logs${query}`, user);
+  await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
+}
+
+/** 農業情報基盤連携の画面を開く（ブラウザの時計を揃える）。 */
+export async function openFederation(
+  page: Page,
+  user?: Parameters<typeof openAs>[2],
+): Promise<void> {
+  await alignBrowserClock(page);
+  await openAs(page, '/settings/ingestion/federation', user);
+  await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
+}
+
+/** 取り込みの 3 つの画面の間を、メニューで移る（開いている画面から。取り込み状況・取り込みのログ・農業情報基盤連携）。 */
+export async function showIngestionStatus(page: Page): Promise<void> {
+  await goToMenu(page, '取り込み状況');
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
+}
+
+export async function showIngestionLogs(page: Page): Promise<void> {
+  await goToMenu(page, '取り込みのログ');
+  await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
+}
+
+export async function showFederation(page: Page): Promise<void> {
+  await goToMenu(page, '農業情報基盤連携');
+  await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
 }
 
 /**

@@ -789,11 +789,20 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
   const logRows = rowsOf(page, 'ingestion-log-row');
   const ingestionShown = async (): Promise<void> => {
-    await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
     await expect(sourceCard('robot')).toBeVisible();
     await expect(sourceCard('environment-sensor')).toBeVisible();
+  };
+  /** 取り込みのログの画面（メニューから）。 */
+  const logsShown = async (): Promise<void> => {
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     await expectListShown(page, 'ingestion-log-row');
+  };
+  /** 農業情報基盤連携の画面（メニューから）。 */
+  const federationShown = async (): Promise<void> => {
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
     await expect(rowsOf(page, 'federation-log-row').first()).toBeVisible();
+    await expect(page.getByTestId('federation-queue')).toBeVisible();
   };
   // ファイルサーバー（HTTP。設備ごとに 1 ファイル）。ファイルのパスを持つ設備だけが取得の対象のため、接続テストの前に、ファイルを置く
   const fileServer = await useHttpFiles();
@@ -803,17 +812,27 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await putSeededFiles(request, USER, 'environment-sensor', {
     startIndex: 0,
   });
+  await m('UC-16', 'メニューから「取り込み状況」を開く', '取り込み（SC-11）', 'screen', {
+    act: () => menu('取り込み状況').click(),
+    respond: ingestionShown,
+  });
+  await screenshot(page, '12-ingestion');
+  await m('UC-16', 'メニューから「取り込みのログ」を開く', '取り込みのログ（SC-11）', 'screen', {
+    act: () => menu('取り込みのログ').click(),
+    respond: logsShown,
+  });
   await m(
-    'UC-16',
-    'メニューから「取り込み」を開く（取り込みのログ・連携の状況を表示）',
-    '取り込み（SC-11）',
+    'UC-11',
+    'メニューから「農業情報基盤連携」を開く',
+    '農業情報基盤連携（SC-11）',
     'screen',
     {
-      act: () => menu('取り込み').click(),
-      respond: ingestionShown,
+      act: () => menu('農業情報基盤連携').click(),
+      respond: federationShown,
     },
   );
-  await screenshot(page, '12-ingestion');
+  await menu('取り込み状況').click();
+  await ingestionShown();
   for (const [id, name] of [
     ['robot', 'ロボットデータ'],
     ['environment-sensor', '環境センサーデータ'],
@@ -876,8 +895,10 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   );
 
   // UC-08・UC-09 定期取り込み（JB-01）: 設備ごとの取得間隔（既定: ロボット 1 分・センサー 5 分）が過ぎたことにして、ジョブを起動する
-  await menu('取り込み').click();
+  await menu('取り込み状況').click();
   await ingestionShown();
+  await menu('取り込みのログ').click();
+  await logsShown();
   await putSeededFiles(request, USER, 'robot', {
     startIndex: 100,
   });
@@ -922,6 +943,8 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     act: () => logs.getByLabel('設備', { exact: true }).selectOption(''),
     respond: () => expectListShown(page, 'ingestion-log-row'),
   });
+  await menu('農業情報基盤連携').click();
+  await federationShown();
   const federation = page.getByTestId('federation-section');
   await m('UC-16', '連携の結果の、次のページを開く', '取り込み（SC-11）', 'screen', {
     act: () => federation.getByRole('button', { name: '次へ' }).click(),
@@ -977,7 +1000,9 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     },
   );
 
-  // UC-24 取り込み失敗の通知（ファイルサーバーの停止 → 即時取得 → 通知）
+  // UC-24 取り込み失敗の通知（ファイルサーバーの停止 → 即時取得 → 通知）。即時取得は、取り込み状況の画面
+  await menu('取り込み状況').click();
+  await ingestionShown();
   await setFileServerMode('DOWN');
   await m(
     'UC-24',

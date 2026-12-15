@@ -793,7 +793,7 @@ test.describe('古い画面の部品が取得できない場合（デプロイ�
     await alignBrowserClock(page);
     await openAs(page, '/');
 
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
 
     // 失敗 → 自動で 1 回、再読み込み → 再び失敗 → 案内とボタン（繰り返さない）
     // 案内は、最初の失敗でも、再読み込みの前に、一瞬表示される。再読み込みのあとの取得（2 回目）まで待つ。待たないと、
@@ -808,7 +808,7 @@ test.describe('古い画面の部品が取得できない場合（デプロイ�
     blocked = false;
     const before = attempts;
     await alert.getByRole('button', { name: '再読み込み' }).click();
-    await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
     expect(attempts).toBeGreaterThan(before);
   });
 });

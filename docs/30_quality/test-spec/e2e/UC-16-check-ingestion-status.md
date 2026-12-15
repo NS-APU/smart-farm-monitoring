@@ -143,12 +143,12 @@
 
 ### 代替フロー: 失敗や保留が続く場合は、設定の見直し（UC-15）へ進める
 
-**E16-021 メニューの「取り込み」から、取り込み・連携の状況の画面を開ける**
+**E16-021 メニューの「取り込み状況」「取り込みのログ」「農業情報基盤連携」から、それぞれの画面を開ける**
 
 - 検証内容: メニューからの画面遷移。
 - 前提: `prepareApp`。ブラウザの時計を固定。`/` を開く（`e2e-user` でログイン）。
-- 操作: ナビゲーション「メニュー」のリンク「取り込み」を押す。
-- 期待結果: URL が `/settings/ingestion` で終わる。`ingestion-logs` と `federation-section` が見える。
+- 操作: ナビゲーション「メニュー」のリンク「取り込み状況」「取り込みのログ」「農業情報基盤連携」を、順に押す。
+- 期待結果: URL が、順に、`/settings/ingestion`・`/settings/ingestion/logs`・`/settings/ingestion/federation` で終わる。`source-robot`・`ingestion-logs`・`federation-section` が、それぞれ見える。
 - 観点: 通常ケース。
 - データ: なし。
 

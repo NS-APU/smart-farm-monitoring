@@ -42,7 +42,13 @@ import { logRows, runNow } from './support/ingestion.ts';
 import { listNotifications } from './support/notifications.ts';
 import { deliveredPushes } from './support/push.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
-import { expectNoHorizontalScroll, locatorOf, openIngestion } from './support/pages.ts';
+import {
+  expectNoHorizontalScroll,
+  locatorOf,
+  openIngestion,
+  showIngestionLogs,
+  showIngestionStatus,
+} from './support/pages.ts';
 
 const rows = locatorOf('notification-row');
 const failureRows = (page: Page) => rows(page).filter({ hasText: 'データ取得失敗' });
@@ -112,6 +118,7 @@ test.describe('基本フロー: 取り込みを再試行し、再試行しても
     await failureRows(page).first().getByRole('link', { name: '取り込みの状況を確認' }).click();
 
     await expect(page).toHaveURL(/\/settings\/ingestion$/);
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('失敗');
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
     await expect(unreadBadge(page)).toHaveText('0');
@@ -171,7 +178,7 @@ test.describe('代替フロー: 同じ内容の通知を重複して出さない
 
     await expect(failureRows(page)).toHaveCount(1);
     // ログは、失敗のたびに記録する
-    await page.goto('/settings/ingestion');
+    await page.goto('/settings/ingestion/logs');
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(2);
   });
 
@@ -293,6 +300,7 @@ test.describe('シナリオ: 取り込みの失敗の通知を、別の利用者
     await b.page.getByRole('link', { name: '未読の通知: 1件' }).click();
     await expect(failureRows(b.page)).toHaveCount(1);
     await failureRows(b.page).first().getByRole('link', { name: '取り込みの状況を確認' }).click();
+    await showIngestionLogs(b.page);
     await expect(logRows(b.page).first()).toContainText('失敗');
     await expect(unreadBadge(b.page)).toHaveText('0');
 
@@ -304,7 +312,9 @@ test.describe('シナリオ: 取り込みの失敗の通知を、別の利用者
       'a.json',
       robotJson({ hoursAgo: 0.5, fields: { harvestCount: 8 } }),
     );
+    await showIngestionStatus(b.page);
     await expect(await runNow(b.page, 'robot')).toContainText('取得しました（成功）');
+    await showIngestionLogs(b.page);
     await expect(logRows(b.page).first()).toContainText('成功');
     await shot(b.page, testInfo, 'uc24-recovered');
 
@@ -511,6 +521,7 @@ for (const viewport of VIEWPORTS) {
       const result = await runNow(page, 'robot');
 
       await expect(result).toContainText('取得しました（失敗）');
+      await showIngestionLogs(page);
       await expect(logRows(page)).toHaveCount(20);
       await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
       // 日時は、1 行（30px 未満）。ただし、スマートフォン幅（375px）では、フォントによって幅が変わり、2 行（約 51px）に
@@ -532,6 +543,7 @@ for (const viewport of VIEWPORTS) {
           expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
         }
       }
+      await showIngestionStatus(page);
       // 取り込み元のカードの中身（ボタン・結果の表示。設備ごとの表の中は、表の枠の中で横にスクロールできるため、表の枠が、カードに収まることを確かめる）が、カードの枠に収まる
       for (const sourceId of ['robot', 'environment-sensor'] as const) {
         const card = await page.getByTestId(`source-${sourceId}`).boundingBox();
@@ -564,6 +576,7 @@ for (const viewport of VIEWPORTS) {
           expect(rect.right, `${sourceId} の内側の右端`).toBeLessThanOrEqual(right + 1);
         }
       }
+      await showIngestionLogs(page);
       // 2ページ目（失敗のログ 23 件のうちの残り）
       await page.getByTestId('ingestion-logs').getByRole('button', { name: '次へ' }).click();
       await expect(logRows(page)).toHaveCount(3);

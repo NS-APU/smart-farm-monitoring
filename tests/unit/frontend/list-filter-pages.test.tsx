@@ -298,7 +298,7 @@ describe('取り込み・連携のログ（SC-11）への適用', () => {
 
   it('適用中の条件の数を示し、条件のクリアで、ログの条件（設備・結果・期間）だけが初期値に戻る（ほかのクエリは残す）', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion?equipment=ROBOT-1&result=FAILURE&from=2026-10-01&to=2026-10-09&keep=1',
+      '/settings/ingestion/logs?equipment=ROBOT-1&result=FAILURE&from=2026-10-01&to=2026-10-09&keep=1',
       routes,
     );
     const section = await screen.findByTestId('ingestion-logs');
@@ -323,7 +323,7 @@ describe('取り込み・連携のログ（SC-11）への適用', () => {
   });
 
   it('ログの設備の絞り込みは、取り込み元ごとの設備の名称のまま。ページの表示範囲を示す', async () => {
-    renderApp('/settings/ingestion', routes);
+    renderApp('/settings/ingestion/logs', routes);
     const section = await screen.findByTestId('ingestion-logs');
     await within(section).findAllByTestId('ingestion-log-row');
 

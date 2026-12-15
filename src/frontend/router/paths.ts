@@ -24,7 +24,10 @@ export const PATHS = {
     `/data-entry/list?${new URLSearchParams({ equipmentId, from: date, to: date }).toString()}`,
   observations: '/observations',
   settingsEquipment: '/settings/equipment',
+  /** 取り込み状況。分割前の取り込みの URL でもある（取り込みのログの絞り込みの条件つきは、取り込みのログへ移す）。 */
   settingsIngestion: '/settings/ingestion',
+  settingsIngestionLogs: '/settings/ingestion/logs',
+  settingsFederation: '/settings/ingestion/federation',
   settingsStatusCodes: '/settings/status-codes',
   settingsUsers: '/settings/users',
   /** 観点の詳細。 */
