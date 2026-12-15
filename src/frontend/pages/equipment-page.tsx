@@ -13,7 +13,6 @@ import { EQUIPMENT_TYPES } from '@smart-farm/shared/constants/status';
 import {
   EquipmentCreateRequestSchema,
   EquipmentUpdateRequestSchema,
-  effectiveIntervalMinutes,
   type Equipment,
   type EquipmentUpdateRequest,
 } from '@smart-farm/shared/schemas/equipment';
@@ -47,17 +46,6 @@ const TEXT = MESSAGES.equipment;
 const CHILD_TYPES = EQUIPMENT_TYPES.filter((type) => type !== 'FACILITY');
 /** 削除中の設備の表示を、読み直す間隔（ミリ秒）。削除は、ジョブが 1 分ごとに進める（D-28）。 */
 const DELETIONS_REFRESH_MS = 30_000;
-
-/** 一覧の取得間隔の表示。指定があればその値、なければ種別ごとの既定。ハウスは持たない。 */
-function intervalCell(equipment: Equipment): string {
-  const effective = effectiveIntervalMinutes(equipment);
-  if (effective === undefined) {
-    return MESSAGES.common.missingValue;
-  }
-  return equipment.intervalMinutes === undefined
-    ? TEXT.intervalDefault(effective)
-    : TEXT.intervalOption(effective);
-}
 
 /** 登録・修正の後に、次にすることの案内（SC-10-9）。 */
 type NextStep = 'registerChild' | 'dataEntry';
@@ -112,7 +100,7 @@ function FacilityForm(
       <p className="field-note muted" data-testid="equipment-id-rule">
         {TEXT.idRule}
       </p>
-      <div className="form-grid">
+      <div className="form-stack">
         <Field label={TEXT.id} name="equipmentId" error={errors.equipmentId} required>
           {(control) => (
             <input
@@ -200,7 +188,7 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
       <p className="field-note muted" data-testid="equipment-id-rule">
         {TEXT.idRule}
       </p>
-      <div className="form-grid">
+      <div className="form-stack">
         <Field label={TEXT.type} name="equipmentType" error={errors.equipmentType} required>
           {(control) => (
             <select
@@ -371,18 +359,7 @@ function EditForm(
         void handleSubmit(event);
       }}
     >
-      <div className="form-grid">
-        <Field label={TEXT.name} name="name" error={errors.name} required>
-          {(control) => (
-            <input
-              {...control}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          )}
-        </Field>
+      <div className="form-stack">
         {isFacility ? null : (
           <Field label={TEXT.facility} name="facilityId" error={errors.facilityId}>
             {(control) => (
@@ -402,22 +379,38 @@ function EditForm(
             )}
           </Field>
         )}
-        <Field
-          label={TEXT.externalId}
-          name="externalId"
-          error={errors.externalId}
-          hint={TEXT.externalIdHint}
-        >
+        <Field label={TEXT.id} name="equipmentId">
+          {(control) => <input {...control} value={equipment.equipmentId} readOnly />}
+        </Field>
+        <Field label={TEXT.name} name="name" error={errors.name} required>
           {(control) => (
             <input
               {...control}
-              value={externalId}
+              value={name}
               onChange={(event) => {
-                setExternalId(event.target.value);
+                setName(event.target.value);
               }}
             />
           )}
         </Field>
+        {isFacility ? null : (
+          <Field
+            label={TEXT.externalId}
+            name="externalId"
+            error={errors.externalId}
+            hint={TEXT.externalIdHint}
+          >
+            {(control) => (
+              <input
+                {...control}
+                value={externalId}
+                onChange={(event) => {
+                  setExternalId(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        )}
       </div>
       <FormError message={submit.formMessage} />
       <div className="form-actions">
@@ -549,25 +542,6 @@ export function EquipmentPage(): ReactNode {
     setNextStep(next);
   }
 
-  /** ハウスを閲覧できる一般ユーザーの表示（行の列）。 */
-  function accessCell(equipment: Equipment): ReactNode {
-    if (equipment.equipmentType !== 'FACILITY') {
-      return MESSAGES.common.missingValue;
-    }
-    if (access.error !== undefined) {
-      return <span className="muted">{TEXT.facilityAccess.loadFailed}</span>;
-    }
-    if (access.data === undefined) {
-      return MESSAGES.common.missingValue;
-    }
-    const names = new Map(access.data.users.map((user) => [user.userId, user.userName]));
-    const assigned = (
-      access.data.facilities.find((item) => item.facilityId === equipment.equipmentId)?.userIds ??
-      []
-    ).flatMap((userId) => names.get(userId) ?? []);
-    return assigned.length === 0 ? TEXT.facilityAccess.none : assigned.join('、');
-  }
-
   function row(equipment: Equipment, isChild: boolean): ReactNode {
     return (
       <tr
@@ -575,17 +549,14 @@ export function EquipmentPage(): ReactNode {
         data-testid="equipment-row"
         data-equipment-id={equipment.equipmentId}
       >
-        <td className={isChild ? 'tree-child' : 'tree-parent'}>
+        <td className={isChild ? 'tree-child' : 'tree-parent'} data-label={TEXT.type}>
           {TEXT.typeLabels[equipment.equipmentType]}
         </td>
-        <td>{equipment.equipmentId}</td>
-        <td>{equipment.name}</td>
-        <td>{equipment.externalId ?? MESSAGES.common.missingValue}</td>
-        <td>{equipment.sourceFilePath ?? MESSAGES.common.missingValue}</td>
-        <td>{intervalCell(equipment)}</td>
-        {canAssign ? <td>{accessCell(equipment)}</td> : null}
+        <td data-label={TEXT.id}>{equipment.equipmentId}</td>
+        <td data-label={TEXT.name}>{equipment.name}</td>
+        <td data-label={TEXT.externalId}>{equipment.externalId ?? MESSAGES.common.missingValue}</td>
         {canManage || canAssign || canReadIngestion ? (
-          <td>
+          <td data-label={TEXT.actions}>
             <div className="row-actions">
               {canManage ? (
                 <button
@@ -660,16 +631,13 @@ export function EquipmentPage(): ReactNode {
   } else {
     body = (
       <div className="table-scroll">
-        <table className="data-table equipment-table">
+        <table className="data-table card-table equipment-table">
           <thead>
             <tr>
               <th scope="col">{TEXT.type}</th>
               <th scope="col">{TEXT.id}</th>
               <th scope="col">{TEXT.name}</th>
               <th scope="col">{TEXT.externalId}</th>
-              <th scope="col">{TEXT.sourceFilePath}</th>
-              <th scope="col">{TEXT.interval}</th>
-              {canAssign ? <th scope="col">{TEXT.facilityAccess.column}</th> : null}
               {canManage || canAssign || canReadIngestion ? (
                 <th scope="col">{TEXT.actions}</th>
               ) : null}
@@ -766,7 +734,7 @@ export function EquipmentPage(): ReactNode {
       </section>
       {canAssign && assigning !== undefined && access.data !== undefined ? (
         <Modal
-          title={TEXT.facilityAccess.panelTitle(assigning.name)}
+          title={TEXT.facilityAccess.panelTitle}
           size="wide"
           testId="facility-access-dialog"
           onClose={() => {
@@ -791,7 +759,7 @@ export function EquipmentPage(): ReactNode {
       ) : null}
       {canManage && editing !== undefined ? (
         <Modal
-          title={`${TEXT.typeLabels[editing.equipmentType]}（${editing.equipmentId}）を${TEXT.edit}`}
+          title={TEXT.dialogTitles.edit[editing.equipmentType]}
           testId="equipment-edit-dialog"
           onClose={closeEditing}
         >
@@ -820,7 +788,7 @@ export function EquipmentPage(): ReactNode {
       )}
       {canManage && adding !== undefined ? (
         <Modal
-          title={adding === 'facility' ? TEXT.addFacility : TEXT.addChild}
+          title={adding === 'facility' ? TEXT.dialogTitles.addFacility : TEXT.dialogTitles.addChild}
           testId="equipment-add-dialog"
           onClose={() => {
             setAdding(undefined);
@@ -846,7 +814,8 @@ export function EquipmentPage(): ReactNode {
       ) : null}
       {deleting === undefined ? null : (
         <ConfirmDialog
-          title={TEXT.deleteTitle}
+          title={TEXT.dialogTitles.delete[deleting.equipmentType]}
+          question={TEXT.deleteQuestion[deleting.equipmentType]}
           message={
             deleting.equipmentType === 'FACILITY' ? TEXT.deleteFacilityMessage : TEXT.deleteMessage
           }
@@ -856,9 +825,10 @@ export function EquipmentPage(): ReactNode {
               ? [TEXT.deleteTargetsNote(childNamesOf(deleting)), ...TEXT.deleteNotes]
               : TEXT.deleteNotes
           }
-          {...(deleting.equipmentType === 'FACILITY'
-            ? { typedConfirmation: { label: TEXT.deleteTypedLabel, expected: deleting.name } }
-            : {})}
+          typedConfirmation={{
+            label: TEXT.deleteTyped[deleting.equipmentType],
+            expected: deleting.name,
+          }}
           confirmLabel={MESSAGES.form.delete}
           busy={submit.busy}
           onConfirm={() => {

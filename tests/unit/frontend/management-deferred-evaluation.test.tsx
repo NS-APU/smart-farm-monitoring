@@ -41,6 +41,13 @@ beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
+/** 設備の削除の確認で、設備の名前を入力して、削除を確定する。 */
+async function confirmDeleteByName(name: string): Promise<void> {
+  const dialog = await screen.findByTestId('confirm-dialog');
+  fireEvent.change(within(dialog).getByTestId('confirm-typed-input'), { target: { value: name } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '削除' }));
+}
+
 describe('withEvaluationNote（評価の状態に応じた補足）', () => {
   it('DEFERRED のときだけ、メッセージの後に、定期の評価で行われる旨を加える。DONE・項目なしは、そのまま', () => {
     expect(withEvaluationNote('登録しました', 'DEFERRED')).toBe(`登録しました。${NOTE}`);
@@ -130,9 +137,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
     const rows = await screen.findAllByTestId('equipment-row');
 
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
-    fireEvent.click(
-      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
-    );
+    await confirmDeleteByName('収穫ロボット1');
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe(
       `削除を始めました。データの削除には、数分かかることがあります。${NOTE}`,
     );
@@ -142,9 +147,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
         name: '削除',
       }),
     );
-    fireEvent.click(
-      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
-    );
+    await confirmDeleteByName('環境センサー1');
     await screen.findByText('削除を始めました。データの削除には、数分かかることがあります');
   });
 });

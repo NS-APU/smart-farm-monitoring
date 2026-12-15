@@ -352,8 +352,25 @@ export const MANAGEMENT_MESSAGES = {
     edit: '修正',
     actions: '操作',
     empty: '設備が登録されていません。ハウスを登録してください',
-    deleteTitle: '設備を削除しますか',
-    // 設備を削除すると、設備のデータも削除する（D-28）。ハウスは、名前の入力で確認する
+    /** ダイアログのタイトル（登録・修正・削除。ロボット・環境センサーの修正・削除は、種別で切り替える）。 */
+    dialogTitles: {
+      addFacility: 'ハウスの登録',
+      addChild: 'ロボット・環境センサーの登録',
+      edit: { FACILITY: 'ハウスの修正', ROBOT: 'ロボットの修正', SENSOR: '環境センサーの修正' },
+      delete: { FACILITY: 'ハウスの削除', ROBOT: 'ロボットの削除', SENSOR: '環境センサーの削除' },
+    },
+    /** 削除の確認の問いかけと、名前の入力の案内（ハウス・ロボット・環境センサーとも、削除する設備の名前を入力して確認する）。 */
+    deleteQuestion: {
+      FACILITY: 'ハウスを削除しますか？',
+      ROBOT: 'ロボットを削除しますか？',
+      SENSOR: '環境センサーを削除しますか？',
+    },
+    deleteTyped: {
+      FACILITY: '確認のため、削除するハウスの名前を入力してください',
+      ROBOT: '確認のため、削除するロボットの名前を入力してください',
+      SENSOR: '確認のため、削除する環境センサーの名前を入力してください',
+    },
+    // 設備を削除すると、設備のデータも削除する（D-28）。名前の入力で確認する
     deleteMessage:
       '削除すると、この設備の観測値・手動入力・評価結果・状態変化の履歴・取り込みの設定が、すべて削除されます。設備の変更履歴・通知・取り込みログは、残ります',
     deleteFacilityMessage:
@@ -367,7 +384,6 @@ export const MANAGEMENT_MESSAGES = {
       names.length === 0
         ? '配下のロボット・環境センサーはありません'
         : `配下のロボット・環境センサー ${String(names.length)} 件（${names.join('、')}）と、そのデータが、すべて削除されます`,
-    deleteTypedLabel: '確認のため、削除するハウスの名前を入力してください',
     deleting: {
       heading: '削除中の設備',
       lead: '削除した設備のデータを、順に削除しています。削除が終わると、この表示は消えます',
@@ -482,8 +498,9 @@ export const MANAGEMENT_MESSAGES = {
     facilityAccess: {
       column: '閲覧できるユーザー',
       none: 'なし',
-      assign: '閲覧の割り当て',
-      panelTitle: (facilityName: string) => `「${facilityName}」を閲覧できる一般ユーザー`,
+      assign: '閲覧設定',
+      panelTitle: '閲覧設定',
+      facilityLabel: 'ハウス',
       lead: '一般ユーザーが閲覧できるハウス（配下のロボット・環境センサーを含む）は、ハウスごとに、ここで決めます。割り当てのないユーザーには、このハウスは、存在しないものとして扱われます。管理者は、すべてのハウスを閲覧できます',
       userLabel: (userName: string) => `${userName}が閲覧できる`,
       selectColumn: '閲覧',

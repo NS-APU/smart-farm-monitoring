@@ -38,6 +38,13 @@ function childForm(): HTMLElement {
   return registrationForm('ロボット・環境センサーを登録', 'ロボット・環境センサーの登録');
 }
 
+/** フォームの入力欄を、画面の順に、ラベルの文言（必須の印を除く）で返す。 */
+function fieldLabelsOf(form: HTMLElement): string[] {
+  return Array.from(
+    form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'),
+  ).map((control) => (control.labels?.[0]?.textContent ?? '').replace(/[\s*＊]+$/u, '').trim());
+}
+
 describe('設備管理（UC-12。SC-10）', () => {
   it('ハウス → ロボット・環境センサーの階層を、種別・設備ID・名称・データ上の識別子で表示する。識別子がなければ「—」', async () => {
     const tree = equipmentTree();
@@ -231,19 +238,47 @@ describe('設備管理（UC-12。SC-10）', () => {
     expect(within(childForm()).getByLabelText<HTMLInputElement>('データ上の識別子').value).toBe('');
   });
 
-  it('一覧に、ファイルパス（取得するファイルの場所）を表示する。ハウス・未設定は「—」', async () => {
+  it('一覧の列は、種別・設備ID・名称・データ上の識別子・操作。ファイルパス・取得間隔・閲覧できるユーザーの列はない', async () => {
     const tree = equipmentTree();
     const robot = tree.facilities[0]?.children[0];
     if (robot !== undefined) {
-      Object.assign(robot, { sourceFilePath: '/data/robot-01.json' });
+      Object.assign(robot, { sourceFilePath: '/data/robot-01.json', intervalMinutes: 10 });
     }
     renderApp('/settings/equipment', { 'GET /equipment': () => jsonResponse(tree) });
 
     const rows = await screen.findAllByTestId('equipment-row');
 
-    expect(rows[1]?.querySelectorAll('td')[4]?.textContent).toBe('/data/robot-01.json');
-    expect(rows[2]?.querySelectorAll('td')[4]?.textContent).toBe('—');
-    expect(rows[0]?.querySelectorAll('td')[4]?.textContent).toBe('—');
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      '種別',
+      '設備ID',
+      '名称',
+      'データ上の識別子',
+      '操作',
+    ]);
+    expect(screen.queryByRole('columnheader', { name: 'ファイルパス' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: '取得間隔' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: '閲覧できるユーザー' })).toBeNull();
+    for (const row of rows) {
+      expect(row.querySelectorAll('td')).toHaveLength(5);
+      expect(row.textContent).not.toContain('/data/robot-01.json');
+      expect(row.textContent).not.toContain('10 分');
+    }
+  });
+
+  it('ハウスの行のボタンは「閲覧設定」。ロボット・環境センサーの行には「接続設定」がある', async () => {
+    renderApp('/settings/equipment');
+    const rows = await screen.findAllByTestId('equipment-row');
+
+    const names = (row: HTMLElement): (string | null)[] =>
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+    expect(names(at(rows, 0))).toContain('閲覧設定');
+    expect(names(at(rows, 0))).not.toContain('閲覧の割り当て');
+    expect(names(at(rows, 0))).not.toContain('接続設定');
+    expect(names(at(rows, 1))).toContain('接続設定');
+    expect(names(at(rows, 1))).not.toContain('閲覧設定');
+    expect(names(at(rows, 2))).toContain('接続設定');
   });
 
   it('登録のダイアログには、ファイルパスの欄がなく、登録の内容に、ファイルパスを含めない（ファイルパスは、登録のあと、「接続設定」で設定する）', async () => {
@@ -314,22 +349,6 @@ describe('設備管理（UC-12。SC-10）', () => {
       name: '収穫ロボット1',
       facilityId: 'HOUSE-01',
     });
-  });
-
-  it('一覧に、取得間隔を表示する。指定があればその値、なければ種別ごとの既定（ロボット 1 分・環境センサー 5 分）。ハウスは「—」', async () => {
-    const tree = equipmentTree();
-    const robot = tree.facilities[0]?.children[0];
-    if (robot !== undefined) {
-      Object.assign(robot, { intervalMinutes: 10 });
-    }
-    renderApp('/settings/equipment', { 'GET /equipment': () => jsonResponse(tree) });
-
-    const rows = await screen.findAllByTestId('equipment-row');
-
-    expect(rows[1]?.querySelectorAll('td')[5]?.textContent).toBe('10 分');
-    expect(rows[2]?.querySelectorAll('td')[5]?.textContent).toBe('既定（5 分）');
-    expect(rows[0]?.querySelectorAll('td')[5]?.textContent).toBe('—');
-    expect(screen.getByRole('columnheader', { name: '取得間隔' })).toBeDefined();
   });
 
   it('登録のダイアログには、取得間隔の欄がなく、登録の内容に、取得間隔を含めない（取得間隔は、登録のあと、「接続設定」で設定する）', async () => {
@@ -432,7 +451,14 @@ describe('設備管理（UC-12。SC-10）', () => {
     const rows = await screen.findAllByTestId('equipment-row');
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
     const form = await screen.findByTestId('equipment-edit');
-    expect(within(form).queryByLabelText('設備ID', { exact: false })).toBeNull();
+    // 設備ID は、読み取り専用（変更できない）。種別の欄はない
+    const idInput = within(form).getByLabelText<HTMLInputElement>('設備ID', { exact: false });
+    expect(idInput.readOnly).toBe(true);
+    expect(idInput.value).toBe('ROBOT-01');
+    expect(within(form).queryByLabelText('種別', { exact: false })).toBeNull();
+    // 入力欄は、縦に並ぶ（親のハウス・設備ID・名称・データ上の識別子）
+    expect(form.querySelector('.form-stack')).not.toBeNull();
+    expect(fieldLabelsOf(form)).toEqual(['親のハウス', '設備ID', '名称', 'データ上の識別子']);
 
     fireEvent.change(within(form).getByLabelText('名称', { exact: false }), {
       target: { value: '' },
@@ -465,6 +491,12 @@ describe('設備管理（UC-12。SC-10）', () => {
     fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '修正' }));
     const form = await screen.findByTestId('equipment-edit');
     expect(within(form).queryByLabelText('親のハウス')).toBeNull();
+    // 設備ID（読み取り専用）・名称だけ。「データ上の識別子」の欄は出さない
+    expect(fieldLabelsOf(form)).toEqual(['設備ID', '名称']);
+    expect(within(form).getByLabelText<HTMLInputElement>('設備ID', { exact: false }).readOnly).toBe(
+      true,
+    );
+    expect(within(form).queryByLabelText('データ上の識別子')).toBeNull();
 
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
     expect((await within(form).findByRole('alert')).textContent).toBe('修正できませんでした');
@@ -473,28 +505,53 @@ describe('設備管理（UC-12。SC-10）', () => {
     expect(screen.queryByTestId('equipment-edit')).toBeNull();
   });
 
-  it('削除: ロボットは、データも削除される旨の警告つきの確認のダイアログ（名前の入力はない）。ハウスは、配下とデータの削除を警告し、ハウスの名前を入力して確認する。確定すると、削除を始めて階層を読み直す（D-28）', async () => {
+  it('削除: ロボット・環境センサー・ハウスとも、種別ごとのタイトルと問いかけを示し、設備の名前を入力して確認する。確定すると、削除を始めて階層を読み直す（D-28）', async () => {
     const { calls } = renderApp('/settings/equipment', {
       'DELETE /equipment/ROBOT-01': () => jsonResponse({ evaluation: 'DONE' }),
+      'DELETE /equipment/SENSOR-01': () => jsonResponse({ evaluation: 'DONE' }),
       'DELETE /equipment/HOUSE-01': () => jsonResponse({ evaluation: 'DONE' }),
     });
     const rows = await screen.findAllByTestId('equipment-row');
 
+    // ロボット
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
     let dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByRole('heading', { name: 'ロボットの削除' })).toBeDefined();
+    expect(within(dialog).getByTestId('confirm-question').textContent).toBe(
+      'ロボットを削除しますか？',
+    );
     expect(dialog.textContent).toContain('観測値・手動入力・評価結果');
     expect(dialog.textContent).toContain('元に戻せません');
     expect(dialog.textContent).toContain('農業情報基盤に送信済みのデータは、削除されません');
     expect(dialog.textContent).not.toContain('配下の');
-    expect(within(dialog).queryByTestId('confirm-typed-input')).toBeNull();
+    expect(dialog.textContent).toContain('確認のため、削除するロボットの名前を入力してください');
     fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }));
     expect(callsOf(calls, 'DELETE', '/equipment/ROBOT-01')).toHaveLength(0);
 
+    // 環境センサー
+    fireEvent.click(within(at(rows, 2)).getByRole('button', { name: '削除' }));
+    dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByRole('heading', { name: '環境センサーの削除' })).toBeDefined();
+    expect(within(dialog).getByTestId('confirm-question').textContent).toBe(
+      '環境センサーを削除しますか？',
+    );
+    expect(dialog.textContent).toContain(
+      '確認のため、削除する環境センサーの名前を入力してください',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }));
+    expect(callsOf(calls, 'DELETE', '/equipment/SENSOR-01')).toHaveLength(0);
+
+    // ハウス
     fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '削除' }));
     dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByRole('heading', { name: 'ハウスの削除' })).toBeDefined();
+    expect(within(dialog).getByTestId('confirm-question').textContent).toBe(
+      'ハウスを削除しますか？',
+    );
     expect(dialog.textContent).toContain('配下のロボット・環境センサー');
     expect(dialog.textContent).toContain('元に戻せません');
     expect(dialog.textContent).toContain('農業情報基盤に送信済みのデータは、削除されません');
+    expect(dialog.textContent).toContain('確認のため、削除するハウスの名前を入力してください');
     // ハウスの名前を入力するまで、削除できない
     const confirm = within(dialog).getByRole('button', { name: '削除' });
     expect(confirm).toHaveProperty('disabled', true);
@@ -508,6 +565,59 @@ describe('設備管理（UC-12。SC-10）', () => {
       '削除を始めました',
     );
     expect(callsOf(calls, 'DELETE', '/equipment/HOUSE-01')).toHaveLength(1);
+  });
+
+  it('削除の確認: タイトルの下に問いかけがあり、その下に、名前の入力欄、ボタンの順に並ぶ', async () => {
+    renderApp('/settings/equipment');
+    const rows = await screen.findAllByTestId('equipment-row');
+
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
+    const dialog = await screen.findByTestId('confirm-dialog');
+
+    const heading = within(dialog).getByRole('heading', { name: 'ロボットの削除' });
+    const question = within(dialog).getByTestId('confirm-question');
+    const input = within(dialog).getByTestId('confirm-typed-input');
+    const follows = (before: Element, after: Element): boolean =>
+      (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(heading, question)).toBe(true);
+    expect(follows(question, input)).toBe(true);
+    expect(follows(input, within(dialog).getByRole('button', { name: '削除' }))).toBe(true);
+  });
+
+  it('削除: ロボット・環境センサーは、名前が一致するまで削除できない（一部の入力・別の名前では、削除のボタンは無効のまま）', async () => {
+    const { calls } = renderApp('/settings/equipment', {
+      'DELETE /equipment/ROBOT-01': () => jsonResponse({ evaluation: 'DONE' }),
+      'DELETE /equipment/SENSOR-01': () => jsonResponse({ evaluation: 'DONE' }),
+    });
+    const rows = await screen.findAllByTestId('equipment-row');
+
+    for (const [index, name, id] of [
+      [1, '収穫ロボット1', 'ROBOT-01'],
+      [2, '環境センサー1', 'SENSOR-01'],
+    ] as const) {
+      fireEvent.click(within(at(rows, index)).getByRole('button', { name: '削除' }));
+      const dialog = await screen.findByTestId('confirm-dialog');
+      const confirm = within(dialog).getByRole('button', { name: '削除' });
+      const input = within(dialog).getByTestId('confirm-typed-input');
+      expect(confirm).toHaveProperty('disabled', true);
+
+      fireEvent.change(input, { target: { value: name.slice(0, -1) } });
+      expect(confirm).toHaveProperty('disabled', true);
+      fireEvent.change(input, { target: { value: 'ハウス1' } });
+      expect(confirm).toHaveProperty('disabled', true);
+      expect(callsOf(calls, 'DELETE', `/equipment/${id}`)).toHaveLength(0);
+
+      fireEvent.change(input, { target: { value: name } });
+      expect(confirm).toHaveProperty('disabled', false);
+      fireEvent.click(confirm);
+      expect((await screen.findByTestId('equipment-notice')).textContent).toContain(
+        '削除を始めました',
+      );
+      expect(callsOf(calls, 'DELETE', `/equipment/${id}`)).toHaveLength(1);
+      await waitFor(() => {
+        expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      });
+    }
   });
 
   it('削除中の設備を、表の上に示す（名前・ハウスなら配下の名前・状態）。失敗しても、自動で再試行する旨を示す。なければ、出ない', async () => {
@@ -558,9 +668,11 @@ describe('設備管理（UC-12。SC-10）', () => {
     });
     const rows = await screen.findAllByTestId('equipment-row');
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
-    fireEvent.click(
-      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
-    );
+    const dialog = await screen.findByTestId('confirm-dialog');
+    fireEvent.change(within(dialog).getByTestId('confirm-typed-input'), {
+      target: { value: '収穫ロボット1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '削除' }));
     await waitFor(() => {
       expect(
         screen.getAllByRole('alert').some((node) => node.textContent === '削除できませんでした'),
@@ -586,29 +698,29 @@ describe('設備管理: 登録・修正は、ダイアログで行う', () => {
     expect(button.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('登録のボタンで、ダイアログが開く（名前は、フォームの名前と同じ）。キャンセル・Esc で閉じる', async () => {
+  it('登録のボタンで、ダイアログが開く（タイトルは、「ハウスの登録」「ロボット・環境センサーの登録」）。キャンセル・Esc で閉じる', async () => {
     renderApp('/settings/equipment');
     await screen.findAllByTestId('equipment-row');
 
     fireEvent.click(screen.getByRole('button', { name: 'ハウスの登録' }));
-    expect(screen.getByRole('dialog', { name: 'ハウスを登録' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ハウスの登録' })).toBeDefined();
     fireEvent.click(within(facilityForm()).getByRole('button', { name: 'キャンセル' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'ロボット・環境センサーの登録' }));
-    expect(screen.getByRole('dialog', { name: 'ロボット・環境センサーを登録' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ロボット・環境センサーの登録' })).toBeDefined();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('修正のボタンで、ダイアログが開く（名前は、種別と設備 ID を含む）。キャンセルで閉じる。保存すると、閉じて、「修正しました」を示す', async () => {
+  it('修正のボタンで、ダイアログが開く（タイトルは「ロボットの修正」）。キャンセルで閉じる。保存すると、閉じて、「修正しました」を示す', async () => {
     renderApp('/settings/equipment', {
       'PUT /equipment/ROBOT-01': () => jsonResponse(SAVED_EQUIPMENT),
     });
     const rows = await screen.findAllByTestId('equipment-row');
 
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
-    expect(screen.getByRole('dialog', { name: /ロボット（ROBOT-01）を修正/ })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ロボットの修正' })).toBeDefined();
     fireEvent.click(
       within(screen.getByTestId('equipment-edit')).getByRole('button', { name: 'キャンセル' }),
     );
@@ -621,6 +733,45 @@ describe('設備管理: 登録・修正は、ダイアログで行う', () => {
 
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('修正のダイアログのタイトルは、ハウス・環境センサーでは、種別ごとに切り替わる', async () => {
+    renderApp('/settings/equipment');
+    const rows = await screen.findAllByTestId('equipment-row');
+
+    for (const [index, title] of [
+      [0, 'ハウスの修正'],
+      [2, '環境センサーの修正'],
+    ] as const) {
+      fireEvent.click(within(at(rows, index)).getByRole('button', { name: '修正' }));
+      expect(screen.getByRole('dialog', { name: title })).toBeDefined();
+      fireEvent.click(
+        within(screen.getByTestId('equipment-edit')).getByRole('button', { name: 'キャンセル' }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+  });
+
+  it('登録のダイアログの入力欄は、縦に並ぶ。ハウスは 設備ID・名称、ロボット・環境センサーは 種別・親のハウス・設備ID・名称・データ上の識別子', async () => {
+    renderApp('/settings/equipment');
+    await screen.findAllByTestId('equipment-row');
+
+    const house = facilityForm();
+    expect(house.querySelector('.form-stack')).not.toBeNull();
+    expect(house.querySelector('.form-grid')).toBeNull();
+    expect(fieldLabelsOf(house)).toEqual(['設備ID', '名称']);
+    fireEvent.click(within(house).getByRole('button', { name: 'キャンセル' }));
+
+    const child = childForm();
+    expect(child.querySelector('.form-stack')).not.toBeNull();
+    expect(child.querySelector('.form-grid')).toBeNull();
+    expect(fieldLabelsOf(child)).toEqual([
+      '種別',
+      '親のハウス',
+      '設備ID',
+      '名称',
+      'データ上の識別子',
+    ]);
   });
 
   it('参照のみの利用者には、登録のボタンを表示しない', async () => {

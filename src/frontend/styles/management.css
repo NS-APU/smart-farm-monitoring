@@ -480,6 +480,26 @@ textarea {
   gap: 12px;
 }
 
+/* 名前の入力欄と、ボタンの間隔 */
+.dialog .field + .dialog-actions {
+  margin-top: 20px;
+}
+
+.dialog-question {
+  font-weight: 700;
+}
+
+/* 閲覧設定: ユーザーが多いときは、表の部分だけをスクロールする（見出し行は残す） */
+.access-scroll {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+
+.access-scroll thead th {
+  position: sticky;
+  top: 0;
+}
+
 /* フォームを入れるダイアログ（登録・修正・割り当て。components/modal.tsx）。確認のダイアログ（.dialog-backdrop。z-index 20）より、前面 */
 .modal-backdrop {
   position: fixed;
@@ -1213,22 +1233,16 @@ textarea {
   font-size: 0.85em;
 }
 
-/* 設備の表: 狭い幅でも、列が 1 文字ずつ折り返すほど押しつぶされないよう、最小の幅を保つ（表の枠の中で横にスクロールする） */
-.equipment-table {
-  min-width: 760px;
-}
-
+/* 設備の表（種別・設備ID・名称・データ上の識別子・操作）: 列が少ないため、最小の幅は設けず、狭い幅でも、表の枠の中で横にスクロールしない。
+   設備ID・名称・データ上の識別子（長いことがある）は、折り返す。種別は、折り返さない。操作のボタンは、並べて折り返す（.row-actions） */
 .equipment-table th,
 .equipment-table td {
   white-space: nowrap;
 }
 
-/* 設備ID・名称・データ上の識別子・ファイルパス（長いことがある）は、折り返す。種別・操作は、折り返さない */
 .equipment-table td:nth-child(2),
 .equipment-table td:nth-child(3),
-.equipment-table td:nth-child(4),
-.equipment-table td:nth-child(5) {
-  min-width: 10em;
+.equipment-table td:nth-child(4) {
   white-space: normal;
   overflow-wrap: anywhere;
 }

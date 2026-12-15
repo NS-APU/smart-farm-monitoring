@@ -6,7 +6,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ConfirmDialog } from '../../../src/frontend/components/form-controls.tsx';
-import { confirmDetailsOf, confirmNotesOf } from '../../support/management-frontend.ts';
+import {
+  confirmDetailsOf,
+  confirmNotesOf,
+  requireElement,
+} from '../../support/management-frontend.ts';
 
 const BASE = {
   title: '削除しますか',
@@ -68,6 +72,34 @@ describe('確認のダイアログ: 対象の項目と影響の説明', () => {
 
     const buttons = within(screen.getByRole('alertdialog')).getAllByRole('button');
     expect(buttons.map((button) => button.textContent)).toEqual(['キャンセル', '削除']);
+  });
+});
+
+describe('確認のダイアログ: 問いかけ（question）', () => {
+  it('問いかけを渡すと、タイトルの下（対象の項目・説明より前）に示す', () => {
+    render(
+      <ConfirmDialog
+        {...BASE}
+        question="ハウスを削除しますか？"
+        details={[{ label: '名称', value: '第1ハウス' }]}
+      />,
+    );
+
+    const dialog = screen.getByRole('alertdialog');
+    const question = within(dialog).getByTestId('confirm-question');
+    expect(question.textContent).toBe('ハウスを削除しますか？');
+    const heading = within(dialog).getByRole('heading', { name: '削除しますか' });
+    const follows = (before: Element, after: Element): boolean =>
+      (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(heading, question)).toBe(true);
+    expect(follows(question, requireElement(dialog.querySelector('.dialog-details')))).toBe(true);
+    expect(follows(question, within(dialog).getByText('元に戻す操作はありません'))).toBe(true);
+  });
+
+  it('問いかけを渡さなければ、問いかけは出さない（既存の使い方は、変わらない）', () => {
+    render(<ConfirmDialog {...BASE} />);
+
+    expect(screen.queryByTestId('confirm-question')).toBeNull();
   });
 });
 
