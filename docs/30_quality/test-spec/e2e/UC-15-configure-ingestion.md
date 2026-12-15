@@ -19,7 +19,7 @@
   - 権限（設定・実行できる／参照のみ）: E15-033（閲覧者）。ほかのテストは、管理者（`e2e-user`）で操作する。
 - 共通の前提:
   - 各テストは、`prepareApp(request)`（バックエンドのデータを初期化し、デモの設備を入れ、サーバーの時計を 2026-10-09 12:00 JST に固定する。設備ごとの接続は消える）から始める。テスト用のファイルサーバーは、`placeFixture`・`setFileServerMode` などの補助を最初に呼んだときに、空にして接続される。
-  - 画面を開く補助 `openIngestion`: ブラウザの時計を固定し、`/` を開いて `e2e-user` でログインし、メニューの「取り込み」を押して、見出し「取り込み」（h1）が見えるまで待つ。
+  - 画面を開く補助 `openIngestion`（取り込み状況の画面）: ブラウザの時計を固定し、`/` を開いて `e2e-user` でログインし、メニューの「取り込み」を押して、見出し「取り込み」（h1）が見えるまで待つ。
   - 取り込み元は `robot`（ロボットデータ）と `environment-sensor`（環境センサーデータ）。画面の操作の補助は `tests/e2e/support/ingestion.ts`: 取り込み元のカード（`source-<id>`）、即時取得（カードの「即時取得」ボタンを押して `result-<id>` を待つ）、接続テスト（設備ごとの表の「接続テスト」ボタン `equipment-test-<設備 ID>` を押して `equipment-test-result-<設備 ID>` を待つ）、設備ごとの表の行（`equipment-run-<設備 ID>`）、取り込みのログ行（`ingestion-log-row`）。
   - ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用サーバー（`tests/e2e/support/http-files.ts`）。`placeFixture` は、その種別（ロボット・環境センサー）の最初の設備のファイルのパスを `/<取り込み元>/<フィクスチャの名前>` にし、設備ごとの接続（このサーバー）を保存したうえで、合成データのフィクスチャ（`tests/fixtures/file-server/` 配下）の内容をそのパスに置く。サーバーの状態は `setFileServerMode(request, 'UP' | 'DOWN' | 'SLOW' | 'REJECT', delayMs?)` で切り替える。
   - `placeFixture`・`setFileServerMode` を使うのは、`UC-15-configure-ingestion.ts` のテスト。`UC-15-configure-file-server-connection.ts`・`UC-15-place-source-file.ts` のテストは、`http-files.ts` から `assignFilePath`（設備のファイルのパスの設定）だけを使う。`UC-15-place-source-file.ts` のテストは、ブラウザから置いたファイルを、バックエンドのメモリの保管先に置くところまでを確かめ、HTTP のファイルサーバー経由の取り込みは扱わない。

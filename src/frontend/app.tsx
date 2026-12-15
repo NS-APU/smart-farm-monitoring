@@ -3,7 +3,7 @@
  * 画面（SC-xx）は、functional-specification.md 2.1 に対応する。
  */
 
-import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import type { SessionAccess } from './api/client.ts';
 import { AuthProvider, useAuth } from './auth/auth-context.tsx';
 import { AppLayout } from './components/app-layout.tsx';
@@ -20,7 +20,8 @@ import { ViewpointDetailPage } from './pages/viewpoint-detail-page.tsx';
 import { PushBrowserProvider } from './push/push-context.tsx';
 import type { PushBrowser } from './push/browser-push.ts';
 import { PATHS, ROUTE_PATTERNS } from './router/paths.ts';
-import { navigate, Routes, useLocation, type RouteDefinition } from './router/router.tsx';
+import { Redirect } from './router/redirect.tsx';
+import { Routes, useLocation, type RouteDefinition } from './router/router.tsx';
 
 /** 管理系の画面は、必要になったときに読み込む（ダッシュボードの初期表示で、使わない画面のコードを読み込まない。V-080）。 */
 const CriteriaEditPage = lazy(() =>
@@ -40,6 +41,14 @@ const EquipmentPage = lazy(() =>
 );
 const IngestionPage = lazy(() =>
   import('./pages/ingestion-page.tsx').then((module) => ({ default: module.IngestionPage })),
+);
+const IngestionLogsPage = lazy(() =>
+  import('./pages/ingestion-logs-page.tsx').then((module) => ({
+    default: module.IngestionLogsPage,
+  })),
+);
+const FederationPage = lazy(() =>
+  import('./pages/federation-page.tsx').then((module) => ({ default: module.FederationPage })),
 );
 const UsersPage = lazy(() =>
   import('./pages/users-page.tsx').then((module) => ({ default: module.UsersPage })),
@@ -64,6 +73,8 @@ export const SCREEN_ROUTES: readonly RouteDefinition[] = [
   { path: PATHS.observations, render: () => <ObservationsPage /> },
   { path: PATHS.settingsEquipment, render: () => <EquipmentPage /> },
   { path: PATHS.settingsIngestion, render: () => <IngestionPage /> },
+  { path: PATHS.settingsIngestionLogs, render: () => <IngestionLogsPage /> },
+  { path: PATHS.settingsFederation, render: () => <FederationPage /> },
   // ステータスコードは、収穫速度の判断基準の編集の画面の中へ移した。以前の URL（ブックマークなど）は、そこへ移す
   {
     path: PATHS.settingsStatusCodes,
@@ -71,14 +82,6 @@ export const SCREEN_ROUTES: readonly RouteDefinition[] = [
   },
   { path: PATHS.settingsUsers, render: () => <UsersPage /> },
 ];
-
-function Redirect(props: { readonly to: string }): ReactNode {
-  const { to } = props;
-  useEffect(() => {
-    navigate(to, { replace: true });
-  }, [to]);
-  return null;
-}
 
 function AppRoutes(): ReactNode {
   const { user, sessionExpired } = useAuth();

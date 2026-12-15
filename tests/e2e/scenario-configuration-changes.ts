@@ -75,7 +75,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       statusCode: 'CHARGING_WAIT',
     };
     await placeFile(request, 'robot', 'robot.json', robotJson({ hoursAgo: 0.25, fields }));
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     await expect(await runNow(page, 'robot')).toContainText('取得しました（成功）');
 
     // UC-01・UC-04: 利用者Bが、ダッシュボードで、収穫速度が注意であること・コードの名称・推奨アクションを確認する

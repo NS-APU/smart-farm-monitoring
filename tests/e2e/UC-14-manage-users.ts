@@ -634,14 +634,20 @@ test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・
     await openAs(page, '/', GENERAL);
     const menu = page.getByRole('navigation', { name: 'メニュー' });
     await expect(menu.getByRole('link', { name: 'ユーザー', exact: true })).toHaveCount(0);
-    await expect(menu.getByRole('link', { name: '取り込み', exact: true })).toBeVisible();
+    // 取り込み状況は、取り込みの参照権限がないため出さない。取り込みのログ・農業情報基盤連携は、閲覧できるハウスの記録として出す
+    await expect(menu.getByRole('link', { name: '取り込み状況', exact: true })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: '取り込みのログ', exact: true })).toBeVisible();
+    await expect(menu.getByRole('link', { name: '農業情報基盤連携', exact: true })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'ハウス・設備', exact: true })).toBeVisible();
 
-    await page.goto('/settings/ingestion');
-    await expect(
-      page.getByRole('heading', { name: '取り込み・連携の記録', level: 1 }),
-    ).toBeVisible();
+    await page.goto('/settings/ingestion/logs');
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     await expect(page.getByTestId('source-robot')).toHaveCount(0);
+    await page.goto('/settings/ingestion/federation');
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
+    // 取り込み状況の URL は、取り込みのログへ移す
+    await page.goto('/settings/ingestion');
+    await expect(page).toHaveURL(/\/settings\/ingestion\/logs$/);
     await page.goto('/settings/users');
     await expect(page.getByTestId('permission-notice')).toHaveText(
       'ユーザーを管理する権限がありません',

@@ -53,6 +53,8 @@ import {
   openIngestion,
   openObservationsPage as openObservations,
   itemListQuery,
+  showIngestionStatus,
+  showIngestionLogs,
 } from './support/pages.ts';
 
 const observationRows = (page: Page) => page.getByTestId('observation-row');
@@ -121,6 +123,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     await expect(result).toContainText('取得しました（成功）');
     await expect(result).toContainText('ファイル 1 件、取り込み 7 件、読み取れなかった記録 0 件');
     // 取り込みの成否は、ログに記録される（取り込み元・成功・ファイル数・取り込み件数・読み取れなかった記録の数。UC-16）
+    await showIngestionLogs(page);
     const log = logRows(page).first();
     await expect(log).toHaveAttribute('data-result', 'SUCCESS');
     await expect(log).toContainText('ロボットデータ');
@@ -268,6 +271,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     await runJob(request, 'JB-01');
     await openIngestion(page);
     // 取得間隔の途中（5分後）は、新しいデータを取り込まない
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(1);
     await advanceMinutes(request, 11);
     await runJob(request, 'JB-01');
@@ -295,6 +299,7 @@ test.describe('基本フロー: 新しいロボットデータを検知し、検
     expect(first.executed).toEqual(expect.arrayContaining(['JB-01', 'JB-02', 'JB-03', 'JB-04']));
     expect(second.executed).toContain('JB-01');
     await openIngestion(page);
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(1);
     // 取り込まれたデータが、計測データに現れる
     await openObservations(page);
@@ -408,10 +413,12 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await expect(first).toContainText('取得しました（一部成功）');
     await expect(first).toContainText('ファイル 2 件、取り込み 7 件');
     // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ
+    await showIngestionLogs(page);
     await expect(
       logRows(page).filter({ hasText: '1件のファイルを取り込めませんでした' }),
     ).toHaveCount(1);
     await expect(logRows(page)).toHaveCount(2);
+    await showIngestionStatus(page);
     const second = await runNow(page, 'robot');
 
     await expect(second).toContainText('ファイル 0 件');
@@ -561,6 +568,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     const result = await runNow(page, 'robot');
 
     await expect(result).toContainText('取得しました（失敗）');
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
     // 再試行しても失敗した（試行回数は、3回）
     const logs = await apiOk<{ items: { attempts: number }[] }>(request, 'GET', '/ingestion/logs');
@@ -608,6 +616,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await setFileServerMode(request, 'UP');
     await page.goto('/settings/ingestion');
     await expect(await runNow(page, 'robot')).toContainText('取り込み 7 件');
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' })).toHaveCount(2);
     await expect(logRows(page).first()).toHaveAttribute('data-result', 'SUCCESS');
     await expect(logRows(page).nth(1)).toHaveAttribute('data-result', 'FAILURE');
@@ -629,6 +638,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await runJob(request, 'JB-01');
 
     await openIngestion(page);
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: 'ロボットデータ' }).first()).toHaveAttribute(
       'data-result',
       'FAILURE',
@@ -742,6 +752,7 @@ test.describe('設備ごとの接続: 1 つのファイルサーバーの停止�
     await expect(equipmentData(page, 'ROBOT-02')).toHaveText('—');
     // 失敗の設備のログは、設備ごと。理由（エラー内容の欄）は、固定の文言（接続先・ファイルのパスを含まない）。
     // 行には、設備のファイルのパス（現在の設定）を、設備の列に示す。接続先のホスト名は、行のどこにも示さない
+    await showIngestionLogs(page);
     const failure = logRows(page).filter({ hasText: SECOND_ROBOT_NAME });
     await expect(failure).toHaveCount(1);
     await expect(failure).toHaveAttribute('data-result', 'FAILURE');

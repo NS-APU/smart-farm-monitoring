@@ -524,6 +524,8 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
       '/observations',
       '/settings/equipment',
       '/settings/ingestion',
+      '/settings/ingestion/logs',
+      '/settings/ingestion/federation',
       '/settings/status-codes',
       '/settings/users',
       '/satisfaction',

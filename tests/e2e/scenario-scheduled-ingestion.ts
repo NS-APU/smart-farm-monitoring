@@ -10,6 +10,7 @@
  * 各ユースケースの値の同値分割は、UC-NN-*.ts が担う。ここでは、ユースケースの連なりと、利用者をまたぐ影響を確かめる。
  */
 
+import { showIngestionStatus, showIngestionLogs, showFederation } from './support/pages.ts';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
   ROBOT_ID,
@@ -74,7 +75,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     await setEquipmentInterval(request, ROBOT_ID, 15);
     await setEquipmentInterval(request, SENSOR_ID, 5);
     await openAs(page, '/');
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     await expect(sourceCard(page, 'robot').getByLabel('取得間隔')).toHaveCount(0);
 
     // UC-08・UC-09: ファイルサーバーにファイルが置かれ、定期の取り込み（JB-01）で、取り込まれる。
@@ -185,6 +186,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
 
     // UC-15: Aが、ロボットの自動取り込みを、無効にする
     await page.reload();
+    await showIngestionStatus(page);
     await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
     await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
     await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
@@ -209,13 +211,14 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     expect(await logCount(request, 'environment-sensor')).toBeGreaterThan(sensorLogsBefore);
 
     // UC-16: Bが、取り込みのログで、ロボットの取り込みが増えていない（センサーは増えている）ことを確認する
-    await goToMenu(b.page, '取り込み');
+    await showIngestionLogs(b.page);
     await expect(logRows(b.page).filter({ hasText: 'ロボットデータ' })).toHaveCount(
       robotLogsAfterRecovery,
     );
     await expect(logRows(b.page).filter({ hasText: '環境センサーデータ' })).toHaveCount(
       sensorLogsBefore + 1,
     );
+    await showIngestionStatus(b.page);
     await expect(
       sourceCard(b.page, 'robot').getByLabel('自動取り込みを有効にする'),
     ).not.toBeChecked();
@@ -223,6 +226,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     // UC-11・UC-16: 連携のジョブで、取り込んだデータ・評価結果が送られ、連携の結果（送信済み）をBが確認する
     await runJob(request, 'JB-03');
     await b.page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await showFederation(b.page);
     await expect(federationRows(b.page).first().locator('.log-result')).toHaveText('送信済み');
     await shot(b.page, testInfo, 'scenario-scheduled-b-status');
     await b.context.close();

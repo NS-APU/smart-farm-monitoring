@@ -65,9 +65,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   await fillLogin(page, USER);
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expectDashboardShown(page);
-  await menu('取り込み').click();
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
-  await expect(logRows.first()).toBeVisible();
+  await menu('取り込み状況').click();
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 
   // 1. 即時取得（画面の操作）: ロボット・センサー、それぞれ数百ファイル
   await putBulkFiles('robot', {
@@ -126,6 +125,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     startIndex: 100,
   });
   expect((await api(request, USER, 'POST', '/dev/clock/advance', { minutes: 6 })).ok()).toBe(true);
+  await menu('取り込みのログ').click();
+  await expect(logRows.first()).toBeVisible();
   const firstLog = (await logRows.first().textContent()) ?? '';
   await m(
     'UC-08',
@@ -142,6 +143,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   );
 
   // 4. 取り込みで積まれた連携キュー・評価の定期実行
+  await menu('農業情報基盤連携').click();
+  await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
   await m(
     'UC-11',
     '大量の取り込みのあとに、連携（JB-03）を起動し、連携の状況で結果を確認する',
@@ -178,9 +181,9 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     '取り込み（SC-11）',
     'screen',
     {
-      act: () => menu('取り込み').click(),
+      act: () => menu('取り込み状況').click(),
       respond: async () => {
-        await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
         await expect(equipmentRunRows.first()).toBeVisible();
         await expect(loadingView(page)).toHaveCount(0);
         expect(await equipmentRunRows.count()).toBeGreaterThanOrEqual(robots + sensors);

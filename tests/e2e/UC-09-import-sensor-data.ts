@@ -37,6 +37,8 @@ import {
   openIngestion,
   openObservationsPage as openObservations,
   itemListQuery,
+  showIngestionStatus,
+  showIngestionLogs,
 } from './support/pages.ts';
 
 const observationRows = (page: Page) => page.getByTestId('observation-row');
@@ -79,6 +81,7 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     await expect(result).toContainText('取得しました（成功）');
     await expect(result).toContainText('ファイル 1 件、取り込み 4 件、読み取れなかった記録 0 件');
     // 取り込みの成否は、ログに記録される（取り込み元・成功・ファイル数・取り込み件数・読み取れなかった記録の数。UC-16）
+    await showIngestionLogs(page);
     const log = logRows(page).first();
     await expect(log).toHaveAttribute('data-result', 'SUCCESS');
     await expect(log).toContainText('環境センサーデータ');
@@ -339,10 +342,12 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await expect(first).toContainText('取得しました（一部成功）');
     await expect(first).toContainText('ファイル 2 件、取り込み 4 件');
     // 取り込めなかったファイル（設備に結びつかない）は、取り込み元単位のログ。取り込めたファイルは、設備のログ
+    await showIngestionLogs(page);
     await expect(
       logRows(page).filter({ hasText: '1件のファイルを取り込めませんでした' }),
     ).toHaveCount(1);
     await expect(logRows(page)).toHaveCount(2);
+    await showIngestionStatus(page);
     await expect(await runNow(page, 'environment-sensor')).toContainText('ファイル 0 件');
   });
 
@@ -554,6 +559,7 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
 
     await expect(result).toContainText('取得しました（失敗）');
     await expect(result).toContainText('ファイル 1 件');
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('1件のファイルを取り込めませんでした');
   });
 });
@@ -569,9 +575,11 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await setFileServerMode(request, 'DOWN');
     await openIngestion(page);
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（失敗）');
+    await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
 
     await setFileServerMode(request, 'UP');
+    await showIngestionStatus(page);
     await expect(await runNow(page, 'environment-sensor')).toContainText('取り込み 4 件');
 
     // ロボットデータの取り込みは、別に、実行できる
@@ -613,6 +621,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await setFileServerMode(request, 'UP');
     await page.goto('/settings/ingestion');
     await expect(await runNow(page, 'environment-sensor')).toContainText('取り込み 4 件');
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: '環境センサーデータ' })).toHaveCount(2);
     await expect(logRows(page).first()).toHaveAttribute('data-result', 'SUCCESS');
     await expect(logRows(page).nth(1)).toHaveAttribute('data-result', 'FAILURE');
@@ -657,6 +666,7 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await runJob(request, 'JB-01');
 
     await openIngestion(page);
+    await showIngestionLogs(page);
     await expect(logRows(page).filter({ hasText: '環境センサーデータ' }).first()).toHaveAttribute(
       'data-result',
       'FAILURE',

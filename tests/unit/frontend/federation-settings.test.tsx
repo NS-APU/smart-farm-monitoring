@@ -57,7 +57,7 @@ async function panel(): Promise<HTMLElement> {
 
 describe('連携先の設定の表示', () => {
   it('テナント名・context の URL・有効／無効と、接続先の状態（未設定）を示す。接続先の入力欄は、空', async () => {
-    renderApp('/settings/ingestion', routes(settingsResponse()));
+    renderApp('/settings/ingestion/federation', routes(settingsResponse()));
     const scope = await panel();
 
     expect(within(scope).getByLabelText<HTMLInputElement>('テナント名').value).toBe(
@@ -75,7 +75,7 @@ describe('連携先の設定の表示', () => {
 
   it('接続先が設定済みなら、設定済みと更新日時を示す。接続先の値は、どこにも示さない', async () => {
     renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion/federation',
       routes(
         settingsResponse({
           settings: { ...SETTINGS, enabled: true },
@@ -93,7 +93,7 @@ describe('連携先の設定の表示', () => {
   });
 
   it('モックの環境では、設定が使われない旨を示す', async () => {
-    renderApp('/settings/ingestion', routes(settingsResponse({ mode: 'mock' })));
+    renderApp('/settings/ingestion/federation', routes(settingsResponse({ mode: 'mock' })));
     const scope = await panel();
 
     expect(within(scope).getByTestId('federation-mock-note').textContent).toContain('モック');
@@ -104,7 +104,7 @@ describe('連携先の設定の保存', () => {
   it('接続先・テナント名・context の URL・有効を送って保存する。保存後は、接続先の入力欄を空にし、設定済みを示す', async () => {
     let saved = false;
     const { calls } = renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion/federation',
       routes(settingsResponse(), {
         'GET /federation/settings': () =>
           jsonResponse(
@@ -159,7 +159,7 @@ describe('連携先の設定の保存', () => {
 
   it('接続先の入力が空なら、接続先を送らない（保存済みの接続先を保つ）', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion/federation',
       routes(settingsResponse({ endpoint: { configured: true } }), {
         'PUT /federation/settings': () => jsonResponse(settingsResponse()),
       }),
@@ -189,7 +189,7 @@ describe('連携先の設定の保存', () => {
     ['テナント名が不正', 'テナント名', 'Bad Tenant', 'テナント名は'],
     ['context が URL でない', 'context の URL', 'x', 'context の URL は'],
   ])('入力の検証: %s は、項目のエラーを示し、送らない', async (_name, label, value, message) => {
-    const { calls } = renderApp('/settings/ingestion', routes(settingsResponse()));
+    const { calls } = renderApp('/settings/ingestion/federation', routes(settingsResponse()));
     const scope = await panel();
 
     fireEvent.change(within(scope).getByLabelText(label), { target: { value } });
@@ -201,7 +201,7 @@ describe('連携先の設定の保存', () => {
 
   it('サーバーの項目のエラー（接続先が未設定のまま有効）を、示す', async () => {
     renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion/federation',
       routes(settingsResponse(), {
         'PUT /federation/settings': () =>
           errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
@@ -224,7 +224,7 @@ describe('接続の確認', () => {
   it('結果（成功・失敗）のメッセージを示す', async () => {
     let ok = true;
     const { calls } = renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion/federation',
       routes(settingsResponse({ endpoint: { configured: true } }), {
         'POST /federation/test': () =>
           jsonResponse(
@@ -255,7 +255,7 @@ describe('接続の確認', () => {
 
 describe('権限', () => {
   it('参照だけの権限（ingestion:read）では、入力は変更できず、保存・接続の確認の操作も、ない', async () => {
-    renderApp('/settings/ingestion', routes(settingsResponse()), {
+    renderApp('/settings/ingestion/federation', routes(settingsResponse()), {
       login: loginWith(['ingestion:read']),
     });
     const scope = await panel();

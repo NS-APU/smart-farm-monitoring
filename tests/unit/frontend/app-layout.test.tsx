@@ -71,7 +71,7 @@ describe('共通のレイアウト', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     // メニューの中のリンクは、8 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「ステータスコード」は、収穫速度の判断基準の編集の中へ移した。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
-    expect(within(menu).getAllByRole('link')).toHaveLength(8);
+    expect(within(menu).getAllByRole('link')).toHaveLength(10);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
     const main = must(document.getElementById('main'));
@@ -144,7 +144,7 @@ describe('共通のレイアウト', () => {
     ).toBeTruthy();
   });
 
-  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 4 項目（変更履歴を含む。「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
+  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 6 項目（取り込み状況・取り込みのログ・農業情報基盤連携・変更履歴を含む。「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -153,13 +153,15 @@ describe('共通のレイアウト', () => {
     expect(group?.querySelector('summary')?.textContent).toBe('設定');
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
-      '取り込み',
+      '取り込み状況',
+      '取り込みのログ',
+      '農業情報基盤連携',
       'ユーザー',
       '変更履歴',
     ]);
   });
 
-  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込み」は、閲覧できるハウスの記録として表示する', async () => {
+  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込みのログ」「農業情報基盤連携」は、閲覧できるハウスの記録として表示する（「取り込み状況」は、取り込みの参照権限がないため、表示しない）', async () => {
     renderApp(0, {
       ...WORKER_LOGIN,
       user: { ...WORKER_LOGIN.user, permissions: ['manual-entry:write'] },
@@ -169,7 +171,8 @@ describe('共通のレイアウト', () => {
     const group = menu.querySelector('details');
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
-      '取り込み',
+      '取り込みのログ',
+      '農業情報基盤連携',
     ]);
   });
 
@@ -187,7 +190,9 @@ describe('共通のレイアウト', () => {
     ['/data-entry/history', '変更履歴'],
     ['/observations', '計測データ'],
     ['/settings/equipment', 'ハウス・設備'],
-    ['/settings/ingestion', '取り込み'],
+    ['/settings/ingestion', '取り込み状況'],
+    ['/settings/ingestion/logs', '取り込みのログ'],
+    ['/settings/ingestion/federation', '農業情報基盤連携'],
     ['/settings/users', 'ユーザー'],
     ['/', 'ダッシュボード'],
   ])('%s では、メニューの「%s」だけを、現在の画面として強調する', async (path, label) => {
@@ -454,7 +459,7 @@ describe('広い幅: サイドメニューを閉じたときの、アイコン�
     expect(menu.querySelector('details')).toBeNull();
     expect(menu.querySelector('.nav-rail-heading')?.getAttribute('title')).toBe('設定');
     const links = within(menu).getAllByRole('link');
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(10);
     for (const link of links) {
       expect(link.getAttribute('title')).toBe(link.textContent);
     }

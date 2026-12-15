@@ -46,7 +46,7 @@ import {
   seed,
   shot,
 } from './support/viewpoint-scenarios.ts';
-import { locatorOf } from './support/pages.ts';
+import { locatorOf, showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 import { expandPanel } from './support/helpers.ts';
 
 const rows = locatorOf('notification-row');
@@ -242,11 +242,13 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
       .click();
 
     await expect(page).toHaveURL(/\/settings\/ingestion$/);
+    await showIngestionLogs(page);
     await expect(page.getByTestId('ingestion-log-row').first()).toContainText(
       'ファイルサーバーに接続できませんでした',
     );
     await expect(unreadBadge(page)).toHaveText('0');
     // 接続先を見直す（SC-11 の設備ごとの表から、設備のダイアログの「取り込み元の接続」を開き、接続テストで確かめる）→ 復旧 → 取り込む
+    await showIngestionStatus(page);
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
     const connection = page.getByTestId('equipment-connection');
     await expect(connection.getByLabel('ホスト名')).toHaveValue('127.0.0.1');
@@ -267,7 +269,7 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     );
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     // 復旧後は、即時取得で、取り込める
     await page.getByTestId('source-robot').getByRole('button', { name: '即時取得' }).click();
     await expect(page.getByTestId('result-robot')).toContainText('取得しました（成功）');

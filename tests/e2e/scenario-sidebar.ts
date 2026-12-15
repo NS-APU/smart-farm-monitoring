@@ -150,7 +150,9 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     ]);
     await expect(sidebar(page).locator('details a')).toHaveText([
       'ハウス・設備',
-      '取り込み',
+      '取り込み状況',
+      '取り込みのログ',
+      '農業情報基盤連携',
       'ユーザー',
       '変更履歴',
     ]);
@@ -173,7 +175,9 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
       ['/data-entry/history', '変更履歴'],
       ['/observations', '計測データ'],
       ['/settings/equipment', 'ハウス・設備'],
-      ['/settings/ingestion', '取り込み'],
+      ['/settings/ingestion', '取り込み状況'],
+      ['/settings/ingestion/logs', '取り込みのログ'],
+      ['/settings/ingestion/federation', '農業情報基盤連携'],
       ['/settings/users', 'ユーザー'],
     ] as const) {
       await page.goto(path);

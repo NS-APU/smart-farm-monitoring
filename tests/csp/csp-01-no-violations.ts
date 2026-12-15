@@ -32,6 +32,8 @@ const SCREEN_PATHS: readonly string[] = [
   '/observations',
   '/settings/equipment',
   '/settings/ingestion',
+  '/settings/ingestion/logs',
+  '/settings/ingestion/federation',
   '/settings/users',
 ];
 
