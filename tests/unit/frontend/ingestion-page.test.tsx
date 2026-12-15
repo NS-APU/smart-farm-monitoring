@@ -25,7 +25,6 @@ function source(overrides: Record<string, unknown> = {}) {
     sourceId: 'robot',
     kind: 'ROBOT',
     profileId: 'robot-v1',
-    isEnabled: true,
     formatProfile: { versionLabel: 'v0.1', status: 'PROVISIONAL' },
     lastStartedAt: '2026-10-09T02:00:00.000Z',
     lastSuccessAt: '2026-10-09T01:00:00.000Z',
@@ -36,6 +35,7 @@ function source(overrides: Record<string, unknown> = {}) {
         sourceFilePath: '/data/robot-1.json',
         connection: EQUIPMENT_CONNECTION,
         credentials: { state: 'CONFIGURED', updatedAt: '2026-10-09T03:00:00.000Z' },
+        autoIngestEnabled: true,
         lastStartedAt: '2026-10-09T02:00:00.000Z',
         lastResult: 'FAILURE',
         lastSuccessAt: '2026-10-09T01:00:00.000Z',
@@ -44,6 +44,7 @@ function source(overrides: Record<string, unknown> = {}) {
       {
         equipmentId: 'ROBOT-2',
         name: '収穫ロボット2',
+        autoIngestEnabled: true,
         lastStartedAt: null,
         lastResult: null,
         lastSuccessAt: null,
@@ -61,13 +62,13 @@ const SETTINGS = {
     source({
       sourceId: 'environment-sensor',
       kind: 'SENSOR',
-      isEnabled: false,
       lastStartedAt: null,
       lastSuccessAt: null,
       equipment: [
         {
           equipmentId: 'SENSOR-1',
           name: '環境センサー1',
+          autoIngestEnabled: false,
           lastStartedAt: null,
           lastResult: null,
           lastSuccessAt: null,
@@ -158,7 +159,7 @@ const LOGS_PATH = '/settings/ingestion/logs';
 const FEDERATION_PATH = '/settings/ingestion/federation';
 
 describe('取り込み（UC-15・UC-16。SC-11）', () => {
-  it('取り込み元ごとに、有効の設定と、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、最終の成功は、ない', async () => {
+  it('取り込み元ごとに、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、取り込み元ごとの有効の設定（チェックボックス・設定を保存。設備ごとの接続設定へ移した）と、最終の成功は、ない', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot = await screen.findByTestId('source-robot');
@@ -174,12 +175,14 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(within(robot).queryByRole('button', { name: '認証情報を保存' })).toBeNull();
     expect(screen.queryByTestId('last-success-robot')).toBeNull();
     expect(robot.textContent).not.toContain('最終の成功');
-    // 取得間隔は、設備ごとの設定（設備管理）。この画面には、入力欄を出さず、案内を示す
+    // 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（接続設定）。この画面には、入力欄を出さず、案内を示す
     expect(within(robot).queryByLabelText('取得間隔', { exact: false })).toBeNull();
     expect(screen.getByTestId('interval-moved-robot').textContent).toBe(
-      '取得間隔は、設備ごとに、設備管理で設定します',
+      'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します',
     );
-    expect(within(robot).getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
+    expect(within(robot).queryByRole('checkbox')).toBeNull();
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
+    expect(within(robot).queryByTestId('enabled-impact-robot')).toBeNull();
     expect(screen.getByTestId('last-started-robot').textContent).toContain('2026');
 
     const sensor = card('environment-sensor');
@@ -187,7 +190,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('last-started-environment-sensor').textContent).toBe(
       'まだ実行していません',
     );
-    expect(within(sensor).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+    expect(within(sensor).queryByRole('checkbox')).toBeNull();
 
     // 未知の取り込み元は、識別子のまま。実行中は、その旨を示し、操作できない
     const custom = card('custom-source');
@@ -196,9 +199,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(
       within(custom).getByRole<HTMLButtonElement>('button', { name: '取得中…' }).disabled,
     ).toBe(true);
-    expect(
-      within(custom).getByRole<HTMLButtonElement>('button', { name: '設定を保存' }).disabled,
-    ).toBe(true);
+    expect(within(custom).queryByRole('button', { name: '設定を保存' })).toBeNull();
   });
 
   it('連携の記録の「期限切れ」（破棄の期限を過ぎて破棄した）と、連携キューの期限切れの件数を表示する', async () => {
@@ -582,23 +583,26 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(window.location.search).toContain('equipment=ROBOT-01');
   });
 
-  it('閲覧の権限だけがあれば、参照のみ（自動取り込みは変更できず、保存・接続テスト・即時取得の操作を表示しない）', async () => {
+  it('閲覧の権限だけがあれば、参照のみ（自動取り込みの状態は表で見られるが、接続テスト・即時取得の操作を表示しない。接続設定のリンクは、参照のために示す）', async () => {
     renderApp('/settings/ingestion', baseRoutes(), { login: loginWith(['ingestion:read']) });
     const robot = await screen.findByTestId('source-robot');
     expect(screen.getByTestId('permission-notice').textContent).toContain('権限がありません');
-    expect(within(robot).getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);
+    expect(within(robot).queryByRole('checkbox')).toBeNull();
     expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
     expect(within(robot).queryByRole('button', { name: '即時取得' })).toBeNull();
     expect(within(robot).queryByRole('button', { name: /接続テスト/ })).toBeNull();
+    expect(within(robot).getByTestId('equipment-auto-ROBOT-1').textContent).toBe('有効');
+    expect(within(robot).getByTestId('equipment-configure-ROBOT-1')).toBeDefined();
   });
 
-  it('設定の権限だけがある場合は、保存だけできる。実行の権限だけがある場合は、設備ごとの接続テスト・即時取得だけできる', async () => {
+  it('設定の権限だけがある場合は、設備ごとの接続テスト・即時取得を表示しない。実行の権限がある場合は、設備ごとの接続テスト・即時取得ができる', async () => {
     const view = renderApp('/settings/ingestion', baseRoutes(), {
       login: loginWith(['ingestion:read', 'ingestion:configure']),
     });
     const robot = await screen.findByTestId('source-robot');
-    expect(within(robot).getByRole('button', { name: '設定を保存' })).toBeDefined();
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
     expect(within(robot).queryByRole('button', { name: /接続テスト/ })).toBeNull();
+    expect(within(robot).queryByRole('button', { name: '即時取得' })).toBeNull();
     view.unmount();
 
     renderApp('/settings/ingestion', baseRoutes(), {
@@ -612,52 +616,26 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(within(robotRun).getByRole('button', { name: '即時取得' })).toBeDefined();
   });
 
-  it('設定の保存: 自動取り込みの有効／無効だけを送る。接続・接続設定の参照名・取得間隔は送らない（共通の接続の廃止）', async () => {
-    const { calls } = renderApp(
-      '/settings/ingestion',
-      baseRoutes({ 'PUT /ingestion/settings': () => jsonResponse(SETTINGS) }),
-    );
-    const robot = await screen.findByTestId('source-robot');
+  it('設備ごとの表に、「自動取り込み」の列を示す（有効、または、無効（手動のみ））。取り込み元ごとの有効／無効の保存は、なくなった（設定は、設備ごとの接続設定）', async () => {
+    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+    await screen.findByTestId('source-robot');
 
-    fireEvent.click(within(robot).getByRole('checkbox'));
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
-
-    expect((await screen.findByTestId('result-robot')).textContent).toBe('設定を保存しました');
-    expect(callsOf(calls, 'PUT', '/ingestion/settings')[0]?.body).toEqual({
-      sources: [
-        {
-          sourceId: 'robot',
-          isEnabled: false,
-        },
-      ],
+    const robotTable = within(card('robot')).getByRole('table', {
+      name: 'ロボットデータの設備ごとの接続と状況',
     });
-  });
-
-  it('設定の保存で、サーバーがエラーを返したら、画面に表示する', async () => {
-    renderApp(
-      '/settings/ingestion',
-      baseRoutes({
-        'PUT /ingestion/settings': () =>
-          errorBody(422, 'VALIDATION_ERROR', '入力内容を確認してください', [
-            { name: 'sources.0.sourceId', message: '取り込み元を確認してください' },
-          ]),
-      }),
-    );
-    const robot = await screen.findByTestId('source-robot');
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
-    expect((await within(robot).findByRole('alert')).textContent).toBe(
-      '入力内容を確認してください',
-    );
-  });
-
-  it('自動取り込みを有効にする欄の近くに、外した影響（手動の運用になる・ダッシュボードの「データが古い」の警告が出なくなる）を説明する（SC-11-9）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
-    const robot = await screen.findByTestId('source-robot');
-
-    const impact = within(robot).getByTestId('enabled-impact-robot');
-    expect(impact.textContent).toContain('手動の運用');
-    expect(impact.textContent).toContain('「データが古い」の警告も出なくなります');
-    expect(within(robot).getByRole('checkbox').getAttribute('aria-describedby')).toBe(impact.id);
+    expect(
+      within(robotTable)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toContain('自動取り込み');
+    expect(screen.getByTestId('equipment-auto-ROBOT-1').textContent).toBe('有効');
+    expect(screen.getByTestId('equipment-auto-ROBOT-2').textContent).toBe('有効');
+    expect(screen.getByTestId('equipment-auto-SENSOR-1').textContent).toBe('無効（手動のみ）');
+    expect(
+      screen.getByTestId('equipment-auto-ROBOT-1').closest('td')?.getAttribute('data-label'),
+    ).toBe('自動取り込み');
+    // 取り込み元ごとの設定の保存の API は、呼ばない
+    expect(callsOf(calls, 'PUT', '/ingestion/settings')).toEqual([]);
   });
 
   it('即時取得: 削除済みの設備のレコードがあれば、「削除済みの設備の記録 N 件」を、読み取れなかった記録と別に示す（0 件のときは示さない）', async () => {
@@ -790,7 +768,6 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       baseRoutes({
         'POST /ingestion/robot/run': () => pending,
         'POST /ingestion/equipment/ROBOT-1/test': () => pending,
-        'PUT /ingestion/settings': () => pending,
       }),
     );
     const robot = await screen.findByTestId('source-robot');
@@ -801,7 +778,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       expect(buttonOf(robot, '取得中…').disabled).toBe(true);
     });
     expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(true);
-    expect(buttonOf(robot, '設定を保存').disabled).toBe(true);
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
     finish(
       jsonResponse({
         sourceId: 'robot',
@@ -815,20 +792,15 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     await screen.findByTestId('result-robot');
   });
 
-  it('設備の接続テストの実行中は、その設備のボタンだけに「接続テスト中」と出し、ほかの操作を止める。設定の保存の実行中は、どのボタンにも出さない', async () => {
+  it('設備の接続テストの実行中は、その設備のボタンだけに「接続テスト中」と出し、ほかの操作を止める', async () => {
     let finishTest: (response: Response) => void = () => undefined;
     const pendingTest = new Promise<Response>((resolve) => {
       finishTest = resolve;
-    });
-    let finishSave: (response: Response) => void = () => undefined;
-    const pendingSave = new Promise<Response>((resolve) => {
-      finishSave = resolve;
     });
     renderApp(
       '/settings/ingestion',
       baseRoutes({
         'POST /ingestion/equipment/ROBOT-1/test': () => pendingTest,
-        'PUT /ingestion/settings': () => pendingSave,
       }),
     );
     const robot = await screen.findByTestId('source-robot');
@@ -843,16 +815,10 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(buttonOf(robot, '即時取得').disabled).toBe(true);
     finishTest(jsonResponse({ ok: true, message: '接続できました' }));
     await screen.findByTestId('equipment-test-result-ROBOT-1');
-
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
-    await waitFor(() => {
-      expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(true);
-    });
-    expect(within(robot).queryByText('接続テスト中…')).toBeNull();
-    finishSave(jsonResponse(SETTINGS));
     await waitFor(() => {
       expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(false);
     });
+    expect(within(robot).queryByText('接続テスト中…')).toBeNull();
   });
 
   it('ログは、設備・結果・期間（日本時間の日付）で絞り込める。API の条件と URL に反映し、1 ページ 20 件', async () => {
@@ -1054,6 +1020,7 @@ function equipmentStatus(overrides: Record<string, unknown> = {}) {
     connection: EQUIPMENT_CONNECTION,
     // 停止中の基準（分）は、サーバーが、設備の取得間隔 × 倍数（最低 3 分）で計算して返す。ロボットの既定（1 分 × 3）は、最低の 3 分
     staleThresholdMinutes: 3,
+    autoIngestEnabled: true,
     credentials: { state: 'CONFIGURED', updatedAt: '2026-10-09T03:00:00.000Z' },
     lastStartedAt: null,
     lastResult: null,
@@ -1081,7 +1048,7 @@ function settingsRoutes(
 }
 
 describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
-  it('取り込み元ごとに、設備ごとの表を示す: 設備名・ファイルのパス・接続先・認証情報の状態・最終の実行・結果・最後にデータが取れた日時', async () => {
+  it('取り込み元ごとに、設備ごとの表を示す: 設備名・ファイルのパス・自動取り込み・接続先・認証情報の状態・最終の実行・結果・最後にデータが取れた日時', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot1 = await screen.findByTestId('equipment-run-ROBOT-1');
@@ -1095,6 +1062,7 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     ).toEqual([
       '設備',
       'ファイルのパス',
+      '自動取り込み',
       '接続先',
       '認証情報',
       '最終の実行（結果）',
@@ -1266,10 +1234,10 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     );
   });
 
-  it('自動取り込みが無効な取り込み元は、停止中を示さない（手動の運用。ダッシュボードの警告も出ない）', async () => {
+  it('自動取り込みが無効な設備は、停止中を示さない（手動の運用。ダッシュボードの警告も出ない）', async () => {
     renderApp(
       '/settings/ingestion',
-      settingsRoutes([equipmentStatus({ lastDataAt: minutesAgo(600) })], { isEnabled: false }),
+      settingsRoutes([equipmentStatus({ lastDataAt: minutesAgo(600), autoIngestEnabled: false })]),
     );
 
     await screen.findByTestId('equipment-run-ROBOT-01');
@@ -1293,18 +1261,23 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     expect(screen.queryByTestId('equipment-stopped-ROBOT-01')).toBeNull();
   });
 
-  it('設備のダイアログ（接続を設定・修正）へのリンクを示す。設備を変更する権限がなければ、示さない', async () => {
+  it('設備ごとに、「接続設定」のリンクを示す（取り込みの参照の権限があれば常に。リンク先は設備ページの接続設定のダイアログ）', async () => {
     const view = renderApp('/settings/ingestion', baseRoutes());
 
-    const link = await screen.findByRole('link', { name: '収穫ロボット1の接続を設定・修正' });
-    expect(link.getAttribute('href')).toBe('/settings/equipment?edit=ROBOT-1');
+    const link = await screen.findByRole('link', { name: '収穫ロボット1の接続設定' });
+    expect(link.textContent).toBe('接続設定');
+    expect(link.getAttribute('href')).toBe('/settings/equipment?connect=ROBOT-1');
+    expect(screen.getByTestId('equipment-configure-ROBOT-1')).toBe(link);
     view.unmount();
 
+    // 設備を変更する権限（equipment:manage）がなくても、取り込みの参照の権限があれば示す
     renderApp('/settings/ingestion', baseRoutes(), {
       login: loginWith(['ingestion:read', 'ingestion:run']),
     });
     await screen.findByTestId('equipment-run-ROBOT-1');
-    expect(screen.queryByRole('link', { name: /接続を設定・修正/ })).toBeNull();
+    expect(screen.getByRole('link', { name: '収穫ロボット1の接続設定' }).getAttribute('href')).toBe(
+      '/settings/equipment?connect=ROBOT-1',
+    );
     expect(screen.getByRole('button', { name: '収穫ロボット1の接続テスト' })).toBeDefined();
   });
 

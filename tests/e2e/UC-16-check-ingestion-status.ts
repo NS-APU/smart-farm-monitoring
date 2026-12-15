@@ -719,7 +719,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
 });
 
 test.describe('代替フロー: 失敗や保留が続く場合は、設定の見直し（UC-15）へ進める', () => {
-  test('取り込み・連携の状況の画面から、同じ画面で、自動取り込みの有効／無効を見直せる。設備ごとの接続は、設備のダイアログ（SC-10）へのリンクで見直せる', async ({
+  test('取り込み・連携の状況の画面から、設備ごとの「接続設定」（SC-10 のダイアログ）へのリンクで、自動取り込みの有効／無効・接続を見直せる', async ({
     page,
     request,
   }) => {
@@ -730,19 +730,25 @@ test.describe('代替フロー: 失敗や保留が続く場合は、設定の見
     await expect(logRows(page).first().locator('.log-result')).toHaveText('失敗');
     await openStatus(page);
 
-    await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
-    await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
-
-    await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
-    await page.reload();
-    await expect(
-      sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする'),
-    ).not.toBeChecked();
-    // 接続先（設備ごと）は、設備のダイアログで見直す。リンクの名前に、設備名を含む
-    await expect(page.getByRole('link', { name: '収穫ロボット1の接続を設定・修正' })).toBeVisible();
+    // 取り込み元のカードには、自動取り込みの有効／無効の操作はない（設備ごとの「接続設定」で見直す。リンクの名前に、設備名を含む）
+    await expect(sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする')).toHaveCount(0);
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('有効');
+    await expect(page.getByRole('link', { name: '収穫ロボット1の接続設定' })).toBeVisible();
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
-    await expect(page).toHaveURL(/\/settings\/equipment\?edit=ROBOT-01$/);
+    await expect(page).toHaveURL(/\/settings\/equipment\?connect=ROBOT-01$/);
     await expect(page.getByTestId('equipment-connection')).toBeVisible();
+    await expect(page.getByTestId('connection-auto-ingest')).toBeChecked();
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await page
+      .getByTestId('connection-settings')
+      .getByRole('button', { name: '保存', exact: true })
+      .click();
+
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await goToMenu(page, '取り込み状況');
+    await page.reload();
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
+    await expect(page.getByTestId(`equipment-auto-${SENSOR_ID}`)).toHaveText('有効');
   });
 
   test('メニューの「取り込み状況」「取り込みのログ」「農業情報基盤連携」から、それぞれの画面を開ける', async ({
@@ -879,6 +885,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(table.getByRole('columnheader')).toHaveText([
       '設備',
       'ファイルのパス',
+      '自動取り込み',
       '接続先',
       '認証情報',
       '最終の実行（結果）',
@@ -921,7 +928,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
   });
 
-  test('最後にデータが取れてから、設備ごとの基準（ダッシュボードの「データが古い」と同じ）を超えると、「停止中」を示す。データがまだない設備・自動取り込みを無効にした取り込み元は、示さない', async ({
+  test('最後にデータが取れてから、設備ごとの基準（ダッシュボードの「データが古い」と同じ）を超えると、「停止中」を示す。データがまだない設備・自動取り込みを無効にした設備は、示さない', async ({
     page,
     request,
   }, testInfo) => {
@@ -949,14 +956,21 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(page.getByTestId(`equipment-stopped-${SENSOR_ID}`)).toHaveCount(0);
     await shot(page, testInfo, 'uc16-equipment-stopped');
 
-    // 自動取り込みを無効にした取り込み元は、停止中を判定しない（手動の運用。ダッシュボードの警告と同じ）
-    await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
-    await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
-    await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
+    // 自動取り込みを無効にした設備は、停止中を判定しない（手動の運用。ダッシュボードの警告と同じ）。設備ごとの「接続設定」で外す
+    await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
+    await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await page
+      .getByTestId('connection-settings')
+      .getByRole('button', { name: '保存', exact: true })
+      .click();
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await goToMenu(page, '取り込み状況');
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
     await expect(page.getByTestId(`equipment-stopped-${ROBOT_ID}`)).toHaveCount(0);
   });
 
-  test('設備ごとの「接続テスト」は、その設備だけを確かめる（結果は、設備ごとの表に示す）。「接続を設定・修正」は、設備のダイアログへのリンク', async ({
+  test('設備ごとの「接続テスト」は、その設備だけを確かめる（結果は、設備ごとの表に示す）。「接続設定」は、設備の「接続設定」のダイアログへのリンク', async ({
     page,
     request,
   }) => {
@@ -975,7 +989,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     );
     await expect(page.getByTestId(`equipment-configure-${SENSOR_ID}`)).toHaveAttribute(
       'href',
-      `/settings/equipment?edit=${SENSOR_ID}`,
+      `/settings/equipment?connect=${SENSOR_ID}`,
     );
   });
 });

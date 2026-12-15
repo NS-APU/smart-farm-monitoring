@@ -233,7 +233,7 @@
 
 #### 利用者 A・B の切替の流れ
 
-- A: 初期ユーザー（`e2e-user`）。既定の `page`。`openAs(page, '/')` でログイン。画面の操作は、メニュー「取り込み」の、ロボットの自動取り込みの有効／無効の設定のみ。取得間隔は、API（`setEquipmentInterval`）で設定し、画面にはその入力欄がないことを確認する。ジョブの実行・時計・ファイルの配置は、API・ファイル操作（`request`、`placeFile`）で行う
+- A: 初期ユーザー（`e2e-user`）。既定の `page`。`openAs(page, '/')` でログイン。画面の操作は、メニュー「取り込み状況」の、ロボットの設備の「接続設定」での自動取り込みの有効／無効の設定のみ。取得間隔は、API（`setEquipmentInterval`）で設定し、画面にはその入力欄がないことを確認する。ジョブの実行・時計・ファイルの配置は、API・ファイル操作（`request`、`placeFile`）で行う
 - B: `addUser(request, USER_B)`（API）で追加したユーザー（`e2e-user-b`、`Dummy-Passw0rd-b1`、admin）。`newUserSession(browser, testInfo, 'user-b')` の別のコンテキストで、`openAs(b.page, '/', USER_B)`
 - 前提: `prepareApp(request)`（デモの設備。時計は NOW = 2026-10-09 12:00 JST に固定）、`addUser`、`alignBrowserClock(page)`
 - 切替: A（ログイン・取得間隔の入力欄がないことの確認。取得間隔は API で設定）→（API でファイル・JB-01）→ B（最新の評価・古い旨・異常の通知）→ A（ロボットの無効化）→（API でファイル・JB-01）→ B（取り込みのログ・連携の結果）。最後に B のコンテキストを閉じる
@@ -241,7 +241,7 @@
 
 #### 検証内容（ステップ順）
 
-1. API で、設備ごとの取得間隔を、ロボット 15 分・環境センサー 5 分にする（`setEquipmentInterval`）。A がログインし（`openAs(page, '/')`）、メニュー「取り込み」を開く（UC-12）。期待: ロボットのカード（`source-robot`）に、ラベル「取得間隔」の入力欄がない（0 件）
+1. API で、設備ごとの取得間隔を、ロボット 15 分・環境センサー 5 分にする（`setEquipmentInterval`）。A がログインし（`openAs(page, '/')`）、メニュー「取り込み状況」を開く（UC-12）。期待: ロボットのカード（`source-robot`）に、ラベル「取得間隔」の入力欄がない（0 件）
 2. テスト用 HTTP ファイルサーバーに、`robot/robot-1.json`（`placeFile` と `robotJson`。スナップショット 1 つ: 3 分前、harvestCount 10）と、`environment-sensor/sensor-1.json`（`placeFile` と `sensorJson`。スナップショット 1 つ: 3 分前、温度 20、湿度 60、照度 30000、CO2 900）を置く。JB-01 を実行する（UC-08・UC-09）。期待: ロボットの取り込みのログの件数（API）が 1。環境センサーのログの件数が 1
 3. B がログインし、ダッシュボードを見る（UC-01）。期待: 環境適応性の「現在」のバッジに「正常」。`data-status` に「最終のデータ取得」が含まれ、「古い」が含まれない。「データが古くなっています」の alert が 0 件。shot `scenario-scheduled-b-fresh`
 4. サーバーの時計を 46 分進める（設備ごとの基準: 取得間隔 × 3。ロボット 45 分・センサー 15 分を超える）。B が再読み込みする。期待: 「データの情報」の帯が閉じていて、見出し行の `data-info-badge-stale` が表示され、「データが古くなっています」の alert は表示されない。帯を開く（`openDataInfoBand`）と alert が表示される。`data-status` に「（古い）」が含まれる。`stale-equipment` に「古い設備」が含まれる。shot `scenario-scheduled-b-stale`
@@ -250,10 +250,10 @@
 7. B が再読み込みし、帯を開く（UC-01）。期待: 「データが古くなっています」の alert が表示される。`stale-equipment` に「古い設備」が含まれる（センサーは新しいデータが入ったが、ロボットは取り込まれていないため）
 8. ロボットのファイル `robot/robot-1.json` を、同じ名前で置き換える（`robotJson`。15 分前、harvestCount 8）。サーバーの時計を 10 分進め、JB-01 を実行する（UC-08）。期待: ロボットのログの件数（`robotLogsAfterRecovery` に保存）が `robotLogsBefore` より大きい（ロボットの取得間隔 15 分が来て、取り込まれる）
 9. B が再読み込みする（UC-01・UC-22）。期待: 古い旨の alert が 0 件。`data-status` に「古い」が含まれない。B が `/` を開く。期待: 環境適応性の「現在」のバッジに「異常」。ヘッダーの通知のアイコンで通知を開く（`goToNotifications`）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」と「【異常】」を含む通知の行の 1 件目の `data-read-state` が `UNREAD`。shot `scenario-scheduled-b-alert`
-10. A が再読み込みし、ロボットのカード（`source-robot`）の「自動取り込みを有効にする」のチェックを外し、「設定を保存」を押す（UC-15）。期待: `result-robot` が「設定を保存しました」（完全一致）
+10. A が再読み込みし、メニュー「取り込み状況」を開き、ロボットの設備の「接続設定」（`equipment-configure-ROBOT-01`）を押す。ダイアログ（`connection-settings`）の接続の読み込み（`equipment-connection-loading`）が終わるのを待ち、「自動取り込みを有効にする」（`connection-auto-ingest`）のチェックを外し、「保存」を押す（UC-15）。期待: `equipment-notice` が「接続設定を保存しました」（完全一致）
 11. センサーのログの件数を `sensorLogsBefore` に保存する。ロボットのファイル `robot/robot-1.json`（15 分前、harvestCount 5）と、センサーのファイル `environment-sensor/sensor-1.json`（15 分前、温度 21、湿度 60、照度 30000、CO2 900）を、同じ名前で置き換える。サーバーの時計を 20 分進め、JB-01 を実行する。期待: ロボットのログの件数が `robotLogsAfterRecovery` と同じ（無効なロボットは取り込まない）。センサーのログの件数が `sensorLogsBefore` より大きい
-12. B がメニュー「取り込み」を開く（UC-16）。期待: 「ロボットデータ」を含む `ingestion-log-row` が `robotLogsAfterRecovery` 件。「環境センサーデータ」を含む行が `sensorLogsBefore + 1` 件。ロボットのカードの「自動取り込みを有効にする」が、チェックされていない
-13. JB-03 を実行し、B がボタン「最新の状況を読み込む」を押す（UC-11・UC-16）。期待: 連携の結果の行（`federation-log-row`）の 1 件目の `.log-result` が「送信済み」。shot `scenario-scheduled-b-status`。B のコンテキストを閉じる
+12. B がメニュー「取り込みのログ」を開く（UC-16）。期待: 「ロボットデータ」を含む `ingestion-log-row` が `robotLogsAfterRecovery` 件。「環境センサーデータ」を含む行が `sensorLogsBefore + 1` 件。続けて、B がメニュー「取り込み状況」を開く。期待: ロボットの設備の「自動取り込み」の欄（`equipment-auto-ROBOT-01`）が「無効（手動のみ）」
+13. JB-03 を実行し、B がボタン「最新の状況を読み込む」を押し、メニュー「農業情報基盤連携」を開く（UC-11・UC-16）。期待: 連携の結果の行（`federation-log-row`）の 1 件目の `.log-result` が「送信済み」。shot `scenario-scheduled-b-status`。B のコンテキストを閉じる
 
 - shot の名前（出現順）: `scenario-scheduled-b-fresh`、`scenario-scheduled-b-stale`、`scenario-scheduled-b-alert`、`scenario-scheduled-b-status`（4 回）。すべてレイアウトの検査あり
 - 使うデータの値: 取得間隔 ロボット 15 分・環境センサー 5 分（API で設定）、温度 20（正常）→ 40（異常）→ 21、時計を 46 分・6 分・10 分・20 分進める。ロボットの harvestCount 10・8・5

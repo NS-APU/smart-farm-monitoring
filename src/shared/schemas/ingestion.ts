@@ -144,10 +144,9 @@ export const IngestionSourceSchema = z.object({
   /** 解釈に使う FormatProfile の識別子。 */
   profileId: z.string().min(1),
   /**
-   * 取得間隔は、設備ごとの設定（Equipment.intervalMinutes）。以前に保存された取り込み元ごとの取得間隔は、
-   * 読み込むときに無視する（移行しない）。
+   * 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（Equipment.intervalMinutes・autoIngestEnabled。ADR-0031）。
+   * 以前に保存された取り込み元ごとの値は、読み込むときに無視する（移行しない）。
    */
-  isEnabled: z.boolean(),
 });
 export type IngestionSource = z.infer<typeof IngestionSourceSchema>;
 
@@ -231,18 +230,6 @@ export const FederationItemSchema = z.object({
 });
 export type FederationItem = z.infer<typeof FederationItemSchema>;
 
-/** 取り込み元の設定の変更（有効／無効。FR-1.4）。接続は設備ごと、取得間隔も設備ごと。 */
-export const IngestionSourceUpdateSchema = z.object({
-  sourceId: z.string().min(1).max(100),
-  isEnabled: z.boolean(),
-});
-export type IngestionSourceUpdate = z.infer<typeof IngestionSourceUpdateSchema>;
-
-export const IngestionSettingsUpdateRequestSchema = z.object({
-  sources: z.array(IngestionSourceUpdateSchema).min(1),
-});
-export type IngestionSettingsUpdateRequest = z.infer<typeof IngestionSettingsUpdateRequestSchema>;
-
 /** 制御文字（0x00〜0x1f・0x7f）を含むか。 */
 function hasControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -319,6 +306,10 @@ export const EquipmentIngestionStatusSchema = z.object({
    * （ダッシュボードと同じ基準。ADR-0016 の D-12）。画面は、最後にデータが取れた日時から、この分数を超えていれば「停止中」にする。
    */
   staleThresholdMinutes: z.number().positive().optional(),
+  /** 自動取り込みを有効にするか（Equipment.autoIngestEnabled。省略は有効。ADR-0031）。 */
+  autoIngestEnabled: z.boolean(),
+  /** 取得間隔（分）の指定（Equipment.intervalMinutes）。省略は、種別ごとの既定。 */
+  intervalMinutes: z.number().int().positive().optional(),
   /** 設備の認証情報の状態（接続が未設定、または、認証方式が「なし」なら、不要）。値は含めない。 */
   credentials: IngestionCredentialStatusSchema.default({ state: 'NOT_REQUIRED' }),
   lastStartedAt: IsoDateTimeSchema.nullable(),

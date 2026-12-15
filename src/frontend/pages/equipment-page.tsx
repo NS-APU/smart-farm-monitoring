@@ -4,15 +4,12 @@
  * 設備を変更する権限（equipment:manage）がなければ、参照のみ。
  * ハウスの行には、ユーザーを管理する権限（user:manage）があれば、閲覧できる一般ユーザーを示し、割り当てる操作を出す（
  * ハウス側から、一般ユーザーを個別に割り当てる。管理者は、すべてのハウスを閲覧できる）。
- * ロボット・環境センサーの登録・修正のダイアログには、「取り込み元の接続」の欄を持つ（取り込みの参照権限 ingestion:read がある利用者だけ。
- * 設備ごとの接続。ADR-0026）。設備を保存してから、接続を保存する。
+ * ロボット・環境センサーの行には、「接続設定」のダイアログを開く操作を持つ（取り込みの参照権限 ingestion:read がある利用者だけ。
+ * ファイルパス・取得間隔・自動取り込み・設備ごとの接続。ADR-0026・ADR-0031）。登録・修正のダイアログには、持たない。
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
-import {
-  EQUIPMENT_INTERVAL_MINUTES_OPTIONS,
-  EQUIPMENT_TYPES,
-} from '@smart-farm/shared/constants/status';
+import { EQUIPMENT_TYPES } from '@smart-farm/shared/constants/status';
 import {
   EquipmentCreateRequestSchema,
   EquipmentUpdateRequestSchema,
@@ -20,32 +17,18 @@ import {
   type Equipment,
   type EquipmentUpdateRequest,
 } from '@smart-farm/shared/schemas/equipment';
-import type { IngestionSourceStatus } from '@smart-farm/shared/schemas/ingestion';
 import {
   createEquipment,
   deleteEquipment,
   getEquipmentDeletions,
   getFacilityAccess,
-  getIngestionSettings,
   updateEquipment,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
-import {
-  copyCandidatesOf,
-  findEquipmentStatus,
-  type CopyCandidate,
-} from '../components/equipment-connection.ts';
-import { EquipmentConnectionSection } from '../components/equipment-connection-section.tsx';
+import { ConnectionSettingsDialog } from '../components/connection-settings-dialog.tsx';
 import { ConfirmDialog, Field, FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
-import {
-  NO_CONNECTION_STATE,
-  serverStateOf,
-  useEquipmentConnection,
-  type EquipmentConnectionController,
-  type PrepareResult,
-} from '../components/use-equipment-connection.ts';
 import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -62,43 +45,8 @@ import { ResultNotice } from '../components/result-notice.tsx';
 
 const TEXT = MESSAGES.equipment;
 const CHILD_TYPES = EQUIPMENT_TYPES.filter((type) => type !== 'FACILITY');
-/** 取り込み（SC-11。設備ごとの接続）を読み直す間隔。ダイアログを開いている間だけ読む。 */
-const INGESTION_REFRESH_MS = 60_000;
 /** 削除中の設備の表示を、読み直す間隔（ミリ秒）。削除は、ジョブが 1 分ごとに進める（D-28）。 */
 const DELETIONS_REFRESH_MS = 30_000;
-
-/** 取得間隔の選択（設備ごと）。空は、種別ごとの既定。 */
-function IntervalField(props: {
-  readonly value: string;
-  readonly error: string | undefined;
-  readonly onChange: (value: string) => void;
-}): ReactNode {
-  return (
-    <Field
-      label={TEXT.interval}
-      name="intervalMinutes"
-      error={props.error}
-      hint={TEXT.intervalHint}
-    >
-      {(control) => (
-        <select
-          {...control}
-          value={props.value}
-          onChange={(event) => {
-            props.onChange(event.target.value);
-          }}
-        >
-          <option value="">{TEXT.intervalDefaultOption}</option>
-          {EQUIPMENT_INTERVAL_MINUTES_OPTIONS.map((minutes) => (
-            <option key={minutes} value={String(minutes)}>
-              {TEXT.intervalOption(minutes)}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
-  );
-}
 
 /** 一覧の取得間隔の表示。指定があればその値、なければ種別ごとの既定。ハウスは持たない。 */
 function intervalCell(equipment: Equipment): string {
@@ -114,75 +62,9 @@ function intervalCell(equipment: Equipment): string {
 /** 登録・修正の後に、次にすることの案内（SC-10-9）。 */
 type NextStep = 'registerChild' | 'dataEntry';
 
-/** ダイアログに出す「取り込み元の接続」の欄の前提（取り込みの参照権限がない利用者には、欄を出さないため、undefined）。 */
-interface ConnectionContext {
-  /** 取り込み（SC-11。設備ごとの接続を含む）。読み込み中・失敗は undefined。 */
-  readonly sources: readonly IngestionSourceStatus[] | undefined;
-  readonly loadFailed: boolean;
-  readonly canConfigure: boolean;
-  readonly canRun: boolean;
-  /** 接続を変更したあとに、取り込み（SC-11）を読み直す。 */
-  readonly reload: () => void;
-}
-
 interface FormProps {
   readonly facilities: readonly Equipment[];
   readonly onDone: (message: string, next?: NextStep) => void;
-  readonly connection: ConnectionContext | undefined;
-}
-
-/** 設備の登録・修正のダイアログの、接続の状態・操作。取り込み元の設備の状況から、保存済みの接続を読み込む。 */
-function useConnectionOf(
-  equipmentType: Equipment['equipmentType'],
-  equipmentId: string | undefined,
-  context: ConnectionContext | undefined,
-): {
-  readonly controller: EquipmentConnectionController;
-  readonly copyCandidates: readonly CopyCandidate[];
-} {
-  const sources = context?.sources;
-  // 新規の登録は、接続がない状態から始める。修正は、取り込み（SC-11）の、その設備の状況から始める（読み込めるまで待つ）
-  const initial =
-    equipmentId === undefined
-      ? NO_CONNECTION_STATE
-      : sources === undefined
-        ? undefined
-        : (() => {
-            const status = findEquipmentStatus(sources, equipmentId);
-            return status === undefined ? NO_CONNECTION_STATE : serverStateOf(status);
-          })();
-  const controller = useEquipmentConnection(initial, context?.reload ?? noop);
-  return {
-    controller,
-    copyCandidates:
-      sources === undefined ? [] : copyCandidatesOf(sources, equipmentType, equipmentId),
-  };
-}
-
-function noop(): void {
-  // 取り込みの参照権限がない利用者は、接続を変更しない
-}
-
-/** 設備のダイアログの、「取り込み元の接続」の欄（ロボット・環境センサー。取り込みの参照権限があるときだけ）。 */
-function ConnectionBlock(props: {
-  readonly context: ConnectionContext | undefined;
-  readonly controller: EquipmentConnectionController;
-  readonly copyCandidates: readonly CopyCandidate[];
-  readonly equipmentId: string | undefined;
-}): ReactNode {
-  if (props.context === undefined) {
-    return null;
-  }
-  return (
-    <EquipmentConnectionSection
-      controller={props.controller}
-      equipmentId={props.equipmentId}
-      canConfigure={props.context.canConfigure}
-      canRun={props.context.canRun}
-      loadFailed={props.context.loadFailed}
-      copyCandidates={props.copyCandidates}
-    />
-  );
 }
 
 /** ハウスの登録（ダイアログの中に置く）。 */
@@ -267,7 +149,7 @@ function FacilityForm(
   );
 }
 
-/** ロボット・環境センサーの登録（ハウスに紐づける。ダイアログの中に置く）。設備を登録してから、接続（入力があれば）を保存する。 */
+/** ロボット・環境センサーの登録（ハウスに紐づける。ダイアログの中に置く）。ファイルパス・取得間隔・接続は、登録のあと、「接続設定」で設定する。 */
 function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactNode {
   const { api } = useAuth();
   const { reloadEquipment } = useAppState();
@@ -277,67 +159,35 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
   const [equipmentId, setEquipmentId] = useState('');
   const [name, setName] = useState('');
   const [externalId, setExternalId] = useState('');
-  const [sourceFilePath, setSourceFilePath] = useState('');
-  const [interval, setInterval] = useState('');
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  // 設備は登録できたが、接続の保存に失敗したときの、登録した設備の ID（やり直しでは、設備を登録し直さず、修正する）
-  const [createdId, setCreatedId] = useState<string | undefined>(undefined);
-  const [partialMessage, setPartialMessage] = useState<string | undefined>(undefined);
   const errors = { ...clientErrors, ...submit.fieldErrors };
-  const kind = equipmentType === 'SENSOR' ? 'SENSOR' : 'ROBOT';
-  const { controller, copyCandidates } = useConnectionOf(kind, undefined, props.connection);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
-    setPartialMessage(undefined);
     const parsed = EquipmentCreateRequestSchema.safeParse({
       equipmentId,
       equipmentType,
       name,
       ...(facilityId === '' ? {} : { facilityId }),
       ...(externalId.trim() === '' ? {} : { externalId }),
-      ...(sourceFilePath.trim() === '' ? {} : { sourceFilePath: sourceFilePath.trim() }),
-      ...(interval === '' ? {} : { intervalMinutes: Number(interval) }),
     });
-    // 設備と接続の入力を、両方検証して、項目ごとにエラーを示す
-    const prepared = controller.prepare();
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;
     }
-    if (!prepared.ok) {
-      setClientErrors({});
-      return;
-    }
     setClientErrors({});
-    const result = await submit.run(() =>
-      createdId === undefined
-        ? createEquipment(api, parsed.data)
-        : // 接続の保存に失敗したあとのやり直しは、登録済みの設備を修正する（設備ID・種別は、変更できない）
-          updateEquipment(api, createdId, EquipmentUpdateRequestSchema.parse(parsed.data)),
-    );
+    const result = await submit.run(() => createEquipment(api, parsed.data));
     if (!result.ok) {
       return;
     }
-    const savedId = createdId ?? parsed.data.equipmentId;
-    setCreatedId(savedId);
     reloadEquipment();
-    if (prepared.connection !== undefined) {
-      const saved = await controller.commit(savedId, prepared.connection);
-      if (!saved) {
-        setPartialMessage(TEXT.createdConnectionFailed);
-        return;
-      }
-    }
     setEquipmentId('');
     setName('');
     setExternalId('');
-    setSourceFilePath('');
-    setInterval('');
     props.onDone(withEvaluationNote(TEXT.created, result.value.evaluation), 'dataEntry');
   }
 
-  const busy = submit.busy || controller.busy;
+  const busy = submit.busy;
   return (
     <form
       className="inline-form"
@@ -356,7 +206,6 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
             <select
               {...control}
               value={equipmentType}
-              disabled={createdId !== undefined}
               onChange={(event) => {
                 setEquipmentType(event.target.value);
               }}
@@ -392,7 +241,6 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
             <input
               {...control}
               value={equipmentId}
-              readOnly={createdId !== undefined}
               onChange={(event) => {
                 setEquipmentId(event.target.value);
               }}
@@ -426,38 +274,10 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
             />
           )}
         </Field>
-        <Field
-          label={TEXT.sourceFilePath}
-          name="sourceFilePath"
-          error={errors.sourceFilePath}
-          hint={TEXT.sourceFilePathHint}
-        >
-          {(control) => (
-            <input
-              {...control}
-              value={sourceFilePath}
-              onChange={(event) => {
-                setSourceFilePath(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <p className="field-note muted" data-testid="equipment-file-path-guide">
-          {TEXT.sourceFilePathGuide}
-        </p>
-        <IntervalField value={interval} error={errors.intervalMinutes} onChange={setInterval} />
       </div>
-      <ConnectionBlock
-        context={props.connection}
-        controller={controller}
-        copyCandidates={copyCandidates}
-        equipmentId={createdId}
-      />
-      {partialMessage === undefined ? null : (
-        <p role="status" className="form-error" data-testid="equipment-partial">
-          {partialMessage}
-        </p>
-      )}
+      <p className="field-note muted" data-testid="equipment-connection-after-register">
+        {TEXT.connectionDialog.afterRegister}
+      </p>
       <FormError message={submit.formMessage} />
       <div className="form-actions">
         <button type="submit" disabled={busy}>
@@ -474,11 +294,11 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
 /** 親のハウスの付け替えの確認を待っている保存（確定したら、この内容で保存する）。 */
 interface PendingSave {
   readonly data: EquipmentUpdateRequest;
-  readonly connection: Extract<PrepareResult, { readonly ok: true }>['connection'];
 }
 
 /**
- * 設備の修正（名称・データ上の識別子・親のハウス）。設備IDと種別は変更できない。保存は、設備を保存してから、接続（変更があれば）を保存する。
+ * 設備の修正（名称・データ上の識別子・親のハウス）。設備IDと種別は変更できない。ファイルパス・取得間隔・接続は、「接続設定」で変更する
+ * （この修正では、いまの値のまま送る）。
  * 親のハウスを変えるときは、保存の前に、影響を示す確認を挟む（SC-10-7）。キャンセルは、保存せず、修正に戻る。
  */
 function EditForm(
@@ -491,47 +311,33 @@ function EditForm(
   const [name, setName] = useState(equipment.name);
   const [facilityId, setFacilityId] = useState(equipment.facilityId ?? '');
   const [externalId, setExternalId] = useState(equipment.externalId ?? '');
-  const [sourceFilePath, setSourceFilePath] = useState(equipment.sourceFilePath ?? '');
-  const [interval, setInterval] = useState(
-    equipment.intervalMinutes === undefined ? '' : String(equipment.intervalMinutes),
-  );
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const [partialMessage, setPartialMessage] = useState<string | undefined>(undefined);
   const [pendingParentChange, setPendingParentChange] = useState<PendingSave | undefined>(
     undefined,
   );
   const errors = { ...clientErrors, ...submit.fieldErrors };
   const isFacility = equipment.equipmentType === 'FACILITY';
-  const { controller, copyCandidates } = useConnectionOf(
-    equipment.equipmentType,
-    equipment.equipmentId,
-    isFacility ? undefined : props.connection,
-  );
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
-    setPartialMessage(undefined);
     const parsed = EquipmentUpdateRequestSchema.safeParse({
       name,
       ...(isFacility || facilityId === '' ? {} : { facilityId }),
       ...(externalId.trim() === '' ? {} : { externalId }),
-      ...(isFacility || sourceFilePath.trim() === ''
+      // ファイルパス・取得間隔は、「接続設定」で変更する（この修正では、いまの値を、そのまま送る）
+      ...(equipment.sourceFilePath === undefined
         ? {}
-        : { sourceFilePath: sourceFilePath.trim() }),
-      ...(isFacility || interval === '' ? {} : { intervalMinutes: Number(interval) }),
+        : { sourceFilePath: equipment.sourceFilePath }),
+      ...(equipment.intervalMinutes === undefined
+        ? {}
+        : { intervalMinutes: equipment.intervalMinutes }),
     });
-    // 設備と接続の入力を、両方検証して、項目ごとにエラーを示す
-    const prepared = controller.prepare();
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;
     }
-    if (!prepared.ok) {
-      setClientErrors({});
-      return;
-    }
     setClientErrors({});
-    const input = { data: parsed.data, connection: prepared.connection };
+    const input = { data: parsed.data };
     // 親のハウスを変えるときは、保存の前に、影響を示して確認する（親を変えない修正は、確認しない）
     if (!isFacility && facilityId !== '' && facilityId !== (equipment.facilityId ?? '')) {
       setPendingParentChange(input);
@@ -540,20 +346,12 @@ function EditForm(
     await save(input);
   }
 
-  /** 設備を保存してから、接続（変更があれば）を保存する。 */
   async function save(input: PendingSave): Promise<void> {
     const result = await submit.run(() => updateEquipment(api, equipment.equipmentId, input.data));
     if (!result.ok) {
       return;
     }
     reloadEquipment();
-    if (input.connection !== undefined) {
-      const saved = await controller.commit(equipment.equipmentId, input.connection);
-      if (!saved) {
-        setPartialMessage(TEXT.updatedConnectionFailed);
-        return;
-      }
-    }
     props.onDone(withEvaluationNote(TEXT.updated, result.value.evaluation));
   }
 
@@ -562,7 +360,7 @@ function EditForm(
     return props.facilities.find((facility) => facility.equipmentId === id)?.name ?? id;
   }
 
-  const busy = submit.busy || controller.busy;
+  const busy = submit.busy;
   return (
     <form
       className="inline-form"
@@ -620,46 +418,7 @@ function EditForm(
             />
           )}
         </Field>
-        {isFacility ? null : (
-          <>
-            <Field
-              label={TEXT.sourceFilePath}
-              name="sourceFilePath"
-              error={errors.sourceFilePath}
-              hint={TEXT.sourceFilePathHint}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  value={sourceFilePath}
-                  onChange={(event) => {
-                    setSourceFilePath(event.target.value);
-                  }}
-                />
-              )}
-            </Field>
-            <p className="field-note muted" data-testid="equipment-file-path-guide">
-              {TEXT.sourceFilePathGuide}
-            </p>
-          </>
-        )}
-        {isFacility ? null : (
-          <IntervalField value={interval} error={errors.intervalMinutes} onChange={setInterval} />
-        )}
       </div>
-      {isFacility ? null : (
-        <ConnectionBlock
-          context={props.connection}
-          controller={controller}
-          copyCandidates={copyCandidates}
-          equipmentId={equipment.equipmentId}
-        />
-      )}
-      {partialMessage === undefined ? null : (
-        <p role="status" className="form-error" data-testid="equipment-partial">
-          {partialMessage}
-        </p>
-      )}
       <FormError message={submit.formMessage} />
       <div className="form-actions">
         <button type="submit" disabled={busy}>
@@ -722,38 +481,29 @@ export function EquipmentPage(): ReactNode {
   const query = useQueryParams();
   const [assigning, setAssigning] = useState<Equipment | undefined>(undefined);
   const [editingChosen, setEditingChosen] = useState<Equipment | undefined>(undefined);
+  const [connectingChosen, setConnectingChosen] = useState<Equipment | undefined>(undefined);
   // 登録のダイアログ（ハウス／ロボット・環境センサー）
   const [adding, setAdding] = useState<'facility' | 'child' | undefined>(undefined);
   const [deleting, setDeleting] = useState<Equipment | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [nextStep, setNextStep] = useState<NextStep | undefined>(undefined);
-  // 取り込み（SC-11）の画面から、設備の修正のダイアログを開くリンク（?edit=設備ID。取り込み元の接続を設定・修正する）
   const editParam = query.get('edit');
   const editing =
     editingChosen ??
     (canManage && editParam !== ''
       ? equipmentList.find((item) => item.equipmentId === editParam)
       : undefined);
-  // 「取り込み元の接続」の欄は、取り込みの参照権限がある利用者だけ（設備ごとの接続は、取り込みの設定）
+  // 「接続設定」のダイアログは、取り込みの参照権限がある利用者だけ（設備ごとの接続は、取り込みの設定）。
+  // 取り込み状況の画面から開くリンク（?connect=設備ID）でも開く
   const canReadIngestion = usePermission('ingestion:read');
-  const canConfigureIngestion = usePermission('ingestion:configure');
-  const canRunIngestion = usePermission('ingestion:run');
-  const connectionDialogOpen = editing !== undefined || adding === 'child';
-  const fetchIngestion = useCallback(
-    async () =>
-      canReadIngestion && connectionDialogOpen ? await getIngestionSettings(api) : undefined,
-    [api, canReadIngestion, connectionDialogOpen],
-  );
-  const ingestion = usePolling(fetchIngestion, INGESTION_REFRESH_MS);
-  const { reload: reloadIngestion } = ingestion;
-  const connectionContext: ConnectionContext | undefined = canReadIngestion
-    ? {
-        sources: ingestion.data?.sources,
-        loadFailed: ingestion.error !== undefined,
-        canConfigure: canConfigureIngestion,
-        canRun: canRunIngestion,
-        reload: reloadIngestion,
-      }
+  const connectParam = query.get('connect');
+  const connecting = canReadIngestion
+    ? (connectingChosen ??
+      (connectParam !== ''
+        ? equipmentList.find(
+            (item) => item.equipmentId === connectParam && item.equipmentType !== 'FACILITY',
+          )
+        : undefined))
     : undefined;
 
   const facilities = equipmentTree?.facilities.map((entry) => entry.facility) ?? [];
@@ -784,8 +534,16 @@ export function EquipmentPage(): ReactNode {
     }
   }
 
+  function closeConnecting(): void {
+    setConnectingChosen(undefined);
+    if (connectParam !== '') {
+      query.set({ connect: undefined });
+    }
+  }
+
   function done(message: string, next?: NextStep): void {
     closeEditing();
+    closeConnecting();
     setAdding(undefined);
     setNotice(message);
     setNextStep(next);
@@ -826,7 +584,7 @@ export function EquipmentPage(): ReactNode {
         <td>{equipment.sourceFilePath ?? MESSAGES.common.missingValue}</td>
         <td>{intervalCell(equipment)}</td>
         {canAssign ? <td>{accessCell(equipment)}</td> : null}
-        {canManage || canAssign ? (
+        {canManage || canAssign || canReadIngestion ? (
           <td>
             <div className="row-actions">
               {canManage ? (
@@ -840,6 +598,21 @@ export function EquipmentPage(): ReactNode {
                   }}
                 >
                   {TEXT.edit}
+                </button>
+              ) : null}
+              {canReadIngestion && equipment.equipmentType !== 'FACILITY' ? (
+                <button
+                  type="button"
+                  className="button-secondary"
+                  aria-label={TEXT.connectionDialog.openLabel(equipment.name)}
+                  data-testid={`equipment-connect-${equipment.equipmentId}`}
+                  onClick={() => {
+                    setNotice(undefined);
+                    setNextStep(undefined);
+                    setConnectingChosen(equipment);
+                  }}
+                >
+                  {TEXT.connectionDialog.open}
                 </button>
               ) : null}
               {canAssign && equipment.equipmentType === 'FACILITY' ? (
@@ -897,7 +670,9 @@ export function EquipmentPage(): ReactNode {
               <th scope="col">{TEXT.sourceFilePath}</th>
               <th scope="col">{TEXT.interval}</th>
               {canAssign ? <th scope="col">{TEXT.facilityAccess.column}</th> : null}
-              {canManage || canAssign ? <th scope="col">{TEXT.actions}</th> : null}
+              {canManage || canAssign || canReadIngestion ? (
+                <th scope="col">{TEXT.actions}</th>
+              ) : null}
             </tr>
           </thead>
           <tbody>{equipmentList.map((item) => row(item, item.equipmentType !== 'FACILITY'))}</tbody>
@@ -1024,12 +799,25 @@ export function EquipmentPage(): ReactNode {
             key={editing.equipmentId}
             equipment={editing}
             facilities={facilities}
-            connection={connectionContext}
             onDone={done}
             onCancel={closeEditing}
           />
         </Modal>
       ) : null}
+      {connecting === undefined ? null : (
+        <Modal
+          title={TEXT.connectionDialog.title}
+          testId="connection-settings-dialog"
+          onClose={closeConnecting}
+        >
+          <ConnectionSettingsDialog
+            key={connecting.equipmentId}
+            equipment={connecting}
+            onDone={done}
+            onCancel={closeConnecting}
+          />
+        </Modal>
+      )}
       {canManage && adding !== undefined ? (
         <Modal
           title={adding === 'facility' ? TEXT.addFacility : TEXT.addChild}
@@ -1048,7 +836,6 @@ export function EquipmentPage(): ReactNode {
           ) : (
             <ChildForm
               facilities={facilities}
-              connection={connectionContext}
               onDone={done}
               onCancel={() => {
                 setAdding(undefined);

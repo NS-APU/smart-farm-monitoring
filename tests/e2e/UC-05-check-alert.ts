@@ -247,7 +247,7 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
       'ファイルサーバーに接続できませんでした',
     );
     await expect(unreadBadge(page)).toHaveText('0');
-    // 接続先を見直す（SC-11 の設備ごとの表から、設備のダイアログの「取り込み元の接続」を開き、接続テストで確かめる）→ 復旧 → 取り込む
+    // 接続先を見直す（SC-11 の設備ごとの表から、設備の「接続設定」のダイアログを開き、接続テストで確かめる）→ 復旧 → 取り込む
     await showIngestionStatus(page);
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
     const connection = page.getByTestId('equipment-connection');

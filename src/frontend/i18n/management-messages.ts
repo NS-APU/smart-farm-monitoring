@@ -334,7 +334,7 @@ export const MANAGEMENT_MESSAGES = {
     sourceFilePathHint:
       'ファイルサーバー（HTTP）の、この設備のファイルの場所です。設備ごとに 1 ファイルで、ほかの設備と同じパスは使えません。例: /data/robot-01.json（任意）',
     sourceFilePathGuide:
-      'ファイルのパスを設定すると、取り込みの対象になります。下の「取り込み元の接続」も設定してください',
+      'ファイルのパスを設定すると、取り込みの対象になります。接続（プロトコル・ホスト名など）も設定してください',
     idRule:
       '設備IDに使える文字は、英数字・ハイフン（-）・アンダースコア（_）で、先頭は英数字、100 文字以内です。登録後は、変更できません',
     interval: '取得間隔',
@@ -392,21 +392,34 @@ export const MANAGEMENT_MESSAGES = {
       confirm: '親のハウスを変更して保存',
     },
     created: '登録しました',
-    createdConnectionFailed:
-      '設備は登録しました。取り込み元の接続は、保存できませんでした。内容を確認して、もう一度「登録する」を押してください',
-    updatedConnectionFailed:
-      '設備は保存しました。取り込み元の接続は、保存できませんでした。内容を確認して、もう一度「保存」を押してください',
     nextAfterFacility: 'ハウスを登録しました。続けて、ロボット・環境センサーを登録できます',
     nextRegisterChild: 'ロボット・環境センサーを登録',
     nextAfterChild:
-      'ロボット・環境センサーを登録しました。データは、自動取り込み（ファイルのパスと接続を設定した場合）か、手動入力で追加できます',
+      'ロボット・環境センサーを登録しました。自動取り込みは、一覧の「接続設定」で、ファイルパス・取得間隔・接続を設定します。手動入力でも、データを追加できます',
     nextGoDataEntry: 'データ入力へ',
     updated: '修正しました',
     deleted: '削除を始めました。データの削除には、数分かかることがあります',
     readOnly: '設備を変更する権限がありません。参照のみできます',
+    /** 設備ごとの「接続設定」ダイアログ（ファイルパス・取得間隔・自動取り込み・接続。ADR-0031）。 */
+    connectionDialog: {
+      title: '接続設定',
+      open: '接続設定',
+      openLabel: (name: string) => `${name}の接続設定`,
+      target: '対象の設備',
+      autoIngest: '自動取り込みを有効にする',
+      /** 自動取り込みを外した影響（ADR-0016 の D-12）。 */
+      autoIngestHelp:
+        '取得間隔ごとに、ファイルサーバーから自動でデータを取り込みます。外すと、この設備は手動のみの運用になり、自動取り込みは行われず、ダッシュボードの「データが古い」の警告も出なくなります。必要なときは「即時取得」で取り込めます',
+      save: '保存',
+      saved: '接続設定を保存しました',
+      connectionFailed:
+        '取り込みの設定は保存しました。接続は、保存できませんでした。内容を確認して、もう一度「保存」を押してください',
+      notFound: '対象の設備が見つかりません',
+      afterRegister: 'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します',
+    },
     connection: {
-      heading: '取り込み元の接続',
-      lead: 'ファイルサーバーからこの設備のファイルを取りに行くときの接続です。設備ごとに設定します（ハウスには、ありません）',
+      heading: '取り込みの設定',
+      lead: 'ファイルサーバーからこの設備のファイルを取りに行くときの設定です。設備ごとに設定します（ハウスには、ありません）',
       loading: '接続の情報を読み込んでいます…',
       loadFailed: '接続の情報を取得できません。設備の保存はできますが、接続は変更されません',
       unset: '接続先が設定されていません',
@@ -454,7 +467,7 @@ export const MANAGEMENT_MESSAGES = {
       credentialsSave: '認証情報を保存',
       credentialsSaved: '認証情報を保存しました',
       credentialsUnsaved:
-        '認証方式を変更しました。先に設備を保存してから、認証情報を登録してください',
+        '認証方式を変更しました。先に接続を保存してから、認証情報を登録してください',
       credentialsAfterSave: '認証情報は、接続を保存したあとに、登録できます',
       test: '接続テスト',
       testing: '接続テスト中…',
@@ -637,20 +650,15 @@ export const MANAGEMENT_MESSAGES = {
     lead: 'ファイルサーバーからの取り込みと、農業情報基盤への連携の設定・状況です。認証情報は、画面に表示しません',
     sources: '取り込み元',
     sourceNames: { robot: 'ロボットデータ', 'environment-sensor': '環境センサーデータ' },
-    intervalMoved: '取得間隔は、設備ごとに、設備管理で設定します',
-    enabled: '自動取り込みを有効にする',
-    /** 自動取り込みを外した影響（ADR-0016 の D-12）。 */
-    enabledImpact:
-      '外すと、手動の運用になります。自動取り込みは行われず、ダッシュボードの「データが古い」の警告も出なくなります。必要なときは「即時取得」で取り込めます',
+    intervalMoved:
+      'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します',
     connectionHeading: '接続は設備ごとに設定します',
     connectionLead:
-      '接続先（ホスト名・ポート・認証方式・認証情報）は、設備のダイアログ（ハウス・設備の画面の「修正」）で、設備ごとに設定します。この画面では、設備ごとの接続の状況を確認し、接続テストができます',
+      '接続先（ホスト名・ポート・認証方式・認証情報）は、設備ごとの「接続設定」ダイアログで設定します。この画面では、設備ごとの接続の状況を確認し、接続テストができます',
     profile: '解釈に使っている仕様',
     profileStatus: { PROVISIONAL: '仮決め', CONFIRMED: '確定' },
     lastStarted: '最終の実行',
     neverRun: 'まだ実行していません',
-    save: '設定を保存',
-    saved: '設定を保存しました',
     test: '接続テスト',
     testing: '接続テスト中…',
     run: '即時取得',
@@ -744,8 +752,11 @@ export const MANAGEMENT_MESSAGES = {
       afterPlacedRunNote: '（即時取得と同じ処理です。この取り込み元の設備すべてが対象です）',
       runNow: '今すぐ取り込む',
     },
-    equipmentConfigure: '接続を設定・修正',
-    equipmentConfigureLabel: (name: string) => `${name}の接続を設定・修正`,
+    equipmentConfigure: '接続設定',
+    equipmentConfigureLabel: (name: string) => `${name}の接続設定`,
+    /** 設備ごとの自動取り込みの有効・無効の表示（表の列）。 */
+    equipmentAutoIngest: '自動取り込み',
+    equipmentAutoIngestLabels: { enabled: '有効', disabled: '無効（手動のみ）' },
     equipmentEmpty: '取り込みの対象の設備（ロボット・環境センサー）が登録されていません',
     logStarted: '日時',
     logResult: '結果',

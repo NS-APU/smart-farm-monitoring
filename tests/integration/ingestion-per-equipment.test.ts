@@ -290,15 +290,13 @@ describe('接続方式 HTTP（設備ごとのファイル）', () => {
     expect(immediately.sources).toEqual(['environment-sensor']);
   });
 
-  it('無効にした取り込み元は、動かさず、その設備の記録も、更新しない', async () => {
+  it('自動取り込みを無効にした設備は、動かさず、その設備の記録も、更新しない', async () => {
     const { runAfter, repositories } = await build();
-    const settings = createIngestionSettings(repositories.settings);
-    await settings.saveSources(
-      (await settings.listSources()).map((source) => ({
-        ...source,
-        isEnabled: source.sourceId === 'robot',
-      })),
-    );
+    for (const item of await repositories.equipment.list()) {
+      if (item.equipmentType === 'SENSOR') {
+        await repositories.equipment.save({ ...item, autoIngestEnabled: false });
+      }
+    }
 
     const first = await runAfter(0);
 

@@ -421,12 +421,14 @@ describe('最新の値の古さの上限（その設備の「データが古い�
     });
   });
 
-  it('取り込み元が無効なら、取得先があっても、手動入力だけの運用と同じ（24 時間の窓）', async () => {
+  it('設備の自動取り込みが無効なら、取得先があっても、手動入力だけの運用と同じ（24 時間の窓）', async () => {
     const context = await setupAutoTargets();
-    const sources = await context.container.ingestionSettings.listSources();
-    await context.container.ingestionSettings.saveSources(
-      sources.map((source) => ({ ...source, isEnabled: false })),
-    );
+    const equipment = context.container.repositories.equipment;
+    for (const item of await equipment.list()) {
+      if (item.equipmentType !== 'FACILITY') {
+        await equipment.save({ ...item, autoIngestEnabled: false });
+      }
+    }
     await context.container.repositories.observations.saveMany([
       observation({
         equipmentId: SENSOR_ID,

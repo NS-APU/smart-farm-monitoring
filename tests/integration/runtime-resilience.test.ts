@@ -241,7 +241,6 @@ describe('評価（V-044・V-052）', () => {
         staleAfterIntervals: DEFAULT_APP_SETTINGS.staleAfterIntervals,
         notification: DEFAULT_APP_SETTINGS.notification,
       },
-      ingestionSettings: context.container.ingestionSettings,
       logger: {
         ...NULL_LOGGER,
         error: (message, fields) => errors.push({ message, fields }),

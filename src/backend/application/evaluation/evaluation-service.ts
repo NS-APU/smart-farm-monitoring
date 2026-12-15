@@ -23,7 +23,6 @@ import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import { staleThresholdMinutesOf, type Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
-import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
 import { MS_PER_DAY, toIsoOrNull } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import {
@@ -45,7 +44,6 @@ import {
   selectStatusChangeHorizon,
 } from '../../domain/notification-rules.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
-import type { IngestionSettings } from '../ingestion/ingestion-settings.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import { errorLogFields } from '../error-fields.ts';
 import type { Logger } from '../ports/logger-port.ts';
@@ -149,7 +147,6 @@ export interface EvaluationServiceDeps {
     'defaultIngestionIntervalMinutes' | 'staleAfterIntervals' | 'notification'
   >;
   /** 設備が、自動取り込みの対象か（取り込み元の有効・取得先）の判定に使う。 */
-  readonly ingestionSettings: Pick<IngestionSettings, 'listSources'>;
   readonly logger: Logger;
 }
 
@@ -239,23 +236,14 @@ function shouldShareReads(targets: readonly Equipment[]): boolean {
 }
 
 export function createEvaluationService(deps: EvaluationServiceDeps): EvaluationService {
-  const {
-    repositories,
-    criteria,
-    notifications,
-    federation,
-    clock,
-    settings,
-    ingestionSettings,
-    logger,
-  } = deps;
+  const { repositories, criteria, notifications, federation, clock, settings, logger } = deps;
 
   /**
    * 「現在」の、最新の値の古さの上限。自動取り込みの対象の設備は、その設備の「データが古い」の基準。手動入力だけの設備・ハウスは、上限がない
    * （24 時間の窓。ハウスは、配下の結果から求め、配下にない観点だけ、自身の観測値で評価する）。
    */
-  function shortBasisOf(equipment: Equipment, sources: readonly IngestionSource[]): ShortBasis {
-    return isAutoIngestionTarget(equipment, sources)
+  function shortBasisOf(equipment: Equipment): ShortBasis {
+    return isAutoIngestionTarget(equipment)
       ? { staleLimitMinutes: staleThresholdMinutesOf(equipment, settings.staleAfterIntervals) }
       : {};
   }
@@ -385,7 +373,6 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     evaluatedInRun: ReadonlyMap<EquipmentId, readonly EvaluationResult[]>,
     statusCodes: ReadonlyMap<string, StatusCodeDefinition>,
     criteriaMap: ReadonlyMap<ViewpointId, ViewpointCriteria>,
-    sources: readonly IngestionSource[],
     now: Date,
     shared: SharedReads | undefined,
     /**
@@ -431,7 +418,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       expectedStreams: scope.expectedStreams,
       coverageSlotMinutes: settings.defaultIngestionIntervalMinutes,
       horizons: mode.horizons,
-      shortBasis: shortBasisOf(equipment, sources),
+      shortBasis: shortBasisOf(equipment),
     });
 
     const results = [...aggregated, ...drafts.map((draft) => toResult(draft, equipment, now))];
@@ -570,7 +557,6 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     const statusCodeList = await repositories.statusCodes.list({ includeDeleted: true });
     const statusCodes = new Map(statusCodeList.map((definition) => [definition.code, definition]));
     const criteriaMap = await criteria.getAllEffective();
-    const sources = await ingestionSettings.listSources();
 
     let resultsSaved = 0;
     let statusChanges = 0;
@@ -588,7 +574,6 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           evaluatedInRun,
           statusCodes,
           criteriaMap,
-          sources,
           now,
           sharedReads,
         );
@@ -646,7 +631,6 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     const statusCodeList = await repositories.statusCodes.list({ includeDeleted: true });
     const statusCodes = new Map(statusCodeList.map((definition) => [definition.code, definition]));
     const criteriaMap = await criteria.getAllEffective();
-    const sources = await ingestionSettings.listSources();
     const mode = {
       horizons: ['SHORT'] as const,
       readDays: CURRENT_EVALUATION_READ_DAYS,
@@ -666,7 +650,6 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           evaluatedInRun,
           statusCodes,
           criteriaMap,
-          sources,
           now,
           sharedReads,
           mode,

@@ -1090,7 +1090,7 @@ describe('取り込みの実行の制御・設定', () => {
     expect(logs.items).toHaveLength(0);
   });
 
-  it('無効にした取り込み元は、スケジューラから実行しない', async () => {
+  it('自動取り込みを無効にした設備は、スケジューラから実行しない（有効な設備のある取り込み元だけ動く）', async () => {
     const context = await setup();
     // HTTP は、ファイルを持つ設備がある取り込み元だけが、実行の対象になる
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
@@ -1098,10 +1098,12 @@ describe('取り込みの実行の制御・設定', () => {
       'environment-sensor',
       'environment-sensor/sensor-sample-001.json',
     );
-    const sources = await context.container.ingestionSettings.listSources();
-    await context.container.ingestionSettings.saveSources(
-      sources.map((source) => ({ ...source, isEnabled: source.sourceId === 'robot' })),
-    );
+    const equipment = context.container.repositories.equipment;
+    for (const item of await equipment.list()) {
+      if (item.equipmentType === 'SENSOR') {
+        await equipment.save({ ...item, autoIngestEnabled: false });
+      }
+    }
 
     const summaries = await context.container.ingestionService.runDueSources();
 
@@ -1142,14 +1144,11 @@ describe('取り込みの実行の制御・設定', () => {
     if (robotSource === undefined) {
       throw new Error('テストの前提');
     }
-    await context.container.ingestionSettings.saveSources([{ ...robotSource, isEnabled: false }]);
+    await context.container.ingestionSettings.saveSources([{ ...robotSource, profileId: 'saved' }]);
     const saved = await context.container.ingestionSettings.listSources();
 
-    expect(defaults.map((source) => [source.sourceId, source.isEnabled])).toEqual([
-      ['robot', true],
-      ['environment-sensor', true],
-    ]);
-    expect(saved).toEqual([{ ...robotSource, isEnabled: false }]);
+    expect(defaults.map((source) => source.sourceId)).toEqual(['robot', 'environment-sensor']);
+    expect(saved).toEqual([{ ...robotSource, profileId: 'saved' }]);
   });
 });
 

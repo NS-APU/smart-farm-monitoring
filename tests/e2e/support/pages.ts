@@ -52,6 +52,22 @@ export async function openIngestion(
   await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 }
 
+/**
+ * 設備の「接続設定」のダイアログを開く（設備の画面の `?connect=設備ID`。取り込み状況の「接続設定」のリンクと同じ URL）。
+ * 取り込み（設備ごとの接続）の読み込みを待つ。
+ */
+export async function openConnectionSettings(
+  page: Page,
+  equipmentId: string,
+  user?: Parameters<typeof openAs>[2],
+): Promise<void> {
+  await alignBrowserClock(page);
+  await openAs(page, `/settings/equipment?connect=${equipmentId}`, user);
+  await expect(page.getByTestId('connection-settings')).toBeVisible();
+  await expect(page.getByTestId('equipment-connection')).toBeVisible();
+  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+}
+
 /** 取り込みのログの画面を開く（ブラウザの時計を揃える）。`query` は、絞り込みの条件（`?result=FAILURE` など）。 */
 export async function openIngestionLogs(
   page: Page,

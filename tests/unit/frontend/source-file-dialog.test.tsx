@@ -28,6 +28,7 @@ function equipment(overrides: Record<string, unknown>) {
   return {
     connection: CONNECTION,
     credentials: { state: 'NOT_REQUIRED' },
+    autoIngestEnabled: true,
     lastStartedAt: null,
     lastResult: null,
     lastSuccessAt: null,
@@ -42,7 +43,6 @@ const SETTINGS = {
       sourceId: 'robot',
       kind: 'ROBOT',
       profileId: 'robot-v1',
-      isEnabled: true,
       formatProfile: { versionLabel: 'robot-json@1.0.0(CONFIRMED)', status: 'CONFIRMED' },
       lastStartedAt: null,
       lastSuccessAt: null,
@@ -61,7 +61,6 @@ const SETTINGS = {
       sourceId: 'environment-sensor',
       kind: 'SENSOR',
       profileId: 'environment-sensor-v1',
-      isEnabled: true,
       formatProfile: {
         versionLabel: 'environment-sensor-json@1.0.0(CONFIRMED)',
         status: 'CONFIRMED',

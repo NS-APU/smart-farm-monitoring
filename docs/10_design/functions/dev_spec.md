@@ -709,7 +709,7 @@ sequenceDiagram
 ```
 
 - 画面は、成功後に設備の階層を読み直し、削除の確認ダイアログを挟む。ハウスは、配下の設備とデータがすべて削除されることを示し、ハウスの名前を入力させて確認する。ロボット・センサーは、警告つきの確認ダイアログ
-- 登録・修正のダイアログは、設備の保存のあとに、設備ごとの接続（入力があれば）を続けて保存する（9.12.3）。接続の保存に失敗しても、保存した設備は取り消さない
+- 登録・修正のダイアログは、設備の名称・ハウスなどだけを保存する。ファイルパス・取得間隔・自動取り込み・接続は、「接続設定」のダイアログが、取り込みの設定（`PUT /ingestion/equipment/{id}/settings`）→ 接続の順に保存する（9.12.3）。接続の保存に失敗しても、保存した取り込みの設定は取り消さない。修正（`PUT /equipment/{id}`）は、ファイルパス・取得間隔を、いまの値のまま送る
 - 設備IDは、削除中の設備と同じものを登録できない。削除が終わると、同じ設備IDを再登録できる（ADR-0018）
 - 修正で変えられないのは、設備ID・種別・作成日時。ハウスは親を持てず、ファイルのパス・取得間隔も指定できない
 - `externalId` は、同じ種別の設備の中で一意。`sourceFilePath` は、種別を問わず全設備の中で一意（1 設備 = 1 ファイルで、ファイルのパスで設備を決めるため。ADR-0023）
@@ -1405,7 +1405,7 @@ sequenceDiagram
 - 変更は、そのハウスの閲覧できるユーザーを、置き換える。閲覧範囲の判定は、リクエストのたびに割り当てを読むため、変更は、次のリクエストから反映される（ADR-0013）
 - ハウスを削除すると、そのハウスの割り当ても削除する（同じハウスIDを再登録したときに、旧ハウスの閲覧権限を引き継がないため。9.5.1）
 
-#### 9.12.3 取り込み設定（取り込み元・設備ごとの接続と認証情報）
+#### 9.12.3 取り込み設定（設備ごとの取り込みの設定・接続・認証情報）
 
 ```mermaid
 sequenceDiagram
@@ -1413,18 +1413,18 @@ sequenceDiagram
   participant PG as EquipmentPage
   participant APP as Hono アプリ
   participant IA as IngestionAdminService
-  participant IS as IngestionSettings
+  participant ES as EquipmentService
   participant ER as EquipmentRepository
   participant EC as EquipmentConnections
   participant SEC as SecretPort
   participant AU as AuditService
 
-  alt 取り込み元の更新 PUT /ingestion/settings
-    APP->>IA: update(input, actor) 権限<br>ingestion:configure
-    IA->>IS: listSources 現在の設定を取得
-    IA->>IA: sourceId の存在と重複を確認<br>不正は VALIDATION_ERROR<br>isEnabled を変更<br>指定のない取り込み元は残す
-    IA->>IS: saveSources
-    IA->>AU: record UPDATE ingestion-settings<br>before と after
+  alt 設備ごとの取り込みの設定の保存 PUT /ingestion/equipment/ID/settings
+    PG->>APP: 接続設定のダイアログの保存<br>（接続の保存の前）
+    APP->>ES: updateIngestionSettings(equipmentId, input, actor) 権限<br>ingestion:configure
+    ES->>ES: 無い・削除済みは NOT_FOUND<br>ハウスは VALIDATION_ERROR<br>同じファイルパスは CONFLICT
+    ES->>ES: ファイルパス・取得間隔・自動取り込みを置き換える<br>省略したファイルパス・取得間隔は解除
+    ES->>AU: record UPDATE equipment<br>before と after
   else 設備ごとの接続の保存 PUT /ingestion/equipment/ID/connection
     PG->>APP: 設備の保存のあとに<br>接続を送信
     APP->>IA: setEquipmentConnection(equipmentId, connection, actor) 権限<br>ingestion:configure
@@ -1449,7 +1449,7 @@ sequenceDiagram
   end
 ```
 
-- 取り込みの設定は、取り込み元ごとの有効・無効だけ。接続（接続先・認証方式）と認証情報は、設備ごとに持つ（ADR-0026）。取得間隔と、ファイルのパスは、設備の項目（9.5）
+- 取り込み元（種別）は、識別子・種別・FormatProfile だけを持つ。自動取り込みの有効・無効（`autoIngestEnabled`）・取得間隔・ファイルのパスは、設備の項目（9.5。ADR-0031）。接続（接続先・認証方式）と認証情報は、設備ごとに持つ（ADR-0026）
 - 設備ごとの接続は、設備の項目には持たず、取り込みの設定の保存先に持つ。設備の一覧は、ログインした利用者のだれもが読めるが、接続先は、取り込みを参照する権限が要るため
 - 認証情報の値は、保管先（SecretPort）へ渡すだけで、応答・ログ・変更履歴・例外のメッセージに含めない。保管先のエラーは、値を含みうるため、引き継がない
 - 認証情報の登録は、接続の保存が先に要る。保存済みの認証方式と同じ方式だけ登録できる

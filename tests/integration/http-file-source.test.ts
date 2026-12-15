@@ -157,55 +157,29 @@ describe('接続設定の保存（設備ごと）', () => {
     expect(JSON.stringify(audit.items[0]?.after)).toContain('fileserver.example.ac.jp');
   });
 
-  it('取り込み元の設定（有効／無効）の保存は、設備ごとの接続を変えない。旧項目（connection・connectionRef）を送っても、無視される', async () => {
+  it('設備ごとの取り込みの設定の保存は、設備ごとの接続を変えない', async () => {
     const context = await withEquipment();
     await update(context, httpConnection());
 
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [
-        {
-          sourceId: 'robot',
-          isEnabled: false,
-          // 以前の版が送っていた項目（無視される。共通の接続は、持たない）
-          connectionRef: 'FILE_SERVER_MOCK',
-          connection: httpConnection({ host: 'ignored.example.ac.jp' }),
-        },
-      ],
+    const response = await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      autoIngestEnabled: false,
+      // 取り込み元の設定に、接続を入れる項目は、ない（無視される）
+      connection: httpConnection({ host: 'ignored.example.ac.jp' }),
     });
 
     expect(response.status).toBe(200);
-    const text = await response.text();
+    const text = JSON.stringify(await (await send(context, 'GET', '/ingestion/settings')).json());
     expect(text).not.toContain('ignored.example.ac.jp');
     const body = IngestionSettingsResponseSchema.parse(JSON.parse(text));
-    expect(body.sources.map((source) => [source.sourceId, source.isEnabled])).toEqual([
-      ['robot', false],
-      ['environment-sensor', true],
-    ]);
+    expect(
+      body.sources.flatMap((source) =>
+        source.equipment.map((item) => [item.equipmentId, item.autoIngestEnabled]),
+      ),
+    ).toContainEqual([ROBOT_ID, false]);
     expect((await robotItem(context))?.connection).toMatchObject({
       type: 'HTTP',
       host: 'fileserver.example.ac.jp',
     });
-    // 保存された取り込み元の設定にも、旧項目は入らない
-    const stored = JSON.stringify(
-      await context.container.repositories.settings.get('ingestion.sources'),
-    );
-    expect(stored).not.toContain('ignored.example.ac.jp');
-    expect(stored).not.toContain('connectionRef');
-  });
-
-  it('取り込み元の設定は、{ sourceId, isEnabled } だけで保存できる', async () => {
-    const context = await withEquipment();
-
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [{ sourceId: 'environment-sensor', isEnabled: false }],
-    });
-
-    expect(response.status).toBe(200);
-    const body = IngestionSettingsResponseSchema.parse(await response.json());
-    expect(body.sources.map((source) => [source.sourceId, source.isEnabled])).toEqual([
-      ['robot', true],
-      ['environment-sensor', false],
-    ]);
   });
 
   it.each([

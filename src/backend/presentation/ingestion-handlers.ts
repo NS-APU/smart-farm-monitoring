@@ -6,11 +6,11 @@
 import { z } from 'zod';
 import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
 import { EquipmentIdSchema, IsoDateTimeSchema } from '@smart-farm/shared/schemas/common';
+import { EquipmentIngestionSettingsUpdateSchema } from '@smart-farm/shared/schemas/equipment';
 import { FederationSettingsUpdateRequestSchema } from '@smart-farm/shared/schemas/federation-connection';
 import {
   EquipmentConnectionUpdateSchema,
   IngestionCredentialsInputSchema,
-  IngestionSettingsUpdateRequestSchema,
 } from '@smart-farm/shared/schemas/ingestion';
 import type { ApiDeps } from './api-deps.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
@@ -31,9 +31,13 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
     async 'GET /ingestion/settings'(c) {
       return c.json(await deps.ingestionAdminService.describe());
     },
-    async 'PUT /ingestion/settings'(c) {
-      const input = await parseJsonBody(c, IngestionSettingsUpdateRequestSchema);
-      return c.json(await deps.ingestionAdminService.update(input, actorOf(c)));
+    // 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込みの有効／無効。ADR-0031）
+    async 'PUT /ingestion/equipment/:equipmentId/settings'(c) {
+      const equipmentId = parseInput(EquipmentIdSchema, pathParam(c, 'equipmentId'));
+      const input = await parseJsonBody(c, EquipmentIngestionSettingsUpdateSchema);
+      return c.json(
+        await deps.equipmentService.updateIngestionSettings(equipmentId, input, actorOf(c)),
+      );
     },
     // 設備ごとの接続（ADR-0026）
     async 'PUT /ingestion/equipment/:equipmentId/connection'(c) {

@@ -2,16 +2,16 @@
  * UC-15 取り込みを設定し、接続テスト・即時取得を行う（SC-11。FR-1.3〜FR-1.5、FR-1.7、NFR-5.4）。
  *
  * ユースケースシナリオ（use-cases.md）:
- *   基本フロー  1. 農作業者が、取り込みの設定（接続先、認証情報）を入力する（接続・取得間隔は、設備ごとの設定。UC-12・UC-15 のファイルサーバー接続の E2E）
+ *   基本フロー  1. 農作業者が、取り込みの設定（接続先、認証情報、自動取り込みの有効／無効）を入力する（すべて設備ごとの設定。設備の「接続設定」。UC-15 のファイルサーバー接続の E2E）
  *               2. システムが、設定を保存する
  *               3. 農作業者が、接続テストを実行し、結果を確認する（SC-11 の設備ごとの表）
  *               4. 農作業者が、必要に応じて、手動で即時に取得する
  *   代替フロー  接続テストに失敗した場合は、失敗した旨を表示する（内部情報は表示しない。NFR-5.6）。設定の値が不正な場合は、保存しない
  *   事後条件    取り込みの設定が保存されている。以降の自動取り込み（UC-08、UC-09）に使われる
  *
- * 値の同値分割: 取り込み元の設定の変更（API。有効／無効だけ。接続は設備ごとのため、接続・接続先の参照名は持たない。
- * 正常・取り込み元が存在しない・重複・有効／無効が真偽値でない・空の一覧・旧項目の接続先の参照名〔無視〕）、
- * 有効／無効、接続テスト（設備ごと。成功・ファイルサーバー停止・接続先が未設定・ファイルのパスなし）、即時取得（成功・一部成功・失敗・二重実行）、
+ * 値の同値分割: 設備ごとの取り込みの設定の変更（API。ファイルパス・取得間隔・自動取り込みの 3 項目。接続は設備ごとのため、取り込み元ごとの設定は持たない。
+ * 正常・ハウス・存在しない設備・ファイルパスの重複・自動取り込みが真偽値でない・自動取り込みがない・取得間隔・ファイルパスが不正・廃止した取り込み元ごとの API）、
+ * 自動取り込みの有効/無効（設備ごと）、接続テスト（設備ごと。成功・ファイルサーバー停止・接続先が未設定・ファイルのパスなし）、即時取得（成功・一部成功・失敗・二重実行）、
  * 権限（設定・実行できる・参照のみ）。
  * 関連するユースケース: UC-08・UC-09（設定が自動取り込みに使われる）、UC-16（実行の記録を確認）、UC-24（失敗の通知）。
  */
@@ -19,6 +19,7 @@
 import { showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  HOUSE_ID,
   ROBOT_ID,
   SENSOR_ID,
   VIEWER,
@@ -52,14 +53,27 @@ async function openIngestion(page: Page, user?: Parameters<typeof openAs>[2]): P
   await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 }
 
-const enabledBox = (page: Page, sourceId: SourceId) =>
-  sourceCard(page, sourceId).getByLabel('自動取り込みを有効にする');
-const save = (page: Page, sourceId: SourceId) =>
-  sourceCard(page, sourceId).getByRole('button', { name: '設定を保存' });
+/** 設備ごとの表の「自動取り込み」の列（「有効」「無効（手動のみ）」）。 */
+const autoCell = (page: Page, equipmentId: string) =>
+  page.getByTestId(`equipment-auto-${equipmentId}`);
 const result = (page: Page, sourceId: SourceId) => page.getByTestId(`result-${sourceId}`);
+const SETTINGS_PATH = (equipmentId: string) => `/ingestion/equipment/${equipmentId}/settings`;
 
-test.describe('基本フロー: 取り込み元ごとの設定を入力・保存し、接続テストと即時取得を行う', () => {
-  test('取り込み元（ロボットデータ・環境センサーデータ）ごとに、有効／無効・設備ごとの接続と状況の表と、解釈に使っている仕様の版・状態を表示する。接続・認証情報の入力欄はない（設備のダイアログで入力する）', async ({
+/** 設備の「接続設定」のダイアログで、自動取り込みを無効にして、保存する（取り込み状況の「接続設定」のリンクから開く）。 */
+async function disableAutoIngestByDialog(page: Page, equipmentId: string): Promise<void> {
+  await page.getByTestId(`equipment-configure-${equipmentId}`).click();
+  await expect(page.getByTestId('connection-settings')).toBeVisible();
+  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+  await page.getByTestId('connection-auto-ingest').uncheck();
+  await page
+    .getByTestId('connection-settings')
+    .getByRole('button', { name: '保存', exact: true })
+    .click();
+  await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+}
+
+test.describe('基本フロー: 設備ごとの設定を入力・保存し、接続テストと即時取得を行う', () => {
+  test('取り込み元（ロボットデータ・環境センサーデータ）ごとに、設備ごとの自動取り込み・接続と状況の表と、解釈に使っている仕様の版・状態を表示する。取り込み元ごとの有効／無効・接続・認証情報の入力欄はない（設備の「接続設定」で入力する）', async ({
     page,
     request,
   }, testInfo) => {
@@ -75,12 +89,16 @@ test.describe('基本フロー: 取り込み元ごとの設定を入力・保存
     ] as const) {
       const card = sourceCard(page, sourceId);
       await expect(card.getByRole('heading', { name: SOURCE_NAMES[sourceId] })).toBeVisible();
-      // 取得間隔は、設備ごとの設定（設備管理）。この画面には、入力欄を出さず、案内を示す
+      // 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（「接続設定」）。この画面には、入力欄・保存の操作を出さず、案内を示す
       await expect(card.getByLabel('取得間隔')).toHaveCount(0);
+      await expect(card.getByLabel('自動取り込みを有効にする')).toHaveCount(0);
+      await expect(card.getByRole('button', { name: '設定を保存' })).toHaveCount(0);
+      await expect(page.getByTestId(`enabled-impact-${sourceId}`)).toHaveCount(0);
       await expect(page.getByTestId(`interval-moved-${sourceId}`)).toHaveText(
-        '取得間隔は、設備ごとに、設備管理で設定します',
+        'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します',
       );
-      await expect(enabledBox(page, sourceId)).toBeChecked();
+      await expect(autoCell(page, equipmentId)).toHaveText('有効');
+      await expect(page.getByTestId(`equipment-configure-${equipmentId}`)).toHaveText('接続設定');
       await expect(card.getByTestId(`last-started-${sourceId}`)).toHaveText('まだ実行していません');
       // 設備ごとの表: ファイルのパスも接続も、まだない設備
       await expect(equipmentRow(page, equipmentId)).toBeVisible();
@@ -102,27 +120,33 @@ test.describe('基本フロー: 取り込み元ごとの設定を入力・保存
     await shot(page, testInfo, 'uc15-settings');
   });
 
-  test('自動取り込みの有効／無効を変更して保存すると、設定が保存され、再読み込みしても保持される。もう一方の取り込み元は変わらない。外したときの影響を説明する', async ({
+  test('設備の「接続設定」で、自動取り込みの有効／無効を変更して保存すると、設定が保存され、再読み込みしても保持される。もう一方の設備は変わらない。外したときの影響を説明する', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await openIngestion(page);
-    await expect(page.getByTestId('enabled-impact-robot')).toContainText(
-      '外すと、手動の運用になります',
-    );
-    await expect(page.getByTestId('enabled-impact-robot')).toContainText(
-      'ダッシュボードの「データが古い」の警告も出なくなります',
-    );
 
-    // 1. 設定を入力する → 2. 保存する
-    await enabledBox(page, 'robot').uncheck();
-    await save(page, 'robot').click();
+    // 1. 設定を入力する（「接続設定」のダイアログ。外したときの影響は、「？」の説明）
+    await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
+    const dialog = page.getByTestId('connection-settings');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId('connection-auto-ingest')).toBeChecked();
+    await dialog.getByRole('button', { name: '自動取り込みを有効にするの説明' }).click();
+    await expect(dialog).toContainText('外すと、この設備は手動のみの運用になり');
+    await expect(dialog).toContainText('ダッシュボードの「データが古い」の警告も出なくなります');
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    // 2. 保存する
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
 
-    await expect(result(page, 'robot')).toHaveText('設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(dialog).toHaveCount(0);
+    await page.goto('/settings/ingestion');
+    await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
+    await expect(autoCell(page, SENSOR_ID)).toHaveText('有効');
     await page.reload();
-    await expect(enabledBox(page, 'robot')).not.toBeChecked();
-    await expect(enabledBox(page, 'environment-sensor')).toBeChecked();
+    await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
+    await expect(autoCell(page, SENSOR_ID)).toHaveText('有効');
   });
 
   test('接続テストに成功すると、「接続できました」を表示する（設備ごとの表）。続けて、即時取得で、取り込む', async ({
@@ -149,56 +173,74 @@ test.describe('基本フロー: 取り込み元ごとの設定を入力・保存
   });
 });
 
-test.describe('代替フロー: 設定の値が不正な場合は、保存しない（取り込み元の設定は、有効／無効だけ。API で確かめる）', () => {
-  /** 取り込み元の設定（有効／無効）。 */
-  async function currentSources(
-    request: Parameters<typeof prepareApp>[0],
-  ): Promise<{ sourceId: string; isEnabled: boolean }[]> {
-    const settings = await apiOk<{ sources: { sourceId: string; isEnabled: boolean }[] }>(
-      request,
-      'GET',
-      '/ingestion/settings',
+test.describe('代替フロー: 設定の値が不正な場合は、保存しない（設備ごとの設定は、ファイルパス・取得間隔・自動取り込みの 3 項目。API で確かめる）', () => {
+  /** 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み）。 */
+  async function currentEquipment(request: Parameters<typeof prepareApp>[0]): Promise<
+    {
+      sourceId: string;
+      equipmentId: string;
+      sourceFilePath?: string;
+      intervalMinutes?: number;
+      autoIngestEnabled: boolean;
+    }[]
+  > {
+    const settings = await apiOk<{
+      sources: {
+        sourceId: string;
+        equipment: {
+          equipmentId: string;
+          sourceFilePath?: string;
+          intervalMinutes?: number;
+          autoIngestEnabled: boolean;
+        }[];
+      }[];
+    }>(request, 'GET', '/ingestion/settings');
+    return settings.sources.flatMap((source) =>
+      source.equipment.map(
+        ({ equipmentId, sourceFilePath, intervalMinutes, autoIngestEnabled }) => ({
+          sourceId: source.sourceId,
+          equipmentId,
+          ...(sourceFilePath === undefined ? {} : { sourceFilePath }),
+          ...(intervalMinutes === undefined ? {} : { intervalMinutes }),
+          autoIngestEnabled,
+        }),
+      ),
     );
-    return settings.sources.map(({ sourceId, isEnabled }) => ({ sourceId, isEnabled }));
   }
 
   const invalid: readonly {
     name: string;
-    sources: unknown;
+    body: unknown;
     field: string;
   }[] = [
     {
-      name: '存在しない取り込み元',
-      sources: [{ sourceId: 'unknown-source', isEnabled: false }],
-      field: 'sources.0.sourceId',
+      name: '自動取り込みが真偽値でない',
+      body: { autoIngestEnabled: 'false' },
+      field: 'autoIngestEnabled',
     },
     {
-      name: '同じ取り込み元の重複',
-      sources: [
-        { sourceId: 'robot', isEnabled: false },
-        { sourceId: 'robot', isEnabled: true },
-      ],
-      field: 'sources.1.sourceId',
+      name: '自動取り込みがない',
+      body: { sourceFilePath: '/robot/a.json' },
+      field: 'autoIngestEnabled',
     },
     {
-      name: '有効／無効が真偽値でない',
-      sources: [{ sourceId: 'robot', isEnabled: 'false' }],
-      field: 'sources.0.isEnabled',
+      name: '取得間隔が選択肢にない',
+      body: { intervalMinutes: 7, autoIngestEnabled: true },
+      field: 'intervalMinutes',
     },
     {
-      name: '有効／無効がない',
-      sources: [{ sourceId: 'robot' }],
-      field: 'sources.0.isEnabled',
+      name: 'ファイルパスが「/」で始まらない',
+      body: { sourceFilePath: 'robot/a.json', autoIngestEnabled: true },
+      field: 'sourceFilePath',
     },
-    { name: '取り込み元の指定がない（空の一覧）', sources: [], field: 'sources' },
   ];
 
   for (const item of invalid) {
     test(`${item.name}: 項目のエラーを返し、保存しない`, async ({ request }) => {
       await prepareApp(request);
-      const before = await currentSources(request);
+      const before = await currentEquipment(request);
 
-      const response = await api(request, 'PUT', '/ingestion/settings', { sources: item.sources });
+      const response = await api(request, 'PUT', SETTINGS_PATH(ROBOT_ID), item.body);
 
       expect(response.status()).toBe(400);
       const body = (await response.json()) as {
@@ -206,64 +248,129 @@ test.describe('代替フロー: 設定の値が不正な場合は、保存しな
       };
       expect(body.error.code).toBe('VALIDATION_ERROR');
       expect(body.error.fields.map((field) => field.name)).toContain(item.field);
-      expect(await currentSources(request)).toEqual(before);
+      expect(await currentEquipment(request)).toEqual(before);
     });
   }
 
-  test('取り込み元の応答には、接続・接続先の参照名の項目がない（接続は、設備ごとの状況に出る）', async ({
+  test('ハウスには、設定できない（400）。存在しない設備は、404', async ({ request }) => {
+    await prepareApp(request);
+
+    const house = await api(request, 'PUT', SETTINGS_PATH(HOUSE_ID), { autoIngestEnabled: false });
+    const missing = await api(request, 'PUT', SETTINGS_PATH('NO-SUCH-EQUIPMENT'), {
+      autoIngestEnabled: false,
+    });
+
+    expect(house.status()).toBe(400);
+    expect(missing.status()).toBe(404);
+  });
+
+  test('ほかの設備が使っているファイルパスは、競合（409）として拒否し、保存しない', async ({
+    request,
+  }) => {
+    await prepareApp(request);
+    await assignFilePath(request, SENSOR_ID, '/data/shared-name.json');
+    const before = await currentEquipment(request);
+
+    const response = await api(request, 'PUT', SETTINGS_PATH(ROBOT_ID), {
+      sourceFilePath: '/data/shared-name.json',
+      autoIngestEnabled: true,
+    });
+
+    expect(response.status()).toBe(409);
+    expect(await currentEquipment(request)).toEqual(before);
+  });
+
+  test('取り込み元ごとの設定（PUT /ingestion/settings）は、廃止した（404）。取り込み元の応答には、有効／無効の項目がなく、設備ごとに自動取り込みを持つ。接続・接続先の参照名の項目もない', async ({
     request,
   }) => {
     await prepareApp(request);
 
-    const settings = await apiOk<{ sources: Record<string, unknown>[] }>(
-      request,
-      'GET',
-      '/ingestion/settings',
-    );
+    const removed = await api(request, 'PUT', '/ingestion/settings', {
+      sources: [{ sourceId: 'robot', isEnabled: false }],
+    });
+    const settings = await apiOk<{
+      sources: ({ sourceId: string; equipment: Record<string, unknown>[] } & Record<
+        string,
+        unknown
+      >)[];
+    }>(request, 'GET', '/ingestion/settings');
 
+    expect(removed.status()).toBe(404);
     expect(settings.sources.length).toBeGreaterThan(0);
     for (const source of settings.sources) {
+      expect(source).not.toHaveProperty('isEnabled');
       expect(source).not.toHaveProperty('connectionRef');
       expect(source).not.toHaveProperty('connection');
       expect(source).not.toHaveProperty('credentials');
+      expect(source.equipment.length).toBeGreaterThan(0);
+      for (const equipment of source.equipment) {
+        expect(equipment).toMatchObject({ autoIngestEnabled: true });
+      }
     }
   });
 
-  test('旧項目の接続先の参照名を送っても、無視する（有効／無効だけを保存する。応答にも出ない）', async ({
+  test('設備ごとの設定は、3 項目をまとめて置き換える（省略したファイルパス・取得間隔は、持たない・既定に戻る）。もう一方の設備は変わらない', async ({
     request,
   }) => {
     await prepareApp(request);
+    await apiOk(request, 'PUT', SETTINGS_PATH(ROBOT_ID), {
+      sourceFilePath: '/data/robot/latest.json',
+      intervalMinutes: 60,
+      autoIngestEnabled: false,
+    });
+    expect(await currentEquipment(request)).toEqual([
+      {
+        sourceId: 'robot',
+        equipmentId: ROBOT_ID,
+        sourceFilePath: '/data/robot/latest.json',
+        intervalMinutes: 60,
+        autoIngestEnabled: false,
+      },
+      { sourceId: 'environment-sensor', equipmentId: SENSOR_ID, autoIngestEnabled: true },
+    ]);
 
-    const saved = await apiOk<{ sources: ({ sourceId: string } & Record<string, unknown>)[] }>(
-      request,
-      'PUT',
-      '/ingestion/settings',
-      { sources: [{ sourceId: 'robot', connectionRef: 'dummy-ref', isEnabled: false }] },
-    );
+    await apiOk(request, 'PUT', SETTINGS_PATH(ROBOT_ID), { autoIngestEnabled: true });
 
-    const robot = saved.sources.find((source) => source.sourceId === 'robot');
-    expect(robot).toMatchObject({ isEnabled: false });
-    expect(robot).not.toHaveProperty('connectionRef');
-    expect(await currentSources(request)).toEqual([
-      { sourceId: 'robot', isEnabled: false },
-      { sourceId: 'environment-sensor', isEnabled: true },
+    expect(await currentEquipment(request)).toEqual([
+      { sourceId: 'robot', equipmentId: ROBOT_ID, autoIngestEnabled: true },
+      { sourceId: 'environment-sensor', equipmentId: SENSOR_ID, autoIngestEnabled: true },
     ]);
   });
 
-  test('画面の「設定を保存」は、有効／無効だけを保存する。もう一方の取り込み元は変わらない', async ({
+  test('設備の修正（PUT /equipment/:id）は、自動取り込みを省略すると、いまの設定のまま。指定すると、変える', async ({
+    request,
+  }) => {
+    await prepareApp(request);
+    await apiOk(request, 'PUT', SETTINGS_PATH(ROBOT_ID), { autoIngestEnabled: false });
+
+    await apiOk(request, 'PUT', `/equipment/${ROBOT_ID}`, {
+      name: '改名ロボット',
+      facilityId: HOUSE_ID,
+    });
+    const kept = (await currentEquipment(request)).find((item) => item.equipmentId === ROBOT_ID);
+    await apiOk(request, 'PUT', `/equipment/${ROBOT_ID}`, {
+      name: '改名ロボット',
+      facilityId: HOUSE_ID,
+      autoIngestEnabled: true,
+    });
+    const changed = (await currentEquipment(request)).find((item) => item.equipmentId === ROBOT_ID);
+
+    expect(kept?.autoIngestEnabled).toBe(false);
+    expect(changed?.autoIngestEnabled).toBe(true);
+  });
+
+  test('画面の「接続設定」の保存は、その設備の設定だけを保存する。もう一方の設備は変わらない', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await openIngestion(page);
 
-    await enabledBox(page, 'robot').uncheck();
-    await save(page, 'robot').click();
+    await disableAutoIngestByDialog(page, ROBOT_ID);
 
-    await expect(result(page, 'robot')).toHaveText('設定を保存しました');
-    expect(await currentSources(request)).toEqual([
-      { sourceId: 'robot', isEnabled: false },
-      { sourceId: 'environment-sensor', isEnabled: true },
+    expect(await currentEquipment(request)).toEqual([
+      { sourceId: 'robot', equipmentId: ROBOT_ID, autoIngestEnabled: false },
+      { sourceId: 'environment-sensor', equipmentId: SENSOR_ID, autoIngestEnabled: true },
     ]);
   });
 });
@@ -428,9 +535,6 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     const running = sourceCard(page, 'robot').getByRole('button', { name: '取得中…' });
     await expect(running).toBeDisabled();
     await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toBeDisabled();
-    await expect(
-      sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }),
-    ).toBeDisabled();
     // もう一方の取り込み元は、使える
     await expect(
       sourceCard(page, 'environment-sensor').getByRole('button', { name: '即時取得' }),
@@ -480,7 +584,7 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
     );
   });
 
-  test('自動取り込みを無効にした取り込み元は、定期の取り込みで実行しない（即時取得は、できる）', async ({
+  test('自動取り込みを無効にした設備は、定期の取り込みで実行しない（即時取得は、できる）。ほかの設備は、実行する', async ({
     page,
     request,
   }) => {
@@ -488,13 +592,13 @@ test.describe('設定は、自動取り込み（UC-08・UC-09）に使われる�
     // 定期の取り込みの対象は、ファイルのパスを持つ設備（ADR-0023）。環境センサーに、ファイルを置く
     await placeFixture(request, 'environment-sensor', 'environment-sensor/sensor-sample-001.json');
     await openIngestion(page);
-    await enabledBox(page, 'robot').uncheck();
-    await save(page, 'robot').click();
-    await expect(result(page, 'robot')).toHaveText('設定を保存しました');
+    await disableAutoIngestByDialog(page, ROBOT_ID);
+    await openIngestion(page);
+    await expect(autoCell(page, ROBOT_ID)).toHaveText('無効（手動のみ）');
 
     await runJob(request, 'JB-01');
 
-    // 無効にした取り込み元は、実行しない。有効な取り込み元は、実行する（環境センサーのファイルを取り込む）
+    // 無効にした設備は、実行しない。有効な設備は、実行する（環境センサーのファイルを取り込む）
     await openIngestion(page);
     await expect(page.getByTestId('last-started-robot')).toHaveText('まだ実行していません');
     await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
@@ -524,26 +628,37 @@ test.describe('権限: 設定・実行する権限のない利用者（閲覧者
     await expect(page.getByTestId('permission-notice')).toHaveText(
       '取り込みを設定・実行する権限がありません。参照のみできます',
     );
-    await expect(save(page, 'robot')).toHaveCount(0);
+    await expect(sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' })).toHaveCount(
+      0,
+    );
     await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toHaveCount(0);
     await expect(sourceCard(page, 'robot').getByRole('button', { name: '即時取得' })).toHaveCount(
       0,
     );
-    // 設備のダイアログへのリンクは、設備を変更する権限がある利用者だけ（設備ごとの表は、参照できる）
+    // 「接続設定」へのリンクは、取り込みを参照できる利用者に出す（設備ごとの表は、参照できる）。開くと、参照のみ（入力は読み取り専用で、保存の操作はない）
     await expect(equipmentRow(page, ROBOT_ID)).toBeVisible();
-    await expect(page.getByTestId(`equipment-configure-${ROBOT_ID}`)).toHaveCount(0);
-    await expect(enabledBox(page, 'robot')).toBeDisabled();
+    await expect(autoCell(page, ROBOT_ID)).toHaveText('有効');
+    const link = page.getByTestId(`equipment-configure-${ROBOT_ID}`);
+    await expect(link).toHaveAttribute('href', `/settings/equipment?connect=${ROBOT_ID}`);
+    await link.click();
+    const dialog = page.getByTestId('connection-settings');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    await expect(page.getByTestId('connection-auto-ingest')).toBeDisabled();
+    await expect(dialog.getByLabel('ファイルパス')).toHaveJSProperty('readOnly', true);
+    await expect(dialog.getByLabel('取得間隔')).toBeDisabled();
+    await expect(dialog.getByLabel('ホスト名')).toHaveJSProperty('readOnly', true);
+    await expect(dialog.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: '閉じる' })).toBeVisible();
     await shot(page, testInfo, 'uc15-readonly');
     const login = await request.post('/api/v1/auth/login', {
       data: { userId: VIEWER.userId, password: VIEWER.password },
     });
     const { accessToken } = (await login.json()) as { accessToken: string };
-    const denied = await request.fetch('/api/v1/ingestion/settings', {
+    const denied = await request.fetch(`/api/v1${SETTINGS_PATH(ROBOT_ID)}`, {
       method: 'PUT',
       headers: { authorization: `Bearer ${accessToken}` },
-      data: {
-        sources: [{ sourceId: 'robot', isEnabled: false }],
-      },
+      data: { autoIngestEnabled: false },
     });
     expect(denied.status()).toBe(403);
     // 即時取得・設備ごとの接続テスト・接続・認証情報の登録も、サーバー側で拒否する

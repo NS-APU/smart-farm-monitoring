@@ -1083,22 +1083,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       }
       return;
     }
-    const sources = (await ingestionSettings.listSources()).filter((source) => source.isEnabled);
-    if (sources.length === 0) {
-      return;
-    }
-    // 自動取り込みの対象でない設備（取得先がない。手動のみの運用）は、対象にしない
-    const targets = equipment.filter(
-      (item) =>
-        !item.isDeleted &&
-        item.equipmentType !== 'FACILITY' &&
-        isAutoIngestionTarget(item, sources),
-    );
+    // 自動取り込みの対象でない設備（取得先がない・自動取り込みが無効。手動のみの運用）は、対象にしない
+    const targets = equipment.filter((item) => !item.isDeleted && isAutoIngestionTarget(item));
     const receivedAt = await repositories.observations.receivedAtByEquipment(
       targets.map((item) => item.equipmentId),
       { autoImportOnly: true },
     );
-    for (const source of sources) {
+    for (const source of await ingestionSettings.listSources()) {
       const stopped = targets
         .filter((item) => {
           const received = receivedAt.get(item.equipmentId);
@@ -1327,7 +1318,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   ): { readonly dueEquipmentIds: ReadonlySet<EquipmentId> } | undefined {
     const due = members.filter(
       (member) =>
-        member.sourceFilePath !== undefined &&
+        isAutoIngestionTarget(member) &&
         isIntervalDue(member, states.get(member.equipmentId), nowMs),
     );
     return due.length === 0
@@ -1371,7 +1362,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
           ]),
         );
       for (const source of await ingestionSettings.listSources()) {
-        if (!source.isEnabled || running.has(source.sourceId)) {
+        if (running.has(source.sourceId)) {
           continue;
         }
         // 取り込み元ごとに独立して実行する。想定外のエラーで1つが失敗しても、他の取り込み元は実行する

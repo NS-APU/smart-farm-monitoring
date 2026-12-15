@@ -156,11 +156,12 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
   { method: 'POST', path: '/push-subscription/test', access: 'LOGIN', useCases: ['UC-23'] },
   // 取り込み・連携（SC-11）
   { method: 'GET', path: '/ingestion/settings', access: 'ingestion:read', useCases: ['UC-15'] },
+  // 設備ごとの取り込みの設定（ADR-0031）
   {
     method: 'PUT',
-    path: '/ingestion/settings',
+    path: '/ingestion/equipment/:equipmentId/settings',
     access: 'ingestion:configure',
-    useCases: ['UC-15'],
+    useCases: ['UC-12', 'UC-15'],
   },
   {
     method: 'POST',

@@ -15,6 +15,7 @@ import type {
 import type {
   Equipment,
   EquipmentCreateRequest,
+  EquipmentIngestionSettingsUpdate,
   EquipmentSaveResponse,
   EquipmentTreeResponse,
   EquipmentUpdateRequest,
@@ -45,6 +46,15 @@ export interface EquipmentService {
   update(
     equipmentId: EquipmentId,
     input: EquipmentUpdateRequest,
+    actor: UserId,
+  ): Promise<EquipmentSaveResponse>;
+  /**
+   * 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込みの有効／無効）を、まとめて置き換える（接続設定のダイアログ。ADR-0031）。
+   * ロボット・センサーだけ（ハウスは検証エラー）。名前・ハウスなどは変えず、連携には積まない。
+   */
+  updateIngestionSettings(
+    equipmentId: EquipmentId,
+    input: EquipmentIngestionSettingsUpdate,
     actor: UserId,
   ): Promise<EquipmentSaveResponse>;
   /**
@@ -188,6 +198,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
           externalId: input.externalId,
           sourceFilePath: input.sourceFilePath,
           intervalMinutes: input.intervalMinutes,
+          autoIngestEnabled: input.autoIngestEnabled,
         }),
         isDeleted: false,
         createdAt: clock.now().toISOString(),
@@ -222,6 +233,14 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
           { name: 'intervalMinutes', message: '取得間隔は、ロボット・センサーだけに指定できます' },
         ]);
       }
+      if (before.equipmentType === 'FACILITY' && input.autoIngestEnabled !== undefined) {
+        throw validationError([
+          {
+            name: 'autoIngestEnabled',
+            message: '自動取り込みの設定は、ロボット・センサーだけに指定できます',
+          },
+        ]);
+      }
       const facilityId =
         before.equipmentType === 'FACILITY' ? undefined : (input.facilityId ?? before.facilityId);
       if (facilityId !== undefined) {
@@ -238,6 +257,8 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
           externalId: input.externalId,
           sourceFilePath: input.sourceFilePath,
           intervalMinutes: input.intervalMinutes,
+          // 省略は、いまの設定のまま
+          autoIngestEnabled: input.autoIngestEnabled ?? before.autoIngestEnabled,
         }),
         isDeleted: false,
         createdAt: before.createdAt,
@@ -255,6 +276,43 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
       if (updated.name !== before.name || updated.facilityId !== before.facilityId) {
         await enqueueFederation(updated);
       }
+      return { ...updated, evaluation: await reevaluate() };
+    },
+
+    async updateIngestionSettings(equipmentId, input, actor) {
+      const before = await findActive(equipmentId);
+      if (before.equipmentType === 'FACILITY') {
+        throw validationError([
+          {
+            name: 'equipmentId',
+            message: '取り込みの設定は、ロボット・センサーだけに設定できます',
+          },
+        ]);
+      }
+      await assertSourceFilePathUnique(input.sourceFilePath, equipmentId);
+      const updated: Equipment = {
+        equipmentId: before.equipmentId,
+        equipmentType: before.equipmentType,
+        name: before.name,
+        ...omitUndefined({
+          facilityId: before.facilityId,
+          externalId: before.externalId,
+          sourceFilePath: input.sourceFilePath,
+          intervalMinutes: input.intervalMinutes,
+        }),
+        autoIngestEnabled: input.autoIngestEnabled,
+        isDeleted: false,
+        createdAt: before.createdAt,
+      };
+      await repository.save(updated);
+      await audit.record({
+        operation: 'UPDATE',
+        targetType: EQUIPMENT_TARGET_TYPE,
+        targetId: equipmentId,
+        actor,
+        before,
+        after: updated,
+      });
       return { ...updated, evaluation: await reevaluate() };
     },
 
