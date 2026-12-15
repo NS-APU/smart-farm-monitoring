@@ -636,7 +636,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
         equipment: HOUSE_ID,
         category: 'SATISFACTION',
         observedAt: '2026-10-09T10:30',
-        stars: allSatisfactionStars(3, { '満足度（収穫精度）': 5 }),
+        stars: allSatisfactionStars(3, { 収穫精度: 5 }),
       },
       editor(page),
     );

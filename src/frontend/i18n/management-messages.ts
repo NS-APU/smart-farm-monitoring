@@ -128,6 +128,9 @@ export const MANAGEMENT_MESSAGES = {
     observedAt: '計測日時（日本時間）',
     items: '入力項目',
     sliderEmpty: '未入力',
+    rangeHint: '範囲',
+    stepUpSuffix: 'を刻みずつ増やす',
+    stepDownSuffix: 'を刻みずつ減らす',
     categoryHintNoEquipment: '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）',
     categoryCleared:
       '対象の設備を変えたため、カテゴリと入力値を空にしました（この設備には、そのカテゴリを入力できません）',

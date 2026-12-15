@@ -1003,6 +1003,12 @@ UC-06, UC-18（根拠: describe 名が「データ入力（UC-06。SC-06）」�
 | U-entry-value-input-002 | データ入力の数値の項目（EntryValueInput） | 最小・上限のない項目は、目安の範囲のまま（保存できる範囲で、狭めない） |
 | U-entry-value-input-003 | データ入力の数値の項目（EntryValueInput） | 保存できる範囲（最小・上限）の中に、スライダーの範囲を収める。目安を超える値でも、上限は超えない |
 | U-entry-value-input-004 | データ入力の数値の項目（EntryValueInput） | 空欄・読めない文字は、スライダーを最小の位置にして、「未入力」と読み上げる。全角の数字は読む |
+| U-entry-value-input-005 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | 範囲の目安のない項目（刻みがない）は、ステッパーのボタンを出さない |
+| U-entry-value-input-006 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | ▲▼のボタンで、項目の刻み（湿度は 1）ずつ増減する |
+| U-entry-value-input-007 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | 数値の欄の上下キーで、刻みずつ増減する（ページのスクロールは止める） |
+| U-entry-value-input-008 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | 刻みの倍数でない値からも、刻みずつ増減する。小数の刻み（温度 0.5）の誤差は出さない |
+| U-entry-value-input-009 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | 空欄・読めない文字は、0 から増減する。全角の数字は読む |
+| U-entry-value-input-010 | データ入力の数値の項目（EntryValueInput） > ステッパー（▲▼のボタンと、上下キー） | 保存できる範囲（最小・上限）の外へは、増減しない。上限のない項目は、上限なしで増やせる |
 
 ## `tests/unit/frontend/equipment-connection.test.tsx`
 

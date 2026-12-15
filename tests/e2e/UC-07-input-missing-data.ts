@@ -187,9 +187,9 @@ test.describe('基本フロー: センサーから取得できない環境の値
       category: 'SATISFACTION',
       items: {},
       stars: allSatisfactionStars(3, {
-        '満足度（収穫精度）': 5,
-        '満足度（収穫速度）': 3,
-        '満足度（安全性）': 1,
+        収穫精度: 5,
+        収穫速度: 3,
+        安全性: 1,
       }),
       count: 9,
     },
@@ -828,7 +828,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
         equipment: HOUSE_ID,
         category: 'SATISFACTION',
         observedAt: AT,
-        stars: allSatisfactionStars(3, { '満足度（収穫精度）': value }),
+        stars: allSatisfactionStars(3, { 収穫精度: value }),
       });
       await saveEntry(page);
 
@@ -893,7 +893,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: AT,
-      stars: { '満足度（収穫精度）': 5, '満足度（収穫速度）': 4 },
+      stars: { 収穫精度: 5, 収穫速度: 4 },
     });
 
     await saveEntry(page);
@@ -905,7 +905,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       '満足度（環境適応性）を選択してください',
     );
     await expect(fieldError(page, 'items.satisfaction.harvestAccuracy')).toHaveCount(0);
-    await expect(starGroup(mainArea(page), '満足度（環境適応性）')).toBeFocused();
+    await expect(starGroup(mainArea(page), '環境適応性')).toBeFocused();
     await shot(page, testInfo, 'uc07-satisfaction-missing');
     // API も、一部の観点だけの入力を拒否する
     const partial = await api(request, 'POST', '/manual-entries', {
@@ -926,7 +926,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await prepareApp(request);
     await openEntry(page);
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
-    const group = starGroup(mainArea(page), '満足度（収穫精度）');
+    const group = starGroup(mainArea(page), '収穫精度');
 
     await group.getByRole('radio').first().focus();
     await page.keyboard.press('ArrowRight');
@@ -947,7 +947,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
 
     await expectNoHorizontalScroll(page);
-    const star = starGroup(mainArea(page), '満足度（収穫精度）').locator('label.star').first();
+    const star = starGroup(mainArea(page), '収穫精度').locator('label.star').first();
     const box = await star.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);

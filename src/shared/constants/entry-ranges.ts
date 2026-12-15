@@ -32,7 +32,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   nearMissCount: { min: 0, max: 20, step: 1 },
   // コスト情報
   robotCostYenPerHour: { min: 0, max: 10000, step: 100 },
-  laborCostYenPerHour: { min: 0, max: 5000, step: 100 },
+  laborCostYenPerHour: { min: 0, max: 5000, step: 1 },
   maintenanceCostYen: { min: 0, max: 100000, step: 1000 },
   electricityCostYen: { min: 0, max: 10000, step: 100 },
   // 故障情報
@@ -45,7 +45,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   co2Ppm: { min: 0, max: 5000, step: 50 },
 };
 
-/** 項目のスライダーの範囲の目安。定めていない項目（ステータスコード・満足度など、数値でないもの）は undefined。 */
+/** 項目のスライダーの範囲の目安。`step` は、スライダーの目盛りと、数値の欄のステッパー（▲▼・上下キー）の刻み。定めていない項目（ステータスコード・満足度など、数値でないもの）は undefined。 */
 export function findEntrySliderRange(itemKey: string): ThresholdSliderRange | undefined {
   return SLIDER_RANGES[itemKey];
 }
