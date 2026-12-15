@@ -161,6 +161,8 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       .getByRole('button', { name: '削除' })
       .click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('観測値・手動入力・評価結果');
+    // ロボットの名前（変更後の名称）を入力して、確認する
+    await page.getByTestId('confirm-typed-input').fill('改名ロボット');
     await confirmDialog(page, '削除');
     await expect(page.getByTestId('equipment-notice')).toHaveText(
       '削除を始めました。データの削除には、数分かかることがあります',

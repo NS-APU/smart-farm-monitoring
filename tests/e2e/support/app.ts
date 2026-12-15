@@ -462,6 +462,18 @@ export async function confirmDialog(page: Page, confirmLabel: string): Promise<v
   await expect(dialog).toBeHidden();
 }
 
+/**
+ * 設備（ハウス・ロボット・環境センサー）を削除する。設備の一覧の行の「削除」を押し、確認のダイアログで、
+ * 削除する設備の名前（行の「名称」の列）を入力して、「削除」を押す（名前が一致するまで、削除のボタンは使えない）。
+ */
+export async function deleteEquipment(page: Page, equipmentId: string): Promise<void> {
+  const row = page.locator(`[data-testid="equipment-row"][data-equipment-id="${equipmentId}"]`);
+  const name = (await row.locator('td').nth(2).innerText()).trim();
+  await row.getByRole('button', { name: '削除' }).click();
+  await page.getByTestId('confirm-typed-input').fill(name);
+  await confirmDialog(page, '削除');
+}
+
 /** 日本時間の日時の入力（datetime-local）の値に変換する。 */
 export function jstInput(iso: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {

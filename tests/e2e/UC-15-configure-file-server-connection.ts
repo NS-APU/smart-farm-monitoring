@@ -210,7 +210,7 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
     await shot(page, testInfo, 'uc15-connection-unset');
   });
 
-  test('ファイルパス・取得間隔・自動取り込みを変えて保存すると、設備に保存される（再び開いても保持され、設備の一覧・取り込み状況にも反映される）', async ({
+  test('ファイルパス・取得間隔・自動取り込みを変えて保存すると、設備に保存される（再び開いても保持され、取り込み状況にも反映される。設備の一覧には、ファイルパスの列はない）', async ({
     page,
     request,
   }) => {
@@ -224,7 +224,8 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
 
     await expect(notice(page)).toHaveText(SAVED_NOTICE);
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.getByRole('row').filter({ hasText: ROBOT_ID })).toContainText(FILE_PATH);
+    // 設備の一覧には、ファイルパスの列はない
+    await expect(page.getByRole('row').filter({ hasText: ROBOT_ID })).not.toContainText(FILE_PATH);
     await openEquipmentDialog(page);
     await expect(dialog(page).getByLabel('ファイルパス')).toHaveValue(FILE_PATH);
     await expect(dialog(page).getByLabel('取得間隔')).toHaveValue('60');

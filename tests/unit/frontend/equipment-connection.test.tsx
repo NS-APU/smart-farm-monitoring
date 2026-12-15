@@ -1607,7 +1607,7 @@ describe('設備のダイアログの案内（SC-10-5・SC-10-9・取り込み�
     expect(next.textContent).toContain('続けて、ロボット・環境センサーを登録できます');
     fireEvent.click(within(next).getByTestId('equipment-next-register-child'));
 
-    expect(screen.getByRole('dialog', { name: 'ロボット・環境センサーを登録' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ロボット・環境センサーの登録' })).toBeDefined();
     // 案内は、ダイアログを開いたら、消える
     expect(screen.queryByTestId('equipment-next-step')).toBeNull();
   });
@@ -1675,7 +1675,7 @@ describe('設備のダイアログの案内（SC-10-5・SC-10-9・取り込み�
     renderApp('/settings/equipment?edit=ROBOT-01', routes());
 
     const form = await screen.findByTestId('equipment-edit');
-    expect(screen.getByRole('dialog', { name: /ロボット（ROBOT-01）を修正/ })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ロボットの修正' })).toBeDefined();
     expect(within(form).queryByTestId('equipment-connection')).toBeNull();
 
     fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));

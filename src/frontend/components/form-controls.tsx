@@ -83,6 +83,8 @@ export interface ConfirmDialogDetail {
 export interface ConfirmDialogProps {
   readonly title: string;
   readonly message: string;
+  /** 問いかけ（タイトルの下に、強調して示す。例: 「ハウスを削除しますか？」）。 */
+  readonly question?: string;
   /** 対象の項目（ラベルと値の並び）。どのデータを操作するかを示す。渡した順に表示する。 */
   readonly details?: readonly ConfirmDialogDetail[];
   /** 影響の説明（1 件が 1 つの箇条書き）。操作の影響を、メッセージとは別に、補足する。 */
@@ -173,6 +175,11 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
         onKeyDown={handleKeyDown}
       >
         <h2 id={titleId}>{props.title}</h2>
+        {props.question === undefined ? null : (
+          <p className="dialog-question" data-testid="confirm-question">
+            {props.question}
+          </p>
+        )}
         {props.details === undefined || props.details.length === 0 ? null : (
           <dl className="dialog-details">
             {props.details.map((detail) => (
