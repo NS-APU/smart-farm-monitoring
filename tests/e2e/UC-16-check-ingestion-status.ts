@@ -1131,6 +1131,39 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(reload).toContainText('最新の状況を読み込む');
     await page.unroute('**/ingestion/settings');
   });
+
+  test('取り込みのログ・農業情報基盤連携の「最新の状況を読み込む」も、読み込み中を示し、終わると、読み込んだ時刻を通知する', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    const screens = [
+      { open: openLogs, api: '**/ingestion/logs*', prefix: 'ingestion-logs' },
+      { open: openFederationPage, api: '**/federation/logs*', prefix: 'federation' },
+    ] as const;
+    for (const screen of screens) {
+      await screen.open(page);
+      const reload = page.getByTestId(`${screen.prefix}-reload`);
+      const notice = page.getByTestId(`${screen.prefix}-reload-result`);
+      await expect(notice).toHaveCount(0);
+
+      // 読み込みを遅らせて、押している間の表示（読み込み中・操作できない）を確かめる
+      await page.route(screen.api, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        await route.continue();
+      });
+      await reload.click();
+      await expect(reload).toHaveAttribute('aria-busy', 'true');
+      await expect(reload).toHaveAttribute('aria-disabled', 'true');
+      await expect(reload).toContainText('読み込み中…');
+
+      await expect(notice).toHaveAttribute('role', 'status');
+      await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
+      await expect(reload).toHaveAttribute('aria-busy', 'false');
+      await expect(reload).toContainText('最新の状況を読み込む');
+      await page.unroute(screen.api);
+    }
+  });
 });
 
 test.describe('連携キューの状態の説明（SC-11-3）', () => {

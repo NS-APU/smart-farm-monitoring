@@ -1251,6 +1251,7 @@ UC-12（根拠: describe 名が「設備管理（UC-12。SC-10）」。docs/10_d
 | U-facility-ingestion-view-005 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 続きがあれば、ページで次の記録を取得する |
 | U-facility-ingestion-view-006 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 取得に失敗したら、エラーを示して、再試行できる |
 | U-facility-ingestion-view-007 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 取り込み・連携のハウス別の記録の表も、データ行をスクロールする枠（ヘッダー固定）に入れる |
+| U-facility-ingestion-view-008 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 〈取り込みのログ・農業情報基盤連携〉（一般ユーザー向け）: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す |
 
 ## `tests/unit/frontend/federation-settings.test.tsx`
 
@@ -1573,6 +1574,7 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-ingestion-page-058 | 取り込み（UC-15・UC-16。SC-11） | タブは、矢印キーで前後に移れる（端は反対側へ。Home・End は先頭・末尾）。選んでいるタブだけが、タブ順に入る |
 | U-ingestion-page-059 | 取り込み（UC-15・UC-16。SC-11） | 「すべての設備を即時取得」は、設備を指定せず（本文なし）、取り込み元全体を取り込む。結果の文に、設備名は入れない |
 | U-ingestion-page-060 | 取り込み（UC-15・UC-16。SC-11） | ファイルのパスがない設備の行の「即時取得」は、押せない（理由を title と近くの文で示す） |
+| U-ingestion-page-061 | 〈取り込みのログ・農業情報基盤連携〉: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す。失敗したら、失敗を示す | 前提: `GET /ingestion/logs`（取り込みのログ）・`GET /federation/logs`（農業情報基盤連携）が、操作中は、解決しない Promise を返す。操作: 各画面で「最新の状況を読み込む」（`ingestion-logs-reload`・`federation-reload`）を押す。期待: ボタンが「読み込み中…」で、`aria-busy="true"`・`aria-disabled="true"`。読み込み中に、もう一度押しても、取得は 1 回しか増えない。この間、`〈ボタンの testid〉-result` はない。応答を返すと、`role="status"`・class に `form-success` の「最新の状況を読み込みました（時刻 HH:MM:SS）。」を示し、ボタンの `aria-busy` が `false` に戻る。続けて、取得が 500 になる状態で押すと、class に `form-error` の「最新の状況を読み込めませんでした」を示す。 |
 
 ## `tests/unit/frontend/input-assist.test.tsx`
 

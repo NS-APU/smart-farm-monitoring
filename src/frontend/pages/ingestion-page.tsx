@@ -18,14 +18,15 @@ import { runIngestion, getIngestionSettings } from '../api/management-endpoints.
 import { useAuth } from '../auth/auth-context.tsx';
 import { EquipmentIngestionTable } from '../components/equipment-ingestion-table.tsx';
 import { FormError, PermissionNotice } from '../components/form-controls.tsx';
-import { formatDateTimeJst, formatTimeSecondsJst } from '../components/format.ts';
-import { Icon } from '../components/icon.tsx';
+import { formatDateTimeJst } from '../components/format.ts';
+import { ReloadButton } from '../components/reload-button.tsx';
 import { SourceFileDialog } from '../components/source-file-dialog.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { Tabs } from '../components/tabs.tsx';
 import { notifyUnreadChanged } from '../components/unread-events.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
@@ -217,36 +218,10 @@ function IngestionStatusContent(): ReactNode {
   const [results, setResults] = useState<Readonly<Record<string, OperationResult | undefined>>>({});
   const canConfigure = usePermission('ingestion:configure');
   const canRun = usePermission('ingestion:run');
-  // 取得した時刻も持つ（「最新の状況を読み込みました」の時刻）
-  const fetchSettings = useCallback(async () => {
-    const loaded = await getIngestionSettings(api);
-    return { ...loaded, loadedAt: new Date().toISOString() };
-  }, [api]);
+  const fetchSettings = useCallback(() => getIngestionSettings(api), [api]);
   const settings = usePolling(fetchSettings);
-  const { reload: reloadSettings, version, data, error, refreshError } = settings;
-  /** 「最新の状況を読み込む」を押したときの、取得の回数（これが変わったら、読み込みが終わった）。 */
-  const [reloadFrom, setReloadFrom] = useState<number | null>(null);
-  const reloading = reloadFrom !== null && reloadFrom === version;
-  const [reloadNotice, setReloadNotice] = useState<OperationResult | undefined>(undefined);
-
-  // 読み込みが終わったら、その結果（時刻・失敗）を通知する（描画の中で、この画面の状態を更新する）
-  if (reloadFrom !== null && reloadFrom !== version) {
-    setReloadFrom(null);
-    setReloadNotice(
-      error !== undefined || refreshError !== undefined || data === undefined
-        ? { ok: false, text: TEXT.reloadFailed }
-        : { ok: true, text: TEXT.reloaded(formatTimeSecondsJst(data.loadedAt)) },
-    );
-  }
-
-  function handleReload(): void {
-    if (reloading) {
-      return;
-    }
-    setReloadNotice(undefined);
-    setReloadFrom(version);
-    reloadSettings();
-  }
+  const { reload: reloadSettings, data, error } = settings;
+  const reload = useReloadFeedback([settings]);
 
   const sources = data?.sources ?? [];
   const requested = search.get(SOURCE_QUERY);
@@ -266,22 +241,16 @@ function IngestionStatusContent(): ReactNode {
       <div className="page-head">
         <h1>{TEXT.statusTitle}</h1>
         <p className="page-meta">
-          <button
-            type="button"
-            className="refresh-button"
-            aria-disabled={reloading}
-            aria-busy={reloading}
-            data-testid="ingestion-reload"
-            onClick={handleReload}
-          >
-            <Icon name="refresh" size={16} />
-            {reloading ? TEXT.reloading : TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="ingestion-reload"
+          />
         </p>
       </div>
       <ResultNotice
-        message={reloadNotice?.text}
-        ok={reloadNotice?.ok}
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
         testId="ingestion-reload-result"
       />
       <p className="muted">{TEXT.lead}</p>

@@ -14,6 +14,8 @@ import { listIngestionLogs, getIngestionSettings } from '../api/management-endpo
 import { useAuth } from '../auth/auth-context.tsx';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
 import { Pager } from '../components/form-controls.tsx';
+import { ReloadButton } from '../components/reload-button.tsx';
+import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { isoToJstDateTimeInput, jstDateToIso } from '../components/jst.ts';
 import { ListTableFrame } from '../components/sortable-header.tsx';
@@ -21,6 +23,7 @@ import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { countActiveConditions, useQueryParams } from '../hooks/use-query-params.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
@@ -238,12 +241,7 @@ function IngestionLogsContent(): ReactNode {
   );
   const logs = usePolling(fetchLogs);
 
-  const { reload: reloadSettings } = settings;
-  const { reload: reloadLogs } = logs;
-  const refreshAll = useCallback(() => {
-    reloadSettings();
-    reloadLogs();
-  }, [reloadSettings, reloadLogs]);
+  const reload = useReloadFeedback([settings, logs]);
 
   const equipmentInfo =
     settings.data === undefined
@@ -269,11 +267,18 @@ function IngestionLogsContent(): ReactNode {
       <div className="page-head">
         <h1>{TEXT.logsTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={refreshAll}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="ingestion-logs-reload"
+          />
         </p>
       </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="ingestion-logs-reload-result"
+      />
       <p className="muted">{TEXT.logsLead}</p>
 
       <div data-testid="ingestion-logs">

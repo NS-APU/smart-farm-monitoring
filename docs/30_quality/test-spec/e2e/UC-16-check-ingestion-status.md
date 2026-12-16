@@ -177,3 +177,4 @@
 | E16-038 | `UC-16-check-ingestion-status.ts` | 連携キューの状態の説明（SC-11-3） | 連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の横のヘルプヒントで、説明を読める |
 | E16-041 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 設備の行の「即時取得」は、その設備だけを取り込み、結果は、そのタブの結果の通知に示す |
 | E16-042 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 「最新の状況を読み込む」は、読み込み中を示し、終わると、読み込んだ時刻を通知する。押している間は、ボタンが「読み込み中…」で `aria-busy` と `aria-disabled` が `true`。終わると、`ingestion-reload-result`（`role=status`）に「最新の状況を読み込みました（時刻 HH:MM:SS）。」を示す |
+| E16-043 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 取り込みのログ・農業情報基盤連携の「最新の状況を読み込む」も、読み込み中を示し、終わると、読み込んだ時刻を通知する。押している間は、ボタン（`ingestion-logs-reload`・`federation-reload`）が「読み込み中…」で `aria-busy` と `aria-disabled` が `true`。終わると、`ingestion-logs-reload-result`・`federation-reload-result`（`role=status`）に「最新の状況を読み込みました（時刻 HH:MM:SS）。」を示す |

@@ -13,6 +13,7 @@ import {
   type OperationResult,
 } from '../components/federation-settings-panel.tsx';
 import { Pager } from '../components/form-controls.tsx';
+import { ReloadButton } from '../components/reload-button.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { HelpHint } from '../components/help-hint.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
@@ -21,6 +22,7 @@ import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 
 import { FacilityFederationView } from './facility-ingestion-view.tsx';
@@ -121,7 +123,7 @@ function FederationContent(): ReactNode {
     [api, federationCursor],
   );
   const federation = usePolling(fetchFederation);
-  const { reload } = federation;
+  const reload = useReloadFeedback([federation]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 連携先の設定の保存の結果（ダイアログを閉じたあと、ページに示す）
   const [saved, setSaved] = useState<OperationResult | undefined>(undefined);
@@ -141,11 +143,18 @@ function FederationContent(): ReactNode {
           >
             {TEXT.federationSettings.open}
           </button>
-          <button type="button" className="button-secondary" onClick={reload}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="federation-reload"
+          />
         </p>
       </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="federation-reload-result"
+      />
       <ResultNotice message={saved?.text} testId="federation-settings-result" />
       <section className="panel" aria-label={TEXT.federationTitle} data-testid="federation-section">
         <p className="muted">{TEXT.federationLead}</p>
