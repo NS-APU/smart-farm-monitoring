@@ -28,15 +28,15 @@ export interface ObservationQualityMeaning {
 export const OBSERVATION_QUALITY_MEANINGS: Readonly<
   Record<ObservationQuality, ObservationQualityMeaning>
 > = {
-  VALID: { meaning: '欠損・遅延・不正のどれでもない、通常のデータです', usedInEvaluation: true },
-  MISSING: { meaning: '値がありません（0 で代用しません）', usedInEvaluation: false },
+  VALID: { meaning: '欠損・遅延・不正のどれでもない、通常のデータです。', usedInEvaluation: true },
+  MISSING: { meaning: '値がありません（0 で代用しません）。', usedInEvaluation: false },
   LATE: {
-    meaning: '受信が、計測から一定時間（既定 60 分）を超えて遅れたデータです',
+    meaning: '受信が、計測から一定時間（既定 60 分）を超えて遅れたデータです。',
     usedInEvaluation: true,
   },
   INVALID: {
     meaning:
-      '型・範囲が合わない値、未定義のステータスコード、計測日時が受信より一定時間（既定 5 分）を超えて未来のデータです',
+      '型・範囲が合わない値、未定義のステータスコード、計測日時が受信より一定時間（既定 5 分）を超えて未来のデータです。',
     usedInEvaluation: false,
   },
 };

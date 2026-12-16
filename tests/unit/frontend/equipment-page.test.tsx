@@ -117,8 +117,8 @@ describe('設備管理（UC-12。SC-10）', () => {
     const form = facilityForm();
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-    expect(within(form).getByText('設備IDは必須です')).toBeDefined();
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('設備IDは必須です。')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/equipment')).toHaveLength(0);
 
     fireEvent.change(within(form).getByLabelText('設備ID', { exact: false }), {
@@ -182,7 +182,7 @@ describe('設備管理（UC-12。SC-10）', () => {
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
     expect(
-      within(form).getByText('ロボット・センサーは親のハウスが必須で、ハウスは親を持てません'),
+      within(form).getByText('ロボット・センサーは親のハウスが必須で、ハウスは親を持てません。'),
     ).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('種別', { exact: false }), {
@@ -464,7 +464,7 @@ describe('設備管理（UC-12。SC-10）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('名称', { exact: false }), {
       target: { value: '収穫ロボット1号' },
@@ -927,7 +927,7 @@ describe('設備管理: 親のハウスの付け替えは、確認を挟んで�
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')).toHaveLength(0);
   });

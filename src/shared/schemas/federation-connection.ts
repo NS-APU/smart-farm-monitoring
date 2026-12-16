@@ -74,14 +74,15 @@ export const FederationEndpointInputSchema = z
   .string()
   .trim()
   .refine((value) => parseFederationEndpoint(value) !== undefined, {
-    error: '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+    error:
+      '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください。',
   });
 
 export const FederationTenantSchema = z
   .string()
   .regex(
     /^[a-z][a-z0-9_]{0,63}$/,
-    'テナント名は、英小文字で始まる、英小文字・数字・_ の 64 文字以内で指定してください',
+    'テナント名は、英小文字で始まる、英小文字・数字・_ の 64 文字以内で指定してください。',
   );
 
 export const FederationContextUrlSchema = z
@@ -89,7 +90,7 @@ export const FederationContextUrlSchema = z
   .trim()
   .refine((value) => parseHttpUrl(value) !== undefined, {
     error:
-      'コンテキストのURLは、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+      'コンテキストのURLは、http または https の URL（認証情報・クエリ・# を含まない）で指定してください。',
   });
 
 /** 連携先の通常の設定（接続先を除く）。 */

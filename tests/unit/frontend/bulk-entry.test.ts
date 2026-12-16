@@ -37,7 +37,7 @@ describe('一括入力（すべて）の検証と整理', () => {
 
   it('入力が 1 つもなければ、「1つ以上の項目を入力してください」だけを返す（満足度の必須の項目は、出さない）', () => {
     expect(validate({}).errors).toEqual([
-      { name: 'items', message: '1つ以上の項目を入力してください' },
+      { name: 'items', message: '1つ以上の項目を入力してください。' },
     ]);
     expect(validate({}, ['SATISFACTION'] as never).errors.map((error) => error.name)).toEqual([
       'items',

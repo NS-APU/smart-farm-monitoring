@@ -135,9 +135,9 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('計測日時'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('対象の設備を選択してください')).toBeDefined();
-    expect(screen.getByText('カテゴリを選択してください')).toBeDefined();
-    expect(screen.getByText('計測日時を入力してください')).toBeDefined();
+    expect(await screen.findByText('対象の設備を選択してください。')).toBeDefined();
+    expect(screen.getByText('カテゴリを選択してください。')).toBeDefined();
+    expect(screen.getByText('計測日時を入力してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
   });
 
@@ -241,7 +241,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
       for (const label of SATISFACTION_LABELS) {
-        expect(await screen.findByText(`満足度（${label}）を選択してください`)).toBeDefined();
+        expect(await screen.findByText(`満足度（${label}）を選択してください。`)).toBeDefined();
         expect(starGroup(items, label).getAttribute('aria-invalid')).toBe('true');
       }
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
@@ -255,7 +255,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-      expect(await screen.findByText('満足度（収穫精度）を選択してください')).toBeDefined();
+      expect(await screen.findByText('満足度（収穫精度）を選択してください。')).toBeDefined();
       expect(screen.getAllByText(/を選択してください/)).toHaveLength(1);
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
     });
@@ -302,14 +302,14 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
-    expect(await screen.findByText('1つ以上の項目を入力してください')).toBeDefined();
+    expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
 
     fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: 'abc' } });
     fireEvent.change(screen.getByLabelText('復旧に要した時間（分）'), { target: { value: '-5' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('故障回数は0以上の整数で指定してください')).toBeDefined();
-    expect(screen.getByText('復旧に要した時間は0以上の数値で指定してください')).toBeDefined();
+    expect(await screen.findByText('故障回数は0以上の整数で指定してください。')).toBeDefined();
+    expect(screen.getByText('復旧に要した時間は0以上の数値で指定してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
   });
 
@@ -324,8 +324,8 @@ describe('データ入力（UC-06。SC-06）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('計測日時に未来の日時は指定できません')).toBeDefined();
-    expect(screen.getByText('備考は2000文字以内で入力してください')).toBeDefined();
+    expect(await screen.findByText('計測日時に未来の日時は指定できません。')).toBeDefined();
+    expect(screen.getByText('備考は2000文字以内で入力してください。')).toBeDefined();
   });
 
   it('保存: 日本時間の計測日時を UTC にして送り、入力した項目だけを送る。保存後は、関連観点のステータスを示し、フォームをクリアして、設備・カテゴリを引き継ぐ', async () => {
@@ -559,7 +559,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-      expect(await screen.findByText('1つ以上の項目を入力してください')).toBeDefined();
+      expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
     });
 
@@ -839,11 +839,11 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
     fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: 'abc' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
-    await screen.findByText('故障回数は0以上の整数で指定してください');
+    await screen.findByText('故障回数は0以上の整数で指定してください。');
 
     fireEvent.click(screen.getByRole('button', { name: '入力のクリア' }));
 
-    expect(screen.queryByText('故障回数は0以上の整数で指定してください')).toBeNull();
+    expect(screen.queryByText('故障回数は0以上の整数で指定してください。')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
   });
 
@@ -1075,7 +1075,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
     fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
-    expect(await within(edit).findByText('満足度（収穫精度）を選択してください')).toBeDefined();
+    expect(await within(edit).findByText('満足度（収穫精度）を選択してください。')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/manual-entries/e-1')).toHaveLength(0);
 
     for (const label of SATISFACTION_LABELS.filter((item) => item !== '安全性')) {
@@ -2062,7 +2062,7 @@ describe('データ入力: カテゴリ「すべて」（一括入力）', () =>
     pickStars(entryForm(), '収穫精度', 4);
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
-    expect(await screen.findByText('満足度（操作性）を選択してください')).toBeDefined();
+    expect(await screen.findByText('満足度（操作性）を選択してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
 
     for (const label of SATISFACTION_LABELS) {
@@ -2114,7 +2114,7 @@ describe('データ入力: カテゴリ「すべて」（一括入力）', () =>
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('1つ以上の項目を入力してください')).toBeDefined();
+    expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
   });
 
@@ -2144,7 +2144,7 @@ describe('データ入力: カテゴリ「すべて」（一括入力）', () =>
     });
     const resultList = await screen.findByTestId('bulk-result');
     expect(within(resultList).getByTestId('bulk-result-OPERABILITY').textContent).toContain(
-      '保存できませんでした（同じ計測日時の入力が、すでにあります）',
+      '保存できませんでした。理由: 同じ計測日時の入力が、すでにあります',
     );
     expect(within(resultList).getByTestId('bulk-result-HARVEST').textContent).toContain(
       '保存しました',

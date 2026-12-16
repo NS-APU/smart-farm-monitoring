@@ -30,12 +30,12 @@ const IndicatorSchema = z.string().min(1).max(100);
 const LabelSchema = z
   .string()
   .trim()
-  .min(1, '条件名は必須です')
+  .min(1, '条件名は必須です。')
   .max(
     MAX_CRITERION_LABEL_LENGTH,
-    `条件名は${MAX_CRITERION_LABEL_LENGTH}文字以内で指定してください`,
+    `条件名は${MAX_CRITERION_LABEL_LENGTH}文字以内で指定してください。`,
   );
-const ThresholdNumber = z.number('閾値は数値で指定してください');
+const ThresholdNumber = z.number('閾値は数値で指定してください。');
 
 export const UpperThresholdsSchema = z.object({
   cautionFrom: ThresholdNumber,
@@ -84,16 +84,16 @@ export function findThresholdOrderViolation(criterion: Criterion): string | null
     case 'UPPER':
       return criterion.thresholds.cautionFrom < criterion.thresholds.errorFrom
         ? null
-        : '注意開始値は異常開始値より小さくしてください';
+        : '注意開始値は異常開始値より小さくしてください。';
     case 'LOWER':
       return criterion.thresholds.errorBelow < criterion.thresholds.cautionBelow
         ? null
-        : '異常下限は注意下限より小さくしてください';
+        : '異常下限は注意下限より小さくしてください。';
     case 'RANGE': {
       const { errorLower, normalLower, normalUpper, errorUpper } = criterion.thresholds;
       return errorLower < normalLower && normalLower < normalUpper && normalUpper < errorUpper
         ? null
-        : '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください';
+        : '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。';
     }
   }
 }
@@ -118,7 +118,7 @@ export function findThresholdRangeViolation(criterion: Criterion): string | null
   }
   return thresholdValues(criterion).every((value) => value >= PERCENT_MIN && value <= PERCENT_MAX)
     ? null
-    : `この指標（%）の閾値は、${String(PERCENT_MIN)}〜${String(PERCENT_MAX)} の範囲で指定してください`;
+    : `この指標（%）の閾値は、${String(PERCENT_MIN)}〜${String(PERCENT_MAX)} の範囲で指定してください。`;
 }
 
 export const CriterionSchema = BaseCriterionSchema.superRefine((criterion, context) => {
@@ -131,8 +131,8 @@ export const CriterionSchema = BaseCriterionSchema.superRefine((criterion, conte
 
 export const CriteriaListSchema = z
   .array(CriterionSchema)
-  .min(1, '条件は1件以上必要です')
-  .max(MAX_CRITERIA_COUNT, `条件は${MAX_CRITERIA_COUNT}件以内で指定してください`);
+  .min(1, '条件は1件以上必要です。')
+  .max(MAX_CRITERIA_COUNT, `条件は${MAX_CRITERIA_COUNT}件以内で指定してください。`);
 
 /** PUT /viewpoints/{viewpointId}/criteria の入力。 */
 export const CriteriaUpdateRequestSchema = z.object({ criteria: CriteriaListSchema });

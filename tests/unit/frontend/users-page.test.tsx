@@ -103,10 +103,10 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-    expect(within(form).getByText('ユーザーIDは必須です')).toBeDefined();
-    expect(within(form).getByText('ユーザー名は必須です')).toBeDefined();
+    expect(within(form).getByText('ユーザーIDは必須です。')).toBeDefined();
+    expect(within(form).getByText('ユーザー名は必須です。')).toBeDefined();
     expect(form.querySelector('[data-field="role"] .field-error')?.textContent).toBe(
-      'ロールを選択してください',
+      'ロールを選択してください。',
     );
 
     fireEvent.change(within(form).getByLabelText('ユーザーID', { exact: false }), {
@@ -119,8 +119,8 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: 'viewer' },
     });
     for (const [password, message] of [
-      ['Ab1', 'パスワードは8文字以上で指定してください'],
-      ['alllowercase1', 'パスワードは英大文字・英小文字・数字を含めてください'],
+      ['Ab1', 'パスワードは8文字以上で指定してください。'],
+      ['alllowercase1', 'パスワードは英大文字・英小文字・数字を含めてください。'],
     ] as const) {
       fillPassword(form, password);
       fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
@@ -198,7 +198,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect(within(form).getByText('ユーザー名は必須です')).toBeDefined();
+    expect(within(form).getByText('ユーザー名は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('ユーザー名', { exact: false }), {
       target: { value: '閲覧者B2' },
@@ -346,7 +346,7 @@ describe('ユーザー: パスワード欄の表示切替・Caps Lock の注意�
     expect(password.type).toBe('text');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     // 切替は、フォームを送信しない（必須のエラーも出さない）
-    expect(within(form).queryByText('ユーザーIDは必須です')).toBeNull();
+    expect(within(form).queryByText('ユーザーIDは必須です。')).toBeNull();
   });
 
   it('パスワードの変更のダイアログのパスワード欄にも、表示切替と Caps Lock の注意がある', async () => {
@@ -421,7 +421,9 @@ describe('ユーザー: パスワードの変更（ダイアログ）', () => {
 
     fillNewPassword(form, 'weak', 'weak');
     fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
-    expect(await within(form).findByText('パスワードは8文字以上で指定してください')).toBeDefined();
+    expect(
+      await within(form).findByText('パスワードは8文字以上で指定してください。'),
+    ).toBeDefined();
     expect(callsOf(calls, 'PUT', '/users/viewer-1')).toHaveLength(0);
 
     fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));

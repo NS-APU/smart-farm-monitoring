@@ -359,21 +359,21 @@ test.describe('代替フロー: 同じユーザーIDを重複して登録しよ�
 
 test.describe('入力の検証（ユーザーID・ユーザー名・パスワード・ロール）', () => {
   const invalidIds: readonly { name: string; value: string; message: string }[] = [
-    { name: '空', value: '', message: 'ユーザーIDは必須です' },
+    { name: '空', value: '', message: 'ユーザーIDは必須です。' },
     {
       name: '空白を含む',
       value: 'user a',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '日本語',
       value: 'ユーザー',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '101文字（境界の外）',
       value: `u${'a'.repeat(100)}`,
-      message: 'ユーザーIDは100文字以内で指定してください',
+      message: 'ユーザーIDは100文字以内で指定してください。',
     },
   ];
 
@@ -393,12 +393,12 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
   }
 
   const invalidNames: readonly { name: string; value: string; message: string }[] = [
-    { name: '空', value: '', message: 'ユーザー名は必須です' },
-    { name: '空白のみ', value: '   ', message: 'ユーザー名は必須です' },
+    { name: '空', value: '', message: 'ユーザー名は必須です。' },
+    { name: '空白のみ', value: '   ', message: 'ユーザー名は必須です。' },
     {
       name: '201文字（境界の外）',
       value: 'あ'.repeat(201),
-      message: 'ユーザー名は200文字以内で指定してください',
+      message: 'ユーザー名は200文字以内で指定してください。',
     },
   ];
 
@@ -421,28 +421,28 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
       name: '7文字（境界の外）',
       value: 'Abcdef1',
       ok: false,
-      message: 'パスワードは8文字以上で指定してください',
+      message: 'パスワードは8文字以上で指定してください。',
     },
     { name: '8文字（境界）', value: 'Abcdef12', ok: true },
     {
       name: '数字がない',
       value: 'Abcdefgh',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
     {
       name: '英大文字がない',
       value: 'abcdefg1',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
     {
       name: '英小文字がない',
       value: 'ABCDEFG1',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
-    { name: '空', value: '', ok: false, message: 'パスワードは8文字以上で指定してください' },
+    { name: '空', value: '', ok: false, message: 'パスワードは8文字以上で指定してください。' },
     { name: '記号を含む長いパスワード', value: 'Abc-def_12345!?', ok: true },
   ];
 

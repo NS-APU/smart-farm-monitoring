@@ -27,6 +27,6 @@ export type FacilityAccessResponse = z.infer<typeof FacilityAccessResponseSchema
 
 /** PUT /facility-access/{facilityId}: そのハウスを閲覧できるユーザーの置き換え。 */
 export const FacilityAccessUpdateRequestSchema = z.object({
-  userIds: z.array(UserIdSchema).max(1000, 'ユーザーが多すぎます'),
+  userIds: z.array(UserIdSchema).max(1000, 'ユーザーが多すぎます。'),
 });
 export type FacilityAccessUpdateRequest = z.infer<typeof FacilityAccessUpdateRequestSchema>;
