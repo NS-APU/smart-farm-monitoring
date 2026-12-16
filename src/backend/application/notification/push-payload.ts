@@ -19,7 +19,7 @@ const TITLES: Readonly<Record<Notification['kind'], string>> = {
 export function buildTestPushPayload(): PushPayload {
   return {
     title: 'テスト通知',
-    message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています',
+    message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています。',
     notificationId: 'test',
   };
 }

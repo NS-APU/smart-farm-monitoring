@@ -196,13 +196,13 @@ describe('「問題あり」は、期間（31 日以内）が必須', () => {
         errorBody(
           400,
           'VALIDATION_ERROR',
-          '条件に合う観測値が多すぎます。期間を絞り込んでください',
+          '条件に合う観測値が多すぎます。期間を絞り込んでください。',
         ),
     });
 
     const alert = await screen.findByRole('alert');
 
-    expect(alert.textContent).toContain('期間を絞り込んでください');
+    expect(alert.textContent).toContain('期間を絞り込んでください。');
     expect(screen.getByRole('button', { name: '再読み込み' })).toBeDefined();
   });
 });

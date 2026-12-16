@@ -79,9 +79,9 @@ interface RegistryEntry {
 function tooManyError(): AppError {
   return new AppError(
     'VALIDATION_ERROR',
-    '条件に合う観測値が多すぎます。期間を絞り込んでください',
+    '条件に合う観測値が多すぎます。期間を絞り込んでください。',
     {
-      fields: [{ name: 'from', message: '期間を絞り込んでください' }],
+      fields: [{ name: 'from', message: '期間を絞り込んでください。' }],
     },
   );
 }

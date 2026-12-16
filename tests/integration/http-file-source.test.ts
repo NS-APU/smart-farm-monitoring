@@ -252,7 +252,7 @@ describe('接続テスト（HTTP。設備ごと）', () => {
 
     const response = await send(context, 'POST', testPath(ROBOT_ID));
 
-    expect(await response.json()).toEqual({ ok: true, message: '接続できました' });
+    expect(await response.json()).toEqual({ ok: true, message: '接続できました。' });
     expect(server.requests[0]?.authorization).toBeUndefined();
   });
 
@@ -476,7 +476,7 @@ describe('取り込み（HTTP。設備ごとのファイルパス。ADR-0023）'
     const test = await (await send(context, 'POST', testPath(ROBOT_ID))).json();
     const summary = await run(context);
 
-    expect(test).toEqual({ ok: true, message: '接続できました' });
+    expect(test).toEqual({ ok: true, message: '接続できました。' });
     expect(summary).toMatchObject({ result: 'SUCCESS', filesProcessed: 1 });
     expect(summary.recordCount).toBeGreaterThan(0);
     expect(await importedHarvestCount(context)).toBe(12);

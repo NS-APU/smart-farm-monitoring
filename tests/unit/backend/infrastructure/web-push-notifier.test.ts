@@ -264,7 +264,7 @@ describe('Web Push の実配信: テスト通知（deliverTest。SC-15-2）', ()
     expect(request?.keys).toEqual(KEYS);
     expect(JSON.parse(request?.payload ?? 'null')).toEqual({
       title: 'テスト通知',
-      message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています',
+      message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています。',
       notificationId: 'test',
     });
     expect(request?.ttlSeconds).toBe(60);

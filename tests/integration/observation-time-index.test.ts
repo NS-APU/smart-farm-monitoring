@@ -161,7 +161,7 @@ describe('観測値の一覧の計測日時の順（索引）', () => {
     await repositories.observations.saveMany(makeObservations(3));
 
     await expect(repositories.observations.query({}, { limit: 5, cursor: '!!' })).rejects.toThrow(
-      'cursor が不正です',
+      'cursor が不正です。',
     );
   });
 });

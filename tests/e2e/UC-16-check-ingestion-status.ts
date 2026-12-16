@@ -1080,7 +1080,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     // 設備の「接続設定」のダイアログで、その設備の接続テストを行う
     const robotResult = await testEquipmentConnection(page, ROBOT_ID);
 
-    await expect(robotResult).toHaveText('接続できました');
+    await expect(robotResult).toHaveText('接続できました。');
     await expect(page.getByTestId('connection-settings-target')).toContainText(ROBOT_ID);
     // 取り込み状況へ戻っても、表には、接続テストの結果を示さない
     await openIngestion(page);

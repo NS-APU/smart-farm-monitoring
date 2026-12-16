@@ -406,7 +406,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
       'PUT /viewpoints/environmentalAdaptability/criteria': (request) => {
         if (request.ifMatch === '"etag-1"') {
           latest = 'other';
-          return errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください');
+          return errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。');
         }
         return jsonResponse(OTHER);
       },
@@ -418,7 +418,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
 
     const conflict = await screen.findByTestId('criteria-conflict');
     expect(conflict.getAttribute('role')).toBe('alert');
-    expect(conflict.textContent).toContain('他の管理者が変更しました。読み込み直してください');
+    expect(conflict.textContent).toContain('他の管理者が変更しました。読み込み直してください。');
     expect(screen.queryByTestId('criteria-notice')).toBeNull();
 
     fireEvent.click(within(conflict).getByRole('button', { name: '読み込み直す' }));
@@ -440,7 +440,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
     renderApp(PATH, {
       'GET /viewpoints/environmentalAdaptability/criteria': () => versioned(CHANGED, '"etag-2"'),
       'POST /viewpoints/environmentalAdaptability/criteria/reset': () =>
-        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください'),
+        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。'),
     });
     await screen.findByTestId('criteria-state');
 

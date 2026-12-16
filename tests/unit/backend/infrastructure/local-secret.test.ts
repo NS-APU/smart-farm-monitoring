@@ -52,13 +52,13 @@ describe('メモリの SecretPort', () => {
   it('不正な参照名・空の値・4 KB を超える値は、拒否する（パラメータストアと同じ規則）', async () => {
     const secrets = createMemorySecretPort();
 
-    await expect(secrets.get('../x')).rejects.toThrow('秘密情報の参照名が正しくありません');
-    await expect(secrets.set('A', 'v')).rejects.toThrow('秘密情報の参照名が正しくありません');
+    await expect(secrets.get('../x')).rejects.toThrow('秘密情報の参照名が正しくありません。');
+    await expect(secrets.set('A', 'v')).rejects.toThrow('秘密情報の参照名が正しくありません。');
     await expect(secrets.set('file-server/robot', '')).rejects.toThrow(
-      '秘密情報の値が正しくありません',
+      '秘密情報の値が正しくありません。',
     );
     await expect(secrets.set('file-server/robot', 'x'.repeat(4097))).rejects.toThrow(
-      '秘密情報の値が正しくありません',
+      '秘密情報の値が正しくありません。',
     );
   });
 });
@@ -119,7 +119,7 @@ describe('SecretPort の削除（設備の削除。D-28）', () => {
 
   it('不正な参照名は、拒否する', async () => {
     await expect(createMemorySecretPort().delete('../x')).rejects.toThrow(
-      '秘密情報の参照名が正しくありません',
+      '秘密情報の参照名が正しくありません。',
     );
   });
 });

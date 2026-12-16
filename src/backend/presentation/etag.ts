@@ -22,9 +22,9 @@ function etagOf(text: string): string {
 }
 
 /** 他の管理者が先に変更したとき（If-Match が現在の版と一致しない）のメッセージ。画面にも、そのまま示す。 */
-const STALE_VERSION_MESSAGE = '他の管理者が変更しました。読み込み直してください';
+const STALE_VERSION_MESSAGE = '他の管理者が変更しました。読み込み直してください。';
 const IF_MATCH_REQUIRED_MESSAGE =
-  '更新するには、読み込んだ時点の版（If-Match ヘッダー）の指定が必要です';
+  '更新するには、読み込んだ時点の版（If-Match ヘッダー）の指定が必要です。';
 
 /**
  * 更新の条件（版つき更新）: If-Match が、現在の内容の版（ETag）と一致しなければ、更新しない。

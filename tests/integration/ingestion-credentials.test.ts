@@ -240,7 +240,7 @@ describe('登録（書き込み専用）', () => {
     expect((before as { ok: boolean; message: string }).message).toContain(
       '認証情報が設定されていません',
     );
-    expect(after).toEqual({ ok: true, message: '接続できました' });
+    expect(after).toEqual({ ok: true, message: '接続できました。' });
     expect(seen).toHaveLength(1);
   });
 });

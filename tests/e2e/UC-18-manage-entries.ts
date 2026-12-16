@@ -706,7 +706,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await editor(page).getByRole('button', { name: '保存', exact: true }).click();
 
     await expect(editor(page).getByRole('alert').first()).toContainText(
-      '同じ計測日時の入力がすでにあります',
+      '同じ計測日時の入力がすでにあります。',
     );
     await expect(notice(page)).toHaveCount(0);
   });

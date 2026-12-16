@@ -635,7 +635,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先の URL は、�
     await panel.getByLabel('連携を有効にする').check();
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
 
-    await expect(panel.getByText('接続先を設定してから、有効にしてください')).toBeVisible();
+    await expect(panel.getByText('接続先を設定してから、有効にしてください。')).toBeVisible();
   });
 
   test('スマートフォン幅（375px）でも、設定のダイアログが、横にはみ出さない', async ({

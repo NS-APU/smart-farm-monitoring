@@ -61,7 +61,7 @@ describe('buildTestPushPayload（テスト通知の本文。SC-15-2）', () => {
 
     expect(payload).toEqual({
       title: 'テスト通知',
-      message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています',
+      message: 'これは、通知の設定の確認のための、テスト通知です。この端末に届いています。',
       notificationId: 'test',
     });
     expect(PushPayloadSchema.safeParse(payload).success).toBe(true);

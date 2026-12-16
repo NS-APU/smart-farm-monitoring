@@ -261,7 +261,7 @@ describe('連携先の設定の保存', () => {
       routes(settingsResponse(), {
         'PUT /federation/settings': () =>
           errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
-            { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
+            { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください。' },
           ]),
       }),
     );
@@ -271,7 +271,7 @@ describe('連携先の設定の保存', () => {
     fireEvent.click(within(scope).getByRole('button', { name: '連携先の設定を保存' }));
 
     expect(
-      await within(scope).findByText('接続先を設定してから、有効にしてください'),
+      await within(scope).findByText('接続先を設定してから、有効にしてください。'),
     ).toBeDefined();
   });
 });
@@ -285,7 +285,7 @@ describe('接続の確認', () => {
         'POST /federation/test': () =>
           jsonResponse(
             ok
-              ? { ok: true, message: '農業情報基盤に接続できました' }
+              ? { ok: true, message: '農業情報基盤に接続できました。' }
               : { ok: false, message: '農業情報基盤に接続できません' },
           ),
       }),
@@ -294,7 +294,7 @@ describe('接続の確認', () => {
 
     fireEvent.click(within(scope).getByRole('button', { name: '接続を確認' }));
     const success = await within(scope).findByTestId('federation-test-result');
-    expect(success.textContent).toContain('農業情報基盤に接続できました');
+    expect(success.textContent).toContain('農業情報基盤に接続できました。');
     expect(success.className).toContain('form-success');
 
     ok = false;
@@ -348,7 +348,7 @@ describe('連携先の設定のダイアログ', () => {
       routes(settingsResponse(), {
         'PUT /federation/settings': () =>
           errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
-            { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
+            { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください。' },
           ]),
       }),
     );
@@ -358,7 +358,7 @@ describe('連携先の設定のダイアログ', () => {
     fireEvent.click(within(scope).getByRole('button', { name: '連携先の設定を保存' }));
 
     expect(
-      await within(scope).findByText('接続先を設定してから、有効にしてください'),
+      await within(scope).findByText('接続先を設定してから、有効にしてください。'),
     ).toBeDefined();
     expect(screen.getByRole('dialog', { name: '連携先の設定' })).toBeDefined();
     expect(screen.queryByTestId('federation-settings-result')).toBeNull();
