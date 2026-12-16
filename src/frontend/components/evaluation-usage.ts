@@ -23,6 +23,6 @@ export function usageReasonText(usage: EvaluationUsage): string {
     ? MESSAGES.entry.usagePartial(usage.autoPriorityPeriods.map(usagePeriodLabel).join('・'))
     : MESSAGES.entry.usageNotUsed;
   return usage.autoPriorityPeriods.some((period) => period.horizon === 'SHORT')
-    ? `${reason}（${MESSAGES.entry.usageShortApproximation}）`
+    ? `${reason.replace(/。$/u, '')}（${MESSAGES.entry.usageShortApproximation}）。`
     : reason;
 }

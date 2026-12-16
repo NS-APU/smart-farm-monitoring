@@ -195,14 +195,14 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
 
   it('通知がなければ、その旨を表示する。既読状態が既定（未読）のときは、未読の通知がない旨を表示する', async () => {
     renderApp('/notifications?readState=ALL', { 'GET /notifications': listOf([]) });
-    expect(await screen.findByText('通知はありません')).toBeDefined();
+    expect(await screen.findByText('通知はありません。')).toBeDefined();
   });
 
   it('絞り込み中で通知がなければ、「条件に合う通知はありません」', async () => {
     renderApp('/notifications?kind=INGESTION_FAILURE&readState=READ', {
       'GET /notifications': listOf([]),
     });
-    expect(await screen.findByText('条件に合う通知はありません')).toBeDefined();
+    expect(await screen.findByText('条件に合う通知はありません。')).toBeDefined();
   });
 
   it('種別・既読状態の選択は、URL のクエリと、API のクエリに反映される。不正なクエリの値は、無視する', async () => {
@@ -647,7 +647,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
       'GET /notifications': listOf([]),
     });
 
-    expect(await screen.findByText('未読の通知はありません')).toBeDefined();
+    expect(await screen.findByText('未読の通知はありません。')).toBeDefined();
     expect(screen.getByLabelText<HTMLSelectElement>('既読状態').value).toBe('UNREAD');
     expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('readState')).toBe('UNREAD');
     expect(
@@ -664,7 +664,7 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
     await waitFor(() => {
       expect(callsOf(calls, 'GET', '/notifications').at(-1)?.query.get('readState')).toBeNull();
     });
-    expect(await screen.findByText('通知はありません')).toBeDefined();
+    expect(await screen.findByText('通知はありません。')).toBeDefined();
 
     fireEvent.change(screen.getByLabelText('既読状態'), { target: { value: 'UNREAD' } });
     await waitFor(() => {

@@ -43,7 +43,7 @@
 - 検証内容: ログも連携の記録もない初期状態の表示。
 - 前提: `prepareApp` のみ（取り込みなし）。`openStatus`。
 - 操作: なし（表示の確認）。
-- 期待結果: `ingestion-logs-empty` が `取り込みのログはありません`。`federation-logs-empty` が `連携の記録はありません`。連携キューの待機（`queue-PENDING`）が `0`。
+- 期待結果: `ingestion-logs-empty` が `取り込みのログはありません。`。`federation-logs-empty` が `連携の記録はありません。`。連携キューの待機（`queue-PENDING`）が `0`。
 - 観点: 境界（0 件）。
 - データ: なし（初期状態）。
 

@@ -153,7 +153,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await save(page).click();
 
     // 3. 保存し、変更済みであることを識別できる
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(state(page)).toContainText('変更済み');
     await expect(state(page)).toContainText('最終変更');
     // 変更者は、「ユーザー名（ID）」（SC-07-7）
@@ -208,7 +208,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
 
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(state(page)).toContainText('既定値');
     await expect(card(page, 'temperatureCelsius').getByLabel('正常上限（未満で正常）')).toHaveValue(
       '25',
@@ -238,7 +238,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await rate.getByLabel('注意下限（未満で注意）').fill('93');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(state(page)).toContainText('変更済み');
     await expect(state(page)).not.toContainText('版');
     await expect.poll(() => storedVersion(request, 'harvestAccuracy')).toBe('CUSTOM-2');
@@ -452,7 +452,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
     await card(page, 'temperatureCelsius').getByLabel('異常下限（未満で異常）').fill('-5.5');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
   });
 
   const labels: readonly { name: string; value: string; ok: boolean }[] = [
@@ -476,7 +476,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
       await save(page).click();
 
       if (item.ok) {
-        await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+        await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
       } else {
         await expect(
           fieldError(page, 'marketableFruitRatePercent', 'criteria.0.label'),
@@ -511,7 +511,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
     await card(page, 'recognitionAccuracyPercent').getByLabel('注意下限（未満で注意）').fill('92');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(page.getByTestId('criterion-error-recognitionAccuracyPercent')).toHaveCount(0);
     await page.reload();
     await expect(
@@ -676,7 +676,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await openCriteria(first.page, 'harvestAccuracy', USER_B);
     await card(page, 'marketableFruitRatePercent').getByLabel('注意下限（未満で注意）').fill('93');
     await save(page).click();
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect.poll(() => storedVersion(request, 'harvestAccuracy')).toBe('CUSTOM-2');
 
     await first.page.getByRole('button', { name: '既定値へ戻す' }).click();
@@ -704,7 +704,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await expect(notice(page)).toBeVisible();
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
 
     await page.goto('/data-entry/history?targetType=criteria');
 
@@ -814,7 +814,7 @@ test.describe('権限: 編集する権限のない利用者（閲覧者）は、
     await openCriteria(page, 'harvestAccuracy', VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      '判断基準を編集する権限がありません。参照のみできます',
+      '判断基準を編集する権限がありません。参照のみできます。',
     );
     await expect(save(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: '既定値へ戻す' })).toHaveCount(0);
@@ -1311,7 +1311,7 @@ test.describe('閾値の既定値の併記（SC-13-3）', () => {
     await openCriteria(page, 'environmentalAdaptability');
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(defaults(page, 'temperatureCelsius').nth(1)).toHaveText('既定: 10℃');
     await expect(page.locator('.threshold-default-changed')).toHaveCount(0);
   });
@@ -1418,7 +1418,7 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
     await expect(previewNotice(page)).toHaveText('状態が変わる設備: 2 件');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     // 保存後のダッシュボードの状態は、確認した「変更後」（正常）と同じ
     await page.goto('/');
     await expect(
@@ -1436,12 +1436,12 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     // 変更なし
     await previewButton(page).click();
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
     await expect(page.getByTestId('criteria-preview-table')).toHaveCount(0);
     // 20℃ は、正常上限を 22℃ にしても、正常のまま
     await normalUpper(page).fill('22');
     await previewButton(page).click();
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
   });
 
   test('状態が「不明」の設備（観測値がない）は、閾値を変えても「不明」のままで、変わる設備に含めない。その旨と件数を示す', async ({
@@ -1456,7 +1456,7 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     await previewButton(page).click();
 
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
     await expect(page.getByTestId('criteria-preview-unknown')).toContainText('「不明」のまま');
     await expect(page.getByTestId('criteria-preview-unknown')).toContainText('2 件');
   });

@@ -60,8 +60,9 @@ function EmptyLine(props: { readonly unknownNames: readonly string[] }): ReactNo
     <p className="actions-empty" data-testid="actions-empty">
       <Icon name={hasUnknown ? 'info' : 'check'} size={18} />
       <span>
-        {dashboard.actionsEmpty}
-        {hasUnknown ? dashboard.actionsUnknownViewpoints(props.unknownNames) : null}
+        {hasUnknown
+          ? dashboard.actionsEmptyWithUnknown(props.unknownNames)
+          : dashboard.actionsEmpty}
       </span>
     </p>
   );

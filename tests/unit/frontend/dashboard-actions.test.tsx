@@ -563,7 +563,7 @@ describe('0 件のとき', () => {
     const actions = await band();
 
     const empty = within(actions).getByTestId('actions-empty');
-    expect(empty.textContent).toBe('対応が必要な重点観点はありません');
+    expect(empty.textContent).toBe('対応が必要な重点観点はありません。');
     expect(empty.querySelector('[data-icon="check"]')).not.toBeNull();
     expect(within(actions).queryAllByRole('listitem')).toHaveLength(0);
     expect(
@@ -588,7 +588,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
     );
     // 不明の観点があるときは、「問題なし」を思わせるチェックでなく、中立の情報のアイコン
     expect(empty.querySelector('[data-icon="info"]')).not.toBeNull();
@@ -608,7 +608,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）。',
     );
   });
 

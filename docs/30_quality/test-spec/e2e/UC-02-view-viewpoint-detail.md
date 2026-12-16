@@ -149,7 +149,7 @@
 - 検証内容: 評価が一度も行われていないときの表示。
 - 前提: `prepare` のみ（観測値の投入なし）。
 - 操作: `/viewpoints/harvestAccuracy` を開き、`loginViaUi` でログインする。
-- 期待結果: 診断の欄（`diagnosis`）と、「期間の評価」の欄（`diagnosis-period`）に「まだ評価されていません」。レイアウトの検査あり（shot。`detail-not-evaluated`）。
+- 期待結果: 診断の欄（`diagnosis`）と、「期間の評価」の欄（`diagnosis-period`）に「まだ評価されていません。」。レイアウトの検査あり（shot。`detail-not-evaluated`）。
 - 観点: 欠損（評価前）。
 - データ: 観測値なし。
 

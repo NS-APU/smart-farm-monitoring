@@ -11,5 +11,10 @@ export function withEvaluationNote(
   message: string,
   evaluation: EvaluationWriteState | undefined,
 ): string {
-  return evaluation === 'DEFERRED' ? `${message}。${MESSAGES.form.evaluationDeferred}` : message;
+  if (evaluation !== 'DEFERRED') {
+    return message;
+  }
+  // 結果の通知は、文末が「。」で終わる。二重にならないようにつなぐ
+  const head = message.endsWith('。') ? message : `${message}。`;
+  return `${head}${MESSAGES.form.evaluationDeferred}`;
 }

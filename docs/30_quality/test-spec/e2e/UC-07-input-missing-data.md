@@ -28,7 +28,7 @@
 - 検証内容: 基本フロー 1〜5。保存すると、環境適応性の評価に反映され、計測データに手動入力として残る。
 - 前提: `prepareApp`、`openEntry`。
 - 操作: 設備 `SENSOR-01`・カテゴリ `ENVIRONMENT` を選ぶ。計測日時 `2026-10-09T11:00`・温度 27・湿度 60・照度 30000・CO2濃度 900・備考「センサーが取得できなかった時間帯を、現場の温湿度計から補った」を入力して「保存する」。メニュー「計測データ」を開く。
-- 期待結果: カテゴリを選んだ後、項目欄のテキストボックスが 4 件（shot: `uc07-form`）。保存後、`entry-result` が「保存しました」を含み、関連観点の「期間の評価」（`related-period-environmentalAdaptability`）のバッジが「注意」（温度 27℃。shot: `uc07-saved`）。計測データの行（`measurement-row`）が 1 件で、「手動入力」と「環境センサー1」を含み、その中の項目（`measurement-item`）が 4 件。「温度」の項目が「27℃」を含む（shot: `uc07-observations`）。レイアウトの検査あり。
+- 期待結果: カテゴリを選んだ後、項目欄のテキストボックスが 4 件（shot: `uc07-form`）。保存後、`entry-result` が「保存しました。」を含み、関連観点の「期間の評価」（`related-period-environmentalAdaptability`）のバッジが「注意」（温度 27℃。shot: `uc07-saved`）。計測データの行（`measurement-row`）が 1 件で、「手動入力」と「環境センサー1」を含み、その中の項目（`measurement-item`）が 4 件。「温度」の項目が「27℃」を含む（shot: `uc07-observations`）。レイアウトの検査あり。
 - 観点: 通常ケース（注意）。
 - データ: 温度 27℃・湿度 60%・照度 30000・CO2濃度 900。
 
@@ -174,7 +174,7 @@ E07-012〜E07-018 は for ループで生成された同じ手順。`prepareApp`
 - 検証内容: 閲覧者（ロール viewer）は、画面でも API でも入力できない。
 - 前提: `prepareApp`。`addUser`（`POST /users`）で閲覧者（userId `e2e-viewer`、userName `E2E閲覧者`、ロール viewer）を追加する。ブラウザの時計を固定。
 - 操作: 閲覧者でログインして `/data-entry` を開く。閲覧者のトークンを `POST /api/v1/auth/login` で取得し、`POST /api/v1/manual-entries`（設備 ROBOT-01・カテゴリ FAILURE・計測日時 1 時間前・故障回数 1）を呼ぶ。E2E ユーザーで `GET /manual-entries` を呼ぶ。
-- 期待結果: `permission-notice` の文言が「この操作を行う権限がありません」。本文に、ボタン「保存する」が 0 件。`POST /manual-entries` の応答が 403。E2E ユーザーの `GET /manual-entries` が成功（ok）。
+- 期待結果: `permission-notice` の文言が「この操作を行う権限がありません。」。本文に、ボタン「保存する」が 0 件。`POST /manual-entries` の応答が 403。E2E ユーザーの `GET /manual-entries` が成功（ok）。
 - 観点: 権限なし（ロール viewer）。
 - データ: 閲覧者 `e2e-viewer`。
 

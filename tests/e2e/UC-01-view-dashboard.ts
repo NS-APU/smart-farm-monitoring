@@ -906,7 +906,7 @@ test.describe('古いデータで判定した「現在」: 本日の最新の値
       '古いデータ',
     );
     await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveText(
-      'この値は 11:40 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
+      'この値は 11:40 の記録です（古いデータのため、設備の今の状態と違う可能性があります）。',
     );
     await expect(current.getByTestId('current-environmentalAdaptability-basis')).toHaveText(
       '最新の値（11:40 の記録）',
@@ -1870,7 +1870,7 @@ test.describe('「収穫の情報」の帯（ADR-0028 の D-3）', () => {
     const band = page.getByTestId('band-harvest');
     await expect(band.getByTestId('harvest-today-value')).toHaveText('—');
     await expect(band.getByTestId('harvest-month-value')).toHaveText('—');
-    await expect(band.getByTestId('harvest-today-empty')).toHaveText('本日の記録がありません');
+    await expect(band.getByTestId('harvest-today-empty')).toHaveText('本日の記録がありません。');
     await expect(band.getByTestId('harvest-forecast')).toHaveText(
       '今月の見込み —（データが足りないため）',
     );
@@ -2572,7 +2572,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
       '推奨アクション',
     );
-    await expect(empty).toHaveText('対応が必要な重点観点はありません');
+    await expect(empty).toHaveText('対応が必要な重点観点はありません。');
     await expect(empty.locator('svg')).toBeVisible();
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty');
@@ -2588,7 +2588,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await openDashboard(page);
 
     await expect(page.getByTestId('actions-empty')).toHaveText(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
     );
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty-unknown');

@@ -327,7 +327,7 @@ describe('「現在」セクション（重点 2 観点の大きなカード）'
 
     expect(within(element).getByText('不明')).toBeDefined();
     expect(element.className).toContain('status-border-unknown');
-    expect(within(element).getByText('まだ評価されていません')).toBeDefined();
+    expect(within(element).getByText('まだ評価されていません。')).toBeDefined();
     // 評価がないため、診断・推奨アクション・記録のリンクは、ない
     expect(element.querySelector('.action')).toBeNull();
     expect(within(element).queryByText('対応の結果を記録する')).toBeNull();
@@ -350,7 +350,7 @@ describe('「現在」セクション（重点 2 観点の大きなカード）'
 
 describe('古いデータで判定した「現在」: 注記とタグ「古いデータ」を示す（判定は、新しい値と同じ）', () => {
   const STALE_NOTE =
-    'この値は 11:00 の記録です（古いデータのため、設備の今の状態と違う可能性があります）';
+    'この値は 11:00 の記録です（古いデータのため、設備の今の状態と違う可能性があります）。';
 
   /** 古いデータで判定した「現在」: 状態は判定した状態（注意）。値は、本日の最新の記録（11:00 JST）。判定の印も付く。 */
   function staleCurrent(overrides: Parameters<typeof currentResult>[0] = {}) {

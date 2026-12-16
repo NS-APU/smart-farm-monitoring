@@ -2061,7 +2061,7 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
     const current = await screen.findByTestId('diagnosis-current');
 
     expect(within(current).getByTestId('current-cumulative-note').textContent).toBe(
-      '最新の累積値です（累積の基準は、提供元に確認中）',
+      '最新の累積値です（累積の基準は、提供元に確認中）。',
     );
     expect(screen.getByTestId('diagnosis-period').textContent).not.toContain('最新の累積値です');
     speed.unmount();
@@ -2126,7 +2126,7 @@ describe('観点の詳細: 古いデータで判定した「現在」の、注�
     const current = await screen.findByTestId('diagnosis-current');
 
     expect(within(current).getByTestId('current-stale-note').textContent).toBe(
-      'この値は 12:05 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
+      'この値は 12:05 の記録です（古いデータのため、設備の今の状態と違う可能性があります）。',
     );
     const tag = within(current).getByTestId('diagnosis-current-stale-tag');
     expect(tag.textContent).toBe('古いデータ');

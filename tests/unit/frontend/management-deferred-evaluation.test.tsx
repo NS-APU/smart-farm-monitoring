@@ -12,7 +12,7 @@ import { equipmentTree, jsonResponse } from '../../support/frontend.ts';
 import { STATUS_CODES_RESPONSE } from '../../support/viewpoint-fixtures.ts';
 import { at, callsOf, renderApp } from '../../support/management-frontend.ts';
 
-const NOTE = '評価の更新は、定期の評価で行われ、反映には、数分かかります';
+const NOTE = '評価の更新は、定期の評価で行われ、反映には、数分かかります。';
 
 /** ステータスコードの区画は、収穫速度の判断基準の編集の画面の中にある。 */
 const HARVEST_SPEED_CRITERIA = {
@@ -51,8 +51,8 @@ async function confirmDeleteByName(name: string): Promise<void> {
 describe('withEvaluationNote（評価の状態に応じた補足）', () => {
   it('DEFERRED のときだけ、メッセージの後に、定期の評価で行われる旨を加える。DONE・項目なしは、そのまま', () => {
     expect(withEvaluationNote('登録しました', 'DEFERRED')).toBe(`登録しました。${NOTE}`);
-    expect(withEvaluationNote('登録しました', 'DONE')).toBe('登録しました');
-    expect(withEvaluationNote('登録しました', undefined)).toBe('登録しました');
+    expect(withEvaluationNote('登録しました。', 'DONE')).toBe('登録しました。');
+    expect(withEvaluationNote('登録しました。', undefined)).toBe('登録しました。');
   });
 });
 
@@ -93,7 +93,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
       within(await screen.findByTestId('equipment-edit')).getByRole('button', { name: '保存' }),
     );
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
   });
 
   it('ハウスの登録: DEFERRED なら、定期の評価で行われる旨を示す', async () => {
@@ -148,7 +148,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
       }),
     );
     await confirmDeleteByName('環境センサー1');
-    await screen.findByText('削除を始めました。データの削除には、数分かかることがあります');
+    await screen.findByText('削除を始めました。データの削除には、数分かかることがあります。');
   });
 });
 
@@ -200,7 +200,7 @@ describe('ステータスコードの保存後のメッセージ（SC-12）', ()
 
     state = 'DONE';
     await edit();
-    await screen.findByText('修正しました');
+    await screen.findByText('修正しました。');
   });
 
   it('削除: DEFERRED なら、定期の評価で行われる旨を示す', async () => {
@@ -257,7 +257,7 @@ describe('判断基準の保存後のメッセージ（SC-13。SC-13-8）', () =
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criteria-notice')).textContent).toBe(
-      '保存しました。現在の評価を更新しました',
+      '保存しました。現在の評価を更新しました。',
     );
   });
 
@@ -285,6 +285,6 @@ describe('判断基準の保存後のメッセージ（SC-13。SC-13-8）', () =
 
     evaluation = 'DONE';
     await reset();
-    await screen.findByText('既定値へ戻しました');
+    await screen.findByText('既定値へ戻しました。');
   });
 });

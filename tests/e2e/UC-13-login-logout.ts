@@ -34,7 +34,7 @@ import { E2E_USER } from './support/e2e-user.ts';
 import { changePasswordViaUi, loginViaUi, resetBackend } from './support/helpers.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
-const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません';
+const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません。';
 // ロック時の文言: 待ち時間は、設定の時間（既定は 15 分）から作る。解除できないときは、管理者に連絡する旨を添える（SC-01-3）
 const LOCKED_MESSAGE =
   'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください';
@@ -825,12 +825,12 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await page.getByLabel('新しいパスワード（確認）').fill('Other-Passw0rd-1');
     await page.getByRole('button', { name: 'パスワードを変更する' }).click();
     await expect(page.locator('[data-field="confirmPassword"] .field-error')).toHaveText(
-      '新しいパスワード（確認）が一致しません',
+      '新しいパスワード（確認）が一致しません。',
     );
 
     await changePasswordViaUi(page, TEMPORARY, TEMPORARY);
     await expect(page.locator('[data-field="newPassword"] .field-error')).toHaveText(
-      '新しいパスワードは、現在のパスワードと違うものにしてください',
+      '新しいパスワードは、現在のパスワードと違うものにしてください。',
     );
     // 変更されていない: 管理者が決めたパスワードで、ログインできる
     await expect(heading(page)).toBeVisible();
@@ -887,7 +887,7 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await changePasswordViaUi(page, TEMPORARY, OWN);
 
     // この端末は、新しいセッションで、結果を示す（画面は、ダッシュボードのまま）
-    await expect(page.getByTestId('password-change-done')).toHaveText('パスワードを変更しました');
+    await expect(page.getByTestId('password-change-done')).toHaveText('パスワードを変更しました。');
     await expect(page.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('password-change-result')).toHaveCount(0);

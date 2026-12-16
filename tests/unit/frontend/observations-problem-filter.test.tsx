@@ -73,7 +73,7 @@ describe('「問題あり」の絞り込みの入力欄', () => {
 
     expect((checkbox as HTMLInputElement).checked).toBe(false);
     expect(screen.getByTestId('observations-problem-note').textContent).toBe(
-      '期間は 31 日以内。多いときは、期間を狭めてください',
+      '期間は 31 日以内。多いときは、期間を狭めてください。',
     );
     expect(screen.queryByTestId('filter-active-count')).toBeNull();
     // 選んでいないときは、手動の「更新」も、自動で更新しない旨の案内も、示さない
@@ -186,7 +186,7 @@ describe('「問題あり」は、期間（31 日以内）が必須', () => {
     });
 
     expect((await screen.findByTestId('observations-empty')).textContent).toBe(
-      '該当するデータはありません',
+      '該当するデータはありません。',
     );
   });
 

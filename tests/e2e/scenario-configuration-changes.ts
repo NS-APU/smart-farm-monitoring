@@ -63,7 +63,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await addForm.getByLabel('カテゴリ').selectOption('CAUTION');
     await addForm.getByLabel('説明').fill('充電のため、収穫を待っている');
     await addForm.getByRole('button', { name: '登録する' }).click();
-    await expect(page.getByTestId('status-codes-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('status-codes-notice')).toHaveText('登録しました。');
 
     // UC-15・UC-08: Aが、そのコードを含むロボットデータを、即時取得で取り込む
     const fields = {
@@ -110,7 +110,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       .click();
     await page.getByTestId('status-code-edit').getByLabel('カテゴリ').selectOption('ERROR');
     await page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click();
-    await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました');
+    await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました。');
 
     // UC-01・UC-10・UC-22: Bの画面は、異常になり、異常の通知が届く
     const unreadBefore = Number(await unreadBadge(b.page).textContent());
@@ -140,7 +140,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       .click();
     await page.getByTestId('equipment-edit').getByLabel('名称').fill('改名ロボット');
     await page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click();
-    await expect(page.getByTestId('equipment-notice')).toHaveText('修正しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('修正しました。');
 
     // UC-20・UC-22: Bの設備の選択・一覧・通知に、新しい名称が現れる
     await b.page.reload();
@@ -165,7 +165,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await page.getByTestId('confirm-typed-input').fill('改名ロボット');
     await confirmDialog(page, '削除');
     await expect(page.getByTestId('equipment-notice')).toHaveText(
-      '削除を始めました。データの削除には、数分かかることがあります',
+      '削除を始めました。データの削除には、数分かかることがあります。',
     );
 
     // UC-01・UC-20: Bの設備の選択から外れ、ハウスの収穫速度は、評価の対象がなくなって不明になる。設備のデータは、一覧にも出ない

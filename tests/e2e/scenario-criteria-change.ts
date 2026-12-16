@@ -93,7 +93,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await openCriteria(page, 'environmentalAdaptability');
     await criterion(page, 'temperatureCelsius').getByLabel('正常上限（未満で正常）').fill('30');
     await saveButton(page).click();
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(page.getByTestId('criteria-state')).toContainText('変更済み');
     await expect(page.getByTestId('criteria-state')).not.toContainText('版');
     // SC-13-3: 保存した正常上限（30℃）は、既定（25℃）と違うため、「変更済み」と強調する
@@ -173,7 +173,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await openCriteria(page, 'environmentalAdaptability');
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(page.getByTestId('criteria-state')).toContainText('既定値');
     // SC-13-3: 既定値へ戻すと、強調は消える
     await expect(

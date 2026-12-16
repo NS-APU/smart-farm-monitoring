@@ -747,7 +747,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       act: () => page.getByRole('button', { name: '保存する' }).click(),
       respond: () =>
         expect(page.getByTestId('criteria-notice')).toHaveText(
-          '保存しました。現在の評価を更新しました',
+          '保存しました。現在の評価を更新しました。',
         ),
     },
   );
@@ -759,7 +759,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .getByRole('button', { name: '既定値へ戻す', exact: true })
         .click();
     },
-    respond: () => expect(page.getByTestId('criteria-notice')).toHaveText('既定値へ戻しました'),
+    respond: () => expect(page.getByTestId('criteria-notice')).toHaveText('既定値へ戻しました。'),
   });
   await menu('ダッシュボード').click();
   await expectDashboardShown(page);
@@ -851,7 +851,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .getByRole('button', { name: '保存', exact: true })
         .click(),
     respond: () =>
-      expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました'),
+      expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。'),
   });
   await menu('取り込み状況').click();
   await ingestionShown();
@@ -1179,7 +1179,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => facilityForm.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(equipmentNotice).toHaveText('登録しました'),
+      respond: () => expect(equipmentNotice).toHaveText('登録しました。'),
     },
   );
   for (const [type, id, name, externalId] of [
@@ -1216,7 +1216,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByTestId('equipment-edit').getByLabel('名称').fill('負荷試験の追加ロボット（改）');
   await m('UC-12', 'ロボットの名称を変更して「保存」を押す', '設備（SC-10）', 'operation', {
     act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
-    respond: () => expect(equipmentNotice).toHaveText('修正しました'),
+    respond: () => expect(equipmentNotice).toHaveText('修正しました。'),
   });
   // 設備ごとの接続: 「接続設定」のダイアログで、取り込みの設定と、接続（ホスト名・ポート）を入力して保存する（取り込みの設定を保存してから、接続を保存する）
   await m('UC-12', '追加したロボットの「接続設定」を押す', '設備（SC-10）', 'screen', {
@@ -1243,7 +1243,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
           .getByTestId('connection-settings')
           .getByRole('button', { name: '保存', exact: true })
           .click(),
-      respond: () => expect(equipmentNotice).toHaveText('接続設定を保存しました'),
+      respond: () => expect(equipmentNotice).toHaveText('接続設定を保存しました。'),
     },
   );
   await m(
@@ -1267,7 +1267,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       },
       respond: async () => {
         await expect(equipmentNotice).toHaveText(
-          '削除を始めました。データの削除には、数分かかることがあります',
+          '削除を始めました。データの削除には、数分かかることがあります。',
         );
         await expect(equipmentRows.filter({ hasText: 'ROBOT-ADDED' })).toHaveCount(0);
       },
@@ -1306,7 +1306,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => codeAdd.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(codeNotice).toHaveText('登録しました'),
+      respond: () => expect(codeNotice).toHaveText('登録しました。'),
     },
   );
   await m('UC-17', '登録したコードの「修正」を押す', 'ステータスコード（SC-12）', 'screen', {
@@ -1326,7 +1326,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click(),
-      respond: () => expect(codeNotice).toHaveText('修正しました'),
+      respond: () => expect(codeNotice).toHaveText('修正しました。'),
     },
   );
   await m(
@@ -1346,7 +1346,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
           .click();
       },
       respond: async () => {
-        await expect(codeNotice).toHaveText('削除しました');
+        await expect(codeNotice).toHaveText('削除しました。');
         await expect(codeRows.filter({ hasText: 'STRESS_NEW_CODE' })).toHaveCount(0);
       },
     },
@@ -1384,7 +1384,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => userAdd.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(userNotice).toHaveText('登録しました'),
+      respond: () => expect(userNotice).toHaveText('登録しました。'),
     },
   );
   const addedRow = page.locator('[data-testid="user-row"][data-user-id="stress-added-user"]');
@@ -1395,7 +1395,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByTestId('user-edit').getByLabel('ユーザー名').fill('負荷試験の追加ユーザー（改）');
   await m('UC-14', 'ユーザー名を変更して「保存」を押す', 'ユーザー（SC-14）', 'operation', {
     act: () => page.getByTestId('user-edit').getByRole('button', { name: '保存' }).click(),
-    respond: () => expect(userNotice).toHaveText('修正しました'),
+    respond: () => expect(userNotice).toHaveText('修正しました。'),
   });
   await m(
     'UC-14',
@@ -1411,7 +1411,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
           .click();
       },
       respond: async () => {
-        await expect(userNotice).toHaveText('削除しました');
+        await expect(userNotice).toHaveText('削除しました。');
         await expect(userRows.filter({ hasText: 'stress-added-user' })).toHaveCount(0);
       },
     },

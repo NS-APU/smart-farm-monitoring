@@ -127,7 +127,7 @@ const unsetNote = (page: Page) => page.getByTestId('equipment-connection-unset')
 const credentialsBox = (page: Page) => page.getByTestId('equipment-credentials');
 const credentialsStatus = (page: Page) => page.getByTestId('equipment-credentials-status');
 const notice = (page: Page) => page.getByTestId('equipment-notice');
-const SAVED_NOTICE = '接続設定を保存しました';
+const SAVED_NOTICE = '接続設定を保存しました。';
 
 /** 設備（ロボット）に、取得するファイルのパスを設定する（取得するファイルは、設備ごと。ADR-0023）。 */
 async function setRobotFilePath(request: APIRequestContext, sourceFilePath: string): Promise<void> {
@@ -530,7 +530,7 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
     await credentials.getByLabel('パスワード').fill(DUMMY_PASSWORD);
     await page.getByTestId('equipment-credentials-save').click();
 
-    await expect(connectionResult(page)).toHaveText('認証情報を保存しました');
+    await expect(connectionResult(page)).toHaveText('認証情報を保存しました。');
     await expect(credentialsStatus(page)).toContainText('設定済み（更新:');
     await expect(credentials.getByLabel('ユーザー名')).toHaveValue('');
     await expect(credentials.getByLabel('パスワード')).toHaveValue('');
@@ -681,7 +681,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await page.getByTestId('equipment-connection-remove').click();
     await page.getByTestId('equipment-connection-remove-yes').click();
 
-    await expect(connectionResult(page)).toHaveText('接続を未設定に戻しました');
+    await expect(connectionResult(page)).toHaveText('接続を未設定に戻しました。');
     await expect(unsetNote(page)).toBeVisible();
     await expect(host(page)).toHaveValue('');
     await expect(page.getByTestId('equipment-connection-remove')).toHaveCount(0);
@@ -704,7 +704,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
 
     await page.getByTestId('equipment-connection-remove').click();
     await page.getByTestId('equipment-connection-remove-yes').click();
-    await expect(connectionResult(page)).toHaveText('接続を未設定に戻しました');
+    await expect(connectionResult(page)).toHaveText('接続を未設定に戻しました。');
     requests.length = 0;
 
     // 取り込みの API で、ロボットだけが未設定に戻り、センサーの接続は残っている
@@ -772,7 +772,7 @@ test.describe('登録と接続設定: ファイルパス・取得間隔・接続
     await expect(page.getByTestId('equipment-connection')).toHaveCount(0);
     await expect(page.getByTestId('equipment-file-path-guide')).toHaveCount(0);
     await expect(page.getByTestId('equipment-connection-after-register')).toHaveText(
-      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します',
+      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します。',
     );
   });
 
@@ -798,7 +798,7 @@ test.describe('登録と接続設定: ファイルパス・取得間隔・接続
     await edit.getByLabel('名称').fill('改名ロボット');
     await edit.getByRole('button', { name: '保存', exact: true }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     const tree = await apiOk<{
       facilities: {
         children: {
@@ -831,7 +831,7 @@ test.describe('登録と接続設定: ファイルパス・取得間隔・接続
 
     await page.getByRole('button', { name: '登録する' }).click();
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(page.getByTestId('equipment-next-step')).toContainText('一覧の「接続設定」で');
     await openRegisteredConnection(page);
     await dialog(page).getByLabel('ファイルパス').fill(FILE_PATH);

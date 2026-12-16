@@ -131,14 +131,14 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     });
     const logs = renderApp(LOGS_PATH, routes, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('facility-ingestion-empty')).textContent).toBe(
-      '閲覧できるハウスの取り込みの記録はありません',
+      '閲覧できるハウスの取り込みの記録はありません。',
     );
     logs.unmount();
 
     window.history.pushState(null, '', '/');
     renderApp(FEDERATION_PATH, routes, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('facility-federation-empty')).textContent).toBe(
-      '閲覧できるハウスの連携の記録はありません',
+      '閲覧できるハウスの連携の記録はありません。',
     );
   });
 
