@@ -78,14 +78,14 @@ describe('表', () => {
     renderBreakdown();
 
     const meaning = (status: string) => screen.getByTestId(`breakdown-meaning-${status}`);
-    expect(meaning('NORMAL').textContent).toBe('判断基準を満たしています');
+    expect(meaning('NORMAL').textContent).toBe('判断基準を満たしています。');
     expect(meaning('CAUTION').textContent).toBe(
-      '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
+      '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です。',
     );
     expect(meaning('ERROR').textContent).toBe(
-      '判断基準を満たしていません。農作業者の対応が必要です',
+      '判断基準を満たしていません。農作業者の対応が必要です。',
     );
-    expect(meaning('UNKNOWN').textContent).toBe('評価に必要なデータが足りず、評価できません');
+    expect(meaning('UNKNOWN').textContent).toBe('評価に必要なデータが足りず、評価できません。');
     for (const status of ['NORMAL', 'CAUTION', 'ERROR', 'UNKNOWN']) {
       expect(row(status).contains(meaning(status))).toBe(true);
       expect(meaning(status).tagName).toBe('TD');

@@ -93,10 +93,10 @@ describe('ダッシュボード（SC-02-7）: 状態の凡例は、廃止した�
     expect(screen.queryByRole('button', { name: '状態の見かた' })).toBeNull();
     expect(screen.queryByTestId('status-legend-body')).toBeNull();
     expect(screen.getByTestId('breakdown-meaning-NORMAL').textContent).toBe(
-      '判断基準を満たしています',
+      '判断基準を満たしています。',
     );
     expect(screen.getByTestId('breakdown-meaning-UNKNOWN').textContent).toBe(
-      '評価に必要なデータが足りず、評価できません',
+      '評価に必要なデータが足りず、評価できません。',
     );
   });
 });

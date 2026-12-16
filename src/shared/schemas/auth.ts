@@ -16,13 +16,13 @@ export const REFRESH_TOKEN_MAX_LENGTH = 4096;
 
 export function findPasswordPolicyViolation(password: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) {
-    return `パスワードは${PASSWORD_MIN_LENGTH}文字以上で指定してください`;
+    return `パスワードは${PASSWORD_MIN_LENGTH}文字以上で指定してください。`;
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
-    return `パスワードは${PASSWORD_MAX_LENGTH}文字以内で指定してください`;
+    return `パスワードは${PASSWORD_MAX_LENGTH}文字以内で指定してください。`;
   }
   if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-    return 'パスワードは英大文字・英小文字・数字を含めてください';
+    return 'パスワードは英大文字・英小文字・数字を含めてください。';
   }
   return null;
 }
@@ -35,11 +35,11 @@ export const PasswordSchema = z.string().superRefine((password, context) => {
 });
 
 export const LoginRequestSchema = z.object({
-  userId: z.string().min(1, 'ユーザーIDを入力してください').max(100, 'ユーザーIDが長すぎます'),
+  userId: z.string().min(1, 'ユーザーIDを入力してください。').max(100, 'ユーザーIDが長すぎます。'),
   password: z
     .string()
-    .min(1, 'パスワードを入力してください')
-    .max(PASSWORD_MAX_LENGTH, 'パスワードが長すぎます'),
+    .min(1, 'パスワードを入力してください。')
+    .max(PASSWORD_MAX_LENGTH, 'パスワードが長すぎます。'),
 });
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
@@ -52,8 +52,8 @@ export type RefreshRequest = z.infer<typeof RefreshRequestSchema>;
 export const ChangePasswordRequestSchema = z.object({
   currentPassword: z
     .string()
-    .min(1, '現在のパスワードを入力してください')
-    .max(PASSWORD_MAX_LENGTH, 'パスワードが長すぎます'),
+    .min(1, '現在のパスワードを入力してください。')
+    .max(PASSWORD_MAX_LENGTH, 'パスワードが長すぎます。'),
   newPassword: PasswordSchema,
 });
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
@@ -93,9 +93,9 @@ export type PublicUser = z.infer<typeof PublicUserSchema>;
 const UserNameSchema = z
   .string()
   .trim()
-  .min(1, 'ユーザー名は必須です')
-  .max(200, 'ユーザー名は200文字以内で指定してください');
-const RoleIdSchema = z.string().min(1, 'ロールを選択してください');
+  .min(1, 'ユーザー名は必須です。')
+  .max(200, 'ユーザー名は200文字以内で指定してください。');
+const RoleIdSchema = z.string().min(1, 'ロールを選択してください。');
 
 /** ユーザー管理の入力（FR-9.4。functional-specification.md 3.13）。 */
 export const UserCreateRequestSchema = z.object({

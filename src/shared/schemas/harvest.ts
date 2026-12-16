@@ -24,7 +24,7 @@ export const DailyHarvestRecordSchema = z.object({
     .max(HARVEST_DAILY_WINDOW_DAYS)
     .refine(
       (days) => days.every((day, index) => index === 0 || (days[index - 1]?.date ?? '') < day.date),
-      { error: '日は、日付の昇順で、重ねずに指定してください' },
+      { error: '日は、日付の昇順で、重ねずに指定してください。' },
     ),
   /** 保存した評価の日時。新しい日時が勝つ（条件つきの書き込み）。 */
   updatedAt: IsoDateTimeSchema,

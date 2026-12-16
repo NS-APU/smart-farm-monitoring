@@ -349,49 +349,49 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
       viewpointId: 'harvestSpeed',
       indicator: 'travelStoppedRatePercent',
       values: { '注意開始値（以上で注意）': '5', '異常開始値（以上で異常）': '5' },
-      message: '注意開始値は異常開始値より小さくしてください',
+      message: '注意開始値は異常開始値より小さくしてください。',
     },
     {
       name: '上限型: 注意開始値が異常開始値より大きい（12 > 10）',
       viewpointId: 'harvestSpeed',
       indicator: 'travelStoppedRatePercent',
       values: { '注意開始値（以上で注意）': '12' },
-      message: '注意開始値は異常開始値より小さくしてください',
+      message: '注意開始値は異常開始値より小さくしてください。',
     },
     {
       name: '下限型: 異常下限が注意下限と等しい（90 = 90）',
       viewpointId: 'harvestAccuracy',
       indicator: 'marketableFruitRatePercent',
       values: { '異常下限（未満で異常）': '90' },
-      message: '異常下限は注意下限より小さくしてください',
+      message: '異常下限は注意下限より小さくしてください。',
     },
     {
       name: '下限型: 異常下限が注意下限より大きい（95 > 90）',
       viewpointId: 'harvestAccuracy',
       indicator: 'marketableFruitRatePercent',
       values: { '異常下限（未満で異常）': '95' },
-      message: '異常下限は注意下限より小さくしてください',
+      message: '異常下限は注意下限より小さくしてください。',
     },
     {
       name: '範囲型: 正常下限が正常上限より大きい（30 > 25）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '正常下限（以上で正常）': '30' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
     {
       name: '範囲型: 異常上限が正常上限と等しい（25 = 25）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '異常上限（以上で異常）': '25' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
     {
       name: '範囲型: 異常下限が正常下限と等しい（10 = 10）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '異常下限（未満で異常）': '10' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
   ];
 
@@ -436,7 +436,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
 
       await expect(
         fieldError(page, 'marketableFruitRatePercent', 'criteria.0.thresholds.cautionBelow'),
-      ).toHaveText('閾値は数値で指定してください');
+      ).toHaveText('閾値は数値で指定してください。');
       await expect(notice(page)).toHaveCount(0);
     });
   }
@@ -1528,7 +1528,7 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     await previewButton(page).click();
 
-    const message = '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください';
+    const message = '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。';
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveText(message);
     await expect(previewNotice(page)).toHaveCount(0);
     await save(page).click();

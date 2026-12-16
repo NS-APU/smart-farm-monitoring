@@ -606,26 +606,26 @@ test.describe('設備ごとの取得間隔（ADR-0016 の D-11）', () => {
 
 test.describe('入力の検証（設備ID・名称・親のハウス）', () => {
   const invalidIds: readonly { name: string; id: string; message: string }[] = [
-    { name: '空', id: '', message: '設備IDは必須です' },
+    { name: '空', id: '', message: '設備IDは必須です。' },
     {
       name: '空白を含む',
       id: 'HOUSE A',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '先頭が記号',
       id: '-HOUSE',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '日本語',
       id: 'ハウス',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '101文字（境界の外）',
       id: `H${'a'.repeat(100)}`,
-      message: '設備IDは100文字以内で指定してください',
+      message: '設備IDは100文字以内で指定してください。',
     },
   ];
 

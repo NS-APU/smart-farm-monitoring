@@ -670,13 +670,13 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await editor(page).getByRole('button', { name: '保存', exact: true }).click();
 
     await expect(fieldError(page, 'items.failureCount', editor(page))).toHaveText(
-      '故障回数は0以上の整数で指定してください',
+      '故障回数は0以上の整数で指定してください。',
     );
     await expect(fieldError(page, 'items.recoveryMinutes', editor(page))).toHaveText(
-      '復旧に要した時間は0以上の数値で指定してください',
+      '復旧に要した時間は0以上の数値で指定してください。',
     );
     await expect(fieldError(page, 'observedAt', editor(page))).toHaveText(
-      '計測日時に未来の日時は指定できません',
+      '計測日時に未来の日時は指定できません。',
     );
     await expect(notice(page)).toHaveCount(0);
     await editor(page).getByRole('button', { name: 'キャンセル' }).click();

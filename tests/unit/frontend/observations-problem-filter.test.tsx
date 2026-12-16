@@ -18,7 +18,7 @@ import {
 } from '../../support/management-frontend.ts';
 
 const PROBLEM_GUIDANCE =
-  '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください';
+  '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください。';
 const PERIOD = 'from=2026-10-01&to=2026-10-09';
 
 function observation(overrides: Partial<Observation> = {}): Observation {

@@ -9,14 +9,18 @@ export const STATUS_CODE_VALUE_MAX_LENGTH = 100;
 /** コード値（登録できる形式: 英大文字で始まり、英大文字・数字・アンダースコア。100 文字以内）。 */
 export const StatusCodeValueSchema = z
   .string()
-  .min(1, 'コード値は必須です')
-  .max(STATUS_CODE_VALUE_MAX_LENGTH, 'コード値は100文字以内で指定してください')
-  .regex(/^[A-Z][A-Z0-9_]*$/, 'コード値は英大文字・数字・アンダースコアで指定してください');
+  .min(1, 'コード値は必須です。')
+  .max(STATUS_CODE_VALUE_MAX_LENGTH, 'コード値は100文字以内で指定してください。')
+  .regex(/^[A-Z][A-Z0-9_]*$/, 'コード値は英大文字・数字・アンダースコアで指定してください。');
 
 export const StatusCodeDefinitionSchema = z.object({
   code: StatusCodeValueSchema,
-  name: z.string().trim().min(1, '名称は必須です').max(100, '名称は100文字以内で指定してください'),
-  description: z.string().max(500, '説明は500文字以内で指定してください').optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, '名称は必須です。')
+    .max(100, '名称は100文字以内で指定してください。'),
+  description: z.string().max(500, '説明は500文字以内で指定してください。').optional(),
   /** カテゴリ: 正常（NORMAL）／注意（CAUTION）／異常（ERROR）。 */
   category: JudgedStatusSchema,
   isDeleted: z.boolean(),

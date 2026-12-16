@@ -415,9 +415,9 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
 
     await saveEntry(page);
 
-    await expect(fieldError(page, 'equipmentId')).toHaveText('対象の設備を選択してください');
-    await expect(fieldError(page, 'category')).toHaveText('カテゴリを選択してください');
-    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時を入力してください');
+    await expect(fieldError(page, 'equipmentId')).toHaveText('対象の設備を選択してください。');
+    await expect(fieldError(page, 'category')).toHaveText('カテゴリを選択してください。');
+    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時を入力してください。');
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
     await shot(page, testInfo, 'uc06-required-errors');
   });
@@ -436,7 +436,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
 
     await saveEntry(page);
 
-    await expect(fieldError(page, 'items')).toHaveText('1つ以上の項目を入力してください');
+    await expect(fieldError(page, 'items')).toHaveText('1つ以上の項目を入力してください。');
   });
 
   const invalidValues: readonly {
@@ -451,35 +451,35 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       failures: '1.5',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '故障回数が負（-1。境界の下）',
       failures: '-1',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '故障回数が数値でない（abc）',
       failures: 'abc',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '復旧に要した時間が負（-0.1）',
       failures: '1',
       minutes: '-0.1',
       field: 'items.recoveryMinutes',
-      message: '復旧に要した時間は0以上の数値で指定してください',
+      message: '復旧に要した時間は0以上の数値で指定してください。',
     },
     {
       name: '復旧に要した時間が数値でない（1時間）',
       failures: '1',
       minutes: '1時間',
       field: 'items.recoveryMinutes',
-      message: '復旧に要した時間は0以上の数値で指定してください',
+      message: '復旧に要した時間は0以上の数値で指定してください。',
     },
   ];
 
@@ -515,7 +515,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await openEntry(page);
 
     await recordRecovery(page, { failures: '1', minutes: '30', note: 'あ'.repeat(2001) });
-    await expect(fieldError(page, 'note')).toHaveText('備考は2000文字以内で入力してください');
+    await expect(fieldError(page, 'note')).toHaveText('備考は2000文字以内で入力してください。');
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
 
     await mainArea(page).getByLabel('備考（所感・補足情報）').fill('あ'.repeat(2000));
@@ -540,7 +540,9 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     };
 
     await record('2026-10-09T12:06');
-    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時に未来の日時は指定できません');
+    await expect(fieldError(page, 'observedAt')).toHaveText(
+      '計測日時に未来の日時は指定できません。',
+    );
     await record('2026-10-09T12:05');
     await expect(page.getByTestId('entry-result')).toBeVisible();
   });

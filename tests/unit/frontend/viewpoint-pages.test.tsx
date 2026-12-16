@@ -854,7 +854,8 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
             long: diagnosis({
               status: 'UNKNOWN',
               diagnosticMessage: '環境適応性: データ不足のため評価できません。未取得の項目: 温度',
-              recommendedAction: 'データの取得・入力を確認してください（取り込みの状況、手動入力）',
+              recommendedAction:
+                'データの取得・入力を確認してください（取り込みの状況、手動入力）。',
             }),
           }),
         ),

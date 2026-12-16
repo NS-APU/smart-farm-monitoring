@@ -330,31 +330,31 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
   });
 
   const invalidCodes: readonly { name: string; code: string; message: string }[] = [
-    { name: '空', code: '', message: 'コード値は必須です' },
+    { name: '空', code: '', message: 'コード値は必須です。' },
     {
       name: '小文字',
       code: 'charging',
-      message: 'コード値は英大文字・数字・アンダースコアで指定してください',
+      message: 'コード値は英大文字・数字・アンダースコアで指定してください。',
     },
     {
       name: '数字から始まる',
       code: '1ABC',
-      message: 'コード値は英大文字・数字・アンダースコアで指定してください',
+      message: 'コード値は英大文字・数字・アンダースコアで指定してください。',
     },
     {
       name: 'ハイフンを含む',
       code: 'A-B',
-      message: 'コード値は英大文字・数字・アンダースコアで指定してください',
+      message: 'コード値は英大文字・数字・アンダースコアで指定してください。',
     },
     {
       name: '日本語',
       code: '充電',
-      message: 'コード値は英大文字・数字・アンダースコアで指定してください',
+      message: 'コード値は英大文字・数字・アンダースコアで指定してください。',
     },
     {
       name: '101文字（境界の外）',
       code: `A${'B'.repeat(100)}`,
-      message: 'コード値は100文字以内で指定してください',
+      message: 'コード値は100文字以内で指定してください。',
     },
   ];
 
@@ -410,27 +410,27 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
     field: string;
     message: string;
   }[] = [
-    { name: '名称が空', name_: '', description: '', field: 'name', message: '名称は必須です' },
+    { name: '名称が空', name_: '', description: '', field: 'name', message: '名称は必須です。' },
     {
       name: '名称が空白のみ',
       name_: '   ',
       description: '',
       field: 'name',
-      message: '名称は必須です',
+      message: '名称は必須です。',
     },
     {
       name: '名称が101文字',
       name_: 'あ'.repeat(101),
       description: '',
       field: 'name',
-      message: '名称は100文字以内で指定してください',
+      message: '名称は100文字以内で指定してください。',
     },
     {
       name: '説明が501文字',
       name_: '名称',
       description: 'い'.repeat(501),
       field: 'description',
-      message: '説明は500文字以内で指定してください',
+      message: '説明は500文字以内で指定してください。',
     },
   ];
 

@@ -145,7 +145,7 @@ export const MANAGEMENT_MESSAGES = {
     noteHintAll: '入力のあるすべてのカテゴリの記録に、同じ備考を付けて保存します。',
     bulkResultTitle: '保存の結果（カテゴリごと）',
     bulkSaved: '保存しました。',
-    bulkFailed: (reason: string) => `保存できませんでした（${reason}）`,
+    bulkFailed: (reason: string) => `保存できませんでした。理由: ${reason}`,
     bulkAllFailed:
       'どのカテゴリも保存できませんでした。各カテゴリの結果を確認して、もう一度保存してください。',
     bulkPartialFailed:

@@ -12,10 +12,10 @@ import { MS_PER_DAY } from './time.ts';
 export const MAX_LIST_PERIOD_DAYS = 31;
 
 /** 期間の指定が必要なときの、画面の案内。 */
-export const LIST_PERIOD_GUIDANCE = `並べ替え・検索は、期間（${String(MAX_LIST_PERIOD_DAYS)} 日以内）を指定してください`;
+export const LIST_PERIOD_GUIDANCE = `並べ替え・検索は、期間（${String(MAX_LIST_PERIOD_DAYS)} 日以内）を指定してください。`;
 
 /** 「問題あり」の絞り込みで、期間の指定が必要なときの、画面の案内（SC-09-3。上限を超えたときは、期間を狭める）。 */
-export const PROBLEM_LIST_PERIOD_GUIDANCE = `「問題あり」の絞り込みは、期間（${String(MAX_LIST_PERIOD_DAYS)} 日以内）を指定してください。多いときは、期間を狭めてください`;
+export const PROBLEM_LIST_PERIOD_GUIDANCE = `「問題あり」の絞り込みは、期間（${String(MAX_LIST_PERIOD_DAYS)} 日以内）を指定してください。多いときは、期間を狭めてください。`;
 
 /**
  * 期間の指定が必要な操作か（計測日時以外の並べ替え、または、キーワード（空白だけは除く）の指定、または、「問題あり」の絞り込みがある）。

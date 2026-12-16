@@ -1528,10 +1528,10 @@ test.describe('ヘルプヒントと状態の意味（SC-02-7。凡例は、内�
     await expect(page.getByRole('button', { name: '状態の見かた' })).toHaveCount(0);
     await expect(page.getByTestId('status-legend')).toHaveCount(0);
     const meaning = (status: string) => page.getByTestId(`breakdown-meaning-${status}`);
-    await expect(meaning('NORMAL')).toHaveText('判断基準を満たしています');
+    await expect(meaning('NORMAL')).toHaveText('判断基準を満たしています。');
     await expect(meaning('CAUTION')).toContainText('農作業者の確認が望ましい');
     await expect(meaning('ERROR')).toContainText('農作業者の対応が必要');
-    await expect(meaning('UNKNOWN')).toHaveText('評価に必要なデータが足りず、評価できません');
+    await expect(meaning('UNKNOWN')).toHaveText('評価に必要なデータが足りず、評価できません。');
   });
 
   test('指標名の「?」を押すと説明が開き、Esc・外側のクリックで閉じる。キーボード（Enter）でも開ける', async ({
@@ -2113,16 +2113,16 @@ test.describe('「期間の評価」の内訳（ドーナツ＋表。ADR-0028 �
     ).toBeVisible();
     await expect(breakdown.getByRole('columnheader')).toHaveText(['状態', '件数', '割合', '意味']);
     const expected = [
-      ['NORMAL', '正常', '2', '20%', '判断基準を満たしています'],
+      ['NORMAL', '正常', '2', '20%', '判断基準を満たしています。'],
       [
         'CAUTION',
         '注意',
         '2',
         '20%',
-        '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
+        '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です。',
       ],
-      ['ERROR', '異常', '3', '30%', '判断基準を満たしていません。農作業者の対応が必要です'],
-      ['UNKNOWN', '不明', '3', '30%', '評価に必要なデータが足りず、評価できません'],
+      ['ERROR', '異常', '3', '30%', '判断基準を満たしていません。農作業者の対応が必要です。'],
+      ['UNKNOWN', '不明', '3', '30%', '評価に必要なデータが足りず、評価できません。'],
     ] as const;
     for (const [status, label, count, share, meaning] of expected) {
       const row = page.getByTestId(`breakdown-${status}`);

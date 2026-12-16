@@ -276,8 +276,8 @@ describe('通知のメモ（SC-05-1）', () => {
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(within(details).getByRole('button', { name: 'メモを追加' }));
 
-    expect((await within(details).findByText('メモを入力してください')).textContent).toBe(
-      'メモを入力してください',
+    expect((await within(details).findByText('メモを入力してください。')).textContent).toBe(
+      'メモを入力してください。',
     );
     expect(callsOf(calls, 'POST', '/notifications/n-1/memos')).toHaveLength(0);
   });

@@ -120,8 +120,8 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     const form = openAddForm();
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-    expect(within(form).getByText('コード値は必須です')).toBeDefined();
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('コード値は必須です。')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('コード値', { exact: false }), {
       target: { value: 'charging' },
@@ -131,7 +131,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
     expect(
-      await within(form).findByText('コード値は英大文字・数字・アンダースコアで指定してください'),
+      await within(form).findByText('コード値は英大文字・数字・アンダースコアで指定してください。'),
     ).toBeDefined();
     expect(callsOf(calls, 'POST', '/status-codes')).toHaveLength(0);
 
@@ -219,7 +219,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('名称', { exact: false }), {
       target: { value: '充電中（急速）' },

@@ -962,7 +962,7 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
     await expect(row.getByTestId('notification-memo-empty')).toHaveText('メモはありません。');
     // 空のメモは、追記できない
     await row.getByRole('button', { name: 'メモを追加' }).click();
-    await expect(row.getByText('メモを入力してください')).toBeVisible();
+    await expect(row.getByText('メモを入力してください。')).toBeVisible();
     await expect(row.getByTestId('notification-memo')).toHaveCount(0);
     await row.getByLabel('メモ').fill('ファイルサーバーを再起動して復旧した');
     await row.getByRole('button', { name: 'メモを追加' }).click();

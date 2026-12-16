@@ -93,14 +93,14 @@ describe('位置と見出し', () => {
       within(within(root).getByTestId(`breakdown-${status}`)).getByTestId(
         `breakdown-meaning-${status}`,
       );
-    expect(meaning('NORMAL').textContent).toBe('判断基準を満たしています');
+    expect(meaning('NORMAL').textContent).toBe('判断基準を満たしています。');
     expect(meaning('CAUTION').textContent).toBe(
-      '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
+      '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です。',
     );
     expect(meaning('ERROR').textContent).toBe(
-      '判断基準を満たしていません。農作業者の対応が必要です',
+      '判断基準を満たしていません。農作業者の対応が必要です。',
     );
-    expect(meaning('UNKNOWN').textContent).toBe('評価に必要なデータが足りず、評価できません');
+    expect(meaning('UNKNOWN').textContent).toBe('評価に必要なデータが足りず、評価できません。');
     // 行の中の並び: 状態（th）→ 件数 → 割合 → 意味
     const row = within(root).getByTestId('breakdown-NORMAL');
     expect([...row.children].map((cell) => cell.tagName)).toEqual(['TH', 'TD', 'TD', 'TD']);

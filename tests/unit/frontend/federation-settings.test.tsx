@@ -216,7 +216,7 @@ describe('連携先の設定の保存', () => {
       '/settings/ingestion/federation',
       routes(settingsResponse(), {
         'PUT /federation/settings': () =>
-          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
+          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
             { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
           ]),
       }),
@@ -303,7 +303,7 @@ describe('連携先の設定のダイアログ', () => {
       '/settings/ingestion/federation',
       routes(settingsResponse(), {
         'PUT /federation/settings': () =>
-          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
+          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
             { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
           ]),
       }),

@@ -588,7 +588,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
         await expect(page.getByTestId('entry-result')).toBeVisible();
       } else {
         await expect(fieldError(page, 'items.humidityPercent')).toHaveText(
-          '湿度は0以上100以下の数値で指定してください',
+          '湿度は0以上100以下の数値で指定してください。',
         );
         await expect(page.getByTestId('entry-result')).toHaveCount(0);
       }
@@ -610,7 +610,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'temperatureCelsius',
       value: '-50.1',
       ok: false,
-      message: '温度は-50以上100以下の数値で指定してください',
+      message: '温度は-50以上100以下の数値で指定してください。',
     },
     {
       name: '温度 -50℃（下限）',
@@ -634,7 +634,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'temperatureCelsius',
       value: '100.1',
       ok: false,
-      message: '温度は-50以上100以下の数値で指定してください',
+      message: '温度は-50以上100以下の数値で指定してください。',
     },
     {
       name: '照度 200000 lx（上限）',
@@ -650,7 +650,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'illuminanceLux',
       value: '200001',
       ok: false,
-      message: '照度は0以上200000以下の数値で指定してください',
+      message: '照度は0以上200000以下の数値で指定してください。',
     },
     {
       name: 'CO2濃度 10000 ppm（上限）',
@@ -666,7 +666,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'co2Ppm',
       value: '10001',
       ok: false,
-      message: 'CO2濃度は0以上10000以下の数値で指定してください',
+      message: 'CO2濃度は0以上10000以下の数値で指定してください。',
     },
   ];
 
@@ -760,7 +760,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await saveEntry(page);
 
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
-    await expect(mainArea(page).getByText('1つ以上の項目を入力してください')).toBeVisible();
+    await expect(mainArea(page).getByText('1つ以上の項目を入力してください。')).toBeVisible();
   });
 
   const harvestValues: readonly {
@@ -776,7 +776,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'harvestCount',
       value: '1.5',
       ok: false,
-      message: '収穫数は0以上の整数で指定してください',
+      message: '収穫数は0以上の整数で指定してください。',
     },
     {
       name: '1 果実あたりの収穫時間 300 秒（手動入力の上限）',
@@ -790,7 +790,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'harvestSecondsPerFruit',
       value: '300.1',
       ok: false,
-      message: '1果実あたりの収穫時間は0以上300以下の数値で指定してください',
+      message: '1果実あたりの収穫時間は0以上300以下の数値で指定してください。',
     },
   ];
 
@@ -902,7 +902,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     // 選んでいない 7 観点のエラー。選んだ 2 観点のエラーは出ない
     await expect(mainArea(page).locator('[data-field^="items."] .field-error')).toHaveCount(7);
     await expect(fieldError(page, 'items.satisfaction.environmentalAdaptability')).toHaveText(
-      '満足度（環境適応性）を選択してください',
+      '満足度（環境適応性）を選択してください。',
     );
     await expect(fieldError(page, 'items.satisfaction.harvestAccuracy')).toHaveCount(0);
     await expect(starGroup(mainArea(page), '環境適応性')).toBeFocused();
@@ -968,7 +968,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     });
 
     await expect(fieldError(page, 'items.illuminanceLux')).toHaveText(
-      '照度は0以上200000以下の数値で指定してください',
+      '照度は0以上200000以下の数値で指定してください。',
     );
     await expect(fieldError(page, 'items.co2Ppm')).toBeVisible();
     await expect(fieldError(page, 'items.temperatureCelsius')).toHaveCount(0);

@@ -159,7 +159,7 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
     renderApp({
       scenario: {
         password: () =>
-          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
+          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
             { name: 'currentPassword', message: '現在のパスワードが正しくありません' },
           ]),
       },
