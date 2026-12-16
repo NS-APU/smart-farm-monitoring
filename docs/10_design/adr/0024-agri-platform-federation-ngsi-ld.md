@@ -80,7 +80,11 @@ context は、本システムの用語を定義した JSON-LD（独自の型・�
 
 ### 6. 基盤側の準備と確認（ユーザーの作業）
 
-- QuantumLeap への**購読**（Orion-LD → QuantumLeap）を、型（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）ごとに、テナントを指定して作る。
+- QuantumLeap への**購読**（Orion-LD → QuantumLeap）を、型（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）ごとに、テナントを指定して作る。**作成は、運用スクリプト `scripts/federation-subscriptions.ts`（`pnpm federation:subscriptions`）で行う**（ユーザーが実行する。本システムの画面・API からは、基盤の設定を書き換えない。認証のない基盤を、本システムから書き換えないため）。
+  - 入力は、環境変数（接続先・QuantumLeap の通知先 `uri` の全体・テナント・context の URL）。接続先・`uri` は、表示しない。テナントは、`NGSILD-Tenant` と `receiverInfo` の `fiware-service` の、両方に同じ値を使う。
+  - 既定は、確認だけ（`GET /subscriptions/` のみ）。`--apply` を付けたときだけ、作る。作成後に、`active` を確認する。
+  - 既存の購読は、型・通知先 `uri`・`fiware-service`・`@context` が同じなら、作らない。違えば、違う項目の名前を示して異常終了し、変更しない。応答に `@context` が含まれないときは、`@context` を照合しない。
+  - 購読の本文は、`entities` の型・`notification.format: normalized`・`receiverInfo`・`@context`（`watchedAttributes`・`attributes` は書かない）。
 - 確認すること: ① `entityOperations/upsert?options=update` が使えること。② QuantumLeap が、NGSI-LD の通知を受けて、`observedAt` を時刻にすること。③ 同じ（エンティティ・時刻）の再送で、重複が残らないこと。④ テナントが、初回の書き込みで作られること。確認の手順は、[federation-platform-setup.md](../../40_operations/federation-platform-setup.md)。
 - **実機の確認（2026-11-16。#391）**: ① 成功（属性が消えない）。② 成功（`observedAt` が、時刻になる）。③ 同じ内容を再送すると、Orion-LD は通知を出し、QuantumLeap は、同じ時刻の行を重ねて保存する。**重複を受け入れる**（実装・基盤は変えない）。④ 成功（未使用のテナントへの書き込みが、成功する）。設備・環境センサー・ロボットの観測値は、基盤に届き、QuantumLeap の時系列と Grafana から読めた。**評価（`ViewpointEvaluation`）の送信と、長い停止のあとの送信の時間は、実機で確認していない**（評価は、状態が変わらず、送信が起きなかった。長い停止の確認は、行わない）。
 

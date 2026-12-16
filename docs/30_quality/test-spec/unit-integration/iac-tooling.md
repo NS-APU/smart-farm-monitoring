@@ -233,3 +233,39 @@ E2E の実行まわりの単体テスト: ポートのずらし（dev-ports.ts�
 | U-license-notices-010 | renderLicenseNotices | 整形した JSON（末尾に改行）にする。絶対パスなど、環境で変わる値を含まない |
 | U-license-notices-011 | コミット済みの出力（src/frontend/third-party-licenses.json） | 画面の依存の、いまのライセンス情報と一致する（依存を更新したら、pnpm licenses:generate を実行して、コミットする） |
 | U-license-notices-012 | コミット済みの出力（src/frontend/third-party-licenses.json） | 画面に含まれる依存（react・react-dom・zod）を含み、コピーレフトのライセンスを含まない |
+
+## `tests/unit/tooling/federation-subscriptions.test.ts`
+
+### 概要
+
+農業情報基盤への QuantumLeap の購読の作成スクリプト（scripts/federation-subscriptions-lib.ts。ADR-0024）の単体テスト: 入力（環境変数・引数）の解析、購読の本文、既存の購読との照合。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-subscriptions-001 | parseArgs | 引数がなければ、確認だけ（apply は false） |
+| U-federation-subscriptions-002 | parseArgs | --apply で、作成する |
+| U-federation-subscriptions-003 | parseArgs | 知らない引数は、エラー |
+| U-federation-subscriptions-004 | parseSettings | 環境変数から、設定と接続先を読む（接続先の末尾の / は取り除く） |
+| U-federation-subscriptions-005 | parseSettings | テナントと context の URL を省略すると、本システムの既定を使う |
+| U-federation-subscriptions-006 | parseSettings | 〈…〉 が未設定なら、変数名を示すエラー |
+| U-federation-subscriptions-007 | parseSettings | URL が不正なら、値を含まないエラー |
+| U-federation-subscriptions-008 | parseSettings | テナント名が不正なら、エラー |
+| U-federation-subscriptions-009 | buildSubscriptionBody | 型ごとに、QuantumLeap への購読の本文を作る |
+| U-federation-subscriptions-010 | buildSubscriptionBody | watchedAttributes・attributes は、書かない（すべての属性を対象にする） |
+| U-federation-subscriptions-011 | buildSubscriptionBody | 対象の型は、3 つ |
+| U-federation-subscriptions-012 | planSubscriptions | 購読が 1 件もなければ、3 型とも作る |
+| U-federation-subscriptions-013 | planSubscriptions | 型・通知先・テナント・context が同じなら、作らない |
+| U-federation-subscriptions-014 | planSubscriptions | 型が展開された形（URI の末尾）でも、同じ型として扱う |
+| U-federation-subscriptions-015 | planSubscriptions | 通知先が違えば、衝突として、違う項目の名前だけを示す（値は含めない） |
+| U-federation-subscriptions-016 | planSubscriptions | テナント（fiware-service）が違えば、衝突 |
+| U-federation-subscriptions-017 | planSubscriptions | context が違えば、衝突（配列に、設定の context が含まれていれば、同じ） |
+| U-federation-subscriptions-018 | planSubscriptions | 応答に @context がなければ、context は、照合に含めない |
+| U-federation-subscriptions-019 | planSubscriptions | 同じ型に、同じ購読と違う購読があれば、同じものを優先して、作らない |
+| U-federation-subscriptions-020 | planSubscriptions | 配列でない応答・購読でない要素は、無視する（購読なしとして扱う） |
+| U-federation-subscriptions-021 | isSubscriptionActive | 同じ購読が active なら true |
+| U-federation-subscriptions-022 | isSubscriptionActive | active でない（paused・expired など）なら false |
+| U-federation-subscriptions-023 | isSubscriptionActive | 購読がなければ false |

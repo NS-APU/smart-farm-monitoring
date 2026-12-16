@@ -24,6 +24,7 @@
     "migrate-deleted-equipment": "node --disable-warning=ExperimentalWarning src/backend/runtime/migrate-deleted-equipment-main.ts",
     "dev:demo-feed": "node --disable-warning=ExperimentalWarning src/backend/runtime/demo-feed-main.ts",
     "dev:file-server": "node --disable-warning=ExperimentalWarning src/backend/runtime/dev-file-server-main.ts",
+    "federation:subscriptions": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/federation-subscriptions.ts",
     "simulate": "node --disable-warning=ExperimentalWarning src/backend/runtime/simulate-main.ts",
     "demo-data": "node --disable-warning=ExperimentalWarning src/backend/runtime/demo-data-main.ts",
     "data:backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backend/runtime/data-backup-main.ts",
