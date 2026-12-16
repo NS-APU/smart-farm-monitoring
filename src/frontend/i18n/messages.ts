@@ -13,6 +13,8 @@ export const MESSAGES = {
   appShortName: 'GM',
   common: {
     loading: '読み込み中…',
+    stepUpSuffix: 'を刻みずつ増やす',
+    stepDownSuffix: 'を刻みずつ減らす',
     retry: '再読み込み',
     notImplemented: 'この画面は、次の手順で実装します',
     networkError: 'サーバーに接続できませんでした。通信の状態を確認してください',

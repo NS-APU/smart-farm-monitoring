@@ -17,6 +17,8 @@ import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import {
   CriteriaUpdateRequestSchema,
   CriterionSchema,
+  PERCENT_MAX,
+  PERCENT_MIN,
   type Criterion,
   type CriteriaPreviewResponse,
   type CriteriaView,
@@ -53,6 +55,8 @@ import { ResultNotice } from '../components/result-notice.tsx';
 const TEXT = MESSAGES.criteria;
 /** 1時間ごとの再取得は不要（編集中の入力を、更新で壊さないため、読み込みは保存・リセットのときだけ行う）。 */
 const NO_POLLING_MS = 24 * MS_PER_HOUR;
+/** 率（%）の閾値の範囲（保存の検証と同じ）。ステッパーは、この範囲の外へ出さない。 */
+const PERCENT_LIMITS = { min: PERCENT_MIN, max: PERCENT_MAX } as const;
 
 type ThresholdKey = keyof typeof TEXT.thresholdLabels;
 
@@ -308,6 +312,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
                       value={toNumber(thresholdText(row, key))}
                       savedValue={savedThresholdOf(saved, key)}
                       defaultValue={defaultThresholdOf(defaults, saved, key)}
+                      limits={unit === '%' ? PERCENT_LIMITS : undefined}
                       editable={props.canEdit}
                       onChange={(text) => {
                         change(index, (current) => ({

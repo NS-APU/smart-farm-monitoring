@@ -1,6 +1,7 @@
 /**
  * 判断基準の閾値の入力（SC-13）。スライダーと数値の欄が連動し、範囲の目安・単位・既定値・現在値と変更後の値を示す。
  * 数値の欄が入力の本体（ラベル・エラー・検証は、これまでどおり）で、スライダーは、目安の範囲での調整の補助。
+ * 数値の欄には、データ入力と同じステッパー（共通の部品 number-stepper.tsx。欄の右端の内側に、上下の矢印のボタン。上下キーでも）を設け、指標ごとの刻み（共有の定義 input-steps.ts。スライダーの目盛りと同じ）ずつ増減する。
  * 保存できる値の範囲は、スライダーの範囲ではない（範囲外の値は、数値の欄に入力でき、スライダーの範囲が広がる）。
  */
 
@@ -8,6 +9,7 @@ import type { ReactNode } from 'react';
 import type { ThresholdSliderRange } from '@smart-farm/shared/constants/criteria-ranges';
 import { MESSAGES } from '../i18n/messages.ts';
 import type { FieldControlProps } from './form-controls.tsx';
+import { NumberStepper, type StepLimits } from './number-stepper.tsx';
 import { Icon } from './icon.tsx';
 import { sliderValueText } from './threshold-slider.ts';
 
@@ -27,6 +29,8 @@ export interface ThresholdInputProps {
   readonly savedValue: number;
   /** 既定値（SC-13-3）。比べる既定値がなければ undefined（示さない）。 */
   readonly defaultValue: number | undefined;
+  /** ステッパーで増減できる値の範囲（保存の検証の範囲。率〔%〕は 0〜100）。範囲がなければ省略する。 */
+  readonly limits?: StepLimits | undefined;
   readonly editable: boolean;
   readonly onChange: (text: string) => void;
 }
@@ -59,15 +63,14 @@ export function ThresholdInput(props: ThresholdInputProps): ReactNode {
             props.onChange(sliderValueText(Number(event.target.value), range.step));
           }}
         />
-        <input
-          {...props.control}
-          inputMode="decimal"
-          autoComplete="off"
-          value={props.text}
+        <NumberStepper
+          control={props.control}
+          label={props.shortLabel}
+          text={props.text}
+          step={range.step}
+          limits={props.limits}
           readOnly={!props.editable}
-          onChange={(event) => {
-            props.onChange(event.target.value);
-          }}
+          onChange={props.onChange}
         />
       </div>
       <p className="threshold-meta muted" data-testid="threshold-meta">

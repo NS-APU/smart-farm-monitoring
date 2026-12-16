@@ -1052,16 +1052,11 @@ textarea {
   font-size: 0.85rem;
 }
 
-/* データ入力の数値の欄: スライダーと、数値の欄（ステッパー）を、1 行に並べる */
-.threshold-controls.entry-value-controls {
-  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
-}
-
 /*
- * ステッパー: 数値の欄の右端の内側に、上下の矢印（上＝増やす、下＝減らす）を縦に並べ、枠を 1 つにして、
+ * ステッパー（データ入力・判断基準の編集で共通。number-stepper.tsx）: 数値の欄の右端の内側に、上下の矢印（上＝増やす、下＝減らす）を縦に並べ、枠を 1 つにして、
  * 1 つの入力欄に見せる。矢印の押せる大きさは、幅 28px・高さ 24px 以上（スマートフォン幅は、幅 40px）。
  */
-.entry-stepper {
+.number-stepper {
   display: flex;
   align-items: stretch;
   min-width: 0;
@@ -1072,7 +1067,7 @@ textarea {
   overflow: hidden;
 }
 
-.entry-stepper > input {
+.number-stepper > input {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -1082,25 +1077,25 @@ textarea {
 }
 
 /* フォーカスの枠は、数値の欄ではなく、1 つの入力欄としての外側に出す */
-.entry-stepper:has(> input:focus-visible) {
+.number-stepper:has(> input:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--color-surface);
 }
 
-.entry-stepper > input:focus-visible {
+.number-stepper > input:focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-.entry-stepper-buttons {
+.number-stepper-buttons {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   border-left: 1px solid var(--color-border-control);
 }
 
-.entry-stepper-button {
+.number-stepper-button {
   flex: 1 1 50%;
   min-width: 28px;
   min-height: 24px;
@@ -1113,21 +1108,21 @@ textarea {
   line-height: 1;
 }
 
-.entry-stepper-button + .entry-stepper-button {
+.number-stepper-button + .number-stepper-button {
   border-top: 1px solid var(--color-border-control);
 }
 
-.entry-stepper-button:hover:not(:disabled) {
+.number-stepper-button:hover:not(:disabled) {
   background: var(--color-surface-muted);
 }
 
-/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（スライダーを押しつぶさない） */
-@media (width <= 480px) {
-  .threshold-controls.entry-value-controls {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.number-stepper-button:disabled {
+  color: var(--color-muted);
+}
 
-  .entry-stepper-button {
+/* 狭い幅: 矢印のボタンの押せる大きさを広げる */
+@media (width <= 480px) {
+  .number-stepper-button {
     min-width: 40px;
   }
 }
@@ -1141,9 +1136,21 @@ textarea {
 
 .threshold-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(5rem, 8rem);
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
   gap: 12px;
   align-items: center;
+}
+
+/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（スライダーを押しつぶさない） */
+@media (width <= 480px) {
+  .threshold-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 判断基準の編集: 入力の部品の置き場（1 つの閾値の幅）が狭いため、スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（数値の欄を狭くしない） */
+.criterion-card .threshold-controls {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 入力欄の共通の高さ（40px）より優先する（指で押せる大きさ 44px。詳細度を合わせ、あとに書く） */
