@@ -515,7 +515,7 @@ describe('異常検知と通知（UC-10）', () => {
       expect(await environmentNotifications(context)).toHaveLength(1);
     });
 
-    it('不明の記録は、状態の変化の履歴に残る（ステータスの推移・経過のため）', async () => {
+    it('不明の記録は、状態の変化の履歴に残る（評価の推移・経過のため）', async () => {
       const context = await setup();
       await evaluateAfter(context, 0, 30);
 

@@ -11,7 +11,7 @@
  * 開閉の状態は、画面の更新・期間・ハウスの切り替えでも保ち、再読み込みで既定に戻る（ブラウザには記憶しない）。
  * カードは、1 つの評価（「現在」は短期、「期間の評価」は長期）の結果だけから、観点名（詳細へのリンク）・状態のバッジ・主要な指標（ミニカード。指標名と右上のヘルプヒント、判定の印・値・単位）・評価の時刻を示す。
  * 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意のカードでも。推奨アクションの帯と、観点の詳細で確認する）。
- * 不明のカードは、理由 1 行と、データ不足のときの案内を示す。古いデータで判定した「現在」（古さの上限を超えた値も、本日の記録なら、使って判定する）は、見出し行にタグ「古いデータ」を、
+ * 不明のカードは、理由 1 行だけを示す（データ入力・取り込みの案内は出さない）。古いデータで判定した「現在」（古さの上限を超えた値も、本日の記録なら、使って判定する）は、見出し行にタグ「古いデータ」を、
  * 指標の一覧の直後に、計測時刻と古いデータである旨の注記を 1 行示す。枠の色は、そのカードの評価の状態（短期と長期の「悪い方」への合成は、しない）。
  * 判定の対象期間は、「期間の評価」の見出しに示す（カードごとには示さない。満足度の既定の期間が、ほかと違うことも、見出しで示す）。
  * 評価が更新されていない（最終の評価から 15 分以上）ときは、警告を出す。古い設備があるときは、警告を開くと、設備名・最終の受信日時・基準（分）の一覧を示す
@@ -37,7 +37,6 @@ import {
 } from '@smart-farm/shared/constants/viewpoints';
 import {
   DEFAULT_PERIOD_DAYS,
-  isDataShortage,
   STATUS_LABELS,
   type EvaluationStatus,
   type Horizon,
@@ -229,22 +228,11 @@ function currentEvaluationOf(current: CurrentResult): CardEvaluation {
   };
 }
 
-/** 不明（データ不足）のカードの案内。データの入力・取り込みを確認する導線（観点の詳細の案内と、同じ行き先）。 */
-function UnknownCardGuide(): ReactNode {
-  return (
-    <p className="card-guide">
-      <span>{MESSAGES.dashboard.unknownGuide}</span>
-      <Link to={PATHS.dataEntry}>{MESSAGES.dashboard.goDataEntry}</Link>
-      <Link to={PATHS.settingsIngestion}>{MESSAGES.dashboard.goIngestion}</Link>
-    </p>
-  );
-}
-
 /**
  * 観点のカード。「現在」（`scope="current"`。重点 2 観点。大きなカード）と「期間の評価」（`scope="period"`。10 観点。小さなカード）で、同じ形。
  * 上から、見出し行（アイコン・観点名〔詳細へのリンクは、この 1 つだけ〕・状態のバッジ）→ 基準の小見出し（「現在」だけ）→ 主要な指標（ミニカード）→
  * 評価の時刻・カスタムの判断基準の注記。診断メッセージ・推奨アクション・「対応の結果を記録する」は、示さない。
- * 枠の色は、このカードの評価の状態。不明は、理由 1 行と、データ不足のときだけ案内。
+ * 枠の色は、このカードの評価の状態。不明は、理由 1 行だけ（データ入力・取り込みの案内は出さない）。
  * `evaluation` が null は、「現在」の評価がまだない重点観点（不明として示す）。
  */
 function ViewpointCardView(props: {
@@ -278,10 +266,7 @@ function ViewpointCardView(props: {
         </p>
       ) : null}
       {evaluation === null ? (
-        <>
-          <p className="diagnostic">{MESSAGES.dashboard.currentNotEvaluated}</p>
-          <UnknownCardGuide />
-        </>
+        <p className="diagnostic">{MESSAGES.dashboard.currentNotEvaluated}</p>
       ) : (
         <EvaluationBody evaluation={evaluation} testId={testId} />
       )}
@@ -289,7 +274,7 @@ function ViewpointCardView(props: {
   );
 }
 
-/** カードの本体: 主要な指標、不明のときの理由・案内、評価の時刻。 */
+/** カードの本体: 主要な指標、不明のときの理由、評価の時刻。 */
 function EvaluationBody(props: {
   readonly evaluation: CardEvaluation;
   readonly testId: string;
@@ -310,13 +295,8 @@ function EvaluationBody(props: {
         </p>
       )}
       {/* 診断メッセージ・推奨アクション・「対応の結果を記録する」は、カードに出さない（異常・注意でも。推奨アクションの帯と、観点の詳細で確認する）。
-          不明: 理由の 1 行。案内は、データ不足のときだけ（待てば解消する理由には、出さない。ADR-0028 の D-1） */}
-      {status === 'UNKNOWN' ? (
-        <>
-          <p className="diagnostic">{evaluation.diagnosticMessage}</p>
-          {isDataShortage(evaluation.unknownReason) ? <UnknownCardGuide /> : null}
-        </>
-      ) : null}
+          不明: 理由の 1 行だけ（データ入力・取り込みの案内は出さない） */}
+      {status === 'UNKNOWN' ? <p className="diagnostic">{evaluation.diagnosticMessage}</p> : null}
       {evaluation.evaluatedAt === null ? null : (
         <p className="evaluated-at" data-testid={`${testId}-evaluated-at`}>
           {MESSAGES.dashboard.cardEvaluatedAt}: {formatDateTimeMinutesJst(evaluation.evaluatedAt)}

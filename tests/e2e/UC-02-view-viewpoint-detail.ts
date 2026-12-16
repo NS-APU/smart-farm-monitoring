@@ -299,7 +299,7 @@ test.describe('環境適応性: ステータスの同値分割と、閾値の境
 });
 
 test.describe('代替フロー: 必要なデータが欠けている場合は、診断できない旨と欠けている項目を表示する', () => {
-  test('データがない（不明）とき、データ不足の旨・欠けている項目・推奨アクション・導線を表示する', async ({
+  test('データがない（不明）とき、データ不足の旨・欠けている項目・推奨アクションを表示し、データ入力・取り込みへの導線は出さない', async ({
     page,
     request,
   }, testInfo) => {
@@ -318,7 +318,14 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     await expect(page.getByTestId('recommended-action')).toContainText(
       'データの取得・入力を確認してください',
     );
-    await expect(page.getByTestId('unknown-guide')).toContainText('データ不足のため評価できません');
+    // データ入力・取り込みの設定への導線は、出さない（サイドバーから移る）
+    await expect(page.getByTestId('unknown-guide')).toHaveCount(0);
+    await expect(
+      page.getByTestId('diagnosis').getByRole('link', { name: 'データ入力へ' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('diagnosis').getByRole('link', { name: '取り込みへ' }),
+    ).toHaveCount(0);
     // メトリクスは、すべて値なし（「—」）
     for (const metricId of [
       'marketableFruitRatePercent',
@@ -331,13 +338,6 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
       ).toHaveText('—');
     }
     await shot(page, testInfo, 'detail-unknown-missing');
-
-    // 導線: データ入力・取り込み
-    await page.getByTestId('unknown-guide').getByRole('link', { name: 'データ入力へ' }).click();
-    await expect(page).toHaveURL(/\/data-entry$/);
-    await page.goBack();
-    await page.getByTestId('unknown-guide').getByRole('link', { name: '取り込みへ' }).click();
-    await expect(page).toHaveURL(/\/settings\/ingestion$/);
   });
 
   test('一部の入力だけ欠けている（取り残し数がない）とき、欠けている項目名だけを示す', async ({
@@ -1214,24 +1214,39 @@ test.describe('見出しと根拠の指標の表の見た目（位置・揃え�
           `${String(index + 1)} 行目の縦の中心`,
         ).toBeLessThanOrEqual(2);
       }
-      // 「期間の評価」の列（最後の列）は、見出しも、値も、判定も、列の中央にそろう
-      const period = row.locator('td').last();
-      const periodCenter = await boxCenter(period);
-      for (const part of ['.metric-cell-value', '.metric-cell-judgement']) {
-        const center = await contentCenter(period.locator(part));
-        expect(
-          Math.abs(center.x - periodCenter.x),
-          `${String(index + 1)} 行目 ${part}`,
-        ).toBeLessThanOrEqual(2);
+      // 「現在」「期間の評価」の列（値の列）は、値も、判定も、列の中央にそろい、判定が上、値が下に並ぶ
+      for (const cell of await row.locator('td').all()) {
+        const cellCenter = await boxCenter(cell);
+        for (const part of ['.metric-cell-value', '.metric-cell-judgement']) {
+          const center = await contentCenter(cell.locator(part));
+          expect(
+            Math.abs(center.x - cellCenter.x),
+            `${String(index + 1)} 行目 ${part}`,
+          ).toBeLessThanOrEqual(2);
+        }
+        const judgementCenter = await contentCenter(cell.locator('.metric-cell-judgement'));
+        const valueCenter = await contentCenter(cell.locator('.metric-cell-value'));
+        expect(valueCenter.y, `${String(index + 1)} 行目: 判定の下に値`).toBeGreaterThan(
+          judgementCenter.y,
+        );
       }
     }
-    const headerCell = page.getByTestId('basis').locator('thead th').last();
-    const headerCenter = await contentCenter(headerCell);
-    const columnCenter = await boxCenter(rows.first().locator('td').last());
-    expect(Math.abs(headerCenter.x - columnCenter.x)).toBeLessThanOrEqual(2);
+    // 見出しも、列の中央にそろう
+    const headerCells = await page.getByTestId('basis').locator('thead th').all();
+    const bodyCells = await rows.first().locator('td').all();
+    expect(headerCells).toHaveLength(bodyCells.length + 1);
+    for (const [position, bodyCell] of bodyCells.entries()) {
+      const header = headerCells[position + 1];
+      if (header === undefined) {
+        throw new Error('見出しのセルがない');
+      }
+      const headerCenter = await contentCenter(header);
+      const columnCenter = await boxCenter(bodyCell);
+      expect(Math.abs(headerCenter.x - columnCenter.x)).toBeLessThanOrEqual(2);
+    }
   });
 
-  test('狭い幅（スマートフォン）でも、「期間の評価」の列は、中央にそろい、根拠の指標の表が、横にはみ出さない', async ({
+  test('狭い幅（スマートフォン）でも、「現在」「期間の評価」の列は、中央にそろい、根拠の指標の表が、横にはみ出さない', async ({
     page,
     request,
   }) => {
@@ -1247,9 +1262,10 @@ test.describe('見出しと根拠の指標の表の見た目（位置・揃え�
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    const period = basis.locator('tbody tr').first().locator('td').last();
-    const periodCenter = await boxCenter(period);
-    const valueCenter = await contentCenter(period.locator('.metric-cell-value'));
-    expect(Math.abs(valueCenter.x - periodCenter.x)).toBeLessThanOrEqual(2);
+    for (const cell of await basis.locator('tbody tr').first().locator('td').all()) {
+      const cellCenter = await boxCenter(cell);
+      const valueCenter = await contentCenter(cell.locator('.metric-cell-value'));
+      expect(Math.abs(valueCenter.x - cellCenter.x)).toBeLessThanOrEqual(2);
+    }
   });
 });

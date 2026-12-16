@@ -252,6 +252,16 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
       expect(valueBox?.y ?? 0).toBeGreaterThanOrEqual(
         (nameBox?.y ?? 0) + (nameBox?.height ?? 0) - 1,
       );
+      // 下段（判定の印と値）は、ミニカードの左右中央に寄る
+      const readingCenter = await first.locator('dd').evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      });
+      expect(
+        Math.abs(readingCenter - ((miniBox?.x ?? 0) + (miniBox?.width ?? 0) / 2)),
+      ).toBeLessThan(3);
       // 下段: 判定の印（アイコン）→ 値 → 単位
       await expect(first.locator('dd .metric-mark svg')).toBeVisible();
       await expect(first.locator('dd .metric-number')).toBeVisible();
@@ -495,12 +505,9 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     await expect(accuracy.locator('.status-badge [data-icon="status-unknown"]')).toBeVisible();
     await expect(accuracy.locator('.diagnostic')).toContainText('データ不足のため評価できません');
     await expect(accuracy.locator('.action')).toHaveCount(0);
-    await expect(
-      accuracy.locator('.card-guide').getByRole('link', { name: 'データ入力へ' }),
-    ).toBeVisible();
-    await expect(
-      accuracy.locator('.card-guide').getByRole('link', { name: '取り込みへ' }),
-    ).toBeVisible();
+    await expect(accuracy.locator('.card-guide')).toHaveCount(0);
+    await expect(accuracy.getByRole('link', { name: 'データ入力へ' })).toHaveCount(0);
+    await expect(accuracy.getByRole('link', { name: '取り込みへ' })).toHaveCount(0);
     expect(await summaryCount(page, 'UNKNOWN')).toBe(10);
     await shot(page, testInfo, 'dashboard-all-unknown');
   });
@@ -983,7 +990,10 @@ test.describe('古いデータで判定した「現在」: 本日の最新の値
     await expect(current.getByTestId('current-environmentalAdaptability-stale-tag')).toHaveCount(0);
     await expect(current.locator('dd .metric-number').first()).toHaveText('—');
     await expect(current.locator('.diagnostic')).toContainText('データ不足のため評価できません');
-    await expect(current.locator('.card-guide')).toBeVisible();
+    // 「現在」の不明には、データ入力・取り込みの案内（メッセージとリンク）は出さない
+    await expect(current.locator('.card-guide')).toHaveCount(0);
+    await expect(current.getByRole('link', { name: 'データ入力へ' })).toHaveCount(0);
+    await expect(current.getByRole('link', { name: '取り込みへ' })).toHaveCount(0);
   });
 });
 

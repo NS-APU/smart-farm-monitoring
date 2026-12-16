@@ -404,7 +404,7 @@ async function seedFederation(
   }
 }
 
-/** 観点のステータスの変化の履歴（ステータスの推移の表示のため）。評価の前に入れる。件数を返す。 */
+/** 観点のステータスの変化の履歴（評価の推移の表示のため）。評価の前に入れる。件数を返す。 */
 async function seedStatusChanges(
   container: Container,
   now: Date,
