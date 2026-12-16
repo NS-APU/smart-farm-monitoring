@@ -111,6 +111,8 @@ const FOCUSABLE_SELECTOR =
  * 任意の props（入力欄・確認の可否。`typedConfirmation`）を足し、`details`・`notes` と、既存の呼び出し側は、変えない。
  * キーボード・スクリーンリーダーの利用者が、背景の操作を誤らないよう、Tab をダイアログの中で循環させ、
  * Esc でキャンセルし、閉じたときは、開く前にフォーカスのあった要素へ戻す（V-149）。
+ * タイトルは、`Modal` と同じ、ヘッダー（区切り線つきのタイトルの行）に置く。✕の閉じるボタンは置かない
+ * （取り消しは、最初にフォーカスの置かれる「キャンセル」と Esc。Tab の循環・最初のフォーカスを変えない）。
  */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
   const titleId = useId();
@@ -174,63 +176,67 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
         data-testid="confirm-dialog"
         onKeyDown={handleKeyDown}
       >
-        <h2 id={titleId}>{props.title}</h2>
-        {props.question === undefined ? null : (
-          <p className="dialog-question" data-testid="confirm-question">
-            {props.question}
-          </p>
-        )}
-        {props.details === undefined || props.details.length === 0 ? null : (
-          <dl className="dialog-details">
-            {props.details.map((detail) => (
-              <div key={detail.label}>
-                <dt>{detail.label}</dt>
-                <dd>{detail.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <p>{props.message}</p>
-        {props.notes === undefined || props.notes.length === 0 ? null : (
-          <ul className="dialog-notes">
-            {props.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        )}
-        {props.typedConfirmation === undefined ? null : (
-          <div className="field">
-            <label htmlFor={inputId}>{props.typedConfirmation.label}</label>
-            <input
-              id={inputId}
-              type="text"
-              value={typed}
-              autoComplete="off"
-              data-testid="confirm-typed-input"
-              onChange={(event) => {
-                setTyped(event.target.value);
-              }}
-            />
+        <div className="dialog-head">
+          <h2 id={titleId}>{props.title}</h2>
+        </div>
+        <div className="dialog-body">
+          {props.question === undefined ? null : (
+            <p className="dialog-question" data-testid="confirm-question">
+              {props.question}
+            </p>
+          )}
+          {props.details === undefined || props.details.length === 0 ? null : (
+            <dl className="dialog-details">
+              {props.details.map((detail) => (
+                <div key={detail.label}>
+                  <dt>{detail.label}</dt>
+                  <dd>{detail.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p>{props.message}</p>
+          {props.notes === undefined || props.notes.length === 0 ? null : (
+            <ul className="dialog-notes">
+              {props.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
+          {props.typedConfirmation === undefined ? null : (
+            <div className="field">
+              <label htmlFor={inputId}>{props.typedConfirmation.label}</label>
+              <input
+                id={inputId}
+                type="text"
+                value={typed}
+                autoComplete="off"
+                data-testid="confirm-typed-input"
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                }}
+              />
+            </div>
+          )}
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="button-secondary"
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- 取り消しにくい操作の確認では、安全な側（キャンセル）に最初のフォーカスを置く
+              autoFocus
+              onClick={props.onCancel}
+            >
+              {MESSAGES.form.cancel}
+            </button>
+            <button
+              type="button"
+              className="button-danger"
+              disabled={props.busy === true || !confirmable}
+              onClick={props.onConfirm}
+            >
+              {props.confirmLabel}
+            </button>
           </div>
-        )}
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="button-secondary"
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- 取り消しにくい操作の確認では、安全な側（キャンセル）に最初のフォーカスを置く
-            autoFocus
-            onClick={props.onCancel}
-          >
-            {MESSAGES.form.cancel}
-          </button>
-          <button
-            type="button"
-            className="button-danger"
-            disabled={props.busy === true || !confirmable}
-            onClick={props.onConfirm}
-          >
-            {props.confirmLabel}
-          </button>
         </div>
       </div>
     </div>

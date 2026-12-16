@@ -875,6 +875,10 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await expect(page.getByTestId('confirm-dialog').getByRole('heading')).toHaveText(
       'ロボットの削除',
     );
+    // タイトルは、登録・修正のダイアログと同じく、ダイアログのヘッダー（タイトルの行）に置く
+    await expect(
+      page.getByTestId('confirm-dialog').locator('.dialog-head').getByRole('heading'),
+    ).toHaveText('ロボットの削除');
     await expect(page.getByTestId('confirm-question')).toHaveText('ロボットを削除しますか？');
     await expect(page.getByTestId('confirm-dialog')).toContainText('観測値・手動入力・評価結果');
     await expect(page.getByTestId('confirm-dialog')).toContainText(

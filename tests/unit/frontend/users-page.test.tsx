@@ -515,5 +515,9 @@ describe('ユーザー: 登録・削除のダイアログの整理', () => {
     expect(
       within(screen.getByTestId('confirm-dialog')).getByRole('heading', { name: 'ユーザーの削除' }),
     ).toBeDefined();
+    // タイトルは、ダイアログのヘッダー（タイトルの行）に置く
+    expect(screen.getByTestId('confirm-dialog').querySelector('.dialog-head')?.textContent).toBe(
+      'ユーザーの削除',
+    );
   });
 });

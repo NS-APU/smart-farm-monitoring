@@ -73,12 +73,14 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
     server.connection !== undefined && server.connection.authMethod !== 'NONE'
       ? server.connection.authMethod
       : undefined;
+  // 認証情報の欄は、選んでいる認証方式（draft。未保存の選択を含む）に合うものだけを示す。「なし」では、欄を出さない
+  const credentialsMethod = draft.authMethod === 'NONE' ? undefined : draft.authMethod;
   const credentialsBlocked = equipmentId === undefined || draft.authMethod !== savedAuthMethod;
   const credentialErrorsShown = { ...credentialErrors, ...errors };
   const locked = controller.busy;
 
   async function handleSaveCredentials(): Promise<void> {
-    if (savedAuthMethod === undefined || equipmentId === undefined) {
+    if (savedAuthMethod === undefined || equipmentId === undefined || credentialsBlocked) {
       return;
     }
     const candidate =
@@ -290,7 +292,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
           {TEXT.credentialsAfterSave}
         </p>
       ) : null}
-      {savedAuthMethod === undefined ? null : (
+      {savedAuthMethod === undefined || credentialsMethod === undefined ? null : (
         <fieldset className="credentials-section" data-testid="equipment-credentials">
           <legend>{TEXT.credentialsHeading}</legend>
           <p data-testid="equipment-credentials-status">
@@ -305,7 +307,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
                 </p>
               ) : null}
               <div className="form-stack">
-                {savedAuthMethod === 'BASIC' ? (
+                {credentialsMethod === 'BASIC' ? (
                   <>
                     <Field
                       label={TEXT.credentialsUsername}
@@ -349,10 +351,14 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
                 ) : (
                   <Field
                     label={
-                      savedAuthMethod === 'BEARER' ? TEXT.credentialsToken : TEXT.credentialsApiKey
+                      credentialsMethod === 'BEARER'
+                        ? TEXT.credentialsToken
+                        : TEXT.credentialsApiKey
                     }
-                    name={savedAuthMethod === 'BEARER' ? 'token' : 'apiKey'}
-                    error={credentialErrorsShown[savedAuthMethod === 'BEARER' ? 'token' : 'apiKey']}
+                    name={credentialsMethod === 'BEARER' ? 'token' : 'apiKey'}
+                    error={
+                      credentialErrorsShown[credentialsMethod === 'BEARER' ? 'token' : 'apiKey']
+                    }
                   >
                     {(control) => (
                       <input
