@@ -12,7 +12,7 @@
 | UC | ユースケース | E2E | 関連する単体・結合テスト |
 | --- | --- | --- | --- |
 | UC-01 | 観点別の状態をダッシュボードで確認する | `UC-01-view-dashboard.ts` | `unit/backend/domain/viewpoint-definitions.test.ts`、`unit/backend/runtime/runtime.test.ts`、`unit/frontend/api-client.test.ts`、`unit/frontend/app.test.tsx`、`unit/frontend/viewpoint-pages.test.tsx`、`integration/api.test.ts`、`integration/evaluation-notification.test.ts`、`integration/viewpoint-queries.test.ts`、`unit/shared/shared.test.ts` |
-| UC-02 | 診断結果と根拠のメトリクスを確認する | `UC-02-view-viewpoint-detail.ts` | `unit/backend/domain/viewpoint-evaluation.test.ts`、`unit/frontend/viewpoint-pages.test.tsx`、`integration/viewpoint-queries.test.ts`、`unit/shared/criteria-text.test.ts` |
+| UC-02 | 診断結果と根拠のメトリクスを確認する | `UC-02-view-viewpoint-detail.ts` | `unit/backend/domain/diagnostic-message.test.ts`、`unit/backend/domain/viewpoint-evaluation.test.ts`、`unit/frontend/viewpoint-pages.test.tsx`、`integration/viewpoint-queries.test.ts`、`unit/shared/criteria-text.test.ts` |
 | UC-03 | 状態の推移を確認する | `UC-03-view-trend.ts` | `unit/backend/domain/series.test.ts`、`unit/frontend/charts.test.tsx`、`integration/viewpoint-queries.test.ts` |
 | UC-04 | 推奨アクションを確認する | `UC-04-view-recommended-action.ts` | `unit/backend/domain/viewpoint-definitions.test.ts`、`unit/backend/domain/viewpoint-evaluation.test.ts`、`unit/frontend/charts.test.tsx`、`integration/viewpoint-queries.test.ts` |
 | UC-05 | 異常の通知を受けて状況を確認する | `UC-05-check-alert.ts` | `unit/frontend/notifications-page.test.tsx`、`integration/api.test.ts`、`integration/evaluation-notification.test.ts`、`integration/repository-contract.test.ts` |

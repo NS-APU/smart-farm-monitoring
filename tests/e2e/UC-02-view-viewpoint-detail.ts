@@ -95,7 +95,7 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     ).toContainText('ハウス1');
     await expect(badge(page)).toContainText('異常');
     await expect(page.getByTestId('diagnostic-message')).toContainText(
-      '環境適応性: 異常。温度 40.0℃（異常）',
+      '環境適応性: 異常。原因: 温度 40.0℃（異常）。',
     );
     await expect(page.getByTestId('recommended-action')).toContainText('対応が必要な状態です');
     await expect(
@@ -211,7 +211,7 @@ test.describe('環境適応性: ステータスの同値分割と、閾値の境
         await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
       } else {
         await expect(page.getByTestId('diagnostic-message')).toContainText(
-          `温度 ${item.temperature.toFixed(1)}℃（${item.status}）`,
+          `原因: 温度 ${item.temperature.toFixed(1)}℃（${item.status}）`,
         );
       }
       await shot(page, testInfo, `detail-environment-${item.status}-${String(item.temperature)}`);
@@ -733,7 +733,7 @@ test.describe('観点ごとの診断結果と根拠のメトリクス（正常�
           await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
         } else {
           await expect(page.getByTestId('diagnostic-message')).toContainText(
-            `${viewpoint.name}: ${item.status}`,
+            `${viewpoint.name}: ${item.status}。原因: `,
           );
         }
         for (const [metricId, value, judgement] of item.metrics) {
@@ -818,7 +818,7 @@ test.describe('ステータスコードで判定する観点（収穫速度の�
         await expect(page.getByTestId('current-diagnostic-message')).toHaveCount(0);
       } else {
         await expect(page.getByTestId('current-diagnostic-message')).toContainText(
-          `ステータス ${item.name}（${item.status}）`,
+          `原因: ステータス ${item.name}（${item.status}）`,
         );
       }
       // 「期間の評価」は、ステータスを使わない（平均処理時間・走行停止率だけで、正常）

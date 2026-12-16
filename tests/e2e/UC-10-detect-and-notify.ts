@@ -104,7 +104,7 @@ test.describe('基本フロー: 判断基準に照らして判定し、注意・
     await expect(sensor).toContainText('状態の悪化');
     await expect(sensor.locator('.status-badge')).toContainText('異常');
     await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）［現在］');
-    await expect(sensor).toContainText('温度 40.0℃（異常）、湿度 60.0%（正常）');
+    await expect(sensor).toContainText('原因: 温度 40.0℃（異常）。湿度 60.0%（正常）');
     await expect(sensor).toHaveAttribute('data-read-state', 'UNREAD');
     await expect(unreadBadge(page)).not.toHaveText('0');
     await shot(page, testInfo, 'uc10-notifications');
