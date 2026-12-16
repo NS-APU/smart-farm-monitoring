@@ -354,7 +354,7 @@ export function deleteUser(api: ApiClient, userId: string) {
   return api.command(API_PATHS.user(userId), { method: 'DELETE' });
 }
 
-// 連携先の設定（SC-11。ADR-0024。接続先は書き込み専用）
+// 連携先の設定（SC-11。ADR-0024）
 export function getFederationSettings(api: ApiClient) {
   return api.request('/federation/settings', { schema: FederationSettingsResponseSchema });
 }

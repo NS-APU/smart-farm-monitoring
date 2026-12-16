@@ -59,14 +59,14 @@ describe('連携先の設定の取得', () => {
     });
   });
 
-  it('接続先を保存したあとは、設定済みと更新日時だけを返す（値は、返さない）', async () => {
+  it('接続先を保存したあとは、設定済みと接続先の URL を返す', async () => {
     const { service } = build();
     await service.update({ settings: SETTINGS, endpoint: ENDPOINT }, ACTOR);
 
     const described = await service.describe();
 
     expect(described.endpoint.configured).toBe(true);
-    expect(JSON.stringify(described)).not.toContain('platform.example.test');
+    expect(described.endpoint.url).toBe(ENDPOINT);
   });
 });
 

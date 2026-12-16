@@ -2,6 +2,7 @@
 
 - ステータス: 承認（2026-11-13。ユーザーの判断。Issue #176）。実装は #177
 - 日付: 2026-11-13
+- 更新（2026-12-16。#780）: **接続先の URL を、書き込み専用から、画面に表示する扱いに変えた**。接続先は、認証情報を含まない URL（http・https。認証情報・クエリ・# を含まない）だけを受け付けるため、設定の取得 API の応答と、連携先の設定の入力欄に、保存済みの URL を表示する（取得できるのは、連携先の設定を見られる利用者）。ログ・エラー・変更履歴には、引き続き出さない。ファイルサーバーの接続設定は、対象外（変えない）。
 - 関連: [ADR-0004](./0004-federation-outbox-standalone.md)（連携キュー・FederationPort）、[ADR-0015](./0015-provisional-policy-external-specs.md)（農業情報基盤は、私たちで調査して決める）、[ADR-0016](./0016-ingestion-federation-rules.md)（D-06 停止中の扱い・順序に依存しない時系列）、[architecture.md](../architecture/architecture.md) 5.3、FR-8 / NFR-2.2 / Q-005
 
 目的: 農業情報基盤（FIWARE。Orion-LD・QuantumLeap）への連携の方式（API・データモデル・頻度・認証）を決める（D-05。連携の範囲は D-35）。実装は #177。
@@ -33,7 +34,7 @@
 
 - 設定項目: **接続先（エンドポイントの URL。http・https）・テナント名（既定 `smart_farm_monitoring`）・context の URL・有効／無効**。**固定せず、画面（SC-11）から変更できる**（画面は、#177 の PR 3。PR 1 では、保管と読み出し〔`federation-connection-store.ts〕まで）。
 - **方式の切り替え**: 環境変数 `FEDERATION_MODE`（`mock`〔既定。ローカル・テスト〕／`ngsi-ld`）。`ngsi-ld` のとき、接続先が未設定・無効のあいだは、連携を**保留**にする（モックのように、受け取ったことにしない。積んだ項目は、破棄の期限の判定を受ける）。AWS の評価環境を `ngsi-ld` にするのは、画面で接続先を設定できるようになってから（PR 3 のあと。IaC の変更は、あなたがデプロイする）。
-- 接続先は、ファイルサーバーの接続設定（#207・ADR-0022）と同じ仕組みで、**書き込み専用**（画面・ログ・エラーメッセージに出さない。`SecretPort` に置く）。テナント名・context の URL・有効／無効は、通常の設定。**接続先・認証情報・ホスト名を、リポジトリ・Issue・PR に書かない**（リポジトリは公開）。
+- 接続先は、秘密情報として `SecretPort` に置く。**設定の取得 API の応答と、設定の画面の入力欄には、URL を表示する**（認証情報を含まない URL だけを受け付けるため。連携先の設定を見られる利用者だけが取得できる）。**ログ・エラーメッセージ・変更履歴には出さない**（変更履歴には、更新したことだけを残す）。ファイルサーバーの接続設定（設備ごとの接続先・認証情報）の扱いは、変えない。テナント名・context の URL・有効／無効は、通常の設定。**接続先・認証情報・ホスト名を、リポジトリ・Issue・PR に書かない**（リポジトリは公開）。
 - 更新できるのは、連携の管理の権限を持つ利用者（取り込み設定と同じ）。変更は、変更履歴に残す。
 - 接続の確認（テスト）の操作を持つ（接続先に、読み取りの要求だけを送る。データは、書き込まない）。
 
@@ -75,7 +76,7 @@ context は、本システムの用語を定義した JSON-LD（独自の型・�
 
 - **PR 1（実装済み。2026-11-13）**: 変換（`domain/ngsi-ld-mapping.ts`。観測値・評価 → エンティティ・要求の分け方）、HTTP の送信（`infrastructure/http/ngsi-ld-http-transport.ts`）、アダプタ（`ngsi-ld-federation.ts`）、連携先の設定の保管（`application/federation/federation-connection-store.ts`）、`FEDERATION_MODE`、context、再試行の上限 60 分、契約テスト。
 - **PR 2（実装済み。2026-11-13）**: 設備の連携。設備を登録・修正（名称・ハウスの変更）したとき、設備の名前・ID（親のハウス）を連携キューに積む（連携の種別 `EQUIPMENT`）。取得間隔・ファイルパス・データ上の識別子は、送らない。削除では、積まない。連携を設定した初回に、既存の設備（削除済みを除く）をまとめて積む `FederationService.enqueueAllEquipment`（呼び出しは、PR 3 の設定の保存）。
-- **PR 3（実装済み。2026-11-13）**: 設定の API（`GET/PUT /federation/settings`・`POST /federation/test`）、SC-11 の「連携先の設定」の画面（接続先は書き込み専用）、接続の確認（`GET /entities?type=Greenhouse&limit=1` の読み取りだけ）、連携を無効 → 有効にしたとき、既存の設備を積む、開発用リセットで連携先の設定も戻す、AWS の `FEDERATION_MODE=ngsi-ld`（IaC。デプロイは、ユーザー）、基盤側の確認の手順（[federation-platform-setup.md](../../40_operations/federation-platform-setup.md)）。
+- **PR 3（実装済み。2026-11-13）**: 設定の API（`GET/PUT /federation/settings`・`POST /federation/test`）、SC-11 の「連携先の設定」の画面（接続先は、当初は書き込み専用。のちに、画面に表示する扱いに変えた。冒頭の更新を参照）、接続の確認（`GET /entities?type=Greenhouse&limit=1` の読み取りだけ）、連携を無効 → 有効にしたとき、既存の設備を積む、開発用リセットで連携先の設定も戻す、AWS の `FEDERATION_MODE=ngsi-ld`（IaC。デプロイは、ユーザー）、基盤側の確認の手順（[federation-platform-setup.md](../../40_operations/federation-platform-setup.md)）。
 
 ### 6. 基盤側の準備と確認（ユーザーの作業）
 

@@ -1,6 +1,6 @@
 /**
  * 連携先の設定のユースケース（SC-11。UC-15。ADR-0024）。
- * 設定の取得・更新・接続の確認。接続先は書き込み専用（値は、応答・変更履歴・ログに出さない）。
+ * 設定の取得・更新・接続の確認。接続先の URL は、取得・更新の応答に含める（画面に示す）。変更履歴・ログ・エラーには出さない。
  * 連携を、無効 → 有効にしたとき、既存の設備の名前・ID を、連携キューに積む（D-35）。
  */
 
@@ -52,6 +52,7 @@ export function createFederationAdminService(deps: FederationAdminDeps): Federat
       settings,
       endpoint: {
         configured: endpoint.configured,
+        ...(endpoint.url === undefined ? {} : { url: endpoint.url }),
         ...(endpoint.updatedAt === undefined ? {} : { updatedAt: endpoint.updatedAt }),
       },
     };
@@ -68,7 +69,7 @@ export function createFederationAdminService(deps: FederationAdminDeps): Federat
           { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください。' },
         ]);
       }
-      // 接続先（書き込み専用）を先に保存する（不正なら、設定は、保存しない）
+      // 接続先を先に保存する（不正なら、設定は、保存しない）
       if (input.endpoint !== undefined) {
         await store.saveEndpoint(input.endpoint);
       }
