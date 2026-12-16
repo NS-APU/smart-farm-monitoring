@@ -99,8 +99,8 @@ export function findThresholdOrderViolation(criterion: Criterion): string | null
 }
 
 /** 率（単位が %）の指標の閾値が取りうる範囲。 */
-const PERCENT_MIN = 0;
-const PERCENT_MAX = 100;
+export const PERCENT_MIN = 0;
+export const PERCENT_MAX = 100;
 
 /** 閾値の値を、フラットに並べる（範囲の検証用）。 */
 function thresholdValues(criterion: Criterion): number[] {

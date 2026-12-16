@@ -724,7 +724,7 @@ test.describe('対応の結果の記録は、観点の詳細・満足度の詳�
     await expect(page.getByTestId('entry-result')).toContainText('保存しました');
   });
 
-  test('評価前・データ不足（不明）の観点には出さない（不明は、既存の「データ入力へ」の案内）', async ({
+  test('評価前・データ不足（不明）の観点には出さない（不明には、データ入力・取り込みへの案内も出さない）', async ({
     page,
     request,
   }) => {
@@ -732,7 +732,8 @@ test.describe('対応の結果の記録は、観点の詳細・満足度の詳�
     await alignBrowserClock(page);
     await openAs(page, '/viewpoints/environmentalAdaptability');
 
-    await expect(page.getByTestId('unknown-guide')).toBeVisible();
+    await expect(page.getByTestId('diagnosis')).toContainText('まだ評価されていません');
+    await expect(page.getByTestId('unknown-guide')).toHaveCount(0);
     await expect(page.getByRole('link', { name: RECORD })).toHaveCount(0);
   });
 });

@@ -189,7 +189,7 @@ export interface EvaluationRepository {
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
   ): Promise<StatusChangeEntry | undefined>;
-  /** 観点の最終ステータスの変化の履歴（古い順。ステータスの推移。FR-6.10）。 */
+  /** 観点の最終ステータスの変化の履歴（古い順。評価の推移。FR-6.10）。 */
   listStatusChanges(
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,

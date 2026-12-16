@@ -425,7 +425,7 @@ describe('古いデータで判定した「現在」: 注記とタグ「古い�
     ).toHaveLength(1);
   });
 
-  it('値がない「不明」（本日の記録がない）には、注記もタグも示さない。不明の理由の 1 行と、データ不足の案内を示す', async () => {
+  it('値がない「不明」（本日の記録がない）には、注記もタグも示さない。不明の理由の 1 行だけで、データ入力・取り込みの案内（メッセージとリンク）は示さない', async () => {
     renderApp(
       '/',
       route(
@@ -454,7 +454,19 @@ describe('古いデータで判定した「現在」: 注記とタグ「古い�
     expect(must(element.querySelector('.diagnostic')).textContent).toContain(
       'データ不足のため評価できません',
     );
-    expect(element.querySelector('.card-guide')).not.toBeNull();
+    expect(element.querySelector('.card-guide')).toBeNull();
+    expect(element.textContent).not.toContain('データ入力・取り込みを確認する');
+    expect(within(element).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+    expect(within(element).queryByRole('link', { name: '取り込みへ' })).toBeNull();
+  });
+
+  it('「現在」の評価がまだない重点観点のカードにも、データ入力・取り込みの案内は示さない', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { current: null } }) })));
+    const element = await currentCard('harvestSpeed');
+
+    expect(element.querySelector('.diagnostic')?.textContent).toBe('まだ評価されていません。');
+    expect(element.querySelector('.card-guide')).toBeNull();
+    expect(within(element).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
   });
 
   it('「期間の評価」のカードには、注記もタグも示さない（「現在」だけ）', async () => {
@@ -668,7 +680,7 @@ describe('カードの内容（状態ごと）', () => {
     }
   });
 
-  it('不明のカード（データ不足）: 理由を 1 行示し、データ入力・取り込みへの案内（データ入力と取り込みのリンク）を示す。推奨アクション・記録のリンクはない', async () => {
+  it('不明のカード（データ不足）: 理由を 1 行だけ示し、データ入力・取り込みへの案内（データ入力と取り込みのリンク）は示さない。推奨アクション・記録のリンクはない', async () => {
     renderApp(
       '/',
       route(
@@ -693,17 +705,13 @@ describe('カードの内容（状態ごと）', () => {
     );
     expect(element.querySelector('.action')).toBeNull();
     expect(within(element).queryByText('対応の結果を記録する')).toBeNull();
-    const guide = element.querySelector('.card-guide');
-    expect(guide?.textContent).toContain('データ入力・取り込みを確認する');
-    expect(within(element).getByRole('link', { name: 'データ入力へ' }).getAttribute('href')).toBe(
-      '/data-entry',
-    );
-    expect(within(element).getByRole('link', { name: '取り込みへ' }).getAttribute('href')).toBe(
-      '/settings/ingestion',
-    );
+    expect(element.querySelector('.card-guide')).toBeNull();
+    expect(element.textContent).not.toContain('データ入力・取り込みを確認する');
+    expect(within(element).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+    expect(within(element).queryByRole('link', { name: '取り込みへ' })).toBeNull();
   });
 
-  it('不明のカードで、理由がないとき（以前に保存した結果）も、データ不足として、案内を示す', async () => {
+  it('不明のカードで、理由がないとき（以前に保存した結果）も、案内は示さない', async () => {
     renderApp(
       '/',
       route(
@@ -715,7 +723,7 @@ describe('カードの内容（状態ごと）', () => {
       ),
     );
 
-    expect((await periodCard('durability')).querySelector('.card-guide')).not.toBeNull();
+    expect((await periodCard('durability')).querySelector('.card-guide')).toBeNull();
   });
 
   it('不明のカード（待てば解消する理由 BELOW_MIN_COUNT。累積が 0 で比が算出できない）: 理由の 1 行だけで、案内は示さない', async () => {
@@ -770,7 +778,7 @@ describe('カードの内容（状態ごと）', () => {
 
     expect(element.querySelector('.diagnostic')?.textContent).toBe('評価がまだ行われていません');
     expect(within(element).queryByTestId('period-satisfaction-evaluated-at')).toBeNull();
-    expect(element.querySelector('.card-guide')).not.toBeNull();
+    expect(element.querySelector('.card-guide')).toBeNull();
   });
 });
 

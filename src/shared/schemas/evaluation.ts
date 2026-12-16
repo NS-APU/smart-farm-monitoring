@@ -318,7 +318,7 @@ export const SeriesResponseSchema = z.object({
   from: IsoDateTimeSchema,
   to: IsoDateTimeSchema,
   metrics: z.array(SeriesMetricSchema),
-  /** 観点の最終ステータスの推移（FR-6.10）。期間の開始時点のステータスと、期間内の変化。 */
+  /** 観点の評価の推移（最終ステータスの履歴。FR-6.10）。期間の開始時点のステータスと、期間内の変化。 */
   statusHistory: z.object({
     initial: EvaluationStatusSchema.nullable(),
     changes: z.array(StatusChangePointSchema),

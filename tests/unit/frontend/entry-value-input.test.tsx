@@ -90,15 +90,15 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       renderInput(PLAIN_ITEM, '5');
 
       expect(screen.queryByRole('button')).toBeNull();
-      expect(document.querySelector('.entry-stepper-buttons')).toBeNull();
+      expect(document.querySelector('.number-stepper-buttons')).toBeNull();
     });
 
-    it('数値の欄と矢印のボタンを、1 つの枠（.entry-stepper）に入れる。矢印は、欄の右端に縦に 2 つ（上が増やす、下が減らす）で、Tab の順に入れない', () => {
+    it('数値の欄と矢印のボタンを、1 つの枠（.number-stepper）に入れる。矢印は、欄の右端に縦に 2 つ（上が増やす、下が減らす）で、Tab の順に入れない', () => {
       renderInput(HUMIDITY, '60');
 
-      const stepper = document.querySelector('.entry-stepper');
+      const stepper = document.querySelector('.number-stepper');
       expect(stepper?.firstElementChild).toBe(screen.getByRole('textbox'));
-      expect(stepper?.lastElementChild?.className).toBe('entry-stepper-buttons');
+      expect(stepper?.lastElementChild?.className).toBe('number-stepper-buttons');
       const buttons = screen.getAllByRole('button');
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
         '湿度を刻みずつ増やす',
@@ -107,8 +107,8 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       expect(buttons.map((button) => button.textContent)).toEqual(['▲', '▼']);
       for (const button of buttons) {
         expect(button.getAttribute('tabindex')).toBe('-1');
-        expect(button.closest('.entry-stepper-buttons')).not.toBeNull();
-        expect(button.className).toBe('entry-stepper-button');
+        expect(button.closest('.number-stepper-buttons')).not.toBeNull();
+        expect(button.className).toBe('number-stepper-button');
       }
     });
 
@@ -119,15 +119,18 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
         return start < 0 ? '' : css.slice(start, css.indexOf('}', start));
       };
       const narrow = css.slice(
-        css.indexOf('@media (width <= 480px) {', css.indexOf('.entry-stepper-button')),
+        css.indexOf('@media (width <= 480px) {', css.indexOf('.number-stepper-button')),
+      );
+      const narrowGrid = css.slice(
+        css.indexOf('@media (width <= 480px) {', css.indexOf('.threshold-controls {')),
       );
 
-      expect(rule('.entry-stepper')).toContain('border: 1px solid var(--color-border-control)');
-      expect(rule('.entry-stepper > input')).toContain('border: 0');
-      expect(rule('.entry-stepper-buttons')).toContain('flex-direction: column');
-      expect(rule('.entry-stepper-button')).toContain('min-width: 28px');
-      expect(rule('.entry-stepper-button')).toContain('min-height: 24px');
-      expect(narrow).toContain('grid-template-columns: minmax(0, 1fr)');
+      expect(rule('.number-stepper')).toContain('border: 1px solid var(--color-border-control)');
+      expect(rule('.number-stepper > input')).toContain('border: 0');
+      expect(rule('.number-stepper-buttons')).toContain('flex-direction: column');
+      expect(rule('.number-stepper-button')).toContain('min-width: 28px');
+      expect(rule('.number-stepper-button')).toContain('min-height: 24px');
+      expect(narrowGrid).toContain('grid-template-columns: minmax(0, 1fr)');
       expect(narrow).toContain('min-width: 40px');
     });
 

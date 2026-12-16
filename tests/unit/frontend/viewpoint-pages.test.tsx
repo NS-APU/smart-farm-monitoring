@@ -697,10 +697,10 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(temperature.textContent).toContain('主要');
     // 水準の指標は、「現在」は直近値、「期間の評価」は平均
     expect(within(temperature).getByTestId('metric-current-temperatureCelsius').textContent).toBe(
-      '20.0℃正常',
+      '正常20.0℃',
     );
     expect(within(temperature).getByTestId('metric-period-temperatureCelsius').textContent).toBe(
-      '27.0℃注意',
+      '注意27.0℃',
     );
     const illuminance = within(basis).getByTestId('metric-illuminanceLux');
     expect(illuminance.textContent).toContain('—');
@@ -724,6 +724,21 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(
       within(basis).getAllByRole('columnheader').at(-1)?.classList.contains('metric-period-column'),
     ).toBe(true);
+    // 「現在」「期間の評価」の列は、見出しもセルも、中央にそろえる class を持ち、判定を上、値を下に並べる
+    const headers = within(basis).getAllByRole('columnheader');
+    expect(
+      headers.slice(1).every((header) => header.classList.contains('metric-value-column')),
+    ).toBe(true);
+    for (const cellId of [
+      'metric-current-temperatureCelsius',
+      'metric-period-temperatureCelsius',
+    ]) {
+      const cell = within(temperature).getByTestId(cellId);
+      expect(cell.classList.contains('metric-value-column')).toBe(true);
+      const [first, second] = [...cell.children];
+      expect(first?.classList.contains('metric-cell-judgement')).toBe(true);
+      expect(second?.classList.contains('metric-cell-value')).toBe(true);
+    }
     expect(must(temperature.querySelector('th .metric-name-cell')).textContent).toContain('主要');
     // 見出し（アイコンと文字）は、中心をそろえる専用の class を持つ
     expect(
@@ -830,7 +845,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     expect(cell.textContent).toContain('判定なし');
   });
 
-  it('評価できない（不明）場合は、データ不足の旨と、データ入力・取り込み状況への導線を表示する（UC-04）', async () => {
+  it('評価できない（不明）場合は、データ不足の旨を診断メッセージで示し、データ入力・取り込みへの導線は出さない（UC-04）', async () => {
     renderPath('/viewpoints/environmentalAdaptability', {
       detail: () =>
         jsonResponse(
@@ -845,13 +860,14 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
         ),
     });
 
-    const guide = await screen.findByTestId('unknown-guide');
+    const panel = await screen.findByTestId('diagnosis');
 
-    expect(guide.textContent).toContain('データ不足のため評価できません');
-    expect(within(guide).getByRole('link', { name: 'データ入力へ' }).getAttribute('href')).toBe(
-      '/data-entry',
+    expect(within(panel).getByTestId('diagnostic-message').textContent).toContain(
+      'データ不足のため評価できません',
     );
-    expect(within(guide).getByRole('link', { name: '取り込みへ' })).toBeDefined();
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+    expect(within(panel).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+    expect(within(panel).queryByRole('link', { name: '取り込みへ' })).toBeNull();
     expect(screen.getByTestId('recommended-action').textContent).toContain(
       'データの取得・入力を確認',
     );
@@ -887,7 +903,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
     );
   });
 
-  it('評価前（不明）でも、データの取得・入力を確認する推奨アクションと、データ入力・取り込み状況への導線を表示する（UC-04。ダッシュボードの評価前のカードと同じ推奨アクション）', async () => {
+  it('評価前（不明）でも、データの取得・入力を確認する推奨アクションを表示し、データ入力・取り込みへの導線は出さない（UC-04。ダッシュボードの評価前のカードと同じ推奨アクション）', async () => {
     renderPath('/viewpoints/environmentalAdaptability', {
       detail: () =>
         jsonResponse(
@@ -905,13 +921,10 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
 
     expect(action.textContent).toContain(UNKNOWN_ACTION);
     expect(action.textContent).toContain('推奨アクション');
-    const guide = screen.getByTestId('unknown-guide');
-    expect(within(guide).getByRole('link', { name: 'データ入力へ' }).getAttribute('href')).toBe(
-      '/data-entry',
-    );
-    expect(within(guide).getByRole('link', { name: '取り込みへ' }).getAttribute('href')).toBe(
-      '/settings/ingestion',
-    );
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+    const panel = screen.getByTestId('diagnosis');
+    expect(within(panel).queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+    expect(within(panel).queryByRole('link', { name: '取り込みへ' })).toBeNull();
   });
 
   it('「現在」の評価を持たない 7 観点（収穫精度・安全性・データ活用度合い・耐久性・コスト効率・メンテナンス性・操作性）は、「現在」の欄を出さず、「期間の評価」の欄だけを示す', async () => {
@@ -1182,7 +1195,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(trend).getByText(/1時間ごと/)).toBeDefined();
   });
 
-  it('ステータスの推移: 期間の開始時点と、期間内の変化を、時系列の帯で表示する。変化の値の履歴（一覧）は、示さない', async () => {
+  it('評価の推移: 期間の開始時点と、期間内の変化を、時系列の帯で表示する。変化の値の履歴（一覧）は、示さない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
@@ -1203,7 +1216,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
       '異常',
       1,
     ],
-  ])('ステータスの推移（%j）の表示', async (statusHistory, expectedText, segmentCount) => {
+  ])('評価の推移（%j）の表示', async (statusHistory, expectedText, segmentCount) => {
     renderPath('/viewpoints/environmentalAdaptability', {
       series: () => jsonResponse(series({ statusHistory })),
     });
@@ -1232,21 +1245,18 @@ describe('観点の詳細: 推移（UC-03）', () => {
         changes: [{ changedAt: '2026-10-06T03:00:00.000Z', status: 'CAUTION' }],
       },
     ],
-  ])(
-    'ステータスの推移の帯は、区間の比率に応じて、帯の全幅を使う（%s）',
-    async (_name, statusHistory) => {
-      renderPath('/viewpoints/environmentalAdaptability', {
-        series: () => jsonResponse(series({ statusHistory })),
-      });
+  ])('評価の推移の帯は、区間の比率に応じて、帯の全幅を使う（%s）', async (_name, statusHistory) => {
+    renderPath('/viewpoints/environmentalAdaptability', {
+      series: () => jsonResponse(series({ statusHistory })),
+    });
 
-      const history = await screen.findByTestId('status-history');
+    const history = await screen.findByTestId('status-history');
 
-      const grows = [...history.querySelectorAll<HTMLElement>('.status-segment')].map((segment) =>
-        Number(segment.style.flexGrow),
-      );
-      expect(grows.reduce((sum, grow) => sum + grow, 0)).toBeCloseTo(1, 5);
-    },
-  );
+    const grows = [...history.querySelectorAll<HTMLElement>('.status-segment')].map((segment) =>
+      Number(segment.style.flexGrow),
+    );
+    expect(grows.reduce((sum, grow) => sum + grow, 0)).toBeCloseTo(1, 5);
+  });
 
   it('診断の欄に、「現在」と「期間の評価」の診断メッセージ・推奨アクションを、別々に表示する（フィードバックの欄は、1 つにまとめた。SC-03-4）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
@@ -1349,7 +1359,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
     ).not.toBeNull();
   });
 
-  it('ステータスの推移は、ほかの推移（指標のグラフ）と同じ、開閉できるパネル。見出しは「ステータスの推移」で、説明に「短期と長期の悪いほう」は出さない', async () => {
+  it('評価の推移は、ほかの推移（指標のグラフ）と同じ、開閉できるパネルで、グラフの並び（trend-list）の末尾に入る。見出しは「評価の推移」で、説明に「短期と長期の悪いほう」は出さない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
@@ -1357,8 +1367,13 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     expect(history.tagName).toBe('DETAILS');
     expect(history.className).toBe(temperature.className);
-    expect(history.querySelector('summary')?.textContent).toBe('ステータスの推移');
+    expect(history.querySelector('summary')?.textContent).toBe('評価の推移');
     expect((history as HTMLDetailsElement).open).toBe(true);
+    // 指標のグラフと同じ並び（間隔が同じ）の末尾
+    expect(history.parentElement?.classList.contains('trend-list')).toBe(true);
+    expect(history.parentElement?.lastElementChild).toBe(history);
+    expect(temperature.parentElement).toBe(history.parentElement);
+    expect(history.textContent).not.toContain('ステータスの推移');
     expect(history.textContent).not.toContain('短期と長期の悪いほう');
     expect(history.textContent).not.toContain('（短期と長期');
   });
@@ -1377,21 +1392,22 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(readout.textContent).toContain('正常');
   });
 
-  it('推移の説明を、画面に出す: ステータスの推移は最終ステータスの履歴で期間を変えても同じ／背景の帯は現在の基準（SC-03-3。D-24・D-25）', async () => {
+  it('推移の説明を、画面に出す: 評価の推移は最終ステータスの履歴で期間を変えても同じ／背景の帯は現在の基準（SC-03-3。D-24・D-25）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
     const trend = await screen.findByTestId('trend');
 
     const note = within(history).getByTestId('status-history-note').textContent;
-    expect(note).toContain('最終ステータス');
-    expect(note).toContain('期間を変えても、同じです');
+    expect(note).toBe(
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+    );
     expect(within(trend).getByTestId('chart-band-note').textContent).toContain(
       '背景の帯は、現在の基準',
     );
   });
 
-  it('ステータスの推移: 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を示す。「短期と長期の悪いほう」の表記は使わない（SC-03-3）', async () => {
+  it('評価の推移: 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を示す。「短期と長期の悪いほう」の表記は使わない（SC-03-3）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
@@ -1404,7 +1420,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
     );
   });
 
-  it('ステータスの推移: 「現在」の評価を持たない観点（耐久性）は、「現在」との悪い方の説明を添えない（SC-03-3）', async () => {
+  it('評価の推移: 「現在」の評価を持たない観点（耐久性）は、「現在」との悪い方の説明を添えない（SC-03-3）', async () => {
     renderPath('/viewpoints/durability', {
       detail: () =>
         jsonResponse(
@@ -1421,12 +1437,12 @@ describe('観点の詳細: 推移（UC-03）', () => {
     const history = await screen.findByTestId('status-history');
 
     expect(within(history).getByTestId('status-history-note').textContent).toContain(
-      '最終ステータスの履歴',
+      '最終ステータス',
     );
     expect(within(history).queryByTestId('status-history-note-current')).toBeNull();
   });
 
-  it('ステータスの帯の両端に、開始・終了の日時を表示する（SC-03-3）', async () => {
+  it('評価の推移の帯の両端に、開始・終了の日時を表示する（SC-03-3）', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const history = await screen.findByTestId('status-history');
@@ -1437,6 +1453,210 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(history).getByTestId('status-timeline-to').textContent).toBe(
       '2026/10/09 12:00:00',
     );
+  });
+
+  describe('評価の推移の帯（区間のボタン・読み出し・凡例）', () => {
+    async function openHistory(
+      statusHistory?: SeriesResponse['statusHistory'],
+    ): Promise<{ history: HTMLElement; segments: HTMLButtonElement[]; readout: HTMLElement }> {
+      renderPath('/viewpoints/environmentalAdaptability', {
+        ...(statusHistory === undefined
+          ? {}
+          : { series: () => jsonResponse(series({ statusHistory })) }),
+      });
+      const history = await screen.findByTestId('status-history');
+      return {
+        history,
+        segments: [...history.querySelectorAll<HTMLButtonElement>('button.status-segment')],
+        readout: within(history).getByTestId('status-history-readout'),
+      };
+    }
+
+    it('帯は、名前つきのグループ。区間は、「{開始} から {終了}: {ステータス}」の名前を持つボタンで、最後の区間の終わりは「現在」', async () => {
+      const { history, segments } = await openHistory();
+
+      const timeline = must(history.querySelector('.status-timeline'));
+      expect(timeline.getAttribute('role')).toBe('group');
+      expect(timeline.getAttribute('aria-label')).toBe('評価の推移（2 区間）');
+      expect(segments.map((segment) => segment.type)).toEqual(['button', 'button']);
+      expect(segments.map((segment) => segment.getAttribute('aria-label'))).toEqual([
+        '2026/10/03 00:00:00 から 2026/10/06 12:00:00: 正常',
+        '2026/10/06 12:00:00 から 現在: 注意',
+      ]);
+      expect(segments.map((segment) => segment.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+      ]);
+    });
+
+    it('はじめは、ヒント文を示し、Tab で止まる区間（入口）は、最後の区間だけ', async () => {
+      const { segments, readout } = await openHistory();
+
+      expect(readout.textContent).toBe(
+        '帯の区間を選ぶと、期間・ステータスを表示します（キーボードは、矢印キー）。',
+      );
+      expect(readout.getAttribute('aria-live')).toBe('polite');
+      expect(segments.map((segment) => segment.tabIndex)).toEqual([-1, 0]);
+    });
+
+    it('区間をクリックすると、期間とステータスを、読み出しに示し、その区間が選択中（aria-pressed）になる。最後の区間の期間は「〜 現在」', async () => {
+      const { segments, readout } = await openHistory();
+
+      fireEvent.click(must(segments[0]));
+
+      expect(readout.textContent).toContain('期間');
+      expect(readout.textContent).toContain('2026/10/03 00:00:00 〜 2026/10/06 12:00:00');
+      expect(readout.textContent).toContain('ステータス');
+      expect(readout.textContent).toContain('正常');
+      expect(segments[0]?.getAttribute('aria-pressed')).toBe('true');
+      expect(segments.map((segment) => segment.tabIndex)).toEqual([0, -1]);
+
+      fireEvent.click(must(segments[1]));
+
+      expect(readout.textContent).toContain('2026/10/06 12:00:00 〜 現在');
+      expect(readout.textContent).toContain('注意');
+      expect(segments[0]?.getAttribute('aria-pressed')).toBe('false');
+      expect(segments[1]?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('フォーカスでも、読み出しを更新する', async () => {
+      const { segments, readout } = await openHistory();
+
+      fireEvent.focus(must(segments[0]));
+
+      expect(readout.textContent).toContain('2026/10/03 00:00:00 〜 2026/10/06 12:00:00');
+      expect(segments[0]?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('ホバーで、読み出しを更新し、ホバーを外すと、選択中の区間（なければヒント）に戻る', async () => {
+      const { segments, readout } = await openHistory();
+
+      fireEvent.pointerEnter(must(segments[0]));
+      expect(readout.textContent).toContain('正常');
+      expect(readout.textContent).toContain('2026/10/03 00:00:00 〜 2026/10/06 12:00:00');
+      // ホバーだけでは、選択しない
+      expect(segments[0]?.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.pointerLeave(must(segments[0]));
+      expect(readout.textContent).toContain('帯の区間を選ぶと');
+
+      fireEvent.click(must(segments[1]));
+      fireEvent.pointerEnter(must(segments[0]));
+      expect(readout.textContent).toContain('正常');
+      fireEvent.pointerLeave(must(segments[0]));
+      expect(readout.textContent).toContain('2026/10/06 12:00:00 〜 現在');
+      expect(readout.textContent).toContain('注意');
+    });
+
+    it('矢印キー（←→）・Home・End で、前後・先頭・末尾の区間へ移り、フォーカスも移る', async () => {
+      const { segments, readout } = await openHistory({
+        initial: 'NORMAL',
+        changes: [
+          { changedAt: '2026-10-05T03:00:00.000Z', status: 'CAUTION' },
+          { changedAt: '2026-10-07T03:00:00.000Z', status: 'ERROR' },
+        ],
+      });
+      expect(segments).toHaveLength(3);
+
+      fireEvent.keyDown(must(segments[2]), { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(segments[1]);
+      expect(readout.textContent).toContain('注意');
+
+      fireEvent.keyDown(must(segments[1]), { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(segments[2]);
+      expect(readout.textContent).toContain('異常');
+      expect(readout.textContent).toContain('〜 現在');
+
+      fireEvent.keyDown(must(segments[2]), { key: 'Home' });
+      expect(document.activeElement).toBe(segments[0]);
+      expect(readout.textContent).toContain('正常');
+
+      fireEvent.keyDown(must(segments[0]), { key: 'End' });
+      expect(document.activeElement).toBe(segments[2]);
+
+      // 端では、動かない
+      fireEvent.keyDown(must(segments[2]), { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(segments[2]);
+    });
+
+    it('「前の区間」「次の区間」のボタンで、選ぶ区間を前後に移す。端では、押せない', async () => {
+      const { history, segments, readout } = await openHistory();
+      const previous = within(history).getByRole<HTMLButtonElement>('button', {
+        name: '前の区間',
+      });
+      const next = within(history).getByRole<HTMLButtonElement>('button', { name: '次の区間' });
+
+      // 未選択では、「前の区間」で最後の区間、「次の区間」で先頭の区間を選ぶ
+      fireEvent.click(previous);
+      expect(segments[1]?.getAttribute('aria-pressed')).toBe('true');
+      expect(readout.textContent).toContain('注意');
+      expect(next.disabled).toBe(true);
+      expect(previous.disabled).toBe(false);
+
+      fireEvent.click(previous);
+      expect(segments[0]?.getAttribute('aria-pressed')).toBe('true');
+      expect(readout.textContent).toContain('正常');
+      expect(previous.disabled).toBe(true);
+      expect(next.disabled).toBe(false);
+
+      fireEvent.click(next);
+      expect(segments[1]?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('期間の開始の前に記録がないときは、最初の変化の日時を、期間の開始として示す', async () => {
+      const { segments, readout } = await openHistory({
+        initial: null,
+        changes: [{ changedAt: '2026-10-08T03:00:00.000Z', status: 'ERROR' }],
+      });
+
+      fireEvent.click(must(segments[0]));
+
+      expect(readout.textContent).toContain('2026/10/08 12:00:00 〜 現在');
+      expect(readout.textContent).toContain('異常');
+    });
+
+    it('凡例（正常・注意・異常・不明）を、帯の下に示す。ステータスは、文字でも示す（色だけに頼らない）', async () => {
+      const { history } = await openHistory();
+
+      const legend = within(history).getByTestId('status-history-legend');
+
+      expect(legend.getAttribute('aria-label')).toBe('評価の推移の凡例');
+      expect([...legend.querySelectorAll('.status-badge')].map((item) => item.textContent)).toEqual(
+        ['正常', '注意', '異常', '不明'],
+      );
+    });
+
+    it('変化がないとき（区間なし）は、帯・読み出し・凡例を出さない', async () => {
+      renderPath('/viewpoints/environmentalAdaptability', {
+        series: () => jsonResponse(series({ statusHistory: { initial: null, changes: [] } })),
+      });
+      const history = await screen.findByTestId('status-history');
+
+      expect(history.querySelector('.status-timeline')).toBeNull();
+      expect(within(history).queryByTestId('status-history-readout')).toBeNull();
+      expect(within(history).queryByTestId('status-history-legend')).toBeNull();
+    });
+  });
+
+  it('指標のグラフ: 点にホバーすると、読み出しを更新し、ホバーを外すと、選択中の点に戻る', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+    const temperature = await screen.findByTestId('trend-temperatureCelsius');
+    const readout = within(temperature).getByTestId('chart-readout');
+    const points = temperature.querySelectorAll('g.chart-point');
+
+    fireEvent.pointerEnter(must(points[0]));
+    expect(readout.textContent).toContain('2026/10/03');
+    expect(readout.textContent).toContain('20.0℃');
+    // ホバーだけでは、選択しない
+    expect(points[0]?.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.pointerLeave(must(points[0]));
+    expect(readout.textContent).toContain('点を選ぶと');
+
+    fireEvent.click(must(points[3]));
+    const selectedText = readout.textContent;
+    fireEvent.pointerEnter(must(points[0]));
+    expect(readout.textContent).toContain('2026/10/03');
+    fireEvent.pointerLeave(must(points[0]));
+    expect(readout.textContent).toBe(selectedText);
   });
 
   it('推移の取得に失敗しても、詳細は表示し、推移の欄にエラーと再読み込みを示す', async () => {
@@ -1633,7 +1853,7 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     expect(within(diagnosisSection).getByTestId('recommended-action')).toBeDefined();
   });
 
-  it('推移のパネルは、総合満足度の推移（観点ごとの満足度は含めない）と、ステータスの推移（開閉できるパネル）を示す。パネル全体は、既定で閉じる', async () => {
+  it('推移のパネルは、総合満足度の推移（観点ごとの満足度は含めない）と、評価の推移（開閉できるパネル）を示す。パネル全体は、既定で閉じる', async () => {
     const { calls } = renderPath('/satisfaction', {
       detail: () => jsonResponse(satisfactionDetail(FULL)),
     });
@@ -1656,8 +1876,11 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     const history = within(trend).getByTestId('status-history');
     expect(history.tagName).toBe('DETAILS');
     expect((history as HTMLDetailsElement).open).toBe(true);
-    expect(history.querySelector('summary')?.textContent).toBe('ステータスの推移');
+    expect(history.querySelector('summary')?.textContent).toBe('評価の推移');
     expect(history.querySelectorAll('.status-segment')).toHaveLength(2);
+    // 満足度も、指標のグラフと同じ並びの末尾に入る（間隔が同じ）
+    expect(history.parentElement?.classList.contains('trend-list')).toBe(true);
+    expect(overall.parentElement).toBe(history.parentElement);
     const request = calls.find((call) => call.path === '/viewpoints/satisfaction/series');
     expect(request?.query.get('horizon')).toBe('LONG');
     expect(request?.query.get('periodDays')).toBe('30');
@@ -1716,6 +1939,9 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
     const diagnosisSection = await screen.findByTestId('diagnosis');
 
     expect(diagnosisSection.textContent).toContain('まだ評価されていません');
+    // 診断結果のパネルに、データ入力・取り込みへの導線は出さない（未入力の案内は、総合満足度の欄の `satisfaction-missing`）
+    expect(within(diagnosisSection).queryByRole('link')).toBeNull();
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
     expect(screen.getByTestId('satisfaction-missing').textContent).toContain(
       '期間内に、満足度の入力がありません',
     );
@@ -2054,15 +2280,16 @@ describe('観点の詳細: 「現在」の欄の見出しは、観点ごとの�
     );
   });
 
-  it('収穫速度の「現在」の欄だけ、最新の累積値であることを、1 行で添える（累積の基準は、提供元に確認中）', async () => {
+  it('収穫速度の「現在」の欄だけ、最新の累積値であることを、1 行で添える', async () => {
     const speed = renderPath('/viewpoints/harvestSpeed', {
       detail: () => jsonResponse(detailOfViewpoint('harvestSpeed', '収穫速度', OBSERVED_AT)),
     });
     const current = await screen.findByTestId('diagnosis-current');
 
     expect(within(current).getByTestId('current-cumulative-note').textContent).toBe(
-      '最新の累積値です（累積の基準は、提供元に確認中）。',
+      '最新の累積値です。',
     );
+    expect(current.textContent).not.toContain('提供元に確認中');
     expect(screen.getByTestId('diagnosis-period').textContent).not.toContain('最新の累積値です');
     speed.unmount();
 
@@ -2180,7 +2407,7 @@ describe('観点の詳細: 古いデータで判定した「現在」の、注�
   });
 });
 
-describe('観点の詳細: データ入力・取り込みへの案内は、データ不足のときだけ出す（ADR-0028 の D-1）', () => {
+describe('観点の詳細: データ入力・取り込みへの案内は、どの不明にも出さない（データ不足の理由は、診断メッセージで示す）', () => {
   const BELOW = '収穫速度: 現時点では評価できません。算出できない指標: 平均処理時間';
 
   function shortUnknown(unknownReason?: 'DATA_SHORTAGE' | 'BELOW_MIN_COUNT') {
@@ -2212,20 +2439,24 @@ describe('観点の詳細: データ入力・取り込みへの案内は、デ�
     expect(screen.queryByTestId('unknown-guide')).toBeNull();
   });
 
-  it('データ不足の「不明」（理由がデータ不足・項目がない以前の保存）なら、案内を出す', async () => {
+  it('データ不足の「不明」（理由がデータ不足・項目がない以前の保存）でも、案内（リンク）は出さない', async () => {
     const shortage = renderPath('/viewpoints/harvestSpeed', {
       detail: () => jsonResponse(detail({ short: shortUnknown('DATA_SHORTAGE') })),
     });
-    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+    await screen.findByTestId('diagnosis-current');
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'データ入力へ' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '取り込みへ' })).toBeNull();
     shortage.unmount();
 
     renderPath('/viewpoints/harvestSpeed', {
       detail: () => jsonResponse(detail({ short: shortUnknown() })),
     });
-    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+    await screen.findByTestId('diagnosis-current');
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
   });
 
-  it('「期間の評価」も件数不足の「不明」なら、案内は出さない。「期間の評価」がデータ不足なら、「現在」が件数不足でも、案内を出す', async () => {
+  it('「期間の評価」が不明（件数不足・データ不足）でも、案内は出さない', async () => {
     const belowBoth = renderPath('/viewpoints/harvestSpeed', {
       detail: () =>
         jsonResponse(
@@ -2248,7 +2479,9 @@ describe('観点の詳細: データ入力・取り込みへの案内は、デ�
           }),
         ),
     });
-    expect(await screen.findByTestId('unknown-guide')).toBeDefined();
+    await screen.findByTestId('diagnosis');
+    expect(screen.queryByTestId('unknown-guide')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'データ入力へ' })).toBeNull();
   });
 });
 

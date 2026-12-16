@@ -1502,6 +1502,8 @@ html {
 
 .result-card .metric-value {
   flex-wrap: wrap;
+  /* 判定の印と値は、カードの中で左右中央に寄せる */
+  justify-content: center;
   font-size: 1.5rem;
   line-height: 1.2;
 }
@@ -1569,19 +1571,6 @@ html {
   color: var(--color-muted);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
-}
-
-/* 不明（データ不足）のカードの案内 */
-.card-guide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 8px 0 0;
-  font-size: 0.85rem;
-}
-
-.card-guide span {
-  color: var(--color-muted);
 }
 
 /* 画面の操作の行（対象の設備・期間・更新）。下端をそろえる */

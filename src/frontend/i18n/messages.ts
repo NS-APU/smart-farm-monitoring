@@ -13,6 +13,8 @@ export const MESSAGES = {
   appShortName: 'GM',
   common: {
     loading: '読み込み中…',
+    stepUpSuffix: 'を刻みずつ増やす',
+    stepDownSuffix: 'を刻みずつ減らす',
     retry: '再読み込み',
     notImplemented: 'この画面は、次の手順で実装します。',
     networkError: 'サーバーに接続できませんでした。通信の状態を確認してください。',
@@ -143,8 +145,6 @@ export const MESSAGES = {
     periodTitleWithPeriod: (periodLabel: string) => `期間の評価（${periodLabel}）`,
     /** 「現在」の評価がまだない重点観点のカードの 1 行。 */
     currentNotEvaluated: 'まだ評価されていません。',
-    /** 不明（データ不足）のカードの案内。データ入力と取り込みへのリンク（goDataEntry・goIngestion）を添える。 */
-    unknownGuide: 'データ入力・取り込みを確認する',
     /** 区画の評価の時刻。 */
     cardEvaluatedAt: '評価',
     /** 「期間の評価」の先頭の、状態ごとの観点の数の内訳（ドーナツ＋表。見える見出しはない）。表の名前（読み上げ用。見えない）。総数を含める。 */
@@ -290,12 +290,10 @@ export const MESSAGES = {
     /** 古いデータで判定した「現在」の値の注記（古さの上限を超えた値も、本日の記録なら、使って判定する。設備の今の状態と違う可能性を伝える）。 */
     currentStaleValueNote: (recordedTime: string) =>
       `この値は ${recordedTime} の記録です（古いデータのため、設備の今の状態と違う可能性があります）。`,
-    /** 収穫速度の「現在」の欄だけに添える注記（累積値であること。累積の基準は、提供元に確認できたら直す）。 */
-    currentCumulativeNote: '最新の累積値です（累積の基準は、提供元に確認中）。',
+    /** 収穫速度の「現在」の欄だけに添える注記（累積値であること）。 */
+    currentCumulativeNote: '最新の累積値です。',
     periodTitle: '期間の評価',
     notEvaluated: 'この観点は、まだ評価されていません。データの取り込み・入力後に表示されます。',
-    unknownGuide:
-      'データ不足のため評価できません。次の画面で、データの取得・入力を確認してください。',
     notApplicable: 'ハウスまたは対象の設備を選び直してください。',
     /**
      * 評価しない設備を選んでいるときの案内。観点の名称が分かるときは、名称を添える。
@@ -346,12 +344,26 @@ export const MESSAGES = {
     chartLegend: '背景の色は、判断基準の区分（正常・注意・異常）を示します。',
     /** 推移のグラフの背景の帯の説明（ADR-0017 D-24）。 */
     chartBandNote: '背景の帯は、現在の基準です（過去の評価は、当時の基準のままです）。',
-    /** ステータスの推移の説明（ADR-0017 D-25）。 */
-    statusHistoryNote: '最終ステータスの履歴です。期間を変えても、同じです。',
+    /** 評価の推移の説明（ADR-0017 D-25。名前の変更は、ADR-0032 の見直しの記録）。 */
+    statusHistoryNote:
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
     /** 「現在」の評価を持つ観点（収穫速度・環境適応性）の、最終ステータスの説明（ADR-0032）。 */
     statusHistoryNoteCurrent:
       'この観点は、「現在」と「期間の評価」のうち、悪い方の履歴です（通知・連携の基準と同じです）。',
-    statusHistory: 'ステータスの推移',
+    statusHistory: '評価の推移',
+    statusHistoryGroupLabel: (count: number) => `評価の推移（${String(count)} 区間）`,
+    /** 評価の推移の区間のボタンの名前（読み上げ用）。 */
+    statusSegmentLabel: (from: string, to: string, status: string) =>
+      `${from} から ${to}: ${status}`,
+    /** 最後の区間の終わり。 */
+    statusHistoryNow: '現在',
+    statusHistoryReadoutHint:
+      '帯の区間を選ぶと、期間・ステータスを表示します（キーボードは、矢印キー）。',
+    statusHistoryReadoutPeriod: '期間',
+    statusHistoryReadoutStatus: 'ステータス',
+    statusHistoryPrevious: '前の区間',
+    statusHistoryNext: '次の区間',
+    statusHistoryLegend: '評価の推移の凡例',
     statusHistoryNone: 'この期間に記録されたステータスの変化はありません。',
     previousPage: '前へ',
     nextPage: '次へ',
