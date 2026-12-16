@@ -319,7 +319,7 @@ describe('判断基準の検証', () => {
 
     expect(errors[0]).toMatchObject({
       name: 'criteria.0.thresholds.cautionFrom',
-      message: '閾値は数値で指定してください',
+      message: '閾値は数値で指定してください。',
     });
   });
 

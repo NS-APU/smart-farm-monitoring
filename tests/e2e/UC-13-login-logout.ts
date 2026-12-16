@@ -303,15 +303,15 @@ test.describe('代替フロー: 認証に失敗した場合は、原因を特定
 
     await page.getByRole('button', { name: 'ログイン' }).click();
 
-    await expect(page.getByText('ユーザーIDを入力してください')).toBeVisible();
-    await expect(page.getByText('パスワードを入力してください')).toBeVisible();
+    await expect(page.getByText('ユーザーIDを入力してください。')).toBeVisible();
+    await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
     await expect(page.getByLabel('ユーザーID')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('alert')).toHaveCount(0);
     // 片方だけ入力すると、もう片方のエラーだけが残る
     await page.getByLabel('ユーザーID').fill(E2E_USER.userId);
     await page.getByRole('button', { name: 'ログイン' }).click();
-    await expect(page.getByText('ユーザーIDを入力してください')).toHaveCount(0);
-    await expect(page.getByText('パスワードを入力してください')).toBeVisible();
+    await expect(page.getByText('ユーザーIDを入力してください。')).toHaveCount(0);
+    await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
   });
 
   test('失敗した後に、正しい認証情報でログインできる（エラー表示は消える）', async ({ page }) => {

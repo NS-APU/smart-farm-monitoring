@@ -20,15 +20,15 @@ import { FilePathSchema } from './file-path.ts';
 const EquipmentNameSchema = z
   .string()
   .trim()
-  .min(1, '名称は必須です')
-  .max(200, '名称は200文字以内で指定してください');
+  .min(1, '名称は必須です。')
+  .max(200, '名称は200文字以内で指定してください。');
 
 /** データ上の識別子。取り込みの照合には使わない（設備は、ファイルのパスで決める）。項目は残す（将来の廃止は別に判断）。 */
 const ExternalIdSchema = z
   .string()
   .trim()
   .min(1)
-  .max(200, 'データ上の識別子は200文字以内で指定してください');
+  .max(200, 'データ上の識別子は200文字以内で指定してください。');
 
 /** ファイルパスは、ロボット・センサーだけが持つ（ハウスは持てない）。 */
 function hasValidSourceFilePath(equipment: {
@@ -38,14 +38,14 @@ function hasValidSourceFilePath(equipment: {
   return equipment.equipmentType !== 'FACILITY' || equipment.sourceFilePath === undefined;
 }
 const SOURCE_FILE_PATH_RULE_ISSUE = {
-  message: 'ファイルパスは、ロボット・センサーだけに指定できます',
+  message: 'ファイルパスは、ロボット・センサーだけに指定できます。',
   path: ['sourceFilePath'],
 };
 
 /** 取得間隔（分）。候補は EQUIPMENT_INTERVAL_MINUTES_OPTIONS（D-11）。 */
 export const EquipmentIntervalSchema = z.union(
   EQUIPMENT_INTERVAL_MINUTES_OPTIONS.map((minutes) => z.literal(minutes)),
-  { error: '取得間隔は、1・5・10・15・30・60 分から選んでください' },
+  { error: '取得間隔は、1・5・10・15・30・60 分から選んでください。' },
 );
 
 /** 取得間隔は、ロボット・センサーだけが持つ（ハウスは持てない）。 */
@@ -56,7 +56,7 @@ function hasValidInterval(equipment: {
   return equipment.equipmentType !== 'FACILITY' || equipment.intervalMinutes === undefined;
 }
 const INTERVAL_RULE_ISSUE = {
-  message: '取得間隔は、ロボット・センサーだけに指定できます',
+  message: '取得間隔は、ロボット・センサーだけに指定できます。',
   path: ['intervalMinutes'],
 };
 
@@ -68,7 +68,7 @@ function hasValidAutoIngest(equipment: {
   return equipment.equipmentType !== 'FACILITY' || equipment.autoIngestEnabled === undefined;
 }
 const AUTO_INGEST_RULE_ISSUE = {
-  message: '自動取り込みの設定は、ロボット・センサーだけに指定できます',
+  message: '自動取り込みの設定は、ロボット・センサーだけに指定できます。',
   path: ['autoIngestEnabled'],
 };
 
@@ -80,7 +80,7 @@ function hasConsistentParent(equipment: {
   return (equipment.equipmentType === 'FACILITY') === (equipment.facilityId === undefined);
 }
 const PARENT_RULE_ISSUE = {
-  message: 'ロボット・センサーは親のハウスが必須で、ハウスは親を持てません',
+  message: 'ロボット・センサーは親のハウスが必須で、ハウスは親を持てません。',
   path: ['facilityId'],
 };
 

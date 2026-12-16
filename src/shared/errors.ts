@@ -32,7 +32,7 @@ export interface AppErrorOptions {
 }
 
 /** 入力の検証エラー（VALIDATION_ERROR）の共通のメッセージ。項目ごとの内容は fields に持つ。 */
-export const VALIDATION_ERROR_MESSAGE = '入力内容に誤りがあります';
+export const VALIDATION_ERROR_MESSAGE = '入力内容に誤りがあります。';
 
 /** 想定できるエラー（入力不正、認証・認可、競合など）。想定外のエラー（バグ）は通常の Error のまま扱う。 */
 export class AppError extends Error {

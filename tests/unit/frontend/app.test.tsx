@@ -98,8 +98,8 @@ describe('ログイン（UC-13。SC-01）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
 
-    expect(await screen.findByText('ユーザーIDを入力してください')).toBeDefined();
-    expect(screen.getByText('パスワードを入力してください')).toBeDefined();
+    expect(await screen.findByText('ユーザーIDを入力してください。')).toBeDefined();
+    expect(screen.getByText('パスワードを入力してください。')).toBeDefined();
     expect(screen.getByLabelText('ユーザーID').getAttribute('aria-invalid')).toBe('true');
     expect(calls).toHaveLength(0);
   });
@@ -107,13 +107,13 @@ describe('ログイン（UC-13。SC-01）', () => {
   it('入力のエラーは、入力し直して送信すると消える', async () => {
     renderApp({ session: null, path: '/login' });
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
-    await screen.findByText('ユーザーIDを入力してください');
+    await screen.findByText('ユーザーIDを入力してください。');
 
     fillLogin('worker-1', 'Dummy-Passw0rd-1');
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('ユーザーIDを入力してください')).toBeNull();
+      expect(screen.queryByText('ユーザーIDを入力してください。')).toBeNull();
     });
   });
 
@@ -883,7 +883,7 @@ describe('ログイン: パスワード欄・初期フォーカス（SC-01-4）'
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     // 切替は、フォームを送信しない（検証のエラーも出さない）
     expect(calls).toHaveLength(0);
-    expect(screen.queryByText('パスワードを入力してください')).toBeNull();
+    expect(screen.queryByText('パスワードを入力してください。')).toBeNull();
   });
 
   it('パスワードの欄で、Caps Lock がオンのキー入力をすると、注意を示す', async () => {

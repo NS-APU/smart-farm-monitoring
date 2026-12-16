@@ -39,8 +39,8 @@ export function manualItemsOfCategory(category: Category): readonly ItemDefiniti
 export const ManualEntryItemsSchema = z.record(
   z.string(),
   z.union([
-    z.number('値は数値で指定してください'),
-    z.string('値は数値または文字列で指定してください'),
+    z.number('値は数値で指定してください。'),
+    z.string('値は数値または文字列で指定してください。'),
   ]),
 );
 
@@ -150,8 +150,8 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
   }
   // 文字列の項目（ステータスコード）は、登録済みのコードから選ぶ（登録の有無は、API が確かめる）
   return item.valueType === 'string'
-    ? `${item.label}は、登録済みのコードから選択してください`
-    : `${item.label}は${describeRange(item)}で指定してください`;
+    ? `${item.label}は、登録済みのコードから選択してください。`
+    : `${item.label}は${describeRange(item)}で指定してください。`;
 }
 
 /**
@@ -163,30 +163,30 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
 export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldError[] {
   const errors: FieldError[] = [];
   if (draft.equipmentId.trim() === '') {
-    errors.push({ name: 'equipmentId', message: '対象の設備を選択してください' });
+    errors.push({ name: 'equipmentId', message: '対象の設備を選択してください。' });
   }
 
   const category = MANUAL_INPUT_CATEGORIES.find((candidate) => candidate === draft.category);
   if (draft.category === '') {
-    errors.push({ name: 'category', message: 'カテゴリを選択してください' });
+    errors.push({ name: 'category', message: 'カテゴリを選択してください。' });
   } else if (category === undefined) {
-    errors.push({ name: 'category', message: 'このカテゴリは手動で入力できません' });
+    errors.push({ name: 'category', message: 'このカテゴリは手動で入力できません。' });
   }
 
   if (draft.observedAt === '') {
-    errors.push({ name: 'observedAt', message: '計測日時を入力してください' });
+    errors.push({ name: 'observedAt', message: '計測日時を入力してください。' });
   } else {
     const observedMs = Date.parse(draft.observedAt);
     if (Number.isNaN(observedMs)) {
-      errors.push({ name: 'observedAt', message: '計測日時の形式が正しくありません' });
+      errors.push({ name: 'observedAt', message: '計測日時の形式が正しくありません。' });
     } else if (observedMs > now.getTime() + FUTURE_TOLERANCE_MINUTES * MS_PER_MINUTE) {
-      errors.push({ name: 'observedAt', message: '計測日時に未来の日時は指定できません' });
+      errors.push({ name: 'observedAt', message: '計測日時に未来の日時は指定できません。' });
     }
   }
 
   const entries = Object.entries(draft.items);
   if (entries.length === 0) {
-    errors.push({ name: 'items', message: '1つ以上の項目を入力してください' });
+    errors.push({ name: 'items', message: '1つ以上の項目を入力してください。' });
   }
   const allowed = category === undefined ? undefined : manualItemsOfCategory(category);
   for (const [itemKey, value] of entries) {
@@ -199,8 +199,8 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
         name: `items.${itemKey}`,
         message:
           category === undefined
-            ? '項目を指定できません'
-            : `この項目は「${CATEGORY_LABELS[category]}」に含まれません`,
+            ? '項目を指定できません。'
+            : `この項目は「${CATEGORY_LABELS[category]}」に含まれません。`,
       });
       continue;
     }
@@ -214,7 +214,10 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
     // 満足度は、9観点すべてを揃えて保存する（一部だけの入力を、そもそも保存させない。D-18）
     for (const item of allowed ?? []) {
       if (!(item.itemKey in draft.items)) {
-        errors.push({ name: `items.${item.itemKey}`, message: `${item.label}を選択してください` });
+        errors.push({
+          name: `items.${item.itemKey}`,
+          message: `${item.label}を選択してください。`,
+        });
       }
     }
   }
@@ -222,7 +225,7 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
   if (draft.note.length > MAX_NOTE_LENGTH) {
     errors.push({
       name: 'note',
-      message: `備考は${String(MAX_NOTE_LENGTH)}文字以内で入力してください`,
+      message: `備考は${String(MAX_NOTE_LENGTH)}文字以内で入力してください。`,
     });
   }
   return errors;

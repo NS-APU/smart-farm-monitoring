@@ -57,7 +57,7 @@ export function QualityLegend(): ReactNode {
                 </span>
               </dt>
               <dd>
-                {item.meaning}。
+                {item.meaning}
                 <strong>
                   {item.usedInEvaluation
                     ? MESSAGES.help.usedInEvaluation

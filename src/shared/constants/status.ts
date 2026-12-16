@@ -36,24 +36,24 @@ export const STATUS_LABELS: Readonly<Record<EvaluationStatus, string>> = {
 
 /** ステータスの意味（画面の凡例。evaluation.md 2章の定義）。画面の文言として、そのまま表示する。 */
 export const STATUS_MEANINGS: Readonly<Record<EvaluationStatus, string>> = {
-  NORMAL: '判断基準を満たしています',
-  CAUTION: '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
-  ERROR: '判断基準を満たしていません。農作業者の対応が必要です',
-  UNKNOWN: '評価に必要なデータが足りず、評価できません',
+  NORMAL: '判断基準を満たしています。',
+  CAUTION: '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です。',
+  ERROR: '判断基準を満たしていません。農作業者の対応が必要です。',
+  UNKNOWN: '評価に必要なデータが足りず、評価できません。',
 };
 
 /**
  * 「不明」（判定に必要なデータが足りない、または評価前）のときの推奨アクション（FR-5.5。文言は暫定。Q-010）。
  * 評価の結果（バックエンド）と、評価前の観点の表示（フロントエンド）で、同じ文言を使う。
  */
-export const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）';
+export const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）。';
 
 /**
  * 「不明」の理由が、待てば解消する（累積が 0 で比が算出できない）ときの推奨アクション。
  * データの入力・取り込みでは解消しないため、確認を促さない（ADR-0028 の D-2。案内はデータ不足のときだけ）。
  */
 export const UNKNOWN_WAIT_ACTION =
-  'データがそろうまで、お待ちください（評価は、自動で更新されます）';
+  'データがそろうまで、お待ちください（評価は、自動で更新されます）。';
 
 /** 悪さの順位。大きいほど悪い。「不明」は比較に使わない（evaluation.md 3章・5章）。 */
 export const STATUS_SEVERITY: Readonly<Record<JudgedStatus, number>> = {

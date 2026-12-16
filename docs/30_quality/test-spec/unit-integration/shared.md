@@ -553,7 +553,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-shared-032 | 範囲型: 異常下限が正常下限以上 は保存できない           | RANGE、errorLower 10・normalLower 10・normalUpper 20・errorUpper 40（等しい）→ エラー 1 件、項目名 `criteria.0.thresholds`                             |
 | U-shared-033 | 範囲型: 正常上限が異常上限以上 は保存できない           | RANGE、errorLower 0・normalLower 10・normalUpper 40・errorUpper 40（等しい）→ エラー 1 件、項目名 `criteria.0.thresholds`                              |
 | U-shared-034 | 範囲型の正しい組み合わせは保存できる                    | RANGE、errorLower 0・normalLower 10・normalUpper 25・errorUpper 35。`CriterionSchema.safeParse` が成功。`findThresholdOrderViolation` が null          |
-| U-shared-035 | 数値でない閾値は保存できない                            | UPPER、cautionFrom が文字列 'x'・errorFrom 10 → 最初のエラーが、項目名 `criteria.0.thresholds.cautionFrom`、メッセージ「閾値は数値で指定してください」 |
+| U-shared-035 | 数値でない閾値は保存できない                            | UPPER、cautionFrom が文字列 'x'・errorFrom 10 → 最初のエラーが、項目名 `criteria.0.thresholds.cautionFrom`、メッセージ「閾値は数値で指定してください。」 |
 | U-shared-036 | 条件名が空欄または200文字超なら保存できない             | 条件名が空白のみ（' '）→ 最初のエラーの項目名が `criteria.0.label`。「あ」×201 文字 → 同じ（境界の無効）。「あ」×200 文字 → 空配列（境界の有効）       |
 | U-shared-037 | 条件が0件、または20件を超えるときは保存できない         | 条件 0 件 → 最初のエラーの項目名が `criteria`。同じ条件 20 件 → 空配列（境界の有効）。21 件 → 最初のエラーの項目名が `criteria`（境界の無効）          |
 

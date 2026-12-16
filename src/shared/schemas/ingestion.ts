@@ -50,7 +50,7 @@ export function defaultHttpPort(protocol: FileServerProtocol): number {
   return protocol === 'HTTPS' ? 443 : 80;
 }
 
-const PORT_MESSAGE = 'ポート番号は、1〜65535 の数字で指定してください';
+const PORT_MESSAGE = 'ポート番号は、1〜65535 の数字で指定してください。';
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -87,14 +87,14 @@ const HostSchema = z
   .toLowerCase()
   .refine(
     isValidHost,
-    '接続先のホスト名は、FQDN・IPv4・[IPv6] で指定してください（スキーム・ポート・パスは含めません）',
+    '接続先のホスト名は、FQDN・IPv4・[IPv6] で指定してください（スキーム・ポート・パスは含めません）。',
   );
 
 const ApiKeyHeaderNameSchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'ヘッダー名は、英数字・_・- の 64 文字以内で指定してください')
-  .refine((name) => !RESERVED_HEADER_NAMES.has(name.toLowerCase()), 'このヘッダー名は使えません');
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'ヘッダー名は、英数字・_・- の 64 文字以内で指定してください。')
+  .refine((name) => !RESERVED_HEADER_NAMES.has(name.toLowerCase()), 'このヘッダー名は使えません。');
 
 /**
  * ファイルサーバーの接続設定（ADR-0022）。認証情報の値（パスワード・トークン・API キー）は持たない。
@@ -243,14 +243,15 @@ function hasControlCharacter(value: string): boolean {
 
 /** トークン・API キーの値にできる文字（表示できる ASCII。空白・改行・日本語を含めない。ヘッダーの注入を避ける）。 */
 const SECRET_TOKEN_PATTERN = /^[\x21-\x7e]+$/;
-const SECRET_TOKEN_MESSAGE = '英数字と記号だけで入力してください（空白・改行・日本語は使えません）';
+const SECRET_TOKEN_MESSAGE =
+  '英数字と記号だけで入力してください（空白・改行・日本語は使えません）。';
 
 function secretTokenSchema(requiredMessage: string) {
   return z
     .string()
     .trim()
     .min(1, requiredMessage)
-    .max(2000, '2000文字以内で入力してください')
+    .max(2000, '2000文字以内で入力してください。')
     .regex(SECRET_TOKEN_PATTERN, SECRET_TOKEN_MESSAGE);
 }
 
@@ -263,22 +264,22 @@ export const IngestionCredentialsInputSchema = z.discriminatedUnion('authMethod'
     authMethod: z.literal('BASIC'),
     username: z
       .string()
-      .min(1, 'ユーザー名を入力してください')
-      .max(200, 'ユーザー名は200文字以内で入力してください')
-      .refine((value) => !value.includes(':'), 'ユーザー名に : は使えません')
-      .refine((value) => !hasControlCharacter(value), 'ユーザー名に制御文字は使えません'),
+      .min(1, 'ユーザー名を入力してください。')
+      .max(200, 'ユーザー名は200文字以内で入力してください。')
+      .refine((value) => !value.includes(':'), 'ユーザー名に : は使えません。')
+      .refine((value) => !hasControlCharacter(value), 'ユーザー名に制御文字は使えません。'),
     password: z
       .string()
-      .min(1, 'パスワードを入力してください')
-      .max(1000, 'パスワードは1000文字以内で入力してください'),
+      .min(1, 'パスワードを入力してください。')
+      .max(1000, 'パスワードは1000文字以内で入力してください。'),
   }),
   z.object({
     authMethod: z.literal('BEARER'),
-    token: secretTokenSchema('トークンを入力してください'),
+    token: secretTokenSchema('トークンを入力してください。'),
   }),
   z.object({
     authMethod: z.literal('API_KEY'),
-    apiKey: secretTokenSchema('API キーを入力してください'),
+    apiKey: secretTokenSchema('API キーを入力してください。'),
   }),
 ]);
 export type IngestionCredentialsInput = z.infer<typeof IngestionCredentialsInputSchema>;

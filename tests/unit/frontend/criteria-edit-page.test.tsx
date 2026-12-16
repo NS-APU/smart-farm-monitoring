@@ -258,14 +258,16 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await within(humidity).findByText('条件名は必須です')).toBeDefined();
-    expect(within(humidity).getAllByText('閾値は数値で指定してください').length).toBeGreaterThan(0);
+    expect(await within(humidity).findByText('条件名は必須です。')).toBeDefined();
+    expect(within(humidity).getAllByText('閾値は数値で指定してください。').length).toBeGreaterThan(
+      0,
+    );
     expect(
       within(screen.getByTestId('criterion-edit-temperatureCelsius')).getByTestId(
         'criterion-error-temperatureCelsius',
       ).textContent,
     ).toContain('異常下限 < 正常下限 < 正常上限 < 異常上限');
-    expect(within(co2).getByText('条件名は200文字以内で指定してください')).toBeDefined();
+    expect(within(co2).getByText('条件名は200文字以内で指定してください。')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/viewpoints/environmentalAdaptability/criteria')).toHaveLength(0);
   });
 
@@ -288,10 +290,10 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criterion-error-humidityPercent')).textContent).toBe(
-      '注意開始値は異常開始値より小さくしてください',
+      '注意開始値は異常開始値より小さくしてください。',
     );
     expect(screen.getByTestId('criterion-error-co2Ppm').textContent).toBe(
-      '異常下限は注意下限より小さくしてください',
+      '異常下限は注意下限より小さくしてください。',
     );
   });
 

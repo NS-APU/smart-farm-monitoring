@@ -108,7 +108,7 @@ describe('API クライアント', () => {
         {
           error: {
             code: 'VALIDATION_ERROR',
-            message: '入力内容に誤りがあります',
+            message: '入力内容に誤りがあります。',
             fields: [{ name: 'a', message: 'b' }],
           },
         },
@@ -124,7 +124,7 @@ describe('API クライアント', () => {
     expect(error).toMatchObject({
       status: 400,
       code: 'VALIDATION_ERROR',
-      message: '入力内容に誤りがあります',
+      message: '入力内容に誤りがあります。',
       fields: [{ name: 'a', message: 'b' }],
     });
   });

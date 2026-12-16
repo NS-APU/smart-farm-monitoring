@@ -1283,7 +1283,7 @@ describe('ダッシュボード（UC-01）', () => {
     expect(dashboard.viewpoints.map((card) => card.recommendedAction)).toEqual(
       Array.from(
         { length: 10 },
-        () => 'データの取得・入力を確認してください（取り込みの状況、手動入力）',
+        () => 'データの取得・入力を確認してください（取り込みの状況、手動入力）。',
       ),
     );
   });

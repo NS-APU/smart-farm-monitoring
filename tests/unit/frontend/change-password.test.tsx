@@ -159,7 +159,7 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
     renderApp({
       scenario: {
         password: () =>
-          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
+          errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります。', [
             { name: 'currentPassword', message: '現在のパスワードが正しくありません。' },
           ]),
       },
@@ -236,7 +236,7 @@ describe('本人によるパスワードの変更（変更が必要でない利�
     expect((await screen.findByTestId('password-change-done')).textContent).toContain(
       'パスワードを変更しました',
     );
-    expect(screen.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
   });
 });
 

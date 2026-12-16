@@ -38,7 +38,7 @@ import {
 const ENVIRONMENT_ACTION =
   'ハウスの環境を現場で確認し、調整してください（本システムは環境を自動では制御しません）';
 const NORMAL_ACTION = '現在の状態を維持し、引き続き推移を確認してください';
-const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）';
+const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）。';
 const CAUTION_PREFIX = '確認が望ましい状態です。';
 const ERROR_PREFIX = '対応が必要な状態です。';
 
