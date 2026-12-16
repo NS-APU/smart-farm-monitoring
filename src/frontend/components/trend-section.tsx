@@ -125,10 +125,14 @@ function StatusHistory(props: {
       ? MESSAGES.viewpoint.statusHistoryNow
       : formatDateTimeJst(new Date(segment.to).toISOString());
   };
-  const moveTo = (index: number): void => {
+  // キー・ボタンで選んだ区間を示す（ポインターが別の区間の上に残っていても、ホバーより優先する）。ボタンは、フォーカスを動かさない（続けて押せる）
+  const moveTo = (index: number, focus: boolean): void => {
     if (index >= 0 && index <= lastIndex) {
+      setHovered(null);
       setSelected(index);
-      segmentRefs.current.get(index)?.focus();
+      if (focus) {
+        segmentRefs.current.get(index)?.focus();
+      }
     }
   };
   const onSegmentKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
@@ -141,7 +145,7 @@ function StatusHistory(props: {
     const target = targets[event.key];
     if (target !== undefined) {
       event.preventDefault();
-      moveTo(target);
+      moveTo(target, true);
     }
   };
   return (
@@ -226,7 +230,7 @@ function StatusHistory(props: {
               data-testid="status-history-previous"
               disabled={current === 0}
               onClick={() => {
-                setSelected(current === null ? lastIndex : current - 1);
+                moveTo(current === null ? lastIndex : current - 1, false);
               }}
             >
               {MESSAGES.viewpoint.statusHistoryPrevious}
@@ -256,7 +260,7 @@ function StatusHistory(props: {
               data-testid="status-history-next"
               disabled={current === lastIndex}
               onClick={() => {
-                setSelected(current === null ? 0 : current + 1);
+                moveTo(current === null ? 0 : current + 1, false);
               }}
             >
               {MESSAGES.viewpoint.statusHistoryNext}

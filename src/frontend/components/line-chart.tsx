@@ -83,6 +83,8 @@ export function LineChart(props: LineChartProps): ReactNode {
   const tabbable = selected ?? selectable.at(-1);
   const moveTo = (index: number | undefined): void => {
     if (index !== undefined) {
+      // キーで選んだ点を示す（ポインターが別の点の上に残っていても、ホバーより優先する）
+      setHovered(null);
       setSelected(index);
       pointRefs.current.get(index)?.focus();
     }
