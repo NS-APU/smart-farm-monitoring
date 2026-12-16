@@ -17,7 +17,7 @@ import { periodTitle } from './diagnosis-section.tsx';
 import { MetricLabel } from './metric-label.tsx';
 import { StatusBadge } from './status-badge.tsx';
 
-/** 値と判定（1 つの評価の結果）。 */
+/** 判定（上）と値（下）（1 つの評価の結果）。列の中央にそろえる。 */
 function ValueCell(props: {
   readonly testId: string;
   readonly className?: string;
@@ -25,9 +25,12 @@ function ValueCell(props: {
   readonly judgement: ReactNode;
 }): ReactNode {
   return (
-    <td data-testid={props.testId} className={props.className}>
-      <span className="metric-cell-value numeric">{props.value}</span>
+    <td
+      data-testid={props.testId}
+      className={`metric-value-column${props.className === undefined ? '' : ` ${props.className}`}`}
+    >
       <span className="metric-cell-judgement">{props.judgement}</span>
+      <span className="metric-cell-value numeric">{props.value}</span>
     </td>
   );
 }
@@ -73,9 +76,11 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
           <tr>
             <th scope="col">{MESSAGES.viewpoint.metric}</th>
             {currentRows === null ? null : (
-              <th scope="col">{currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}</th>
+              <th scope="col" className="metric-value-column">
+                {currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}
+              </th>
             )}
-            <th scope="col" className="metric-period-column">
+            <th scope="col" className="metric-value-column metric-period-column">
               {periodTitle(detail.periodDays)}
             </th>
           </tr>

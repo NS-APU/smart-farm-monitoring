@@ -4,8 +4,7 @@
  * 短期と長期の「悪い方」への合成は、示さない（FR-5.6）。視点（短期・長期）の切り替えは、ない。
  * 診断メッセージは、正常のときは示さない（正常のメッセージは、根拠の指標を並べるだけで、根拠の指標の表と同じ内容のため）。
  * 注意・異常・不明のメッセージ（原因・理由を示す）は、示す。API の診断メッセージ・通知・連携の本文は、変えない。
- * 評価できない（不明）場合は、その旨を示す。データの取得・入力を確認する導線は、データ不足のときだけ示す
- * （待てば解消する理由〔累積が 0 で比が算出できない など〕では、診断メッセージの理由だけ。ADR-0028 の D-1）。
+ * 評価できない（不明）場合は、その旨と理由を示す。データの入力・取り込みの設定への導線は、示さない（サイドバーから移る）。
  * 短期評価を持たない観点（収穫速度・環境適応性以外）は、「現在」の欄を出さず、「期間の評価」の欄だけを示す（SC-03-9）。
  * 異常・注意のときの、対応の結果の記録へのリンクは、出さない。
  */
@@ -13,7 +12,6 @@
 import type { ReactNode } from 'react';
 import {
   DEFAULT_PERIOD_DAYS,
-  isDataShortage,
   UNKNOWN_ACTION,
   type PeriodDays,
 } from '@smart-farm/shared/constants/status';
@@ -22,8 +20,6 @@ import type {
   ViewpointDetailResponse,
 } from '@smart-farm/shared/schemas/evaluation';
 import { MESSAGES } from '../i18n/messages.ts';
-import { PATHS } from '../router/paths.ts';
-import { Link } from '../router/router.tsx';
 import { staleValueNote, staleValueObservedAt } from './current-stale-value.ts';
 import { currentTitle } from './current-title.ts';
 import { formatDateTimeJst } from './format.ts';
@@ -46,19 +42,6 @@ function Period(props: { readonly diagnosis: HorizonDiagnosis }): ReactNode {
         {MESSAGES.dashboard.cardEvaluatedAt}: {formatDateTimeJst(props.diagnosis.evaluatedAt)}
       </p>
     </>
-  );
-}
-
-/** データ不足（不明）のときの導線: データ入力・取り込みへ。 */
-function UnknownGuide(): ReactNode {
-  return (
-    <div className="unknown-guide" data-testid="unknown-guide">
-      <p>{MESSAGES.viewpoint.unknownGuide}</p>
-      <p className="notice-links">
-        <Link to={PATHS.dataEntry}>{MESSAGES.dashboard.goDataEntry}</Link>
-        <Link to={PATHS.settingsIngestion}>{MESSAGES.dashboard.goIngestion}</Link>
-      </p>
-    </div>
   );
 }
 
@@ -127,13 +110,6 @@ function DiagnosisBlock(props: {
   );
 }
 
-/** 「不明」で、その理由がデータ不足（理由がない以前の保存を含む）か。評価がない・「不明」でない結果は false。 */
-function isDataShortageUnknown(diagnosis: HorizonDiagnosis | null): boolean {
-  return (
-    diagnosis !== null && diagnosis.status === 'UNKNOWN' && isDataShortage(diagnosis.unknownReason)
-  );
-}
-
 export function DiagnosisSection(props: { readonly detail: ViewpointDetailResponse }): ReactNode {
   const { detail } = props;
   // 古いデータで判定した「現在」の、注記とタグ（根拠の指標の表の「現在」の列にも、その値が出る）
@@ -183,13 +159,6 @@ export function DiagnosisSection(props: { readonly detail: ViewpointDetailRespon
           emptyAction={UNKNOWN_ACTION}
         />
       </div>
-      {/* データ不足（不明）の導線は、「現在」「期間の評価」のどちらかがデータ不足で不明、または、評価がまだのとき、欄の下に 1 回だけ示す。
-          待てば解消する理由（件数不足）の不明には、示さない（診断メッセージが、理由を示す） */}
-      {detail.long === null ||
-      isDataShortageUnknown(detail.long) ||
-      isDataShortageUnknown(detail.short) ? (
-        <UnknownGuide />
-      ) : null}
     </section>
   );
 }

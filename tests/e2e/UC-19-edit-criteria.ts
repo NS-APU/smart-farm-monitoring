@@ -778,7 +778,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     expect(after.length).toBeGreaterThan(before.length);
   });
 
-  test('過去の評価は、再計算せず保持する（ステータスの推移に、変更前の状態が残る）', async ({
+  test('過去の評価は、再計算せず保持する（評価の推移に、変更前の状態が残る）', async ({
     page,
     request,
   }) => {

@@ -511,13 +511,6 @@ th[aria-sort='descending'] .sort-button svg {
   overflow-wrap: anywhere;
 }
 
-.unknown-guide {
-  margin: 8px 0;
-  padding: 8px 12px;
-  background: var(--color-surface-muted);
-  border-radius: 6px;
-}
-
 .horizon-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -862,6 +855,33 @@ th[aria-sort='descending'] .sort-button svg {
   border-radius: 6px;
 }
 
+/* 区間は、ボタン（ボタンの既定の見た目を打ち消す。不明の破線の枠は、下で戻す） */
+.status-timeline .status-segment {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.status-timeline .status-segment.status-unknown {
+  border: 1.5px dashed var(--status-unknown-main);
+}
+
+/* 選んだ区間は、内側の枠で強調する。フォーカスの枠は、帯の overflow: hidden で切れないよう、内側に描く */
+.status-timeline .status-segment[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--color-text);
+}
+
+.status-timeline .status-segment:hover {
+  box-shadow: inset 0 0 0 2px var(--color-text);
+}
+
+.status-timeline .status-segment:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
 /* 帯は、広い面。正常・注意は、控えめな面にして、ダークでも、まぶしくしない。異常は塗りつぶし（バッジと同じ）、不明は破線の枠 */
 .status-segment.status-normal {
   background: var(--status-normal-soft);
@@ -878,7 +898,7 @@ th[aria-sort='descending'] .sort-button svg {
   flex-basis: 0;
   align-items: center;
   justify-content: center;
-  min-width: 4px;
+  min-width: 10px;
   overflow: hidden;
   font-size: 0.85rem;
   font-weight: 700;
@@ -891,6 +911,30 @@ th[aria-sort='descending'] .sort-button svg {
   .status-segment-label {
     display: none;
   }
+}
+
+/* 評価の推移の読み出し: 前後のボタンの間に、読み出しを置く */
+.status-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin: 8px 0 12px;
+}
+
+.status-readout .chart-readout {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+/* 凡例: 状態のバッジを並べる */
+.status-history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin: 0 0 12px;
 }
 
 /* 帯の両端の日時（開始・終了） */
@@ -1246,25 +1290,20 @@ th[aria-sort='descending'] .sort-button svg {
   gap: 4px 0;
 }
 
-/* 「期間の評価」の列は、見出しもセルも、中央にそろえる（値と判定は、縦に並べたまま） */
-.metrics-detail-table .metric-period-column,
-.metrics-detail-table .metric-period-column .numeric {
+/* 「現在」「期間の評価」の列は、見出しもセルも、中央にそろえる（判定を上、値を下に、縦に並べたまま） */
+.metrics-detail-table .metric-value-column,
+.metrics-detail-table .metric-value-column .numeric {
   text-align: center;
-}
-
-/* 「現在」の列は、値も判定も、左にそろえる（値の数字の右揃えを打ち消す） */
-.metrics-detail-table td .numeric {
-  text-align: left;
-}
-
-.metric-cell-value {
-  display: block;
-  font-weight: 700;
 }
 
 .metric-cell-judgement {
   display: block;
+}
+
+.metric-cell-value {
+  display: block;
   margin-top: 4px;
+  font-weight: 700;
 }
 
 @media (max-width: 720px) {
