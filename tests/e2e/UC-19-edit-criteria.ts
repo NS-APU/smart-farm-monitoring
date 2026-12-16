@@ -1122,7 +1122,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     const temperature = card(page, 'temperatureCelsius');
     const upperLimit = temperature.getByLabel('異常上限（以上で異常）');
 
-    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは 24px 以上
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは、幅 28px・高さ 19px 以上。欄の高さは、ほかの入力欄（条件名）と同じ
     const box = await upperLimit.locator('xpath=..').boundingBox();
     const up = await temperature
       .getByRole('button', { name: '異常上限を刻みずつ増やす' })
@@ -1135,9 +1135,13 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
       expect(up.x).toBeGreaterThan(box.x + box.width / 2);
       expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
-      expect(up.width).toBeGreaterThanOrEqual(24);
-      expect(up.height).toBeGreaterThanOrEqual(24);
-      expect(down.height).toBeGreaterThanOrEqual(24);
+      expect(up.width).toBeGreaterThanOrEqual(28);
+      expect(up.height).toBeGreaterThanOrEqual(19);
+      expect(down.height).toBeGreaterThanOrEqual(19);
+      // 欄の高さは、ほかの入力欄（条件名のテキスト入力）と同じ（ステッパーで高くならない）
+      const labelBox = await temperature.getByLabel('条件名').first().boundingBox();
+      expect(labelBox).toBeTruthy();
+      expect(Math.abs(box.height - (labelBox?.height ?? 0))).toBeLessThanOrEqual(1);
     }
 
     // 温度の刻みは 0.5（データ入力の温度と同じ）。スライダーも連動する
@@ -1263,6 +1267,24 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       await slider(page, 'temperatureCelsius', '正常下限のスライダー').fill('20');
 
       await expectNoPageOverflow(page);
+      // 閾値の入力は、条件名より下の行に並ぶ。デスクトップ幅（1280px）は、温度の 4 つが 1 行（同じ高さの位置）に並ぶ
+      const temperature = card(page, 'temperatureCelsius');
+      const labelBox = await temperature.getByLabel('条件名').first().boundingBox();
+      const tops: number[] = [];
+      for (const name of [
+        '異常下限（未満で異常）',
+        '正常下限（以上で正常）',
+        '正常上限（未満で正常）',
+        '異常上限（以上で異常）',
+      ]) {
+        const field = await temperature.getByLabel(name).boundingBox();
+        expect(field).toBeTruthy();
+        expect(field?.y ?? 0).toBeGreaterThan((labelBox?.y ?? 0) + (labelBox?.height ?? 0));
+        tops.push(field?.y ?? 0);
+      }
+      if (viewport.width >= 1280) {
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+      }
       // スライダー・数値の欄は、潰れない（幅・高さ）
       await expectNotCrushed(page, '.criterion-card .threshold-slider', {
         minWidth: 90,

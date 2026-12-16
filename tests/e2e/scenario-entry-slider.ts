@@ -102,7 +102,7 @@ test.describe('数値の項目の、スライダー', () => {
     await openAs(page, '/data-entry');
     await fillEntryForm(page, { equipment: SENSOR_ID, category: 'ENVIRONMENT' });
 
-    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは 24px 以上
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは、幅 28px・高さ 19px 以上。欄の高さは、ほかの入力欄（セレクトボックス）と同じ
     const stepper = field(page, '温度').locator('xpath=..');
     const box = await stepper.boundingBox();
     const up = await items(page)
@@ -116,9 +116,12 @@ test.describe('数値の項目の、スライダー', () => {
       expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
       expect(up.x).toBeGreaterThan(box.x + box.width / 2);
       expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
-      expect(up.width).toBeGreaterThanOrEqual(24);
-      expect(up.height).toBeGreaterThanOrEqual(24);
-      expect(down.height).toBeGreaterThanOrEqual(24);
+      expect(up.width).toBeGreaterThanOrEqual(28);
+      expect(up.height).toBeGreaterThanOrEqual(19);
+      expect(down.height).toBeGreaterThanOrEqual(19);
+      const selectBox = await page.getByLabel('対象の設備').boundingBox();
+      expect(selectBox).toBeTruthy();
+      expect(Math.abs(box.height - (selectBox?.height ?? 0))).toBeLessThanOrEqual(1);
     }
 
     // 温度の刻みは 0.5、照度の刻みは 1000
