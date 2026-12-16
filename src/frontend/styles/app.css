@@ -370,6 +370,23 @@ input:not([type='radio']) {
   background: var(--color-nav-current-bg);
 }
 
+.sidebar-top .sidebar-collapse {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  margin-left: auto;
+  padding: 4px 8px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-nav-text);
+}
+
+.sidebar-top .sidebar-collapse:hover {
+  background: var(--color-nav-current-bg);
+}
+
 .sidebar-collapsed .sidebar-top {
   justify-content: center;
   padding: 0;

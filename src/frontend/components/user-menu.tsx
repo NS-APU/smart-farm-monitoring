@@ -1,7 +1,7 @@
 /**
  * ヘッダーのユーザーメニュー（functional-specification.md 2.3・ui-design-guidelines.md 8 章）。
  * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、個人に関する操作を開く:
- * ユーザー名の変更・パスワードの変更・通知の設定・ライセンス（いずれも、ダイアログで行う・表示する）、テーマ（システム・ライト・ダーク。選ぶとすぐ切り替わる）、ログアウト。
+ * ユーザー名の変更・パスワードの変更・通知の設定、テーマ（システム・ライト・ダーク。選ぶとすぐ切り替わる）、ライセンス（いずれも、ダイアログで行う・表示する）、ログアウト（それぞれ、区切り線で分ける）。
  * 狭い幅（900px 以下）では、アイコンだけにする（名前・ロールは、ボタンの名前で読み上げる）。長いユーザー名は、省略する（全文は、ボタンの名前・ツールチップ）。
  * 開閉・キーボード（↑↓・Home・End・Esc）・位置の補正は、hooks/use-popup-menu.ts。
  */
@@ -29,12 +29,11 @@ const PushSettingsDialog = lazy(() =>
 /** ユーザーメニューから開くダイアログ。 */
 type MenuDialog = 'profile' | 'password' | 'push' | 'licenses';
 
-/** ユーザー名・パスワード・通知の設定・ライセンス（この順）。 */
+/** ユーザー名・パスワード・通知の設定（この順）。ライセンスは、テーマの下に、別のまとまりとして置く。 */
 const DIALOG_ITEMS: readonly { readonly dialog: MenuDialog; readonly label: string }[] = [
   { dialog: 'profile', label: MESSAGES.profile.link },
   { dialog: 'password', label: MESSAGES.changePassword.link },
   { dialog: 'push', label: MESSAGES.nav.pushSettings },
-  { dialog: 'licenses', label: MESSAGES.licenses.link },
 ];
 
 const THEME_OPTIONS: readonly {
@@ -145,6 +144,17 @@ export function UserMenu(): ReactNode {
                 </button>
               ))}
             </div>
+            <div role="separator" className="popup-separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="popup-item"
+              onClick={() => {
+                openDialog('licenses');
+              }}
+            >
+              {MESSAGES.licenses.link}
+            </button>
             <div role="separator" className="popup-separator" />
             <button
               type="button"

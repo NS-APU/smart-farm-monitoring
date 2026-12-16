@@ -2,6 +2,7 @@
  * 共通のレイアウト（functional-specification.md 2.3。ui-design-guidelines.md 8 章）。
  * 左のサイドメニュー（アイコン + 文字）と、上部のバー（通知のアイコンと未読の件数のバッジ・ユーザーメニュー）。
  * タイトル（ロゴ）は、上部のバーの左に置く。広い幅では、☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ）に置き、サイドメニューを閉じても、アイコンの列（☰ とアイコン）が残る。
+ * 広い幅で、サイドメニューを開いているときは、その列の先頭の右端に、閉じるボタン（←|）を置く（閉じているときは出さない）。
  * 狭い幅では、☰ も、上部のバーの左（タイトルの前）に置く。
  * 対象の設備の選択・最終のデータ取得日時は、ヘッダーに置かず、各画面の中に置く（設備の選択は、ダッシュボード・観点の詳細・満足度の詳細。
  * 最終のデータ取得日時は、ダッシュボード）。
@@ -331,7 +332,26 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
       >
         <aside id="app-sidebar" ref={sidebarRef} className="app-sidebar">
           {/* 広い幅: ☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ） */}
-          {narrow ? null : <div className="sidebar-top">{toggle}</div>}
+          {narrow ? null : (
+            <div className="sidebar-top">
+              {toggle}
+              {/* 開いているときだけ、右端に「←|」（閉じる）を置く。閉じたら、☰ にフォーカスを戻す（このボタンは消える） */}
+              {sidebarCollapsed ? null : (
+                <button
+                  type="button"
+                  className="sidebar-collapse"
+                  aria-label={MESSAGES.layout.collapseSidebar}
+                  aria-controls="app-sidebar"
+                  onClick={() => {
+                    setCollapsed(true);
+                    toggleRef.current?.focus();
+                  }}
+                >
+                  <Icon name="sidebar-collapse" size={20} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="sidebar-head">
             <button
               type="button"

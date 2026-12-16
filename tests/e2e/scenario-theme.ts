@@ -157,8 +157,8 @@ test.describe('テーマの切り替え', () => {
     const menu = page.getByRole('menu', { name: 'ユーザー' });
     await expect(menu.getByRole('menuitem', { name: 'ユーザー名の変更' })).toBeFocused();
 
-    // ユーザー名の変更 → パスワードの変更 → 通知の設定 → ライセンス → システム（既定） → ライト
-    for (let step = 0; step < 5; step += 1) {
+    // ユーザー名の変更 → パスワードの変更 → 通知の設定 → システム（既定） → ライト（区切り線は、飛ばす）
+    for (let step = 0; step < 4; step += 1) {
       await page.keyboard.press('ArrowDown');
     }
     await expect(menu.getByRole('menuitemradio', { name: 'ライト' })).toBeFocused();

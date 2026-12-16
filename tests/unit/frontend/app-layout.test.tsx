@@ -555,3 +555,49 @@ describe('サイドメニューの「設定」のアイコン', () => {
     expect(icon.querySelector('path')?.getAttribute('d')?.split('L').length).toBeGreaterThan(24);
   });
 });
+
+describe('広い幅の、サイドバーの閉じるボタン（←|）', () => {
+  it('開いているとき、サイドメニューの列の先頭に、「サイドバーを閉じる」のボタンがある。押すと閉じ、☰ にフォーカスが戻り、ボタンは消える', async () => {
+    stubViewport(false);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const top = must(document.querySelector<HTMLElement>('#app-sidebar .sidebar-top'));
+    const toggle = within(top).getByRole('button', { name: 'メニューの開閉' });
+    const collapse = within(top).getByRole('button', { name: 'サイドバーを閉じる' });
+    expect(collapse.getAttribute('aria-controls')).toBe('app-sidebar');
+    // ☰ の次（右端）に置く。アイコンは装飾（名前は、ボタンの名前）
+    expect(toggle.nextElementSibling).toBe(collapse);
+    expect(collapse.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    fireEvent.click(collapse);
+
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      true,
+    );
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+    expect(within(top).queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+  });
+
+  it('閉じている（アイコンの列）ときは出さず、☰ で開くと、再び出る', async () => {
+    stubViewport(false);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const toggle = screen.getByRole('button', { name: 'メニューの開閉' });
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'サイドバーを閉じる' })).toBeDefined();
+  });
+
+  it('狭い幅では、出さない（引き出しは、従来どおり「メニューを閉じる」と、☰・Esc で閉じる）', async () => {
+    stubViewport(true);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+
+    expect(screen.queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'メニューを閉じる' })).toBeDefined();
+  });
+});

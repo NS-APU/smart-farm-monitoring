@@ -2,7 +2,7 @@
  * シナリオ: ☰ とタイトルと、サイドメニューの開閉・アイコンの列。
  * - タイトル「Greenhouse Monitor」（ダッシュボードへのリンク）は、ヘッダーの左に置く。☰（メニューの開閉）は、広い幅では、サイドメニューの列の先頭
  *   （ヘッダーと同じ高さ）に、狭い幅では、ヘッダーの左（タイトルの前）に置く
- * - 広い幅: サイドメニューは、既定で開いている。☰ で閉じると、アイコンだけの細い列になる（☰ とアイコンが残る。文字は、読み上げ・ツールチップに残す）。
+ * - 広い幅: サイドメニューは、既定で開いている。☰ または、開いているときの右端の閉じるボタン（←|）で閉じると、アイコンだけの細い列になる（☰ とアイコンが残る。文字は、読み上げ・ツールチップに残す）。
  *   閉じた状態は、保存しない（再読み込みで、開く）
  * - 新しい項目: 「データ入力」の次の「入力済みデータ一覧」、「設定」の「変更履歴」（変更履歴を参照できる権限がある利用者だけ）
  * - 狭い幅（900px 以下）: ☰ で、引き出しを開く。引き出しは、画面の高さまで届く（スマートフォンでも、メニューの下に、本文が見えない）
@@ -46,7 +46,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await openAs(page, '/');
   });
 
-  test('既定では開いている。☰ で閉じると、アイコンだけの細い列になり（☰ とアイコンが残り、文字は見えない）、本文が広がる。もう一度押すと、開く', async ({
+  test('既定では開いている。☰ で閉じると、アイコンだけの細い列になり（☰ とアイコンが残り、文字は見えない）、本文が広がる。もう一度押すと、開く。開いているときの右端の「サイドバーを閉じる」（←|）でも閉じ、閉じている間は出ない', async ({
     page,
   }) => {
     // 本文（main）には、最大幅があるため、本文の外側（ヘッダーと本文を含む、サイドメニューの右の領域）の幅で、広がりを確かめる
@@ -90,6 +90,23 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect
       .poll(async () => (await body.boundingBox())?.width ?? 0)
       .toBeLessThan(openWidth + 5);
+
+    // 開いているときだけ、列の先頭の右端に、閉じるボタン（←|）がある。押すと閉じ、☰ にフォーカスが戻る
+    const collapse = page.getByRole('button', { name: 'サイドバーを閉じる' });
+    const top = page.locator('#app-sidebar .sidebar-top');
+    await expect(collapse).toBeVisible();
+    const topBox = await top.boundingBox();
+    const collapseBox = await collapse.boundingBox();
+    expect((collapseBox?.x ?? 0) + (collapseBox?.width ?? 0)).toBeGreaterThan(
+      (topBox?.x ?? 0) + (topBox?.width ?? 0) - 24,
+    );
+    await collapse.click();
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle(page)).toBeFocused();
+    await expectLabelsHidden(page);
+    await expect(collapse).toHaveCount(0);
+    await toggle(page).click();
+    await expect(collapse).toBeVisible();
   });
 
   test('閉じた状態は、保存しない: 再読み込みすると、開いた状態に戻る。閉じたまま画面を移動しても、閉じたまま', async ({
@@ -110,7 +127,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect(page.locator('#app-sidebar .nav-label').first()).toBeVisible();
   });
 
-  test('タイトルは、ヘッダーの左にあり、ダッシュボードへのリンク（サイドメニューは、開閉しない）。サイドメニューの列の先頭には、☰ だけを置く', async ({
+  test('タイトルは、ヘッダーの左にあり、ダッシュボードへのリンク（サイドメニューは、開閉しない）。サイドメニューの列の先頭には、☰ と閉じるボタンだけを置く', async ({
     page,
   }) => {
     await page.goto('/observations');
@@ -122,6 +139,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     const top = page.locator('#app-sidebar .sidebar-top');
     await expect(top.getByRole('link')).toHaveCount(0);
     await expect(top.getByRole('button', { name: 'メニューの開閉' })).toBeVisible();
+    await expect(top.getByRole('button', { name: 'サイドバーを閉じる' })).toBeVisible();
     // ☰ の行は、ヘッダーと同じ高さ（上端・下端がそろう）
     const topBox = await top.boundingBox();
     const header = await page.getByRole('banner').boundingBox();
