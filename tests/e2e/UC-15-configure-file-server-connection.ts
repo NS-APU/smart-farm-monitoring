@@ -565,6 +565,11 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
 
     await expect(page.getByTestId('equipment-credentials-unsaved')).toContainText('先に接続を保存');
     await expect(page.getByTestId('equipment-credentials-save')).toBeDisabled();
+    // 選んだ認証方式（Bearer トークン）の入力だけを示す。ユーザー名・パスワードは、出さない
+    await expect(credentialsBox(page).getByLabel('トークン')).toBeVisible();
+    await expect(credentialsBox(page).getByLabel('ユーザー名')).toHaveCount(0);
+    await authMethod(page).selectOption('NONE');
+    await expect(credentialsBox(page)).toHaveCount(0);
   });
 
   test('API キーを選ぶと、ヘッダー名の入力を表示する（既定は X-API-Key）', async ({
