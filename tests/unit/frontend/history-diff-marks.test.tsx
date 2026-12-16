@@ -207,7 +207,7 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
   it('変わった項目がなければ、その旨を示す。印は付けない', async () => {
     const { after } = cellsOf(at(await renderRows([{ ...update, after: equipment }]), 0));
 
-    expect(after.querySelector('.audit-changes')?.textContent).toBe('変更された項目はありません');
+    expect(after.querySelector('.audit-changes')?.textContent).toBe('変更された項目はありません。');
     expect(marksIn(after)).toEqual([]);
   });
 
@@ -283,7 +283,7 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
       '変更: ロール　追加: パスワードの変更',
     );
     expect(cellsOf(at(rows, 1)).after.querySelector('.audit-changes')?.textContent).toBe(
-      '変更された項目はありません',
+      '変更された項目はありません。',
     );
     expect(cellsOf(at(rows, 2)).after.querySelector('.audit-changes')?.textContent).toBe(
       '変更: 閲覧できるユーザー',

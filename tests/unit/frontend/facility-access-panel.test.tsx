@@ -308,7 +308,7 @@ describe('閲覧できるハウスがない一般ユーザーへの案内', () =
     );
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.queryByText(/閲覧できるハウスが割り当てられていません/)).toBeNull();
   });

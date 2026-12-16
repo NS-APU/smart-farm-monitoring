@@ -98,7 +98,7 @@ describe('自身のユーザー名の編集（FR-9.7）', () => {
     typeName(value);
     submit();
 
-    expect((await screen.findByText('ユーザー名を入力してください')).textContent).toBeDefined();
+    expect((await screen.findByText('ユーザー名を入力してください。')).textContent).toBeDefined();
     expect(callsOf(calls, 'PUT', '/auth/profile')).toHaveLength(0);
   });
 
@@ -110,7 +110,7 @@ describe('自身のユーザー名の編集（FR-9.7）', () => {
     submit();
 
     expect(
-      (await screen.findByText('ユーザー名は200文字以内で入力してください')).textContent,
+      (await screen.findByText('ユーザー名は200文字以内で入力してください。')).textContent,
     ).toBeDefined();
     expect(callsOf(calls, 'PUT', '/auth/profile')).toHaveLength(0);
   });

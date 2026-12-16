@@ -176,7 +176,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
 
   it('観点が存在しなければ、その旨を示し、API は呼ばない', async () => {
     const { calls } = renderApp('/viewpoints/unknown-viewpoint/criteria');
-    expect((await screen.findByRole('alert')).textContent).toBe('観点が見つかりません');
+    expect((await screen.findByRole('alert')).textContent).toBe('観点が見つかりません。');
     expect(callsOf(calls, 'GET', '/viewpoints/unknown-viewpoint/criteria')).toHaveLength(0);
   });
 
@@ -215,7 +215,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criteria-notice')).textContent).toBe(
-      '保存しました。現在の評価を更新しました',
+      '保存しました。現在の評価を更新しました。',
     );
     const body = callsOf(calls, 'PUT', '/viewpoints/environmentalAdaptability/criteria')[0]
       ?.body as {
@@ -343,7 +343,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
         name: '既定値へ戻す',
       }),
     );
-    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました');
+    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました。');
   });
 });
 
@@ -620,7 +620,7 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
 
     expect(screen.queryByTestId('zone-after-humidityPercent')).toBeNull();
     expect(screen.getByTestId('zone-invalid-humidityPercent').textContent).toBe(
-      '閾値の大小関係が整うまで、帯は表示しません',
+      '閾値の大小関係が整うまで、帯は表示しません。',
     );
     expect(screen.queryByTestId('criterion-error-humidityPercent')).toBeNull();
     expect(screen.getByTestId('zone-current-humidityPercent')).toBeDefined();
@@ -831,7 +831,7 @@ describe('判断基準の編集: 既定値の併記（SC-13-3）', () => {
         name: '既定値へ戻す',
       }),
     );
-    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました');
+    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました。');
 
     await waitFor(() => {
       expect(defaultNotes('marketableFruitRatePercent').map((node) => node.textContent)).toEqual([

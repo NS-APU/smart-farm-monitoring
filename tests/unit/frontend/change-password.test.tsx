@@ -136,8 +136,8 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
     await screen.findByRole('heading', { name: 'パスワードの変更', level: 1 });
 
     submit();
-    expect(await screen.findByText('現在のパスワードを入力してください')).toBeDefined();
-    expect(screen.getByText('新しいパスワードを入力してください')).toBeDefined();
+    expect(await screen.findByText('現在のパスワードを入力してください。')).toBeDefined();
+    expect(screen.getByText('新しいパスワードを入力してください。')).toBeDefined();
 
     fillForm('Dummy-Passw0rd-temp', 'short');
     submit();
@@ -145,12 +145,12 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
 
     fillForm('Dummy-Passw0rd-temp', 'Dummy-Passw0rd-own', 'Dummy-Passw0rd-other');
     submit();
-    expect(await screen.findByText('新しいパスワード（確認）が一致しません')).toBeDefined();
+    expect(await screen.findByText('新しいパスワード（確認）が一致しません。')).toBeDefined();
 
     fillForm('Dummy-Passw0rd-temp', 'Dummy-Passw0rd-temp');
     submit();
     expect(
-      await screen.findByText('新しいパスワードは、現在のパスワードと違うものにしてください'),
+      await screen.findByText('新しいパスワードは、現在のパスワードと違うものにしてください。'),
     ).toBeDefined();
     expect(calls.filter((call) => call.path === '/auth/password')).toHaveLength(0);
   });

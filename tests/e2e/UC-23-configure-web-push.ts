@@ -88,7 +88,7 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
     // 1. 有効にする
     await enable(page).click();
 
-    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を有効にしました');
+    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を有効にしました。');
     await expect(state(page)).toContainText('有効');
     await expect(disable(page)).toBeVisible();
     expect((await pushStatus(request)).isSubscribed).toBe(true);
@@ -147,7 +147,7 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
     // 3. 解除する → 以降の通知は、配信されない
     await goToUserMenu(page, '通知の設定');
     await disable(page).click();
-    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました');
+    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました。');
     await expect(state(page)).toContainText('無効');
     await advanceMinutes(request, 61);
     await recoverIngestion(request, ['robot']);
@@ -411,7 +411,7 @@ test.describe('端末・利用者ごとの購読', () => {
 
 test.describe('iPhone・iPad の Safari のタブでの案内（SC-15-8。SC-15-4 と同一）', () => {
   const GUIDANCE = 'ホーム画面に追加して、アイコンから開き直してください';
-  const GENERIC = 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます';
+  const GENERIC = 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます。';
 
   test('iPhone の Safari のタブ（Web Push に未対応）では、ホーム画面に追加して、アイコンから開き直すよう案内する。有効にできない', async ({
     page,
@@ -501,7 +501,7 @@ test.describe('テスト通知（SC-15-2）: 自分のこの端末へだけ、1 
     await sendTest(page).click();
 
     await expect(page.getByTestId('push-done')).toHaveText(
-      'テスト通知を送りました。この端末に届いたか、確認してください',
+      'テスト通知を送りました。この端末に届いたか、確認してください。',
     );
     expect(await deliveredTestPushes(request)).toHaveLength(1);
     // 通知の出来事ではない: 通知の記録・通知の配信の記録に、含めない
@@ -679,7 +679,7 @@ for (const viewport of PUSH_VIEWPORTS) {
       await shot(page, testInfo, `uc23-${tag}-enabled`);
 
       await disable(page).click();
-      await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました');
+      await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました。');
       await expectPushPanelIntact(page, '解除後');
       await shot(page, testInfo, `uc23-${tag}-disabled-again`);
     });

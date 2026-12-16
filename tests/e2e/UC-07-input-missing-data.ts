@@ -469,7 +469,7 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
     // 保存はできるが、自動取り込みの値を使うため、評価に使われない旨を、項目名とともに示す（SC-06-5）
     await expect(page.getByTestId('usage-notice')).toContainText('評価に使われない項目があります');
     await expect(page.getByTestId('usage-harvestCount')).toHaveText(
-      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
     );
 
     // 果実損傷数 50 ÷ 収穫数 2,400（自動だけ）= 2.1%。手動を混ぜた 4,200 なら 1.2%
@@ -1027,7 +1027,7 @@ test.describe('権限: 入力する権限のない利用者（閲覧者）は、
     await openAs(page, '/data-entry', VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      'この操作を行う権限がありません',
+      'この操作を行う権限がありません。',
     );
     await expect(mainArea(page).getByRole('button', { name: '保存する' })).toHaveCount(0);
     // サーバー側でも拒否する（閲覧者のトークンで、直接 API を呼ぶ）

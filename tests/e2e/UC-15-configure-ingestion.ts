@@ -115,7 +115,7 @@ async function disableAutoIngestByDialog(page: Page, equipmentId: string): Promi
     .getByTestId('connection-settings')
     .getByRole('button', { name: '保存', exact: true })
     .click();
-  await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+  await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
 }
 
 test.describe('基本フロー: 設備ごとの設定を入力・保存し、接続テストと即時取得を行う', () => {
@@ -143,7 +143,7 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
       await expect(card.getByRole('button', { name: '設定を保存' })).toHaveCount(0);
       await expect(page.getByTestId(`enabled-impact-${sourceId}`)).toHaveCount(0);
       await expect(page.getByTestId(`interval-moved-${sourceId}`)).toHaveText(
-        'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します',
+        'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します。',
       );
       await expect(autoCell(page, equipmentId)).toHaveText('有効');
       await expect(page.getByTestId(`equipment-configure-${equipmentId}`)).toHaveText('接続設定');
@@ -187,7 +187,7 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
     // 2. 保存する
     await dialog.getByRole('button', { name: '保存', exact: true }).click();
 
-    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
     await expect(dialog).toHaveCount(0);
     // ロボットのタブ（既定）と、環境センサーのタブで、それぞれの設備の列を確認する（取り込み元は、タブで切り替える）
     await page.goto('/settings/ingestion');
@@ -935,7 +935,7 @@ test.describe('権限: 設定・実行する権限のない利用者（閲覧者
     await openIngestion(page, VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      '取り込みを設定・実行する権限がありません。参照のみできます',
+      '取り込みを設定・実行する権限がありません。参照のみできます。',
     );
     await expect(sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' })).toHaveCount(
       0,

@@ -187,7 +187,7 @@ async function configureEquipment(
 ): Promise<void> {
   await openConnectionDialog(page, equipmentId);
   await saveConnectionSettings(page, values);
-  await expect(notice(page)).toHaveText('接続設定を保存しました');
+  await expect(notice(page)).toHaveText('接続設定を保存しました。');
   await expect(connectionDialog(page)).toHaveCount(0);
 }
 
@@ -199,12 +199,12 @@ test.describe('基本フロー: ハウスを登録し、ロボット・環境セ
     await prepareApp(request, { equipment: false });
     await openEquipment(page);
     await expect(page.getByTestId('equipment-empty')).toHaveText(
-      '設備が登録されていません。ハウスを登録してください',
+      '設備が登録されていません。ハウスを登録してください。',
     );
 
     // 1. ハウスを登録する
     await addFacility(page, 'HOUSE-A', 'Aハウス');
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rows(page)).toHaveCount(1);
     // 2. ロボット・環境センサーを紐づけて登録する
     await addChild(page, {
@@ -472,7 +472,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
       externalId: 'ROBOT-SAMPLE-01',
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
   });
 
   test('ファイルパスは、すべての設備の中で（ロボット・センサーの種別を問わず。1 設備 = 1 ファイル）、重複を設定できない。形式が不正なら、設定できない（「接続設定」で設定する）', async ({
@@ -484,11 +484,11 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     const pathError = (page: Page) =>
       connectionDialog(page).locator('[data-field="sourceFilePath"] .field-error');
     await addChild(page, { type: 'ROBOT', facility: 'HOUSE-01', id: 'ROBOT-02', name: '2台目' });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await configureEquipment(page, 'ROBOT-02', { sourceFilePath: '/data/shared.json' });
 
     await addChild(page, { type: 'ROBOT', facility: 'HOUSE-01', id: 'ROBOT-03', name: '3台目' });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await openConnectionDialog(page, 'ROBOT-03');
     await saveConnectionSettings(page, { sourceFilePath: 'data/robot-03.json' });
     await expect(pathError(page)).toContainText('/ で始まるファイル 1 つを');
@@ -501,7 +501,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     await expect(rowOf(page, 'ROBOT-03')).not.toContainText('/data/shared.json');
     // 種別が違う（センサー）でも、ほかの設備（ロボット）と同じパスは、設定できない
     await addChild(page, { type: 'SENSOR', facility: 'HOUSE-01', id: 'SENSOR-02', name: '2個目' });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await openConnectionDialog(page, 'SENSOR-02');
     await saveConnectionSettings(page, { sourceFilePath: '/data/shared.json' });
     await expect(pathError(page)).toHaveText('同じファイルパスがすでに登録されています');
@@ -544,7 +544,7 @@ test.describe('設備ごとの取得間隔（ADR-0016 の D-11）', () => {
       id: 'SENSOR-02',
       name: '2個目のセンサー',
     });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await openConnectionDialog(page, 'SENSOR-02');
     await expect(intervalSelect(page)).toHaveValue('');
     await closeConnection(page);
@@ -559,13 +559,13 @@ test.describe('設備ごとの取得間隔（ADR-0016 の D-11）', () => {
     await intervalSelect(page).selectOption('30');
     await shot(page, testInfo, 'uc12-interval-edit');
     await connectionDialog(page).getByRole('button', { name: '保存', exact: true }).click();
-    await expect(notice(page)).toHaveText('接続設定を保存しました');
+    await expect(notice(page)).toHaveText('接続設定を保存しました。');
 
     await openConnectionDialog(page, 'ROBOT-01');
     await expect(intervalSelect(page)).toHaveValue('30');
     await intervalSelect(page).selectOption('');
     await connectionDialog(page).getByRole('button', { name: '保存', exact: true }).click();
-    await expect(notice(page)).toHaveText('接続設定を保存しました');
+    await expect(notice(page)).toHaveText('接続設定を保存しました。');
     await openConnectionDialog(page, 'ROBOT-01');
     await expect(intervalSelect(page)).toHaveValue('');
     await closeConnection(page);
@@ -649,7 +649,7 @@ test.describe('入力の検証（設備ID・名称・親のハウス）', () => 
 
     await addFacility(page, `H${'a'.repeat(99)}`, 'ハウス');
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
   });
 
   const invalidNames: readonly { name: string; value: string }[] = [
@@ -677,7 +677,7 @@ test.describe('入力の検証（設備ID・名称・親のハウス）', () => 
 
     await addFacility(page, 'HOUSE-A', 'あ'.repeat(200));
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
   });
 
   test('ロボット・センサーは、親のハウスが必須（ハウスを選ばないと、登録できない）', async ({
@@ -708,7 +708,7 @@ test.describe('入力の検証（設備ID・名称・親のハウス）', () => 
 
     await addFacility(page, 'HOUSE-A', 'Aハウス');
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(facilityForm(page).locator('.field-error')).toHaveCount(0);
   });
 });
@@ -734,7 +734,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await expect(edit.getByLabel('ファイルパス')).toHaveCount(0);
     await edit.getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, 'ROBOT-01')).toContainText('改名したロボット');
     await expect(rowOf(page, 'ROBOT-01')).toContainText('ROBOT-FILE-9');
     await expect(page.getByTestId('equipment-edit')).toHaveCount(0);
@@ -743,7 +743,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await rowOf(page, 'ROBOT-01').getByRole('button', { name: '修正' }).click();
     await page.getByTestId('equipment-edit').getByLabel('名称').fill('もう一度改名したロボット');
     await page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await openConnectionDialog(page, 'ROBOT-01');
     await expect(connectionDialog(page).getByLabel('ファイルパス')).toHaveValue(
       '/data/robot-01.json',
@@ -761,7 +761,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await prepareApp(request);
     await openEquipment(page);
     await addFacility(page, 'HOUSE-B', 'Bハウス');
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
 
     await rowOf(page, 'ROBOT-01').getByRole('button', { name: '修正' }).click();
     const edit = page.getByTestId('equipment-edit');
@@ -774,7 +774,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await shot(page, testInfo, 'uc12-parent-change-confirm');
     await confirmDialog(page, '親のハウスを変更して保存');
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     // 階層: ハウス1 の直下にセンサー、Bハウス の直下にロボット（ハウスの並びは、登録の順）
     const order = await rows(page).evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute('data-equipment-id')),
@@ -791,7 +791,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await prepareApp(request);
     await openEquipment(page);
     await addFacility(page, 'HOUSE-B', 'Bハウス');
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
 
     await rowOf(page, 'ROBOT-01').getByRole('button', { name: '修正' }).click();
     const edit = page.getByTestId('equipment-edit');
@@ -805,8 +805,8 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await expect(confirm.locator('.dialog-details')).toContainText('Bハウス');
     await expect(confirm).toContainText('閲覧できる利用者（割り当て）と、ハウスの評価が変わります');
     await expect(confirm.locator('.dialog-notes li')).toHaveText([
-      'この設備のデータは、新しいハウスの配下のものとして評価されます',
-      '通知と過去の評価は、元のハウスのまま残ります',
+      'この設備のデータは、新しいハウスの配下のものとして評価されます。',
+      '通知と過去の評価は、元のハウスのまま残ります。',
     ]);
     await expect(confirm).not.toContainText('HOUSE-B');
     await confirm.getByRole('button', { name: 'キャンセル' }).click();
@@ -836,7 +836,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await edit.getByLabel('名称').fill('名称だけ変えたロボット');
     await edit.getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
     await expect(rowOf(page, 'ROBOT-01')).toContainText('名称だけ変えたロボット');
   });
@@ -897,7 +897,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await confirmDialog(page, '削除');
 
     await expect(notice(page)).toHaveText(
-      '削除を始めました。データの削除には、数分かかることがあります',
+      '削除を始めました。データの削除には、数分かかることがあります。',
     );
     await expect(rowOf(page, 'ROBOT-01')).toHaveCount(0);
     await page.goto('/viewpoints/harvestSpeed');
@@ -1020,7 +1020,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await confirmDialog(page, '削除');
 
     await expect(notice(page)).toHaveText(
-      '削除を始めました。データの削除には、数分かかることがあります',
+      '削除を始めました。データの削除には、数分かかることがあります。',
     );
     await expect(rows(page)).toHaveCount(0);
     await expect(page.getByTestId('equipment-empty')).toBeVisible();
@@ -1091,7 +1091,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await rowOf(page, 'ROBOT-01').getByRole('button', { name: '修正' }).click();
     await page.getByTestId('equipment-edit').getByLabel('データ上の識別子').fill('ROBOT-FILE-9');
     await page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
 
     await placeFile(
       request,
@@ -1302,7 +1302,7 @@ test.describe('閲覧設定（ハウスごとの閲覧の割り当て）。ADR-0
       .check();
     await shot(page, testInfo, 'uc12-facility-access');
     await save.click();
-    await expect(notice(page)).toHaveText('「ハウス2」の閲覧の割り当てを保存しました');
+    await expect(notice(page)).toHaveText('「ハウス2」の閲覧の割り当てを保存しました。');
     // 保存した割り当ては、「閲覧設定」を開き直すと、チェックされている（ハウス1 は、割り当てなし）
     await page.reload();
     await rowOf(page, 'HOUSE-02').getByRole('button', { name: '閲覧設定' }).click();
@@ -1344,7 +1344,7 @@ test.describe('閲覧設定（ハウスごとの閲覧の割り当て）。ADR-0
       .getByRole('checkbox', { name: `${GENERAL.userName}が閲覧できる` })
       .uncheck();
     await panel(page).getByRole('button', { name: '割り当てを保存' }).click();
-    await expect(notice(page)).toHaveText('「ハウス2」の閲覧の割り当てを保存しました');
+    await expect(notice(page)).toHaveText('「ハウス2」の閲覧の割り当てを保存しました。');
     expect(await status('/dashboard?equipmentId=HOUSE-02')).toBe(404);
     await general.context.close();
   });
@@ -1389,7 +1389,7 @@ test.describe('閲覧設定（ハウスごとの閲覧の割り当て）。ADR-0
     await last.scrollIntoViewIfNeeded();
     await last.check();
     await panel(page).getByRole('button', { name: '割り当てを保存' }).click();
-    await expect(notice(page)).toHaveText('「ハウス1」の閲覧の割り当てを保存しました');
+    await expect(notice(page)).toHaveText('「ハウス1」の閲覧の割り当てを保存しました。');
   });
 });
 
@@ -1404,7 +1404,7 @@ test.describe('権限: 設備を変更する権限のない利用者（閲覧者
     await openEquipment(page, VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      '設備を変更する権限がありません。参照のみできます',
+      '設備を変更する権限がありません。参照のみできます。',
     );
     await expect(rows(page)).toHaveCount(3);
     await expect(page.getByRole('button', { name: '修正' })).toHaveCount(0);
@@ -1453,7 +1453,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     await userForm.getByLabel('パスワードの確認').fill(USER_B.password);
     await userForm.getByLabel('ロール').selectOption(USER_B.role);
     await userForm.getByRole('button', { name: '登録する' }).click();
-    await expect(page.getByTestId('users-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('users-notice')).toHaveText('登録しました。');
     await expect(page.getByTestId('user-row').filter({ hasText: USER_B.userId })).toBeVisible();
     // 管理者が決めたパスワードは、一時のもの（D-45）。利用者Bが、パスワードの変更を済ませた状態にして、続ける
     await settlePassword(request, USER_B);
@@ -1461,7 +1461,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     // UC-12: ハウス・ロボット・環境センサーを登録する（データ上の識別子で、ファイルの内容と対応づける）
     await goToMenu(page, 'ハウス・設備');
     await addFacility(page, 'HOUSE-01', 'ハウス1');
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await addChild(page, {
       type: 'ROBOT',
       facility: 'HOUSE-01',
@@ -1616,7 +1616,7 @@ test.describe('設備の登録の案内（SC-10-5・SC-10-9）', () => {
     await expect(rule).toContainText('英数字・ハイフン（-）・アンダースコア（_）');
     // ファイルのパス・取得間隔・接続は、登録のあとに「接続設定」で設定する旨を示す（ファイルのパスの案内は、「接続設定」にある）
     await expect(page.getByTestId('equipment-connection-after-register')).toHaveText(
-      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します',
+      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します。',
     );
     await expect(page.getByTestId('equipment-file-path-guide')).toHaveCount(0);
     await shot(page, testInfo, 'uc12-register-guide');
@@ -1651,7 +1651,7 @@ test.describe('設備の登録の案内（SC-10-5・SC-10-9）', () => {
 
     await addFacility(page, 'HOUSE-A', 'Aハウス');
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     const next = page.getByTestId('equipment-next-step');
     await expect(next).toContainText(
       'ハウスを登録しました。続けて、ロボット・環境センサーを登録できます',
@@ -1668,7 +1668,7 @@ test.describe('設備の登録の案内（SC-10-5・SC-10-9）', () => {
       name: 'A収穫ロボット',
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(next).toContainText('ロボット・環境センサーを登録しました');
     await expect(next).toContainText(
       '自動取り込みは、一覧の「接続設定」で、ファイルパス・取得間隔・接続を設定します。手動入力でも、データを追加できます',

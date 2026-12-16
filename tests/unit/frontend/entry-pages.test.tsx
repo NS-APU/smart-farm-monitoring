@@ -102,7 +102,7 @@ describe('データ入力（UC-06。SC-06）', () => {
   it('権限（manual-entry:write）がなければ、入力できない旨を示し、フォームを表示しない', async () => {
     renderApp('/data-entry', {}, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      'この操作を行う権限がありません',
+      'この操作を行う権限がありません。',
     );
     expect(document.querySelector('form.entry-form')).toBeNull();
   });
@@ -221,7 +221,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       ).toEqual(SATISFACTION_LABELS);
       expect(within(items).queryByRole('textbox')).toBeNull();
       expect(within(items).queryByRole('spinbutton')).toBeNull();
-      expect(within(items).getByText('9観点すべてを選んでください（1〜5 スター）')).toBeDefined();
+      expect(within(items).getByText('9観点すべてを選んでください（1〜5 スター）。')).toBeDefined();
     });
 
     it('スターを選ぶと、その値が選ばれた状態になる。選び直せる', async () => {
@@ -405,7 +405,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       { horizon: 'LONG', periodDays: 7 },
     ];
     const NOT_USED_SENTENCE =
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）';
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。';
 
     async function saveWith(response: Record<string, unknown>): Promise<HTMLElement> {
       renderApp('/data-entry', {
@@ -470,7 +470,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       const text = within(result).getByTestId('usage-harvestCount').textContent;
       expect(text).toBe(
-        '収穫数: 長期視点（直近7日）・長期視点（直近30日）の評価では、自動取り込みの値を使うため、この入力は使われません',
+        '収穫数: 長期視点（直近7日）・長期視点（直近30日）の評価では、自動取り込みの値を使うため、この入力は使われません。',
       );
     });
 
@@ -916,7 +916,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
     expect(
       screen.getByText(
-        '手動で入力したデータの一覧です。誤りは、修正・削除できます。削除したデータは、一覧と集計の対象から外れます。変更履歴には残ります',
+        '手動で入力したデータの一覧です。誤りは、修正・削除できます。削除したデータは、一覧と集計の対象から外れます。変更履歴には残ります。',
       ),
     ).toBeDefined();
     expect(document.body.textContent).not.toContain('論理削除');
@@ -935,7 +935,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
   it('絞り込み中でデータがなければ、該当なしを示す', async () => {
     renderApp('/data-entry/list?q=abc', listRoutes([]));
     const empty = await screen.findByTestId('entries-empty');
-    expect(empty.textContent).toBe('該当するデータがありません');
+    expect(empty.textContent).toBe('該当するデータがありません。');
   });
 
   it('条件（キーワード・カテゴリ・設備・期間・並べ替え）は、URL と、API のクエリに反映する。期間は日本時間の日の始め・終わり', async () => {
@@ -1145,7 +1145,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
       expect((await within(edit).findByRole('alert')).textContent).toBe(
-        'エラーが発生しました。しばらくしてからやり直してください',
+        'エラーが発生しました。しばらくしてからやり直してください。',
       );
       expect(screen.getByRole('dialog')).toBe(edit);
       expect(screen.queryByTestId('entries-notice')).toBeNull();
@@ -1186,7 +1186,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       expect(resultTitle()).toBe('修正しました');
       expect(result.getAttribute('role')).toBe('status');
       expect(within(result).getByTestId('entry-lead').textContent).toBe(
-        '入力内容を修正し、評価を更新しました。関連する観点の現在のステータスです',
+        '入力内容を修正し、評価を更新しました。関連する観点の現在のステータスです。',
       );
       expect(within(result).getByTestId('related-durability').textContent).toContain('耐久性');
       expect(
@@ -1211,7 +1211,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       const result = await updateEntry();
 
       expect(within(result).getByTestId('usage-harvestCount').textContent).toBe(
-        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
       );
     });
 
@@ -1250,7 +1250,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
       expect(resultTitle()).toBe('削除しました');
       expect(within(result).getByTestId('entry-lead').textContent).toBe(
-        '入力内容を削除し、評価を更新しました。関連する観点の現在のステータスです',
+        '入力内容を削除し、評価を更新しました。関連する観点の現在のステータスです。',
       );
       expect(within(result).getByTestId('related-durability').textContent).toContain('耐久性');
     });
@@ -1276,7 +1276,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
       const result = await updateEntry();
 
-      expect(within(result).getByText('関連する観点の評価は、まだありません')).toBeDefined();
+      expect(within(result).getByText('関連する観点の評価は、まだありません。')).toBeDefined();
 
       fireEvent.click(screen.getByRole('button', { name: '削除' }));
       expect(screen.queryByTestId('entries-notice')).toBeNull();
@@ -1422,7 +1422,7 @@ describe('変更履歴（UC-18。SC-08）', () => {
       { login: loginWith(['manual-entry:write']) },
     );
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      '変更履歴を参照する権限がありません',
+      '変更履歴を参照する権限がありません。',
     );
     expect(callsOf(calls, 'GET', '/audit-logs')).toHaveLength(0);
   });
@@ -1640,7 +1640,9 @@ describe('変更履歴（UC-18。SC-08）', () => {
     renderApp('/data-entry/history', {
       'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }),
     });
-    expect((await screen.findByTestId('audit-empty')).textContent).toBe('該当する履歴はありません');
+    expect((await screen.findByTestId('audit-empty')).textContent).toBe(
+      '該当する履歴はありません。',
+    );
   });
 
   it('取得に失敗したら、エラーを表示する', async () => {
@@ -1711,7 +1713,7 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
     expect(categoryOptions()).toEqual([]);
     expect(
       within(entryForm()).getByText(
-        '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）',
+        '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）。',
       ),
     ).toBeDefined();
 

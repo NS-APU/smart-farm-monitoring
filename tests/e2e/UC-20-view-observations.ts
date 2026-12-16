@@ -443,7 +443,7 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
     await expect.poll(() => measurementValues(page)).toEqual([['3個'], ['2個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
     await expect(measurementRows(page)).toHaveCount(0);
-    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません');
+    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
     await page.getByLabel('期間（開始日）').fill('2026-10-08');
     await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
@@ -846,7 +846,7 @@ test.describe('代替フロー: 「問題あり（欠損・遅延・不正を含
     await expect(page).toHaveURL(/problemOnly=true/);
     await expect(page.getByTestId('filter-active-count')).toHaveText('適用中の条件 3 件');
     await expect(page.getByTestId('observations-problem-note')).toHaveText(
-      '期間は 31 日以内。多いときは、期間を狭めてください',
+      '期間は 31 日以内。多いときは、期間を狭めてください。',
     );
     await expect(page.getByTestId('observations-manual-refresh-note')).toContainText(
       '自動では更新しません',
@@ -946,7 +946,7 @@ test.describe('代替フロー: 「問題あり（欠損・遅延・不正を含
 
     await openMeasurements(page, `${PERIOD}&problemOnly=true`);
 
-    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません');
+    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
   });
 
   test('API: 「問題あり」は、期間（31 日以内）が必須（400。項目ごとのエラーつき）。期間があれば、有効でない観測値・計測だけを返す。true・false 以外は 400', async ({
@@ -1309,7 +1309,7 @@ test.describe('評価に使われていない手動入力の印（SC-09-4）', (
     await expect(page.getByTestId('usage-tag')).toHaveCount(1);
     await harvestItem.getByRole('button', { name: '評価での扱いの説明' }).click();
     await expect(harvestItem.getByRole('note')).toHaveText(
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
     );
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'uc20-unused-manual-tag');

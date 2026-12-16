@@ -129,7 +129,7 @@ describe('設備管理（UC-12。SC-10）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/equipment')[0]?.body).toEqual({
       equipmentId: 'HOUSE-02',
       equipmentType: 'FACILITY',
@@ -474,7 +474,7 @@ describe('設備管理（UC-12。SC-10）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')[0]?.body).toEqual({
       name: '収穫ロボット1号',
       facilityId: 'HOUSE-01',
@@ -731,7 +731,7 @@ describe('設備管理: 登録・修正は、ダイアログで行う', () => {
       within(screen.getByTestId('equipment-edit')).getByRole('button', { name: '保存' }),
     );
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -829,8 +829,8 @@ describe('設備管理: 親のハウスの付け替えは、確認を挟んで�
       (item) => item.textContent,
     );
     expect(notes).toEqual([
-      'この設備のデータは、新しいハウスの配下のものとして評価されます',
-      '通知と過去の評価は、元のハウスのまま残ります',
+      'この設備のデータは、新しいハウスの配下のものとして評価されます。',
+      '通知と過去の評価は、元のハウスのまま残ります。',
     ]);
     expect(dialog.textContent).not.toContain('HOUSE-0');
     // 確認の前は、保存しない
@@ -884,7 +884,7 @@ describe('設備管理: 親のハウスの付け替えは、確認を挟んで�
     const dialog = await screen.findByTestId('confirm-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: '親のハウスを変更して保存' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')).toHaveLength(1);
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')[0]?.body).toEqual({
       name: '収穫ロボット1',
@@ -902,7 +902,7 @@ describe('設備管理: 親のハウスの付け替えは、確認を挟んで�
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')).toHaveLength(1);
   });
@@ -914,7 +914,7 @@ describe('設備管理: 親のハウスの付け替えは、確認を挟んで�
     chooseFacility(form, 'HOUSE-01');
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
   });
 

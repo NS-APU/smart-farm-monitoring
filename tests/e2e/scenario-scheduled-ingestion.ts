@@ -195,7 +195,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
       .getByTestId('connection-settings')
       .getByRole('button', { name: '保存', exact: true })
       .click();
-    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
 
     // ロボットの取得間隔を十分に過ぎても、無効なロボットは取り込まず、センサーは取り込まれる
     const sensorLogsBefore = await logCount(request, 'environment-sensor');

@@ -236,7 +236,7 @@ describe('接続設定のダイアログの表示・出し分け', () => {
     fireEvent.click(button);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(
-      within(section).getByText('省略すると、HTTPS は 443、HTTP は 80 を使います'),
+      within(section).getByText('省略すると、HTTPS は 443、HTTP は 80 を使います。'),
     ).toBeDefined();
   });
 
@@ -303,7 +303,7 @@ describe('接続設定のダイアログの表示・出し分け', () => {
     expect(within(form).queryByLabelText('認証方式', { exact: false })).toBeNull();
     expect(within(form).queryByTestId('equipment-file-path-guide')).toBeNull();
     expect(within(form).getByTestId('equipment-connection-after-register').textContent).toBe(
-      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します',
+      'ファイルパス・取得間隔・接続は、登録したあと、一覧の「接続設定」で設定します。',
     );
     fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));
 
@@ -536,7 +536,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe(
-      '接続設定を保存しました',
+      '接続設定を保存しました。',
     );
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/settings')[0]?.body).toEqual({
       autoIngestEnabled: true,
@@ -651,7 +651,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe(
-      '接続設定を保存しました',
+      '接続設定を保存しました。',
     );
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/connection')[0]?.body).toEqual({
       connection: {
@@ -742,7 +742,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     fillChild(form);
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/equipment')[0]?.body).toEqual({
       equipmentId: 'ROBOT-02',
       equipmentType: 'ROBOT',
@@ -767,7 +767,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     choose(form, '名称', '収穫ロボット1（改）');
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/equipment/ROBOT-01')[0]?.body).toEqual({
       name: '収穫ロボット1（改）',
       facilityId: 'HOUSE-01',
@@ -801,7 +801,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
     expect((await within(form).findByTestId('equipment-partial')).textContent).toBe(
-      '取り込みの設定は保存しました。接続は、保存できませんでした。内容を確認して、もう一度「保存」を押してください',
+      '取り込みの設定は保存しました。接続は、保存できませんでした。内容を確認して、もう一度「保存」を押してください。',
     );
     expect(within(form).getByText('内部のアドレス', { exact: false })).toBeDefined();
     expect(within(form).getByRole('alert').textContent).toBe('入力内容を確認してください');
@@ -813,7 +813,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe(
-      '接続設定を保存しました',
+      '接続設定を保存しました。',
     );
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/settings')).toHaveLength(2);
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/connection')).toHaveLength(2);
@@ -1130,7 +1130,7 @@ describe('設備の接続を未設定に戻す', () => {
     fireEvent.click(within(section).getByTestId('equipment-connection-remove-yes'));
 
     expect((await within(section).findByTestId('equipment-connection-result')).textContent).toBe(
-      '接続を未設定に戻しました',
+      '接続を未設定に戻しました。',
     );
     expect(callsOf(calls, 'DELETE', '/ingestion/equipment/ROBOT-01/connection')).toHaveLength(1);
     // 解除のあと: 未設定。入力は空に戻り、解除のボタンは出ない（ダイアログは、閉じない）
@@ -1413,7 +1413,7 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
     fireEvent.click(within(section).getByRole('button', { name: '認証情報を保存' }));
 
     expect((await within(section).findByTestId('equipment-connection-result')).textContent).toBe(
-      '認証情報を保存しました',
+      '認証情報を保存しました。',
     );
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')[0]?.body).toEqual({
       authMethod: 'BASIC',
@@ -1680,7 +1680,7 @@ describe('設備のダイアログの案内（SC-10-5・SC-10-9・取り込み�
     choose(form, '名称', 'ハウス2');
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('登録しました。');
     const next = screen.getByTestId('equipment-next-step');
     expect(next.textContent).toContain('続けて、ロボット・環境センサーを登録できます');
     fireEvent.click(within(next).getByTestId('equipment-next-register-child'));

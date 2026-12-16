@@ -40,7 +40,7 @@
 - 操作: 初期状態を確認し（shot）、「有効にする」を押す。続けて `page.reload`。
 - 期待結果:
   - 初期: `push-state` が「無効」を含む。`push-limitation` が 0 個。レイアウトの検査あり（shot。スクリーンショット名 `uc23-disabled`）。
-  - 押下後: `push-done` が「Web Push 通知を有効にしました」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`GET /push-subscription`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
+  - 押下後: `push-done` が「Web Push 通知を有効にしました。」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`GET /push-subscription`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
   - 再読み込み後: `push-state` が「有効」を含む。
 - 観点: 通常ケース（基本フロー 1。許可が未確認で許可される）。
 - データ: 購読の宛先 `https://push.example.invalid/e2e/device-1`（スタブ）。
@@ -56,7 +56,7 @@
   4. サーバーの時計を 61 分進め（`POST /dev/clock/advance`）、「ロボット」の取り込みを、いったん回復させ（`recoverIngestion`）、もう一度失敗させ（`failIngestion`）、JB-04 を実行する。
 - 期待結果:
   - 手順 2: 作られた通知が 3 件以上。配信（Web Push のダミー）された通知の ID の集合が、作られた通知の ID の集合と一致する。画面の通知の一覧の行（`notification-row`）の数が、作られた通知の数と一致する。
-  - 手順 3: `push-done` が「Web Push 通知を解除しました」。`push-state` が「無効」を含む。
+  - 手順 3: `push-done` が「Web Push 通知を解除しました。」。`push-state` が「無効」を含む。
   - 手順 4: 配信された件数が、手順 1 の後の件数から増えない。通知の数が、手順 1 の後の数 + 1（画面内の通知は作られる）。
 - 観点: 通常ケース（基本フロー 2・3 全体）。有効と無効の遷移。
 - データ: 異常検知の通知（温度 40℃）、取り込み失敗の通知（ロボットデータ）。

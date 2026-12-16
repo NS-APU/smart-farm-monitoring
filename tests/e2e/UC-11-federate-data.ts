@@ -569,7 +569,7 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
 
     // 保存に成功したら、ダイアログを閉じ、結果をページに示す
-    await expect(page.getByTestId('federation-settings-result')).toHaveText('保存しました');
+    await expect(page.getByTestId('federation-settings-result')).toHaveText('保存しました。');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // 開き直すと、接続先の入力欄は空で、設定済みを示す。再読み込みしても、接続先の値は、画面のどこにも出ない（設定した内容は、保たれる）
     await page.reload();

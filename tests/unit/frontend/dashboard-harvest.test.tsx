@@ -223,7 +223,9 @@ describe('「収穫の情報」の帯: タイルと見込み', () => {
     expect(within(month).getByTestId('harvest-month-value').textContent).toBe('—');
     expect(today.querySelector('.harvest-unit')).toBeNull();
     expect(month.querySelector('.harvest-unit')).toBeNull();
-    expect(textOf(within(today).getByTestId('harvest-today-empty'))).toBe('本日の記録がありません');
+    expect(textOf(within(today).getByTestId('harvest-today-empty'))).toBe(
+      '本日の記録がありません。',
+    );
     expect(textOf(band)).not.toMatch(/(^|\s)0 個/);
   });
 
@@ -452,7 +454,9 @@ describe('「収穫の情報」の帯: アイコンとミニ棒グラフ', () =>
 
     const notes = within(band).getAllByTestId('harvest-notes');
     expect(notes).toHaveLength(1);
-    expect(textOf(must(notes[0]))).toBe('※ 2 台中 1 台のデータが古いため、少ない可能性があります');
+    expect(textOf(must(notes[0]))).toBe(
+      '※ 2 台中 1 台のデータが古いため、少ない可能性があります。',
+    );
     expect(
       must(band.querySelector('.harvest-tiles')).compareDocumentPosition(must(notes[0])) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -534,7 +538,7 @@ describe('「収穫の情報」の帯: 注記', () => {
 
     const notes = await screen.findByTestId('harvest-notes');
     expect([...notes.querySelectorAll('li')].map(textOf)).toEqual([
-      '※ 2 台中 1 台のデータが古いため、少ない可能性があります',
+      '※ 2 台中 1 台のデータが古いため、少ない可能性があります。',
     ]);
   });
 
@@ -557,7 +561,7 @@ describe('「収穫の情報」の帯: 注記', () => {
     expect([...must(notes[0]).querySelectorAll('li')].map(textOf)).toEqual([
       '※ 手動入力の値を含む（10/5・10/9 の 2 日分）',
       '※ 本日は、手動入力の値',
-      '※ 3 台中 2 台のデータが古いため、少ない可能性があります',
+      '※ 3 台中 2 台のデータが古いため、少ない可能性があります。',
     ]);
     // 注記は、タイルの下（タイルの一覧の後ろ）
     expect(

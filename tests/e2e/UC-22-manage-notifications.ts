@@ -143,7 +143,7 @@ test.describe('基本フロー: ヘッダーの未読件数から、通知の一
 
     await openNotifications(page);
 
-    await expect(page.getByTestId('notifications-empty')).toHaveText('通知はありません');
+    await expect(page.getByTestId('notifications-empty')).toHaveText('通知はありません。');
     await expect(unreadBadge(page)).toHaveText('0');
   });
 });
@@ -209,7 +209,9 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
     await prepareFourNotifications(request);
     await openNotifications(page, '?kind=INGESTION_FAILURE&readState=READ');
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.getByTestId('notifications-empty')).toHaveText('条件に合う通知はありません');
+    await expect(page.getByTestId('notifications-empty')).toHaveText(
+      '条件に合う通知はありません。',
+    );
     await expect(kindFilter(page)).toHaveValue('INGESTION_FAILURE');
 
     await page.reload();
@@ -957,7 +959,7 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator(`[id="${panelId ?? ''}"]`)).toBeVisible();
-    await expect(row.getByTestId('notification-memo-empty')).toHaveText('メモはありません');
+    await expect(row.getByTestId('notification-memo-empty')).toHaveText('メモはありません。');
     // 空のメモは、追記できない
     await row.getByRole('button', { name: 'メモを追加' }).click();
     await expect(row.getByText('メモを入力してください')).toBeVisible();
@@ -1243,7 +1245,7 @@ test.describe('既読状態の既定は「未読」（SC-05）', () => {
     await openNotificationsByDefault(page);
 
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.getByTestId('notifications-empty')).toHaveText('未読の通知はありません');
+    await expect(page.getByTestId('notifications-empty')).toHaveText('未読の通知はありません。');
 
     await stateFilter(page).selectOption('ALL');
 
