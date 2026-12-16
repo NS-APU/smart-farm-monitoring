@@ -112,7 +112,7 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       }
     });
 
-    it('スタイル: 枠は 1 つ（数値の欄は枠なし）。矢印は縦に並び、押せる大きさは幅 28px・高さ 24px 以上（狭い幅は幅 40px）。狭い幅では、スライダーを全幅の 1 行目に置く', () => {
+    it('スタイル: 枠は 1 つ（数値の欄は枠なし）。矢印は縦に並び、欄の高さは、ほかの入力欄と同じ 40px。矢印の押せる大きさは幅 28px・高さ 20px（狭い幅は幅 40px）。判断基準の編集は、条件名を 1 行目に全幅で置き、閾値を次の行に 4 列で並べる。狭い幅では、スライダーを全幅の 1 行目に置く', () => {
       const css = readFileSync('src/frontend/styles/management.css', 'utf8');
       const rule = (selector: string): string => {
         const start = css.indexOf(`${selector} {`);
@@ -129,7 +129,13 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       expect(rule('.number-stepper > input')).toContain('border: 0');
       expect(rule('.number-stepper-buttons')).toContain('flex-direction: column');
       expect(rule('.number-stepper-button')).toContain('min-width: 28px');
-      expect(rule('.number-stepper-button')).toContain('min-height: 24px');
+      expect(rule('.number-stepper')).toContain('min-height: 40px');
+      expect(rule('.number-stepper-button')).toContain('min-height: 0');
+      // 判断基準の編集: 条件名は 1 行目に全幅、閾値は次の行に 4 列で並べる
+      expect(rule('.criterion-card .form-grid')).toContain('repeat(4, minmax(0, 1fr))');
+      expect(rule('.criterion-card .form-grid > .field:first-child')).toContain(
+        'grid-column: 1 / -1',
+      );
       expect(narrowGrid).toContain('grid-template-columns: minmax(0, 1fr)');
       expect(narrow).toContain('min-width: 40px');
     });

@@ -941,9 +941,28 @@ textarea {
 }
 
 .criterion-card .form-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  /* 条件名を 1 行目に全幅で置き、閾値の入力（1〜4 個）を、次の行に 1 行で並べる（折り返しで 1 個だけ孤立させない） */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   /* 入力の部品（ラベル・スライダー・数値の欄・目安）は、上端をそろえる（ラベルの行数が違っても、並びが乱れない） */
   align-items: start;
+}
+
+.criterion-card .form-grid > .field:first-child {
+  grid-column: 1 / -1;
+}
+
+/* 900px 以下: 閾値は 2 列（2 個ずつ） */
+@media (width <= 900px) {
+  .criterion-card .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 狭い幅: 縦に並べる */
+@media (width <= 480px) {
+  .criterion-card .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .criterion-card legend {
@@ -1054,13 +1073,14 @@ textarea {
 
 /*
  * ステッパー（データ入力・判断基準の編集で共通。number-stepper.tsx）: 数値の欄の右端の内側に、上下の矢印（上＝増やす、下＝減らす）を縦に並べ、枠を 1 つにして、
- * 1 つの入力欄に見せる。矢印の押せる大きさは、幅 28px・高さ 24px 以上（スマートフォン幅は、幅 40px）。
+ * 1 つの入力欄に見せる。高さは、ほかの入力欄と同じ 40px で、矢印の押せる大きさは、幅 28px・高さ 20px（スマートフォン幅は、幅 40px）。
  */
 .number-stepper {
   display: flex;
   align-items: stretch;
   min-width: 0;
-  min-height: 48px;
+  /* ほかの入力欄（セレクトボックス・テキスト入力。app.css の共通の高さ）と同じ高さにする */
+  min-height: 40px;
   border: 1px solid var(--color-border-control);
   border-radius: 6px;
   background: var(--color-surface);
@@ -1098,7 +1118,7 @@ textarea {
 .number-stepper-button {
   flex: 1 1 50%;
   min-width: 28px;
-  min-height: 24px;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
