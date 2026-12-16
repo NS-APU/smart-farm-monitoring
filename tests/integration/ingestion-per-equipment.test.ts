@@ -519,7 +519,7 @@ describe('設備を指定した即時取得（runSource の equipmentId）', () 
 
     await expect(service.runSource('robot', { equipmentId: ROBOT_2_ID })).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
-      fields: [{ name: 'equipmentId', message: 'ファイルのパスが設定されていません' }],
+      fields: [{ name: 'equipmentId', message: 'ファイルのパスが設定されていません。' }],
     });
     expect(listCalls).toEqual([]);
   });

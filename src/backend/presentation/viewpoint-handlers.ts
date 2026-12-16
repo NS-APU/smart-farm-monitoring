@@ -46,7 +46,7 @@ function refineListPeriod(
       context.addIssue({
         code: 'custom',
         path: [field],
-        message: `期間は ${String(MAX_LIST_PERIOD_DAYS)} 日以内にしてください`,
+        message: `期間は ${String(MAX_LIST_PERIOD_DAYS)} 日以内にしてください。`,
       });
     }
   } else if (problem === 'MISSING') {

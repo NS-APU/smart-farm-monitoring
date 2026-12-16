@@ -789,7 +789,7 @@ describe('保存（取り込みの設定 → 接続の順）', () => {
                 {
                   name: 'connection.host',
                   message:
-                    '内部のアドレス（ループバック・プライベート・リンクローカルなど）は、接続先に指定できません',
+                    '内部のアドレス（ループバック・プライベート・リンクローカルなど）は、接続先に指定できません。',
                 },
               ])
             : jsonResponse(connectionResponse());
@@ -1181,11 +1181,11 @@ describe('その設備だけの接続テスト', () => {
         'POST /ingestion/equipment/ROBOT-01/test': () =>
           jsonResponse(
             ok
-              ? { ok: true, message: '接続できました' }
+              ? { ok: true, message: '接続できました。' }
               : {
                   ok: false,
                   message:
-                    '接続できませんでした（認証情報が設定されていません）。接続先と認証情報の設定を確認してください',
+                    '接続できませんでした（認証情報が設定されていません）。接続先と認証情報の設定を確認してください。',
                 },
           ),
       }),
@@ -1194,7 +1194,7 @@ describe('その設備だけの接続テスト', () => {
 
     fireEvent.click(within(section).getByRole('button', { name: '接続テスト' }));
     const success = await within(section).findByTestId('equipment-connection-result');
-    expect(success.textContent).toBe('接続できました');
+    expect(success.textContent).toBe('接続できました。');
     expect(success.className).toContain('form-success');
     expect(callsOf(calls, 'POST', '/ingestion/equipment/ROBOT-01/test')).toHaveLength(1);
 
@@ -1260,7 +1260,7 @@ describe('その設備だけの接続テスト', () => {
         within(section).getByRole<HTMLButtonElement>('button', { name: '接続テスト中…' }).disabled,
       ).toBe(true);
     });
-    finish(jsonResponse({ ok: true, message: '接続できました' }));
+    finish(jsonResponse({ ok: true, message: '接続できました。' }));
     await within(section).findByTestId('equipment-connection-result');
   });
 });

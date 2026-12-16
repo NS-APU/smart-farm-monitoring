@@ -351,7 +351,7 @@ test.describe('代替フロー: 同じユーザーIDを重複して登録しよ�
 
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="userId"] .field-error')).toHaveText(
-      '同じユーザーIDがすでに登録されています',
+      '同じユーザーIDがすでに登録されています。',
     );
     await expect(rows(page)).toHaveCount(1);
   });

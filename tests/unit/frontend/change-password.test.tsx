@@ -160,7 +160,7 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
       scenario: {
         password: () =>
           errorBody(400, 'VALIDATION_ERROR', '入力内容に誤りがあります', [
-            { name: 'currentPassword', message: '現在のパスワードが正しくありません' },
+            { name: 'currentPassword', message: '現在のパスワードが正しくありません。' },
           ]),
       },
     });
@@ -169,7 +169,7 @@ describe('パスワードの変更の強制（UC-13・UC-14。SC-01。D-45）', 
     fillForm('Dummy-Passw0rd-bad', 'Dummy-Passw0rd-own');
     submit();
 
-    const error = await screen.findByText('現在のパスワードが正しくありません');
+    const error = await screen.findByText('現在のパスワードが正しくありません。');
     expect(error.closest('[data-field="currentPassword"]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'パスワードの変更', level: 1 })).toBeDefined();
   });

@@ -361,7 +361,7 @@ export async function batchGetItems(
     let pending: Item[] = chunk;
     for (let attempt = 0; pending.length > 0; attempt += 1) {
       if (attempt >= MAX_UNPROCESSED_ATTEMPTS) {
-        throw new AppError('SERVICE_UNAVAILABLE', 'データの取得を完了できませんでした');
+        throw new AppError('SERVICE_UNAVAILABLE', 'データの取得を完了できませんでした。');
       }
       if (attempt > 0) {
         await sleep(UNPROCESSED_BASE_DELAY_MS * 2 ** attempt);
@@ -396,7 +396,7 @@ export async function batchWriteItems(
     );
     for (let attempt = 0; pending.length > 0; attempt += 1) {
       if (attempt >= MAX_UNPROCESSED_ATTEMPTS) {
-        throw new AppError('SERVICE_UNAVAILABLE', 'データの書き込みを完了できませんでした');
+        throw new AppError('SERVICE_UNAVAILABLE', 'データの書き込みを完了できませんでした。');
       }
       if (attempt > 0) {
         await sleep(UNPROCESSED_BASE_DELAY_MS * 2 ** attempt);

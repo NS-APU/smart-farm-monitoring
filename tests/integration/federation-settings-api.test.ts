@@ -166,7 +166,7 @@ describe('POST /federation/test', () => {
       await (await send(context, 'POST', '/federation/test')).json(),
     );
 
-    expect(result).toEqual({ ok: false, message: '接続先が設定されていません' });
+    expect(result).toEqual({ ok: false, message: '接続先が設定されていません。' });
   });
 
   it('設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない', async () => {

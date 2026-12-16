@@ -286,7 +286,7 @@ describe('通知のメモ（SC-05-1）', () => {
     renderApp('/notifications', {
       'GET /notifications': listOf([withProgress()]),
       'GET /notifications/n-1/memos': () => jsonResponse({ items: [] }),
-      'POST /notifications/n-1/memos': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません'),
+      'POST /notifications/n-1/memos': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません。'),
     });
     const details = await openDetails();
     const input = await within(details).findByLabelText('メモ');
@@ -294,7 +294,7 @@ describe('通知のメモ（SC-05-1）', () => {
     fireEvent.change(input, { target: { value: '復旧した' } });
     fireEvent.click(within(details).getByRole('button', { name: 'メモを追加' }));
 
-    expect((await within(details).findByRole('alert')).textContent).toBe('通知が見つかりません');
+    expect((await within(details).findByRole('alert')).textContent).toBe('通知が見つかりません。');
     expect((input as HTMLTextAreaElement).value).toBe('復旧した');
   });
 

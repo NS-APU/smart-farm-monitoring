@@ -800,7 +800,7 @@ describe('POST /ingestion/equipment/{equipmentId}/test（設備 1 つの接続�
     expect(before).toMatchObject({ ok: false });
     expect(JSON.stringify(before)).not.toContain('127.0.0.1');
     expect(JSON.stringify(before)).not.toContain(DUMMY_TOKEN);
-    expect(after).toEqual({ ok: true, message: '接続できました' });
+    expect(after).toEqual({ ok: true, message: '接続できました。' });
     expect(seen).toContain(`Bearer ${DUMMY_TOKEN}`);
   });
 

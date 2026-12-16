@@ -315,7 +315,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       (candidate) => candidate.sourceId === sourceId,
     );
     if (source === undefined) {
-      throw new AppError('NOT_FOUND', '取り込み元が見つかりません');
+      throw new AppError('NOT_FOUND', '取り込み元が見つかりません。');
     }
     return source;
   }
@@ -1155,7 +1155,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     const startedAt = clock.now();
     const profile = profiles.get(source.profileId);
     if (profile === undefined) {
-      throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります');
+      throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
     }
 
     const equipmentIndex = await loadEquipmentIndex(source);
@@ -1331,7 +1331,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     // 設備の指定の検査は、実行中の判定より先に行う（誤った指定は、実行中でも、検証エラー・見つからない）
     const scope = resolveScope === undefined ? dueEquipmentIds : await resolveScope(source);
     if (running.has(sourceId)) {
-      throw new AppError('CONFLICT', '取り込みを実行中です');
+      throw new AppError('CONFLICT', '取り込みを実行中です。');
     }
     running.add(sourceId);
     try {
@@ -1348,16 +1348,16 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   ): Promise<ReadonlySet<EquipmentId>> {
     const equipment = await repositories.equipment.get(toEquipmentId(equipmentId));
     if (equipment === undefined || equipment.isDeleted) {
-      throw new AppError('NOT_FOUND', '設備が見つかりません');
+      throw new AppError('NOT_FOUND', '設備が見つかりません。');
     }
     if (equipment.equipmentType !== source.kind) {
       throw validationError([
-        { name: 'equipmentId', message: 'この取り込み元の設備ではありません' },
+        { name: 'equipmentId', message: 'この取り込み元の設備ではありません。' },
       ]);
     }
     if (equipment.sourceFilePath === undefined) {
       throw validationError([
-        { name: 'equipmentId', message: 'ファイルのパスが設定されていません' },
+        { name: 'equipmentId', message: 'ファイルのパスが設定されていません。' },
       ]);
     }
     return new Set([equipment.equipmentId]);
@@ -1397,13 +1397,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   async function runConnectionTest(test: () => Promise<void>): Promise<ConnectionTestResult> {
     try {
       await withTimeout(test, settings.ioTimeoutMs, 'ファイルサーバーへの接続テスト');
-      return { ok: true, message: '接続できました' };
+      return { ok: true, message: '接続できました。' };
     } catch (error) {
       // 理由が分かる失敗（FileSourceFailure）は、理由を示す（接続先・認証情報を含まない固定の文言）
       const reason = error instanceof FileSourceFailure ? `（${error.message}）` : '';
       return {
         ok: false,
-        message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください`,
+        message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください。`,
       };
     }
   }
@@ -1470,7 +1470,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     async testEquipmentConnection(equipmentId) {
       const found = await repositories.equipment.get(toEquipmentId(equipmentId));
       if (found === undefined || found.isDeleted) {
-        throw new AppError('NOT_FOUND', '設備が見つかりません');
+        throw new AppError('NOT_FOUND', '設備が見つかりません。');
       }
       return runConnectionTest(() => fileSource.testEquipment(equipmentId));
     },
@@ -1481,7 +1481,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       const profile = source === undefined ? undefined : profiles.get(source.profileId);
       if (profile === undefined) {
-        throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります');
+        throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
       }
       const base = {
         formatLabel: profile.versionLabel,

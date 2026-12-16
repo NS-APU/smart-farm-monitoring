@@ -355,7 +355,7 @@ export function createObservationQuery(deps: ObservationQueryDeps): ObservationQ
       if (params.cursor !== undefined) {
         const last = Date.parse(params.cursor);
         if (Number.isNaN(last)) {
-          throw new AppError('VALIDATION_ERROR', 'ページの指定が正しくありません');
+          throw new AppError('VALIDATION_ERROR', 'ページの指定が正しくありません。');
         }
         if (params.direction === 'desc') {
           const bound = new Date(last - 1);
@@ -432,7 +432,7 @@ export function createObservationQuery(deps: ObservationQueryDeps): ObservationQ
       if (params.viewpointId !== undefined) {
         const meta = findViewpointMeta(params.viewpointId);
         if (meta === undefined) {
-          throw new AppError('NOT_FOUND', '観点が見つかりません');
+          throw new AppError('NOT_FOUND', '観点が見つかりません。');
         }
         itemKeys = viewpointSourceItemKeys(getViewpointDefinition(meta.id)) ?? undefined;
       }

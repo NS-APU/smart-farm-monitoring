@@ -202,7 +202,7 @@ describe('接続の確認', () => {
 
     const result = await service.test();
 
-    expect(result).toEqual({ ok: false, message: '接続先が設定されていません' });
+    expect(result).toEqual({ ok: false, message: '接続先が設定されていません。' });
     expect(probe).not.toHaveBeenCalled();
   });
 

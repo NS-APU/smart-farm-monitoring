@@ -22,7 +22,7 @@ import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
 export const PUSH_TEST_INTERVAL_SECONDS = 60;
 
 const INVALIDATED_MESSAGE =
-  'この端末の Web Push 通知は、無効になりました。もう一度有効にしてください';
+  'この端末の Web Push 通知は、無効になりました。もう一度有効にしてください。';
 
 export interface PushSubscriptionService {
   /** 購読の状態。endpoint を指定すれば、その端末の購読が有効か。指定しなければ、利用者のいずれかの端末が有効か。 */
@@ -80,7 +80,7 @@ export function createPushSubscriptionService(
 
     async subscribe(userId, endpoint, keys) {
       if (publicKey === undefined) {
-        throw new AppError('SERVICE_UNAVAILABLE', 'このサーバーでは、Web Push を利用できません');
+        throw new AppError('SERVICE_UNAVAILABLE', 'このサーバーでは、Web Push を利用できません。');
       }
       const subscriptionId = pushSubscriptionId(userId, endpoint);
       // テスト通知の制限は、購読し直しても、消えない（解除・再登録で、1 分の制限を避けられないように）
@@ -112,7 +112,7 @@ export function createPushSubscriptionService(
         (candidate) => candidate.endpoint === endpoint,
       );
       if (subscription === undefined) {
-        throw new AppError('NOT_FOUND', 'この端末は、Web Push 通知を有効にしていません');
+        throw new AppError('NOT_FOUND', 'この端末は、Web Push 通知を有効にしていません。');
       }
       if (!subscription.isActive) {
         throw new AppError('CONFLICT', INVALIDATED_MESSAGE);
@@ -125,7 +125,7 @@ export function createPushSubscriptionService(
         if (waitSeconds > 0) {
           throw new AppError(
             'RATE_LIMITED',
-            `テスト通知は、1 分に 1 回までです。あと ${String(waitSeconds)} 秒たってから、もう一度お試しください`,
+            `テスト通知は、1 分に 1 回までです。あと ${String(waitSeconds)} 秒たってから、もう一度お試しください。`,
           );
         }
       }
@@ -144,7 +144,7 @@ export function createPushSubscriptionService(
           // 配信サービスの内部の情報（宛先・状態コードなど）は、利用者に見せない
           throw new AppError(
             'SERVICE_UNAVAILABLE',
-            'テスト通知を送れませんでした。しばらくしてから、もう一度お試しください',
+            'テスト通知を送れませんでした。しばらくしてから、もう一度お試しください。',
           );
         }
         throw error;

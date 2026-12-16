@@ -27,7 +27,7 @@ import {
   series,
 } from '../../support/viewpoint-fixtures.ts';
 
-const NOT_APPLICABLE_MESSAGE = 'この設備では評価しない観点です';
+const NOT_APPLICABLE_MESSAGE = 'この設備では評価しない観点です。';
 
 interface Options {
   /** 設備の階層（既定: ハウス 1 つ）。 */

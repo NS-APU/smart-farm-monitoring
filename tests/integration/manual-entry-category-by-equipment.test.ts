@@ -73,7 +73,7 @@ describe('新しい入力: 対象の設備の種別に合うカテゴリだけ�
       expect(response.status).toBe(400);
       const error = await errorOf(response);
       expect(error.fields?.map((field) => field.name)).toEqual(['category']);
-      expect(error.fields?.[0]?.message).toContain('には入力できません');
+      expect(error.fields?.[0]?.message).toContain('には入力できません。');
       expect(
         (await context.container.repositories.manualEntries.list({}, { limit: 10 })).items,
       ).toHaveLength(0);

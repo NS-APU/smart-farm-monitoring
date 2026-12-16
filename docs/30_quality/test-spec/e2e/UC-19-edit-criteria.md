@@ -166,7 +166,7 @@
 - 検証内容: 存在しない観点の ID での表示。
 - 前提: `prepareApp`。ブラウザの時計を固定。
 - 操作: `/viewpoints/no-such-viewpoint/criteria` を開く（ログイン）。
-- 期待結果: 警告（role `alert`）が `観点が見つかりません` を含む。
+- 期待結果: 警告（role `alert`）が `観点が見つかりません。` を含む。
 - 観点: 無効（存在しない観点）。
 - データ: `no-such-viewpoint`。
 

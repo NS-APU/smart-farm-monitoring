@@ -155,8 +155,8 @@ describe('ログイン（UC-13。SC-01）', () => {
     ],
     [
       '試行回数の制限',
-      () => errorResponse(429, 'RATE_LIMITED', 'ログインの試行回数が上限を超えました'),
-      'ログインの試行回数が上限を超えました',
+      () => errorResponse(429, 'RATE_LIMITED', 'ログインの試行回数が上限を超えました。'),
+      'ログインの試行回数が上限を超えました。',
     ],
   ])('%s: 利用者向けのメッセージを表示し、再度入力できる', async (_name, login, message) => {
     renderApp({ session: null, path: '/login', scenario: { login } });

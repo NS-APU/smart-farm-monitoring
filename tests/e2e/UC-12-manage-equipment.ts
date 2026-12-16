@@ -385,7 +385,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     await addFacility(page, 'HOUSE-01', '重複ハウス');
     await openFacilityForm(page);
     await expect(facilityForm(page).locator('[data-field="equipmentId"] .field-error')).toHaveText(
-      '同じ設備IDがすでに登録されています',
+      '同じ設備IDがすでに登録されています。',
     );
     await addChild(page, {
       type: 'ROBOT',
@@ -396,7 +396,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
 
     await openChildForm(page);
     await expect(childForm(page).locator('[data-field="equipmentId"] .field-error')).toHaveText(
-      '同じ設備IDがすでに登録されています',
+      '同じ設備IDがすでに登録されています。',
     );
     // ロボットの設備ID（ROBOT-01）と、同じ種別（センサー）の中の設備ID（SENSOR-01）も、重複としてエラーにする
     await addChild(page, {
@@ -406,7 +406,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
       name: '重複ロボット2',
     });
     await expect(childForm(page).locator('[data-field="equipmentId"] .field-error')).toHaveText(
-      '同じ設備IDがすでに登録されています',
+      '同じ設備IDがすでに登録されています。',
     );
     await addChild(page, {
       type: 'SENSOR',
@@ -415,7 +415,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
       name: '重複センサー',
     });
     await expect(childForm(page).locator('[data-field="equipmentId"] .field-error')).toHaveText(
-      '同じ設備IDがすでに登録されています',
+      '同じ設備IDがすでに登録されています。',
     );
     await expect(rows(page)).toHaveCount(3);
   });
@@ -462,7 +462,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     });
     await openChildForm(page);
     await expect(childForm(page).locator('[data-field="externalId"] .field-error')).toHaveText(
-      '同じデータ上の識別子がすでに登録されています',
+      '同じデータ上の識別子がすでに登録されています。',
     );
     await addChild(page, {
       type: 'SENSOR',
@@ -494,7 +494,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     await expect(pathError(page)).toContainText('/ で始まるファイル 1 つを');
     await expect(connectionDialog(page)).toBeVisible();
     await saveConnectionSettings(page, { sourceFilePath: '/data/shared.json' });
-    await expect(pathError(page)).toHaveText('同じファイルパスがすでに登録されています');
+    await expect(pathError(page)).toHaveText('同じファイルパスがすでに登録されています。');
     await expect(connectionDialog(page)).toBeVisible();
     await expect(notice(page)).toHaveCount(0);
     await closeDialog(page);
@@ -504,7 +504,7 @@ test.describe('代替フロー: 同一の識別子を重複して登録しよう
     await expect(notice(page)).toHaveText('登録しました。');
     await openConnectionDialog(page, 'SENSOR-02');
     await saveConnectionSettings(page, { sourceFilePath: '/data/shared.json' });
-    await expect(pathError(page)).toHaveText('同じファイルパスがすでに登録されています');
+    await expect(pathError(page)).toHaveText('同じファイルパスがすでに登録されています。');
     await expect(connectionDialog(page)).toBeVisible();
     await closeDialog(page);
     await expect(rowOf(page, 'SENSOR-02')).not.toContainText('/data/shared.json');

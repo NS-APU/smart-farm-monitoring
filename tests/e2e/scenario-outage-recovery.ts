@@ -143,7 +143,7 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       robotJson({ hoursAgo: 0.25, fields: { harvestCount: 8 } }),
     );
     // 接続テストは、設備の「接続設定」のダイアログで行う（開いたまま）。終わったら、取り込み状況へ戻る
-    await expect(await testEquipmentConnection(b.page, ROBOT_ID)).toHaveText('接続できました');
+    await expect(await testEquipmentConnection(b.page, ROBOT_ID)).toHaveText('接続できました。');
     await openIngestion(b.page, USER_B);
     await expect(await runNow(b.page, 'robot')).toContainText('取得しました（成功）');
     await showIngestionLogs(b.page);

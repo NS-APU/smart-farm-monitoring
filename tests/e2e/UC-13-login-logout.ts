@@ -37,7 +37,7 @@ import { shot } from './support/viewpoint-scenarios.ts';
 const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません。';
 // ロック時の文言: 待ち時間は、設定の時間（既定は 15 分）から作る。解除できないときは、管理者に連絡する旨を添える（SC-01-3）
 const LOCKED_MESSAGE =
-  'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください';
+  'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください。';
 const EXPIRED_MESSAGE = 'セッションの有効期限が切れました。もう一度ログインしてください';
 const FORGOT_MESSAGE = 'パスワードを忘れたときは、管理者に連絡してください';
 const PURPOSE_MESSAGE =
@@ -812,7 +812,7 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
 
     await changePasswordViaUi(page, 'Wrong-Passw0rd-1', OWN);
     await expect(page.locator('[data-field="currentPassword"] .field-error')).toHaveText(
-      '現在のパスワードが正しくありません',
+      '現在のパスワードが正しくありません。',
     );
 
     await changePasswordViaUi(page, TEMPORARY, 'short');
