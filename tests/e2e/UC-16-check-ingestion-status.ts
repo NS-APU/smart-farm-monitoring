@@ -1126,7 +1126,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(reload).toContainText('読み込み中…');
 
     await expect(notice).toHaveAttribute('role', 'status');
-    await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）$/);
+    await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
     await expect(reload).toHaveAttribute('aria-busy', 'false');
     await expect(reload).toContainText('最新の状況を読み込む');
     await page.unroute('**/ingestion/settings');

@@ -1091,7 +1091,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
   });
 
-  it('「最新の状況を読み込む」: 読み込み中は、ボタンに aria-busy と「読み込み中…」を示して押せなくし、終わったら「最新の状況を読み込みました（時刻 HH:MM:SS）」を role="status" で示す。次に押すと、前の通知を消す', async () => {
+  it('「最新の状況を読み込む」: 読み込み中は、ボタンに aria-busy と「読み込み中…」を示して押せなくし、終わったら「最新の状況を読み込みました（時刻 HH:MM:SS）。」を role="status" で示す。次に押すと、前の通知を消す', async () => {
     let finish: (response: Response) => void = () => undefined;
     let hold = false;
     const { calls } = renderApp(
