@@ -283,6 +283,11 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* 開閉の見出し（内容を表示など）は、ボタンと同じく、ポインターにする */
+summary {
+  cursor: pointer;
+}
+
 select,
 input:not([type='radio']) {
   min-height: 40px;

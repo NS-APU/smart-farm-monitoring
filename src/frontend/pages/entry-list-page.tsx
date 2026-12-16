@@ -297,15 +297,6 @@ export function EntryListPage(): ReactNode {
     <div className="entry-list-page">
       <div className="page-head">
         <h1>{TEXT.title}</h1>
-        <p className="page-meta">
-          <Link to={PATHS.dataEntry}>{TEXT.goEntry}</Link>
-          {canReadAudit ? (
-            <>
-              <span className="meta-separator">|</span>
-              <Link to={PATHS.dataEntryHistory}>{TEXT.goHistory}</Link>
-            </>
-          ) : null}
-        </p>
       </div>
       <p className="muted">{TEXT.lead}</p>
       <p className="muted" data-testid="entries-keyword-note">

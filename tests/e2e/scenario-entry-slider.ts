@@ -95,12 +95,31 @@ test.describe('数値の項目の、スライダー', () => {
     await expect(items(page).getByRole('slider')).toHaveCount(0);
   });
 
-  test('数値の欄のステッパー（▲▼のボタンと上下キー）で、項目の刻みずつ増減する', async ({
+  test('数値の欄のステッパー（欄の右端の内側の上下の矢印と上下キー）で、項目の刻みずつ増減する', async ({
     page,
   }) => {
     await alignBrowserClock(page);
     await openAs(page, '/data-entry');
     await fillEntryForm(page, { equipment: SENSOR_ID, category: 'ENVIRONMENT' });
+
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは 24px 以上
+    const stepper = field(page, '温度').locator('xpath=..');
+    const box = await stepper.boundingBox();
+    const up = await items(page)
+      .getByRole('button', { name: '温度を刻みずつ増やす' })
+      .boundingBox();
+    const down = await items(page)
+      .getByRole('button', { name: '温度を刻みずつ減らす' })
+      .boundingBox();
+    expect(box && up && down).toBeTruthy();
+    if (box && up && down) {
+      expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(up.x).toBeGreaterThan(box.x + box.width / 2);
+      expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
+      expect(up.width).toBeGreaterThanOrEqual(24);
+      expect(up.height).toBeGreaterThanOrEqual(24);
+      expect(down.height).toBeGreaterThanOrEqual(24);
+    }
 
     // 温度の刻みは 0.5、照度の刻みは 1000
     await field(page, '温度').fill('20');

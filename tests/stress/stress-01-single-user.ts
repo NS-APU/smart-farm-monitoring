@@ -560,22 +560,15 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const entryRows = rowsOf(page, 'entry-row');
   // 修正・削除の結果（評価の更新の表示つき）の、見出し（D-27）
   const entryNotice = page.getByTestId('entries-notice').getByRole('heading');
-  await m(
-    'UC-18',
-    'データ入力の画面から「入力済みデータの一覧へ」を開く',
-    '入力済みデータ（SC-07）',
-    'screen',
-    {
-      act: async () => {
-        await menu('データ入力').click();
-        await page.getByRole('link', { name: '入力済みデータの一覧へ' }).click();
-      },
-      respond: async () => {
-        await expect(page.getByRole('heading', { name: '入力済みデータ', level: 1 })).toBeVisible();
-        await expectListShown(page, 'entry-row');
-      },
+  await m('UC-18', 'メニューの「入力済みデータ一覧」を開く', '入力済みデータ（SC-07）', 'screen', {
+    act: async () => {
+      await menu('入力済みデータ一覧').click();
     },
-  );
+    respond: async () => {
+      await expect(page.getByRole('heading', { name: '入力済みデータ', level: 1 })).toBeVisible();
+      await expectListShown(page, 'entry-row');
+    },
+  });
   await screenshot(page, '10-entry-list');
   await m('UC-18', 'キーワード「負荷試験」で検索する', '入力済みデータ（SC-07）', 'screen', {
     act: () => page.getByLabel('キーワード').fill('負荷試験'),
@@ -689,11 +682,11 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   );
   await m(
     'UC-18',
-    '「変更履歴を見る」から変更履歴（約5,000件）を開く',
+    'メニューの「変更履歴」から変更履歴（約5,000件）を開く',
     '変更履歴（SC-08）',
     'screen',
     {
-      act: () => page.getByRole('link', { name: '変更履歴を見る' }).click(),
+      act: () => menu('変更履歴').click(),
       respond: async () => {
         await expect(page.getByRole('heading', { name: '変更履歴', level: 1 })).toBeVisible();
         await expectListShown(page, 'audit-row');

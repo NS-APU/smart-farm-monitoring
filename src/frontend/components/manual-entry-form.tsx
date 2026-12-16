@@ -57,10 +57,12 @@ const REMEMBER_KEY = 'smart-farm:last-entry-target';
 
 interface Remembered {
   readonly equipmentId: string;
-  readonly category: string;
 }
 
-/** 直前に入力した設備・カテゴリを記憶する（入力の負担を減らす）。保存できない環境では、何もしない。 */
+/**
+ * 直前に入力した設備を記憶する（入力の負担を減らす）。カテゴリは記憶しない（新規の入力の既定は、いつも「すべて」）。
+ * 以前に保存した、カテゴリを含む記憶は、設備だけを読む。保存できない環境では、何もしない。
+ */
 function readRemembered(): Remembered | undefined {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(REMEMBER_KEY) ?? 'null');
@@ -68,11 +70,9 @@ function readRemembered(): Remembered | undefined {
       typeof parsed === 'object' &&
       parsed !== null &&
       'equipmentId' in parsed &&
-      'category' in parsed &&
-      typeof parsed.equipmentId === 'string' &&
-      typeof parsed.category === 'string'
+      typeof parsed.equipmentId === 'string'
     ) {
-      return { equipmentId: parsed.equipmentId, category: parsed.category };
+      return { equipmentId: parsed.equipmentId };
     }
   } catch {
     // 記憶は便宜のため、読めなくても、入力に支障はない
@@ -178,9 +178,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
       selectedEquipmentId ??
       '',
   );
-  const [chosenCategory, setCategory] = useState<string>(
-    entry?.category ?? remembered?.category ?? '',
-  );
+  const [chosenCategory, setCategory] = useState<string>(entry?.category ?? '');
   // 対象の設備を変えて、カテゴリを空にしたときの案内（カテゴリを選ぶと消える）
   const [categoryCleared, setCategoryCleared] = useState(false);
   const [observedAt, setObservedAt] = useState(() =>
@@ -346,7 +344,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     if (savedNow.length > 0) {
       // 保存後の評価で、通知が作られることがある（ヘッダーの未読の件数を、すぐに読み直す）
       notifyUnreadChanged();
-      writeRemembered({ equipmentId, category });
+      writeRemembered({ equipmentId });
     }
     if (savedNow.length === run.value.length) {
       // すべて成功: これまでの保存の成功と同じ扱い（フォームを空にして、結果を示す）
@@ -419,7 +417,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
       // 保存後の評価で、通知が作られることがある（ヘッダーの未読の件数を、すぐに読み直す）
       notifyUnreadChanged();
       if (entry === undefined) {
-        writeRemembered({ equipmentId, category });
+        writeRemembered({ equipmentId });
         clear();
       }
       props.onSaved(result.value);

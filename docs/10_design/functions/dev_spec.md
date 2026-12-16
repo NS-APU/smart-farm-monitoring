@@ -462,7 +462,7 @@ sequenceDiagram
   MS-->>MH: entry と viewpointStatuses と evaluation と usage
   MH-->>API: 201 JSON
   API-->>FORM: ManualEntrySaveResponse
-  FORM->>FORM: notifyUnreadChanged<br>でヘッダーの未読件数を読み直し<br>直前の設備とカテゴリを<br>localStorage に記憶し 入力をクリア
+  FORM->>FORM: notifyUnreadChanged<br>でヘッダーの未読件数を読み直し<br>直前の設備を<br>localStorage に記憶し 入力をクリア
 ```
 
 - 同じ設備・項目・計測日時の手動入力は 1 つだけ（取得元が同じ観測値の一意キー）。重なると、入力済みデータの修正を促す（409）

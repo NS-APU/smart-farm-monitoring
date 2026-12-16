@@ -39,8 +39,6 @@ import {
   useQueryParams,
 } from '../hooks/use-query-params.ts';
 import { MESSAGES } from '../i18n/messages.ts';
-import { PATHS } from '../router/paths.ts';
-import { Link } from '../router/router.tsx';
 
 const PAGE_SIZE = 20;
 const TEXT = MESSAGES.history;
@@ -302,9 +300,6 @@ export function EntryHistoryPage(): ReactNode {
     <div className="entry-history-page">
       <div className="page-head">
         <h1>{TEXT.title}</h1>
-        <p className="page-meta">
-          <Link to={PATHS.dataEntryList}>{TEXT.backToEntries}</Link>
-        </p>
       </div>
       <p className="muted">{TEXT.lead}</p>
       {canRead ? (

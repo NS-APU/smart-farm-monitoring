@@ -247,7 +247,7 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
   });
 
-  test('直前に入力した設備・カテゴリを記憶し、画面を開き直したときに選んでおく', async ({
+  test('直前に入力した設備を記憶し、画面を開き直したときに選んでおく。カテゴリは記憶せず、「すべて」にする', async ({
     page,
     request,
   }) => {
@@ -259,8 +259,7 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     await page.reload();
 
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(ROBOT_ID);
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
-    await expect(mainArea(page).getByTestId('entry-items')).toBeVisible();
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
   });
 
   test('計測日時の既定値は、現在の日時（日本時間）', async ({ page, request }) => {
@@ -703,10 +702,10 @@ test.describe('対応の結果の記録は、観点の詳細・満足度の詳�
     await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
     await shot(page, testInfo, 'uc06-from-viewpoint-detail');
 
-    // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備
+    // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備。カテゴリは、記憶せず、「すべて」
     await openAs(page, '/data-entry');
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(ROBOT_ID);
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
   });
 
   test('設備を指定したデータ入力から、そのまま入力して保存できる', async ({ page, request }) => {

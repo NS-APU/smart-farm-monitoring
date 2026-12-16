@@ -1559,7 +1559,10 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     await expect(page.getByTestId('entries-notice').getByRole('heading')).toHaveText(
       '修正しました',
     );
-    await page.getByRole('link', { name: '変更履歴を見る' }).click();
+    await page
+      .getByRole('navigation', { name: 'メニュー' })
+      .getByRole('link', { name: '変更履歴', exact: true })
+      .click();
     await expect(page.getByTestId('audit-row').filter({ hasText: '手動入力' })).toHaveCount(2);
 
     // UC-11・UC-16: 連携を実行し、連携の状況（送信済み・キューの件数）を確認する
