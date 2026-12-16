@@ -236,7 +236,7 @@ describe('本人によるパスワードの変更（変更が必要でない利�
     expect((await screen.findByTestId('password-change-done')).textContent).toContain(
       'パスワードを変更しました',
     );
-    expect(screen.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeDefined();
   });
 });
 
