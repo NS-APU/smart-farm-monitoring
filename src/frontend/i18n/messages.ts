@@ -85,6 +85,7 @@ export const MESSAGES = {
     /** ヘッダーの ☰（サイドメニューの開閉。状態は、aria-expanded で示す）。 */
     toggleMenu: 'メニューの開閉',
     closeMenu: 'メニューを閉じる',
+    collapseSidebar: 'サイドバーを閉じる',
     equipment: '対象の設備',
     unreadNotifications: '未読の通知',
     lastReceived: '最終のデータ取得',

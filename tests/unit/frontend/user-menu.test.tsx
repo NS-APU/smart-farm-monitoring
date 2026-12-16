@@ -1,6 +1,6 @@
 /**
  * ヘッダーのユーザーメニュー（functional-specification.md 2.3・ui-design-guidelines.md 8 章）の単体テスト。
- * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（システム・ライト・ダーク）・ライセンス・ログアウトを開く。
+ * ユーザーアイコン・ユーザー名・ロールを 1 つのボタンにし、押すと、ユーザー名の変更・パスワードの変更・通知の設定・テーマ（システム・ライト・ダーク）・ライセンス・ログアウトを、この順に開く。
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -117,7 +117,7 @@ describe('ユーザーメニュー: 表示', () => {
 });
 
 describe('ユーザーメニュー: 項目と操作', () => {
-  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定・ライセンス（いずれも、ダイアログを開くボタン）、テーマ（3 項目）、ログアウトを、この順に示す', async () => {
+  it('開くと、ユーザー名の変更・パスワードの変更・通知の設定、テーマ（3 項目）、ライセンス（いずれも、ダイアログを開くボタン）、ログアウトを、この順に示す', async () => {
     renderApp();
 
     const menu = await openMenu();
@@ -146,16 +146,16 @@ describe('ユーザーメニュー: 項目と操作', () => {
       'ユーザー名の変更',
       'パスワードの変更',
       '通知の設定',
-      'ライセンス',
       'システム（既定）',
       'ライト',
       'ダーク',
+      'ライセンス',
       'ログアウト',
     ]);
     expect((await findTrigger()).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('区切り線は、ライセンスとテーマの間、テーマとログアウトの間に入る（ダイアログの項目・テーマ・ログアウトの 3 つのまとまりに分ける）', async () => {
+  it('区切り線は、通知の設定とテーマの間、テーマとライセンスの間、ライセンスとログアウトの間に入る（ライセンスは、上下を区切り線で挟む）', async () => {
     renderApp();
     const menu = await openMenu();
 
@@ -166,11 +166,13 @@ describe('ユーザーメニュー: 項目と操作', () => {
       .map((child, index) => (child.getAttribute('role') === 'separator' ? index : -1))
       .filter((index) => index >= 0);
 
-    expect(separators).toHaveLength(2);
-    expect(roleAt('ライセンス')).toBeLessThan(separators[0] ?? -1);
+    expect(separators).toHaveLength(3);
+    expect(roleAt('通知の設定')).toBeLessThan(separators[0] ?? -1);
     expect(separators[0] ?? -1).toBeLessThan(roleAt('テーマ'));
     expect(roleAt('テーマ')).toBeLessThan(separators[1] ?? -1);
-    expect(separators[1] ?? -1).toBeLessThan(roleAt('ログアウト'));
+    expect(separators[1] ?? -1).toBe(roleAt('ライセンス') - 1);
+    expect(separators[2] ?? -1).toBe(roleAt('ライセンス') + 1);
+    expect(separators[2] ?? -1).toBe(roleAt('ログアウト') - 1);
   });
 
   it.each([
@@ -194,10 +196,10 @@ describe('ユーザーメニュー: 項目と操作', () => {
 });
 
 describe('ユーザーメニュー: キーボードと、閉じ方', () => {
-  it('開くと、最初の項目にフォーカスがあり、↑↓・Home・End で、リンク・テーマ・ライセンス・ログアウトの全項目を移れる（端で折り返す）', async () => {
+  it('開くと、最初の項目にフォーカスがあり、↑↓・Home・End で、リンク・テーマ・ライセンス・ログアウトの全項目を移れる（区切り線は飛ばす。端で折り返す）', async () => {
     renderApp();
     const menu = await openMenu();
-    const [profile, password, push, licenses, system, , , logout] = menuItems(menu);
+    const [profile, password, push, system, , , licenses, logout] = menuItems(menu);
 
     await waitFor(() => {
       expect(document.activeElement).toBe(profile);
@@ -207,9 +209,17 @@ describe('ユーザーメニュー: キーボードと、閉じ方', () => {
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(push);
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(licenses);
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(system);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(push);
+    fireEvent.keyDown(menu, { key: 'End' });
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(licenses);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(menuItems(menu)).toContain(document.activeElement);
+    expect(document.activeElement).not.toBe(licenses);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(licenses);
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(document.activeElement).toBe(profile);
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
