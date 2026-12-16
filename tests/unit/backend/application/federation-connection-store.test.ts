@@ -1,6 +1,6 @@
 /**
  * 農業情報基盤の連携先の設定の保管（ADR-0024）の単体テスト。
- * 接続先は、書き込み専用の秘密情報（SecretPort）。テナント名・context の URL・有効／無効は、通常の設定。
+ * 接続先は、秘密情報（SecretPort）。状態には、URL を含める。テナント名・context の URL・有効／無効は、通常の設定。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ describe('連携先の設定の保管', () => {
     });
   });
 
-  it('接続先は、秘密情報として保管し、設定の保管（通常の設定）には、含めない。状態には、設定済みかだけを示す（値は、返さない）', async () => {
+  it('接続先は、秘密情報として保管し、設定の保管（通常の設定）には、含めない。状態（describe）には、設定済みと URL を示す', async () => {
     const { store, secrets, settings } = build();
 
     await store.saveEndpoint('https://platform.example.test/api/orion/ngsi-ld/v1/');
@@ -48,7 +48,7 @@ describe('連携先の設定の保管', () => {
     );
     const described = await store.describe();
     expect(described.endpoint.configured).toBe(true);
-    expect(JSON.stringify(described)).not.toContain('platform.example.test');
+    expect(described.endpoint.url).toBe('https://platform.example.test/api/orion/ngsi-ld/v1');
   });
 
   it('接続先と設定がそろえば、接続を返す（接続先は、プロトコル・ホスト・ポート・基準のパスに分ける）', async () => {

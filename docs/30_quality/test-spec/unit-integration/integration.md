@@ -1430,7 +1430,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 
 ### 概要
 
-連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。 GET・PUT /federation/settings、POST /federation/test。接続先は書き込み専用（応答・変更履歴に出さない）。 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
+連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。 GET・PUT /federation/settings、POST /federation/test。接続先の URL は、取得・更新の応答に含める（変更履歴・ログには出さない）。 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
 
 ### 詳細を持たないテスト
 
@@ -1439,16 +1439,17 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | I-federation-settings-api-001 | GET /federation/settings | 方式（既定は mock）・既定の設定（テナント smart_farm_monitoring・無効）・接続先の状態（未設定）を返す |
-| I-federation-settings-api-002 | PUT /federation/settings | 設定と接続先を保存する。応答・取得に、接続先の値を含めない |
-| I-federation-settings-api-003 | PUT /federation/settings | 接続先が未設定のまま有効にすると、400（項目のエラー） |
-| I-federation-settings-api-004 | PUT /federation/settings | 不正な入力（〈…〉）は、400 |
-| I-federation-settings-api-005 | PUT /federation/settings | 変更履歴に、設定の変更と、接続先を更新したこと（値は、含めない）を残す |
-| I-federation-settings-api-006 | PUT /federation/settings | 連携を有効にすると、既存の設備を、基盤へ送る（無効 → 有効のとき。ADR-0024。D-35） |
-| I-federation-settings-api-007 | 開発用のリセット（POST /dev/reset） | 連携先の設定（接続先・テナント・有効）も、初期の状態（未設定）に戻す |
-| I-federation-settings-api-008 | POST /federation/test | モックの環境では、確認せずに、その旨を返す |
-| I-federation-settings-api-009 | POST /federation/test | 接続先が未設定なら、その旨を返す |
-| I-federation-settings-api-010 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
-| I-federation-settings-api-011 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
+| I-federation-settings-api-002 | GET /federation/settings | 接続先の URL は、連携先の設定を見られる利用者（ingestion:read）にだけ返す。一般の利用者は、403 |
+| I-federation-settings-api-003 | PUT /federation/settings | 設定と接続先を保存する。応答・取得に、接続先の URL を含める |
+| I-federation-settings-api-004 | PUT /federation/settings | 接続先が未設定のまま有効にすると、400（項目のエラー） |
+| I-federation-settings-api-005 | PUT /federation/settings | 不正な入力（〈…〉）は、400 |
+| I-federation-settings-api-006 | PUT /federation/settings | 変更履歴に、設定の変更と、接続先を更新したこと（値は、含めない）を残す |
+| I-federation-settings-api-007 | PUT /federation/settings | 連携を有効にすると、既存の設備を、基盤へ送る（無効 → 有効のとき。ADR-0024。D-35） |
+| I-federation-settings-api-008 | 開発用のリセット（POST /dev/reset） | 連携先の設定（接続先・テナント・有効）も、初期の状態（未設定）に戻す |
+| I-federation-settings-api-009 | POST /federation/test | モックの環境では、確認せずに、その旨を返す |
+| I-federation-settings-api-010 | POST /federation/test | 接続先が未設定なら、その旨を返す |
+| I-federation-settings-api-011 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
+| I-federation-settings-api-012 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
 
 ## `tests/integration/hosted-file-server.test.ts`
 

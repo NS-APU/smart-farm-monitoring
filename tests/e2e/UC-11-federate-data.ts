@@ -545,10 +545,29 @@ test.describe('シナリオ: 取り込み → 評価・通知 → 連携 → 連
   });
 });
 
-test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み専用）', () => {
+/** ダイアログの項目（接続先・テナント名・コンテキストのURL・有効）が、1 行に 1 項目で、上から順に縦に並ぶ。 */
+async function expectOneFieldPerRow(panel: Locator): Promise<void> {
+  const names = ['endpoint', 'tenant', 'contextUrl', 'enabled'];
+  const boxes = [];
+  for (const name of names) {
+    const box = await panel.locator(`[data-field="${name}"]`).boundingBox();
+    expect(box, `${name} が表示されている`).not.toBeNull();
+    boxes.push(box);
+  }
+  for (let index = 1; index < boxes.length; index += 1) {
+    const previous = boxes[index - 1];
+    const current = boxes[index];
+    // 次の項目は、前の項目の下にある（同じ行に、横に並ばない）
+    expect(current?.y ?? 0).toBeGreaterThanOrEqual(
+      (previous?.y ?? 0) + (previous?.height ?? 0) - 1,
+    );
+  }
+}
+
+test.describe('連携先の設定（SC-11。ADR-0024。接続先の URL は、入力欄に表示する）', () => {
   const ENDPOINT = 'https://platform.example.test/api/orion/ngsi-ld/v1';
 
-  test('モックの環境では、設定が使われない旨を示す。接続先・テナント名・コンテキストのURL を保存でき、接続先の値は、画面に表示しない', async ({
+  test('モックの環境では、設定が使われない旨を示す。項目は 1 行に 1 項目で並ぶ。接続先・テナント名・コンテキストのURL を保存でき、保存した接続先の URL は、入力欄に表示される', async ({
     page,
     request,
   }) => {
@@ -562,8 +581,9 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     await expect(panel.getByTestId('federation-mock-note')).toContainText('モック');
     await expect(panel.getByTestId('federation-endpoint-status')).toContainText('未設定');
     await expect(panel.getByLabel('テナント名')).toHaveValue('smart_farm_monitoring');
+    await expectOneFieldPerRow(panel);
 
-    await panel.getByLabel('接続先の URL（書き込み専用）').fill(ENDPOINT);
+    await panel.getByLabel('接続先の URL').fill(ENDPOINT);
     await panel.getByLabel('テナント名').fill('my_tenant');
     await panel.getByLabel('連携を有効にする').check();
     await panel.getByRole('button', { name: '連携先の設定を保存' }).click();
@@ -571,14 +591,17 @@ test.describe('連携先の設定（SC-11。ADR-0024。接続先は書き込み�
     // 保存に成功したら、ダイアログを閉じ、結果をページに示す
     await expect(page.getByTestId('federation-settings-result')).toHaveText('保存しました。');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // 開き直すと、接続先の入力欄は空で、設定済みを示す。再読み込みしても、接続先の値は、画面のどこにも出ない（設定した内容は、保たれる）
+    // ダイアログの外（ページ）には、接続先の URL を出さない
+    await expect(page.locator('body')).not.toContainText('platform.example.test');
+    // 再読み込みして開き直すと、保存した接続先の URL が、伏字にならず、入力欄に表示される
     await page.reload();
     const reloaded = await openFederationSettings(page);
-    await expect(reloaded.getByLabel('接続先の URL（書き込み専用）')).toHaveValue('');
+    await expect(reloaded.getByLabel('接続先の URL')).toHaveValue(ENDPOINT);
+    await expect(reloaded.getByLabel('接続先の URL')).not.toHaveAttribute('type', 'password');
     await expect(reloaded.getByTestId('federation-endpoint-status')).toContainText('設定済み');
     await expect(reloaded.getByLabel('テナント名')).toHaveValue('my_tenant');
     await expect(reloaded.getByLabel('連携を有効にする')).toBeChecked();
-    await expect(page.locator('body')).not.toContainText('platform.example.test');
+    await expectOneFieldPerRow(reloaded);
     await shot(page, test.info(), 'uc11-federation-settings');
   });
 

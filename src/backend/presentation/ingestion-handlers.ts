@@ -107,7 +107,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
         }),
       );
     },
-    // 連携先の設定（接続先は書き込み専用。ADR-0024）
+    // 連携先の設定（接続先の URL は、取得の応答に含める。ログ・変更履歴には出さない。ADR-0024）
     async 'GET /federation/settings'(c) {
       return c.json(await deps.federationAdminService.describe());
     },
