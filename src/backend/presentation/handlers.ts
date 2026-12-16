@@ -155,7 +155,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
         await scopeOfRequest(c, deps),
       );
       if (memo === undefined) {
-        throw new AppError('NOT_FOUND', '通知が見つかりません');
+        throw new AppError('NOT_FOUND', '通知が見つかりません。');
       }
       return c.json(memo, 201);
     },
@@ -167,7 +167,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
         await scopeOfRequest(c, deps),
       );
       if (items === undefined) {
-        throw new AppError('NOT_FOUND', '通知が見つかりません');
+        throw new AppError('NOT_FOUND', '通知が見つかりません。');
       }
       return c.json({ items });
     },
@@ -180,7 +180,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
         await scopeOfRequest(c, deps),
       );
       if (!found) {
-        throw new AppError('NOT_FOUND', '通知が見つかりません');
+        throw new AppError('NOT_FOUND', '通知が見つかりません。');
       }
       return c.body(null, 204);
     },

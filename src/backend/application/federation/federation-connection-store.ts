@@ -1,6 +1,6 @@
 /**
  * 農業情報基盤の連携先の設定の保管（ADR-0024）。
- * - 接続先（エンドポイントの URL）: 書き込み専用の秘密情報（SecretPort の `federation/endpoint`）。値は、状態に含めない・ログに出さない
+ * - 接続先（エンドポイントの URL）: 秘密情報として保管する（SecretPort の `federation/endpoint`）。画面に示すため、状態（describe）には含めるが、ログ・エラー・変更履歴には出さない
  * - テナント名・context の URL・有効／無効: 設定の保管（SettingsRepository の `federation.settings`）
  * 設定がなければ、既定（テナント `smart_farm_monitoring`・無効）。
  */
@@ -37,17 +37,17 @@ export interface FederationConnection extends FederationSettings {
 
 export interface FederationConnectionDescription {
   readonly settings: FederationSettings;
-  /** 接続先の状態（値は、含めない）。 */
-  readonly endpoint: SecretStatus;
+  /** 接続先の状態。設定済みなら、URL を含める（画面に示す。ログ・エラー・変更履歴には出さない）。 */
+  readonly endpoint: SecretStatus & { readonly url?: string };
 }
 
 export interface FederationConnectionStore {
   /** 連携に使う接続。接続先が未設定・読めないときは、undefined（無効のときも、接続は返す）。 */
   get(): Promise<FederationConnection | undefined>;
-  /** 画面に示す内容（設定と、接続先の状態。接続先の値は、含めない）。 */
+  /** 画面に示す内容（設定と、接続先の状態・URL）。 */
   describe(): Promise<FederationConnectionDescription>;
   saveSettings(settings: FederationSettings): Promise<void>;
-  /** 接続先を保存する（書き込み専用）。正しくなければ、検証エラー（値は、メッセージに含めない）。 */
+  /** 接続先を保存する。正しくなければ、検証エラー（値は、メッセージに含めない）。 */
   saveEndpoint(url: string): Promise<void>;
 }
 
@@ -74,7 +74,14 @@ export function createFederationConnectionStore(deps: {
         readSettings(),
         secrets.status(FEDERATION_ENDPOINT_SECRET_REFERENCE),
       ]);
-      return { settings: current, endpoint };
+      // 別の実行環境が更新した直後でも、最新の値を示す（キャッシュを使わない）
+      const url = endpoint.configured
+        ? await secrets.get(FEDERATION_ENDPOINT_SECRET_REFERENCE, { refresh: true })
+        : undefined;
+      return {
+        settings: current,
+        endpoint: { ...endpoint, ...(url === undefined ? {} : { url }) },
+      };
     },
 
     async saveSettings(input) {

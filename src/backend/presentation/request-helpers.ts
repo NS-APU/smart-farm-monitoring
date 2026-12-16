@@ -20,7 +20,7 @@ export function actorOf(c: Context<AppEnv>): UserId {
 export function pathParam(
   c: Context<AppEnv>,
   name: string,
-  notFoundMessage = '指定されたリソースが見つかりません',
+  notFoundMessage = '指定されたリソースが見つかりません。',
 ): string {
   const value = c.req.param(name);
   if (value === undefined || value === '') {
@@ -57,7 +57,7 @@ export async function resolveEquipmentId(
   if (firstFacility === undefined) {
     throw new AppError(
       'NOT_FOUND',
-      scope.kind === 'all' ? '設備が登録されていません' : '閲覧できる設備がありません',
+      scope.kind === 'all' ? '設備が登録されていません。' : '閲覧できる設備がありません。',
     );
   }
   return firstFacility.facility.equipmentId;

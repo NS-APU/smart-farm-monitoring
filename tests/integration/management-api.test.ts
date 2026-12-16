@@ -325,7 +325,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
       const error = await errorOf(response);
       expect(error.fields).toContainEqual({
         name: 'items.statusCode',
-        message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください',
+        message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください。',
       });
       expect(
         (
@@ -2031,7 +2031,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     const failed = await send(context, 'POST', `/ingestion/equipment/${ROBOT_ID}/test`);
     const unknown = await send(context, 'POST', '/ingestion/equipment/ROBOT-NONE/test');
 
-    expect(await ok.json()).toEqual({ ok: true, message: '接続できました' });
+    expect(await ok.json()).toEqual({ ok: true, message: '接続できました。' });
     const failure = (await failed.json()) as { ok: boolean; message: string };
     expect(failure.ok).toBe(false);
     expect(failure.message).not.toContain('127.0.0.1');

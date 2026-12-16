@@ -46,7 +46,7 @@ export function createS3HostedFileStore(options: S3HostedFileStoreOptions): Host
   function keyOf(path: string): string {
     const parsed = FilePathSchema.safeParse(path);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 'ファイルパスが正しくありません');
+      throw new AppError('VALIDATION_ERROR', 'ファイルパスが正しくありません。');
     }
     return `${KEY_PREFIX}${parsed.data}`;
   }

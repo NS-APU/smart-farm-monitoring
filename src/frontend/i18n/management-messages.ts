@@ -805,12 +805,12 @@ export const MANAGEMENT_MESSAGES = {
     federationSettings: {
       heading: '連携先の設定',
       open: '連携先の設定',
-      lead: '農業情報基盤の接続先・テナント・コンテキストを設定します。接続先は書き込み専用で、設定後は、画面に表示しません。',
+      lead: '農業情報基盤の接続先・テナント・コンテキストを設定します。接続先は、設定済みなら、入力欄に表示します。',
       mockNote:
         'この環境は、モックの連携先で動いています。ここで設定しても、実際の農業情報基盤には送りません。',
-      endpoint: '接続先の URL（書き込み専用）',
+      endpoint: '接続先の URL',
       endpointHint:
-        '新しい値を入力して保存すると、上書きします。空のままなら、保存済みの接続先を保ちます（http または https の URL）。',
+        'http または https の URL。変更して保存すると、上書きします。空にして保存しても、保存済みの接続先は、消えません。',
       endpointStatus: '接続先の状態',
       endpointConfigured: '設定済み',
       endpointUpdatedAt: (at: string) => `設定済み（更新: ${at}）`,

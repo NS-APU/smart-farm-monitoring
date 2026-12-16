@@ -17,7 +17,7 @@ import type { RouteHandler } from './route-types.ts';
 function viewpointIdOf(c: Context<AppEnv>): ViewpointId {
   const viewpointId = VIEWPOINT_IDS.find((id) => id === c.req.param('viewpointId'));
   if (viewpointId === undefined) {
-    throw new AppError('NOT_FOUND', '観点が見つかりません');
+    throw new AppError('NOT_FOUND', '観点が見つかりません。');
   }
   return viewpointId;
 }

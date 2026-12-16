@@ -109,10 +109,10 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
     const equipment = await requireActiveEquipment(repositories.equipment, params.equipmentId);
     const meta = findViewpointMeta(params.viewpointId);
     if (meta === undefined) {
-      throw new AppError('NOT_FOUND', '観点が見つかりません');
+      throw new AppError('NOT_FOUND', '観点が見つかりません。');
     }
     if (!viewpointsForEquipmentType(equipment.equipmentType).some((item) => item.id === meta.id)) {
-      throw new AppError('NOT_FOUND', 'この設備では評価しない観点です');
+      throw new AppError('NOT_FOUND', 'この設備では評価しない観点です。');
     }
     return {
       equipment,

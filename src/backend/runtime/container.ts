@@ -195,7 +195,7 @@ export interface Container {
   readonly facilityAccessService: FacilityAccessService;
   readonly facilityScope: FacilityScopeService;
   readonly ingestionAdminService: IngestionAdminService;
-  /** 連携先の設定（SC-11。接続先は書き込み専用）。 */
+  /** 連携先の設定（SC-11）。 */
   readonly federationAdminService: FederationAdminService;
   readonly facilityLogService: FacilityLogService;
   readonly pushSubscriptionService: PushSubscriptionService;

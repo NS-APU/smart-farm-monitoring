@@ -79,12 +79,12 @@ export function indicatorViolations(
     if (!expected.includes(criterion.indicator)) {
       violations.push({
         name: `criteria.${String(index)}.indicator`,
-        message: 'この観点で編集できない指標です（ステータスコードで判定する指標を含む）',
+        message: 'この観点で編集できない指標です（ステータスコードで判定する指標を含む）。',
       });
     } else if (seen.has(criterion.indicator)) {
       violations.push({
         name: `criteria.${String(index)}.indicator`,
-        message: '同じ指標の条件が重複しています',
+        message: '同じ指標の条件が重複しています。',
       });
     }
     seen.add(criterion.indicator);
@@ -93,7 +93,7 @@ export function indicatorViolations(
   if (violations.length === 0 && missing.length > 0) {
     violations.push({
       name: 'criteria',
-      message: `すべての指標の条件を指定してください（不足: ${missing.join('、')}）`,
+      message: `すべての指標の条件を指定してください（不足: ${missing.join('、')}）。`,
     });
   }
   return violations;

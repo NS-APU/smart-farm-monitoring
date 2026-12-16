@@ -90,7 +90,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | ID        | テスト名                                                                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-api-006 | ログインすると、アクセストークン・リフレッシュトークン・有効期限・利用者（権限つき）を返す                                       | 操作: POST /api/v1/auth/login に TEST_USER の userId・パスワード。期待: 200。本文が LoginResponseSchema に適合。user が userId `test-user`・userName `テストユーザー`・role `admin`。permissions が 10 件（既定の最初のユーザーは、管理者で、全権限）。accessTokenExpiresAt が TEST_NOW の 30 分後                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| I-api-007 | 認証に失敗したら、原因を特定できないメッセージで 401 を返す                                                                      | 操作: ログインを 2 回（正しいユーザーで誤ったパスワード `wrong`、存在しないユーザー `nobody` でパスワード `wrong`）。期待: 前者が 401。2 つのエラー本文が完全に等しい。メッセージが `ユーザーIDまたはパスワードが正しくありません`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| I-api-007 | 認証に失敗したら、原因を特定できないメッセージで 401 を返す                                                                      | 操作: ログインを 2 回（正しいユーザーで誤ったパスワード `wrong`、存在しないユーザー `nobody` でパスワード `wrong`）。期待: 前者が 401。2 つのエラー本文が完全に等しい。メッセージが `ユーザーIDまたはパスワードが正しくありません。`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | I-api-008 | 入力が不正なら、項目ごとのエラーつきの 400 を返す                                                                                | 操作: ログインに本文 `{}`、および本文 `{`（JSON として不正）。期待: `{}` は 400 で、fields に name が userId の要素と password の要素を含む。`{` は 400 で code が VALIDATION_ERROR                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | I-api-009 | 同じ接続元（X-Forwarded-For）からの失敗が続くと、429 で一時的に拒否する                                                          | 操作: x-forwarded-for `192.0.2.1, 10.0.0.1` から、誤ったパスワードで LOGIN_FAILURE_LIMIT 回（5 回）ログイン。次に、x-forwarded-for `192.0.2.1` から正しいパスワードでログイン、x-forwarded-for `192.0.2.2` から正しいパスワードでログイン。期待: 失敗 5 回は各 401。`192.0.2.1` の正しいパスワードのログインは 429。`192.0.2.2` は 200                                                                                                                                                                                                                                                                                                                                                                     |
 | I-api-010 | リフレッシュトークンでセッションを更新でき、ログアウトでトークンが無効になる                                                     | 操作: ログイン → POST /auth/refresh（ログインのリフレッシュトークン）→ 更新後のアクセストークンで POST /auth/logout → 同トークンで GET /equipment → 最初のリフレッシュトークンで再度 POST /auth/refresh。期待: 更新 200、ログアウト 204、ログアウト後の GET /equipment は 401、使用済みのリフレッシュトークンの再利用は 401                                                                                                                                                                                                                                                                                                                                                                                |
@@ -790,7 +790,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-equipment-connection-ingestion-014 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | すべての設備が失敗なら、取り込み結果は失敗（取り込み元全体の失敗として、取り込み元のログ・通知）。設備ごとの最終の実行は、すべて失敗 |
 | I-equipment-connection-ingestion-015 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | 取り込める設備が 1 つもなく、一部が失敗（残りは、ファイルがまだない）のときも、取り込み結果は失敗。失敗した設備に、設備ごとのログ |
 | I-equipment-connection-ingestion-016 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | 失敗がなければ、これまでどおり（設備ごとの失敗のログ・通知は、ない） |
-| I-equipment-connection-ingestion-017 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 成功: その設備の接続先に接続して、「接続できました」。ほかの設備のサーバーには、接続しない |
+| I-equipment-connection-ingestion-017 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 成功: その設備の接続先に接続して、「接続できました。」。ほかの設備のサーバーには、接続しない |
 | I-equipment-connection-ingestion-018 | 設備の接続テスト（testEquipment・testEquipmentConnection） | ファイルパスのない設備は、NO_FILE_PATH の文言で失敗する（接続しない） |
 | I-equipment-connection-ingestion-019 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 接続が解決できない設備は、NOT_CONFIGURED の文言で失敗する |
 | I-equipment-connection-ingestion-020 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 認証に失敗すれば、AUTH_FAILED の文言で失敗する（認証情報・接続先を含めない）。認証情報が正しければ、成功する |
@@ -1430,7 +1430,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 
 ### 概要
 
-連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。 GET・PUT /federation/settings、POST /federation/test。接続先は書き込み専用（応答・変更履歴に出さない）。 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
+連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。 GET・PUT /federation/settings、POST /federation/test。接続先の URL は、取得・更新の応答に含める（変更履歴・ログには出さない）。 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
 
 ### 詳細を持たないテスト
 
@@ -1439,16 +1439,17 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | I-federation-settings-api-001 | GET /federation/settings | 方式（既定は mock）・既定の設定（テナント smart_farm_monitoring・無効）・接続先の状態（未設定）を返す |
-| I-federation-settings-api-002 | PUT /federation/settings | 設定と接続先を保存する。応答・取得に、接続先の値を含めない |
-| I-federation-settings-api-003 | PUT /federation/settings | 接続先が未設定のまま有効にすると、400（項目のエラー） |
-| I-federation-settings-api-004 | PUT /federation/settings | 不正な入力（〈…〉）は、400 |
-| I-federation-settings-api-005 | PUT /federation/settings | 変更履歴に、設定の変更と、接続先を更新したこと（値は、含めない）を残す |
-| I-federation-settings-api-006 | PUT /federation/settings | 連携を有効にすると、既存の設備を、基盤へ送る（無効 → 有効のとき。ADR-0024。D-35） |
-| I-federation-settings-api-007 | 開発用のリセット（POST /dev/reset） | 連携先の設定（接続先・テナント・有効）も、初期の状態（未設定）に戻す |
-| I-federation-settings-api-008 | POST /federation/test | モックの環境では、確認せずに、その旨を返す |
-| I-federation-settings-api-009 | POST /federation/test | 接続先が未設定なら、その旨を返す |
-| I-federation-settings-api-010 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
-| I-federation-settings-api-011 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
+| I-federation-settings-api-002 | GET /federation/settings | 接続先の URL は、連携先の設定を見られる利用者（ingestion:read）にだけ返す。一般の利用者は、403 |
+| I-federation-settings-api-003 | PUT /federation/settings | 設定と接続先を保存する。応答・取得に、接続先の URL を含める |
+| I-federation-settings-api-004 | PUT /federation/settings | 接続先が未設定のまま有効にすると、400（項目のエラー） |
+| I-federation-settings-api-005 | PUT /federation/settings | 不正な入力（〈…〉）は、400 |
+| I-federation-settings-api-006 | PUT /federation/settings | 変更履歴に、設定の変更と、接続先を更新したこと（値は、含めない）を残す |
+| I-federation-settings-api-007 | PUT /federation/settings | 連携を有効にすると、既存の設備を、基盤へ送る（無効 → 有効のとき。ADR-0024。D-35） |
+| I-federation-settings-api-008 | 開発用のリセット（POST /dev/reset） | 連携先の設定（接続先・テナント・有効）も、初期の状態（未設定）に戻す |
+| I-federation-settings-api-009 | POST /federation/test | モックの環境では、確認せずに、その旨を返す |
+| I-federation-settings-api-010 | POST /federation/test | 接続先が未設定なら、その旨を返す |
+| I-federation-settings-api-011 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
+| I-federation-settings-api-012 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
 
 ## `tests/integration/hosted-file-server.test.ts`
 
@@ -1616,7 +1617,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-per-equipment-017 | 設備を指定した即時取得（runSource の equipmentId） | 指定がなければ、これまでどおり、取り込み元の、すべての設備のファイルを取り込む（ファイルのパスの指定なし） |
 | I-ingestion-per-equipment-018 | 設備を指定した即時取得（runSource の equipmentId） | 設備が見つからない（存在しない・削除済み）ときは、NOT_FOUND。取り込まない |
 | I-ingestion-per-equipment-019 | 設備を指定した即時取得（runSource の equipmentId） | その取り込み元の種別の設備でない（センサー・ハウス）ときは、検証エラー（項目 equipmentId）。取り込まない |
-| I-ingestion-per-equipment-020 | 設備を指定した即時取得（runSource の equipmentId） | ファイルのパスがない設備は、検証エラー（項目 equipmentId。「ファイルのパスが設定されていません」）。取り込まない |
+| I-ingestion-per-equipment-020 | 設備を指定した即時取得（runSource の equipmentId） | ファイルのパスがない設備は、検証エラー（項目 equipmentId。「ファイルのパスが設定されていません。」）。取り込まない |
 | I-ingestion-per-equipment-021 | 設備を指定した即時取得（runSource の equipmentId） | 二重実行: 設備を指定しても、同じ取り込み元の実行は、同時に 1 つだけ（もう一方は CONFLICT）。実行が終われば、また実行できる |
 
 ## `tests/integration/ingestion-reliability.test.ts`

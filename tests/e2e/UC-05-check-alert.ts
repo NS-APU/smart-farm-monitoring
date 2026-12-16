@@ -275,7 +275,7 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     );
     await connection.getByTestId('equipment-connection-test').click();
     await expect(connection.getByTestId('equipment-connection-result')).toHaveText(
-      '接続できました',
+      '接続できました。',
     );
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);

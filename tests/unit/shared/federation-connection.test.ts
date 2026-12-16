@@ -100,14 +100,31 @@ describe('連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024
     ).toBe(false);
   });
 
-  it('応答は、方式・設定・接続先の状態（値は、含めない）', () => {
+  it('応答は、方式・設定・接続先の状態（設定済みなら、URL を含む）', () => {
     const parsed = FederationSettingsResponseSchema.parse({
       mode: 'ngsi-ld',
       settings,
-      endpoint: { configured: true, updatedAt: '2026-11-13T00:00:00.000Z' },
+      endpoint: {
+        configured: true,
+        url: 'https://dummy.example.test/v1',
+        updatedAt: '2026-11-13T00:00:00.000Z',
+      },
     });
 
-    expect(parsed.endpoint).toEqual({ configured: true, updatedAt: '2026-11-13T00:00:00.000Z' });
+    expect(parsed.endpoint).toEqual({
+      configured: true,
+      url: 'https://dummy.example.test/v1',
+      updatedAt: '2026-11-13T00:00:00.000Z',
+    });
+  });
+
+  it('応答の接続先は、未設定なら、URL を持たない', () => {
+    const parsed = FederationSettingsResponseSchema.parse({
+      mode: 'ngsi-ld',
+      settings,
+      endpoint: { configured: false },
+    });
+
     expect(Object.keys(parsed.endpoint)).not.toContain('url');
   });
 

@@ -5,7 +5,7 @@ import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { EquipmentRepository } from '../ports/repositories.ts';
 
-export const EQUIPMENT_NOT_FOUND_MESSAGE = '設備が見つかりません';
+export const EQUIPMENT_NOT_FOUND_MESSAGE = '設備が見つかりません。';
 
 export async function requireActiveEquipment(
   repository: Pick<EquipmentRepository, 'get'>,

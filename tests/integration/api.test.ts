@@ -141,7 +141,7 @@ describe('認証（UC-13）', () => {
     const wrongPasswordError = await errorOf(wrongPassword);
     const noSuchUserError = await errorOf(noSuchUser);
     expect(wrongPasswordError).toEqual(noSuchUserError);
-    expect(noSuchUserError.message).toBe('ユーザーIDまたはパスワードが正しくありません');
+    expect(noSuchUserError.message).toBe('ユーザーIDまたはパスワードが正しくありません。');
   });
 
   it('入力が不正なら、項目ごとのエラーつきの 400 を返す', async () => {
@@ -201,7 +201,7 @@ describe('認証（UC-13）', () => {
       error: {
         code: 'RATE_LIMITED',
         message:
-          'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください',
+          'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください。',
       },
     });
   });
@@ -453,7 +453,7 @@ describe('認証・認可（全ルート）', () => {
       expect(response.status).toBe(403);
       expect(await errorOf(response)).toMatchObject({
         code: 'FORBIDDEN',
-        message: 'この操作を行う権限がありません',
+        message: 'この操作を行う権限がありません。',
       });
     });
 

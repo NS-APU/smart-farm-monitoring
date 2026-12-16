@@ -1,6 +1,6 @@
 /**
  * 連携先の設定のダイアログ（SC-11 の「農業情報基盤への連携」から開く。UC-15。ADR-0024）。
- * 接続先は書き込み専用: 値は、表示しない（設定済みか・更新日時だけ）。入力して保存すると、上書きする。空のままなら、保存済みの接続先を保つ。
+ * 項目は、1 行に 1 項目で縦に並べる。接続先の URL は、設定済みなら入力欄に表示する（伏字にしない）。変更して保存すると、上書きする。変更しなければ、送らない（保存済みの接続先を保つ）。空にして保存しても、保存済みの接続先を保つ。
  * テナント名・コンテキストのURL・有効／無効を設定する。保存に成功したら、ダイアログを閉じる（結果は、呼び出し側のページに示す）。接続の確認は、読み取りだけを行い、成功か、理由だけを示す。
  */
 
@@ -58,7 +58,7 @@ function SettingsForm(props: {
   const [tenant, setTenant] = useState(data.settings.tenant);
   const [contextUrl, setContextUrl] = useState(data.settings.contextUrl);
   const [enabled, setEnabled] = useState(data.settings.enabled);
-  const [endpoint, setEndpoint] = useState('');
+  const [endpoint, setEndpoint] = useState(data.endpoint.url ?? '');
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const [tested, setTested] = useState<OperationResult | undefined>(undefined);
   const errors = {
@@ -95,7 +95,10 @@ function SettingsForm(props: {
     const result = await submit.run(() =>
       updateFederationSettings(api, {
         settings: { tenant, contextUrl: contextUrl.trim(), enabled },
-        ...(trimmedEndpoint === '' ? {} : { endpoint: trimmedEndpoint }),
+        // 変えていない接続先は、送らない（変更履歴に、更新として残さない）
+        ...(trimmedEndpoint === '' || trimmedEndpoint === (data.endpoint.url ?? '')
+          ? {}
+          : { endpoint: trimmedEndpoint }),
       }),
     );
     if (result.ok) {
@@ -134,7 +137,7 @@ function SettingsForm(props: {
       <p data-testid="federation-endpoint-status">
         {TEXT.endpointStatus}: {status}
       </p>
-      <div className="form-grid">
+      <div className="form-stack">
         <Field
           label={TEXT.endpoint}
           name="endpoint"
@@ -144,10 +147,10 @@ function SettingsForm(props: {
           {(control) => (
             <input
               {...control}
-              type="password"
               value={endpoint}
               readOnly={!canConfigure}
               autoComplete="off"
+              inputMode="url"
               onChange={(event) => {
                 setEndpoint(event.target.value);
               }}
@@ -247,7 +250,7 @@ export function FederationSettingsDialog(props: {
       ) : (
         // サーバーの設定が変わったときは、フォームを作り直して、入力を合わせる
         <SettingsForm
-          key={`${settings.data.settings.tenant}|${settings.data.settings.contextUrl}|${String(settings.data.settings.enabled)}`}
+          key={`${settings.data.endpoint.url ?? ''}|${settings.data.settings.tenant}|${settings.data.settings.contextUrl}|${String(settings.data.settings.enabled)}`}
           data={settings.data}
           onSaved={props.onSaved}
           reload={settings.reload}

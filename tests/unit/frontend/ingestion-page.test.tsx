@@ -858,12 +858,12 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
-        'POST /ingestion/robot/run': () => errorBody(409, 'CONFLICT', '取り込みを実行中です'),
+        'POST /ingestion/robot/run': () => errorBody(409, 'CONFLICT', '取り込みを実行中です。'),
       }),
     );
     const robot = await screen.findByTestId('source-robot');
     fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
-    expect((await within(robot).findByRole('alert')).textContent).toBe('取り込みを実行中です');
+    expect((await within(robot).findByRole('alert')).textContent).toBe('取り込みを実行中です。');
   });
 
   it('操作の実行中は、実行している操作のボタンだけに「取得中…」と出す（ほかのボタンは、名称のまま使えなくする）', async () => {

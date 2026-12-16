@@ -190,8 +190,9 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-federation-connection-006 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 不正な設定（〈…〉）は、拒否する |
 | U-federation-connection-007 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 更新の要求: 設定と、接続先（省略できる。省略は、保存済みの接続先を保つ） |
 | U-federation-connection-008 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 不正な接続先・設定の更新は、拒否する |
-| U-federation-connection-009 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答は、方式・設定・接続先の状態（値は、含めない） |
-| U-federation-connection-010 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 接続の確認の応答は、成否とメッセージ |
+| U-federation-connection-009 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答は、方式・設定・接続先の状態（設定済みなら、URL を含む） |
+| U-federation-connection-010 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答の接続先は、未設定なら、URL を持たない |
+| U-federation-connection-011 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 接続の確認の応答は、成否とメッセージ |
 
 ## `tests/unit/shared/file-server-connection.test.ts`
 

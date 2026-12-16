@@ -94,10 +94,10 @@ export async function probeNgsiLd(
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
     });
     return response.status >= 200 && response.status < 300
-      ? { ok: true, message: '農業情報基盤に接続できました（読み取りだけを確認しました）' }
+      ? { ok: true, message: '農業情報基盤に接続できました（読み取りだけを確認しました）。' }
       : {
           ok: false,
-          message: `農業情報基盤は応答しましたが、確認の要求が成功しませんでした（HTTP ${String(response.status)}）`,
+          message: `農業情報基盤は応答しましたが、確認の要求が成功しませんでした（HTTP ${String(response.status)}）。`,
         };
   } catch (error) {
     return {

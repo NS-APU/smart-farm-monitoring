@@ -1,6 +1,6 @@
 /**
  * 連携先の設定の API（SC-11。UC-15。ADR-0024）の結合テスト。
- * GET・PUT /federation/settings、POST /federation/test。接続先は書き込み専用（応答・変更履歴に出さない）。
+ * GET・PUT /federation/settings、POST /federation/test。接続先の URL は、取得・更新の応答に含める（変更履歴・ログには出さない）。
  * 送信・確認は、偽の transport で確かめる（実際の接続先に依存しない）。
  */
 
@@ -15,7 +15,12 @@ import type {
   NgsiLdTransport,
 } from '../../src/backend/infrastructure/http/ngsi-ld-http-transport.ts';
 import { ROBOT_ID } from '../support/builders.ts';
-import { errorOf, withEquipment, type TestContext } from '../support/test-context.ts';
+import {
+  addUserAndLogin,
+  errorOf,
+  withEquipment,
+  type TestContext,
+} from '../support/test-context.ts';
 
 const ENDPOINT = 'https://platform.example.test/api/orion/ngsi-ld/v1';
 const SETTINGS = {
@@ -54,11 +59,29 @@ describe('GET /federation/settings', () => {
       settings: { tenant: 'smart_farm_monitoring', enabled: false },
       endpoint: { configured: false },
     });
+    expect(
+      Object.keys(
+        FederationSettingsResponseSchema.parse(
+          await (await send(context, 'GET', '/federation/settings')).json(),
+        ).endpoint,
+      ),
+    ).not.toContain('url');
+  });
+
+  it('接続先の URL は、連携先の設定を見られる利用者（ingestion:read）にだけ返す。一般の利用者は、403', async () => {
+    const context = await withEquipment();
+    await send(context, 'PUT', '/federation/settings', { settings: SETTINGS, endpoint: ENDPOINT });
+    const token = await addUserAndLogin(context, { userId: 'general-1', role: 'general' });
+
+    const response = await context.request('/federation/settings', { method: 'GET', token });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain('platform.example.test');
   });
 });
 
 describe('PUT /federation/settings', () => {
-  it('設定と接続先を保存する。応答・取得に、接続先の値を含めない', async () => {
+  it('設定と接続先を保存する。応答・取得に、接続先の URL を含める', async () => {
     const context = await withEquipment();
 
     const put = await send(context, 'PUT', '/federation/settings', {
@@ -70,10 +93,10 @@ describe('PUT /federation/settings', () => {
     expect(put.status).toBe(200);
     const putBody: unknown = await put.json();
     const getBody: unknown = await get.json();
-    expect(JSON.stringify([putBody, getBody])).not.toContain('platform.example.test');
+    expect(FederationSettingsResponseSchema.parse(putBody).endpoint.url).toBe(ENDPOINT);
     expect(FederationSettingsResponseSchema.parse(getBody)).toMatchObject({
       settings: SETTINGS,
-      endpoint: { configured: true },
+      endpoint: { configured: true, url: ENDPOINT },
     });
   });
 
@@ -166,7 +189,7 @@ describe('POST /federation/test', () => {
       await (await send(context, 'POST', '/federation/test')).json(),
     );
 
-    expect(result).toEqual({ ok: false, message: '接続先が設定されていません' });
+    expect(result).toEqual({ ok: false, message: '接続先が設定されていません。' });
   });
 
   it('設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない', async () => {

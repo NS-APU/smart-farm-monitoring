@@ -88,7 +88,7 @@ describe('API クライアント', () => {
 
   it('セッションがなければ、トークンを付けず、401 でも更新を試みない', async () => {
     const { api, calls, onSessionExpired } = setup(
-      () => errorResponse(401, 'UNAUTHENTICATED', '認証が必要です'),
+      () => errorResponse(401, 'UNAUTHENTICATED', '認証が必要です。'),
       createMemorySession(null),
     );
 

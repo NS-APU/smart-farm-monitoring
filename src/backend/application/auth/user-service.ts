@@ -116,7 +116,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
 
   function assertKnownRole(role: string): void {
     if (!policy.isKnownRole(role)) {
-      throw validationError([{ name: 'role', message: '定義されていないロールです' }]);
+      throw validationError([{ name: 'role', message: '定義されていないロールです。' }]);
     }
   }
 
@@ -134,7 +134,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
     if (others.length === 0) {
       throw new AppError(
         'CONFLICT',
-        'ユーザーを管理できる利用者が、1人もいなくなるため、このロールには変更できません',
+        'ユーザーを管理できる利用者が、1人もいなくなるため、このロールには変更できません。',
       );
     }
   }
@@ -159,14 +159,14 @@ export function createUserService(deps: UserServiceDeps): UserService {
     }
     throw new AppError(
       'UNAUTHENTICATED',
-      'パスワードを変更しました。新しいパスワードで、ログインし直してください',
+      'パスワードを変更しました。新しいパスワードで、ログインし直してください。',
     );
   }
 
   async function findUser(userId: UserId): Promise<UserRecord> {
     const found = await users.get(userId);
     if (found === undefined) {
-      throw new AppError('NOT_FOUND', 'ユーザーが見つかりません');
+      throw new AppError('NOT_FOUND', 'ユーザーが見つかりません。');
     }
     return found;
   }
@@ -182,7 +182,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
     async create(input, actor) {
       assertKnownRole(input.role);
       if ((await users.get(input.userId)) !== undefined) {
-        throw conflictError('userId', '同じユーザーIDがすでに登録されています');
+        throw conflictError('userId', '同じユーザーIDがすでに登録されています。');
       }
       const stored = await credentials.register(input.userId, input.password);
       const created: UserRecord = {
@@ -266,7 +266,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
         throw validationError([
           {
             name: 'newPassword',
-            message: '新しいパスワードは、現在のパスワードと違うものにしてください',
+            message: '新しいパスワードは、現在のパスワードと違うものにしてください。',
           },
         ]);
       }
@@ -276,7 +276,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
       } catch (error) {
         if (error instanceof AppError && error.code === 'UNAUTHENTICATED') {
           throw validationError([
-            { name: 'currentPassword', message: '現在のパスワードが正しくありません' },
+            { name: 'currentPassword', message: '現在のパスワードが正しくありません。' },
           ]);
         }
         throw error;
@@ -304,7 +304,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
     async delete(userId, actor) {
       const before = await findUser(userId);
       if (userId === actor) {
-        throw new AppError('CONFLICT', 'ログイン中のユーザー自身は削除できません');
+        throw new AppError('CONFLICT', 'ログイン中のユーザー自身は削除できません。');
       }
       // 資格情報を先に消す（記録だけが消え、資格情報が残る状態にしない。失敗したら、記録は残り、やり直せる）
       await credentials.remove(userId);
