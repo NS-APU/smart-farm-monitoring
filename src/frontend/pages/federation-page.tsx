@@ -130,7 +130,7 @@ function FederationContent(): ReactNode {
     <div className="ingestion-page">
       <div className="page-head">
         <h1>{TEXT.federationTitle}</h1>
-        <p className="page-meta">
+        <p className="page-meta page-meta-actions">
           <button
             type="button"
             className="button-secondary"

@@ -1052,8 +1052,11 @@ describe('同じ種別の設備から接続をコピー（認証情報は写さ�
     expect(
       within(section).getByRole<HTMLButtonElement>('button', { name: '認証情報を保存' }).disabled,
     ).toBe(true);
+    // 認証情報の欄は、写した認証方式（API キー）の入力欄になり、値は空のまま
     expect(
-      within(section).getByLabelText<HTMLInputElement>('ユーザー名', { exact: false }).value,
+      within(within(section).getByTestId('equipment-credentials')).getByLabelText<HTMLInputElement>(
+        'API キー',
+      ).value,
     ).toBe('');
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-07/credentials')).toHaveLength(0);
     expect(calls.filter((call) => call.path.includes('/connection'))).toEqual([]);
@@ -1310,6 +1313,81 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
     ({ section } = await openConnection());
     expect(within(section).queryByTestId('equipment-credentials')).toBeNull();
     expect(within(section).queryByTestId('equipment-connection-credentials-note')).toBeNull();
+  });
+
+  it('認証方式ごとに、合う入力欄だけを示す（Basic: ユーザー名・パスワード、Bearer: トークン、API キー: ヘッダー名と API キー）。なしは、認証情報の欄を出さない', async () => {
+    const cases = [
+      { connection: BASIC, shown: ['ユーザー名', 'パスワード'], hidden: ['トークン', 'API キー'] },
+      { connection: BEARER, shown: ['トークン'], hidden: ['ユーザー名', 'パスワード', 'API キー'] },
+      {
+        connection: CONNECTION,
+        shown: ['API キー'],
+        hidden: ['ユーザー名', 'パスワード', 'トークン'],
+      },
+    ];
+    for (const item of cases) {
+      const view = renderApp(
+        '/settings/equipment',
+        routes({}, settings([status({ connection: item.connection })])),
+      );
+      const { section } = await openConnection();
+      const credentials = within(section).getByTestId('equipment-credentials');
+      for (const label of item.shown) {
+        expect(within(credentials).getByLabelText(label, { exact: false })).toBeDefined();
+      }
+      for (const label of item.hidden) {
+        expect(within(credentials).queryByLabelText(label, { exact: false })).toBeNull();
+      }
+      view.unmount();
+    }
+
+    renderApp(
+      '/settings/equipment',
+      routes(
+        {},
+        settings([
+          status({
+            connection: { ...BEARER, authMethod: 'NONE' },
+            credentials: { state: 'NOT_REQUIRED' },
+          }),
+        ]),
+      ),
+    );
+    const { section } = await openConnection();
+    expect(within(section).queryByTestId('equipment-credentials')).toBeNull();
+  });
+
+  it('API キーのときは、ヘッダー名（接続の項目）と、API キーの値（認証情報）の両方を示す', async () => {
+    renderApp('/settings/equipment', routes({}, settings([status({ connection: CONNECTION })])));
+    const { section } = await openConnection();
+
+    expect(within(section).getByLabelText('API キーのヘッダー名', { exact: false })).toBeDefined();
+    expect(
+      within(within(section).getByTestId('equipment-credentials')).getByLabelText('API キー'),
+    ).toBeDefined();
+  });
+
+  it('認証方式を切り替えると、選んだ方式の入力欄に変わる（未保存の間は、入力できず、先に接続を保存する案内を示す）。「なし」にすると、欄が消える', async () => {
+    renderApp('/settings/equipment', routes({}, settings([status({ connection: BEARER })])));
+    const { section } = await openConnection();
+    expect(within(section).getByLabelText('トークン', { exact: false })).toBeDefined();
+
+    choose(section, '認証方式', 'BASIC');
+    expect(within(section).queryByLabelText('トークン', { exact: false })).toBeNull();
+    const username = within(section).getByLabelText<HTMLInputElement>('ユーザー名', {
+      exact: false,
+    });
+    expect(username.disabled).toBe(true);
+    expect(within(section).getByTestId('equipment-credentials-unsaved')).toBeDefined();
+
+    choose(section, '認証方式', 'API_KEY');
+    expect(within(section).queryByLabelText('ユーザー名', { exact: false })).toBeNull();
+    expect(
+      within(within(section).getByTestId('equipment-credentials')).getByLabelText('API キー'),
+    ).toBeDefined();
+
+    choose(section, '認証方式', 'NONE');
+    expect(within(section).queryByTestId('equipment-credentials')).toBeNull();
   });
 
   it('Basic: ユーザー名とパスワード（伏せ字）を入力して保存する。設備の認証情報の API に、値を送り、入力欄を空に戻し、画面に値を残さない', async () => {

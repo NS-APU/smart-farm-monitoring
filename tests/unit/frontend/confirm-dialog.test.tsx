@@ -75,6 +75,23 @@ describe('確認のダイアログ: 対象の項目と影響の説明', () => {
   });
 });
 
+describe('確認のダイアログ: ヘッダー', () => {
+  it('タイトルは、本文とは別のヘッダー（dialog-head）に置き、ダイアログの名前になる。ヘッダーに閉じるボタンは置かない', () => {
+    render(<ConfirmDialog {...BASE} question="削除しますか？" />);
+
+    const dialog = screen.getByRole('alertdialog', { name: '削除しますか' });
+    const head = requireElement(dialog.querySelector<HTMLElement>('.dialog-head'));
+    expect(within(head).getByRole('heading', { name: '削除しますか' })).toBeDefined();
+    expect(within(head).queryAllByRole('button')).toHaveLength(0);
+    // 本文（問いかけ・説明・ボタン）は、ヘッダーの外
+    const body = requireElement(dialog.querySelector<HTMLElement>('.dialog-body'));
+    expect(head.contains(body)).toBe(false);
+    expect(within(body).getByTestId('confirm-question')).toBeDefined();
+    expect(within(body).getAllByRole('button')).toHaveLength(2);
+    expect(within(body).queryByRole('heading')).toBeNull();
+  });
+});
+
 describe('確認のダイアログ: 問いかけ（question）', () => {
   it('問いかけを渡すと、タイトルの下（対象の項目・説明より前）に示す', () => {
     render(

@@ -461,15 +461,33 @@ textarea {
 }
 
 .dialog {
+  display: flex;
+  flex-direction: column;
   width: min(480px, 100%);
-  padding: 24px;
+  max-height: 100%;
   background: var(--color-surface);
   border-radius: 8px;
   box-shadow: var(--shadow-dialog);
 }
 
-.dialog h2 {
-  margin: 0 0 8px;
+/* タイトルの行（登録・修正のダイアログ .modal-head と同じ見た目） */
+.dialog-head {
+  flex: none;
+  padding: 12px var(--space);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space);
+  overflow-y: auto;
 }
 
 .dialog p {

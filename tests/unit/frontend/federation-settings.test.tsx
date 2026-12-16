@@ -319,4 +319,15 @@ describe('連携先の設定のダイアログ', () => {
     expect(screen.getByRole('dialog', { name: '連携先の設定' })).toBeDefined();
     expect(screen.queryByTestId('federation-settings-result')).toBeNull();
   });
+
+  it('ページ見出しの「連携先の設定」と「最新の状況を読み込む」は、間隔を保つ、ボタンの並び（page-meta-actions）に入る', async () => {
+    renderApp('/settings/ingestion/federation', routes(settingsResponse()));
+    await screen.findByTestId('federation-queue');
+
+    const open = screen.getByRole('button', { name: '連携先の設定' });
+    const reload = screen.getByRole('button', { name: '最新の状況を読み込む' });
+    const group = open.closest('.page-meta-actions');
+    expect(group).not.toBeNull();
+    expect(group?.contains(reload)).toBe(true);
+  });
 });

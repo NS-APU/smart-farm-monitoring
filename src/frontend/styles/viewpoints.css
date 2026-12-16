@@ -1277,3 +1277,10 @@ th[aria-sort='descending'] .sort-button svg {
 .data-status strong {
   white-space: nowrap;
 }
+
+/* ページ見出しの右に、ボタンを並べる（折り返したときも、ボタンの間隔を保つ） */
+.page-meta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
