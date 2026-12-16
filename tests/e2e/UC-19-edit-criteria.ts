@@ -1112,6 +1112,62 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveCount(0);
   });
 
+  test('数値の欄のステッパー（欄の右端の内側の上下の矢印と上下キー）で、指標の刻みずつ増減する。データ入力と同じ部品', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, {});
+    await openCriteria(page, 'environmentalAdaptability');
+    const temperature = card(page, 'temperatureCelsius');
+    const upperLimit = temperature.getByLabel('異常上限（以上で異常）');
+
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは 24px 以上
+    const box = await upperLimit.locator('xpath=..').boundingBox();
+    const up = await temperature
+      .getByRole('button', { name: '異常上限を刻みずつ増やす' })
+      .boundingBox();
+    const down = await temperature
+      .getByRole('button', { name: '異常上限を刻みずつ減らす' })
+      .boundingBox();
+    expect(box && up && down).toBeTruthy();
+    if (box && up && down) {
+      expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(up.x).toBeGreaterThan(box.x + box.width / 2);
+      expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
+      expect(up.width).toBeGreaterThanOrEqual(24);
+      expect(up.height).toBeGreaterThanOrEqual(24);
+      expect(down.height).toBeGreaterThanOrEqual(24);
+    }
+
+    // 温度の刻みは 0.5（データ入力の温度と同じ）。スライダーも連動する
+    await temperature.getByRole('button', { name: '異常上限を刻みずつ増やす' }).click();
+    await expect(upperLimit).toHaveValue('35.5');
+    await expect(slider(page, 'temperatureCelsius', '異常上限のスライダー')).toHaveValue('35.5');
+    await upperLimit.press('ArrowDown');
+    await upperLimit.press('ArrowDown');
+    await expect(upperLimit).toHaveValue('34.5');
+  });
+
+  test('数値の欄のステッパーは、率（%）の閾値を、0〜100 の外へ増減しない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, {});
+    await openCriteria(page, 'harvestAccuracy');
+    const cautionBelow = card(page, 'marketableFruitRatePercent').getByLabel(
+      '注意下限（未満で注意）',
+    );
+
+    await cautionBelow.fill('100');
+    await cautionBelow.press('ArrowUp');
+    await expect(cautionBelow).toHaveValue('100');
+    await cautionBelow.fill('0');
+    await cautionBelow.press('ArrowDown');
+    await expect(cautionBelow).toHaveValue('0');
+  });
+
   test('すべての観点（9 観点）の判断基準の編集に、同じ部品（スライダー・帯・現在値と変更後の値）がある', async ({
     page,
     request,

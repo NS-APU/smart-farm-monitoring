@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / FR-5.7、FR-5.8 / NFR-7.4、NFR-8.2
-- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/criteria-edit-page.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/criteria-edit-page.test.tsx`、`tests/unit/frontend/threshold-input.test.tsx`、`tests/unit/shared/input-steps.test.ts`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
@@ -258,3 +258,5 @@
 | E19-060 | `UC-19-edit-criteria.ts` | 影響の確認（SC-13-2。ADR-0017 の D-24） | 入力が不正なとき（大小関係が成り立たない）は、確認できず、保存と同じメッセージで示す |
 | E19-061 | `UC-19-edit-criteria.ts` | 影響の確認（SC-13-2。ADR-0017 の D-24） | 権限のない利用者（閲覧者）には、「影響を確認」を出さない。サーバー側でも拒否する（403） |
 | E19-062 | `UC-19-edit-criteria.ts` | 影響の確認（SC-13-2。ADR-0017 の D-24） | スマートフォン幅（375px）でも、結果の一覧（カード）が、はみ出さずに並ぶ |
+| E19-063 | `UC-19-edit-criteria.ts` | 閾値のスライダー・帯・現在値と変更後の値（全観点で共通の部品） | 数値の欄のステッパー（欄の右端の内側の上下の矢印と上下キー）で、指標の刻み（温度は 0.5。データ入力と同じ）ずつ増減する。矢印は、欄の右端に縦に並び、押せる大きさは 24px 以上。スライダーも連動する |
+| E19-064 | `UC-19-edit-criteria.ts` | 閾値のスライダー・帯・現在値と変更後の値（全観点で共通の部品） | 率（%）の閾値は、ステッパー・上下キーで、0〜100 の外へ増減しない |

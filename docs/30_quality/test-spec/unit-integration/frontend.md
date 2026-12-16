@@ -1048,7 +1048,7 @@ UC-06, UC-18（根拠: describe 名が「データ入力（UC-06。SC-06）」�
 | U-entry-value-input-008 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | 刻みの倍数でない値からも、刻みずつ増減する。小数の刻み（温度 0.5）の誤差は出さない |
 | U-entry-value-input-009 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | 空欄・読めない文字は、0 から増減する。全角の数字は読む |
 | U-entry-value-input-010 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | 保存できる範囲（最小・上限）の外へは、増減しない。上限のない項目は、上限なしで増やせる |
-| U-entry-value-input-011 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | 数値の欄と矢印のボタンを、1 つの枠（`.entry-stepper`）に入れる。矢印は、欄の右端に縦に 2 つ（上が増やす、下が減らす）で、Tab の順に入れない（`tabindex="-1"`） |
+| U-entry-value-input-011 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | 数値の欄と矢印のボタンを、1 つの枠（`.number-stepper`）に入れる。矢印は、欄の右端に縦に 2 つ（上が増やす、下が減らす）で、Tab の順に入れない（`tabindex="-1"`） |
 | U-entry-value-input-012 | データ入力の数値の項目（EntryValueInput） > ステッパー（欄の右端の内側の上下の矢印と、上下キー） | スタイル: 枠は 1 つ（数値の欄は枠なし）。矢印は縦に並び、押せる大きさは幅 28px・高さ 24px 以上（狭い幅は幅 40px）。狭い幅では、スライダーを全幅の 1 行目に置く |
 
 ## `tests/unit/frontend/equipment-connection.test.tsx`
@@ -1877,6 +1877,19 @@ UC-05（異常の通知を受けて状況を確認する）、UC-22（通知を�
 | U-notifications-polling-005 | 通知一覧の再取得（SC-05-10） | 自分の操作（個別の既読）のあとは、新着を含めて、一覧を更新する |
 | U-notifications-polling-006 | 通知一覧の再取得（SC-05-10） | 絞り込みを変えると、新しい条件の一覧を、そのまま示す（「新着あり」は、出さない） |
 
+## `tests/unit/frontend/number-stepper.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-number-stepper-001 | 数値の欄のステッパー（共通の部品）の増減 | 刻みずつ増減し、小数の誤差を出さない |
+| U-number-stepper-002 | 数値の欄のステッパー（共通の部品）の増減 | 刻みの倍数でない値からも、刻みずつ増減する |
+| U-number-stepper-003 | 数値の欄のステッパー（共通の部品）の増減 | 空欄・読めない文字は 0 から増減する。全角の数字は読む |
+| U-number-stepper-004 | 数値の欄のステッパー（共通の部品）の増減 | 範囲（最小・最大）の外へは出さない。範囲がなければ、制限しない |
+
 ## `tests/unit/frontend/observations-page.test.tsx`
 
 ### 対象のコード
@@ -2557,6 +2570,21 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-theme-007 | 初期表示用のスクリプト（public/theme-init.js） | 保存された値（〈…〉）を、描画の前に、data-theme に設定する（アプリ本体と同じ保存先） |
 | U-theme-008 | 初期表示用のスクリプト（public/theme-init.js） | システム・保存なし・不正な値（〈…〉）では、何も設定しない（ブラウザの設定に従う） |
 | U-theme-009 | 初期表示用のスクリプト（public/theme-init.js） | 保存領域が使えなくても、例外にしない |
+
+## `tests/unit/frontend/threshold-input.test.tsx`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-threshold-input-001 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 数値の欄の右端の内側に、データ入力と同じ共通の部品（.number-stepper）で、上下の矢印を出す。スライダーと連動する |
+| U-threshold-input-002 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 矢印のボタンと上下キーで、指標の刻みずつ増減する（小数の刻みの誤差は出さない） |
+| U-threshold-input-003 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 範囲（limits）の外へは出さない |
+| U-threshold-input-004 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 範囲を持たない指標（温度）は、0 を越えて、負の値へ増減できる |
+| U-threshold-input-005 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 空欄・読めない文字は、0 から増減する |
+| U-threshold-input-006 | 判断基準の閾値の入力（ThresholdInput）のステッパー | 編集できない（権限がない）ときは、矢印のボタン・上下キーで、値を変えない |
 
 ## `tests/unit/frontend/threshold-slider.test.ts`
 

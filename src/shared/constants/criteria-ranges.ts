@@ -5,6 +5,8 @@
  * 数値は、運用の様子から決めた仮の値（既定の閾値の 2〜3 倍を目安）。評価関係者に確認する（Q-007）。
  */
 
+import { requireInputStep } from './input-steps.ts';
+
 export interface ThresholdSliderRange {
   readonly min: number;
   readonly max: number;
@@ -12,34 +14,37 @@ export interface ThresholdSliderRange {
   readonly step: number;
 }
 
-const PERCENT: ThresholdSliderRange = { min: 0, max: 100, step: 1 };
+/** 範囲の目安。刻みは、データ入力と判断基準の編集で共通の定義（`input-steps.ts`）。 */
+function range(indicator: string, min: number, max: number): ThresholdSliderRange {
+  return { min, max, step: requireInputStep(indicator) };
+}
 
 const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   // 率（%）: 0〜100（保存の検証と同じ）
-  marketableFruitRatePercent: PERCENT,
-  missedFruitRatePercent: PERCENT,
-  recognitionAccuracyPercent: PERCENT,
-  damagedFruitRatePercent: PERCENT,
-  travelStoppedRatePercent: PERCENT,
-  operationErrorRatePercent: PERCENT,
-  availabilityPercent: PERCENT,
-  dataCoveragePercent: PERCENT,
-  humidityPercent: PERCENT,
+  marketableFruitRatePercent: range('marketableFruitRatePercent', 0, 100),
+  missedFruitRatePercent: range('missedFruitRatePercent', 0, 100),
+  recognitionAccuracyPercent: range('recognitionAccuracyPercent', 0, 100),
+  damagedFruitRatePercent: range('damagedFruitRatePercent', 0, 100),
+  travelStoppedRatePercent: range('travelStoppedRatePercent', 0, 100),
+  operationErrorRatePercent: range('operationErrorRatePercent', 0, 100),
+  availabilityPercent: range('availabilityPercent', 0, 100),
+  dataCoveragePercent: range('dataCoveragePercent', 0, 100),
+  humidityPercent: range('humidityPercent', 0, 100),
   // 時間・回数・頻度
-  averageSecondsPerFruit: { min: 0, max: 300, step: 1 },
-  mttrHours: { min: 0, max: 48, step: 0.5 },
-  mtbfHours: { min: 0, max: 2000, step: 10 },
-  operationStepCount: { min: 0, max: 30, step: 1 },
-  operationMinutes: { min: 0, max: 120, step: 1 },
-  emergencyStopPerHour: { min: 0, max: 0.2, step: 0.001 },
-  nearMissPerHour: { min: 0, max: 1, step: 0.01 },
+  averageSecondsPerFruit: range('averageSecondsPerFruit', 0, 300),
+  mttrHours: range('mttrHours', 0, 48),
+  mtbfHours: range('mtbfHours', 0, 2000),
+  operationStepCount: range('operationStepCount', 0, 30),
+  operationMinutes: range('operationMinutes', 0, 120),
+  emergencyStopPerHour: range('emergencyStopPerHour', 0, 0.2),
+  nearMissPerHour: range('nearMissPerHour', 0, 1),
   // 経済生産性・満足度
-  economicProductivity: { min: 0, max: 3, step: 0.1 },
-  overallSatisfaction: { min: 1, max: 5, step: 0.1 },
+  economicProductivity: range('economicProductivity', 0, 3),
+  overallSatisfaction: range('overallSatisfaction', 1, 5),
   // 環境の値
-  temperatureCelsius: { min: -10, max: 50, step: 0.5 },
-  illuminanceLux: { min: 0, max: 100000, step: 1000 },
-  co2Ppm: { min: 0, max: 5000, step: 50 },
+  temperatureCelsius: range('temperatureCelsius', -10, 50),
+  illuminanceLux: range('illuminanceLux', 0, 100000),
+  co2Ppm: range('co2Ppm', 0, 5000),
 };
 
 /** 指標のスライダーの範囲の目安。定めていない指標は undefined（画面は、現在の閾値から決める）。 */
