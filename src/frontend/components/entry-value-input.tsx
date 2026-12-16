@@ -3,7 +3,7 @@
  * 数値の欄が入力の本体（ラベル・ヒント〔入力できる値の説明〕・エラー・検証は、これまでどおり）で、スライダーは、目安の範囲での調整の補助。
  * 目安を超える値は、数値の欄に入力でき（保存できる上限までは）、スライダーの範囲が、その値を含むように広がる。
  * 範囲の目安は、shared の entry-ranges.ts（仮の値）。保存できる範囲（最小・手動入力の上限）は、超えない。
- * 数値の欄には、ステッパー（▲▼のボタンと、キーボードの上下キー）を設け、項目ごとの刻み（entry-ranges.ts の step）ずつ増減する。
+ * 数値の欄には、ステッパー（欄の右端の内側に、上下の矢印のボタン。キーボードの上下キーでも）を設け、項目ごとの刻み（entry-ranges.ts の step）ずつ増減する。
  * 刻みは入力の補助で、刻みの倍数でない値も入力できる（保存の検証は、これまでどおり）。
  */
 
@@ -110,10 +110,11 @@ export function EntryValueInput(props: EntryValueInputProps): ReactNode {
             }}
           />
           {range === undefined ? null : (
-            <>
+            <div className="entry-stepper-buttons">
               <button
                 type="button"
-                className="button-secondary entry-stepper-button"
+                tabIndex={-1}
+                className="entry-stepper-button"
                 aria-label={`${item.label}${TEXT.stepUpSuffix}`}
                 onClick={() => {
                   props.onChange(stepEntryValue(text, 1, range.step, item));
@@ -123,7 +124,8 @@ export function EntryValueInput(props: EntryValueInputProps): ReactNode {
               </button>
               <button
                 type="button"
-                className="button-secondary entry-stepper-button"
+                tabIndex={-1}
+                className="entry-stepper-button"
                 aria-label={`${item.label}${TEXT.stepDownSuffix}`}
                 onClick={() => {
                   props.onChange(stepEntryValue(text, -1, range.step, item));
@@ -131,7 +133,7 @@ export function EntryValueInput(props: EntryValueInputProps): ReactNode {
               >
                 <span aria-hidden="true">▼</span>
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>

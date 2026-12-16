@@ -209,10 +209,8 @@ export const MANAGEMENT_MESSAGES = {
     keywordNote: 'キーワードは、設備名・カテゴリ・入力者・備考・入力項目の名称と値から探します',
     empty: '入力済みのデータはありません',
     emptyAction: 'データ入力へ',
-    goHistory: '変更履歴を見る',
     /** 各行の、その入力の変更履歴への導線（SC-07-10）。 */
     rowHistory: '履歴',
-    goEntry: 'データ入力へ',
     deleteTitle: '入力データを削除しますか',
     deleteMessage:
       '削除したデータは、一覧と集計の対象から外れます。元に戻す操作はありません（変更履歴には残ります）',
@@ -296,7 +294,6 @@ export const MANAGEMENT_MESSAGES = {
     metaEquipment: '設備',
     metaCategory: 'カテゴリ',
     metaNote: '備考',
-    backToEntries: '入力済みデータへ戻る',
     noPermission: '変更履歴を参照する権限がありません',
     // 対象の絞り込み（チップ。他の画面の「履歴」「変更履歴を見る」から開く）
     clearTarget: '解除',

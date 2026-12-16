@@ -1,12 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { satisfactionItemKey } from '../../../src/shared/constants/items.ts';
-import { PERMISSIONS } from '../../../src/shared/constants/permissions.ts';
 import { SATISFACTION_TARGET_VIEWPOINT_IDS } from '../../../src/shared/constants/viewpoints.ts';
 import { toEquipmentId } from '../../../src/shared/schemas/common.ts';
 import { jsonResponse, twoFacilityTree } from '../../support/frontend.ts';
 import {
-  FULL_LOGIN,
   READ_ONLY_LOGIN,
   at,
   callsOf,
@@ -106,6 +105,16 @@ describe('データ入力（UC-06。SC-06）', () => {
       'この操作を行う権限がありません',
     );
     expect(document.querySelector('form.entry-form')).toBeNull();
+  });
+
+  it('画面上部に、ほかの画面へのリンク（入力済みのデータ一覧）を置かない。見出しの行は、見出しだけ', async () => {
+    renderApp('/data-entry');
+    await screen.findByRole('button', { name: '保存する' });
+
+    const head = document.querySelector<HTMLElement>('.data-entry-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
+    expect(screen.queryByRole('link', { name: '入力済みデータの一覧へ' })).toBeNull();
   });
 
   it('設備が登録されていなければ、その旨と、設備の管理への案内を示す', async () => {
@@ -352,10 +361,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
     expect(
       JSON.parse(window.localStorage.getItem('smart-farm:last-entry-target') ?? 'null'),
-    ).toEqual({
-      equipmentId: 'ROBOT-01',
-      category: 'FAILURE',
-    });
+    ).toEqual({ equipmentId: 'ROBOT-01' });
   });
 
   it('SC-06-3: 保存結果のパネルは、role="status" で、保存後に画面内へスクロールする（保存のたびに）。フォーカスは、結果へ移さない', async () => {
@@ -666,7 +672,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect(callsOf(calls, 'POST', '/manual-entries')[0]?.body).not.toHaveProperty('note');
   });
 
-  it('次に開いたときは、直前に入力した設備・カテゴリを選んでおく。記憶が壊れていても、入力に支障はない', async () => {
+  it('次に開いたときは、直前に入力した設備を選んでおく。カテゴリは、記憶せず、いつも「すべて」にする（以前に保存した、カテゴリを含む記憶でも）', async () => {
     window.localStorage.setItem(
       'smart-farm:last-entry-target',
       JSON.stringify({ equipmentId: 'SENSOR-01', category: 'ENVIRONMENT' }),
@@ -674,7 +680,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     expect((field('対象の設備') as HTMLSelectElement).value).toBe('SENSOR-01');
-    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ENVIRONMENT');
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
   });
 
   describe('対象の設備の初期値: リンクで明示された設備（?equipmentId=。「対応の結果を記録する」から。SC-02-10）', () => {
@@ -690,7 +696,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     });
 
-    it('記憶したカテゴリが、リンクの設備の種別に合うときは、そのカテゴリを使う', async () => {
+    it('記憶したカテゴリが、リンクの設備の種別に合うときも、使わず、「すべて」にする', async () => {
       window.localStorage.setItem(
         'smart-farm:last-entry-target',
         JSON.stringify({ equipmentId: 'ROBOT-01', category: 'FAILURE' }),
@@ -701,7 +707,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       await screen.findByRole('button', { name: '保存する' });
 
       expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-02');
-      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('FAILURE');
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     });
 
     it('記憶がなければ、ダッシュボードの対象より、リンクの設備を優先する', async () => {
@@ -736,6 +742,36 @@ describe('データ入力（UC-06。SC-06）', () => {
       await screen.findByRole('button', { name: '保存する' });
 
       expect((field('対象の設備') as HTMLSelectElement).value).toBe('SENSOR-01');
+    });
+  });
+
+  describe('カテゴリの既定は、いつも「すべて」（新規の入力）', () => {
+    it('設備を選ぶと、カテゴリは「すべて」になる', async () => {
+      renderApp('/data-entry');
+      await screen.findByRole('button', { name: '保存する' });
+      fireEvent.change(field('対象の設備'), { target: { value: '' } });
+      fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    });
+
+    it('1 つのカテゴリを保存したあとに、開き直しても、カテゴリは「すべて」（設備だけを引き継ぐ）', async () => {
+      const first = renderApp('/data-entry', {
+        'POST /manual-entries': () => jsonResponse(SAVED, 201),
+      });
+      await screen.findByRole('button', { name: '保存する' });
+      fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+      fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+      fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '1' } });
+      fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+      await screen.findByTestId('entry-result');
+      first.unmount();
+
+      renderApp('/data-entry');
+      await screen.findByRole('button', { name: '保存する' });
+
+      expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     });
   });
 
@@ -811,12 +847,18 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
   });
 
-  it('データ入力から、入力済みデータの一覧へ移れる', async () => {
-    renderApp('/data-entry');
-    fireEvent.click(await screen.findByRole('link', { name: '入力済みデータの一覧へ' }));
-    await waitFor(() => {
-      expect(window.location.pathname).toBe('/data-entry/list');
-    });
+  it('保存直後の結果には、入力済みデータの一覧へのリンクを添える（画面上部のリンクの代わり）', async () => {
+    renderApp('/data-entry', { 'POST /manual-entries': () => jsonResponse(SAVED, 201) });
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    const result = await screen.findByTestId('entry-result');
+    expect(
+      within(result).getByRole('link', { name: '入力済みデータの一覧へ' }).getAttribute('href'),
+    ).toBe('/data-entry/list');
   });
 });
 
@@ -885,7 +927,9 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     expect((await screen.findByTestId('entries-empty')).textContent).toContain(
       '入力済みのデータはありません',
     );
-    expect(screen.getAllByRole('link', { name: 'データ入力へ' }).length).toBeGreaterThan(0);
+    expect(
+      within(screen.getByTestId('entries-empty')).getByRole('link', { name: 'データ入力へ' }),
+    ).toBeDefined();
   });
 
   it('絞り込み中でデータがなければ、該当なしを示す', async () => {
@@ -960,17 +1004,28 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
   });
 
-  it('入力の権限がなければ、操作の列を表示しない。変更履歴の権限があれば、変更履歴へのリンクを表示する', async () => {
+  it('入力の権限がなければ、操作の列を表示しない。変更履歴の権限があれば、行の「履歴」のリンクを表示する（画面上部に、変更履歴へのリンクは置かない）', async () => {
     renderApp('/data-entry/list', listRoutes(), { login: loginWith(['audit:read']) });
     await screen.findAllByTestId('entry-row');
     expect(screen.queryByRole('button', { name: '修正' })).toBeNull();
-    expect(screen.getByRole('link', { name: '変更履歴を見る' })).toBeDefined();
+    expect(screen.getAllByRole('link', { name: '履歴' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '変更履歴を見る' })).toBeNull();
   });
 
-  it('変更履歴の権限がなければ、変更履歴へのリンクを表示しない', async () => {
+  it('変更履歴の権限がなければ、行の「履歴」のリンクを表示しない', async () => {
     renderApp('/data-entry/list', listRoutes(), { login: loginWith(['manual-entry:write']) });
     await screen.findAllByTestId('entry-row');
-    expect(screen.queryByRole('link', { name: '変更履歴を見る' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '履歴' })).toBeNull();
+  });
+
+  it('画面上部に、ほかの画面へのリンク（データ入力・入力済みのデータ・変更履歴）を置かない。移動は、サイドバーだけ', async () => {
+    renderApp('/data-entry/list', listRoutes(), {
+      login: loginWith(['audit:read', 'manual-entry:write']),
+    });
+    await screen.findAllByTestId('entry-row');
+    const head = document.querySelector<HTMLElement>('.entry-list-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
   });
 
   it('修正: 入力内容をフォームに表示し、保存すると、更新の API を呼び、一覧を読み直して「修正しました」', async () => {
@@ -1372,6 +1427,26 @@ describe('変更履歴（UC-18。SC-08）', () => {
     expect(callsOf(calls, 'GET', '/audit-logs')).toHaveLength(0);
   });
 
+  it('画面上部に、ほかの画面へのリンク（入力済みのデータへ戻る）を置かない', async () => {
+    renderApp('/data-entry/history', {
+      'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }),
+    });
+    await screen.findByRole('heading', { name: '変更履歴' });
+
+    const head = document.querySelector<HTMLElement>('.entry-history-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
+    expect(screen.queryByRole('link', { name: '入力済みデータへ戻る' })).toBeNull();
+  });
+
+  it('「内容を表示」（開閉の見出し）は、マウスカーソルがポインターになる（ほかの開閉の見出しと同じ）', () => {
+    const css = readFileSync('src/frontend/styles/app.css', 'utf8');
+    const start = css.indexOf('summary {');
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(css.slice(start, css.indexOf('}', start))).toContain('cursor: pointer');
+  });
+
   it('履歴を、日時・操作種別・対象・変更者・変更前後の値で表示する。手動入力は、項目と値、その他は内容を開いて確認する', async () => {
     renderApp('/data-entry/history', {
       'GET /audit-logs': () =>
@@ -1594,17 +1669,6 @@ describe('変更履歴（UC-18。SC-08）', () => {
       expect(screen.getByTestId('pager-page').textContent).toBe('1');
     });
   });
-
-  it('入力済みデータへ戻るリンクがある', async () => {
-    renderApp(
-      '/data-entry/history',
-      { 'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }) },
-      { login: { ...FULL_LOGIN, user: { ...FULL_LOGIN.user, permissions: [...PERMISSIONS] } } },
-    );
-    expect(
-      (await screen.findByRole('link', { name: '入力済みデータへ戻る' })).getAttribute('href'),
-    ).toBe('/data-entry/list');
-  });
 });
 
 describe('入力済みデータ・変更履歴の表の、狭い幅のカード（SC-07・SC-08）', () => {
@@ -1717,7 +1781,7 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
     expect(within(entryForm()).queryByText(/入力値を空にしました/)).toBeNull();
   });
 
-  it('直前に入力したカテゴリが、記憶した設備に合わないとき（以前の入力）は、カテゴリを「すべて」にする', async () => {
+  it('記憶に、設備に合わないカテゴリ（以前の保存）が残っていても、カテゴリは「すべて」にする', async () => {
     window.localStorage.setItem(
       'smart-farm:last-entry-target',
       JSON.stringify({ equipmentId: 'HOUSE-01', category: 'FAILURE' }),
@@ -1961,7 +2025,7 @@ describe('データ入力: カテゴリ「すべて」（一括入力）', () =>
     expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     expect(
       JSON.parse(window.localStorage.getItem('smart-farm:last-entry-target') ?? 'null'),
-    ).toEqual({ equipmentId: 'ROBOT-01', category: 'ALL' });
+    ).toEqual({ equipmentId: 'ROBOT-01' });
   });
 
   it('保存後の関連する観点のステータスは、カテゴリごとの応答を、重複を 1 つにして、まとめて示す', async () => {

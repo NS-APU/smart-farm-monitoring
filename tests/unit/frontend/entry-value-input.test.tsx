@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ItemDefinition } from '../../../src/shared/constants/items.ts';
@@ -84,14 +85,53 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
     expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('60%');
   });
 
-  describe('ステッパー（▲▼のボタンと、上下キー）', () => {
+  describe('ステッパー（欄の右端の内側の上下の矢印と、上下キー）', () => {
     it('範囲の目安のない項目（刻みがない）は、ステッパーのボタンを出さない', () => {
       renderInput(PLAIN_ITEM, '5');
 
       expect(screen.queryByRole('button')).toBeNull();
+      expect(document.querySelector('.entry-stepper-buttons')).toBeNull();
     });
 
-    it('▲▼のボタンで、項目の刻み（湿度は 1）ずつ増減する', () => {
+    it('数値の欄と矢印のボタンを、1 つの枠（.entry-stepper）に入れる。矢印は、欄の右端に縦に 2 つ（上が増やす、下が減らす）で、Tab の順に入れない', () => {
+      renderInput(HUMIDITY, '60');
+
+      const stepper = document.querySelector('.entry-stepper');
+      expect(stepper?.firstElementChild).toBe(screen.getByRole('textbox'));
+      expect(stepper?.lastElementChild?.className).toBe('entry-stepper-buttons');
+      const buttons = screen.getAllByRole('button');
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+        '湿度を刻みずつ増やす',
+        '湿度を刻みずつ減らす',
+      ]);
+      expect(buttons.map((button) => button.textContent)).toEqual(['▲', '▼']);
+      for (const button of buttons) {
+        expect(button.getAttribute('tabindex')).toBe('-1');
+        expect(button.closest('.entry-stepper-buttons')).not.toBeNull();
+        expect(button.className).toBe('entry-stepper-button');
+      }
+    });
+
+    it('スタイル: 枠は 1 つ（数値の欄は枠なし）。矢印は縦に並び、押せる大きさは幅 28px・高さ 24px 以上（狭い幅は幅 40px）。狭い幅では、スライダーを全幅の 1 行目に置く', () => {
+      const css = readFileSync('src/frontend/styles/management.css', 'utf8');
+      const rule = (selector: string): string => {
+        const start = css.indexOf(`${selector} {`);
+        return start < 0 ? '' : css.slice(start, css.indexOf('}', start));
+      };
+      const narrow = css.slice(
+        css.indexOf('@media (width <= 480px) {', css.indexOf('.entry-stepper-button')),
+      );
+
+      expect(rule('.entry-stepper')).toContain('border: 1px solid var(--color-border-control)');
+      expect(rule('.entry-stepper > input')).toContain('border: 0');
+      expect(rule('.entry-stepper-buttons')).toContain('flex-direction: column');
+      expect(rule('.entry-stepper-button')).toContain('min-width: 28px');
+      expect(rule('.entry-stepper-button')).toContain('min-height: 24px');
+      expect(narrow).toContain('grid-template-columns: minmax(0, 1fr)');
+      expect(narrow).toContain('min-width: 40px');
+    });
+
+    it('矢印のボタンで、項目の刻み（湿度は 1）ずつ増減する', () => {
       const onChange = renderInput(HUMIDITY, '60');
 
       fireEvent.click(screen.getByRole('button', { name: '湿度を刻みずつ増やす' }));

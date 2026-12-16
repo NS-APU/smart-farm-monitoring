@@ -1034,39 +1034,83 @@ textarea {
   font-size: 0.85rem;
 }
 
-/* データ入力の数値の欄: 数値の欄と、ステッパーのボタン（▲▼）を、1 行に並べる */
+/* データ入力の数値の欄: スライダーと、数値の欄（ステッパー）を、1 行に並べる */
 .threshold-controls.entry-value-controls {
   grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
 }
 
+/*
+ * ステッパー: 数値の欄の右端の内側に、上下の矢印（上＝増やす、下＝減らす）を縦に並べ、枠を 1 つにして、
+ * 1 つの入力欄に見せる。矢印の押せる大きさは、幅 28px・高さ 24px 以上（スマートフォン幅は、幅 40px）。
+ */
 .entry-stepper {
   display: flex;
-  gap: 4px;
   align-items: stretch;
   min-width: 0;
+  min-height: 48px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  background: var(--color-surface);
+  overflow: hidden;
 }
 
 .entry-stepper > input {
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* フォーカスの枠は、数値の欄ではなく、1 つの入力欄としての外側に出す */
+.entry-stepper:has(> input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.entry-stepper > input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.entry-stepper-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-left: 1px solid var(--color-border-control);
 }
 
 .entry-stepper-button {
-  flex: 0 0 auto;
-  min-width: 36px;
-  padding: 4px 6px;
-  font-size: 0.8rem;
+  flex: 1 1 50%;
+  min-width: 28px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.65rem;
   line-height: 1;
 }
 
-/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄とステッパーを 2 行目に並べる（スライダーを押しつぶさない） */
+.entry-stepper-button + .entry-stepper-button {
+  border-top: 1px solid var(--color-border-control);
+}
+
+.entry-stepper-button:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（スライダーを押しつぶさない） */
 @media (width <= 480px) {
   .threshold-controls.entry-value-controls {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .entry-stepper-button {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 40px;
   }
 }
 
