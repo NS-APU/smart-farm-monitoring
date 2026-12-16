@@ -151,7 +151,7 @@ describe('ログイン（UC-13。SC-01）', () => {
     [
       '認証の失敗',
       () => errorResponse(401, 'UNAUTHENTICATED', '内部の詳細'),
-      'ユーザーIDまたはパスワードが正しくありません',
+      'ユーザーIDまたはパスワードが正しくありません。',
     ],
     [
       '試行回数の制限',
@@ -347,9 +347,9 @@ describe('ログイン後の戻り先（SC-01）', () => {
 });
 
 describe('ログイン画面の文言（SC-01-1・01-2・01-5）', () => {
-  const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください';
-  const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください';
-  const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです';
+  const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください。';
+  const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください。';
+  const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです。';
 
   /** ログイン中に、セッションを更新できなくなる（アクセストークンも、リフレッシュトークンも、期限切れ）。 */
   const expiredHandler: FakeHandler = (request) =>
@@ -546,7 +546,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
 
     expect(await screen.findByRole('heading', { name: '通知' })).toBeDefined();
     // ヘッダーの未読の件数からは、既定（未読）の一覧が開く
-    expect(await screen.findByText('未読の通知はありません')).toBeDefined();
+    expect(await screen.findByText('未読の通知はありません。')).toBeDefined();
     expect(link.getAttribute('aria-current')).toBe('page');
     expect(
       screen.getByRole('navigation', { name: 'メニュー' }).querySelector('[aria-current="page"]'),
@@ -598,7 +598,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     renderApp({ scenario: { equipment: () => jsonResponse({ facilities: [] }) } });
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.queryByLabelText('対象')).toBeNull();
     expect(screen.queryByLabelText('対象の設備')).toBeNull();
@@ -800,7 +800,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     renderApp({ scenario: { equipment: () => jsonResponse({ facilities: [] }) } });
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.getAllByRole('link', { name: 'ハウス・設備' }).at(-1)?.getAttribute('href')).toBe(
       '/settings/equipment',

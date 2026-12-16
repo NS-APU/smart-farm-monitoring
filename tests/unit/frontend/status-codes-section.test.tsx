@@ -146,7 +146,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/status-codes')[0]?.body).toEqual({
       code: 'CHARGING',
       name: '充電中',
@@ -229,7 +229,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/status-codes/CHARGING')[0]?.body).toEqual({
       name: '充電中（急速）',
       category: 'ERROR',
@@ -278,7 +278,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     dialog = await screen.findByTestId('confirm-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: '削除' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('削除しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('削除しました。');
     expect(callsOf(calls, 'DELETE', '/status-codes/FALLEN')).toHaveLength(1);
   });
 
@@ -292,7 +292,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     expect(confirmDetailsOf(dialog)).toEqual({ コード値: 'CHARGING', 名称: '充電中' });
     expect(dialog.textContent).toContain('不正な値');
     expect(confirmNotesOf(dialog)).toEqual([
-      '削除は、次の評価から反映されます。過去の評価は、そのまま保持します',
+      '削除は、次の評価から反映されます。過去の評価は、そのまま保持します。',
       '影響する観点: 収穫速度（「現在」の評価）',
     ]);
   });

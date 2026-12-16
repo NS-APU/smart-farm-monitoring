@@ -153,7 +153,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
       description: '充電ステーションで充電している',
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rows(page)).toHaveCount(9);
     await expect(rowOf(page, 'CHARGING')).toContainText('充電中');
     await expect(rowOf(page, 'CHARGING')).toContainText('充電ステーションで充電している');
@@ -193,7 +193,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await edit.getByLabel('説明').fill('電池残量が少ない');
     await edit.getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, 'LOW_BATTERY')).toContainText('電池残量わずか');
     await expect(rowOf(page, 'LOW_BATTERY').locator('.status-badge')).toContainText('異常');
     await expect(rowOf(page, 'LOW_BATTERY')).toContainText('電池残量が少ない');
@@ -221,13 +221,13 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     );
     await page.getByTestId('status-code-edit').getByLabel('説明').fill('転倒して起き上がれない');
     await page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, 'FALLEN')).toContainText('転倒して起き上がれない');
 
     await rowOf(page, 'FALLEN').getByRole('button', { name: '修正' }).click();
     await page.getByTestId('status-code-edit').getByLabel('説明').fill('');
     await page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, 'FALLEN').locator('td').nth(3)).toHaveText('—');
     await expect(rowOf(page, 'FALLEN')).toContainText('転倒（姿勢異常）');
   });
@@ -257,7 +257,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
     await rowOf(page, 'STOPPED').getByRole('button', { name: '削除' }).click();
     await confirmDialog(page, '削除');
 
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
     await expect(rowOf(page, 'STOPPED')).toHaveCount(0);
     await expect(rows(page)).toHaveCount(7);
   });
@@ -274,7 +274,7 @@ test.describe('基本フロー: ステータスコードの一覧を参照し、
 
     await register(page, { code: 'STOPPED', name: '停止（再登録）', category: 'ERROR' });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rowOf(page, 'STOPPED')).toContainText('停止（再登録）');
     await expect(rowOf(page, 'STOPPED').locator('.status-badge')).toContainText('異常');
   });
@@ -386,7 +386,7 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
       description: 'い'.repeat(500),
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     // 最大の長さでも、表が崩れない（列が極端に細くならない・横にはみ出さない・行が極端に高くならない）こと
     const row = rowOf(page, `A${'B'.repeat(99)}`);
     const widths = await row
@@ -467,7 +467,7 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
     await edit.getByLabel('名称').fill('走行');
     await edit.getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, 'RUNNING')).toContainText('走行');
   });
 });
@@ -507,7 +507,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     const edit = page.getByTestId('status-code-edit');
     await edit.getByLabel('カテゴリ').selectOption('ERROR');
     await edit.getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
 
     await goToMenu(page, 'ダッシュボード');
     await expect(dashboardBadge(page)).toContainText('異常');
@@ -530,7 +530,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     const edit = page.getByTestId('status-code-edit');
     await edit.getByLabel('カテゴリ').selectOption('ERROR');
     await edit.getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
 
     await goToMenu(page, 'ダッシュボード');
     await expect(durability).toContainText('正常');
@@ -547,17 +547,17 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await prepareApp(request);
     await openStatusCodes(page);
     await register(page, { code: 'CHARGING', name: '充電中', category: 'NORMAL' });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     // 履歴は日時の順に並ぶため、操作の間は、時計を進める
     await advanceMinutes(request, 1);
     await rowOf(page, 'CHARGING').getByRole('button', { name: '修正' }).click();
     await page.getByTestId('status-code-edit').getByLabel('カテゴリ').selectOption('CAUTION');
     await page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await advanceMinutes(request, 1);
     await rowOf(page, 'CHARGING').getByRole('button', { name: '削除' }).click();
     await confirmDialog(page, '削除');
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
 
     await page.goto('/data-entry/history?targetType=status-code');
 
@@ -595,7 +595,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     const edit = page.getByTestId('status-code-edit');
     await edit.getByLabel('名称').fill('待機（充電待ち）');
     await edit.getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
 
     await page.goto('/viewpoints/harvestSpeed');
 
@@ -614,7 +614,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await rowOf(page, 'STANDBY').getByRole('button', { name: '削除' }).click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('不正な値');
     await confirmDialog(page, '削除');
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
 
     await goToMenu(page, 'ダッシュボード');
 
@@ -628,7 +628,7 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
     await prepareApp(request);
     await openStatusCodes(page);
     await register(page, { code: 'CHARGING_WAIT', name: '充電待ち', category: 'CAUTION' });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     const fields = {
       harvestCount: 10,
       harvestSecondsPerFruit: 36,

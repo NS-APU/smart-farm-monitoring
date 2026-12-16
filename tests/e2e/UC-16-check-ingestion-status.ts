@@ -180,10 +180,12 @@ test.describe('基本フロー: 取り込みのログを開き、日時・成功
     await prepareApp(request);
 
     await openLogs(page);
-    await expect(page.getByTestId('ingestion-logs-empty')).toHaveText('取り込みのログはありません');
+    await expect(page.getByTestId('ingestion-logs-empty')).toHaveText(
+      '取り込みのログはありません。',
+    );
 
     await openFederationPage(page);
-    await expect(page.getByTestId('federation-logs-empty')).toHaveText('連携の記録はありません');
+    await expect(page.getByTestId('federation-logs-empty')).toHaveText('連携の記録はありません。');
     await expect(queueCount(page, 'PENDING')).toHaveText('0');
   });
 
@@ -760,7 +762,7 @@ test.describe('代替フロー: 失敗や保留が続く場合は、設定の見
       .getByRole('button', { name: '保存', exact: true })
       .click();
 
-    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
     await goToMenu(page, '取り込み状況');
     await page.reload();
     await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
@@ -843,7 +845,7 @@ test.describe('ハウス別の記録（一般ユーザー向け。ADR-0013。FR-
     await expect(page.getByTestId('facility-federation').getByText('ハウス1')).toHaveCount(0);
     await goToMenu(page, '取り込みのログ');
     await expect(page.getByTestId('facility-ingestion-empty')).toHaveText(
-      '閲覧できるハウスの取り込みの記録はありません',
+      '閲覧できるハウスの取り込みの記録はありません。',
     );
   });
 });
@@ -1004,7 +1006,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await page.reload();
 
     await expect(page.getByTestId('equipment-empty-robot')).toHaveText(
-      '取り込みの対象の設備（ロボット・環境センサー）が登録されていません',
+      '取り込みの対象の設備（ロボット・環境センサー）が登録されていません。',
     );
     await openSource(page, 'environment-sensor');
     await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
@@ -1049,7 +1051,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
       .getByTestId('connection-settings')
       .getByRole('button', { name: '保存', exact: true })
       .click();
-    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
     await goToMenu(page, '取り込み状況');
     await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
     await expect(page.getByTestId(`equipment-stopped-${ROBOT_ID}`)).toHaveCount(0);
@@ -1124,7 +1126,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await expect(reload).toContainText('読み込み中…');
 
     await expect(notice).toHaveAttribute('role', 'status');
-    await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）$/);
+    await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
     await expect(reload).toHaveAttribute('aria-busy', 'false');
     await expect(reload).toContainText('最新の状況を読み込む');
     await page.unroute('**/ingestion/settings');

@@ -58,7 +58,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
   it('権限（user:manage）がなければ、その旨を示し、一覧を取得しない', async () => {
     const { calls } = renderApp('/settings/users', {}, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      'ユーザーを管理する権限がありません',
+      'ユーザーを管理する権限がありません。',
     );
     expect(callsOf(calls, 'GET', '/users')).toHaveLength(0);
     expect(screen.queryByTestId('user-add')).toBeNull();
@@ -131,7 +131,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fillPassword(form, GOOD_PASSWORD);
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/users')[0]?.body).toEqual({
       userId: 'new-1',
       userName: '新しい利用者',
@@ -204,7 +204,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: '閲覧者B2' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
       userName: '閲覧者B2',
       role: 'viewer',
@@ -254,7 +254,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fireEvent.click(
       within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
     );
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('削除しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('削除しました。');
 
     fireEvent.click(
       within(at(await screen.findAllByTestId('user-row'), 1)).getByRole('button', { name: '削除' }),
@@ -397,7 +397,7 @@ describe('ユーザー: パスワードの変更（ダイアログ）', () => {
 
     fillNewPassword(form, GOOD_PASSWORD, 'Different-Passw0rd');
     fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
-    expect(within(form).getByText('新しいパスワード（確認）が一致しません')).toBeDefined();
+    expect(within(form).getByText('新しいパスワード（確認）が一致しません。')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/users/viewer-1')).toHaveLength(0);
 
     fillNewPassword(form, GOOD_PASSWORD, GOOD_PASSWORD);
@@ -496,14 +496,14 @@ describe('ユーザー: 登録・削除のダイアログの整理', () => {
     fillPassword(form, GOOD_PASSWORD, 'Different-Passw0rd');
 
     expect(submit.disabled).toBe(true);
-    expect(within(form).getByText('パスワード（確認）が一致しません')).toBeDefined();
+    expect(within(form).getByText('パスワード（確認）が一致しません。')).toBeDefined();
     fireEvent.submit(form);
     expect(callsOf(calls, 'POST', '/users')).toHaveLength(0);
 
     fillPassword(form, GOOD_PASSWORD);
 
     expect(submit.disabled).toBe(false);
-    expect(within(form).queryByText('パスワード（確認）が一致しません')).toBeNull();
+    expect(within(form).queryByText('パスワード（確認）が一致しません。')).toBeNull();
   });
 
   it('削除の確認のタイトルは、「ユーザーの削除」', async () => {

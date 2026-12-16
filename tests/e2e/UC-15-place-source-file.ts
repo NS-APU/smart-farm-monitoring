@@ -87,7 +87,7 @@ test.describe('基本フロー: 設備のファイルのパスを設定し、ブ
     await expect(edit).toBeVisible();
     await edit.getByLabel('ファイルパス').fill(ROBOT_FILE_PATH);
     await edit.getByRole('button', { name: '保存', exact: true }).click();
-    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
 
     await goToMenu(page, '取り込み状況');
     await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();

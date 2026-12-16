@@ -139,7 +139,7 @@ describe('判断基準の影響の確認（SC-13-2）', () => {
     fireEvent.click(previewButton());
 
     expect((await screen.findByTestId('criteria-preview-notice')).textContent).toBe(
-      '変わる設備はありません',
+      '変わる設備はありません。',
     );
     expect(screen.queryByTestId('criteria-preview-table')).toBeNull();
   });
@@ -151,7 +151,7 @@ describe('判断基準の影響の確認（SC-13-2）', () => {
     fireEvent.click(previewButton());
 
     expect((await screen.findByTestId('criteria-preview-notice')).textContent).toBe(
-      '確認できる設備がありません',
+      '確認できる設備がありません。',
     );
   });
 

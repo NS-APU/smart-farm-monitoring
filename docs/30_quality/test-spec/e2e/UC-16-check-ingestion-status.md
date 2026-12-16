@@ -43,7 +43,7 @@
 - 検証内容: ログも連携の記録もない初期状態の表示。
 - 前提: `prepareApp` のみ（取り込みなし）。`openStatus`。
 - 操作: なし（表示の確認）。
-- 期待結果: `ingestion-logs-empty` が `取り込みのログはありません`。`federation-logs-empty` が `連携の記録はありません`。連携キューの待機（`queue-PENDING`）が `0`。
+- 期待結果: `ingestion-logs-empty` が `取り込みのログはありません。`。`federation-logs-empty` が `連携の記録はありません。`。連携キューの待機（`queue-PENDING`）が `0`。
 - 観点: 境界（0 件）。
 - データ: なし（初期状態）。
 
@@ -176,4 +176,4 @@
 | E16-037 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 「接続テスト」は、設備の「接続設定」のダイアログだけにある（設備ごとの表にはない）。表の「接続設定」は、そのダイアログへのリンク。ダイアログの接続テストは、その設備だけを確かめる |
 | E16-038 | `UC-16-check-ingestion-status.ts` | 連携キューの状態の説明（SC-11-3） | 連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の横のヘルプヒントで、説明を読める |
 | E16-041 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 設備の行の「即時取得」は、その設備だけを取り込み、結果は、そのタブの結果の通知に示す |
-| E16-042 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 「最新の状況を読み込む」は、読み込み中を示し、終わると、読み込んだ時刻を通知する。押している間は、ボタンが「読み込み中…」で `aria-busy` と `aria-disabled` が `true`。終わると、`ingestion-reload-result`（`role=status`）に「最新の状況を読み込みました（時刻 HH:MM:SS）」を示す |
+| E16-042 | `UC-16-check-ingestion-status.ts` | 設備ごとの接続と状況の表（SC-11。ADR-0026） | 「最新の状況を読み込む」は、読み込み中を示し、終わると、読み込んだ時刻を通知する。押している間は、ボタンが「読み込み中…」で `aria-busy` と `aria-disabled` が `true`。終わると、`ingestion-reload-result`（`role=status`）に「最新の状況を読み込みました（時刻 HH:MM:SS）。」を示す |

@@ -117,7 +117,7 @@ describe('計測データ一覧: 項目ごと（日時以外の並べ替え。UC
   it('絞り込み中でデータがなければ、該当なしを示す', async () => {
     renderApp('/observations?source=MANUAL', measurementsRoute([]));
     expect((await screen.findByTestId('observations-empty')).textContent).toBe(
-      '該当するデータはありません',
+      '該当するデータはありません。',
     );
   });
 

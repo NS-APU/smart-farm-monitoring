@@ -541,11 +541,13 @@ describe('データの状態の通知は、「データの情報」の区画の�
 
     // 警告の文（「…確認してください」）の要素と、設備の名前（「古い設備: …」）の要素は、別
     const message = must(alert.querySelector('.stale-message'));
-    expect(message.textContent).toBe('データが古くなっています。取り込みの状況を確認してください');
+    expect(message.textContent).toBe(
+      'データが古くなっています。取り込みの状況を確認してください。',
+    );
     expect(message.contains(names)).toBe(false);
     expect(names.classList.contains('stale-equipment-names')).toBe(true);
     // 文字としても、区切りの空白がある（「ください古い設備」と、つながらない）
-    expect(alert.textContent).toContain('確認してください 古い設備: 「ロボット1」');
+    expect(alert.textContent).toContain('確認してください。 古い設備: 「ロボット1」');
     expect(alert.textContent).not.toContain('確認してください古い設備');
   });
 });

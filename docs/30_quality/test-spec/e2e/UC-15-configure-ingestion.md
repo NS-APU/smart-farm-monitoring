@@ -108,7 +108,7 @@
 **E15-032 自動取り込みを無効にした設備は、定期の取り込みで実行しない（即時取得は、できる）。ほかの設備は、実行する**
 
 - 検証内容: 自動取り込みを無効にしたロボット（設備）が JB-01 で実行されず、有効な環境センサー（設備）は実行される。即時取得は実行できる。
-- 前提: `prepareApp`。環境センサーにフィクスチャ `environment-sensor/sensor-sample-001.json` を置く。`openIngestion`。ロボット（`ROBOT-01`）の設備ごとの表の「接続設定」（`equipment-configure-ROBOT-01`）で、ダイアログ（`connection-settings`）の「自動取り込みを有効にする」（`connection-auto-ingest`）のチェックを外して、「保存」を押す（通知 `接続設定を保存しました`）。`openIngestion` で画面を開き直し、ロボットの「自動取り込み」の欄（`equipment-auto-ROBOT-01`）が `無効（手動のみ）` であることを確かめる。
+- 前提: `prepareApp`。環境センサーにフィクスチャ `environment-sensor/sensor-sample-001.json` を置く。`openIngestion`。ロボット（`ROBOT-01`）の設備ごとの表の「接続設定」（`equipment-configure-ROBOT-01`）で、ダイアログ（`connection-settings`）の「自動取り込みを有効にする」（`connection-auto-ingest`）のチェックを外して、「保存」を押す（通知 `接続設定を保存しました。`）。`openIngestion` で画面を開き直し、ロボットの「自動取り込み」の欄（`equipment-auto-ROBOT-01`）が `無効（手動のみ）` であることを確かめる。
 - 操作: JB-01 を実行する。`openIngestion` で画面を開き直す。ロボットにフィクスチャ `robot/robot-sample-001.json` を置き、ロボットの「即時取得」を押す。
 - 期待結果: JB-01 の後、ロボットの行の「最終の実行（結果）」の列（`td[data-label="最終の実行（結果）"]`。ロボットのタブ）が `まだ実行していません`、環境センサーの行の同じ列（環境センサーのタブ）が `2026/10/09 12:00:00`（有効な設備は、実行する）。ロボットのログ行が 0 件、環境センサーのログ行が 1 件。即時取得（「すべての設備を即時取得」）の後、ロボットのログ行が 1 件。
 - 観点: 無効（自動取り込み。設備ごと）。
@@ -121,7 +121,7 @@
 - 検証内容: 閲覧者の画面の参照専用の表示（「接続設定」のダイアログを開くと、参照のみ）と、サーバー側の拒否（7 つの API）。
 - 前提: 閲覧者 `e2e-viewer`（`Dummy-Passw0rd-v1`）を API で追加する。閲覧者で `openIngestion`。
 - 操作: 画面を確認する。API で閲覧者としてログインし、`PUT /api/v1/ingestion/equipment/ROBOT-01/settings`（本文は `autoIngestEnabled: false`）、`POST /api/v1/ingestion/robot/run`（本文なし。本文 `{equipmentId: 'ROBOT-01'}` も）、`POST /api/v1/ingestion/equipment/ROBOT-01/test`、`PUT /api/v1/ingestion/equipment/ROBOT-01/connection`、`DELETE /api/v1/ingestion/equipment/ROBOT-01/connection`、`PUT /api/v1/ingestion/equipment/ROBOT-01/credentials`（本文はダミーのトークン）を呼ぶ。
-- 期待結果: `permission-notice` が `取り込みを設定・実行する権限がありません。参照のみできます`。ロボットのカードの「設定を保存」が 0 件。設備ごとの表の「接続テスト」（`equipment-test-ROBOT-01`）が 0 件。どちらのタブも、「即時取得」を名前に含むボタン（「すべての設備を即時取得」・行の「<設備名>を即時取得」）、`equipment-run-button-<設備 ID>`、`equipment-nopath-<設備 ID>` が 0 件。設備ごとの表のロボットの行（`equipment-run-ROBOT-01`）は見え、「自動取り込み」の欄（`equipment-auto-ROBOT-01`）が `有効`。「接続設定」のリンク（`equipment-configure-ROBOT-01`）は、`href` が `/settings/equipment?connect=ROBOT-01`。リンクを開くと、「接続設定」のダイアログ（`connection-settings`）が表示され、「自動取り込みを有効にする」（`connection-auto-ingest`）が無効、「ファイルパス」・「ホスト名」が読み取り専用、「取得間隔」が無効で、「保存」のボタンが 0 件、「閉じる」のボタンが表示される。7 つの API はいずれも HTTP 403。
+- 期待結果: `permission-notice` が `取り込みを設定・実行する権限がありません。参照のみできます。`。ロボットのカードの「設定を保存」が 0 件。設備ごとの表の「接続テスト」（`equipment-test-ROBOT-01`）が 0 件。どちらのタブも、「即時取得」を名前に含むボタン（「すべての設備を即時取得」・行の「<設備名>を即時取得」）、`equipment-run-button-<設備 ID>`、`equipment-nopath-<設備 ID>` が 0 件。設備ごとの表のロボットの行（`equipment-run-ROBOT-01`）は見え、「自動取り込み」の欄（`equipment-auto-ROBOT-01`）が `有効`。「接続設定」のリンク（`equipment-configure-ROBOT-01`）は、`href` が `/settings/equipment?connect=ROBOT-01`。リンクを開くと、「接続設定」のダイアログ（`connection-settings`）が表示され、「自動取り込みを有効にする」（`connection-auto-ingest`）が無効、「ファイルパス」・「ホスト名」が読み取り専用、「取得間隔」が無効で、「保存」のボタンが 0 件、「閉じる」のボタンが表示される。7 つの API はいずれも HTTP 403。
 - 観点: 権限なし（閲覧者）。
 - データ: `e2e-viewer`。
 - レイアウトの検査あり（shot）: `uc15-readonly`。

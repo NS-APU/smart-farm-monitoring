@@ -55,7 +55,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     await addForm.getByLabel('パスワードの確認').fill(USER_B.password);
     await addForm.getByLabel('ロール').selectOption('admin');
     await addForm.getByRole('button', { name: '登録する' }).click();
-    await expect(page.getByTestId('users-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('users-notice')).toHaveText('登録しました。');
     await expect(userRow(page, USER_B.userId)).toContainText('管理者');
     await expect(userRow(page, USER_B.userId)).toContainText('未ログイン');
     await shot(page, testInfo, 'scenario-onboarding-a-registered');
@@ -80,7 +80,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     await facilityForm(b.page).getByLabel('設備ID').fill('HOUSE-N');
     await facilityForm(b.page).getByLabel('名称').fill('B新設ハウス');
     await facilityForm(b.page).getByRole('button', { name: '登録する' }).click();
-    await expect(b.page.getByTestId('equipment-notice')).toHaveText('登録しました');
+    await expect(b.page.getByTestId('equipment-notice')).toHaveText('登録しました。');
     await b.page.getByRole('button', { name: 'ロボット・環境センサーの登録' }).click();
     await childForm(b.page).getByLabel('種別').selectOption('ROBOT');
     await childForm(b.page).getByLabel('親のハウス').selectOption('HOUSE-N');
@@ -112,7 +112,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     await userRow(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
     await page.getByTestId('user-edit').getByLabel('ロール').selectOption('viewer');
     await page.getByTestId('user-edit').getByRole('button', { name: '保存' }).click();
-    await expect(page.getByTestId('users-notice')).toHaveText('修正しました');
+    await expect(page.getByTestId('users-notice')).toHaveText('修正しました。');
     await expect(userRow(page, USER_B.userId)).toContainText('閲覧者');
 
     // UC-13: Bが、ログアウトして、ログインし直す → UC-12: 構成は参照のみ（権限は、ログインのたびに反映される）
@@ -121,7 +121,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     await loginViaUi(b.page, B_OWN_PASSWORD, USER_B.userId);
     await goToMenu(b.page, 'ハウス・設備');
     await expect(b.page.getByTestId('permission-notice')).toHaveText(
-      '設備を変更する権限がありません。参照のみできます',
+      '設備を変更する権限がありません。参照のみできます。',
     );
     await expect(equipmentRows(b.page)).toHaveCount(2);
     await expect(facilityForm(b.page)).toHaveCount(0);
@@ -136,7 +136,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーの削除');
     await shot(page, testInfo, 'scenario-onboarding-a-confirm');
     await confirmDialog(page, '削除');
-    await expect(page.getByTestId('users-notice')).toHaveText('削除しました');
+    await expect(page.getByTestId('users-notice')).toHaveText('削除しました。');
     await expect(userRow(page, USER_B.userId)).toHaveCount(0);
 
     // UC-13: Bの画面は、次の操作（または更新）で、ログイン画面へ戻り、同じ認証情報では、ログインできない
@@ -146,7 +146,7 @@ test.describe('シナリオ: 新しい利用者の受け入れから、権限の
     });
     await loginViaUi(b.page, B_OWN_PASSWORD, USER_B.userId);
     await expect(b.page.getByRole('alert')).toHaveText(
-      'ユーザーIDまたはパスワードが正しくありません',
+      'ユーザーIDまたはパスワードが正しくありません。',
     );
     await shot(b.page, testInfo, 'scenario-onboarding-b-denied');
     await b.context.close();

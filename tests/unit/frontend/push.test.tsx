@@ -394,12 +394,12 @@ describe('通知の設定（UC-23。SC-15）', () => {
       { pushBrowser },
     );
     expect((await screen.findByTestId('push-state')).textContent).toContain('無効');
-    expect(screen.getByText('有効にすると、ブラウザが通知の許可を求めます')).toBeDefined();
+    expect(screen.getByText('有効にすると、ブラウザが通知の許可を求めます。')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: '有効にする' }));
 
     expect((await screen.findByTestId('push-done')).textContent).toBe(
-      'Web Push 通知を有効にしました',
+      'Web Push 通知を有効にしました。',
     );
     expect(pushBrowser.subscribeCalls).toEqual([PUBLIC_KEY]);
     expect(callsOf(calls, 'PUT', '/push-subscription')[0]?.body).toEqual({
@@ -454,7 +454,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
     );
     expect((await screen.findByTestId('push-state')).textContent).toContain('有効');
     // 有効のときは、「有効にすると、許可を求めます」の案内を出さない
-    expect(screen.queryByText('有効にすると、ブラウザが通知の許可を求めます')).toBeNull();
+    expect(screen.queryByText('有効にすると、ブラウザが通知の許可を求めます。')).toBeNull();
     expect(callsOf(calls, 'GET', '/push-subscription')[0]?.query.get('endpoint')).toBe(
       'https://push.example.invalid/mine',
     );
@@ -462,7 +462,7 @@ describe('通知の設定（UC-23。SC-15）', () => {
     fireEvent.click(screen.getByRole('button', { name: '解除する' }));
 
     expect((await screen.findByTestId('push-done')).textContent).toBe(
-      'Web Push 通知を解除しました',
+      'Web Push 通知を解除しました。',
     );
     expect(callsOf(calls, 'DELETE', '/push-subscription')[0]?.body).toEqual({
       endpoint: 'https://push.example.invalid/mine',
@@ -625,7 +625,7 @@ describe('通知の設定: iPhone・iPad のタブでの案内（SC-15-8）', ()
     const limitation = await screen.findByTestId('push-limitation');
 
     expect(limitation.textContent).toBe(
-      'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます',
+      'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます。',
     );
   });
 });
@@ -725,7 +725,7 @@ describe('通知の設定: テスト通知（SC-15-2）', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'テスト通知を送る' }));
 
     expect((await screen.findByTestId('push-done')).textContent).toBe(
-      'テスト通知を送りました。この端末に届いたか、確認してください',
+      'テスト通知を送りました。この端末に届いたか、確認してください。',
     );
     expect(callsOf(calls, 'POST', '/push-subscription/test')).toHaveLength(1);
     expect(callsOf(calls, 'POST', '/push-subscription/test')[0]?.body).toEqual({ endpoint: MINE });

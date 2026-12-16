@@ -69,7 +69,7 @@ describe('通知一覧の再取得（SC-05-10）', () => {
     // 行は、ずれない（先頭に、新しい行が入らない）
     expect(messages()).toEqual(['【異常】通知1', '【異常】通知2']);
     const button = newArrivalsButton();
-    expect(button?.textContent).toBe('新着あり（1 件）。押すと更新します');
+    expect(button?.textContent).toBe('新着あり（1 件）。押すと更新します。');
 
     fireEvent.click(must(button ?? undefined));
 
@@ -85,11 +85,11 @@ describe('通知一覧の再取得（SC-05-10）', () => {
 
     current.items = [NEW_ONE, N1, N2];
     await flush(POLLING_INTERVAL_MS);
-    expect(newArrivalsButton()?.textContent).toBe('新着あり（1 件）。押すと更新します');
+    expect(newArrivalsButton()?.textContent).toBe('新着あり（1 件）。押すと更新します。');
 
     current.items = [second, NEW_ONE, N1, N2];
     await flush(POLLING_INTERVAL_MS);
-    expect(newArrivalsButton()?.textContent).toBe('新着あり（2 件）。押すと更新します');
+    expect(newArrivalsButton()?.textContent).toBe('新着あり（2 件）。押すと更新します。');
     expect(messages()).toEqual(['【異常】通知1', '【異常】通知2']);
   });
 

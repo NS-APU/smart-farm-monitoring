@@ -221,7 +221,7 @@ describe('通知のメモ（SC-05-1）', () => {
     const details = await openDetails();
 
     expect((await within(details).findByTestId('notification-memo-empty')).textContent).toBe(
-      'メモはありません',
+      'メモはありません。',
     );
     expect(within(details).queryByRole('button', { name: /編集|削除/ })).toBeNull();
   });
@@ -308,7 +308,7 @@ describe('通知のメモ（SC-05-1）', () => {
     const details = await openDetails();
 
     expect((await within(details).findByTestId('notification-memo-error')).textContent).toBe(
-      'メモを読み込めませんでした',
+      'メモを読み込めませんでした。',
     );
   });
 
@@ -330,7 +330,7 @@ describe('通知のメモ（SC-05-1）', () => {
     expect(within(details).queryByLabelText('メモ')).toBeNull();
     expect(within(details).queryByRole('button', { name: 'メモを追加' })).toBeNull();
     expect(within(details).getByTestId('notification-memo-no-permission').textContent).toBe(
-      'メモを入力する権限がありません',
+      'メモを入力する権限がありません。',
     );
   });
 

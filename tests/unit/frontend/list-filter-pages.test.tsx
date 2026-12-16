@@ -79,7 +79,7 @@ describe('入力済みデータ一覧（SC-07）への適用', () => {
     await screen.findAllByTestId('entry-row');
 
     expect(screen.getByTestId('entries-keyword-note').textContent).toBe(
-      'キーワードは、設備名・カテゴリ・入力者・備考・入力項目の名称と値から探します',
+      'キーワードは、設備名・カテゴリ・入力者・備考・入力項目の名称と値から探します。',
     );
   });
 

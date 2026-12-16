@@ -100,7 +100,7 @@ test.describe('ダイアログの操作（ハウス・設備の登録）', () =>
     await dialog(page).getByRole('button', { name: '登録する' }).click();
 
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.getByTestId('equipment-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('登録しました。');
     await expect(page.getByTestId('equipment-row').filter({ hasText: 'HOUSE-NEW' })).toBeVisible();
 
     await page.getByRole('button', { name: 'ロボット・環境センサーの登録' }).click();

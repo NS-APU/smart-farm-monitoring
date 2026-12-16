@@ -203,7 +203,7 @@ test.describe('基本フロー 2: 検索（キーワード）・絞り込み（�
       await expect(rows(page)).toHaveCount(item.expected.length);
       await expect.poll(() => column(rows(page), 1)).toEqual(item.expected);
       if (item.expected.length === 0) {
-        await expect(page.getByTestId('entries-empty')).toHaveText('該当するデータがありません');
+        await expect(page.getByTestId('entries-empty')).toHaveText('該当するデータがありません。');
       }
       await expect(page).toHaveURL(new RegExp(`q=`));
     });
@@ -221,7 +221,7 @@ test.describe('基本フロー 2: 検索（キーワード）・絞り込み（�
     await expect.poll(() => column(rows(page), 1)).toEqual(['収穫ロボット1']);
     await page.getByLabel('カテゴリ', { exact: true }).selectOption('SATISFACTION');
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.getByTestId('entries-empty')).toHaveText('該当するデータがありません');
+    await expect(page.getByTestId('entries-empty')).toHaveText('該当するデータがありません。');
   });
 
   test('計測日時の期間（日本時間の日付。開始日・終了日を含む）で絞り込める', async ({
@@ -387,7 +387,7 @@ test.describe('基本フロー 2: 検索（キーワード）・絞り込み（�
     await openList(page);
 
     await expect(page.getByTestId('entries-keyword-note')).toHaveText(
-      'キーワードは、設備名・カテゴリ・入力者・備考・入力項目の名称と値から探します',
+      'キーワードは、設備名・カテゴリ・入力者・備考・入力項目の名称と値から探します。',
     );
   });
 
@@ -570,7 +570,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
 
     await expect(noticeTitle(page)).toHaveText('修正しました');
     await expect(notice(page).getByTestId('usage-harvestCount')).toHaveText(
-      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
     );
   });
 
@@ -889,7 +889,7 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
       );
       expect(operations).toEqual(item.expected);
       if (item.expected.length === 0) {
-        await expect(page.getByTestId('audit-empty')).toHaveText('該当する履歴はありません');
+        await expect(page.getByTestId('audit-empty')).toHaveText('該当する履歴はありません。');
       }
     });
   }
@@ -1123,7 +1123,7 @@ test.describe('変更履歴への導線（SC-07-10・SC-08-4）', () => {
 
     await openHistory(page, '?targetType=manual-entry&targetId=no-such-entry');
 
-    await expect(page.getByTestId('audit-empty')).toHaveText('該当する履歴はありません');
+    await expect(page.getByTestId('audit-empty')).toHaveText('該当する履歴はありません。');
     await expect(page.getByTestId('audit-target-chip')).toContainText('対象: 手動入力');
     await page.getByRole('button', { name: '条件のクリア' }).click();
     await expect(page.getByTestId('audit-target-chip')).toHaveCount(0);
@@ -1154,7 +1154,7 @@ test.describe('権限: 変更する権限・履歴を参照する権限のない
     await expect(page.getByRole('link', { name: '履歴', exact: true })).toHaveCount(0);
     await page.goto('/data-entry/history');
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      '変更履歴を参照する権限がありません',
+      '変更履歴を参照する権限がありません。',
     );
     await expect(auditRows(page)).toHaveCount(0);
     await shot(page, testInfo, 'uc18-viewer-history');

@@ -2353,7 +2353,7 @@ describe('観点の詳細: 古いデータで判定した「現在」の、注�
     const current = await screen.findByTestId('diagnosis-current');
 
     expect(within(current).getByTestId('current-stale-note').textContent).toBe(
-      'この値は 12:05 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
+      'この値は 12:05 の記録です（古いデータのため、設備の今の状態と違う可能性があります）。',
     );
     const tag = within(current).getByTestId('diagnosis-current-stale-tag');
     expect(tag.textContent).toBe('古いデータ');
