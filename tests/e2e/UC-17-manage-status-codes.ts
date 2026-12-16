@@ -323,7 +323,7 @@ test.describe('代替フロー: 入力が不正な場合は、保存しない（
 
     await openAddStatusCode(page);
     await expect(addForm(page).locator('[data-field="code"] .field-error')).toHaveText(
-      '同じコード値がすでに登録されています',
+      '同じコード値がすでに登録されています。',
     );
     await expect(rows(page)).toHaveCount(8);
     await shot(page, testInfo, 'uc17-duplicate');

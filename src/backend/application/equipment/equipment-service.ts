@@ -108,7 +108,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
   async function assertFacility(facilityId: EquipmentId): Promise<void> {
     const facility = await repository.get(facilityId);
     if (facility?.equipmentType !== 'FACILITY' || facility.isDeleted) {
-      throw validationError([{ name: 'facilityId', message: '親のハウスが見つかりません' }]);
+      throw validationError([{ name: 'facilityId', message: '親のハウスが見つかりません。' }]);
     }
   }
 
@@ -128,7 +128,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         other.equipmentId !== ownId,
     );
     if (duplicated) {
-      throw conflictError('externalId', '同じデータ上の識別子がすでに登録されています');
+      throw conflictError('externalId', '同じデータ上の識別子がすでに登録されています。');
     }
   }
 
@@ -147,7 +147,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
       (other) => other.sourceFilePath === sourceFilePath && other.equipmentId !== ownId,
     );
     if (duplicated) {
-      throw conflictError('sourceFilePath', '同じファイルパスがすでに登録されています');
+      throw conflictError('sourceFilePath', '同じファイルパスがすでに登録されています。');
     }
   }
 
@@ -182,7 +182,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         );
       }
       if ((await repository.get(input.equipmentId)) !== undefined) {
-        throw conflictError('equipmentId', '同じ設備IDがすでに登録されています');
+        throw conflictError('equipmentId', '同じ設備IDがすでに登録されています。');
       }
       if (input.facilityId !== undefined) {
         await assertFacility(input.facilityId);
@@ -218,26 +218,29 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
     async update(equipmentId, input, actor) {
       const before = await findActive(equipmentId);
       if (before.equipmentType === 'FACILITY' && input.facilityId !== undefined) {
-        throw validationError([{ name: 'facilityId', message: 'ハウスは親を持てません' }]);
+        throw validationError([{ name: 'facilityId', message: 'ハウスは親を持てません。' }]);
       }
       if (before.equipmentType === 'FACILITY' && input.sourceFilePath !== undefined) {
         throw validationError([
           {
             name: 'sourceFilePath',
-            message: 'ファイルパスは、ロボット・センサーだけに指定できます',
+            message: 'ファイルパスは、ロボット・センサーだけに指定できます。',
           },
         ]);
       }
       if (before.equipmentType === 'FACILITY' && input.intervalMinutes !== undefined) {
         throw validationError([
-          { name: 'intervalMinutes', message: '取得間隔は、ロボット・センサーだけに指定できます' },
+          {
+            name: 'intervalMinutes',
+            message: '取得間隔は、ロボット・センサーだけに指定できます。',
+          },
         ]);
       }
       if (before.equipmentType === 'FACILITY' && input.autoIngestEnabled !== undefined) {
         throw validationError([
           {
             name: 'autoIngestEnabled',
-            message: '自動取り込みの設定は、ロボット・センサーだけに指定できます',
+            message: '自動取り込みの設定は、ロボット・センサーだけに指定できます。',
           },
         ]);
       }
@@ -285,7 +288,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         throw validationError([
           {
             name: 'equipmentId',
-            message: '取り込みの設定は、ロボット・センサーだけに設定できます',
+            message: '取り込みの設定は、ロボット・センサーだけに設定できます。',
           },
         ]);
       }

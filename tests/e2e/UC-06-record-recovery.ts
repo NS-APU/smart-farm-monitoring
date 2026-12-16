@@ -578,7 +578,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await recordRecovery(page, { failures: '2', minutes: '60' });
 
     await expect(page.getByRole('alert').first()).toContainText(
-      '同じ計測日時の入力がすでにあります',
+      '同じ計測日時の入力がすでにあります。',
     );
     await expect(fieldError(page, 'items.failureCount')).toContainText(
       '同じ設備・項目・計測日時の入力がすでにあります',

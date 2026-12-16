@@ -267,12 +267,12 @@ describe('通知一覧（UC-05・UC-22。SC-05）', () => {
   it('既読にできなかった場合は、エラーを表示する', async () => {
     renderApp('/notifications', {
       'GET /notifications': listOf([notification()]),
-      'POST /notifications/n-1/read': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません'),
+      'POST /notifications/n-1/read': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません。'),
     });
 
     fireEvent.click(await screen.findByRole('button', { name: '既読にする' }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe('通知が見つかりません');
+    expect((await screen.findByRole('alert')).textContent).toBe('通知が見つかりません。');
   });
 
   it('絞り込みの範囲を既読にする: 読み込んだ時点までの範囲の未読の件数を確認してから、条件と時点を指定して API を呼ぶ（D-39）', async () => {

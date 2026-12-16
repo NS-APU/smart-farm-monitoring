@@ -132,9 +132,11 @@ describe('パラメータストアの SecretPort: 読み取り', () => {
   it('不正な参照名は、パラメータストアに送らず、拒否する', async () => {
     const { fake, port } = setup(existing());
 
-    await expect(port.get('../other/robot')).rejects.toThrow('秘密情報の参照名が正しくありません');
-    await expect(port.set('/abs', 'v')).rejects.toThrow('秘密情報の参照名が正しくありません');
-    await expect(port.status('A/B')).rejects.toThrow('秘密情報の参照名が正しくありません');
+    await expect(port.get('../other/robot')).rejects.toThrow(
+      '秘密情報の参照名が正しくありません。',
+    );
+    await expect(port.set('/abs', 'v')).rejects.toThrow('秘密情報の参照名が正しくありません。');
+    await expect(port.status('A/B')).rejects.toThrow('秘密情報の参照名が正しくありません。');
     expect(fake.commands).toHaveLength(0);
   });
 });
@@ -229,10 +231,10 @@ describe('パラメータストアの SecretPort: 書き込みと状態の確認
     const { fake, port } = setup();
 
     await expect(port.set('file-server/robot', '')).rejects.toThrow(
-      '秘密情報の値が正しくありません',
+      '秘密情報の値が正しくありません。',
     );
     await expect(port.set('file-server/robot', 'x'.repeat(4097))).rejects.toThrow(
-      '秘密情報の値が正しくありません',
+      '秘密情報の値が正しくありません。',
     );
     await expect(port.set('file-server/robot', 'x'.repeat(4096))).resolves.toBeUndefined();
     expect(fake.commands).toHaveLength(1);
@@ -276,7 +278,7 @@ describe('パラメータストアの SecretPort: 失敗と、値が出ないこ
     const error = await port.get('file-server/robot').catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe('秘密情報を読み取れませんでした');
+    expect((error as Error).message).toBe('秘密情報を読み取れませんでした。');
     expect((error as Error).message).not.toContain(DUMMY_VALUE);
     expect(JSON.stringify(error)).not.toContain(DUMMY_VALUE);
   });
@@ -289,7 +291,7 @@ describe('パラメータストアの SecretPort: 失敗と、値が出ないこ
       .set('file-server/robot', DUMMY_VALUE)
       .catch((caught: unknown) => caught);
 
-    expect((error as Error).message).toBe('秘密情報を保存できませんでした');
+    expect((error as Error).message).toBe('秘密情報を保存できませんでした。');
     expect(JSON.stringify(error)).not.toContain(DUMMY_VALUE);
     expect(String((error as Error).stack)).not.toContain(DUMMY_VALUE);
   });
@@ -299,7 +301,7 @@ describe('パラメータストアの SecretPort: 失敗と、値が出ないこ
     fake.failNextWith(new Error('throttled'));
 
     await expect(port.status('file-server/robot')).rejects.toThrow(
-      '秘密情報の状態を確認できませんでした',
+      '秘密情報の状態を確認できませんでした。',
     );
   });
 
@@ -340,11 +342,11 @@ describe('パラメータストアの SecretPort: 削除（設備の削除。D-2
 
     await expect(port.delete('file-server/robot')).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
-      message: '秘密情報を削除できませんでした',
+      message: '秘密情報を削除できませんでした。',
     });
     fake.failNextWith(undefined);
     const sent = fake.commands.length;
-    await expect(port.delete('../other')).rejects.toThrow('秘密情報の参照名が正しくありません');
+    await expect(port.delete('../other')).rejects.toThrow('秘密情報の参照名が正しくありません。');
     expect(fake.commands).toHaveLength(sent);
   });
 });

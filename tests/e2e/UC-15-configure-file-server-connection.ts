@@ -331,7 +331,7 @@ test.describe('基本フロー: 「接続設定」のダイアログで接続設
 
     await testButton(page).click();
 
-    await expect(connectionResult(page)).toHaveText('接続できました');
+    await expect(connectionResult(page)).toHaveText('接続できました。');
     await expect(connectionResult(page)).toHaveClass(/form-success/);
     expect(requests).toEqual([`HEAD ${FILE_PATH}`]);
     await shot(page, testInfo, 'uc15-connection');
@@ -540,7 +540,7 @@ test.describe('代替フロー: 入力が不正なとき、保存しない。接
     expect(await page.content()).not.toContain(DUMMY_PASSWORD);
 
     await testButton(page).click();
-    await expect(connectionResult(page)).toHaveText('接続できました');
+    await expect(connectionResult(page)).toHaveText('接続できました。');
     expect(requests).toEqual([`HEAD ${SECURE_PATH}`]);
     // 取り込みの API には、認証情報の状態（値は含めない）が出る。設備ごとの表には、認証情報の列はなく、値も出ない
     const status = await ingestionEquipment(request, ROBOT_ID);
@@ -700,7 +700,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     await saveConnectionByApi(request, SENSOR_ID);
     await openEquipmentDialog(page);
     await testButton(page).click();
-    await expect(connectionResult(page)).toHaveText('接続できました');
+    await expect(connectionResult(page)).toHaveText('接続できました。');
 
     await page.getByTestId('equipment-connection-remove').click();
     await page.getByTestId('equipment-connection-remove-yes').click();
@@ -730,7 +730,7 @@ test.describe('接続を未設定に戻す: 設備の接続を解除し、未設
     expect(requests).toEqual([]);
     // もう一方の設備（接続あり）は、接続できる
     const sensor = await testEquipmentConnection(page, SENSOR_ID);
-    await expect(sensor).toHaveText('接続できました');
+    await expect(sensor).toHaveText('接続できました。');
   });
 });
 
@@ -915,7 +915,7 @@ test.describe('SC-11 から、設備の「接続設定」へ', () => {
     await saveConnectionByApi(request, ROBOT_ID);
 
     // 接続テストは、設備の「接続設定」のダイアログで行う（取り込み状況の表には、接続テストのボタンはない）
-    await expect(await testEquipmentConnection(page, ROBOT_ID)).toHaveText('接続できました');
+    await expect(await testEquipmentConnection(page, ROBOT_ID)).toHaveText('接続できました。');
     expect(requests).toEqual([`HEAD ${FILE_PATH}`]);
     await openIngestion(page);
     await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toHaveCount(0);

@@ -65,7 +65,7 @@ export function createFederationAdminService(deps: FederationAdminDeps): Federat
       const endpointConfigured = before.endpoint.configured || input.endpoint !== undefined;
       if (input.settings.enabled && !endpointConfigured) {
         throw validationError([
-          { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください' },
+          { name: 'settings.enabled', message: '接続先を設定してから、有効にしてください。' },
         ]);
       }
       // 接続先（書き込み専用）を先に保存する（不正なら、設定は、保存しない）
@@ -104,12 +104,12 @@ export function createFederationAdminService(deps: FederationAdminDeps): Federat
       if (mode === 'mock') {
         return {
           ok: false,
-          message: 'この環境は、モックの連携先で動いているため、接続を確認できません',
+          message: 'この環境は、モックの連携先で動いているため、接続を確認できません。',
         };
       }
       const connection = await store.get();
       if (connection === undefined) {
-        return { ok: false, message: '接続先が設定されていません' };
+        return { ok: false, message: '接続先が設定されていません。' };
       }
       return probe(connection);
     },

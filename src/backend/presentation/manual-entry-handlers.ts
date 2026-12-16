@@ -44,7 +44,7 @@ const AuditLogQuerySchema = PageQuerySchema.extend({
 });
 
 const entryIdOf = (c: Context<AppEnv>): string =>
-  pathParam(c, 'entryId', '入力データが見つかりません');
+  pathParam(c, 'entryId', '入力データが見つかりません。');
 
 export function createManualEntryHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {

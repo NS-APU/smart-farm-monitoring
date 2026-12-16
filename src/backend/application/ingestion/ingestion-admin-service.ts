@@ -50,7 +50,7 @@ import type { IngestionSettings } from './ingestion-settings.ts';
 const INGESTION_SETTINGS_TARGET_TYPE = 'ingestion-settings' satisfies AuditTargetType;
 
 const INTERNAL_ADDRESS_MESSAGE =
-  '内部のアドレス（ループバック・プライベート・リンクローカルなど）は、接続先に指定できません';
+  '内部のアドレス（ループバック・プライベート・リンクローカルなど）は、接続先に指定できません。';
 
 export interface IngestionAdminService {
   describe(): Promise<IngestionSettingsResponse>;
@@ -199,7 +199,7 @@ export function createIngestionAdminService(
         {
           name: 'sourceFilePath',
           message:
-            'ファイルのパスが設定されていません（設備のダイアログで設定してから、置いてください）',
+            'ファイルのパスが設定されていません（設備のダイアログで設定してから、置いてください）。',
         },
       ]);
     }
@@ -213,7 +213,9 @@ export function createIngestionAdminService(
     content: string,
   ): Promise<SourceFileInspection> {
     if (Buffer.byteLength(content, 'utf8') > SOURCE_FILE_MAX_BYTES) {
-      throw validationError([{ name: 'content', message: 'ファイルは 1 MiB 以内にしてください' }]);
+      throw validationError([
+        { name: 'content', message: 'ファイルは 1 MiB 以内にしてください。' },
+      ]);
     }
     return ingestionService.inspectFile(sourceId, equipmentId, content);
   }
@@ -223,7 +225,7 @@ export function createIngestionAdminService(
     const found = await requireActiveEquipment(equipmentRepository, equipmentId);
     if (found.equipmentType === 'FACILITY') {
       throw validationError([
-        { name: 'equipmentId', message: '接続は、ロボット・センサーだけに設定できます' },
+        { name: 'equipmentId', message: '接続は、ロボット・センサーだけに設定できます。' },
       ]);
     }
     return found;
@@ -341,7 +343,7 @@ export function createIngestionAdminService(
         throw validationError([
           {
             name: 'authMethod',
-            message: '接続先が設定されていません（先に接続設定を保存してから、登録してください）',
+            message: '接続先が設定されていません（先に接続設定を保存してから、登録してください）。',
           },
         ]);
       }
@@ -349,7 +351,7 @@ export function createIngestionAdminService(
         throw validationError([
           {
             name: 'authMethod',
-            message: 'この設備は、認証情報が不要です（認証方式を設定してから、登録してください）',
+            message: 'この設備は、認証情報が不要です（認証方式を設定してから、登録してください）。',
           },
         ]);
       }
@@ -358,7 +360,7 @@ export function createIngestionAdminService(
           {
             name: 'authMethod',
             message:
-              '認証方式が、保存済みの設定と違います。先に設定を保存してから、登録してください',
+              '認証方式が、保存済みの設定と違います。先に設定を保存してから、登録してください。',
           },
         ]);
       }
@@ -370,7 +372,7 @@ export function createIngestionAdminService(
         );
       } catch {
         // 保管先のエラーの内容・原因は、値を含みうるため、引き継がない（ログ・応答に出さない）
-        throw new AppError('SERVICE_UNAVAILABLE', '認証情報を保存できませんでした');
+        throw new AppError('SERVICE_UNAVAILABLE', '認証情報を保存できませんでした。');
       }
       await audit.record({
         operation: 'UPDATE',
@@ -399,7 +401,7 @@ export function createIngestionAdminService(
         throw validationError(inspection.problems.map((message) => ({ name: 'content', message })));
       }
       if (deps.hostedFileStore === undefined) {
-        throw new AppError('SERVICE_UNAVAILABLE', 'ファイルを置く機能は、設定されていません');
+        throw new AppError('SERVICE_UNAVAILABLE', 'ファイルを置く機能は、設定されていません。');
       }
       try {
         await deps.hostedFileStore.put(target.path, content);
@@ -408,7 +410,7 @@ export function createIngestionAdminService(
         deps.logger?.warn('ファイルを置けませんでした', {
           errorName: error instanceof Error ? error.name : 'unknown',
         });
-        throw new AppError('SERVICE_UNAVAILABLE', 'ファイルを置けませんでした');
+        throw new AppError('SERVICE_UNAVAILABLE', 'ファイルを置けませんでした。');
       }
       await audit.record({
         operation: 'UPDATE',

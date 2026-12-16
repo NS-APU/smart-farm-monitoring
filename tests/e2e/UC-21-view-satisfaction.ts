@@ -498,7 +498,7 @@ test.describe('対象の設備', () => {
       'この観点（満足度）は、ハウスの評価です（ロボットでは評価しません）',
     );
     await expect(page.getByTestId('not-applicable')).toContainText(
-      'この設備では評価しない観点です',
+      'この設備では評価しない観点です。',
     );
     await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
     await page.getByRole('main').getByLabel('対象の設備').selectOption(HOUSE_ID);

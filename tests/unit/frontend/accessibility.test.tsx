@@ -178,7 +178,7 @@ describe('画面のタイトル・見出し・通知の件数（V-154・V-163・
         jsonResponse({ unreadCount: options.unread?.() ?? 0 }),
       'GET /viewpoints/environmentalAdaptability': () =>
         options.detailError === true
-          ? errorResponse(404, 'NOT_FOUND', '観点が見つかりません')
+          ? errorResponse(404, 'NOT_FOUND', '観点が見つかりません。')
           : jsonResponse(detail()),
     });
     const { fetchFn } = createFakeFetch(routes);

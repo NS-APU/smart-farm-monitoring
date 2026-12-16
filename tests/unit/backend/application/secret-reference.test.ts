@@ -34,7 +34,7 @@ describe('秘密情報の参照名', () => {
     ['先頭が記号（.）', 'file/.robot'],
   ])('不正: %s', (_name, reference) => {
     expect(isValidSecretReference(reference)).toBe(false);
-    expect(() => parseSecretReference(reference)).toThrow('秘密情報の参照名が正しくありません');
+    expect(() => parseSecretReference(reference)).toThrow('秘密情報の参照名が正しくありません。');
   });
 
   it('境界: 1 階層 64 文字・4 階層は、有効', () => {
@@ -44,7 +44,7 @@ describe('秘密情報の参照名', () => {
 
   it('不正な参照名のエラーは、参照名の値を、メッセージに含めない（秘密の値を誤って渡した場合に、出ないように）', () => {
     expect(() => parseSecretReference('Dummy-Secret-Value/xyz')).toThrow(
-      /^秘密情報の参照名が正しくありません$/,
+      /^秘密情報の参照名が正しくありません。$/,
     );
   });
 });

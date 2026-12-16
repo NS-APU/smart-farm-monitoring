@@ -35,7 +35,7 @@ export function buildErrorBody(
 }
 
 export const handleNotFound: NotFoundHandler<AppEnv> = (c) =>
-  c.json(buildErrorBody('NOT_FOUND', '指定されたリソースが見つかりません'), 404);
+  c.json(buildErrorBody('NOT_FOUND', '指定されたリソースが見つかりません。'), 404);
 
 export const handleError: ErrorHandler<AppEnv> = (error, c) => {
   if (error instanceof AppError) {
@@ -45,7 +45,7 @@ export const handleError: ErrorHandler<AppEnv> = (error, c) => {
     );
   }
   if (error instanceof HTTPException && error.status < 500) {
-    return c.json(buildErrorBody('VALIDATION_ERROR', 'リクエストが正しくありません'), 400);
+    return c.json(buildErrorBody('VALIDATION_ERROR', 'リクエストが正しくありません。'), 400);
   }
   // 想定外のエラー（バグ）。詳細はログにのみ残し、応答には内部情報を含めない。
   // 入力の検証の失敗（400）は、AppError（request-parsing.ts の parseInput）として扱う。
@@ -58,7 +58,7 @@ export const handleError: ErrorHandler<AppEnv> = (error, c) => {
   return c.json(
     buildErrorBody(
       'INTERNAL_ERROR',
-      'サーバーでエラーが発生しました。しばらくしてからやり直してください',
+      'サーバーでエラーが発生しました。しばらくしてからやり直してください。',
     ),
     500,
   );

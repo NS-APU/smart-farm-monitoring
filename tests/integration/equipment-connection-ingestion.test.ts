@@ -621,7 +621,7 @@ describe('設備の接続テスト（testEquipment・testEquipmentConnection）'
     const result =
       await harness.context.container.ingestionService.testEquipmentConnection(ROBOT_2_ID);
 
-    expect(result).toEqual({ ok: true, message: '接続できました' });
+    expect(result).toEqual({ ok: true, message: '接続できました。' });
     expect(harness.serverA.requests).toEqual([]);
     expect(harness.serverB.requests.map((request) => request.path)).toEqual([FILE_B]);
   });
@@ -641,7 +641,7 @@ describe('設備の接続テスト（testEquipment・testEquipmentConnection）'
     expect(result).toEqual({
       ok: false,
       message:
-        '接続できませんでした（ファイルパスが設定された設備がありません）。接続先と認証情報の設定を確認してください',
+        '接続できませんでした（ファイルパスが設定された設備がありません）。接続先と認証情報の設定を確認してください。',
     });
     expect(serverB.requests).toEqual([]);
   });
@@ -655,7 +655,7 @@ describe('設備の接続テスト（testEquipment・testEquipmentConnection）'
     expect(result).toEqual({
       ok: false,
       message:
-        '接続できませんでした（接続先が設定されていません）。接続先と認証情報の設定を確認してください',
+        '接続できませんでした（接続先が設定されていません）。接続先と認証情報の設定を確認してください。',
     });
   });
 
@@ -694,9 +694,9 @@ describe('設備の接続テスト（testEquipment・testEquipmentConnection）'
     expect(failed).toEqual({
       ok: false,
       message:
-        '接続できませんでした（ファイルサーバーの認証に失敗しました）。接続先と認証情報の設定を確認してください',
+        '接続できませんでした（ファイルサーバーの認証に失敗しました）。接続先と認証情報の設定を確認してください。',
     });
-    expect(succeeded).toEqual({ ok: true, message: '接続できました' });
+    expect(succeeded).toEqual({ ok: true, message: '接続できました。' });
   });
 
   it('設備がない・削除済みの設備は、NOT_FOUND', async () => {

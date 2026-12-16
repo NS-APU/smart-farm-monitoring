@@ -1017,11 +1017,11 @@ describe('取り込みの実行の制御・設定', () => {
     context.files.faults.set({ mode: 'DOWN' });
     const ng = await context.container.ingestionService.testEquipmentConnection(ROBOT_ID);
 
-    expect(ok).toEqual({ ok: true, message: '接続できました' });
+    expect(ok).toEqual({ ok: true, message: '接続できました。' });
     expect(ng.ok).toBe(false);
     // HTTP の停止（接続できない）は、理由が分かる失敗として、固定の理由を示す。接続先（ホスト・ポート）・ファイルのパスは含めない
     expect(ng.message).toBe(
-      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください',
+      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください。',
     );
     expect(ng.message).not.toContain('127.0.0.1');
     expect(ng.message).not.toContain(String(context.files.server.port));

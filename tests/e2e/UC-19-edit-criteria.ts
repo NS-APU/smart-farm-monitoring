@@ -558,7 +558,7 @@ test.describe('ステータスコードで判定する指標・存在しない�
 
     await openAs(page, '/viewpoints/no-such-viewpoint/criteria');
 
-    await expect(page.getByRole('alert')).toContainText('観点が見つかりません');
+    await expect(page.getByRole('alert')).toContainText('観点が見つかりません。');
   });
 });
 
@@ -622,7 +622,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await card(b.page, 'humidityPercent').getByLabel('正常上限（未満で正常）').fill('75');
     await save(b.page).click();
     const conflict = b.page.getByTestId('criteria-conflict');
-    await expect(conflict).toContainText('他の管理者が変更しました。読み込み直してください');
+    await expect(conflict).toContainText('他の管理者が変更しました。読み込み直してください。');
     await expect(conflict.getByRole('button', { name: '読み込み直す' })).toBeVisible();
     await expect(notice(b.page)).toHaveCount(0);
     await shot(b.page, testInfo, 'uc19-conflict');

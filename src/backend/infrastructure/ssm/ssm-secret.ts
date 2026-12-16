@@ -83,7 +83,7 @@ export function createSsmSecretPort(options: SsmSecretPortOptions): SecretPort {
         if (!isNotFound(error)) {
           throw failure(
             '秘密情報の読み取りに失敗しました',
-            '秘密情報を読み取れませんでした',
+            '秘密情報を読み取れませんでした。',
             error,
           );
         }
@@ -106,7 +106,7 @@ export function createSsmSecretPort(options: SsmSecretPortOptions): SecretPort {
           }),
         );
       } catch (error) {
-        throw failure('秘密情報の保存に失敗しました', '秘密情報を保存できませんでした', error);
+        throw failure('秘密情報の保存に失敗しました', '秘密情報を保存できませんでした。', error);
       }
       cache.set(name, { value, expiresAt: now() + SECRET_CACHE_TTL_MS });
     },
@@ -117,7 +117,7 @@ export function createSsmSecretPort(options: SsmSecretPortOptions): SecretPort {
         await client.send(new DeleteParameterCommand({ Name: name }));
       } catch (error) {
         if (!isNotFound(error)) {
-          throw failure('秘密情報の削除に失敗しました', '秘密情報を削除できませんでした', error);
+          throw failure('秘密情報の削除に失敗しました', '秘密情報を削除できませんでした。', error);
         }
       }
       cache.delete(name);
@@ -139,7 +139,7 @@ export function createSsmSecretPort(options: SsmSecretPortOptions): SecretPort {
         }
         throw failure(
           '秘密情報の状態の確認に失敗しました',
-          '秘密情報の状態を確認できませんでした',
+          '秘密情報の状態を確認できませんでした。',
           error,
         );
       }

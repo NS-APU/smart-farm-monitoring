@@ -1089,12 +1089,12 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
 
   it('選んだ設備では評価しない観点は、その旨と、設備の選び直しを示す', async () => {
     renderPath('/viewpoints/harvestAccuracy', {
-      detail: () => errorResponse(404, 'NOT_FOUND', 'この設備では評価しない観点です'),
+      detail: () => errorResponse(404, 'NOT_FOUND', 'この設備では評価しない観点です。'),
     });
 
     const message = await screen.findByTestId('not-applicable');
 
-    expect(message.textContent).toContain('この設備では評価しない観点です');
+    expect(message.textContent).toContain('この設備では評価しない観点です。');
     expect(message.textContent).toContain('設備を選び直してください');
   });
 
@@ -2046,12 +2046,12 @@ describe('満足度の詳細（UC-21。SC-04）', () => {
 
   it('満足度を評価しない設備（ロボット）を選んだ場合は、その旨と、設備の選び直しを示す', async () => {
     renderPath('/satisfaction', {
-      detail: () => errorResponse(404, 'NOT_FOUND', 'この設備では評価しない観点です'),
+      detail: () => errorResponse(404, 'NOT_FOUND', 'この設備では評価しない観点です。'),
     });
 
     const message = await screen.findByTestId('not-applicable');
 
-    expect(message.textContent).toContain('この設備では評価しない観点です');
+    expect(message.textContent).toContain('この設備では評価しない観点です。');
     expect(message.textContent).toContain('設備を選び直してください');
   });
 

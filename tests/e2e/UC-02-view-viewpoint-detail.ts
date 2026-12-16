@@ -439,7 +439,7 @@ test.describe('代替フロー: 必要なデータが欠けている場合は、
     await page.getByLabel('対象の設備').selectOption({ label: '　環境センサー1（センサー）' });
 
     await expect(page.getByTestId('not-applicable')).toContainText(
-      'この設備では評価しない観点です',
+      'この設備では評価しない観点です。',
     );
     // エラーの見た目（role=alert）ではなく、案内（role=status）。ハウスの評価である旨と、ハウスへの切り替えを示す
     await expect(page.getByTestId('not-applicable')).toHaveAttribute('role', 'status');

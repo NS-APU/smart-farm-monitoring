@@ -320,7 +320,7 @@ describe('観測値（DynamoDB）', () => {
 
     await expect(observations.query({ problemOnly: true }, { limit: 100 })).rejects.toMatchObject({
       code: 'VALIDATION_ERROR',
-      message: expect.stringContaining('期間を絞り込んでください') as string,
+      message: expect.stringContaining('期間を絞り込んでください。') as string,
     });
     // 期間を狭めれば（読む件数が上限以内なら）、問題ありだけを返す
     const narrowed = await observations.query(

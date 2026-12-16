@@ -210,7 +210,7 @@ test.describe('基本フロー: 設備ごとの設定を入力・保存し、接
 
     // 3. 接続テストを実行し、結果を確認する
     const tested = await testEquipmentConnection(page, ROBOT_ID);
-    await expect(tested).toHaveText('接続できました');
+    await expect(tested).toHaveText('接続できました。');
     await expect(tested).toHaveClass(/form-success/);
 
     // 4. 取り込み状況へ戻り、手動で即時に取得する
@@ -441,7 +441,7 @@ test.describe('代替フロー: 接続テストに失敗した場合は、失敗
 
     // HTTP の停止は、理由がわかる失敗として、理由が括弧書きで付く
     await expect(tested).toHaveText(
-      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください',
+      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください。',
     );
     await expect(tested).toHaveClass(/form-error/);
     await expect(tested).not.toContainText('127.0.0.1');
@@ -461,7 +461,7 @@ test.describe('代替フロー: 接続テストに失敗した場合は、失敗
     const unconnected = await testEquipmentConnection(page, SENSOR_ID);
 
     await expect(unconnected).toHaveText(
-      '接続できませんでした（接続先が設定されていません）。接続先と認証情報の設定を確認してください',
+      '接続できませんでした（接続先が設定されていません）。接続先と認証情報の設定を確認してください。',
     );
     await expect(unconnected).toHaveClass(/form-error/);
     await expect(unconnected).not.toContainText('/environment-sensor/');
@@ -480,7 +480,7 @@ test.describe('代替フロー: 接続テストに失敗した場合は、失敗
     await setFileServerMode(request, 'UP');
     const tested = await testEquipmentConnection(page, ROBOT_ID);
 
-    await expect(tested).toHaveText('接続できました');
+    await expect(tested).toHaveText('接続できました。');
   });
 });
 
@@ -596,7 +596,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
 
     expect(duplicated.status()).toBe(409);
     expect(await duplicated.json()).toMatchObject({
-      error: { code: 'CONFLICT', message: '取り込みを実行中です' },
+      error: { code: 'CONFLICT', message: '取り込みを実行中です。' },
     });
     expect(other.status()).not.toBe(409);
     await expect(result(page, 'robot')).toContainText('取得しました', { timeout: 15_000 });
@@ -631,7 +631,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     });
     expect(duplicated.status()).toBe(409);
     expect(await duplicated.json()).toMatchObject({
-      error: { code: 'CONFLICT', message: '取り込みを実行中です' },
+      error: { code: 'CONFLICT', message: '取り込みを実行中です。' },
     });
     await expect(result(page, 'robot')).toContainText('収穫ロボット1を取得しました', {
       timeout: 15_000,

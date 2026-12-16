@@ -89,7 +89,7 @@ export function createFacilityAccessService(deps: {
           {
             name: 'userIds',
             message:
-              '存在しないユーザー、または、すべてのハウスを閲覧できるユーザー（管理者）は、割り当てられません',
+              '存在しないユーザー、または、すべてのハウスを閲覧できるユーザー（管理者）は、割り当てられません。',
           },
         ]);
       }

@@ -164,7 +164,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       throw validationError([
         {
           name: 'category',
-          message: `このカテゴリ（${CATEGORY_LABELS[category]}）は、${EQUIPMENT_TYPE_LABELS[equipment.equipmentType]}には入力できません`,
+          message: `このカテゴリ（${CATEGORY_LABELS[category]}）は、${EQUIPMENT_TYPE_LABELS[equipment.equipmentType]}には入力できません。`,
         },
       ]);
     }
@@ -182,7 +182,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       if (definition === undefined || definition.isDeleted) {
         fields.push({
           name: `items.${STATUS_CODE_ITEM_KEY}`,
-          message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください',
+          message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください。',
         });
       }
     }
@@ -215,12 +215,12 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         conflicts.push({
           name: `items.${itemKey}`,
           message:
-            '同じ設備・項目・計測日時の入力がすでにあります。入力済みデータを修正してください',
+            '同じ設備・項目・計測日時の入力がすでにあります。入力済みデータを修正してください。',
         });
       }
     }
     if (conflicts.length > 0) {
-      throw new AppError('CONFLICT', '同じ計測日時の入力がすでにあります', { fields: conflicts });
+      throw new AppError('CONFLICT', '同じ計測日時の入力がすでにあります。', { fields: conflicts });
     }
   }
 
@@ -318,12 +318,12 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     const entry = await repositories.manualEntries.get(entryId);
     // 範囲外の設備の入力は、存在しないものとして扱う（設備の有無を、漏らさない）
     if (entry === undefined || entry.isDeleted || !canViewEquipment(scope, entry.equipmentId)) {
-      throw new AppError('NOT_FOUND', '入力データが見つかりません');
+      throw new AppError('NOT_FOUND', '入力データが見つかりません。');
     }
     // 削除中・削除済みの設備の入力は、存在しないものとして扱う（設備のデータの削除と、競合させない。D-28）
     const equipment = await repositories.equipment.get(entry.equipmentId);
     if (equipment === undefined || equipment.isDeleted) {
-      throw new AppError('NOT_FOUND', '入力データが見つかりません');
+      throw new AppError('NOT_FOUND', '入力データが見つかりません。');
     }
     return entry;
   }
