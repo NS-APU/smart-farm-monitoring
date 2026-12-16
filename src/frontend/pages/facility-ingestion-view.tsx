@@ -17,11 +17,14 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { Pager } from '../components/form-controls.tsx';
+import { ReloadButton } from '../components/reload-button.tsx';
+import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { ListTableFrame } from '../components/sortable-header.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { sourceName } from '../lib/ingestion-source-name.ts';
 
@@ -192,18 +195,25 @@ export function FacilityIngestionLogsView(): ReactNode {
     [api, ingestionCursor],
   );
   const ingestion = usePolling(fetchIngestion);
-  const { reload } = ingestion;
+  const reload = useReloadFeedback([ingestion]);
 
   return (
     <div className="ingestion-page">
       <div className="page-head">
         <h1>{TEXT.logsTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={reload}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="facility-ingestion-reload"
+          />
         </p>
       </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="facility-ingestion-reload-result"
+      />
       <p className="muted">{VIEW.logsLead}</p>
 
       <section className="panel" aria-label={TEXT.logsTitle} data-testid="facility-ingestion">
@@ -243,18 +253,25 @@ export function FacilityFederationView(): ReactNode {
     [api, federationCursor],
   );
   const federation = usePolling(fetchFederation);
-  const { reload } = federation;
+  const reload = useReloadFeedback([federation]);
 
   return (
     <div className="ingestion-page">
       <div className="page-head">
         <h1>{TEXT.federationTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={reload}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="facility-federation-reload"
+          />
         </p>
       </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="facility-federation-reload-result"
+      />
       <p className="muted">{VIEW.federationLead}</p>
 
       <section

@@ -1174,6 +1174,79 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it.each([
+    [
+      '取り込みのログ',
+      LOGS_PATH,
+      'GET /ingestion/logs',
+      'ingestion-logs-reload',
+      'ingestion-log-row',
+    ],
+    [
+      '農業情報基盤連携',
+      FEDERATION_PATH,
+      'GET /federation/logs',
+      'federation-reload',
+      'federation-log-row',
+    ],
+  ])(
+    '%s: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す。失敗したら、失敗を示す',
+    async (_name, path, route, buttonId, rowId) => {
+      let mode: 'ok' | 'hold' | 'fail' = 'ok';
+      let finish: () => void = () => undefined;
+      const normal = baseRoutes()[route];
+      const { calls } = renderApp(
+        path,
+        baseRoutes({
+          [route]: (request) =>
+            mode === 'hold'
+              ? new Promise<Response>((resolve) => {
+                  finish = () => {
+                    resolve(normal?.(request) as Response);
+                  };
+                })
+              : mode === 'fail'
+                ? errorBody(500, 'INTERNAL_ERROR', '読み込めません')
+                : normal?.(request),
+        }),
+      );
+      await screen.findAllByTestId(rowId);
+      const resultId = `${buttonId}-result`;
+      expect(screen.queryByTestId(resultId)).toBeNull();
+      const apiPath = route.replace('GET ', '');
+      const before = callsOf(calls, 'GET', apiPath).length;
+
+      mode = 'hold';
+      fireEvent.click(screen.getByTestId(buttonId));
+      const busy = await screen.findByRole('button', { name: '読み込み中…' });
+      expect(busy.getAttribute('aria-busy')).toBe('true');
+      expect(busy.getAttribute('aria-disabled')).toBe('true');
+      // 読み込み中の再度の押下は、読み込みを増やさない
+      fireEvent.click(busy);
+      expect(callsOf(calls, 'GET', apiPath).length).toBe(before + 1);
+      expect(screen.queryByTestId(resultId)).toBeNull();
+
+      mode = 'ok';
+      finish();
+      const notice = await screen.findByTestId(resultId);
+      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.textContent).toMatch(
+        /^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/,
+      );
+      expect(notice.className).toContain('form-success');
+      expect(screen.getByTestId(buttonId).getAttribute('aria-busy')).toBe('false');
+
+      mode = 'fail';
+      fireEvent.click(screen.getByTestId(buttonId));
+      await waitFor(() => {
+        expect(screen.getByTestId(resultId).className).toContain('form-error');
+      });
+      expect(screen.getByTestId(resultId).textContent).toContain(
+        '最新の状況を読み込めませんでした',
+      );
+    },
+  );
+
+  it.each([
     ['取り込み状況', STATUS_PATH, '設定を取得できません'],
     ['取り込みのログ', LOGS_PATH, 'ログを取得できません'],
     ['農業情報基盤連携', FEDERATION_PATH, '連携を取得できません'],

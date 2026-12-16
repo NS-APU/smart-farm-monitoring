@@ -191,6 +191,51 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     expect((await screen.findAllByTestId('facility-ingestion-row')).length).toBe(1);
   });
 
+  it.each([
+    ['取り込みのログ', LOGS_PATH, 'GET /ingestion/facility-logs', 'facility-ingestion'],
+    ['農業情報基盤連携', FEDERATION_PATH, 'GET /federation/facility-logs', 'facility-federation'],
+  ])(
+    '%s（一般ユーザー向け）: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す',
+    async (_name, path, route, testId) => {
+      let hold = false;
+      let finish: (response: Response) => void = () => undefined;
+      const { calls } = renderApp(
+        path,
+        facilityRoutes({
+          [route]: () =>
+            hold
+              ? new Promise<Response>((resolve) => {
+                  finish = resolve;
+                })
+              : jsonResponse({ items: [], nextCursor: null }),
+        }),
+        { login: READ_ONLY_LOGIN },
+      );
+      await screen.findByTestId(testId);
+      const apiPath = route.replace('GET ', '');
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', apiPath).length).toBeGreaterThan(0);
+      });
+      const before = callsOf(calls, 'GET', apiPath).length;
+
+      hold = true;
+      fireEvent.click(screen.getByTestId(`${testId}-reload`));
+      const busy = await screen.findByRole('button', { name: '読み込み中…' });
+      expect(busy.getAttribute('aria-busy')).toBe('true');
+      expect(busy.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(busy);
+      expect(callsOf(calls, 'GET', apiPath).length).toBe(before + 1);
+
+      hold = false;
+      finish(jsonResponse({ items: [], nextCursor: null }));
+      const notice = await screen.findByTestId(`${testId}-reload-result`);
+      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.textContent).toMatch(
+        /^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/,
+      );
+    },
+  );
+
   it('取り込み・連携のハウス別の記録の表も、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
     const logs = renderApp(LOGS_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
     const logRows = await screen.findAllByTestId('facility-ingestion-row');
