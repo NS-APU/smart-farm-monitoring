@@ -36,10 +36,13 @@ describe('数値の入力の刻みの共有の定義', () => {
 
   it('データ入力・判断基準の編集の範囲の刻みは、すべて、共有の定義と同じ', () => {
     for (const key of inputStepKeys()) {
-      for (const range of [findEntrySliderRange(key), findThresholdSliderRange(key)]) {
-        if (range !== undefined) {
-          expect(range.step, key).toBe(findInputStep(key));
-        }
+      const entry = findEntrySliderRange(key);
+      if (entry !== undefined) {
+        expect(entry.step, key).toBe(findInputStep(key));
+      }
+      const criteria = findThresholdSliderRange(key);
+      if (criteria !== undefined) {
+        expect(criteria.step, key).toBe(findInputStep(key));
       }
     }
   });
@@ -47,7 +50,8 @@ describe('数値の入力の刻みの共有の定義', () => {
   it('既定の判断基準の指標は、すべて、刻みが定義され、既定の閾値は刻みの桁で表せる', () => {
     for (const viewpointId of VIEWPOINT_IDS) {
       for (const criterion of getDefaultCriteria(viewpointId).criteria) {
-        const step = findInputStep(criterion.indicator);
+        const step = findThresholdSliderRange(criterion.indicator)?.step;
+        expect(findInputStep(criterion.indicator), criterion.indicator).toBeDefined();
         expect(step, criterion.indicator).toBeDefined();
         if (step === undefined) {
           continue;
@@ -72,8 +76,8 @@ describe('数値の入力の刻みの共有の定義', () => {
       operationErrorRatePercent: 1,
       availabilityPercent: 1,
       dataCoveragePercent: 1,
-      mttrHours: 0.5,
-      mtbfHours: 10,
+      mttrHours: 0.01,
+      mtbfHours: 1,
       emergencyStopPerHour: 0.001,
       nearMissPerHour: 0.01,
       economicProductivity: 0.1,
@@ -89,5 +93,9 @@ describe('数値の入力の刻みの共有の定義', () => {
     expect(findInputStep('unknownMetric')).toBeUndefined();
     expect(findInputStep('toString')).toBeUndefined();
     expect(() => requireInputStep('unknownMetric')).toThrow('unknownMetric');
+  });
+  it('判断基準の温度の刻みは、データ入力の温度と同じ 0.1', () => {
+    expect(findThresholdSliderRange('temperatureCelsius')?.step).toBe(0.1);
+    expect(findEntrySliderRange('temperatureCelsius')?.step).toBe(0.1);
   });
 });

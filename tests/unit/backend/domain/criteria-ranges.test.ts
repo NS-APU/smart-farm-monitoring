@@ -40,4 +40,24 @@ describe('スライダーの範囲の目安は、すべての既定の判断基�
   it('範囲の目安がない指標は、undefined を返す', () => {
     expect(findThresholdSliderRange('unknownMetric')).toBeUndefined();
   });
+  it('範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度は、単位の見直し待ちで現状の値）', () => {
+    const ranges = {
+      averageSecondsPerFruit: { min: 0, max: 1800, step: 0.1 },
+      mttrHours: { min: 0, max: 48, step: 0.01 },
+      mtbfHours: { min: 0, max: 10000, step: 1 },
+      operationStepCount: { min: 0, max: 100, step: 1 },
+      operationMinutes: { min: 0, max: 120, step: 1 },
+      emergencyStopPerHour: { min: 0, max: 0.2, step: 0.001 },
+      nearMissPerHour: { min: 0, max: 1, step: 0.01 },
+      economicProductivity: { min: 0, max: 3, step: 0.1 },
+      overallSatisfaction: { min: 1, max: 5, step: 0.1 },
+      temperatureCelsius: { min: -10, max: 50, step: 0.1 },
+      illuminanceLux: { min: 0, max: 100000, step: 10 },
+      co2Ppm: { min: 0, max: 5000, step: 10 },
+    };
+
+    for (const [indicator, expected] of Object.entries(ranges)) {
+      expect(findThresholdSliderRange(indicator), indicator).toEqual(expected);
+    }
+  });
 });

@@ -166,7 +166,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     ).toBe('');
   });
 
-  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜300）を示す', async () => {
+  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜1800）を示す', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
@@ -191,7 +191,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     const harvest = screen.getByTestId('entry-items');
     expect(within(harvest).getByLabelText('収穫数（個）')).toBeDefined();
     expect(within(harvest).getByLabelText('1果実あたりの収穫時間（秒/果実）')).toBeDefined();
-    expect(within(harvest).getByText('0以上300以下の数値')).toBeDefined();
+    expect(within(harvest).getByText('0以上1800以下の数値')).toBeDefined();
   });
 
   describe('満足度は、スターで選び、9観点が揃わないと保存できない（D-18）', () => {
@@ -1836,11 +1836,11 @@ describe('データ入力: 数値の項目の、スライダー', () => {
     await openFailure();
 
     const count = slider('故障回数のスライダー');
-    expect([count.min, count.max, count.step]).toEqual(['0', '20', '1']);
+    expect([count.min, count.max, count.step]).toEqual(['0', '1000', '1']);
     const minutes = slider('復旧に要した時間のスライダー');
-    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '480', '5']);
+    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '1440', '1']);
     const metas = within(screen.getByTestId('entry-items')).getAllByTestId('entry-slider-meta');
-    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜20回', '範囲: 0〜480分']);
+    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜1000回', '範囲: 0〜1440分']);
     expect(screen.getByText('0以上の整数')).toBeDefined();
     // 数値の欄は、これまでどおり、ラベル（単位つき）で 1 つだけ見つかる
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');

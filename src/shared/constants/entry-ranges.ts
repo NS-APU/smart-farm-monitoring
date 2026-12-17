@@ -2,7 +2,7 @@
  * データ入力（SC-06）の、スライダーの範囲の目安（項目ごと）。
  * 入力を助ける目安で、保存できる値の範囲ではない（保存の検証は、`items.ts` の最小・最大〔手動入力の上限〕）。
  * 目安を超える値は、数値の欄に入力でき、スライダーの範囲は、その値を含むように広がる（ただし、保存できる上限は超えない）。
- * 数値は、運用の様子から決めた**仮の値**（1 回の入力の、ふつうの大きさ）。根拠は未確認で、評価関係者に確認する。
+ * 数値は、確認の記入をもとに確定した（ロボットコスト・人件費は、単位を円／時間のままにして、現状の範囲で確定）。
  * 手動入力できる数値の項目は、すべて、ここに定義する（`entry-ranges.test.ts` が、漏れ・保存できる範囲との食い違いを確認する）。
  */
 
@@ -17,35 +17,35 @@ function range(itemKey: string, min: number, max: number): ThresholdSliderRange 
 const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   // 操作情報
   operationMinutes: range('operationMinutes', 0, 120),
-  operationStepCount: range('operationStepCount', 0, 30),
-  operationErrorCount: range('operationErrorCount', 0, 20),
+  operationStepCount: range('operationStepCount', 0, 100),
+  operationErrorCount: range('operationErrorCount', 0, 100),
   // 収穫情報
-  harvestCount: range('harvestCount', 0, 1000),
-  harvestSecondsPerFruit: range('harvestSecondsPerFruit', 0, 300),
-  harvestAttemptCount: range('harvestAttemptCount', 0, 1000),
-  harvestSuccessCount: range('harvestSuccessCount', 0, 1000),
-  misrecognitionCount: range('misrecognitionCount', 0, 100),
-  damagedFruitCount: range('damagedFruitCount', 0, 100),
-  wrongHarvestCount: range('wrongHarvestCount', 0, 100),
-  missedFruitCount: range('missedFruitCount', 0, 100),
+  harvestCount: range('harvestCount', 0, 10000),
+  harvestSecondsPerFruit: range('harvestSecondsPerFruit', 0, 1800),
+  harvestAttemptCount: range('harvestAttemptCount', 0, 20000),
+  harvestSuccessCount: range('harvestSuccessCount', 0, 20000),
+  misrecognitionCount: range('misrecognitionCount', 0, 10000),
+  damagedFruitCount: range('damagedFruitCount', 0, 10000),
+  wrongHarvestCount: range('wrongHarvestCount', 0, 10000),
+  missedFruitCount: range('missedFruitCount', 0, 10000),
   // 稼働情報（時間。1 日の範囲）
   operatingHours: range('operatingHours', 0, 24),
   standbyHours: range('standbyHours', 0, 24),
   harvestOperatingHours: range('harvestOperatingHours', 0, 24),
   travelStoppedHours: range('travelStoppedHours', 0, 24),
   // 安全情報
-  emergencyStopCount: range('emergencyStopCount', 0, 20),
-  nearMissCount: range('nearMissCount', 0, 20),
+  emergencyStopCount: range('emergencyStopCount', 0, 1000),
+  nearMissCount: range('nearMissCount', 0, 1000),
   // コスト情報
   robotCostYenPerHour: range('robotCostYenPerHour', 0, 10000),
   laborCostYenPerHour: range('laborCostYenPerHour', 0, 5000),
-  maintenanceCostYen: range('maintenanceCostYen', 0, 100000),
-  electricityCostYen: range('electricityCostYen', 0, 10000),
+  maintenanceCostYen: range('maintenanceCostYen', 0, 10000000),
+  electricityCostYen: range('electricityCostYen', 0, 10000000),
   // 故障情報
-  failureCount: range('failureCount', 0, 20),
-  recoveryMinutes: range('recoveryMinutes', 0, 480),
+  failureCount: range('failureCount', 0, 1000),
+  recoveryMinutes: range('recoveryMinutes', 0, 1440),
   // 環境情報
-  temperatureCelsius: range('temperatureCelsius', -10, 50),
+  temperatureCelsius: range('temperatureCelsius', -20, 60),
   humidityPercent: range('humidityPercent', 0, 100),
   illuminanceLux: range('illuminanceLux', 0, 100000),
   co2Ppm: range('co2Ppm', 0, 5000),

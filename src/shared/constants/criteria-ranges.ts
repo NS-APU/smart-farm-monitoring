@@ -2,7 +2,7 @@
  * 判断基準の編集（SC-13）の、スライダーの範囲の目安（指標ごと）。
  * 閾値の入力を助ける目安で、保存できる値の範囲ではない（保存の検証は、`schemas/criteria.ts`。率〔%〕だけ 0〜100）。
  * 範囲外の値は、数値の欄に入力でき、スライダーの範囲は、その値を含むように広げる。
- * 数値は、運用の様子から決めた仮の値（既定の閾値の 2〜3 倍を目安）。評価関係者に確認する（Q-007）。
+ * 数値は、確認の記入をもとに確定した。次の指標だけは、単位の見直し待ちで、現状の値のまま（仮の値）: 緊急停止頻度・ヒヤリハット頻度。
  */
 
 import { requireInputStep } from './input-steps.ts';
@@ -15,8 +15,13 @@ export interface ThresholdSliderRange {
 }
 
 /** 範囲の目安。刻みは、データ入力と判断基準の編集で共通の定義（`input-steps.ts`）。 */
-function range(indicator: string, min: number, max: number): ThresholdSliderRange {
-  return { min, max, step: requireInputStep(indicator) };
+function range(
+  indicator: string,
+  min: number,
+  max: number,
+  stepKey: string = indicator,
+): ThresholdSliderRange {
+  return { min, max, step: requireInputStep(stepKey) };
 }
 
 const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
@@ -30,11 +35,11 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   availabilityPercent: range('availabilityPercent', 0, 100),
   dataCoveragePercent: range('dataCoveragePercent', 0, 100),
   humidityPercent: range('humidityPercent', 0, 100),
-  // 時間・回数・頻度
-  averageSecondsPerFruit: range('averageSecondsPerFruit', 0, 300),
+  // 時間・回数・頻度（緊急停止頻度・ヒヤリハット頻度は、仮の値）
+  averageSecondsPerFruit: range('averageSecondsPerFruit', 0, 1800),
   mttrHours: range('mttrHours', 0, 48),
-  mtbfHours: range('mtbfHours', 0, 2000),
-  operationStepCount: range('operationStepCount', 0, 30),
+  mtbfHours: range('mtbfHours', 0, 10000),
+  operationStepCount: range('operationStepCount', 0, 100),
   operationMinutes: range('operationMinutes', 0, 120),
   emergencyStopPerHour: range('emergencyStopPerHour', 0, 0.2),
   nearMissPerHour: range('nearMissPerHour', 0, 1),

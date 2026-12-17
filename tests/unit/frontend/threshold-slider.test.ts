@@ -21,7 +21,7 @@ describe('スライダーの範囲', () => {
     expect(thresholdSliderRange('temperatureCelsius', [0, 10, 25, 35])).toEqual({
       min: -10,
       max: 50,
-      step: 0.5,
+      step: 0.1,
     });
     expect(thresholdSliderRange('overallSatisfaction', [4, 3])).toEqual({
       min: 1,
@@ -33,14 +33,14 @@ describe('スライダーの範囲', () => {
   it('入力の値が範囲の外にあるときは、その値を含むように、目盛りの単位で広げる（上にも下にも）', () => {
     expect(thresholdSliderRange('temperatureCelsius', [0, 10, 25, 62.2])).toMatchObject({
       min: -10,
-      max: 62.5,
+      max: 62.2,
     });
     expect(thresholdSliderRange('temperatureCelsius', [-23, 10])).toMatchObject({
       min: -23,
       max: 50,
     });
     expect(thresholdSliderRange('co2Ppm', [200, 800, 1000, 5001])).toMatchObject({
-      max: 5050,
+      max: 5010,
     });
   });
 
@@ -48,12 +48,12 @@ describe('スライダーの範囲', () => {
     expect(thresholdSliderRange('humidityPercent', [Number.NaN, 40])).toEqual({
       min: 0,
       max: 100,
-      step: 1,
+      step: 0.1,
     });
     expect(thresholdSliderRange('humidityPercent', [Number.NaN])).toEqual({
       min: 0,
       max: 100,
-      step: 1,
+      step: 0.1,
     });
     expect(thresholdSliderRange('humidityPercent', [Number.POSITIVE_INFINITY, 40]).max).toBe(100);
   });

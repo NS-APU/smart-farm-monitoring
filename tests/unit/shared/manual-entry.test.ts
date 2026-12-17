@@ -90,7 +90,7 @@ describe('自動取り込みの項目を、手動でも入力できる（予備�
     expect(harvest(-1)).toHaveLength(1);
   });
 
-  describe('1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒）', () => {
+  describe('1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒）', () => {
     const perFruit = (value: number) =>
       validateManualEntry(
         draft({ category: 'HARVEST', items: { harvestSecondsPerFruit: value } }),
@@ -98,24 +98,24 @@ describe('自動取り込みの項目を、手動でも入力できる（予備�
       );
 
     it('説明に、手動入力の範囲を示す', () => {
-      expect(describeRange(item('harvestSecondsPerFruit'))).toBe('0以上300以下の数値');
+      expect(describeRange(item('harvestSecondsPerFruit'))).toBe('0以上1800以下の数値');
     });
 
-    it.each([0, 0.1, 300])('%s 秒は有効（境界を含む）', (value) => {
+    it.each([0, 0.1, 1800])('%s 秒は有効（境界を含む）', (value) => {
       expect(perFruit(value)).toEqual([]);
     });
 
-    it.each([-0.1, 300.1, 3600])('%s 秒は、手動入力の範囲外（範囲を示すエラー）', (value) => {
+    it.each([-0.1, 1800.1, 3600])('%s 秒は、手動入力の範囲外（範囲を示すエラー）', (value) => {
       expect(perFruit(value)).toEqual([
         {
           name: 'items.harvestSecondsPerFruit',
-          message: '1果実あたりの収穫時間は0以上300以下の数値で指定してください。',
+          message: '1果実あたりの収穫時間は0以上1800以下の数値で指定してください。',
         },
       ]);
     });
 
     it('データとしての上限（3,600 秒）は、別に保つ（項目の定義）', () => {
-      expect(item('harvestSecondsPerFruit')).toMatchObject({ max: 3600, manualMax: 300 });
+      expect(item('harvestSecondsPerFruit')).toMatchObject({ max: 3600, manualMax: 1800 });
     });
   });
 });
