@@ -2,7 +2,7 @@
 
 目的: 観点（[viewpoint-overview.md](./viewpoint-overview.md)）の評価に共通する、ステータスの区分、判定の組み合わせ方、データが足りない場合の扱い、短期・長期の視点、診断メッセージの付け方を定める。観点ごとのメトリクスと判断基準は、各観点の文書を参照する。
 
-> 本書の数値・ルールは、構想時のプロトタイピング要件（`work/functional.requirements.md`）を元にした**暫定の方針**で、運用しながら、評価関係者に確認して見直す（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[open-questions.md](../requirements/open-questions.md) の Q-007）。
+> 本書の数値・ルールは、構想時のプロトタイピング要件（`work/functional.requirements.md`）を元にした**暫定の方針**で、運用しながら見直す。ただし、判断基準の閾値の既定値は、昨年度の評価部隊が調査し、一般論から推定した値で、実態と合わないときは、判断基準の変更（FR-5.7）で合わせる（決定。[ADR-0017](../adr/0017-evaluation-rules.md)。[open-questions.md](../requirements/open-questions.md) の Q-007）。
 
 ## 1. 評価する観点
 
