@@ -40,7 +40,7 @@ describe('スライダーの範囲の目安は、すべての既定の判断基�
   it('範囲の目安がない指標は、undefined を返す', () => {
     expect(findThresholdSliderRange('unknownMetric')).toBeUndefined();
   });
-  it('範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度・経済生産性・総合満足度・温度の範囲は、確認待ちで現状の値）', () => {
+  it('範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度・経済生産性・総合満足度は、確認待ちで現状の値）', () => {
     const ranges = {
       averageSecondsPerFruit: { min: 0, max: 1800, step: 0.1 },
       mttrHours: { min: 0, max: 48, step: 0.01 },
