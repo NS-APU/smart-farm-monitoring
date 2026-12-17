@@ -2,8 +2,7 @@
  * 判断基準の編集（SC-13）の、スライダーの範囲の目安（指標ごと）。
  * 閾値の入力を助ける目安で、保存できる値の範囲ではない（保存の検証は、`schemas/criteria.ts`。率〔%〕だけ 0〜100）。
  * 範囲外の値は、数値の欄に入力でき、スライダーの範囲は、その値を含むように広げる。
- * 数値は、確認の記入をもとに確定した。次の指標だけは、確認待ちで、現状の値のまま（仮の値）:
- * 緊急停止頻度・ヒヤリハット頻度（単位の見直し待ち）、経済生産性・総合満足度（記入の確認待ち）。
+ * 数値は、確認の記入をもとに確定した。次の指標だけは、単位の見直し待ちで、現状の値のまま（仮の値）: 緊急停止頻度・ヒヤリハット頻度。
  */
 
 import { requireInputStep } from './input-steps.ts';
@@ -44,7 +43,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   operationMinutes: range('operationMinutes', 0, 120),
   emergencyStopPerHour: range('emergencyStopPerHour', 0, 0.2),
   nearMissPerHour: range('nearMissPerHour', 0, 1),
-  // 経済生産性・満足度（仮の値）
+  // 経済生産性・満足度
   economicProductivity: range('economicProductivity', 0, 3),
   overallSatisfaction: range('overallSatisfaction', 1, 5),
   // 環境の値

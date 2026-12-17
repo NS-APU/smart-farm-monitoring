@@ -2,7 +2,7 @@
  * データ入力（SC-06）の、スライダーの範囲の目安（項目ごと）。
  * 入力を助ける目安で、保存できる値の範囲ではない（保存の検証は、`items.ts` の最小・最大〔手動入力の上限〕）。
  * 目安を超える値は、数値の欄に入力でき、スライダーの範囲は、その値を含むように広がる（ただし、保存できる上限は超えない）。
- * 数値は、確認の記入をもとに確定した。ロボットコスト・人件費だけは、単位（円／時間か円／期間か）の確認待ちで、現状の値のまま（仮の値）。
+ * 数値は、確認の記入をもとに確定した（ロボットコスト・人件費は、単位を円／時間のままにして、現状の範囲で確定）。
  * 手動入力できる数値の項目は、すべて、ここに定義する（`entry-ranges.test.ts` が、漏れ・保存できる範囲との食い違いを確認する）。
  */
 
@@ -36,7 +36,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   // 安全情報
   emergencyStopCount: range('emergencyStopCount', 0, 1000),
   nearMissCount: range('nearMissCount', 0, 1000),
-  // コスト情報（ロボットコスト・人件費は、仮の値）
+  // コスト情報
   robotCostYenPerHour: range('robotCostYenPerHour', 0, 10000),
   laborCostYenPerHour: range('laborCostYenPerHour', 0, 5000),
   maintenanceCostYen: range('maintenanceCostYen', 0, 10000000),
