@@ -1,6 +1,6 @@
 {
   "name": "smart-farm-monitoring",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "いちご収穫ロボット・スマートハウス向け稼働モニタリング基盤",
   "type": "module",
