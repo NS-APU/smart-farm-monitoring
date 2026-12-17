@@ -63,8 +63,8 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
     renderInput(OPEN_RANGE, '3');
 
     const slider = screen.getByRole<HTMLInputElement>('slider');
-    expect([slider.min, slider.max]).toEqual(['0', '20']);
-    expect(screen.getByTestId('entry-slider-meta').textContent).toBe('範囲: 0〜20回');
+    expect([slider.min, slider.max]).toEqual(['0', '1000']);
+    expect(screen.getByTestId('entry-slider-meta').textContent).toBe('範囲: 0〜1000回');
   });
 
   it('保存できる範囲（最小・上限）の中に、スライダーの範囲を収める。目安を超える値でも、上限は超えない', () => {
@@ -140,13 +140,13 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       expect(narrow).toContain('min-width: 40px');
     });
 
-    it('矢印のボタンで、項目の刻み（湿度は 1）ずつ増減する', () => {
+    it('矢印のボタンで、項目の刻み（湿度は 0.1）ずつ増減する', () => {
       const onChange = renderInput(HUMIDITY, '60');
 
       fireEvent.click(screen.getByRole('button', { name: '湿度を刻みずつ増やす' }));
-      expect(onChange).toHaveBeenLastCalledWith('61');
+      expect(onChange).toHaveBeenLastCalledWith('60.1');
       fireEvent.click(screen.getByRole('button', { name: '湿度を刻みずつ減らす' }));
-      expect(onChange).toHaveBeenLastCalledWith('59');
+      expect(onChange).toHaveBeenLastCalledWith('59.9');
     });
 
     it('数値の欄の上下キーで、刻みずつ増減する（ページのスクロールは止める）', () => {
@@ -154,9 +154,9 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       const input = screen.getByRole('textbox');
 
       expect(fireEvent.keyDown(input, { key: 'ArrowUp' })).toBe(false);
-      expect(onChange).toHaveBeenLastCalledWith('61');
+      expect(onChange).toHaveBeenLastCalledWith('60.1');
       fireEvent.keyDown(input, { key: 'ArrowDown' });
-      expect(onChange).toHaveBeenLastCalledWith('59');
+      expect(onChange).toHaveBeenLastCalledWith('59.9');
       onChange.mockClear();
       expect(fireEvent.keyDown(input, { key: 'ArrowLeft' })).toBe(true);
       expect(onChange).not.toHaveBeenCalled();

@@ -1836,11 +1836,11 @@ describe('データ入力: 数値の項目の、スライダー', () => {
     await openFailure();
 
     const count = slider('故障回数のスライダー');
-    expect([count.min, count.max, count.step]).toEqual(['0', '20', '1']);
+    expect([count.min, count.max, count.step]).toEqual(['0', '1000', '1']);
     const minutes = slider('復旧に要した時間のスライダー');
-    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '480', '5']);
+    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '1440', '1']);
     const metas = within(screen.getByTestId('entry-items')).getAllByTestId('entry-slider-meta');
-    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜20回', '範囲: 0〜480分']);
+    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜1000回', '範囲: 0〜1440分']);
     expect(screen.getByText('0以上の整数')).toBeDefined();
     // 数値の欄は、これまでどおり、ラベル（単位つき）で 1 つだけ見つかる
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');

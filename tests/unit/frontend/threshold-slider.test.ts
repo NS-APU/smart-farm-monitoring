@@ -40,7 +40,7 @@ describe('スライダーの範囲', () => {
       max: 50,
     });
     expect(thresholdSliderRange('co2Ppm', [200, 800, 1000, 5001])).toMatchObject({
-      max: 5050,
+      max: 5010,
     });
   });
 
@@ -48,12 +48,12 @@ describe('スライダーの範囲', () => {
     expect(thresholdSliderRange('humidityPercent', [Number.NaN, 40])).toEqual({
       min: 0,
       max: 100,
-      step: 1,
+      step: 0.1,
     });
     expect(thresholdSliderRange('humidityPercent', [Number.NaN])).toEqual({
       min: 0,
       max: 100,
-      step: 1,
+      step: 0.1,
     });
     expect(thresholdSliderRange('humidityPercent', [Number.POSITIVE_INFINITY, 40]).max).toBe(100);
   });

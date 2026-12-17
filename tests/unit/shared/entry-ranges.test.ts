@@ -52,18 +52,18 @@ describe('データ入力のスライダーの範囲の目安', () => {
       operationMinutes: 1,
       operationStepCount: 1,
       operationErrorCount: 1,
-      harvestCount: 10,
-      harvestSecondsPerFruit: 1,
-      harvestAttemptCount: 10,
-      harvestSuccessCount: 10,
+      harvestCount: 1,
+      harvestSecondsPerFruit: 0.1,
+      harvestAttemptCount: 1,
+      harvestSuccessCount: 1,
       damagedFruitCount: 1,
       misrecognitionCount: 1,
       wrongHarvestCount: 1,
       missedFruitCount: 1,
-      operatingHours: 0.5,
-      standbyHours: 0.5,
-      harvestOperatingHours: 0.5,
-      travelStoppedHours: 0.5,
+      operatingHours: 0.01,
+      standbyHours: 0.01,
+      harvestOperatingHours: 0.01,
+      travelStoppedHours: 0.01,
       emergencyStopCount: 1,
       nearMissCount: 1,
       robotCostYenPerHour: 100,
@@ -71,11 +71,11 @@ describe('データ入力のスライダーの範囲の目安', () => {
       maintenanceCostYen: 1000,
       electricityCostYen: 100,
       failureCount: 1,
-      recoveryMinutes: 5,
-      temperatureCelsius: 0.5,
-      humidityPercent: 1,
-      illuminanceLux: 1000,
-      co2Ppm: 50,
+      recoveryMinutes: 1,
+      temperatureCelsius: 0.1,
+      humidityPercent: 0.1,
+      illuminanceLux: 10,
+      co2Ppm: 10,
     };
 
     expect(
@@ -83,5 +83,45 @@ describe('データ入力のスライダーの範囲の目安', () => {
         Object.keys(steps).map((itemKey) => [itemKey, findEntrySliderRange(itemKey)?.step]),
       ),
     ).toEqual(steps);
+  });
+  it('範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費・1 果実あたりの収穫時間の最大は、確認待ちで現状の値）', () => {
+    const ranges = {
+      operationMinutes: [0, 120],
+      operationStepCount: [0, 100],
+      operationErrorCount: [0, 100],
+      harvestCount: [0, 10000],
+      harvestSecondsPerFruit: [0, 300],
+      harvestAttemptCount: [0, 20000],
+      harvestSuccessCount: [0, 20000],
+      misrecognitionCount: [0, 10000],
+      damagedFruitCount: [0, 10000],
+      wrongHarvestCount: [0, 10000],
+      missedFruitCount: [0, 10000],
+      operatingHours: [0, 24],
+      standbyHours: [0, 24],
+      harvestOperatingHours: [0, 24],
+      travelStoppedHours: [0, 24],
+      emergencyStopCount: [0, 1000],
+      nearMissCount: [0, 1000],
+      robotCostYenPerHour: [0, 10000],
+      laborCostYenPerHour: [0, 5000],
+      maintenanceCostYen: [0, 10000000],
+      electricityCostYen: [0, 10000000],
+      failureCount: [0, 1000],
+      recoveryMinutes: [0, 1440],
+      temperatureCelsius: [-20, 60],
+      humidityPercent: [0, 100],
+      illuminanceLux: [0, 100000],
+      co2Ppm: [0, 5000],
+    };
+
+    expect(
+      Object.fromEntries(
+        Object.keys(ranges).map((itemKey) => {
+          const range = findEntrySliderRange(itemKey);
+          return [itemKey, [range?.min, range?.max]];
+        }),
+      ),
+    ).toEqual(ranges);
   });
 });
