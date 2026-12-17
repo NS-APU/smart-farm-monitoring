@@ -162,7 +162,7 @@ describe('データ入力の数値の項目（EntryValueInput）', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('刻みの倍数でない値からも、刻みずつ増減する。小数の刻み（温度 0.5）の誤差は出さない', () => {
+    it('刻みの倍数でない値からも、刻みずつ増減する。小数の刻み（0.5）の誤差は出さない', () => {
       expect(stepEntryValue('60.3', 1, 0.5, HUMIDITY)).toBe('60.8');
       expect(stepEntryValue('0.1', 1, 0.2, HUMIDITY)).toBe('0.3');
       expect(stepEntryValue('13', 1, 10, OPEN_RANGE)).toBe('23');

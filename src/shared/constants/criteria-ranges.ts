@@ -47,8 +47,8 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   // 経済生産性・満足度（仮の値）
   economicProductivity: range('economicProductivity', 0, 3),
   overallSatisfaction: range('overallSatisfaction', 1, 5),
-  // 環境の値（温度は、仮の値。刻みも、データ入力の温度とは別）
-  temperatureCelsius: range('temperatureCelsius', -10, 50, 'criteriaTemperatureCelsius'),
+  // 環境の値（温度の範囲は、仮の値）
+  temperatureCelsius: range('temperatureCelsius', -10, 50),
   illuminanceLux: range('illuminanceLux', 0, 100000),
   co2Ppm: range('co2Ppm', 0, 5000),
 };

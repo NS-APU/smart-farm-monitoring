@@ -1083,7 +1083,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     ).toContainText('注意');
   });
 
-  test('キーボード（矢印キー・Home・End）でも、スライダーを操作できる。目盛り（0.5）ごとに動く', async ({
+  test('キーボード（矢印キー・Home・End）でも、スライダーを操作できる。目盛り（0.1）ごとに動く', async ({
     page,
     request,
   }) => {
@@ -1096,7 +1096,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(card(page, 'temperatureCelsius').getByLabel('異常上限（以上で異常）')).toHaveValue(
-      '36',
+      '35.2',
     );
     await page.keyboard.press('End');
     await expect(card(page, 'temperatureCelsius').getByLabel('異常上限（以上で異常）')).toHaveValue(
@@ -1144,13 +1144,13 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       expect(Math.abs(box.height - (labelBox?.height ?? 0))).toBeLessThanOrEqual(1);
     }
 
-    // 温度の刻みは 0.5（データ入力の温度と同じ）。スライダーも連動する
+    // 温度の刻みは 0.1（データ入力の温度と同じ）。スライダーも連動する
     await temperature.getByRole('button', { name: '異常上限を刻みずつ増やす' }).click();
-    await expect(upperLimit).toHaveValue('35.5');
-    await expect(slider(page, 'temperatureCelsius', '異常上限のスライダー')).toHaveValue('35.5');
+    await expect(upperLimit).toHaveValue('35.1');
+    await expect(slider(page, 'temperatureCelsius', '異常上限のスライダー')).toHaveValue('35.1');
     await upperLimit.press('ArrowDown');
     await upperLimit.press('ArrowDown');
-    await expect(upperLimit).toHaveValue('34.5');
+    await expect(upperLimit).toHaveValue('34.9');
   });
 
   test('数値の欄のステッパーは、率（%）の閾値を、0〜100 の外へ増減しない', async ({

@@ -14,8 +14,8 @@ import { getDefaultCriteria } from '../../../src/shared/constants/default-criter
  */
 describe('数値の入力の刻みの共有の定義', () => {
   it('同じ項目（データ入力の項目と、同じ値を表す判断基準の指標）は、同じ刻みである', () => {
-    // 温度は、判断基準の範囲が確認待ち（現状の刻みのまま）のため、対象に含めない
     const pairs = [
+      ['temperatureCelsius', 'temperatureCelsius'],
       ['humidityPercent', 'humidityPercent'],
       ['illuminanceLux', 'illuminanceLux'],
       ['co2Ppm', 'co2Ppm'],
@@ -34,16 +34,15 @@ describe('数値の入力の刻みの共有の定義', () => {
     }
   });
 
-  it('データ入力・判断基準の編集の範囲の刻みは、すべて、共有の定義と同じ（判断基準の温度は、確認待ちの別の定義）', () => {
+  it('データ入力・判断基準の編集の範囲の刻みは、すべて、共有の定義と同じ', () => {
     for (const key of inputStepKeys()) {
-      const criteriaStepKey = key === 'temperatureCelsius' ? 'criteriaTemperatureCelsius' : key;
       const entry = findEntrySliderRange(key);
       if (entry !== undefined) {
         expect(entry.step, key).toBe(findInputStep(key));
       }
       const criteria = findThresholdSliderRange(key);
       if (criteria !== undefined) {
-        expect(criteria.step, key).toBe(findInputStep(criteriaStepKey));
+        expect(criteria.step, key).toBe(findInputStep(key));
       }
     }
   });
@@ -95,8 +94,8 @@ describe('数値の入力の刻みの共有の定義', () => {
     expect(findInputStep('toString')).toBeUndefined();
     expect(() => requireInputStep('unknownMetric')).toThrow('unknownMetric');
   });
-  it('判断基準の温度の刻みは、確認待ちで 0.5 のまま。データ入力の温度は 0.1', () => {
-    expect(findThresholdSliderRange('temperatureCelsius')?.step).toBe(0.5);
+  it('判断基準の温度の刻みは、データ入力の温度と同じ 0.1', () => {
+    expect(findThresholdSliderRange('temperatureCelsius')?.step).toBe(0.1);
     expect(findEntrySliderRange('temperatureCelsius')?.step).toBe(0.1);
   });
 });

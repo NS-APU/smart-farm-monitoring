@@ -495,7 +495,7 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
     const temperature = criterion('temperatureCelsius');
     expect(within(temperature).getAllByRole('slider')).toHaveLength(4);
     const lower = slider('temperatureCelsius', '異常下限のスライダー');
-    expect([lower.min, lower.max, lower.step, lower.value]).toEqual(['-10', '50', '0.5', '5']);
+    expect([lower.min, lower.max, lower.step, lower.value]).toEqual(['-10', '50', '0.1', '5']);
     expect(slider('humidityPercent', '注意開始値のスライダー').max).toBe('100');
     // 数値の欄は、これまでどおり、ラベルで 1 つだけ見つかる
     expect(numberField('temperatureCelsius', '異常下限（未満で異常）（℃）').value).toBe('5');
@@ -538,15 +538,15 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
     });
   });
 
-  it('小数の目盛り（0.5）でも、数値の欄に、浮動小数点の誤差のない値を入れる', async () => {
+  it('小数の目盛り（0.1）でも、数値の欄に、浮動小数点の誤差のない値を入れる', async () => {
     renderApp(PATH, ROUTE);
     await screen.findByTestId('criteria-state');
 
     fireEvent.change(slider('temperatureCelsius', '正常上限のスライダー'), {
-      target: { value: '30.5' },
+      target: { value: '30.1' },
     });
 
-    expect(numberField('temperatureCelsius', '正常上限（未満で正常）').value).toBe('30.5');
+    expect(numberField('temperatureCelsius', '正常上限（未満で正常）').value).toBe('30.1');
   });
 
   it('数値の欄に入力すると、スライダーが連動する。数値として読めない間は、スライダーは最小の位置で、変更後は「—」', async () => {

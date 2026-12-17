@@ -21,7 +21,7 @@ describe('スライダーの範囲', () => {
     expect(thresholdSliderRange('temperatureCelsius', [0, 10, 25, 35])).toEqual({
       min: -10,
       max: 50,
-      step: 0.5,
+      step: 0.1,
     });
     expect(thresholdSliderRange('overallSatisfaction', [4, 3])).toEqual({
       min: 1,
@@ -33,7 +33,7 @@ describe('スライダーの範囲', () => {
   it('入力の値が範囲の外にあるときは、その値を含むように、目盛りの単位で広げる（上にも下にも）', () => {
     expect(thresholdSliderRange('temperatureCelsius', [0, 10, 25, 62.2])).toMatchObject({
       min: -10,
-      max: 62.5,
+      max: 62.2,
     });
     expect(thresholdSliderRange('temperatureCelsius', [-23, 10])).toMatchObject({
       min: -23,
