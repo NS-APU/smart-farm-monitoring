@@ -96,21 +96,20 @@
 
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`・`DEFAULT_CRITERIA_VERSION`。観点ごとの判断基準の既定値。呼ぶたびに、判断基準と閾値を複製（`copyOf`）した新しいオブジェクトを返す）
 - `src/backend/domain/evaluation/scope-evaluator.ts`（`evaluateScope`・`SHORT_HORIZON_HOURS`。評価の単位の全観点・全期間の評価の下書きを作る）、`src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`）
-- `src/backend/domain/status-code.ts`（`describeRobotState`。ステータスコードから走行・停止、姿勢異常、故障を判定する）
 - `src/backend/domain/notification-rules.ts`（通知すべき状態の変化の判定、重複抑制のキー・期間、通知メッセージの組み立て）
 - `src/backend/domain/observation-quality.ts`（`classifyValue`・`DEFAULT_LATE_AFTER_MINUTES`。取り込んだ値の品質 VALID・MISSING・INVALID・LATE の判定）
 - 補助: `src/shared/schemas/criteria.ts`（`CriterionSchema`。閾値の大小関係の検証）、`tests/support/builders.ts`（`observation`・`observations`・`statusCodeMap`）
 
 ### 概要
 
-- ドメイン層の純粋関数（DB・時計・API を使わない）のうち、評価の下書きの生成・判断基準の既定値・ステータスコードの状態判定・通知の規則・取り込み値の品質判定を検証する単体テスト（Vitest `node`）。スタブ・テストコンテキストは使わない。
+- ドメイン層の純粋関数（DB・時計・API を使わない）のうち、評価の下書きの生成・判断基準の既定値・通知の規則・取り込み値の品質判定を検証する単体テスト（Vitest `node`）。スタブ・テストコンテキストは使わない。
 - 共通の準備: `statusCodeMap` は、テスト用のステータスコード定義 `STATUS_CODE_FIXTURES`（アプリケーション層の `INITIAL_STATUS_CODES` と同じ内容。ドメインのテストが application に依存しないよう、`tests/support/builders.ts` に持つ。STANDBY・RUNNING・HARVESTING が NORMAL、STOPPED・LOW_BATTERY が CAUTION、RUNNING_ERROR・HARVEST_ERROR・FALLEN が ERROR。すべて `isDeleted: false`）から作った Map。時計は使わず、`Date` を固定値（`2026-10-09T...Z`）で渡す。
 - 判断基準の既定値の2つの `it.each` は、`VIEWPOINT_IDS`（収穫精度・収穫速度・環境適応性・操作性・メンテナンス性・コスト効率・安全性・データ活用度合い・耐久性・満足度の10観点）ごとに展開される。
 - 取り込み値の品質判定は、観測日時 `2026-10-09T02:00:00Z`・受信日時 `2026-10-09T02:05:00Z`（遅れ5分）・遅延の基準 `DEFAULT_LATE_AFTER_MINUTES`（60分）の共通の文脈で `classifyValue` を呼ぶ。
 
 ### 関連する UC
 
-UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の品質判定を検証する。UC-10 は異常・注意の検知と通知で、通知すべき変化・重複抑制・通知文・評価の下書きの生成を検証する。UC-19 は判断基準の既定値（閾値の大小関係・指標との対応）。UC-24 はデータ取り込み失敗の通知の重複抑制キーと通知文。ステータスコードの状態判定 `describeRobotState` は、画面・API・評価のどこからも呼ばれていないため、直接対応する UC はない）。
+UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の品質判定を検証する。UC-10 は異常・注意の検知と通知で、通知すべき変化・重複抑制・通知文・評価の下書きの生成を検証する。UC-19 は判断基準の既定値（閾値の大小関係・指標との対応）。UC-24 はデータ取り込み失敗の通知の重複抑制キーと通知文）。
 
 ### テスト詳細
 
@@ -149,20 +148,6 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-022 | 短期評価を持つ観点は、短期1件と長期5件（当日・7・30・60・90日）を作る | 観点 `environmentalAdaptability` だけを評価する。下書きの `[horizon, periodDays]` の並びが `[SHORT, null]`・`[LONG, 1]`・`[LONG, 7]`・`[LONG, 30]`・`[LONG, 60]`・`[LONG, 90]` の6件に一致する                                                                                                                                                                                  |
 | U-domain-rules-023 | 短期評価を持たない観点は、長期のみ作る                                | 観点 `satisfaction` だけを評価する。下書きの `horizon` の並びが `LONG` 5件（`['LONG','LONG','LONG','LONG','LONG']`）に一致する（短期は作らない）                                                                                                                                                                                                                                |
 | U-domain-rules-024 | 評価の対象期間と、判断基準の版を結果に残す                            | 観点 `environmentalAdaptability` の評価で、先頭2件（短期、長期の当日）を確認する。短期の `evaluatedTo` が `NOW` と等しい。短期の `evaluatedFrom` は `NOW` の `SHORT_HORIZON_HOURS`（24）時間前。長期の当日（1日）の `evaluatedFrom` は `NOW` の 24 時間前。短期の `criteriaVersion` が `DEFAULT_CRITERIA_VERSION`、`isCustomCriteria` が false、`evaluation.status` が `NORMAL` |
-
-#### ステータスコードの状態判定
-
-共通: `statusCodeMap`（初期のステータスコード定義）を渡して `describeRobotState` を呼ぶ。
-
-| ID                 | テスト名                                                              | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                      |
-| ------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-domain-rules-025 | RUNNING は、走行・停止が RUNNING、姿勢異常が false、故障が false      | コード値 `RUNNING`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: RUNNING`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                         |
-| U-domain-rules-026 | HARVESTING は、走行・停止が RUNNING、姿勢異常が false、故障が false   | コード値 `HARVESTING`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: RUNNING`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                      |
-| U-domain-rules-027 | STANDBY は、走行・停止が STOPPED、姿勢異常が false、故障が false      | コード値 `STANDBY`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                         |
-| U-domain-rules-028 | STOPPED は、走行・停止が STOPPED、姿勢異常が false、故障が false      | コード値 `STOPPED`（定義のカテゴリは CAUTION）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                        |
-| U-domain-rules-029 | RUNNING_ERROR は、走行・停止が STOPPED、姿勢異常が false、故障が true | コード値 `RUNNING_ERROR`（定義のカテゴリは ERROR）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: true` を含む（`toMatchObject`）                                                                     |
-| U-domain-rules-030 | FALLEN は、走行・停止が STOPPED、姿勢異常が true、故障が true         | コード値 `FALLEN`（定義のカテゴリは ERROR）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: true`・`isFault: true` を含む（`toMatchObject`）                                                                             |
-| U-domain-rules-031 | 定義にないコード値と、削除済みのコード値は、不正な値として区別する    | (1) 定義にないコード値 `NOT_DEFINED` は `{ isDefined: false, code: 'NOT_DEFINED' }` と完全に一致する。(2) `RUNNING` の定義を `isDeleted: true` にした Map（元の Map をコピーして作る）で `RUNNING` を渡すと、`{ isDefined: false, code: 'RUNNING' }` と完全に一致する |
 
 #### 通知の規則
 

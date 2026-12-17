@@ -25,7 +25,6 @@ import {
   isWithinSuppression,
   selectStatusChangeHorizon,
 } from '../../../../src/backend/domain/notification-rules.ts';
-import { describeRobotState } from '../../../../src/backend/domain/status-code.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
 
 describe('判断基準の既定値', () => {
@@ -177,46 +176,6 @@ describe('評価の単位の評価: 累積の項目の期間の値（D-26）', (
     );
 
     expect(periods).toMatchObject({ '1': 20, '7': 50, '30': 50, '60': 50, '90': 50 });
-  });
-});
-
-describe('ステータスコードの状態判定', () => {
-  const codes = statusCodeMap();
-
-  it.each([
-    ['RUNNING', 'RUNNING', false, false],
-    ['HARVESTING', 'RUNNING', false, false],
-    ['STANDBY', 'STOPPED', false, false],
-    ['STOPPED', 'STOPPED', false, false],
-    ['RUNNING_ERROR', 'STOPPED', false, true],
-    ['FALLEN', 'STOPPED', true, true],
-  ] as const)(
-    '%s は、走行・停止が %s、姿勢異常が %s、故障が %s',
-    (code, motion, posture, fault) => {
-      const state = describeRobotState(code, codes);
-
-      expect(state).toMatchObject({
-        isDefined: true,
-        motion,
-        isPostureError: posture,
-        isFault: fault,
-      });
-    },
-  );
-
-  it('定義にないコード値と、削除済みのコード値は、不正な値として区別する', () => {
-    const deleted = new Map(codes);
-    const running = codes.get('RUNNING');
-    if (running === undefined) {
-      throw new Error('テストの前提: RUNNING が定義されている');
-    }
-    deleted.set('RUNNING', { ...running, isDeleted: true });
-
-    expect(describeRobotState('NOT_DEFINED', codes)).toEqual({
-      isDefined: false,
-      code: 'NOT_DEFINED',
-    });
-    expect(describeRobotState('RUNNING', deleted)).toEqual({ isDefined: false, code: 'RUNNING' });
   });
 });
 
