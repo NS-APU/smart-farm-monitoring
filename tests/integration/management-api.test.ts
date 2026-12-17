@@ -182,8 +182,8 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     ],
     ['カテゴリが存在しない', { category: 'UNKNOWN' }, 400, 'category'],
     [
-      '1 果実あたりの収穫時間が、手動入力の上限（300 秒）を超える',
-      { category: 'HARVEST', items: { harvestSecondsPerFruit: 300.1 } },
+      '1 果実あたりの収穫時間が、手動入力の上限（1800 秒）を超える',
+      { category: 'HARVEST', items: { harvestSecondsPerFruit: 1800.1 } },
       400,
       'items.harvestSecondsPerFruit',
     ],
@@ -236,7 +236,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     expect(response.status).toBe(status);
   });
 
-  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（300 秒）も保存できる', async () => {
+  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（1800 秒）も保存できる', async () => {
     const context = await withEquipment();
 
     const operation = await createEntry(
@@ -255,12 +255,12 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
       context,
       entryBody({
         category: 'HARVEST',
-        items: { harvestCount: 120, harvestSecondsPerFruit: 300 },
+        items: { harvestCount: 120, harvestSecondsPerFruit: 1800 },
       }),
     );
 
     expect(operation.entry.category).toBe('OPERATION');
-    expect(harvest.entry.items).toEqual({ harvestCount: 120, harvestSecondsPerFruit: 300 });
+    expect(harvest.entry.items).toEqual({ harvestCount: 120, harvestSecondsPerFruit: 1800 });
     const stored = (
       await context.container.repositories.observations.query(
         { equipmentIds: [ROBOT_ID] },

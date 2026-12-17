@@ -150,7 +150,7 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     valueType: 'number',
     min: 0,
     max: 3600,
-    manualMax: 300,
+    manualMax: 1800,
     aggregation: 'LEVEL',
     origins: BOTH,
   },

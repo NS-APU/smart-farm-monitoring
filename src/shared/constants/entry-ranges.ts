@@ -2,8 +2,7 @@
  * データ入力（SC-06）の、スライダーの範囲の目安（項目ごと）。
  * 入力を助ける目安で、保存できる値の範囲ではない（保存の検証は、`items.ts` の最小・最大〔手動入力の上限〕）。
  * 目安を超える値は、数値の欄に入力でき、スライダーの範囲は、その値を含むように広がる（ただし、保存できる上限は超えない）。
- * 数値は、確認の記入をもとに確定した。次の項目だけは、確認待ちで、現状の値のまま（仮の値）:
- * ロボットコスト・人件費（単位が円／時間か円／期間かの確認待ち）、1 果実あたりの収穫時間の最大（手動入力の上限の見直し待ち）。
+ * 数値は、確認の記入をもとに確定した。ロボットコスト・人件費だけは、単位（円／時間か円／期間か）の確認待ちで、現状の値のまま（仮の値）。
  * 手動入力できる数値の項目は、すべて、ここに定義する（`entry-ranges.test.ts` が、漏れ・保存できる範囲との食い違いを確認する）。
  */
 
@@ -22,8 +21,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   operationErrorCount: range('operationErrorCount', 0, 100),
   // 収穫情報
   harvestCount: range('harvestCount', 0, 10000),
-  // 最大は、手動入力の上限（300 秒。`items.ts`）に合わせる。確認の記入は 1800 秒で、上限の見直し待ち（仮の値）
-  harvestSecondsPerFruit: range('harvestSecondsPerFruit', 0, 300),
+  harvestSecondsPerFruit: range('harvestSecondsPerFruit', 0, 1800),
   harvestAttemptCount: range('harvestAttemptCount', 0, 20000),
   harvestSuccessCount: range('harvestSuccessCount', 0, 20000),
   misrecognitionCount: range('misrecognitionCount', 0, 10000),

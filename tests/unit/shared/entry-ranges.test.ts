@@ -84,13 +84,13 @@ describe('データ入力のスライダーの範囲の目安', () => {
       ),
     ).toEqual(steps);
   });
-  it('範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費・1 果実あたりの収穫時間の最大は、確認待ちで現状の値）', () => {
+  it('範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費は、確認待ちで現状の値）', () => {
     const ranges = {
       operationMinutes: [0, 120],
       operationStepCount: [0, 100],
       operationErrorCount: [0, 100],
       harvestCount: [0, 10000],
-      harvestSecondsPerFruit: [0, 300],
+      harvestSecondsPerFruit: [0, 1800],
       harvestAttemptCount: [0, 20000],
       harvestSuccessCount: [0, 20000],
       misrecognitionCount: [0, 10000],
