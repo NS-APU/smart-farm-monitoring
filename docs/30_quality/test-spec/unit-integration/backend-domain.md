@@ -13,6 +13,7 @@
 | U-criteria-ranges-001 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 既定の判断基準の指標は、観点をまたいで、重複を除いて 1 つ以上ある（確認の前提） |
 | U-criteria-ranges-002 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 〈…〉 の 〈…〉: 範囲があり、既定の閾値が、範囲に収まる |
 | U-criteria-ranges-003 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 範囲の目安がない指標は、undefined を返す |
+| U-criteria-ranges-004 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度は、単位の見直し待ちで現状の値） |
 
 ## `tests/unit/backend/domain/daily-harvest.test.ts`
 
@@ -57,27 +58,59 @@
 | U-daily-harvest-029 | mergeDailyHarvestDays: 保存済みの日と、再計算した日の合成 | 保存済みがなければ、再計算した日だけ |
 | U-daily-harvest-030 | mergeDailyHarvestDays: 保存済みの日と、再計算した日の合成 | 引数の配列を書き換えない |
 
+## `tests/unit/backend/domain/diagnostic-message.test.ts`
+
+### 対象のコード
+
+- `src/backend/domain/evaluation/messages.ts`（`buildDiagnosticMessage`。診断メッセージの組み立て）
+- `src/backend/domain/evaluation/engine.ts`（`evaluateHorizon`。指標ごとの値・判定を、メッセージの組み立てに渡す）
+
+### 概要
+
+「注意」「異常」の診断メッセージは、最も悪い指標（メッセージの状態と同じ判定の指標。同じ悪さが複数なら、すべて）を、「原因: …」として先頭に示し、残りの指標を続ける（D-17）。正常は、全指標を並べる。不明は、理由を示す。指標ごとの判定が渡されないときは、指標を並べるだけにする。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-diagnostic-message-001 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 異常: 最も悪い指標を「原因」として先頭に示し、残りの指標を続ける |
+| U-diagnostic-message-002 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 注意: 最も悪い指標が、並びの後ろにあっても、原因として先頭に示す |
+| U-diagnostic-message-003 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 同じ悪さの指標が複数あるときは、すべてを原因として「、」でつなぐ |
+| U-diagnostic-message-004 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 残りの指標がなければ、原因の文だけにする |
+| U-diagnostic-message-005 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | すべての指標が同じ悪さなら、原因にすべてを示し、残りはない |
+| U-diagnostic-message-006 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | カスタムの判断基準の注記は、末尾に付ける（残りがあるとき・ないとき） |
+| U-diagnostic-message-007 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 判定が渡されないときは、これまでどおり、指標を並べるだけにする |
+| U-diagnostic-message-008 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 正常は、判定が渡されても、全指標を並べる（原因は示さない） |
+| U-diagnostic-message-009 | 診断メッセージの組み立て（注意・異常は、最も悪い指標を、原因として先頭に示す） | 不明は、判定が渡されても、理由を示す（原因は示さない） |
+| U-diagnostic-message-010 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | 収穫精度が異常のとき、可販果率（異常）を原因として先頭に示し、認識精度を残りに示す |
+| U-diagnostic-message-011 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | 環境適応性が注意のとき、注意の指標を原因として先頭に示す（残りは、その後ろ） |
+| U-diagnostic-message-012 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | 環境適応性が異常のとき、異常の指標だけを原因に示す（注意の指標は、残りに回す） |
+| U-diagnostic-message-013 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | ステータスコードの指標が最も悪いとき、「ステータス {名称}（{カテゴリ}）」を原因として先頭に示す（異常・注意） |
+| U-diagnostic-message-014 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | 変更した判断基準による判定には、原因のあとに、注記を付ける |
+| U-diagnostic-message-015 | 評価の診断メッセージ（評価エンジンが、指標ごとの判定を渡す） | 正常のメッセージは、全指標を並べる。不明のメッセージは、理由を示す（原因は示さない） |
+
 ## `tests/unit/backend/domain/domain-rules.test.ts`
 
 ### 対象のコード
 
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`・`DEFAULT_CRITERIA_VERSION`。観点ごとの判断基準の既定値。呼ぶたびに `structuredClone` した複製を返す）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`・`DEFAULT_CRITERIA_VERSION`。観点ごとの判断基準の既定値。呼ぶたびに、判断基準と閾値を複製（`copyOf`）した新しいオブジェクトを返す）
 - `src/backend/domain/evaluation/scope-evaluator.ts`（`evaluateScope`・`SHORT_HORIZON_HOURS`。評価の単位の全観点・全期間の評価の下書きを作る）、`src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`）
-- `src/backend/domain/status-code.ts`（`describeRobotState`。ステータスコードから走行・停止、姿勢異常、故障を判定する）
 - `src/backend/domain/notification-rules.ts`（通知すべき状態の変化の判定、重複抑制のキー・期間、通知メッセージの組み立て）
 - `src/backend/domain/observation-quality.ts`（`classifyValue`・`DEFAULT_LATE_AFTER_MINUTES`。取り込んだ値の品質 VALID・MISSING・INVALID・LATE の判定）
 - 補助: `src/shared/schemas/criteria.ts`（`CriterionSchema`。閾値の大小関係の検証）、`tests/support/builders.ts`（`observation`・`observations`・`statusCodeMap`）
 
 ### 概要
 
-- ドメイン層の純粋関数（DB・時計・API を使わない）のうち、評価の下書きの生成・判断基準の既定値・ステータスコードの状態判定・通知の規則・取り込み値の品質判定を検証する単体テスト（Vitest `node`）。スタブ・テストコンテキストは使わない。
+- ドメイン層の純粋関数（DB・時計・API を使わない）のうち、評価の下書きの生成・判断基準の既定値・通知の規則・取り込み値の品質判定を検証する単体テスト（Vitest `node`）。スタブ・テストコンテキストは使わない。
 - 共通の準備: `statusCodeMap` は、テスト用のステータスコード定義 `STATUS_CODE_FIXTURES`（アプリケーション層の `INITIAL_STATUS_CODES` と同じ内容。ドメインのテストが application に依存しないよう、`tests/support/builders.ts` に持つ。STANDBY・RUNNING・HARVESTING が NORMAL、STOPPED・LOW_BATTERY が CAUTION、RUNNING_ERROR・HARVEST_ERROR・FALLEN が ERROR。すべて `isDeleted: false`）から作った Map。時計は使わず、`Date` を固定値（`2026-10-09T...Z`）で渡す。
 - 判断基準の既定値の2つの `it.each` は、`VIEWPOINT_IDS`（収穫精度・収穫速度・環境適応性・操作性・メンテナンス性・コスト効率・安全性・データ活用度合い・耐久性・満足度の10観点）ごとに展開される。
 - 取り込み値の品質判定は、観測日時 `2026-10-09T02:00:00Z`・受信日時 `2026-10-09T02:05:00Z`（遅れ5分）・遅延の基準 `DEFAULT_LATE_AFTER_MINUTES`（60分）の共通の文脈で `classifyValue` を呼ぶ。
 
 ### 関連する UC
 
-UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の品質判定を検証する。UC-10 は異常・注意の検知と通知で、通知すべき変化・重複抑制・通知文・評価の下書きの生成を検証する。UC-19 は判断基準の既定値（閾値の大小関係・指標との対応）。UC-24 はデータ取り込み失敗の通知の重複抑制キーと通知文。ステータスコードの状態判定 `describeRobotState` は、画面・API・評価のどこからも呼ばれていないため、直接対応する UC はない）。
+UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の品質判定を検証する。UC-10 は異常・注意の検知と通知で、通知すべき変化・重複抑制・通知文・評価の下書きの生成を検証する。UC-19 は判断基準の既定値（閾値の大小関係・指標との対応）。UC-24 はデータ取り込み失敗の通知の重複抑制キーと通知文）。
 
 ### テスト詳細
 
@@ -117,23 +150,9 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-023 | 短期評価を持たない観点は、長期のみ作る                                | 観点 `satisfaction` だけを評価する。下書きの `horizon` の並びが `LONG` 5件（`['LONG','LONG','LONG','LONG','LONG']`）に一致する（短期は作らない）                                                                                                                                                                                                                                |
 | U-domain-rules-024 | 評価の対象期間と、判断基準の版を結果に残す                            | 観点 `environmentalAdaptability` の評価で、先頭2件（短期、長期の当日）を確認する。短期の `evaluatedTo` が `NOW` と等しい。短期の `evaluatedFrom` は `NOW` の `SHORT_HORIZON_HOURS`（24）時間前。長期の当日（1日）の `evaluatedFrom` は `NOW` の 24 時間前。短期の `criteriaVersion` が `DEFAULT_CRITERIA_VERSION`、`isCustomCriteria` が false、`evaluation.status` が `NORMAL` |
 
-#### ステータスコードの状態判定
-
-共通: `statusCodeMap`（初期のステータスコード定義）を渡して `describeRobotState` を呼ぶ。
-
-| ID                 | テスト名                                                              | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                      |
-| ------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-domain-rules-025 | RUNNING は、走行・停止が RUNNING、姿勢異常が false、故障が false      | コード値 `RUNNING`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: RUNNING`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                         |
-| U-domain-rules-026 | HARVESTING は、走行・停止が RUNNING、姿勢異常が false、故障が false   | コード値 `HARVESTING`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: RUNNING`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                      |
-| U-domain-rules-027 | STANDBY は、走行・停止が STOPPED、姿勢異常が false、故障が false      | コード値 `STANDBY`（定義のカテゴリは NORMAL）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                         |
-| U-domain-rules-028 | STOPPED は、走行・停止が STOPPED、姿勢異常が false、故障が false      | コード値 `STOPPED`（定義のカテゴリは CAUTION）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: false` を含む（`toMatchObject`）                                                                        |
-| U-domain-rules-029 | RUNNING_ERROR は、走行・停止が STOPPED、姿勢異常が false、故障が true | コード値 `RUNNING_ERROR`（定義のカテゴリは ERROR）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: false`・`isFault: true` を含む（`toMatchObject`）                                                                     |
-| U-domain-rules-030 | FALLEN は、走行・停止が STOPPED、姿勢異常が true、故障が true         | コード値 `FALLEN`（定義のカテゴリは ERROR）を `describeRobotState` に渡す。結果が `isDefined: true`・`motion: STOPPED`・`isPostureError: true`・`isFault: true` を含む（`toMatchObject`）                                                                             |
-| U-domain-rules-031 | 定義にないコード値と、削除済みのコード値は、不正な値として区別する    | (1) 定義にないコード値 `NOT_DEFINED` は `{ isDefined: false, code: 'NOT_DEFINED' }` と完全に一致する。(2) `RUNNING` の定義を `isDeleted: true` にした Map（元の Map をコピーして作る）で `RUNNING` を渡すと、`{ isDefined: false, code: 'RUNNING' }` と完全に一致する |
-
 #### 通知の規則
 
-共通: 通知すべき状態の変化は `isNotifiableTransition(直前, 新しい状態)`（直前は null か最終ステータス）で判定し、新しい状態が CAUTION か ERROR で、かつ直前と異なるときだけ true。
+共通: `src/backend/domain/notification-rules.ts` の、通知の単位（`isStatusChangeNotificationUnit`）・重複抑制のキー（`buildStatusChangeDedupKey`・`buildIngestionFailureDedupKey`）・抑制の期間（`isWithinSuppression`）・通知の文面（`buildStatusChangeMessage`・`buildIngestionFailureMessage`）・評価の種類の選び方（`selectStatusChangeHorizon`）を検証する。状態の変化を通知するかの判定（`isNotifiableStatusChange`）は、`status-change-notification.test.ts` の節で扱う。
 
 | ID                 | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                             |
 | ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -177,7 +196,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-068 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「期間の評価」だけが、通知するステータスなら、「期間の評価」（「現在」が、より良い・不明のとき） |
 | U-domain-rules-069 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「現在」と「期間の評価」が同じ悪さのときは、「現在」を選ぶ（推奨アクションの帯と同じ） |
 | U-domain-rules-070 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「現在」を持たない観点（短期の結果がない）は、常に「期間の評価」 |
-| U-domain-rules-071 | 取り込んだ値の品質の判定 | 1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い） |
+| U-domain-rules-071 | 取り込んだ値の品質の判定 | 1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 1800 秒より広い） |
 | U-domain-rules-072 | 取り込んだ値の品質の判定 | 範囲の境界値（〈…〉）は有効にする（D-10） |
 | U-domain-rules-073 | 取り込んだ値の品質の判定 | 未来の許容は、設定値で変えられる（既定 5 分。ちょうどは許容。D-13） |
 
@@ -599,7 +618,7 @@ Web Push の配信の規則（ADR-0019 の D-38）の単体テスト。 配信�
 
 ### 概要
 
-保存済みの評価結果の再判定（`rejudgeStatus`。SC-13-2。判断基準の影響のプレビュー）。 検証: 「閾値 A で評価した結果のメトリクスを、閾値 B で再判定した結果」と「閾値 B で評価した結果」が、一致すること。 （プレビューと実際の評価で、判定のロジックが 1 か所であることの確認）
+保存済みの評価結果の再判定（`rejudgeStatus`。SC-13-2。判断基準の影響のプレビュー）。 検証: 「閾値 A で評価した結果のメトリクスを、閾値 B で再判定した結果」と「閾値 B で評価した結果」が、一致すること。 （プレビューと実際の評価で、判定のロジックが 1 か所であることの確認）。ステータスコードのカテゴリを使う観点は、「現在」（短期）で評価・再判定する。
 
 ### 詳細を持たないテスト
 
@@ -607,7 +626,7 @@ Web Push の配信の規則（ADR-0019 の D-38）の単体テスト。 配信�
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-rejudge-001 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 〈…〉: 欠損・0・境界値・ステータスコードのカテゴリを含む入力と、閾値の組み合わせで、一致する（ステータスコードを使う観点は、「現在」〔短期〕で評価・再判定する） |
+| U-rejudge-001 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 〈…〉: 欠損・0・境界値・ステータスコードのカテゴリを含む入力と、閾値の組み合わせで、一致する |
 | U-rejudge-002 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 境界値: 閾値ちょうどの値は、上限型は以上、下限型は未満、範囲型は [正常下限, 正常上限) で、評価と一致する |
 | U-rejudge-003 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 「不明」の結果は、閾値を変えても「不明」のまま（未取得・算出できない・観測値がない） |
 | U-rejudge-004 | 保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結果を閾値 B で再判定した結果は、閾値 B で評価した結果と一致する | 環境適応性の部分判定: 一部の指標だけ取得できているとき、取得できた指標だけで再判定する |
@@ -862,7 +881,7 @@ UC-01〜UC-04・UC-19・UC-21（観点の定義は、評価・ダッシュボー
 
 - `src/backend/domain/evaluation/engine.ts`（`evaluateHorizon`。観点1つ・1つの期間の評価。必要な入力が未取得なら「不明」、指標ごとに判断基準で判定して最も悪い判定を最終ステータスにする）
 - `src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`・`VIEWPOINT_DEFINITIONS`。10観点の定義の一覧）、同 `viewpoints/robot-viewpoints.ts`・`operation-viewpoints.ts`・`house-viewpoints.ts`・`helpers.ts`（観点ごとのメトリクスの算出式）
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`。判断基準の既定値）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。判断基準の既定値）
 - `src/backend/domain/evaluation/messages.ts`（`CUSTOM_CRITERIA_NOTE`・`UNKNOWN_ACTION`、診断メッセージ・推奨アクションの文言）
 
 ### 概要

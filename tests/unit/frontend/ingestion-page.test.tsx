@@ -25,7 +25,6 @@ function source(overrides: Record<string, unknown> = {}) {
     sourceId: 'robot',
     kind: 'ROBOT',
     profileId: 'robot-v1',
-    isEnabled: true,
     formatProfile: { versionLabel: 'v0.1', status: 'PROVISIONAL' },
     lastStartedAt: '2026-10-09T02:00:00.000Z',
     lastSuccessAt: '2026-10-09T01:00:00.000Z',
@@ -36,6 +35,7 @@ function source(overrides: Record<string, unknown> = {}) {
         sourceFilePath: '/data/robot-1.json',
         connection: EQUIPMENT_CONNECTION,
         credentials: { state: 'CONFIGURED', updatedAt: '2026-10-09T03:00:00.000Z' },
+        autoIngestEnabled: true,
         lastStartedAt: '2026-10-09T02:00:00.000Z',
         lastResult: 'FAILURE',
         lastSuccessAt: '2026-10-09T01:00:00.000Z',
@@ -44,6 +44,7 @@ function source(overrides: Record<string, unknown> = {}) {
       {
         equipmentId: 'ROBOT-2',
         name: '収穫ロボット2',
+        autoIngestEnabled: true,
         lastStartedAt: null,
         lastResult: null,
         lastSuccessAt: null,
@@ -61,13 +62,13 @@ const SETTINGS = {
     source({
       sourceId: 'environment-sensor',
       kind: 'SENSOR',
-      isEnabled: false,
       lastStartedAt: null,
       lastSuccessAt: null,
       equipment: [
         {
           equipmentId: 'SENSOR-1',
           name: '環境センサー1',
+          autoIngestEnabled: false,
           lastStartedAt: null,
           lastResult: null,
           lastSuccessAt: null,
@@ -152,53 +153,115 @@ function card(sourceId: string): HTMLElement {
   return screen.getByTestId(`source-${sourceId}`);
 }
 
+/** 取り込み状況・取り込みのログ・農業情報基盤連携は、別々の画面（メニューの項目）。 */
+const STATUS_PATH = '/settings/ingestion';
+const LOGS_PATH = '/settings/ingestion/logs';
+const FEDERATION_PATH = '/settings/ingestion/federation';
+
 describe('取り込み（UC-15・UC-16。SC-11）', () => {
-  it('取り込み元ごとに、有効の設定と、解釈に使う仕様の版・状態、最終の実行を表示する。共通の接続の入力（接続先の参照名・接続設定・認証情報・接続テスト）と、最終の成功は、ない', async () => {
+  it('取り込み元は、タブで切り替える（ロボット・環境センサー）。選んだ取り込み元のカードだけを示す。解釈に使っている仕様・取り込み元の最終の実行は示さない。共通の接続の入力と、取り込み元ごとの有効の設定（チェックボックス・設定を保存）と、最終の成功は、ない', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot = await screen.findByTestId('source-robot');
     expect(within(robot).getByRole('heading', { name: 'ロボットデータ' })).toBeDefined();
-    expect(robot.textContent).toContain('v0.1（仮決め）');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'ロボットデータ',
+      '環境センサーデータ',
+      'custom-source',
+    ]);
+    // 既定は、ロボット。ほかの取り込み元のカードは、示さない
+    expect(screen.getByRole('tab', { name: 'ロボットデータ' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(screen.queryByTestId('source-environment-sensor')).toBeNull();
+    expect(screen.getByRole('tabpanel')).toBeDefined();
+    // 解釈に使っている仕様・取り込み元の最終の実行は、示さない
+    expect(robot.textContent).not.toContain('解釈に使っている仕様');
+    expect(robot.textContent).not.toContain('v0.1');
+    expect(screen.queryByTestId('last-started-robot')).toBeNull();
+    expect(robot.textContent).not.toContain('最終の成功');
     // 取り込み元の共通の接続の入力は、ない（接続は、設備ごとに、設備のダイアログで設定する）
     expect(within(robot).queryByLabelText('接続先', { exact: false })).toBeNull();
-    expect(within(robot).queryByLabelText('プロトコル', { exact: false })).toBeNull();
     expect(within(robot).queryByLabelText('ホスト', { exact: false })).toBeNull();
-    expect(within(robot).queryByLabelText('ポート', { exact: false })).toBeNull();
     expect(within(robot).queryByLabelText('認証方式', { exact: false })).toBeNull();
-    expect(within(robot).queryByLabelText('パスワード', { exact: false })).toBeNull();
     expect(within(robot).queryByRole('button', { name: '認証情報を保存' })).toBeNull();
-    expect(screen.queryByTestId('last-success-robot')).toBeNull();
-    expect(robot.textContent).not.toContain('最終の成功');
-    // 取得間隔は、設備ごとの設定（設備管理）。この画面には、入力欄を出さず、案内を示す
+    // 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（接続設定）。この画面には、入力欄を出さず、案内を示す
     expect(within(robot).queryByLabelText('取得間隔', { exact: false })).toBeNull();
     expect(screen.getByTestId('interval-moved-robot').textContent).toBe(
-      '取得間隔は、設備ごとに、設備管理で設定します',
+      'ファイルパス・取得間隔・自動取り込みの有効／無効は、設備ごとの「接続設定」で設定します。',
     );
-    expect(within(robot).getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
-    expect(screen.getByTestId('last-started-robot').textContent).toContain('2026');
+    expect(within(robot).queryByRole('checkbox')).toBeNull();
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
+    expect(within(robot).queryByTestId('enabled-impact-robot')).toBeNull();
+  });
 
-    const sensor = card('environment-sensor');
-    expect(sensor.textContent).toContain('v1.0（確定）');
-    expect(screen.getByTestId('last-started-environment-sensor').textContent).toBe(
-      'まだ実行していません',
-    );
-    expect(within(sensor).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+  it('タブを選ぶと、その取り込み元のカードに替わり、URL のクエリ source に残す', async () => {
+    renderApp('/settings/ingestion', baseRoutes());
+    await screen.findByTestId('source-robot');
 
-    // 未知の取り込み元は、識別子のまま。実行中は、その旨を示し、操作できない
-    const custom = card('custom-source');
+    fireEvent.click(screen.getByRole('tab', { name: '環境センサーデータ' }));
+
+    const sensor = await screen.findByTestId('source-environment-sensor');
+    expect(screen.queryByTestId('source-robot')).toBeNull();
+    expect(within(sensor).getByRole('heading', { name: '環境センサーデータ' })).toBeDefined();
+    expect(
+      screen.getByRole('tab', { name: '環境センサーデータ' }).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(window.location.search).toBe('?source=environment-sensor');
+  });
+
+  it('URL に source があれば、そのタブを選んで開く。未知の取り込み元（custom-source）は、識別子のままで、実行中は、その旨を示し、操作できない。知らない値は、既定のロボット', async () => {
+    const view = renderApp('/settings/ingestion?source=custom-source', baseRoutes());
+
+    const custom = await screen.findByTestId('source-custom-source');
     expect(within(custom).getByRole('heading', { name: 'custom-source' })).toBeDefined();
     expect(custom.textContent).toContain('実行中');
     expect(
       within(custom).getByRole<HTMLButtonElement>('button', { name: '取得中…' }).disabled,
     ).toBe(true);
-    expect(
-      within(custom).getByRole<HTMLButtonElement>('button', { name: '設定を保存' }).disabled,
-    ).toBe(true);
+    expect(within(custom).queryByRole('button', { name: '設定を保存' })).toBeNull();
+    view.unmount();
+
+    const sensorView = renderApp('/settings/ingestion?source=environment-sensor', baseRoutes());
+    expect(await screen.findByTestId('source-environment-sensor')).toBeDefined();
+    expect(screen.queryByTestId('source-robot')).toBeNull();
+    sensorView.unmount();
+
+    renderApp('/settings/ingestion?source=unknown', baseRoutes());
+    expect(await screen.findByTestId('source-robot')).toBeDefined();
+  });
+
+  it('タブは、矢印キーで前後に移れる（端は反対側へ。Home・End は先頭・末尾）。選んでいるタブだけが、タブ順に入る', async () => {
+    renderApp('/settings/ingestion', baseRoutes());
+    await screen.findByTestId('source-robot');
+    const robotTab = screen.getByRole('tab', { name: 'ロボットデータ' });
+    const sensorTab = screen.getByRole('tab', { name: '環境センサーデータ' });
+    expect(robotTab.getAttribute('tabindex')).toBe('0');
+    expect(sensorTab.getAttribute('tabindex')).toBe('-1');
+    expect(screen.getByRole('tablist', { name: '取り込み元' })).toBeDefined();
+
+    fireEvent.keyDown(robotTab, { key: 'ArrowRight' });
+    await screen.findByTestId('source-environment-sensor');
+    expect(sensorTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(sensorTab);
+
+    fireEvent.keyDown(sensorTab, { key: 'ArrowLeft' });
+    await screen.findByTestId('source-robot');
+    fireEvent.keyDown(robotTab, { key: 'ArrowLeft' });
+    await screen.findByTestId('source-custom-source');
+    const customTab = screen.getByRole('tab', { name: 'custom-source' });
+    expect(document.activeElement).toBe(customTab);
+
+    fireEvent.keyDown(customTab, { key: 'Home' });
+    await screen.findByTestId('source-robot');
+    fireEvent.keyDown(robotTab, { key: 'End' });
+    await screen.findByTestId('source-custom-source');
   });
 
   it('連携の記録の「期限切れ」（破棄の期限を過ぎて破棄した）と、連携キューの期限切れの件数を表示する', async () => {
     renderApp(
-      '/settings/ingestion',
+      FEDERATION_PATH,
       baseRoutes({
         'GET /federation/logs': () =>
           jsonResponse({
@@ -225,8 +288,8 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-EXPIRED').textContent).toContain('5');
   });
 
-  it('取り込みのログ（日時・取り込み元・結果・件数・エラー内容）と、連携の状況（キューの件数・結果の記録）を表示する', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+  it('取り込みのログ（日時・取り込み元・結果・件数・エラー内容）を表示する', async () => {
+    renderApp(LOGS_PATH, baseRoutes());
 
     const logRows = await screen.findAllByTestId('ingestion-log-row');
     expect(logRows[0]?.getAttribute('data-result')).toBe('SUCCESS');
@@ -240,6 +303,10 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(logRows[1]?.querySelectorAll('td')[7]?.textContent).toBe('2');
     expect(logRows[1]?.textContent).toContain('unknown-src');
     expect(logRows[1]?.textContent).toContain('接続できませんでした');
+  });
+
+  it('連携の状況（キューの件数・結果の記録）を表示する', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const federationRows = await screen.findAllByTestId('federation-log-row');
     expect(federationRows).toHaveLength(2);
@@ -263,7 +330,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('失敗の行に、設備名と、その設備のファイルのパスを示す（接続先のホスト名・認証情報は示さない）', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({
             logId: 'l-f',
@@ -284,7 +351,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('成功・一部成功の行には、ファイルのパスを示さない（設備名だけ）', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({ logId: 'l-s' }),
           ingestionLog({ logId: 'l-p', result: 'PARTIAL' }),
@@ -302,7 +369,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('設備にファイルのパスがなければ、その旨を示す', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([ingestionLog({ logId: 'l-n', equipmentId: 'ROBOT-2', result: 'FAILURE' })]),
       );
 
@@ -315,7 +382,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
     it('削除済みの設備の失敗は、「（削除済みの設備）」と示し、識別子・ファイルのパスは示さない', async () => {
       renderApp(
-        '/settings/ingestion',
+        LOGS_PATH,
         failureRoutes([ingestionLog({ logId: 'l-d', equipmentId: 'ROBOT-9', result: 'FAILURE' })]),
       );
 
@@ -329,8 +396,8 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
 
     it('設備に結びつかない失敗（取り込み元単位）は、設備を「—」にし、ファイルのパスを示さない', async () => {
-      renderApp(
-        '/settings/ingestion',
+      const { calls } = renderApp(
+        LOGS_PATH,
         failureRoutes([
           ingestionLog({
             logId: 'l-u',
@@ -345,7 +412,9 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
       expect(equipmentCellOf(row)?.textContent).toBe('—');
       // 設備の状況の応答が届いても、設備に結びつかない失敗には、ファイルのパスを示さない
-      await screen.findByTestId('source-robot');
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBeGreaterThan(0);
+      });
       expect(screen.queryByTestId('ingestion-log-path')).toBeNull();
     });
 
@@ -354,7 +423,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       const gate = new Promise<void>((resolve) => {
         release = resolve;
       });
-      renderApp('/settings/ingestion', {
+      renderApp(LOGS_PATH, {
         ...failureRoutes([ingestionLog({ logId: 'l-w', result: 'FAILURE' })]),
         'GET /ingestion/settings': async () => {
           await gate;
@@ -374,7 +443,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
   it('連携の結果の語は、連携キューの状態の語と同じ（送信済み・失敗・保留・期限切れ。SC-11-4）', async () => {
     renderApp(
-      '/settings/ingestion',
+      FEDERATION_PATH,
       baseRoutes({
         'GET /federation/logs': () =>
           jsonResponse({
@@ -402,7 +471,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('連携キューの「送信済み」は、90 日で消えた分を含む累計であることを示す（D-30）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const sent = await screen.findByTestId('queue-SENT');
 
@@ -412,7 +481,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('連携の説明に、保留になる場合（農業情報基盤の停止中、接続先が未設定・無効）と、復旧後に送ること・期限を示す（SC-11-10）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(FEDERATION_PATH, baseRoutes());
 
     const section = await screen.findByTestId('federation-section');
     const lead = within(section).getByText(/連携の結果（送信済み・失敗・保留・期限切れ）です/);
@@ -427,10 +496,9 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
   });
 
   it('ログの表の各セルに、項目名（data-label）を持つ。狭い画面（900px 以下）では、表をログ 1 件ごとのカードにして、項目名を表示するため', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
+    renderApp(LOGS_PATH, baseRoutes());
 
     const [logRow] = await screen.findAllByTestId('ingestion-log-row');
-    const [federationRow] = await screen.findAllByTestId('federation-log-row');
 
     const labelsOf = (row: HTMLElement | undefined) =>
       [...(row?.querySelectorAll('td') ?? [])].map((cell) => cell.getAttribute('data-label'));
@@ -446,13 +514,23 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       'エラー内容',
       '取得したデータ',
     ]);
-    expect(labelsOf(federationRow)).toHaveLength(4);
-    expect(labelsOf(federationRow).every((label) => label !== null && label !== '')).toBe(true);
+  });
+
+  it('連携の表の各セルに、項目名（data-label）を持つ（狭い画面で、カードにして、項目名を表示するため）', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+
+    const [federationRow] = await screen.findAllByTestId('federation-log-row');
+
+    const labels = [...(federationRow?.querySelectorAll('td') ?? [])].map((cell) =>
+      cell.getAttribute('data-label'),
+    );
+    expect(labels).toHaveLength(4);
+    expect(labels.every((label) => label !== null && label !== '')).toBe(true);
   });
 
   it('取り込みのログから、取得したデータ（計測データの一覧）へ移れる。設備・自動取り込み・実行の日付（日本時間）で絞る。取得件数が 0 の実行は、リンクを出さない', async () => {
     renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': () =>
           jsonResponse({
@@ -483,59 +561,105 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     );
   });
 
-  it('ログ・連携の記録がなければ、その旨を表示する', async () => {
+  it('取り込みのログがなければ、その旨を表示する', async () => {
     renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': () => jsonResponse({ items: [], nextCursor: null }),
-        'GET /federation/logs': () => jsonResponse({ items: [], nextCursor: null, queue: QUEUE }),
       }),
     );
     expect((await screen.findByTestId('ingestion-logs-empty')).textContent).toBe(
-      '取り込みのログはありません',
-    );
-    expect((await screen.findByTestId('federation-logs-empty')).textContent).toBe(
-      '連携の記録はありません',
+      '取り込みのログはありません。',
     );
   });
 
-  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みの設定・ログ・連携のログを取得せず、ハウス別の記録を表示する', async () => {
+  it('連携の記録がなければ、その旨を表示する', async () => {
+    renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
+        'GET /federation/logs': () => jsonResponse({ items: [], nextCursor: null, queue: QUEUE }),
+      }),
+    );
+    expect((await screen.findByTestId('federation-logs-empty')).textContent).toBe(
+      '連携の記録はありません。',
+    );
+  });
+
+  it('閲覧の権限（ingestion:read）がなければ（一般）、取り込みのログの画面で、取り込みの設定・ログを取得せず、ハウス別の取り込みの記録を表示する', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
-        'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
       }),
       { login: READ_ONLY_LOGIN },
     );
 
     expect((await screen.findByTestId('facility-ingestion')).textContent).toContain(
-      '取り込みの記録',
+      '閲覧できるハウスの取り込みの記録はありません',
     );
     expect(screen.queryByTestId('source-robot')).toBeNull();
     expect(screen.queryByTestId('permission-notice')).toBeNull();
     expect(calls.filter((call) => call.path.startsWith('/ingestion/settings'))).toEqual([]);
     expect(calls.filter((call) => call.path === '/ingestion/logs')).toEqual([]);
+  });
+
+  it('閲覧の権限がなければ（一般）、農業情報基盤連携の画面で、連携のログを取得せず、ハウス別の連携の記録を表示する', async () => {
+    const { calls } = renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
+        'GET /federation/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+      }),
+      { login: READ_ONLY_LOGIN },
+    );
+
+    expect((await screen.findByTestId('facility-federation')).textContent).toContain(
+      '閲覧できるハウスの連携の記録はありません',
+    );
     expect(calls.filter((call) => call.path === '/federation/logs')).toEqual([]);
   });
 
-  it('閲覧の権限だけがあれば、参照のみ（自動取り込みは変更できず、保存・接続テスト・即時取得の操作を表示しない）', async () => {
+  it('閲覧の権限がなければ（一般）、取り込み状況の URL は、取り込みのログへ移す', async () => {
+    renderApp(
+      STATUS_PATH,
+      baseRoutes({
+        'GET /ingestion/facility-logs': () => jsonResponse({ items: [], nextCursor: null }),
+      }),
+      { login: READ_ONLY_LOGIN },
+    );
+
+    expect(await screen.findByTestId('facility-ingestion')).toBeDefined();
+    expect(window.location.pathname).toBe('/settings/ingestion/logs');
+  });
+
+  it('分割前の URL に、ログの絞り込みの条件が付いていれば、条件ごと、取り込みのログへ移す', async () => {
+    renderApp(`${STATUS_PATH}?result=FAILURE&equipment=ROBOT-01`, baseRoutes());
+
+    await screen.findByTestId('ingestion-logs');
+    expect(window.location.pathname).toBe('/settings/ingestion/logs');
+    expect(window.location.search).toContain('result=FAILURE');
+    expect(window.location.search).toContain('equipment=ROBOT-01');
+  });
+
+  it('閲覧の権限だけがあれば、参照のみ（自動取り込みの状態は表で見られるが、即時取得の操作を表示しない。接続設定のリンクは、参照のために示す）', async () => {
     renderApp('/settings/ingestion', baseRoutes(), { login: loginWith(['ingestion:read']) });
     const robot = await screen.findByTestId('source-robot');
     expect(screen.getByTestId('permission-notice').textContent).toContain('権限がありません');
-    expect(within(robot).getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);
+    expect(within(robot).queryByRole('checkbox')).toBeNull();
     expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
-    expect(within(robot).queryByRole('button', { name: '即時取得' })).toBeNull();
+    expect(within(robot).queryByRole('button', { name: /即時取得/ })).toBeNull();
     expect(within(robot).queryByRole('button', { name: /接続テスト/ })).toBeNull();
+    expect(within(robot).getByTestId('equipment-auto-ROBOT-1').textContent).toBe('有効');
+    expect(within(robot).getByTestId('equipment-configure-ROBOT-1')).toBeDefined();
   });
 
-  it('設定の権限だけがある場合は、保存だけできる。実行の権限だけがある場合は、設備ごとの接続テスト・即時取得だけできる', async () => {
+  it('設定の権限だけがある場合は、即時取得（設備ごと・すべての設備）を表示しない。実行の権限がある場合は、設備ごとの即時取得と、すべての設備の即時取得ができる。接続テストは、取り込み状況にない', async () => {
     const view = renderApp('/settings/ingestion', baseRoutes(), {
       login: loginWith(['ingestion:read', 'ingestion:configure']),
     });
     const robot = await screen.findByTestId('source-robot');
-    expect(within(robot).getByRole('button', { name: '設定を保存' })).toBeDefined();
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
     expect(within(robot).queryByRole('button', { name: /接続テスト/ })).toBeNull();
+    expect(within(robot).queryByRole('button', { name: /即時取得/ })).toBeNull();
     view.unmount();
 
     renderApp('/settings/ingestion', baseRoutes(), {
@@ -543,58 +667,34 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
     const robotRun = await screen.findByTestId('source-robot');
     expect(within(robotRun).queryByRole('button', { name: '設定を保存' })).toBeNull();
-    expect(
-      within(robotRun).getByRole('button', { name: '収穫ロボット1の接続テスト' }),
-    ).toBeDefined();
-    expect(within(robotRun).getByRole('button', { name: '即時取得' })).toBeDefined();
+    expect(within(robotRun).queryByRole('button', { name: /接続テスト/ })).toBeNull();
+    expect(within(robotRun).getByRole('button', { name: '収穫ロボット1を即時取得' })).toBeDefined();
+    expect(within(robotRun).getByRole('button', { name: 'すべての設備を即時取得' })).toBeDefined();
   });
 
-  it('設定の保存: 自動取り込みの有効／無効だけを送る。接続・接続設定の参照名・取得間隔は送らない（共通の接続の廃止）', async () => {
-    const { calls } = renderApp(
-      '/settings/ingestion',
-      baseRoutes({ 'PUT /ingestion/settings': () => jsonResponse(SETTINGS) }),
-    );
-    const robot = await screen.findByTestId('source-robot');
+  it('設備ごとの表に、「自動取り込み」の列を示す（有効、または、無効（手動のみ））。取り込み元ごとの有効／無効の保存は、なくなった（設定は、設備ごとの接続設定）', async () => {
+    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+    await screen.findByTestId('source-robot');
 
-    fireEvent.click(within(robot).getByRole('checkbox'));
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
-
-    expect((await screen.findByTestId('result-robot')).textContent).toBe('設定を保存しました');
-    expect(callsOf(calls, 'PUT', '/ingestion/settings')[0]?.body).toEqual({
-      sources: [
-        {
-          sourceId: 'robot',
-          isEnabled: false,
-        },
-      ],
+    const robotTable = within(card('robot')).getByRole('table', {
+      name: 'ロボットデータの設備ごとの接続と状況',
     });
-  });
-
-  it('設定の保存で、サーバーがエラーを返したら、画面に表示する', async () => {
-    renderApp(
-      '/settings/ingestion',
-      baseRoutes({
-        'PUT /ingestion/settings': () =>
-          errorBody(422, 'VALIDATION_ERROR', '入力内容を確認してください', [
-            { name: 'sources.0.sourceId', message: '取り込み元を確認してください' },
-          ]),
-      }),
+    expect(
+      within(robotTable)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toContain('自動取り込み');
+    expect(screen.getByTestId('equipment-auto-ROBOT-1').textContent).toBe('有効');
+    expect(screen.getByTestId('equipment-auto-ROBOT-2').textContent).toBe('有効');
+    expect(
+      screen.getByTestId('equipment-auto-ROBOT-1').closest('td')?.getAttribute('data-label'),
+    ).toBe('自動取り込み');
+    fireEvent.click(screen.getByRole('tab', { name: '環境センサーデータ' }));
+    expect((await screen.findByTestId('equipment-auto-SENSOR-1')).textContent).toBe(
+      '無効（手動のみ）',
     );
-    const robot = await screen.findByTestId('source-robot');
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
-    expect((await within(robot).findByRole('alert')).textContent).toBe(
-      '入力内容を確認してください',
-    );
-  });
-
-  it('自動取り込みを有効にする欄の近くに、外した影響（手動の運用になる・ダッシュボードの「データが古い」の警告が出なくなる）を説明する（SC-11-9）', async () => {
-    renderApp('/settings/ingestion', baseRoutes());
-    const robot = await screen.findByTestId('source-robot');
-
-    const impact = within(robot).getByTestId('enabled-impact-robot');
-    expect(impact.textContent).toContain('手動の運用');
-    expect(impact.textContent).toContain('「データが古い」の警告も出なくなります');
-    expect(within(robot).getByRole('checkbox').getAttribute('aria-describedby')).toBe(impact.id);
+    // 取り込み元ごとの設定の保存の API は、呼ばない
+    expect(callsOf(calls, 'PUT', '/ingestion/settings')).toEqual([]);
   });
 
   it('即時取得: 削除済みの設備のレコードがあれば、「削除済みの設備の記録 N 件」を、読み取れなかった記録と別に示す（0 件のときは示さない）', async () => {
@@ -615,57 +715,106 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     );
     const robot = await screen.findByTestId('source-robot');
 
-    fireEvent.click(within(robot).getByRole('button', { name: '即時取得' }));
+    fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
 
     expect((await screen.findByTestId('result-robot')).textContent).toBe(
       '取得しました（成功）: ファイル 1 件、取り込み 4 件、読み取れなかった記録 0 件、削除済みの設備の記録 2 件',
     );
   });
 
-  it('設備ごとの接続テスト: その設備の API（/ingestion/equipment/{設備 ID}/test）を呼び、結果のメッセージを、その設備の行に示す（成功は成功の表示、失敗は失敗の表示）', async () => {
-    let ok = true;
+  it('設備の行の「即時取得」: その設備だけを取り込む（本文の equipmentId）。結果は、設備名つきで、そのタブの結果の通知に示し、状況を読み直す。ほかの設備の行には、結果を出さない', async () => {
     const { calls } = renderApp(
       '/settings/ingestion',
       baseRoutes({
-        'POST /ingestion/equipment/ROBOT-1/test': () =>
-          jsonResponse(
-            ok
-              ? { ok: true, message: '接続できました' }
-              : { ok: false, message: '接続できませんでした' },
-          ),
+        'POST /ingestion/robot/run': () =>
+          jsonResponse({
+            sourceId: 'robot',
+            result: 'SUCCESS',
+            filesProcessed: 1,
+            recordCount: 3,
+            rejectedCount: 0,
+            attempts: 1,
+          }),
+      }),
+    );
+    const robot = await screen.findByTestId('source-robot');
+    const settingsCalls = callsOf(calls, 'GET', '/ingestion/settings').length;
+
+    const button = within(robot).getByRole('button', { name: '収穫ロボット1を即時取得' });
+    expect(button.textContent).toBe('即時取得');
+    fireEvent.click(button);
+
+    const message = await screen.findByTestId('result-robot');
+    expect(message.textContent).toBe(
+      '収穫ロボット1を取得しました（成功）: ファイル 1 件、取り込み 3 件、読み取れなかった記録 0 件',
+    );
+    const runs = callsOf(calls, 'POST', '/ingestion/robot/run');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.body).toEqual({ equipmentId: 'ROBOT-1' });
+    await waitFor(() => {
+      expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBeGreaterThan(settingsCalls);
+    });
+  });
+
+  it('「すべての設備を即時取得」は、設備を指定せず（本文なし）、取り込み元全体を取り込む。結果の文に、設備名は入れない', async () => {
+    const { calls } = renderApp(
+      '/settings/ingestion',
+      baseRoutes({
+        'POST /ingestion/robot/run': () =>
+          jsonResponse({
+            sourceId: 'robot',
+            result: 'SUCCESS',
+            filesProcessed: 2,
+            recordCount: 5,
+            rejectedCount: 0,
+            attempts: 1,
+          }),
       }),
     );
     const robot = await screen.findByTestId('source-robot');
 
-    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1の接続テスト' }));
-    const success = await screen.findByTestId('equipment-test-result-ROBOT-1');
-    expect(success.textContent).toBe('接続できました');
-    expect(success.className).toContain('form-success');
-    expect(callsOf(calls, 'POST', '/ingestion/equipment/ROBOT-1/test')).toHaveLength(1);
-    // ほかの設備の行には、結果を出さない
-    expect(screen.queryByTestId('equipment-test-result-ROBOT-2')).toBeNull();
+    fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
 
-    ok = false;
-    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1の接続テスト' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('equipment-test-result-ROBOT-1').textContent).toBe(
-        '接続できませんでした',
-      );
-    });
-    expect(screen.getByTestId('equipment-test-result-ROBOT-1').className).toContain('form-error');
+    expect((await screen.findByTestId('result-robot')).textContent).toMatch(/^取得しました（/);
+    const runs = callsOf(calls, 'POST', '/ingestion/robot/run');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.body).toBeUndefined();
   });
 
-  it('設備ごとの接続テストに失敗した場合（API のエラー）は、エラーを表示する', async () => {
+  it('ファイルのパスがない設備の行の「即時取得」は、押せない（理由を title と近くの文で示す）', async () => {
+    renderApp('/settings/ingestion', baseRoutes());
+    const robot = await screen.findByTestId('source-robot');
+
+    const button = within(robot).getByRole<HTMLButtonElement>('button', {
+      name: '収穫ロボット2を即時取得',
+    });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('title')).toContain('ファイルのパスが設定されていません');
+    expect(within(robot).getByTestId('equipment-nopath-ROBOT-2').textContent).toBe(
+      'ファイルのパス未設定',
+    );
+    // ファイルのパスがある設備は、押せる
+    expect(
+      within(robot).getByRole<HTMLButtonElement>('button', { name: '収穫ロボット1を即時取得' })
+        .disabled,
+    ).toBe(false);
+  });
+
+  it('設備の行の即時取得に失敗した場合（API のエラー）は、エラーを表示する', async () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
-        'POST /ingestion/equipment/ROBOT-1/test': () =>
-          errorBody(500, 'INTERNAL_ERROR', 'テストできませんでした'),
+        'POST /ingestion/robot/run': () =>
+          errorBody(400, 'VALIDATION_ERROR', 'ファイルのパスが設定されていません'),
       }),
     );
     const robot = await screen.findByTestId('source-robot');
-    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1の接続テスト' }));
-    expect((await within(robot).findByRole('alert')).textContent).toBe('テストできませんでした');
+
+    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1を即時取得' }));
+
+    expect((await within(robot).findByRole('alert')).textContent).toBe(
+      'ファイルのパスが設定されていません',
+    );
   });
 
   it.each([
@@ -673,7 +822,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     ['PARTIAL', '一部成功', 'form-success'],
     ['FAILURE', '失敗', 'form-error'],
   ])(
-    '即時取得（%s）: 結果と件数を示し、ログ・連携の状況を読み直す',
+    '即時取得（%s）: 結果と件数を示し、取り込みの状況を読み直す',
     async (result, label, className) => {
       const { calls } = renderApp(
         '/settings/ingestion',
@@ -690,9 +839,9 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
         }),
       );
       const robot = await screen.findByTestId('source-robot');
-      const logCalls = callsOf(calls, 'GET', '/ingestion/logs').length;
+      const settingsCalls = callsOf(calls, 'GET', '/ingestion/settings').length;
 
-      fireEvent.click(within(robot).getByRole('button', { name: '即時取得' }));
+      fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
 
       const message = await screen.findByTestId('result-robot');
       expect(message.textContent).toBe(
@@ -700,7 +849,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       );
       expect(message.className).toContain(className);
       await waitFor(() => {
-        expect(callsOf(calls, 'GET', '/ingestion/logs').length).toBeGreaterThan(logCalls);
+        expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBeGreaterThan(settingsCalls);
       });
     },
   );
@@ -709,15 +858,15 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     renderApp(
       '/settings/ingestion',
       baseRoutes({
-        'POST /ingestion/robot/run': () => errorBody(409, 'CONFLICT', '取り込みを実行中です'),
+        'POST /ingestion/robot/run': () => errorBody(409, 'CONFLICT', '取り込みを実行中です。'),
       }),
     );
     const robot = await screen.findByTestId('source-robot');
-    fireEvent.click(within(robot).getByRole('button', { name: '即時取得' }));
-    expect((await within(robot).findByRole('alert')).textContent).toBe('取り込みを実行中です');
+    fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
+    expect((await within(robot).findByRole('alert')).textContent).toBe('取り込みを実行中です。');
   });
 
-  it('操作の実行中は、実行している操作のボタンだけに、実行中の表示を出す（ほかのボタンは、名称のまま使えなくする）', async () => {
+  it('操作の実行中は、実行している操作のボタンだけに「取得中…」と出す（ほかのボタンは、名称のまま使えなくする）', async () => {
     let finish: (response: Response) => void = () => undefined;
     const pending = new Promise<Response>((resolve) => {
       finish = resolve;
@@ -726,19 +875,18 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       '/settings/ingestion',
       baseRoutes({
         'POST /ingestion/robot/run': () => pending,
-        'POST /ingestion/equipment/ROBOT-1/test': () => pending,
-        'PUT /ingestion/settings': () => pending,
       }),
     );
     const robot = await screen.findByTestId('source-robot');
 
-    // 即時取得の実行中: 設備の接続テストのボタンに「接続テスト中」と出さない
-    fireEvent.click(within(robot).getByRole('button', { name: '即時取得' }));
+    // すべての設備の即時取得の実行中: 設備の行のボタンに「取得中…」と出さず、使えなくする
+    fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
     await waitFor(() => {
       expect(buttonOf(robot, '取得中…').disabled).toBe(true);
     });
-    expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(true);
-    expect(buttonOf(robot, '設定を保存').disabled).toBe(true);
+    expect(buttonOf(robot, '収穫ロボット1を即時取得').disabled).toBe(true);
+    expect(within(robot).getByTestId('equipment-run-button-ROBOT-1').textContent).toBe('即時取得');
+    expect(within(robot).queryByRole('button', { name: '設定を保存' })).toBeNull();
     finish(
       jsonResponse({
         sourceId: 'robot',
@@ -752,48 +900,49 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     await screen.findByTestId('result-robot');
   });
 
-  it('設備の接続テストの実行中は、その設備のボタンだけに「接続テスト中」と出し、ほかの操作を止める。設定の保存の実行中は、どのボタンにも出さない', async () => {
-    let finishTest: (response: Response) => void = () => undefined;
-    const pendingTest = new Promise<Response>((resolve) => {
-      finishTest = resolve;
+  it('設備の行の即時取得の実行中は、その行のボタンだけに「取得中…」と出し（aria-busy）、二重実行を防ぐ（ほかの操作も止める）', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
     });
-    let finishSave: (response: Response) => void = () => undefined;
-    const pendingSave = new Promise<Response>((resolve) => {
-      finishSave = resolve;
-    });
-    renderApp(
+    const { calls } = renderApp(
       '/settings/ingestion',
       baseRoutes({
-        'POST /ingestion/equipment/ROBOT-1/test': () => pendingTest,
-        'PUT /ingestion/settings': () => pendingSave,
+        'POST /ingestion/robot/run': () => pending,
       }),
     );
     const robot = await screen.findByTestId('source-robot');
 
-    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1の接続テスト' }));
+    fireEvent.click(within(robot).getByRole('button', { name: '収穫ロボット1を即時取得' }));
     await waitFor(() => {
-      expect(within(robot).getByTestId('equipment-test-ROBOT-1').textContent).toBe('接続テスト中…');
+      expect(within(robot).getByTestId('equipment-run-button-ROBOT-1').textContent).toBe('取得中…');
     });
-    expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(true);
-    // ほかの設備のボタンには、実行中の表示を出さない（操作は止める）
-    expect(within(robot).getByTestId('equipment-test-ROBOT-2').textContent).toBe('接続テスト');
-    expect(buttonOf(robot, '即時取得').disabled).toBe(true);
-    finishTest(jsonResponse({ ok: true, message: '接続できました' }));
-    await screen.findByTestId('equipment-test-result-ROBOT-1');
-
-    fireEvent.click(within(robot).getByRole('button', { name: '設定を保存' }));
+    const rowButton = buttonOf(robot, '収穫ロボット1を即時取得');
+    expect(rowButton.disabled).toBe(true);
+    expect(rowButton.getAttribute('aria-busy')).toBe('true');
+    // ほかの設備の行・すべての設備のボタンには、実行中の表示を出さない（操作は止める）
+    expect(buttonOf(robot, 'すべての設備を即時取得').disabled).toBe(true);
+    fireEvent.click(rowButton);
+    expect(callsOf(calls, 'POST', '/ingestion/robot/run')).toHaveLength(1);
+    finish(
+      jsonResponse({
+        sourceId: 'robot',
+        result: 'SUCCESS',
+        filesProcessed: 1,
+        recordCount: 1,
+        rejectedCount: 0,
+        attempts: 1,
+      }),
+    );
+    await screen.findByTestId('result-robot');
     await waitFor(() => {
-      expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(true);
+      expect(buttonOf(robot, '収穫ロボット1を即時取得').disabled).toBe(false);
     });
-    expect(within(robot).queryByText('接続テスト中…')).toBeNull();
-    finishSave(jsonResponse(SETTINGS));
-    await waitFor(() => {
-      expect(buttonOf(robot, '収穫ロボット1の接続テスト').disabled).toBe(false);
-    });
+    expect(within(robot).queryByText('取得中…')).toBeNull();
   });
 
   it('ログは、設備・結果・期間（日本時間の日付）で絞り込める。API の条件と URL に反映し、1 ページ 20 件', async () => {
-    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+    const { calls } = renderApp(LOGS_PATH, baseRoutes());
     await screen.findAllByTestId('ingestion-log-row');
     const section = screen.getByTestId('ingestion-logs');
     const lastQuery = () => callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query;
@@ -834,7 +983,7 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
 
   it('絞り込みの条件を変えると、1 ページ目に戻る（次のページのカーソルを引き継がない）', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': (request) =>
           jsonResponse({
@@ -871,21 +1020,42 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(robot1.textContent).toContain('2026/10/09 11:00:00');
     expect(robot1.textContent).toContain('2026/10/09 09:30:00');
     expect(robot2.textContent).toContain('まだ実行していません');
-    expect(
-      within(screen.getByTestId('source-environment-sensor')).getByTestId('equipment-run-SENSOR-1')
-        .textContent,
-    ).toContain('まだ実行していません');
+    fireEvent.click(screen.getByRole('tab', { name: '環境センサーデータ' }));
+    expect((await screen.findByTestId('equipment-run-SENSOR-1')).textContent).toContain(
+      'まだ実行していません',
+    );
   });
 
-  it('ログ・連携の記録のページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
+  it('取り込みのログのページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      LOGS_PATH,
       baseRoutes({
         'GET /ingestion/logs': (request) =>
           jsonResponse({
             items: [ingestionLog()],
             nextCursor: request.query.get('cursor') === null ? 'log-2' : null,
           }),
+      }),
+    );
+    await screen.findAllByTestId('ingestion-log-row');
+    const logs = screen.getByTestId('ingestion-logs');
+
+    fireEvent.click(within(logs).getByRole('button', { name: '次へ' }));
+    await waitFor(() => {
+      expect(within(logs).getByTestId('pager-page').textContent).toBe('2');
+    });
+    expect(callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query.get('cursor')).toBe('log-2');
+
+    fireEvent.click(within(logs).getByRole('button', { name: '前へ' }));
+    await waitFor(() => {
+      expect(within(logs).getByTestId('pager-page').textContent).toBe('1');
+    });
+  });
+
+  it('連携の記録のページ分割: 次へ・前へで、カーソルを使って移動する', async () => {
+    const { calls } = renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
         'GET /federation/logs': (request) =>
           jsonResponse({
             items: [federationLog()],
@@ -895,28 +1065,22 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
       }),
     );
     await screen.findAllByTestId('federation-log-row');
-    const logs = screen.getByTestId('ingestion-logs');
     const federation = screen.getByTestId('federation-section');
 
-    fireEvent.click(within(logs).getByRole('button', { name: '次へ' }));
     fireEvent.click(within(federation).getByRole('button', { name: '次へ' }));
     await waitFor(() => {
-      expect(within(logs).getByTestId('pager-page').textContent).toBe('2');
       expect(within(federation).getByTestId('pager-page').textContent).toBe('2');
     });
-    expect(callsOf(calls, 'GET', '/ingestion/logs').at(-1)?.query.get('cursor')).toBe('log-2');
     expect(callsOf(calls, 'GET', '/federation/logs').at(-1)?.query.get('cursor')).toBe('fed-2');
 
-    fireEvent.click(within(logs).getByRole('button', { name: '前へ' }));
     fireEvent.click(within(federation).getByRole('button', { name: '前へ' }));
     await waitFor(() => {
-      expect(within(logs).getByTestId('pager-page').textContent).toBe('1');
       expect(within(federation).getByTestId('pager-page').textContent).toBe('1');
     });
   });
 
-  it('「最新の状況を読み込む」で、設定・ログ・連携の状況を読み直す', async () => {
-    const { calls } = renderApp('/settings/ingestion', baseRoutes());
+  it('「最新の状況を読み込む」で、取り込み状況（設定・状況）を読み直す', async () => {
+    const { calls } = renderApp(STATUS_PATH, baseRoutes());
     await screen.findByTestId('source-robot');
     const before = callsOf(calls, 'GET', '/ingestion/settings').length;
 
@@ -927,17 +1091,175 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     });
   });
 
-  it('設定・ログ・連携の取得に失敗した場合は、それぞれ、エラーを表示する', async () => {
-    renderApp('/settings/ingestion', {
+  it('「最新の状況を読み込む」: 読み込み中は、ボタンに aria-busy と「読み込み中…」を示して押せなくし、終わったら「最新の状況を読み込みました（時刻 HH:MM:SS）。」を role="status" で示す。次に押すと、前の通知を消す', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    let hold = false;
+    const { calls } = renderApp(
+      STATUS_PATH,
+      baseRoutes({
+        'GET /ingestion/settings': () =>
+          hold
+            ? new Promise<Response>((resolve) => {
+                finish = resolve;
+              })
+            : jsonResponse(SETTINGS),
+      }),
+    );
+    await screen.findByTestId('source-robot');
+    expect(screen.queryByTestId('ingestion-reload-result')).toBeNull();
+    const before = callsOf(calls, 'GET', '/ingestion/settings').length;
+    hold = true;
+
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+
+    const busy = await screen.findByRole('button', { name: '読み込み中…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    // 読み込み中の再度の押下は、読み込みを増やさない
+    fireEvent.click(busy);
+    expect(callsOf(calls, 'GET', '/ingestion/settings').length).toBe(before + 1);
+    expect(screen.queryByTestId('ingestion-reload-result')).toBeNull();
+
+    hold = false;
+    finish(jsonResponse(SETTINGS));
+
+    const notice = await screen.findByTestId('ingestion-reload-result');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toMatch(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
+    expect(notice.className).toContain('form-success');
+    const button = screen.getByRole('button', { name: '最新の状況を読み込む' });
+    expect(button.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('「最新の状況を読み込む」に失敗したら、エラーを示す（読み込みました、とは示さない）', async () => {
+    let fail = false;
+    renderApp(
+      STATUS_PATH,
+      baseRoutes({
+        'GET /ingestion/settings': () =>
+          fail ? errorBody(500, 'INTERNAL_ERROR', '読み込めません') : jsonResponse(SETTINGS),
+      }),
+    );
+    await screen.findByTestId('source-robot');
+    fail = true;
+
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+
+    const notice = await screen.findByTestId('ingestion-reload-result');
+    expect(notice.textContent).toContain('最新の状況を読み込めませんでした');
+    expect(notice.className).toContain('form-error');
+    expect(notice.textContent).not.toContain('読み込みました');
+  });
+
+  it('取り込みのログ・農業情報基盤連携でも、「最新の状況を読み込む」で、その画面のログを読み直す', async () => {
+    const logs = renderApp(LOGS_PATH, baseRoutes());
+    await screen.findAllByTestId('ingestion-log-row');
+    const logsBefore = callsOf(logs.calls, 'GET', '/ingestion/logs').length;
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+    await waitFor(() => {
+      expect(callsOf(logs.calls, 'GET', '/ingestion/logs').length).toBeGreaterThan(logsBefore);
+    });
+    logs.unmount();
+
+    window.history.pushState(null, '', '/');
+    const federation = renderApp(FEDERATION_PATH, baseRoutes());
+    await screen.findAllByTestId('federation-log-row');
+    const federationBefore = callsOf(federation.calls, 'GET', '/federation/logs').length;
+    fireEvent.click(screen.getByRole('button', { name: '最新の状況を読み込む' }));
+    await waitFor(() => {
+      expect(callsOf(federation.calls, 'GET', '/federation/logs').length).toBeGreaterThan(
+        federationBefore,
+      );
+    });
+  });
+
+  it.each([
+    [
+      '取り込みのログ',
+      LOGS_PATH,
+      'GET /ingestion/logs',
+      'ingestion-logs-reload',
+      'ingestion-log-row',
+    ],
+    [
+      '農業情報基盤連携',
+      FEDERATION_PATH,
+      'GET /federation/logs',
+      'federation-reload',
+      'federation-log-row',
+    ],
+  ])(
+    '%s: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す。失敗したら、失敗を示す',
+    async (_name, path, route, buttonId, rowId) => {
+      let mode: 'ok' | 'hold' | 'fail' = 'ok';
+      let finish: () => void = () => undefined;
+      const normal = baseRoutes()[route];
+      const { calls } = renderApp(
+        path,
+        baseRoutes({
+          [route]: (request) =>
+            mode === 'hold'
+              ? new Promise<Response>((resolve) => {
+                  finish = () => {
+                    resolve(normal?.(request) as Response);
+                  };
+                })
+              : mode === 'fail'
+                ? errorBody(500, 'INTERNAL_ERROR', '読み込めません')
+                : normal?.(request),
+        }),
+      );
+      await screen.findAllByTestId(rowId);
+      const resultId = `${buttonId}-result`;
+      expect(screen.queryByTestId(resultId)).toBeNull();
+      const apiPath = route.replace('GET ', '');
+      const before = callsOf(calls, 'GET', apiPath).length;
+
+      mode = 'hold';
+      fireEvent.click(screen.getByTestId(buttonId));
+      const busy = await screen.findByRole('button', { name: '読み込み中…' });
+      expect(busy.getAttribute('aria-busy')).toBe('true');
+      expect(busy.getAttribute('aria-disabled')).toBe('true');
+      // 読み込み中の再度の押下は、読み込みを増やさない
+      fireEvent.click(busy);
+      expect(callsOf(calls, 'GET', apiPath).length).toBe(before + 1);
+      expect(screen.queryByTestId(resultId)).toBeNull();
+
+      mode = 'ok';
+      finish();
+      const notice = await screen.findByTestId(resultId);
+      expect(notice.getAttribute('role')).toBe('status');
+      expect(notice.textContent).toMatch(
+        /^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/,
+      );
+      expect(notice.className).toContain('form-success');
+      expect(screen.getByTestId(buttonId).getAttribute('aria-busy')).toBe('false');
+
+      mode = 'fail';
+      fireEvent.click(screen.getByTestId(buttonId));
+      await waitFor(() => {
+        expect(screen.getByTestId(resultId).className).toContain('form-error');
+      });
+      expect(screen.getByTestId(resultId).textContent).toContain(
+        '最新の状況を読み込めませんでした',
+      );
+    },
+  );
+
+  it.each([
+    ['取り込み状況', STATUS_PATH, '設定を取得できません'],
+    ['取り込みのログ', LOGS_PATH, 'ログを取得できません'],
+    ['農業情報基盤連携', FEDERATION_PATH, '連携を取得できません'],
+  ])('%s: 取得に失敗した場合は、エラーを表示する', async (_name, path, message) => {
+    renderApp(path, {
       'GET /ingestion/settings': () => errorBody(500, 'INTERNAL_ERROR', '設定を取得できません'),
       'GET /ingestion/logs': () => errorBody(500, 'INTERNAL_ERROR', 'ログを取得できません'),
       'GET /federation/logs': () => errorBody(500, 'INTERNAL_ERROR', '連携を取得できません'),
     });
+
     await waitFor(() => {
       const texts = screen.getAllByRole('alert').map((node) => node.textContent);
-      expect(texts.some((text) => text.includes('設定を取得できません'))).toBe(true);
-      expect(texts.some((text) => text.includes('ログを取得できません'))).toBe(true);
-      expect(texts.some((text) => text.includes('連携を取得できません'))).toBe(true);
+      expect(texts.some((text) => text.includes(message))).toBe(true);
     });
   });
 });
@@ -951,6 +1273,7 @@ function equipmentStatus(overrides: Record<string, unknown> = {}) {
     connection: EQUIPMENT_CONNECTION,
     // 停止中の基準（分）は、サーバーが、設備の取得間隔 × 倍数（最低 3 分）で計算して返す。ロボットの既定（1 分 × 3）は、最低の 3 分
     staleThresholdMinutes: 3,
+    autoIngestEnabled: true,
     credentials: { state: 'CONFIGURED', updatedAt: '2026-10-09T03:00:00.000Z' },
     lastStartedAt: null,
     lastResult: null,
@@ -978,7 +1301,7 @@ function settingsRoutes(
 }
 
 describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
-  it('取り込み元ごとに、設備ごとの表を示す: 設備名・ファイルのパス・接続先・認証情報の状態・最終の実行・結果・最後にデータが取れた日時', async () => {
+  it('取り込み元ごとに、設備ごとの表を示す: 設備名・自動取り込み・最終の実行・結果・最後にデータが取れた日時・操作。ファイルのパス・接続先・認証情報の列は、ない（接続設定のダイアログで確認する）', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot1 = await screen.findByTestId('equipment-run-ROBOT-1');
@@ -989,31 +1312,13 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual([
-      '設備',
-      'ファイルのパス',
-      '接続先',
-      '認証情報',
-      '最終の実行（結果）',
-      '最後にデータが取れた日時',
-      '操作',
-    ]);
+    ).toEqual(['設備', '自動取り込み', '最終の実行（結果）', '最後にデータが取れた日時', '操作']);
     expect(within(robot1).getByText('収穫ロボット1')).toBeDefined();
-    expect(within(robot1).getByTestId('equipment-path-ROBOT-1').textContent).toBe(
-      '/data/robot-1.json',
-    );
-    // 接続先: 表示用の URL（クエリ・認証情報を含まない。既定のポートは省略する）
-    expect(within(robot1).getByTestId('equipment-target-ROBOT-1').textContent).toBe(
-      'https://fileserver.example.ac.jp:8443',
-    );
-    // 接続の出どころ（設備ごと／共通）は、ない（共通の接続の廃止）
-    expect(within(robot1).queryByTestId('equipment-origin-ROBOT-1')).toBeNull();
-    expect(within(robot1).getByTestId('equipment-credentials-ROBOT-1').textContent).toContain(
-      '設定済み',
-    );
-    expect(within(robot1).getByTestId('equipment-credentials-ROBOT-1').textContent).toContain(
-      '2026/10/09 12:00:00',
-    );
+    expect(within(robot1).queryByTestId('equipment-path-ROBOT-1')).toBeNull();
+    expect(within(robot1).queryByTestId('equipment-target-ROBOT-1')).toBeNull();
+    expect(within(robot1).queryByTestId('equipment-credentials-ROBOT-1')).toBeNull();
+    expect(robot1.textContent).not.toContain('/data/robot-1.json');
+    expect(robot1.textContent).not.toContain('fileserver.example.ac.jp');
     expect(within(robot1).getByTestId('equipment-result-ROBOT-1').textContent).toBe('失敗');
     expect(within(robot1).getByTestId('equipment-data-ROBOT-1').textContent).toBe(
       '2026/10/09 09:30:00',
@@ -1024,45 +1329,28 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     ).toBe(true);
   });
 
-  it('接続が未設定の設備は、接続先を「未設定」と示す。ファイルのパスがない設備には、「ファイルのパスを設定すると、取り込みの対象になる」の案内を示す', async () => {
+  it('設備ごとの表の枠は、PC 画面でデータ行をスクロールし、ヘッダーを固定する共通の部品（list-table-scroll）を使う', async () => {
+    renderApp('/settings/ingestion', baseRoutes());
+
+    const frame = await screen.findByTestId('equipment-table-robot');
+
+    expect(frame.className).toContain('list-table-scroll');
+    expect(within(frame).getByRole('table')).toBeDefined();
+  });
+
+  it('ファイルのパスがない設備の行は、「即時取得」を押せず、その理由を示す。設備がない取り込み元には、表の代わりに、その旨を示す', async () => {
     renderApp('/settings/ingestion', baseRoutes());
 
     const robot2 = await screen.findByTestId('equipment-run-ROBOT-2');
 
-    expect(within(robot2).getByTestId('equipment-target-ROBOT-2').textContent).toBe('未設定');
-    expect(within(robot2).getByTestId('equipment-nopath-ROBOT-2').textContent).toContain(
-      'ファイルのパスを設定すると、取り込みの対象になります',
+    expect(within(robot2).getByTestId('equipment-nopath-ROBOT-2').textContent).toBe(
+      'ファイルのパス未設定',
     );
-    expect(within(robot2).getByTestId('equipment-credentials-ROBOT-2').textContent).toBe('不要');
-    // 設備がない取り込み元には、表の代わりに、その旨を示す
-    expect(screen.getByTestId('equipment-empty-custom-source').textContent).toContain(
+    expect(within(robot2).queryByTestId('equipment-target-ROBOT-2')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'custom-source' }));
+    expect((await screen.findByTestId('equipment-empty-custom-source')).textContent).toContain(
       '設備（ロボット・環境センサー）が登録されていません',
     );
-  });
-
-  it('接続先は、設備の接続があれば、接続先のホスト（表示用の URL）、なければ「未設定」を示す。接続の出どころ・共通の接続の注意は、示さない（共通の接続の廃止）', async () => {
-    renderApp(
-      '/settings/ingestion',
-      settingsRoutes([
-        equipmentStatus({ equipmentId: 'ROBOT-A', name: 'ロボットA' }),
-        equipmentStatus({
-          equipmentId: 'ROBOT-C',
-          name: 'ロボットC',
-          connection: undefined,
-          credentials: { state: 'NOT_REQUIRED' },
-        }),
-      ]),
-    );
-
-    await screen.findByTestId('equipment-run-ROBOT-A');
-
-    expect(screen.getByTestId('equipment-target-ROBOT-A').textContent).toBe(
-      'https://fileserver.example.ac.jp:8443',
-    );
-    expect(screen.getByTestId('equipment-target-ROBOT-C').textContent).toBe('未設定');
-    expect(screen.queryByTestId('equipment-origin-ROBOT-A')).toBeNull();
-    expect(screen.queryByTestId('equipment-origin-ROBOT-C')).toBeNull();
-    expect(screen.queryByTestId('shared-connection-notice-robot')).toBeNull();
   });
 
   it('停止中: 最後にデータが取れてから、サーバーが返す設備の基準（staleThresholdMinutes）を超えた設備に「停止中」を示す', async () => {
@@ -1163,10 +1451,10 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     );
   });
 
-  it('自動取り込みが無効な取り込み元は、停止中を示さない（手動の運用。ダッシュボードの警告も出ない）', async () => {
+  it('自動取り込みが無効な設備は、停止中を示さない（手動の運用。ダッシュボードの警告も出ない）', async () => {
     renderApp(
       '/settings/ingestion',
-      settingsRoutes([equipmentStatus({ lastDataAt: minutesAgo(600) })], { isEnabled: false }),
+      settingsRoutes([equipmentStatus({ lastDataAt: minutesAgo(600), autoIngestEnabled: false })]),
     );
 
     await screen.findByTestId('equipment-run-ROBOT-01');
@@ -1190,19 +1478,24 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     expect(screen.queryByTestId('equipment-stopped-ROBOT-01')).toBeNull();
   });
 
-  it('設備のダイアログ（接続を設定・修正）へのリンクを示す。設備を変更する権限がなければ、示さない', async () => {
+  it('設備ごとに、「接続設定」のリンクを示す（取り込みの参照の権限があれば常に。リンク先は設備ページの接続設定のダイアログ）', async () => {
     const view = renderApp('/settings/ingestion', baseRoutes());
 
-    const link = await screen.findByRole('link', { name: '収穫ロボット1の接続を設定・修正' });
-    expect(link.getAttribute('href')).toBe('/settings/equipment?edit=ROBOT-1');
+    const link = await screen.findByRole('link', { name: '収穫ロボット1の接続設定' });
+    expect(link.textContent).toBe('接続設定');
+    expect(link.getAttribute('href')).toBe('/settings/equipment?connect=ROBOT-1');
+    expect(screen.getByTestId('equipment-configure-ROBOT-1')).toBe(link);
     view.unmount();
 
+    // 設備を変更する権限（equipment:manage）がなくても、取り込みの参照の権限があれば示す
     renderApp('/settings/ingestion', baseRoutes(), {
       login: loginWith(['ingestion:read', 'ingestion:run']),
     });
     await screen.findByTestId('equipment-run-ROBOT-1');
-    expect(screen.queryByRole('link', { name: /接続を設定・修正/ })).toBeNull();
-    expect(screen.getByRole('button', { name: '収穫ロボット1の接続テスト' })).toBeDefined();
+    expect(screen.getByRole('link', { name: '収穫ロボット1の接続設定' }).getAttribute('href')).toBe(
+      '/settings/equipment?connect=ROBOT-1',
+    );
+    expect(screen.getByRole('button', { name: '収穫ロボット1を即時取得' })).toBeDefined();
   });
 
   it('接続は設備ごとに設定する旨を、画面の上に示す（取り込み元の共通の入力欄はない）', async () => {
@@ -1212,5 +1505,60 @@ describe('SC-11: 設備ごとの接続と状況の表（ADR-0026）', () => {
     expect(screen.getByTestId('ingestion-connection-lead').textContent).toContain(
       '接続は設備ごとに設定します',
     );
+  });
+});
+
+describe('SC-11: 取り込みのログ・農業情報基盤連携の画面の構成', () => {
+  it('取り込みのログ: 絞り込みと表は、それぞれ別のパネル。表は、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
+    renderApp(LOGS_PATH, baseRoutes());
+    const rows = await screen.findAllByTestId('ingestion-log-row');
+    const logs = screen.getByTestId('ingestion-logs');
+
+    const search = within(logs).getByRole('region', { name: '検索' });
+    const list = within(logs).getByRole('region', { name: '取り込みのログ' });
+    expect(search.classList.contains('panel')).toBe(true);
+    expect(list.classList.contains('panel')).toBe(true);
+    expect(within(search).getByLabelText('設備')).toBeDefined();
+    expect(within(search).queryByTestId('ingestion-log-row')).toBeNull();
+    expect(list.contains(rows[0] ?? null)).toBe(true);
+    expect(within(list).queryByLabelText('設備')).toBeNull();
+
+    const frame = rows[0]?.closest('.list-table-scroll');
+    expect(frame).not.toBeNull();
+    expect(list.contains(frame ?? null)).toBe(true);
+    // 並べ替えの操作は、ない（日時の降順の固定）
+    expect(within(list).queryAllByRole('button', { name: /で並べ替え/ })).toEqual([]);
+  });
+
+  it('連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の名前の横に、説明のヘルプヒントを置く。押すと、説明を開く', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+    await screen.findByTestId('federation-queue');
+
+    const expected = {
+      PENDING: ['待機', 'まだ農業情報基盤へ送っていない項目'],
+      SENT: ['送信済み（累計）', '90 日で消えた分も含む、累計'],
+      FAILED: ['失敗', '農業情報基盤が受け付けなかった'],
+      HELD: ['保留', '接続先が未設定・無効のため送れなかった'],
+      EXPIRED: ['期限切れ', '破棄の期限（既定 30 日）を過ぎても送れず、破棄した'],
+    } as const;
+    for (const [status, [label, help]] of Object.entries(expected)) {
+      const item = screen.getByTestId(`queue-${status}`);
+      const hint = within(item).getByTestId('help-hint');
+      const button = within(hint).getByRole('button', { name: `${label}の説明` });
+      fireEvent.click(button);
+      expect(within(hint).getByTestId('help-hint-panel').textContent).toContain(help);
+      fireEvent.click(button);
+    }
+  });
+
+  it('農業情報基盤連携: 連携の結果の表は、データ行をスクロールする枠（ヘッダー固定）に入れる', async () => {
+    renderApp(FEDERATION_PATH, baseRoutes());
+
+    const rows = await screen.findAllByTestId('federation-log-row');
+
+    const frame = rows[0]?.closest('.list-table-scroll');
+    expect(frame).not.toBeNull();
+    expect(frame?.classList.contains('table-scroll')).toBe(true);
+    expect(frame?.querySelector('thead')).not.toBeNull();
   });
 });

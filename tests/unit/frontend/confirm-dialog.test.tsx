@@ -6,7 +6,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ConfirmDialog } from '../../../src/frontend/components/form-controls.tsx';
-import { confirmDetailsOf, confirmNotesOf } from '../../support/management-frontend.ts';
+import {
+  confirmDetailsOf,
+  confirmNotesOf,
+  requireElement,
+} from '../../support/management-frontend.ts';
 
 const BASE = {
   title: '削除しますか',
@@ -68,6 +72,51 @@ describe('確認のダイアログ: 対象の項目と影響の説明', () => {
 
     const buttons = within(screen.getByRole('alertdialog')).getAllByRole('button');
     expect(buttons.map((button) => button.textContent)).toEqual(['キャンセル', '削除']);
+  });
+});
+
+describe('確認のダイアログ: ヘッダー', () => {
+  it('タイトルは、本文とは別のヘッダー（dialog-head）に置き、ダイアログの名前になる。ヘッダーに閉じるボタンは置かない', () => {
+    render(<ConfirmDialog {...BASE} question="削除しますか？" />);
+
+    const dialog = screen.getByRole('alertdialog', { name: '削除しますか' });
+    const head = requireElement(dialog.querySelector<HTMLElement>('.dialog-head'));
+    expect(within(head).getByRole('heading', { name: '削除しますか' })).toBeDefined();
+    expect(within(head).queryAllByRole('button')).toHaveLength(0);
+    // 本文（問いかけ・説明・ボタン）は、ヘッダーの外
+    const body = requireElement(dialog.querySelector<HTMLElement>('.dialog-body'));
+    expect(head.contains(body)).toBe(false);
+    expect(within(body).getByTestId('confirm-question')).toBeDefined();
+    expect(within(body).getAllByRole('button')).toHaveLength(2);
+    expect(within(body).queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('確認のダイアログ: 問いかけ（question）', () => {
+  it('問いかけを渡すと、タイトルの下（対象の項目・説明より前）に示す', () => {
+    render(
+      <ConfirmDialog
+        {...BASE}
+        question="ハウスを削除しますか？"
+        details={[{ label: '名称', value: '第1ハウス' }]}
+      />,
+    );
+
+    const dialog = screen.getByRole('alertdialog');
+    const question = within(dialog).getByTestId('confirm-question');
+    expect(question.textContent).toBe('ハウスを削除しますか？');
+    const heading = within(dialog).getByRole('heading', { name: '削除しますか' });
+    const follows = (before: Element, after: Element): boolean =>
+      (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(heading, question)).toBe(true);
+    expect(follows(question, requireElement(dialog.querySelector('.dialog-details')))).toBe(true);
+    expect(follows(question, within(dialog).getByText('元に戻す操作はありません'))).toBe(true);
+  });
+
+  it('問いかけを渡さなければ、問いかけは出さない（既存の使い方は、変わらない）', () => {
+    render(<ConfirmDialog {...BASE} />);
+
+    expect(screen.queryByTestId('confirm-question')).toBeNull();
   });
 });
 

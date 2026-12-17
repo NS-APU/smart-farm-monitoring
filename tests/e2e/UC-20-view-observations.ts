@@ -33,6 +33,14 @@ import {
   itemListQuery,
   locatorOf,
 } from './support/pages.ts';
+import {
+  expectHeadersOneLine,
+  expectTableScrollsInFrame,
+  listTableFrame,
+  sortHeader,
+  sortHeaderButton,
+  sortTo,
+} from './support/sort-header.ts';
 
 /** 項目ごとの一覧の行（並べ替えを「カテゴリ」「値」にしたとき）。 */
 const rows = locatorOf('observation-row');
@@ -273,8 +281,8 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
     await expect(robotManual.getByTestId('measurement-item')).toHaveCount(1);
     await shot(page, testInfo, 'uc20-measurements');
 
-    // 並べ替えを「カテゴリ」にすると、項目ごとの一覧（6 行）になる
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('category');
+    // 列ヘッダーの「カテゴリ」で並べ替えると、項目ごとの一覧（6 行）になる
+    await sortHeaderButton(page, 'category').click();
     await page.getByLabel('期間（開始日）').fill('2026-10-08');
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(rows(page)).toHaveCount(6);
@@ -309,7 +317,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
     await expect(measurementRows(page).getByTestId('measurement-item')).toHaveCount(3);
 
     await page.getByLabel('キーワード').fill('');
-    await page.getByLabel('カテゴリ').selectOption('OPERATION');
+    await page.getByLabel('カテゴリ', { exact: true }).selectOption('OPERATION');
     await expect(measurementRows(page)).toHaveCount(1);
     await expect(measurementRows(page).getByTestId('measurement-item')).toHaveCount(3);
   });
@@ -356,9 +364,9 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
       await prepareApp(request);
       await seed(request, { observations: [...NINE_CATEGORIES] });
       await openObservations(page);
-      await expect(page.getByLabel('カテゴリ').locator('option')).toHaveCount(10);
+      await expect(page.getByLabel('カテゴリ', { exact: true }).locator('option')).toHaveCount(10);
 
-      await page.getByLabel('カテゴリ').selectOption(category.value);
+      await page.getByLabel('カテゴリ', { exact: true }).selectOption(category.value);
 
       await expect(rows(page)).toHaveCount(category.items.length);
       await expect.poll(() => column(page, 3)).toEqual(category.items);
@@ -435,7 +443,7 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
     await expect.poll(() => measurementValues(page)).toEqual([['3個'], ['2個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
     await expect(measurementRows(page)).toHaveCount(0);
-    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません');
+    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
     await page.getByLabel('期間（開始日）').fill('2026-10-08');
     await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
@@ -484,11 +492,11 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).first()).toContainText('照度');
     await page.reload();
-    await expect(page.getByLabel('カテゴリ')).toHaveValue('ENVIRONMENT');
+    await expect(page.getByLabel('カテゴリ', { exact: true })).toHaveValue('ENVIRONMENT');
     await expect(page.getByLabel('取得元')).toHaveValue('MANUAL');
     await expect(rows(page)).toHaveCount(1);
     // 画面で条件を変えると、URL に反映される
-    await page.getByLabel('カテゴリ').selectOption('HARVEST');
+    await page.getByLabel('カテゴリ', { exact: true }).selectOption('HARVEST');
     await expect(page).toHaveURL(/category=HARVEST/);
   });
 
@@ -505,7 +513,7 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
 
     await page.getByRole('button', { name: '条件のクリア' }).click();
 
-    await expect(page.getByLabel('カテゴリ')).toHaveValue('');
+    await expect(page.getByLabel('カテゴリ', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('取得元')).toHaveValue('');
     await expect.poll(() => measurementRows(page).count()).toBeGreaterThan(filtered);
     await expect(page.getByTestId('filter-active-count')).toHaveCount(0);
@@ -514,7 +522,7 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
 });
 
 test.describe('代替フロー: 並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須', () => {
-  const GUIDANCE = '並べ替え・検索は、期間（31 日以内）を指定してください';
+  const GUIDANCE = '並べ替え・検索は、期間（31 日以内）を指定してください。';
 
   test('期間なしで、値の順・カテゴリの順・キーワードを選ぶと、案内を表示し、期間（31 日以内）を指定すると、一覧に戻る。日時順は、期間がなくても全期間を表示する', async ({
     page,
@@ -525,13 +533,16 @@ test.describe('代替フロー: 並べ替え（値・カテゴリ）・キーワ
     await openMeasurements(page);
     await expect(measurementRows(page)).toHaveCount(10);
 
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
+    // 列ヘッダーの「カテゴリ」で並べ替えると、期間がないため、案内を表示する（案内の間は、表がなく、列ヘッダーもない）
+    await sortHeaderButton(page, 'category').click();
     await expect(page.getByTestId('observations-period-guidance')).toHaveText(GUIDANCE);
     await expect(rows(page)).toHaveCount(0);
     await shot(page, testInfo, 'uc20-period-guidance');
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('category');
-    await expect(page.getByTestId('observations-period-guidance')).toBeVisible();
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
+    // 値の順は、項目ごとの一覧の列ヘッダーにあるため、URL で指定して、案内を確かめる
+    await openMeasurements(page, '?sort=value');
+    await expect(page.getByTestId('observations-period-guidance')).toHaveText(GUIDANCE);
+    // 条件のクリアで、日時順（初期値）に戻ると、期間がなくても、全期間を表示する
+    await page.getByRole('button', { name: '条件のクリア' }).click();
     await expect(measurementRows(page)).toHaveCount(10);
     await expect(page.getByTestId('observations-period-guidance')).toHaveCount(0);
 
@@ -629,10 +640,12 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
     test(`並べ替え: ${item.name}`, async ({ page, request }) => {
       await prepareApp(request);
       await seed(request, { observations: [...NINE_CATEGORIES] });
-      await openObservations(page, PERIOD);
+      // 日時順は計測ごとの一覧、値の順は項目ごとの一覧（どちらも、列ヘッダーのボタンで並べ替える）
+      await (item.sort === 'observedAt'
+        ? openMeasurements(page, PERIOD)
+        : openObservations(page, PERIOD));
 
-      await page.getByLabel('並べ替え', { exact: true }).selectOption(item.sort);
-      await page.getByLabel('並べ替えの向き').selectOption(item.direction);
+      await sortTo(page, item.sort, item.direction as 'asc' | 'desc');
 
       if (item.sort === 'observedAt') {
         // 日時順は、1 回の計測ごとの一覧（この例は、どの計測も 1 項目）
@@ -656,8 +669,7 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
     await seed(request, { observations: [...NINE_CATEGORIES] });
     await openObservations(page, PERIOD);
 
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('category');
-    await page.getByLabel('並べ替えの向き').selectOption('asc');
+    await sortTo(page, 'category', 'asc');
     await expect
       .poll(() => column(page, 2))
       .toEqual([
@@ -672,7 +684,7 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
         '満足度情報',
         'ステータス',
       ]);
-    await page.getByLabel('並べ替えの向き').selectOption('desc');
+    await sortTo(page, 'category', 'desc');
     await expect
       .poll(() => column(page, 2))
       .toEqual([
@@ -720,7 +732,7 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
     await page.getByRole('button', { name: '前へ' }).click();
     await expect(measurementRows(page)).toHaveCount(20);
     await page.getByRole('button', { name: '次へ' }).click();
-    await page.getByLabel('並べ替えの向き').selectOption('asc');
+    await sortTo(page, 'observedAt', 'asc');
 
     await expect(page.getByTestId('pager-page')).toHaveText('1');
     await expect(measurementRows(page)).toHaveCount(20);
@@ -778,7 +790,7 @@ test.describe('データの状態（有効・遅延・欠損・不正）の表�
 
 test.describe('代替フロー: 「問題あり（欠損・遅延・不正を含む）」だけに絞り込む（SC-09-3）', () => {
   const PROBLEM_GUIDANCE =
-    '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください';
+    '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください。';
   const problemCheckbox = (page: Page) =>
     page.getByRole('checkbox', { name: '問題あり（欠損・遅延・不正を含む）' });
 
@@ -834,7 +846,7 @@ test.describe('代替フロー: 「問題あり（欠損・遅延・不正を含
     await expect(page).toHaveURL(/problemOnly=true/);
     await expect(page.getByTestId('filter-active-count')).toHaveText('適用中の条件 3 件');
     await expect(page.getByTestId('observations-problem-note')).toHaveText(
-      '期間は 31 日以内。多いときは、期間を狭めてください',
+      '期間は 31 日以内。多いときは、期間を狭めてください。',
     );
     await expect(page.getByTestId('observations-manual-refresh-note')).toContainText(
       '自動では更新しません',
@@ -934,7 +946,7 @@ test.describe('代替フロー: 「問題あり（欠損・遅延・不正を含
 
     await openMeasurements(page, `${PERIOD}&problemOnly=true`);
 
-    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません');
+    await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
   });
 
   test('API: 「問題あり」は、期間（31 日以内）が必須（400。項目ごとのエラーつき）。期間があれば、有効でない観測値・計測だけを返す。true・false 以外は 400', async ({
@@ -1027,10 +1039,7 @@ const LONG_STATUS_CODE = `LONG_${'S'.repeat(95)}`;
 
 /** 表が、列ごとに1文字幅へ潰れず（見出し・日時・カテゴリ・項目が1〜2行）、ページが横にはみ出さないことを確認する。 */
 async function expectObservationTableNotCrushed(page: Page): Promise<void> {
-  const headerHeights = await page
-    .locator('.source-table thead th')
-    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().height));
-  expect(Math.max(...headerHeights), `見出しの高さ ${String(headerHeights)}`).toBeLessThan(48);
+  await expectHeadersOneLine(page, '.source-table thead th');
   // 日時は 1 行。カテゴリ・項目・取得元・状態の列は、1 文字幅へ潰れず、最低限の幅を保つ（行の高さは、長い設備名の折り返しで伸びてよい）
   const timeHeights = await page
     .locator('.source-table tbody time')
@@ -1300,7 +1309,7 @@ test.describe('評価に使われていない手動入力の印（SC-09-4）', (
     await expect(page.getByTestId('usage-tag')).toHaveCount(1);
     await harvestItem.getByRole('button', { name: '評価での扱いの説明' }).click();
     await expect(harvestItem.getByRole('note')).toHaveText(
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
     );
     await expectNoHorizontalScroll(page);
     await shot(page, testInfo, 'uc20-unused-manual-tag');
@@ -1354,15 +1363,222 @@ test.describe('代替フロー: キーワード・値の順の並べ替えを指
 
     // 値の順の並べ替え（項目ごとの一覧）も、同じ
     await page.getByLabel('キーワード').fill('');
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
+    // 値の列は、項目ごとの一覧（カテゴリ順）の列ヘッダーにある
+    await sortTo(page, 'category', 'asc');
+    await sortTo(page, 'value', 'desc');
     await expect(rows(page).first()).toBeVisible();
     await expect(page.getByRole('button', { name: '更新' })).toBeVisible();
     await expect(page.getByTestId('observations-manual-refresh-note')).toBeVisible();
 
     // 外す（日時順に戻す）と、手動の「更新」は消える
-    await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
+    await sortTo(page, 'observedAt', 'desc');
     await expect(measurementRows(page).first()).toBeVisible();
     await expect(page.getByRole('button', { name: '更新' })).toHaveCount(0);
     await expect(page.getByTestId('observations-manual-refresh-note')).toHaveCount(0);
   });
+});
+
+test.describe('一覧の表（SC-09）: PC 画面は、データ行が枠の中でスクロールし、ヘッダー行は固定される', () => {
+  /** 21 回の計測（計測の日時がすべて違う。1 ページ目は 20 行。枠の高さを超える量）。 */
+  const MANY: readonly SeededObservation[] = Array.from({ length: 21 }, (_, index) => ({
+    equipmentId: ROBOT_ID,
+    itemKey: 'harvestCount',
+    value: index,
+    observedAt: hoursAgo(22 - index),
+  }));
+
+  test('1 回の計測ごとの一覧（日時順）: データ行が多いと、表の枠の中でスクロールし、スクロールしてもヘッダー行は枠の上端に見える。ページ全体は、横にスクロールしない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...MANY] });
+    await openMeasurements(page);
+    await expect(measurementRows(page)).toHaveCount(20);
+
+    await expectTableScrollsInFrame(page);
+  });
+
+  test('項目ごとの一覧（カテゴリ順・値の順）: データ行が多いと、表の枠の中でスクロールし、スクロールしてもヘッダー行は枠の上端に見える。ページ全体は、横にスクロールしない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...MANY] });
+    await openObservations(page, PERIOD);
+    await expect(rows(page)).toHaveCount(20);
+
+    await expectTableScrollsInFrame(page);
+  });
+});
+
+test.describe('一覧の表の列ヘッダーでの並べ替え（PC 画面。SC-09）', () => {
+  test('計測ごとの一覧は、日時・カテゴリの列ヘッダーで並べ替える。カテゴリを押すと、項目ごとの一覧（日時・カテゴリ・値の列）になり、値の列を押すと、値の順に並べ替える。日時を押すと、計測ごとの一覧に戻る。aria-sort と URL に反映され、再読み込みしても保持される', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...NINE_CATEGORIES] });
+    await openMeasurements(page, PERIOD);
+    const header = (key: string) => sortHeader(page, key);
+    const button = (key: string) => sortHeaderButton(page, key);
+
+    // 計測ごとの一覧: 並べ替えられる列は、日時・カテゴリ（値の列はない）
+    await expect(measurementRows(page)).toHaveCount(10);
+    await expect(page.locator('thead th[data-sort-key]')).toHaveCount(2);
+    await expect(header('observedAt')).toHaveAttribute('aria-sort', 'descending');
+    await expect(header('category')).toHaveAttribute('aria-sort', 'none');
+    await expect(button('observedAt')).toHaveAccessibleName('計測日時で並べ替える（降順）');
+    await expect(button('category')).toHaveAccessibleName('カテゴリで並べ替える');
+
+    // 日時（並べ替え中）を押すと、向きが逆になる（古い順）
+    await button('observedAt').click();
+    await expect(header('observedAt')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(button('observedAt')).toHaveAccessibleName('計測日時で並べ替える（昇順）');
+    await expect(page).toHaveURL(/direction=asc/);
+    await expect.poll(async () => (await measurementLabels(page)).flat()[0]).toBe('収穫数');
+
+    // カテゴリを押すと、項目ごとの一覧（日時・カテゴリ・値が並べ替えの列）になり、カテゴリの昇順
+    await button('category').click();
+    await expect(rows(page)).toHaveCount(10);
+    await expect(measurementRows(page)).toHaveCount(0);
+    await expect(page.locator('thead th[data-sort-key]')).toHaveCount(3);
+    await expect(header('category')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(page).toHaveURL(/sort=category/);
+    await expect(page).toHaveURL(/direction=asc/);
+    await expect
+      .poll(() => column(page, 2))
+      .toEqual([
+        'コスト情報',
+        '環境情報',
+        '環境情報',
+        '故障情報',
+        '収穫情報',
+        '操作情報',
+        '稼働情報',
+        '安全情報',
+        '満足度情報',
+        'ステータス',
+      ]);
+
+    // 値の列を押すと、値の順（既定は降順）。もう一度押すと、昇順
+    await button('value').click();
+    await expect(header('value')).toHaveAttribute('aria-sort', 'descending');
+    await expect(header('category')).toHaveAttribute('aria-sort', 'none');
+    await expect(button('value')).toHaveAccessibleName('値で並べ替える（降順）');
+    await expect(page).toHaveURL(/sort=value/);
+    await expect.poll(async () => (await column(page, 3))[0]).toBe('照度');
+    await button('value').click();
+    await expect(header('value')).toHaveAttribute('aria-sort', 'ascending');
+    await expect.poll(async () => (await column(page, 3))[0]).toBe('ステータスコード');
+
+    // 再読み込みしても、値の昇順が保持される
+    await page.reload();
+    await expect(header('value')).toHaveAttribute('aria-sort', 'ascending');
+    await expect.poll(async () => (await column(page, 3))[0]).toBe('ステータスコード');
+
+    // 日時を押すと、日時の新しい順（既定）の、計測ごとの一覧に戻る
+    await button('observedAt').click();
+    await expect(measurementRows(page)).toHaveCount(10);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(header('observedAt')).toHaveAttribute('aria-sort', 'descending');
+    await expect(page.locator('thead th[data-sort-key]')).toHaveCount(2);
+  });
+
+  test('キーボードで、列ヘッダーのボタンへ移動し、Enter・Space で並べ替えられる。Tab で、次の並べ替えのボタンへ移る', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...NINE_CATEGORIES] });
+    await openMeasurements(page, PERIOD);
+
+    await sortHeaderButton(page, 'observedAt').focus();
+    await expect(sortHeaderButton(page, 'observedAt')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(sortHeader(page, 'observedAt')).toHaveAttribute('aria-sort', 'ascending');
+    await sortHeaderButton(page, 'observedAt').focus();
+    await page.keyboard.press('Space');
+    await expect(sortHeader(page, 'observedAt')).toHaveAttribute('aria-sort', 'descending');
+    // Tab で、カテゴリのボタンへ移り、Enter で、項目ごとの一覧になる
+    await sortHeaderButton(page, 'observedAt').focus();
+    await page.keyboard.press('Tab');
+    await expect(sortHeaderButton(page, 'category')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(sortHeader(page, 'category')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(rows(page)).toHaveCount(10);
+  });
+});
+
+test.describe('並べ替えの操作は、画面の幅で切り替わる（SC-09）', () => {
+  test('PC 画面（1280px）は、一覧の上の「並べ替え」「並べ替えの向き」の選択がなく、列ヘッダーのボタンがある', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, { observations: [...NINE_CATEGORIES] });
+    await openMeasurements(page, PERIOD);
+
+    await expect(measurementRows(page)).toHaveCount(10);
+    await expect(page.getByLabel('並べ替え', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('並べ替えの向き')).toHaveCount(0);
+    await expect(page.locator('thead th button')).toHaveCount(2);
+  });
+
+  for (const viewport of [
+    { name: '901px（PC 画面の最小の幅）', width: 901, wide: true },
+    { name: '900px（タブレット・スマートフォン幅の最大の幅）', width: 900, wide: false },
+  ] as const) {
+    test(`境界 ${viewport.name}: ${viewport.wide ? '列ヘッダーのボタンで並べ替える（選択はない）' : '一覧の上の選択で並べ替える（ヘッダーのボタンはない）'}`, async ({
+      page,
+      request,
+    }) => {
+      await prepareApp(request);
+      await seed(request, { observations: [...NINE_CATEGORIES] });
+      await page.setViewportSize({ width: viewport.width, height: 900 });
+      await openMeasurements(page, PERIOD);
+
+      await expect(measurementRows(page)).toHaveCount(10);
+      await expect(page.locator('thead th button')).toHaveCount(viewport.wide ? 2 : 0);
+      if (!viewport.wide) {
+        await page.getByRole('button', { name: '絞り込みを開く' }).click();
+      }
+      await expect(page.getByLabel('並べ替え', { exact: true })).toHaveCount(viewport.wide ? 0 : 1);
+    });
+  }
+
+  for (const viewport of [
+    { name: 'タブレット幅（768px）', width: 768, height: 1024 },
+    { name: 'スマートフォン幅（375px）', width: 375, height: 667 },
+  ] as const) {
+    test(`${viewport.name}: 一覧の上の「並べ替え」「並べ替えの向き」の選択で並べ替える。列ヘッダーのボタンはなく、表の枠は、データ行をスクロールしない（ページ全体がスクロールする）`, async ({
+      page,
+      request,
+    }) => {
+      await prepareApp(request);
+      await seed(request, { observations: [...NINE_CATEGORIES] });
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await openMeasurements(page, PERIOD);
+
+      await expect(measurementRows(page)).toHaveCount(10);
+      await expect(page.locator('thead th[data-sort-key]')).toHaveCount(0);
+      await expect(page.locator('thead th button')).toHaveCount(0);
+      expect(await listTableFrame(page).evaluate((node) => getComputedStyle(node).maxHeight)).toBe(
+        'none',
+      );
+      await expectNoHorizontalScroll(page);
+
+      await page.getByRole('button', { name: '絞り込みを開く' }).click();
+      await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
+      await page.getByLabel('並べ替えの向き').selectOption('asc');
+      await expect(page).toHaveURL(/sort=value/);
+      await expect(rows(page)).toHaveCount(10);
+      await expect.poll(async () => (await column(page, 3))[0]).toBe('ステータスコード');
+      await expect(page.locator('thead th button')).toHaveCount(0);
+      await page.getByLabel('並べ替えの向き').selectOption('desc');
+      await expect.poll(async () => (await column(page, 3))[0]).toBe('照度');
+      await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
+      await expect(measurementRows(page)).toHaveCount(10);
+    });
+  }
 });

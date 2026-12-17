@@ -307,7 +307,6 @@ describe('評価（JB-02）', () => {
         staleAfterIntervals: DEFAULT_APP_SETTINGS.staleAfterIntervals,
         notification: DEFAULT_APP_SETTINGS.notification,
       },
-      ingestionSettings: context.container.ingestionSettings,
       logger: NULL_LOGGER,
     });
 
@@ -516,7 +515,7 @@ describe('異常検知と通知（UC-10）', () => {
       expect(await environmentNotifications(context)).toHaveLength(1);
     });
 
-    it('不明の記録は、状態の変化の履歴に残る（ステータスの推移・経過のため）', async () => {
+    it('不明の記録は、状態の変化の履歴に残る（評価の推移・経過のため）', async () => {
       const context = await setup();
       await evaluateAfter(context, 0, 30);
 
@@ -1284,7 +1283,7 @@ describe('ダッシュボード（UC-01）', () => {
     expect(dashboard.viewpoints.map((card) => card.recommendedAction)).toEqual(
       Array.from(
         { length: 10 },
-        () => 'データの取得・入力を確認してください（取り込みの状況、手動入力）',
+        () => 'データの取得・入力を確認してください（取り込みの状況、手動入力）。',
       ),
     );
   });
@@ -1389,12 +1388,14 @@ describe('ダッシュボード（UC-01）', () => {
         ...overrides,
       });
 
-    /** 指定した種別の取り込み元を、無効にする。 */
+    /** 指定した種別の設備の自動取り込みを、無効にする（設備ごとの設定。ADR-0031）。 */
     async function disable(context: Context, ...kinds: ('ROBOT' | 'SENSOR')[]) {
-      const sources = await context.container.ingestionSettings.listSources();
-      await context.container.ingestionSettings.saveSources(
-        sources.map((source) => ({ ...source, isEnabled: !kinds.includes(source.kind) })),
-      );
+      const repository = context.container.repositories.equipment;
+      for (const item of await repository.list()) {
+        if ((kinds as readonly string[]).includes(item.equipmentType)) {
+          await repository.save({ ...item, autoIngestEnabled: false });
+        }
+      }
     }
 
     it('ロボット・センサーとも自動取り込みが有効でなければ、警告せず（古い・未取得にしない）、最終の手動入力の日時を返す。以前の自動取り込みのデータが古くても、警告しない', async () => {
@@ -1452,19 +1453,6 @@ describe('ダッシュボード（UC-01）', () => {
 
     it('HTTP は、設備ごとのファイルパスがない設備は、取り込み元が有効でも、手動のみ（取得されないため）。パスがある設備は、従来どおり', async () => {
       const context = await setup();
-      const sources = await context.container.ingestionSettings.listSources();
-      await context.container.ingestionSettings.saveSources(
-        sources.map((source) => ({
-          ...source,
-          connection: {
-            type: 'HTTP' as const,
-            protocol: 'HTTPS' as const,
-            host: 'files.example.invalid',
-            authMethod: 'NONE' as const,
-            apiKeyHeaderName: 'X-API-Key',
-          },
-        })),
-      );
       const sensor = must(await context.container.repositories.equipment.get(SENSOR_ID));
       await context.container.repositories.equipment.save({
         ...sensor,

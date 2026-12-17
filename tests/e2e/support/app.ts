@@ -143,6 +143,34 @@ export async function setEquipmentInterval(
   });
 }
 
+/**
+ * 設備（ロボット・センサー）の自動取り込みの有効／無効を、API で設定する（設備ごとの設定）。
+ * 設定は、ファイルパス・取得間隔・自動取り込みをまとめて置き換えるため、現在の値を読み、自動取り込みだけを変えて、送る。
+ */
+export async function setEquipmentAutoIngest(
+  request: APIRequestContext,
+  equipmentId: string,
+  autoIngestEnabled: boolean,
+): Promise<void> {
+  const tree = await apiOk<{
+    facilities: {
+      facility: Record<string, unknown>;
+      children: Record<string, unknown>[];
+    }[];
+  }>(request, 'GET', '/equipment');
+  const item = tree.facilities
+    .flatMap((entry) => [entry.facility, ...entry.children])
+    .find((candidate) => candidate.equipmentId === equipmentId);
+  if (item === undefined) {
+    throw new Error(`設備が見つかりません: ${equipmentId}`);
+  }
+  await apiOk(request, 'PUT', `/ingestion/equipment/${equipmentId}/settings`, {
+    ...(item.sourceFilePath === undefined ? {} : { sourceFilePath: item.sourceFilePath }),
+    ...(item.intervalMinutes === undefined ? {} : { intervalMinutes: item.intervalMinutes }),
+    autoIngestEnabled,
+  });
+}
+
 /** ジョブ（JB-01〜JB-05）を起動する（開発用 API）。 */
 export async function runJob(
   request: APIRequestContext,
@@ -421,6 +449,15 @@ export async function goToNotifications(page: Page): Promise<void> {
   await page.getByRole('link', { name: /^未読の通知/ }).click();
 }
 
+/**
+ * 通知の一覧の、既読状態の絞り込みを「すべて」にする（既読の通知も表示する）。
+ * 通知の一覧の既読状態の既定は「未読」のため、既読になった通知を確かめるときに使う。
+ */
+export async function showAllNotifications(page: Page): Promise<void> {
+  await page.getByLabel('既読状態').selectOption('ALL');
+  await expect(page).toHaveURL(/readState=ALL/);
+}
+
 /** ヘッダーの未読の件数。 */
 export function unreadBadge(page: Page): Locator {
   return page.getByTestId('unread-count');
@@ -432,6 +469,18 @@ export async function confirmDialog(page: Page, confirmLabel: string): Promise<v
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: confirmLabel, exact: true }).click();
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * 設備（ハウス・ロボット・環境センサー）を削除する。設備の一覧の行の「削除」を押し、確認のダイアログで、
+ * 削除する設備の名前（行の「名称」の列）を入力して、「削除」を押す（名前が一致するまで、削除のボタンは使えない）。
+ */
+export async function deleteEquipment(page: Page, equipmentId: string): Promise<void> {
+  const row = page.locator(`[data-testid="equipment-row"][data-equipment-id="${equipmentId}"]`);
+  const name = (await row.locator('td').nth(2).innerText()).trim();
+  await row.getByRole('button', { name: '削除' }).click();
+  await page.getByTestId('confirm-typed-input').fill(name);
+  await confirmDialog(page, '削除');
 }
 
 /** 日本時間の日時の入力（datetime-local）の値に変換する。 */

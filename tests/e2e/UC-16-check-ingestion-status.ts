@@ -14,6 +14,7 @@
  */
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expectTableScrollsInFrame } from './support/sort-header.ts';
 import {
   GENERAL,
   ROBOT_ID,
@@ -42,15 +43,33 @@ import {
   equipmentRow,
   federationRows,
   logRows,
+  openSource,
+  runEquipmentNow,
   sourceCard,
   testEquipmentConnection,
 } from './support/ingestion.ts';
+import { openConnectionSettings, openIngestion } from './support/pages.ts';
 import { NOW, shot } from './support/viewpoint-scenarios.ts';
 
-async function openStatus(page: Page, query = ''): Promise<void> {
+/** 取り込み状況の画面を開く。 */
+async function openStatus(page: Page): Promise<void> {
   await alignBrowserClock(page);
-  await openAs(page, `/settings/ingestion${query}`);
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+  await openAs(page, '/settings/ingestion');
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
+}
+
+/** 取り込みのログの画面を開く。`query` は、絞り込みの条件（URL のクエリ）。 */
+async function openLogs(page: Page, query = ''): Promise<void> {
+  await alignBrowserClock(page);
+  await openAs(page, `/settings/ingestion/logs${query}`);
+  await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
+}
+
+/** 農業情報基盤連携の画面を開く。 */
+async function openFederationPage(page: Page): Promise<void> {
+  await alignBrowserClock(page);
+  await openAs(page, '/settings/ingestion/federation');
+  await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
 }
 
 async function runIngestionApi(
@@ -109,7 +128,7 @@ test.describe('基本フロー: 取り込みのログを開き、日時・成功
     await advanceMinutes(request, 15);
     await runIngestionApi(request, 'environment-sensor');
 
-    await openStatus(page);
+    await openLogs(page);
 
     const logs = page.getByTestId('ingestion-logs');
     await expect(logs.getByRole('columnheader')).toHaveText([
@@ -136,48 +155,59 @@ test.describe('基本フロー: 取り込みのログを開き、日時・成功
     await expect(logRows(page).nth(1).locator('td').nth(4)).toHaveText('1');
     await expect(logRows(page).nth(1).locator('td').nth(5)).toHaveText('7');
     await expect(logRows(page).nth(1).locator('td').nth(8)).toHaveText('—');
-    // 取り込み元ごとの、最終の実行。設備ごとの表に、最終の実行の結果と、最後にデータが取れた日時（「最終の成功」は、廃止）
-    await expect(page.getByTestId('last-started-robot')).toHaveText('2026/10/09 12:00:00');
-    await expect(page.getByTestId('last-started-environment-sensor')).toHaveText(
-      '2026/10/09 12:15:00',
-    );
+    await shot(page, testInfo, 'uc16-logs');
+    // 取り込み元ごとの最終の実行は、取り込み元のカードではなく、設備の行の「最終の実行（結果）」で確かめる（取り込み元はタブで切り替える）。
+    // 最終の実行の日時・結果と、最後にデータが取れた日時（「最終の成功」は、廃止）。取り込み状況の画面
+    await openStatus(page);
+    await expect(
+      equipmentRow(page, ROBOT_ID).locator('td[data-label="最終の実行（結果）"]'),
+    ).toContainText('2026/10/09 12:00:00');
     await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('成功');
     await expect(page.getByTestId(`equipment-data-${ROBOT_ID}`)).toHaveText('2026/10/09 12:00:00');
+    await expect(sourceCard(page, 'robot').getByText('最終の成功')).toHaveCount(0);
+    await openSource(page, 'environment-sensor');
+    await expect(
+      equipmentRow(page, SENSOR_ID).locator('td[data-label="最終の実行（結果）"]'),
+    ).toContainText('2026/10/09 12:15:00');
     await expect(page.getByTestId(`equipment-result-${SENSOR_ID}`)).toHaveText('一部成功');
     await expect(page.getByTestId(`equipment-data-${SENSOR_ID}`)).toHaveText('2026/10/09 12:15:00');
-    await expect(sourceCard(page, 'robot').getByText('最終の成功')).toHaveCount(0);
-    await shot(page, testInfo, 'uc16-logs');
   });
 
-  test('取り込みのログがなければ、その旨を表示する。連携の記録がなければ、連携キューの件数（待機）と、その旨を表示する', async ({
+  test('取り込みのログ・連携の記録がなければ、その旨を、それぞれの画面に表示する（連携は、連携キューの件数〔待機〕も）', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
 
-    await openStatus(page);
+    await openLogs(page);
+    await expect(page.getByTestId('ingestion-logs-empty')).toHaveText(
+      '取り込みのログはありません。',
+    );
 
-    await expect(page.getByTestId('ingestion-logs-empty')).toHaveText('取り込みのログはありません');
-    await expect(page.getByTestId('federation-logs-empty')).toHaveText('連携の記録はありません');
+    await openFederationPage(page);
+    await expect(page.getByTestId('federation-logs-empty')).toHaveText('連携の記録はありません。');
     await expect(queueCount(page, 'PENDING')).toHaveText('0');
   });
 
-  test('画面の「最新の状況を読み込む」で、ログと連携の記録を読み直す', async ({
+  test('各画面の「最新の状況を読み込む」で、ログ・連携の記録を読み直す', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await placeFixture(request, 'robot', 'robot/robot-sample-001.json');
-    await openStatus(page);
+    await openLogs(page);
     await expect(logRows(page)).toHaveCount(0);
-    await expect(federationRows(page)).toHaveCount(0);
 
     await runIngestionApi(request, 'robot');
     await runJob(request, 'JB-03');
     await page.getByRole('button', { name: '最新の状況を読み込む' }).click();
-
     await expect(logRows(page)).toHaveCount(1);
+
+    await openFederationPage(page);
     await expect(federationRows(page)).toHaveCount(1);
+    await runIngestionApi(request, 'robot');
+    await page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await expect(federationRows(page).first()).toBeVisible();
   });
 
   test('画面を開いたままでも、一定の間隔で、取り込みのログを読み直す（再読み込みせずに、新しい取り込みが20秒以内に反映される）', async ({
@@ -185,7 +215,7 @@ test.describe('基本フロー: 取り込みのログを開き、日時・成功
     request,
   }) => {
     await prepareApp(request);
-    await openStatus(page);
+    await openLogs(page);
     await expect(logRows(page)).toHaveCount(0);
 
     await placeFixture(request, 'robot', 'robot/robot-sample-001.json');
@@ -206,15 +236,20 @@ test.describe('基本フロー: 取り込みのログを開き、日時・成功
     await runJob(request, 'JB-03');
     await alignBrowserClock(page);
 
-    await openAs(page, '/settings/ingestion', VIEWER);
+    await openAs(page, '/settings/ingestion/logs', VIEWER);
 
-    await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     await expect(logRows(page)).toHaveCount(1);
     await expect(logRows(page).first().locator('.log-result')).toHaveText('成功');
+    await page.goto('/settings/ingestion/federation');
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
     await expect(federationRows(page)).toHaveCount(1);
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('送信済み');
+    // 取り込み状況は、設定の操作を表示しない（参照のみ）
+    await page.goto('/settings/ingestion');
+    await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
     await expect(page.getByTestId('permission-notice')).toBeVisible();
-    await expect(page.getByRole('button', { name: '即時取得' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /即時取得/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /接続テスト/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '設定を保存' })).toHaveCount(0);
     await shot(page, testInfo, 'uc16-viewer');
@@ -290,7 +325,7 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
       await placeFixture(request, item.sourceId, item.fixture);
       await runIngestionApi(request, item.sourceId);
 
-      await openStatus(page);
+      await openLogs(page);
 
       const row = logRows(page).first();
       await expect(row.locator('.log-result')).toHaveText(item.result);
@@ -309,13 +344,14 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
     await setFileServerMode(request, 'DOWN');
     await runIngestionApi(request, 'robot');
 
-    await openStatus(page);
+    await openLogs(page);
 
     const row = logRows(page).first();
     await expect(row.locator('.log-result')).toHaveText('失敗');
     await expect(row.locator('td').nth(8)).toHaveText('ファイルサーバーに接続できませんでした');
     await expect(row).not.toContainText('test-result');
-    // 設備ごとの表: 接続できなかった設備の最終の実行は失敗。データは、まだ取れていない
+    // 設備ごとの表（取り込み状況の画面）: 接続できなかった設備の最終の実行は失敗。データは、まだ取れていない
+    await openStatus(page);
     await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('失敗');
     await expect(page.getByTestId(`equipment-data-${ROBOT_ID}`)).toHaveText('—');
   });
@@ -335,7 +371,7 @@ test.describe('失敗の行に、設備名と、その設備のファイルの�
     await advanceMinutes(request, 15);
     await runIngestionApi(request, 'robot');
 
-    await openStatus(page);
+    await openLogs(page);
 
     const failure = logRows(page).filter({ has: page.locator('.log-result-failure') });
     await expect(failure).toHaveCount(1);
@@ -359,7 +395,7 @@ test.describe('失敗の行に、設備名と、その設備のファイルの�
     await prepareApp(request);
     await placeFixture(request, 'robot', 'robot/robot-sample-003-broken.json');
     await runIngestionApi(request, 'robot');
-    await openStatus(page);
+    await openLogs(page);
     const failure = logRows(page).first();
     await expect(failure.getByTestId('ingestion-log-path')).toHaveText(
       `ファイルのパス（現在の設定）: ${BROKEN_PATH}`,
@@ -415,7 +451,7 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     // ファイルサーバーに接続できない失敗は、設備に結びつかない（ロボットの取り込み元単位のログ）
     await setFileServerMode(request, 'DOWN');
     await runIngestionApi(request, 'robot');
-    await openStatus(page);
+    await openLogs(page);
     await expect(logRows(page)).toHaveCount(4);
     const logs = page.getByTestId('ingestion-logs');
     const equipment = logs.getByLabel('設備', { exact: true });
@@ -462,7 +498,7 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     await runIngestionApi(request, 'robot');
     await placeNewData(request, 'environment-sensor', 1);
     await runIngestionApi(request, 'environment-sensor');
-    await openStatus(page);
+    await openLogs(page);
     const logs = page.getByTestId('ingestion-logs');
     await expect(logRows(page)).toHaveCount(2);
     await expect(logs.getByTestId('filter-active-count')).toHaveCount(0);
@@ -493,9 +529,14 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
       await placeNewData(request, 'robot', index + 1);
       await runIngestionApi(request, 'robot');
     }
-    await openStatus(page);
+    await openLogs(page);
     const logs = page.getByTestId('ingestion-logs');
     await expect(logRows(page)).toHaveCount(20);
+    // 絞り込みと表は、別のパネル。PC 画面は、表のデータ行が枠の中でスクロールし、ヘッダー行は固定される（並べ替えの操作はない）
+    await expect(logs.getByRole('region', { name: '検索' })).toBeVisible();
+    await expect(logs.getByRole('region', { name: '取り込みのログ' })).toBeVisible();
+    await expectTableScrollsInFrame(page);
+    await expect(logs.locator('th .sort-button')).toHaveCount(0);
     await expect(logs.getByRole('button', { name: '前へ' })).toBeDisabled();
     await expect(logs.getByTestId('pager-range')).toHaveText('1〜20 件目');
     await shot(page, testInfo, 'uc16-page-1');
@@ -521,7 +562,7 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     }
     await placeNewData(request, 'environment-sensor', 1);
     await runIngestionApi(request, 'environment-sensor');
-    await openStatus(page);
+    await openLogs(page);
     const logs = page.getByTestId('ingestion-logs');
     await logs.getByRole('button', { name: '次へ' }).click();
     await expect(logs.getByTestId('pager-page')).toHaveText('2');
@@ -547,9 +588,10 @@ test.describe('設備ごとの最終の実行（空振りは、ログに残さ�
     // 新しいファイルがない（空振り）
     await runIngestionApi(request, 'robot');
 
-    await openStatus(page);
-
+    await openLogs(page);
     await expect(logRows(page)).toHaveCount(1);
+
+    await openStatus(page);
     const robot = page.getByTestId('equipment-run-ROBOT-01');
     await expect(robot).toContainText('収穫ロボット1');
     // 設備ごとの表は、列が増えたため、列の位置ではなく、列の見出し（data-label）で引く
@@ -560,6 +602,7 @@ test.describe('設備ごとの最終の実行（空振りは、ログに残さ�
     await expect(robot.locator('td[data-label="最後にデータが取れた日時"]')).toHaveText(
       '2026/10/09 12:00:00',
     );
+    await openSource(page, 'environment-sensor');
     await expect(
       page.getByTestId('equipment-run-SENSOR-01').locator('td[data-label="最終の実行（結果）"]'),
     ).toHaveText('まだ実行していません');
@@ -589,7 +632,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await enqueueNewData(request, 5);
     await runJob(request, 'JB-03');
 
-    await openStatus(page);
+    await openFederationPage(page);
 
     await expect(federationRows(page)).toHaveCount(1);
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('送信済み');
@@ -608,7 +651,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await enqueueNewData(request, 5);
     await runJob(request, 'JB-03');
 
-    await openStatus(page);
+    await openFederationPage(page);
 
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('保留');
     await expect(federationRows(page).first()).toContainText(
@@ -616,13 +659,15 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     );
     await expect(queueCount(page, 'HELD')).not.toHaveText('0');
     await expect(queueCount(page, 'SENT')).toHaveText('0');
-    await expect(logRows(page).first().locator('.log-result')).toHaveText('成功');
     // 連携の説明に、保留になる場合（停止中・接続先が未設定・無効）と、復旧後に送ること・期限を示す（SC-11-10）
     await expect(page.getByTestId('federation-section')).toContainText(
       '農業情報基盤が停止中、または接続先が未設定・無効のときも、保留になります',
     );
     await expect(page.getByTestId('federation-section')).toContainText('期限（既定 30 日）');
     await shot(page, testInfo, 'uc16-federation-held');
+    // 取り込みのログは、通常どおり記録する（取り込みのログの画面）
+    await openLogs(page);
+    await expect(logRows(page).first().locator('.log-result')).toHaveText('成功');
   });
 
   test('農業情報基盤が受け付けないと、「失敗」を記録し、連携キューの失敗の件数を示す', async ({
@@ -634,7 +679,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await enqueueNewData(request, 5);
     await runJob(request, 'JB-03');
 
-    await openStatus(page);
+    await openFederationPage(page);
 
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('失敗');
     await expect(federationRows(page).first()).toContainText('農業情報基盤への連携に失敗しました');
@@ -657,7 +702,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
 
     await runJob(request, 'JB-03');
 
-    await openStatus(page);
+    await openFederationPage(page);
     await expect(federationRows(page)).toHaveCount(3);
     await expect(federationRows(page).nth(0).locator('.log-result')).toHaveText('送信済み');
     await expect(federationRows(page).nth(1).locator('.log-result')).toHaveText('保留');
@@ -679,10 +724,12 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
       await runJob(request, 'JB-03');
     }
 
-    await openStatus(page);
+    await openFederationPage(page);
 
     const section = page.getByTestId('federation-section');
     await expect(federationRows(page)).toHaveCount(20);
+    // PC 画面は、連携の結果の表のデータ行が枠の中でスクロールし、ヘッダー行は固定される
+    await expectTableScrollsInFrame(page);
     await section.getByRole('button', { name: '次へ' }).click();
     await expect(federationRows(page)).toHaveCount(1);
     await expect(section.getByTestId('pager-page')).toHaveText('2');
@@ -690,32 +737,40 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
 });
 
 test.describe('代替フロー: 失敗や保留が続く場合は、設定の見直し（UC-15）へ進める', () => {
-  test('取り込み・連携の状況の画面から、同じ画面で、自動取り込みの有効／無効を見直せる。設備ごとの接続は、設備のダイアログ（SC-10）へのリンクで見直せる', async ({
+  test('取り込み・連携の状況の画面から、設備ごとの「接続設定」（SC-10 のダイアログ）へのリンクで、自動取り込みの有効／無効・接続を見直せる', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await setFileServerMode(request, 'DOWN');
     await runIngestionApi(request, 'robot');
-    await openStatus(page);
+    await openLogs(page);
     await expect(logRows(page).first().locator('.log-result')).toHaveText('失敗');
+    await openStatus(page);
 
-    await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
-    await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
-
-    await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
-    await page.reload();
-    await expect(
-      sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする'),
-    ).not.toBeChecked();
-    // 接続先（設備ごと）は、設備のダイアログで見直す。リンクの名前に、設備名を含む
-    await expect(page.getByRole('link', { name: '収穫ロボット1の接続を設定・修正' })).toBeVisible();
+    // 取り込み元のカードには、自動取り込みの有効／無効の操作はない（設備ごとの「接続設定」で見直す。リンクの名前に、設備名を含む）
+    await expect(sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする')).toHaveCount(0);
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('有効');
+    await expect(page.getByRole('link', { name: '収穫ロボット1の接続設定' })).toBeVisible();
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
-    await expect(page).toHaveURL(/\/settings\/equipment\?edit=ROBOT-01$/);
+    await expect(page).toHaveURL(/\/settings\/equipment\?connect=ROBOT-01$/);
     await expect(page.getByTestId('equipment-connection')).toBeVisible();
+    await expect(page.getByTestId('connection-auto-ingest')).toBeChecked();
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await page
+      .getByTestId('connection-settings')
+      .getByRole('button', { name: '保存', exact: true })
+      .click();
+
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
+    await goToMenu(page, '取り込み状況');
+    await page.reload();
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
+    await openSource(page, 'environment-sensor');
+    await expect(page.getByTestId(`equipment-auto-${SENSOR_ID}`)).toHaveText('有効');
   });
 
-  test('メニューの「取り込み」から、取り込み・連携の状況の画面を開ける', async ({
+  test('メニューの「取り込み状況」「取り込みのログ」「農業情報基盤連携」から、それぞれの画面を開ける', async ({
     page,
     request,
   }) => {
@@ -723,10 +778,16 @@ test.describe('代替フロー: 失敗や保留が続く場合は、設定の見
     await alignBrowserClock(page);
     await openAs(page, '/');
 
-    await goToMenu(page, '取り込み');
-
+    await goToMenu(page, '取り込み状況');
     await expect(page).toHaveURL(/\/settings\/ingestion$/);
+    await expect(page.getByTestId('source-robot')).toBeVisible();
+
+    await goToMenu(page, '取り込みのログ');
+    await expect(page).toHaveURL(/\/settings\/ingestion\/logs$/);
     await expect(page.getByTestId('ingestion-logs')).toBeVisible();
+
+    await goToMenu(page, '農業情報基盤連携');
+    await expect(page).toHaveURL(/\/settings\/ingestion\/federation$/);
     await expect(page.getByTestId('federation-section')).toBeVisible();
   });
 });
@@ -750,34 +811,42 @@ test.describe('ハウス別の記録（一般ユーザー向け。ADR-0013。FR-
     await alignBrowserClock(page);
     await openAs(page, '/', GENERAL);
 
-    await goToMenu(page, '取り込み');
-
-    await expect(page).toHaveURL(/\/settings\/ingestion$/);
+    // メニューには、取り込み状況（取り込みの参照権限が必要）はなく、取り込みのログ・農業情報基盤連携だけがある
     await expect(
-      page.getByRole('heading', { name: '取り込み・連携の記録', level: 1 }),
-    ).toBeVisible();
+      page
+        .getByRole('navigation', { name: 'メニュー' })
+        .getByRole('link', { name: '取り込み状況' }),
+    ).toHaveCount(0);
+    await goToMenu(page, '取り込みのログ');
+
+    await expect(page).toHaveURL(/\/settings\/ingestion\/logs$/);
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     const ingestion = page.getByTestId('facility-ingestion-row');
     await expect(ingestion.first()).toContainText('ハウス1');
     await expect(ingestion.first()).toContainText('ロボットデータ');
     await expect(ingestion.first()).toContainText('成功');
+    await shot(page, testInfo, 'uc16-facility-logs');
+    await goToMenu(page, '農業情報基盤連携');
+    await expect(page).toHaveURL(/\/settings\/ingestion\/federation$/);
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
     await expect(page.getByTestId('facility-federation-row').first()).toContainText('ハウス1');
     // 管理者向けの内容（設定・接続先・認証情報・エラー内容・連携キューの件数）は、示さない
     await expect(page.getByTestId('source-robot')).toHaveCount(0);
     await expect(page.getByTestId('federation-queue')).toHaveCount(0);
     await expect(page.getByTestId('ingestion-logs')).toHaveCount(0);
     await expect(page.getByText('認証情報')).toHaveCount(0);
-    await shot(page, testInfo, 'uc16-facility-logs');
 
     // 割り当てを別のハウスに変えると、記録は示さない（すぐに反映される）
     await apiOk(request, 'PUT', '/facility-access/HOUSE-01', { userIds: [] });
     await apiOk(request, 'PUT', '/facility-access/HOUSE-02', { userIds: [GENERAL.userId] });
     await page.reload();
-    await expect(page.getByTestId('facility-ingestion-empty')).toHaveText(
-      '閲覧できるハウスの取り込みの記録はありません',
-    );
     // 連携は、ハウス 2 の評価の分だけ（ハウス 1 の記録は、示さない）
     await expect(page.getByTestId('facility-federation-row').first()).toContainText('ハウス2');
     await expect(page.getByTestId('facility-federation').getByText('ハウス1')).toHaveCount(0);
+    await goToMenu(page, '取り込みのログ');
+    await expect(page.getByTestId('facility-ingestion-empty')).toHaveText(
+      '閲覧できるハウスの取り込みの記録はありません。',
+    );
   });
 });
 
@@ -817,67 +886,133 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     });
   }
 
-  test('設備ごとに、ファイルのパス・接続先・認証情報の状態を示す（認証情報の値は示さない）。ファイルのパスや接続がない設備は、その旨を示す', async ({
+  interface ConnectionSettingsResponse {
+    sources: {
+      sourceId: string;
+      equipment: {
+        equipmentId: string;
+        sourceFilePath?: string;
+        connection?: { host: string; port: number; authMethod: string };
+        credentials: { state: string };
+      }[];
+    }[];
+  }
+
+  test('設備ごとの表は、設備・自動取り込み・最終の実行（結果）・最後にデータが取れた日時・操作の 5 列だけ。ファイルのパス・接続先・認証情報の列はなく、PC 幅では、表の枠に横スクロールが出ない', async ({
     page,
     request,
   }, testInfo) => {
+    await prepareApp(request);
+    await assignFilePath(request, ROBOT_ID, '/robot/status.json');
+    await connect(request, ROBOT_ID, 18080, 'BASIC');
+    await assignFilePath(request, SENSOR_ID, '/environment-sensor/status.json');
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await openStatus(page);
+
+    for (const sourceId of ['robot', 'environment-sensor'] as const) {
+      await openSource(page, sourceId);
+      const frame = page.getByTestId(`equipment-table-${sourceId}`);
+      await expect(frame).toHaveClass(/list-table-scroll/);
+      await expect(frame.getByRole('columnheader')).toHaveText([
+        '設備',
+        '自動取り込み',
+        '最終の実行（結果）',
+        '最後にデータが取れた日時',
+        '操作',
+      ]);
+      // 設定の内容（ファイルのパス・接続先・認証情報）は、列に出さない（設備の「接続設定」のダイアログと API で確かめる）
+      for (const label of ['ファイルのパス', '接続先', '認証情報']) {
+        await expect(frame.getByRole('columnheader', { name: label })).toHaveCount(0);
+      }
+      await expect(page.getByTestId(/^equipment-(path|target|credentials|origin)-/)).toHaveCount(0);
+      // 列が 5 つなので、PC 幅（1280px）では、枠に横スクロールが出ない。データ行は、枠の中でスクロールできる（ヘッダー行は固定）
+      const metrics = await frame.evaluate((node) => ({
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+        overflowY: getComputedStyle(node).overflowY,
+        clientHeight: node.clientHeight,
+        viewportHeight: window.innerHeight,
+      }));
+      expect(metrics.scrollWidth, '表の枠は、横にスクロールしない').toBeLessThanOrEqual(
+        metrics.clientWidth + 1,
+      );
+      expect(metrics.overflowY).toBe('auto');
+      expect(metrics.clientHeight).toBeLessThanOrEqual(metrics.viewportHeight * 0.7 + 1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+    await openSource(page, 'robot');
+    await expect(equipmentRow(page, ROBOT_ID)).toContainText('収穫ロボット1');
+    await shot(page, testInfo, 'uc16-equipment-table');
+  });
+
+  test('設備のファイルのパス・接続先・認証情報の状態は、API と設備の「接続設定」のダイアログで確かめる（認証情報の値は示さない）。接続のない設備は、接続が未設定である旨を示す', async ({
+    page,
+    request,
+  }) => {
     await prepareApp(request);
     // ロボット: 設備ごとの接続（Basic 認証。認証情報は未設定）。センサー: ファイルのパスだけ（接続は未設定）
     await assignFilePath(request, ROBOT_ID, '/robot/status.json');
     await connect(request, ROBOT_ID, 18080, 'BASIC');
     await assignFilePath(request, SENSOR_ID, '/environment-sensor/status.json');
 
-    await openStatus(page);
-
-    const table = sourceCard(page, 'robot').getByRole('table', {
-      name: 'ロボットデータの設備ごとの接続と状況',
+    // API: 設備ごとのファイルのパス・接続先（ホスト名・ポート・認証方式）・認証情報の状態
+    const settings = await apiOk<ConnectionSettingsResponse>(request, 'GET', '/ingestion/settings');
+    const findItem = (sourceId: string, equipmentId: string) =>
+      settings.sources
+        .find((source) => source.sourceId === sourceId)
+        ?.equipment.find((item) => item.equipmentId === equipmentId);
+    const robot = findItem('robot', ROBOT_ID);
+    expect(robot?.sourceFilePath).toBe('/robot/status.json');
+    expect(robot?.connection).toMatchObject({
+      host: '127.0.0.1',
+      port: 18080,
+      authMethod: 'BASIC',
     });
-    await expect(table.getByRole('columnheader')).toHaveText([
-      '設備',
-      'ファイルのパス',
-      '接続先',
-      '認証情報',
-      '最終の実行（結果）',
-      '最後にデータが取れた日時',
-      '操作',
-    ]);
-    await expect(equipmentRow(page, ROBOT_ID)).toContainText('収穫ロボット1');
-    await expect(page.getByTestId(`equipment-path-${ROBOT_ID}`)).toHaveText('/robot/status.json');
-    await expect(page.getByTestId(`equipment-target-${ROBOT_ID}`)).toHaveText(
-      'http://127.0.0.1:18080',
-    );
-    await expect(page.getByTestId(`equipment-origin-${ROBOT_ID}`)).toHaveCount(0);
-    await expect(page.getByTestId(`equipment-credentials-${ROBOT_ID}`)).toHaveText('未設定');
-    // 接続のない設備は、接続先「未設定」・認証情報「不要」
-    await expect(page.getByTestId(`equipment-path-${SENSOR_ID}`)).toHaveText(
-      '/environment-sensor/status.json',
-    );
-    await expect(page.getByTestId(`equipment-target-${SENSOR_ID}`)).toHaveText('未設定');
-    await expect(page.getByTestId(`equipment-credentials-${SENSOR_ID}`)).toHaveText('不要');
-    await shot(page, testInfo, 'uc16-equipment-table');
+    expect(robot?.credentials.state).toBe('NOT_CONFIGURED');
+    expect(JSON.stringify(robot)).not.toMatch(/password|secret/i);
+    // 接続のない設備は、接続先なし・認証情報「不要」
+    const sensor = findItem('environment-sensor', SENSOR_ID);
+    expect(sensor?.sourceFilePath).toBe('/environment-sensor/status.json');
+    expect(sensor?.connection).toBeUndefined();
+    expect(sensor?.credentials.state).toBe('NOT_REQUIRED');
+
+    // ダイアログ: 接続先と認証情報の状態
+    await openConnectionSettings(page, ROBOT_ID);
+    const connection = page.getByTestId('equipment-connection');
+    await expect(connection.getByLabel('ホスト名')).toHaveValue('127.0.0.1');
+    await expect(connection.getByLabel('ポート番号')).toHaveValue('18080');
+    await expect(page.getByTestId('equipment-credentials-status')).toHaveText('状態: 未設定');
+    await openConnectionSettings(page, SENSOR_ID);
+    await expect(page.getByTestId('equipment-connection-unset')).toBeVisible();
   });
 
-  test('ファイルのパスを持たない設備は、「ファイルのパスを設定すると、取り込みの対象になります」を示す。設備を削除して 0 台になった取り込み元は、その旨を示す', async ({
+  test('ファイルのパスを持たない設備は、「ファイルのパス未設定」を示し、「即時取得」を押せなくする。設備を削除して 0 台になった取り込み元は、その旨を示す', async ({
     page,
     request,
   }) => {
     await prepareApp(request);
     await openStatus(page);
     await expect(page.getByTestId(`equipment-nopath-${ROBOT_ID}`)).toHaveText(
-      'ファイルのパスを設定すると、取り込みの対象になります',
+      'ファイルのパス未設定',
     );
+    // ファイルのパスがない設備の「即時取得」は、押せない
+    await expect(page.getByTestId(`equipment-run-button-${ROBOT_ID}`)).toBeDisabled();
     await expect(page.getByTestId('equipment-empty-robot')).toHaveCount(0);
 
     await apiOk(request, 'DELETE', `/equipment/${ROBOT_ID}`);
     await page.reload();
 
     await expect(page.getByTestId('equipment-empty-robot')).toHaveText(
-      '取り込みの対象の設備（ロボット・環境センサー）が登録されていません',
+      '取り込みの対象の設備（ロボット・環境センサー）が登録されていません。',
     );
+    await openSource(page, 'environment-sensor');
     await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
   });
 
-  test('最後にデータが取れてから、設備ごとの基準（ダッシュボードの「データが古い」と同じ）を超えると、「停止中」を示す。データがまだない設備・自動取り込みを無効にした取り込み元は、示さない', async ({
+  test('最後にデータが取れてから、設備ごとの基準（ダッシュボードの「データが古い」と同じ）を超えると、「停止中」を示す。データがまだない設備・自動取り込みを無効にした設備は、示さない', async ({
     page,
     request,
   }, testInfo) => {
@@ -902,17 +1037,27 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
       'title',
       new RegExp(`基準（${String(threshold)} 分）を超えています`),
     );
+    await openSource(page, 'environment-sensor');
+    await expect(equipmentRow(page, SENSOR_ID)).toBeVisible();
     await expect(page.getByTestId(`equipment-stopped-${SENSOR_ID}`)).toHaveCount(0);
+    await openSource(page, 'robot');
     await shot(page, testInfo, 'uc16-equipment-stopped');
 
-    // 自動取り込みを無効にした取り込み元は、停止中を判定しない（手動の運用。ダッシュボードの警告と同じ）
-    await sourceCard(page, 'robot').getByLabel('自動取り込みを有効にする').uncheck();
-    await sourceCard(page, 'robot').getByRole('button', { name: '設定を保存' }).click();
-    await expect(page.getByTestId('result-robot')).toHaveText('設定を保存しました');
+    // 自動取り込みを無効にした設備は、停止中を判定しない（手動の運用。ダッシュボードの警告と同じ）。設備ごとの「接続設定」で外す
+    await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
+    await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    await page.getByTestId('connection-auto-ingest').uncheck();
+    await page
+      .getByTestId('connection-settings')
+      .getByRole('button', { name: '保存', exact: true })
+      .click();
+    await expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。');
+    await goToMenu(page, '取り込み状況');
+    await expect(page.getByTestId(`equipment-auto-${ROBOT_ID}`)).toHaveText('無効（手動のみ）');
     await expect(page.getByTestId(`equipment-stopped-${ROBOT_ID}`)).toHaveCount(0);
   });
 
-  test('設備ごとの「接続テスト」は、その設備だけを確かめる（結果は、設備ごとの表に示す）。「接続を設定・修正」は、設備のダイアログへのリンク', async ({
+  test('「接続テスト」は、設備の「接続設定」のダイアログだけにある（設備ごとの表にはない）。表の「接続設定」は、そのダイアログへのリンク。ダイアログの接続テストは、その設備だけを確かめる', async ({
     page,
     request,
   }) => {
@@ -921,17 +1066,127 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await placeNewData(request, 'environment-sensor', 1);
     await openStatus(page);
 
-    const robotResult = await testEquipmentConnection(page, ROBOT_ID);
-
-    await expect(robotResult).toHaveText('接続できました');
-    // もう一方の設備の結果には、影響しない
-    await expect(page.getByTestId(`equipment-test-result-${SENSOR_ID}`)).toHaveCount(0);
-    await expect(page.getByTestId(`equipment-test-${ROBOT_ID}`)).toHaveAccessibleName(
-      '収穫ロボット1の接続テスト',
-    );
+    // 設備ごとの表には、接続テストのボタン・結果がない（どちらのタブにも）
+    await expect(page.getByRole('button', { name: /接続テスト/ })).toHaveCount(0);
+    await expect(page.getByTestId(/^equipment-test(-result)?-/)).toHaveCount(0);
+    await openSource(page, 'environment-sensor');
+    await expect(page.getByRole('button', { name: /接続テスト/ })).toHaveCount(0);
+    await expect(page.getByTestId(/^equipment-test(-result)?-/)).toHaveCount(0);
     await expect(page.getByTestId(`equipment-configure-${SENSOR_ID}`)).toHaveAttribute(
       'href',
-      `/settings/equipment?edit=${SENSOR_ID}`,
+      `/settings/equipment?connect=${SENSOR_ID}`,
     );
+
+    // 設備の「接続設定」のダイアログで、その設備の接続テストを行う
+    const robotResult = await testEquipmentConnection(page, ROBOT_ID);
+
+    await expect(robotResult).toHaveText('接続できました。');
+    await expect(page.getByTestId('connection-settings-target')).toContainText(ROBOT_ID);
+    // 取り込み状況へ戻っても、表には、接続テストの結果を示さない
+    await openIngestion(page);
+    await expect(page.getByTestId('equipment-connection-result')).toHaveCount(0);
+    await expect(page.getByTestId(/^equipment-test(-result)?-/)).toHaveCount(0);
+  });
+
+  test('設備の行の「即時取得」は、その設備だけを取り込み、結果は、そのタブの結果の通知に示す', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await placeNewData(request, 'robot', 1);
+    await openStatus(page);
+    const button = page.getByTestId(`equipment-run-button-${ROBOT_ID}`);
+    await expect(button).toHaveText('即時取得');
+    await expect(button).toHaveAccessibleName('収穫ロボット1を即時取得');
+
+    const result = await runEquipmentNow(page, 'robot', ROBOT_ID);
+
+    await expect(result).toContainText('収穫ロボット1を取得しました（成功）');
+    await expect(page.getByTestId(`equipment-result-${ROBOT_ID}`)).toHaveText('成功');
+  });
+
+  test('「最新の状況を読み込む」は、読み込み中を示し、終わると、読み込んだ時刻を通知する', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openStatus(page);
+    const reload = page.getByTestId('ingestion-reload');
+    const notice = page.getByTestId('ingestion-reload-result');
+    await expect(notice).toHaveCount(0);
+
+    // 読み込みを遅らせて、押している間の表示（読み込み中・操作できない）を確かめる
+    await page.route('**/ingestion/settings', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.continue();
+    });
+    await reload.click();
+    await expect(reload).toHaveAttribute('aria-busy', 'true');
+    await expect(reload).toHaveAttribute('aria-disabled', 'true');
+    await expect(reload).toContainText('読み込み中…');
+
+    await expect(notice).toHaveAttribute('role', 'status');
+    await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
+    await expect(reload).toHaveAttribute('aria-busy', 'false');
+    await expect(reload).toContainText('最新の状況を読み込む');
+    await page.unroute('**/ingestion/settings');
+  });
+
+  test('取り込みのログ・農業情報基盤連携の「最新の状況を読み込む」も、読み込み中を示し、終わると、読み込んだ時刻を通知する', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    const screens = [
+      { open: openLogs, api: '**/ingestion/logs*', prefix: 'ingestion-logs' },
+      { open: openFederationPage, api: '**/federation/logs*', prefix: 'federation' },
+    ] as const;
+    for (const screen of screens) {
+      await screen.open(page);
+      const reload = page.getByTestId(`${screen.prefix}-reload`);
+      const notice = page.getByTestId(`${screen.prefix}-reload-result`);
+      await expect(notice).toHaveCount(0);
+
+      // 読み込みを遅らせて、押している間の表示（読み込み中・操作できない）を確かめる
+      await page.route(screen.api, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        await route.continue();
+      });
+      await reload.click();
+      await expect(reload).toHaveAttribute('aria-busy', 'true');
+      await expect(reload).toHaveAttribute('aria-disabled', 'true');
+      await expect(reload).toContainText('読み込み中…');
+
+      await expect(notice).toHaveAttribute('role', 'status');
+      await expect(notice).toHaveText(/^最新の状況を読み込みました（時刻 \d{2}:\d{2}:\d{2}）。$/);
+      await expect(reload).toHaveAttribute('aria-busy', 'false');
+      await expect(reload).toContainText('最新の状況を読み込む');
+      await page.unroute(screen.api);
+    }
+  });
+});
+
+test.describe('連携キューの状態の説明（SC-11-3）', () => {
+  test('連携キューの各状態（待機・送信済み・失敗・保留・期限切れ）の横のヘルプヒントで、説明を読める', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openFederationPage(page);
+
+    const expected: readonly (readonly [string, string, string])[] = [
+      ['PENDING', '待機', 'まだ農業情報基盤へ送っていない'],
+      ['SENT', '送信済み（累計）', '90 日で消えた分も含む'],
+      ['FAILED', '失敗', '受け付けなかった'],
+      ['HELD', '保留', '接続先が未設定・無効'],
+      ['EXPIRED', '期限切れ', '破棄の期限（既定 30 日）'],
+    ];
+    for (const [status, label, text] of expected) {
+      const item = page.getByTestId(`queue-${status}`);
+      await item.getByRole('button', { name: `${label}の説明` }).click();
+      await expect(item.getByTestId('help-hint-panel')).toContainText(text);
+      await page.keyboard.press('Escape');
+      await expect(item.getByTestId('help-hint-panel')).toHaveCount(0);
+    }
   });
 });

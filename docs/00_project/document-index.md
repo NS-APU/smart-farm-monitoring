@@ -66,6 +66,8 @@
 | | [0028-dashboard-improvement.md](../10_design/adr/0028-dashboard-improvement.md) | ADR-0028 ダッシュボードを改善する（「現在」を重点 2 観点だけにし、基準を観点ごとにする・収穫量の表示・カードと内訳・推奨アクションの帯・データの情報） |
 | | [0029-status-metric-current-only.md](../10_design/adr/0029-status-metric-current-only.md) | ADR-0029 ステータスのメトリクスを、収穫速度の「現在」だけで扱う（収穫速度の期間の評価・メンテナンス性・耐久性では、判定にも表示にも使わない） |
 | | [0030-third-party-licenses-display.md](../10_design/adr/0030-third-party-licenses-display.md) | ADR-0030 画面に含まれるオープンソースのライセンスを、画面から確認できるようにする（対象・出力の作り方・ユーザーメニューのダイアログ・単体テストで最新を保証） |
+| | [0031-per-equipment-auto-ingestion.md](../10_design/adr/0031-per-equipment-auto-ingestion.md) | ADR-0031 自動取り込みの有効・無効を、取り込み元ごとから設備ごとにする（設備ごとの「接続設定」ダイアログで、ファイルパス・取得間隔・自動取り込み・接続を設定する） |
+| | [0032-status-trend-final-status.md](../10_design/adr/0032-status-trend-final-status.md) | ADR-0032 ステータスの推移は、最終ステータス（通知・連携と同じ履歴）のままにする（「現在」の評価を持つ観点は、その旨を注記する） |
 | | （今後追加） | 設計判断の記録（ADR） |
 | [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約 |
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |

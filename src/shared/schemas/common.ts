@@ -21,26 +21,26 @@ import { VIEWPOINT_IDS } from '../constants/viewpoints.ts';
 
 /** 時刻は UTC の ISO 8601（末尾 Z）で保存・受け渡しする（data-dictionary.md 1章）。 */
 export const IsoDateTimeSchema = z.iso.datetime({
-  message: '日時は ISO 8601（UTC）で指定してください',
+  error: '日時は ISO 8601（UTC）で指定してください。',
 });
 export type IsoDateTime = z.infer<typeof IsoDateTimeSchema>;
 
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-const IDENTIFIER_MESSAGE = '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）';
+const IDENTIFIER_MESSAGE = '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。';
 
 /** 種類ごとに型で区別する識別子（ブランド型）。 */
 export const EquipmentIdSchema = z
   .string()
-  .min(1, '設備IDは必須です')
-  .max(100, '設備IDは100文字以内で指定してください')
+  .min(1, '設備IDは必須です。')
+  .max(100, '設備IDは100文字以内で指定してください。')
   .regex(IDENTIFIER_PATTERN, IDENTIFIER_MESSAGE)
   .brand<'EquipmentId'>();
 export type EquipmentId = z.infer<typeof EquipmentIdSchema>;
 
 export const UserIdSchema = z
   .string()
-  .min(1, 'ユーザーIDは必須です')
-  .max(100, 'ユーザーIDは100文字以内で指定してください')
+  .min(1, 'ユーザーIDは必須です。')
+  .max(100, 'ユーザーIDは100文字以内で指定してください。')
   .regex(IDENTIFIER_PATTERN, IDENTIFIER_MESSAGE)
   .brand<'UserId'>();
 export type UserId = z.infer<typeof UserIdSchema>;

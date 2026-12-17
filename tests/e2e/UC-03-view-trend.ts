@@ -3,7 +3,7 @@
  *
  * ユースケースシナリオ（use-cases.md）:
  *   基本フロー  1. 農作業者が、観点またはメトリクスと、期間（短期／中長期）を選ぶ
- *               2. システムが、推移をグラフ等で表示する（メトリクスの推移、観点のステータスの推移）
+ *               2. システムが、推移をグラフ等で表示する（メトリクスの推移、観点の評価の推移）
  *               3. システムが、短期・中長期の視点でフィードバックを提示する
  *   代替フロー  短期評価を持たない観点では、短期のフィードバックは表示しない
  *
@@ -107,7 +107,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await temperature.screenshot({ path: testInfo.outputPath('trend-chart-temperature.png') });
   });
 
-  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・ステータスの推移）とフィードバックを確認できる。期間を短期へ切り替えると、短期のグラフとフィードバックになる', async ({
+  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・評価の推移）とフィードバックを確認できる。期間を短期へ切り替えると、短期のグラフとフィードバックになる', async ({
     page,
     request,
   }, testInfo) => {
@@ -127,7 +127,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await page.getByRole('dialog').getByRole('link', { name: 'ページで開く' }).click();
     await expect(page).toHaveURL(/\/viewpoints\/environmentalAdaptability\?periodDays=30$/);
 
-    // 2. システムが、推移（メトリクスの推移・ステータスの推移）を表示する（推移の欄は、折りたたみ。開く）
+    // 2. システムが、推移（メトリクスの推移・評価の推移）を表示する（推移の欄は、折りたたみ。開く）
     await expandPanel(page, 'trend');
     await expect(trend(page)).toContainText(
       '推移の期間: 2026/09/10 00:00:00 〜 2026/10/09 12:00:00（日ごと）',
@@ -450,7 +450,7 @@ test.describe('データの状態（欠損・1区間のみ・境界）', () => {
   });
 });
 
-test.describe('観点のステータスの推移（FR-6.10）', () => {
+test.describe('観点の評価の推移（FR-6.10）', () => {
   test('ステータスの変化（期間の開始時点・期間内の変化）を、時系列の帯と一覧で表示する', async ({
     page,
     request,
@@ -477,26 +477,16 @@ test.describe('観点のステータスの推移（FR-6.10）', () => {
 
     const history = page.getByTestId('status-history');
     await expect(history.locator('.status-segment')).toHaveText(['正常', '注意', '異常', '注意']);
-    const items = history.locator('ol li');
-    await expect(items).toHaveCount(4);
-    await expect(items.nth(0)).toContainText('2026/09/19 12:00:00');
-    await expect(items.nth(0)).toContainText('正常');
-    await expect(items.nth(1)).toContainText('2026/10/04 12:00:00');
-    await expect(items.nth(1)).toContainText('注意');
-    await expect(items.nth(2)).toContainText('2026/10/08 12:00:00');
-    await expect(items.nth(2)).toContainText('異常');
-    await expect(items.nth(3)).toContainText('2026/10/09 12:00:00');
-    await expect(items.nth(3)).toContainText('注意');
+    // 変化の一覧（値の履歴）は、示さない（帯から読み取れる）
+    await expect(history.locator('ol')).toHaveCount(0);
     await history.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'trend-status-history-30');
 
     // 直近7日: 期間の開始時点（20日前に正常になった状態）から始まる
     await page.getByLabel('期間').selectOption({ label: '直近7日' });
-    await expect(history.locator('ol li').first()).toContainText('期間の開始時点');
-    await expect(history.locator('ol li').first()).toContainText('正常');
+    // 期間の開始時点の状態（正常）と、期間内の変化の3件が、帯の区間になる
     await expect(history.locator('.status-segment')).toHaveText(['正常', '注意', '異常', '注意']);
-    // 期間の開始時点の1件 + 期間内の変化の3件
-    await expect(history.locator('ol li')).toHaveCount(4);
+    await expect(history.locator('ol')).toHaveCount(0);
     await shot(page, testInfo, 'trend-status-history-7');
   });
 
@@ -515,8 +505,122 @@ test.describe('観点のステータスの推移（FR-6.10）', () => {
 
     const history = page.getByTestId('status-history');
     await expect(history.locator('.status-segment')).toHaveText(['正常']);
-    await expect(history.locator('ol li')).toHaveCount(1);
-    await expect(history.locator('ol li')).toContainText('期間の開始時点');
+    await expect(history.locator('ol')).toHaveCount(0);
+  });
+
+  test('評価の推移の帯: ホバー・クリック・矢印キー・前後のボタンで、期間とステータスを読み出し、凡例を示す。最後の区間は「〜 現在」', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await prepare(request);
+    const at = (daysBack: number) => new Date(NOW.getTime() - daysBack * 86_400_000);
+    const readingAt = (daysBack: number, value: number): SeededObservation => ({
+      equipmentId: SENSOR,
+      itemKey: 'temperatureCelsius',
+      value,
+      observedAt: new Date(at(daysBack).getTime() - 3_600_000).toISOString(),
+    });
+    await setClock(request, at(20));
+    await seed(request, { observations: [readingAt(20, 20)] });
+    await setClock(request, at(5));
+    await seed(request, { observations: [readingAt(5, 27)] });
+    await setClock(request, at(1));
+    await seed(request, { observations: [readingAt(1, 40)] });
+    await setClock(request, NOW);
+    await runEvaluation(request);
+    await openDetail(page, 'environmentalAdaptability', '?periodDays=30');
+
+    const history = page.getByTestId('status-history');
+    const segments = history.locator('button.status-segment');
+    const readout = history.getByTestId('status-history-readout');
+    await expect(segments).toHaveCount(4);
+    await expect(history.getByRole('group', { name: '評価の推移（4 区間）' })).toBeVisible();
+    await expect(readout).toContainText('帯の区間を選ぶと');
+    await history.scrollIntoViewIfNeeded();
+
+    // ホバー: 読み出しが変わり、外すと、元（ヒント）に戻る
+    await segments.nth(2).hover();
+    await expect(readout).toContainText('異常');
+    await expect(readout).toContainText('期間');
+    await page.mouse.move(0, 0);
+    await expect(readout).toContainText('帯の区間を選ぶと');
+
+    // クリック: 選択中（aria-pressed）になり、ホバーを外しても、読み出しが残る。最後の区間の期間は「〜 現在」
+    await segments.nth(3).click();
+    await expect(segments.nth(3)).toHaveAttribute('aria-pressed', 'true');
+    await expect(readout).toContainText('注意');
+    await expect(readout).toContainText('〜 現在');
+    await expect(segments.nth(3)).toHaveAttribute('aria-label', /から 現在: 注意$/);
+
+    // 矢印キー・Home・End: 選ぶ区間とフォーカスが移る
+    await page.keyboard.press('ArrowLeft');
+    await expect(segments.nth(2)).toBeFocused();
+    await expect(readout).toContainText('異常');
+    await page.keyboard.press('Home');
+    await expect(segments.nth(0)).toBeFocused();
+    await expect(readout).toContainText('正常');
+    await page.keyboard.press('End');
+    await expect(segments.nth(3)).toBeFocused();
+
+    // 前後のボタン（タッチ・短い区間のため）
+    await history.getByRole('button', { name: '前の区間' }).click();
+    await expect(segments.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await history.getByRole('button', { name: '次の区間' }).click();
+    await expect(segments.nth(3)).toHaveAttribute('aria-pressed', 'true');
+    await expect(history.getByRole('button', { name: '次の区間' })).toBeDisabled();
+
+    // 凡例（色だけに頼らない）
+    await expect(history.getByTestId('status-history-legend')).toContainText('正常');
+    await expect(history.getByTestId('status-history-legend')).toContainText('不明');
+    await shot(page, testInfo, 'trend-status-history-readout');
+  });
+
+  test('評価の推移のパネルと、直前の指標のグラフの間隔は、指標のグラフどうしの間隔と同じ', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, environmentData());
+    await openDetail(page, 'environmentalAdaptability');
+
+    const items = trend(page).locator('.trend-list > details');
+    const count = await items.count();
+    expect(count).toBeGreaterThan(2);
+    const gaps: number[] = [];
+    for (let index = 1; index < count; index += 1) {
+      const above = await items.nth(index - 1).boundingBox();
+      const below = await items.nth(index).boundingBox();
+      if (above === null || below === null) {
+        throw new Error('枠の位置を取得できません');
+      }
+      gaps.push(below.y - (above.y + above.height));
+    }
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+    await expect(items.last()).toHaveAttribute('data-testid', 'status-history');
+  });
+
+  test('指標のグラフ: 点にホバーすると、読み出しが変わり、外すと、選択中の点（なければヒント）に戻る', async ({
+    page,
+    request,
+  }) => {
+    await prepare(request);
+    await seed(request, {
+      observations: [temperatureAt(2, 20), temperatureAt(1, 24), temperatureAt(0, 30)],
+    });
+    await openDetail(page, 'environmentalAdaptability');
+    const temperature = metric(page, 'temperatureCelsius');
+    const readout = temperature.getByTestId('chart-readout');
+
+    await temperature.locator('g.chart-point').nth(2).hover();
+    await expect(readout).toContainText('30.0℃');
+    await page.mouse.move(0, 0);
+    await expect(readout).toContainText('点を選ぶと');
+
+    await temperature.locator('g.chart-point').first().click();
+    await temperature.locator('g.chart-point').nth(2).hover();
+    await expect(readout).toContainText('30.0℃');
+    await page.mouse.move(0, 0);
+    await expect(readout).toContainText('20.0℃');
   });
 });
 
@@ -537,11 +641,11 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
     const long = page.getByTestId('diagnosis-period');
     await expect(short).toContainText('現在 ─ 最新の値');
     await expect(short).toContainText('異常');
-    await expect(short).toContainText('環境適応性: 異常。温度 40.0℃（異常）');
+    await expect(short).toContainText('環境適応性: 異常。原因: 温度 40.0℃（異常）。');
     await expect(short).toContainText('対応が必要な状態です');
     await expect(long).toContainText('期間の評価（直近30日）');
     await expect(long).toContainText('注意');
-    await expect(long).toContainText('温度 30.0℃（注意）');
+    await expect(long).toContainText('原因: 温度 30.0℃（注意）。');
     await expect(long).toContainText('確認が望ましい状態です');
     await short.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'trend-feedback');
@@ -556,19 +660,16 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     await openDetail(page, 'durability', '?periodDays=30');
 
-    // 「現在」は、「現在の評価はありません」と、理由のヘルプヒント（診断の欄。推移の欄には、同じ内容を出さない）
-    await expect(page.getByTestId('diagnosis-current')).toContainText('現在の評価はありません');
-    await expect(page.getByTestId('diagnosis-current')).not.toContainText('診断メッセージ');
-    await expect(trend(page)).not.toContainText('現在の評価はありません');
-    await page
-      .getByTestId('diagnosis-current')
-      .getByRole('button', { name: '現在の評価の説明' })
-      .click();
-    await expect(page.getByTestId('help-hint-panel')).toContainText('長い期間');
-    await expect(page.getByTestId('help-hint-panel')).toContainText('一定期間');
+    // 「現在」の欄は、出さない（「現在の評価はありません」も、ヘルプヒントも出さない。推移の欄にも、同じ内容を出さない）
+    await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+    await expect(page.getByText('現在の評価はありません')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '現在の評価の説明' })).toHaveCount(0);
     await expect(page.getByTestId('diagnosis-period')).toContainText('期間の評価（直近30日）');
     await expect(page.getByText(/短期評価を持たないため/)).toHaveCount(0);
     await expect(trend(page)).toContainText('（日ごと）');
+    // 評価の推移は、長期のみの観点のため、「現在」との悪い方の説明は、添えない
+    await expect(page.getByTestId('status-history-note')).toBeVisible();
+    await expect(page.getByTestId('status-history-note-current')).toHaveCount(0);
     await expect(dots(metric(page, 'mtbfHours'))).toHaveCount(1);
     await shot(page, testInfo, 'trend-no-short-horizon');
   });
@@ -582,8 +683,18 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 
     for (const viewpointId of ['costEfficiency', 'dataUtilization']) {
       await openDetail(page, viewpointId);
-      await expect(page.getByTestId('diagnosis-current')).toContainText('現在の評価はありません');
-      await expect(page.getByTestId('diagnosis-period')).toContainText('診断メッセージ');
+      await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+      await expect(page.getByTestId('diagnosis-period')).toContainText('推奨アクション');
+      // 診断メッセージは、正常のときだけ示さない（注意・異常・不明は、原因・理由を示すため 1 件示す）。
+      // この 2 観点は、耐久性のデータだけでは正常にならない（異常・不明）ため、状態を読んで、期待を決める
+      const status = (
+        await page
+          .getByTestId('diagnosis-period')
+          .locator('.diagnosis-block-head .status-badge')
+          .innerText()
+      ).trim();
+      expect(['注意', '異常', '不明']).toContain(status);
+      await expect(page.getByTestId('diagnostic-message')).toHaveCount(1);
     }
   });
 });
@@ -640,7 +751,7 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await shot(page, testInfo, 'trend-point-selected');
   });
 
-  test('値の表は、見える折りたたみ（既定は閉）。日時・値・状態の列がある', async ({
+  test('値の表は、ない（グラフから読み取れる）。評価の推移は、指標のグラフと同じ開閉できるパネルで、変化の一覧（値の履歴）はない', async ({
     page,
     request,
   }) => {
@@ -648,21 +759,27 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await seed(request, { observations: [temperatureAt(1, 20), temperatureAt(0, 30)] });
     await openDetail(page, 'environmentalAdaptability');
 
-    const values = page.getByTestId('trend-values-temperatureCelsius');
-    await expect(values).toBeVisible();
-    await expect(values).not.toHaveAttribute('open', '');
-    await expect(page.getByTestId('trend-table-temperatureCelsius')).toBeHidden();
+    await expect(page.getByTestId('trend-values-temperatureCelsius')).toHaveCount(0);
+    await expect(page.getByTestId('trend-table-temperatureCelsius')).toHaveCount(0);
+    await expect(trend(page).locator('table')).toHaveCount(0);
+    await expect(trend(page).getByText('値の表')).toHaveCount(0);
 
-    await values.locator('summary').click();
-
-    const table = page.getByTestId('trend-table-temperatureCelsius');
-    await expect(table).toBeVisible();
-    await expect(table.locator('thead th')).toHaveText(['日時', '温度（℃）', '状態']);
-    await expect(table.locator('tbody tr').filter({ hasText: '30.0℃' })).toContainText('注意');
-    await expect(table.locator('tbody tr').filter({ hasText: '20.0℃' })).toContainText('正常');
+    const history = page.getByTestId('status-history');
+    await expect(history).toHaveClass(/trend-metric/);
+    await expect(history.locator(':scope > summary')).toHaveText('評価の推移');
+    // 指標のグラフと同じ並び（trend-list）の末尾（間隔が、ほかの指標と同じ）
+    await expect(history.locator('xpath=..')).toHaveClass(/trend-list/);
+    await expect(history.locator('xpath=following-sibling::*')).toHaveCount(0);
+    await expect(history).toHaveAttribute('open', '');
+    await history.locator(':scope > summary').click();
+    await expect(history).not.toHaveAttribute('open', '');
+    await expect(history.locator('.status-timeline')).toBeHidden();
+    await history.locator(':scope > summary').click();
+    await expect(history.locator('.status-timeline')).toBeVisible();
+    await expect(history.locator('ol')).toHaveCount(0);
   });
 
-  test('推移の説明（最終ステータスの履歴で、期間を変えても同じ／背景の帯は現在の基準）と、ステータスの帯の両端の日時を表示する', async ({
+  test('推移の説明（最終ステータスの履歴で、期間を変えても同じ／背景の帯は現在の基準）と、評価の推移の帯の両端の日時を表示する', async ({
     page,
     request,
   }) => {
@@ -670,8 +787,14 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await seed(request, environmentData());
     await openDetail(page, 'environmentalAdaptability');
 
-    await expect(page.getByTestId('status-history-note')).toContainText('最終ステータス');
-    await expect(page.getByTestId('status-history-note')).toContainText('期間を変えても、同じです');
+    await expect(page.getByTestId('status-history-note')).toHaveText(
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+    );
+    await expect(page.getByTestId('status-history-note')).not.toContainText('短期と長期の悪いほう');
+    // 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を、添える
+    await expect(page.getByTestId('status-history-note-current')).toContainText(
+      '「現在」と「期間の評価」のうち、悪い方の履歴です',
+    );
     await expect(page.getByTestId('chart-band-note')).toContainText('背景の帯は、現在の基準');
     // 期間を選ばないとき（表示の既定の 30 日）は、30 日前の 0 時から
     await expect(page.getByTestId('status-timeline-from')).toHaveText('2026/09/10 00:00:00');

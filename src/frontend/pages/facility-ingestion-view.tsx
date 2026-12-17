@@ -1,6 +1,6 @@
 /**
- * SC-11 取り込みの状況（一般ユーザー向け。ADR-0013。FR-9.8）。取り込みの参照権限（ingestion:read）がない利用者に、
- * 閲覧できるハウスの、取り込み・農業情報基盤への連携の記録（日時・ハウス・結果・件数）だけを示す。
+ * SC-11-2・SC-11-3 取り込みのログ・農業情報基盤連携（一般ユーザー向け。ADR-0013。FR-9.8）。取り込みの参照権限（ingestion:read）がない利用者に、
+ * 閲覧できるハウスの、取り込み・農業情報基盤への連携の記録（日時・ハウス・結果・件数）だけを、それぞれの画面で示す。
  * 取り込みの設定・接続先・認証情報・失敗の理由・全体の件数・連携キューの件数は、取得も表示もしない（管理者の画面で確認する）。
  */
 
@@ -17,20 +17,20 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { Pager } from '../components/form-controls.tsx';
+import { ReloadButton } from '../components/reload-button.tsx';
+import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
+import { ListTableFrame } from '../components/sortable-header.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { MESSAGES } from '../i18n/messages.ts';
+import { sourceName } from '../lib/ingestion-source-name.ts';
 
 const TEXT = MESSAGES.ingestion;
 const VIEW = TEXT.facilityView;
 const LOG_PAGE_SIZE = 10;
-
-function sourceName(sourceId: string): string {
-  const names: Readonly<Record<string, string>> = TEXT.sourceNames;
-  return names[sourceId] ?? sourceId;
-}
 
 function ResultLabel(props: { readonly result: string; readonly label: string }): ReactNode {
   return (
@@ -77,7 +77,7 @@ function IngestionTable(props: {
   }
   return (
     <>
-      <div className="table-scroll">
+      <ListTableFrame>
         <table className="data-table log-table">
           <thead>
             <tr>
@@ -112,7 +112,7 @@ function IngestionTable(props: {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListTableFrame>
       <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
     </>
   );
@@ -133,7 +133,7 @@ function FederationTable(props: {
   }
   return (
     <>
-      <div className="table-scroll">
+      <ListTableFrame>
         <table className="data-table log-table">
           <thead>
             <tr>
@@ -169,13 +169,14 @@ function FederationTable(props: {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListTableFrame>
       <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
     </>
   );
 }
 
-export function FacilityIngestionView(): ReactNode {
+/** 取り込みのログ（一般ユーザー向け）。閲覧できるハウスの、取り込みの記録。 */
+export function FacilityIngestionLogsView(): ReactNode {
   const { api } = useAuth();
   const { equipmentNames } = useAppState();
   const facilityName = useCallback(
@@ -194,46 +195,28 @@ export function FacilityIngestionView(): ReactNode {
     [api, ingestionCursor],
   );
   const ingestion = usePolling(fetchIngestion);
-
-  const federationPaging = useCursorPaging('facility-federation');
-  const { cursor: federationCursor } = federationPaging;
-  const fetchFederation = useCallback(
-    () =>
-      listFacilityFederationLogs(api, {
-        limit: LOG_PAGE_SIZE,
-        ...omitUndefined({ cursor: federationCursor }),
-      }),
-    [api, federationCursor],
-  );
-  const federation = usePolling(fetchFederation);
-
-  const { reload: reloadIngestion } = ingestion;
-  const { reload: reloadFederation } = federation;
-  const refreshAll = useCallback(() => {
-    reloadIngestion();
-    reloadFederation();
-  }, [reloadIngestion, reloadFederation]);
+  const reload = useReloadFeedback([ingestion]);
 
   return (
     <div className="ingestion-page">
       <div className="page-head">
-        <h1>{VIEW.title}</h1>
+        <h1>{TEXT.logsTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={refreshAll}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="facility-ingestion-reload"
+          />
         </p>
       </div>
-      <p className="muted">{VIEW.lead}</p>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="facility-ingestion-reload-result"
+      />
+      <p className="muted">{VIEW.logsLead}</p>
 
-      <section
-        className="panel"
-        aria-labelledby="facility-ingestion-heading"
-        data-testid="facility-ingestion"
-      >
-        <div className="panel-head">
-          <h2 id="facility-ingestion-heading">{VIEW.ingestion}</h2>
-        </div>
+      <section className="panel" aria-label={TEXT.logsTitle} data-testid="facility-ingestion">
         {ingestion.error !== undefined ? (
           <ErrorView error={ingestion.error} onRetry={ingestion.reload} />
         ) : ingestion.data === undefined ? (
@@ -246,16 +229,56 @@ export function FacilityIngestionView(): ReactNode {
           />
         )}
       </section>
+    </div>
+  );
+}
+
+/** 農業情報基盤連携（一般ユーザー向け）。閲覧できるハウスの、連携の記録。 */
+export function FacilityFederationView(): ReactNode {
+  const { api } = useAuth();
+  const { equipmentNames } = useAppState();
+  const facilityName = useCallback(
+    (facilityId: string) => equipmentNames.get(facilityId) ?? facilityId,
+    [equipmentNames],
+  );
+
+  const federationPaging = useCursorPaging('facility-federation');
+  const { cursor: federationCursor } = federationPaging;
+  const fetchFederation = useCallback(
+    () =>
+      listFacilityFederationLogs(api, {
+        limit: LOG_PAGE_SIZE,
+        ...omitUndefined({ cursor: federationCursor }),
+      }),
+    [api, federationCursor],
+  );
+  const federation = usePolling(fetchFederation);
+  const reload = useReloadFeedback([federation]);
+
+  return (
+    <div className="ingestion-page">
+      <div className="page-head">
+        <h1>{TEXT.federationTitle}</h1>
+        <p className="page-meta">
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="facility-federation-reload"
+          />
+        </p>
+      </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="facility-federation-reload-result"
+      />
+      <p className="muted">{VIEW.federationLead}</p>
 
       <section
         className="panel"
-        aria-labelledby="facility-federation-heading"
+        aria-label={TEXT.federationTitle}
         data-testid="facility-federation"
       >
-        <div className="panel-head">
-          <h2 id="facility-federation-heading">{VIEW.federation}</h2>
-        </div>
-        <p className="muted">{VIEW.federationLead}</p>
         {federation.error !== undefined ? (
           <ErrorView error={federation.error} onRetry={federation.reload} />
         ) : federation.data === undefined ? (

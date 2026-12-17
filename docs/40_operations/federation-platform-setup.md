@@ -9,10 +9,10 @@
 ## 1. 本システムの設定（画面）
 
 1. AWS の評価環境にデプロイする（`FEDERATION_MODE=ngsi-ld`。IaC の変更。デプロイは、ユーザーが実行する）。
-2. 本システムにログインし、メニュー「取り込み」（SC-11）の「連携先の設定」で、次を設定する。
-   - 接続先の URL: `<接続先>`（書き込み専用。保存後は、画面に表示しない）
+2. 本システムにログインし、メニュー「農業情報基盤連携」（SC-11）の「連携先の設定」ボタンで開くダイアログで、次を設定する。
+   - 接続先の URL: `<接続先>`（保存すると、次に開いたとき、入力欄に表示される）
    - テナント名: 既定 `smart_farm_monitoring`
-   - context の URL: 既定は、`develop` の raw の URL（リリース〔v0.5.0〕のあとに、タグの URL に切り替える）。基盤（Orion-LD）から、インターネット経由で取得できる URL にする
+   - コンテキストのURL（画面の項目名。ほかの箇所の context の URL も、これを指す）: 既定は、`develop` の raw の URL（リリース〔v0.5.0〕のあとに、タグの URL に切り替える）。基盤（Orion-LD）から、インターネット経由で取得できる URL にする
 3. 「接続を確認」を押す。成功すれば、基盤に接続でき、読み取りの要求が通っている（書き込みは、していない）。
 4. 「連携を有効にする」にして保存する。**既存の設備の名前・ID が、連携キューに積まれ**、連携ジョブ（5 分ごと）が基盤へ送る。
 
@@ -37,12 +37,27 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 
 ### 2.2 QuantumLeap が、`observedAt` を時刻にすること
 
-1. Orion-LD から QuantumLeap への購読を、型ごと（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）に、テナントを指定して作る。型ごとに、次の要求を送る（`entities` の型だけを変える）。
+1. Orion-LD から QuantumLeap への購読を、型ごと（`IndoorEnvironmentObserved`・`EquipmentObserved`・`ViewpointEvaluation`）に、テナントを指定して作る。スクリプト `pnpm federation:subscriptions` を使う（ユーザーが実行する。値は、`.env` か、環境変数に置く。コマンド履歴・画面に、接続先・通知先を残さない）。
+
+   | 環境変数 | 内容 |
+   | --- | --- |
+   | `FEDERATION_ENDPOINT`（必須） | 基盤の NGSI-LD の URL（`<接続先>`） |
+   | `QUANTUMLEAP_NOTIFY_URI`（必須） | Orion-LD から届く、QuantumLeap の通知先 `uri` の全体（`http://<QuantumLeap の内部ホスト>:8668/v2/notify`。公開のホスト名とは限らない。リポジトリ・Issue・PR に書かない） |
+   | `FEDERATION_TENANT` | テナント名。省略すると `smart_farm_monitoring`。画面の設定と同じにする |
+   | `FEDERATION_CONTEXT_URL` | context の URL。省略すると、本システムの既定。画面の設定と同じにする |
+
+   1. 確認だけ（既定。基盤の読み取りだけ）: `pnpm federation:subscriptions`。型ごとに、「作る予定です」「既にあります」「内容が違います」を示す。
+   2. 作る: `pnpm federation:subscriptions --apply`。無い型だけ作り、作成後に `active` を確認する。
+
+   - 期待: 作った購読が `201`（スクリプトが確認する）。終了コードは、すべてそろえば 0。
+   - **`NGSILD-Tenant` と、`receiverInfo` の `fiware-service` は、同じテナント名**にする（QuantumLeap は、`fiware-service` でテナントを知る。ずれると、別のスキーマに入る）。スクリプトは、1 つの `FEDERATION_TENANT` から両方を作る。
+   - 既存の購読は、型・通知先・テナント・`@context` が同じなら、作らない。同じ型で内容が違うときは、違う項目の名前を示して異常終了し、**変更しない**（基盤の管理者が、確認して直す）。
+   - 購読の本文は、`entities` の型・`notification.format: normalized`・`receiverInfo`・`@context`。`watchedAttributes`・`attributes` は、書かない（`EquipmentObserved` の属性は、項目ごとに変わるため、すべての属性を対象にする）。
+   - 確認: `GET <接続先>/subscriptions/`（`NGSILD-Tenant` と `Link` ヘッダー付き）で、3 件の `status` が `active`。通知が出たあとは、`notification` に `timesSent`・`lastNotification`・`lastSuccess` が付く（通知が出る前は付かない）。`lastFailure` が付いたら、QuantumLeap のアドレスと、context の展開を確認する。
+   - スクリプトを使えないときの手動の作成（`curl`。型ごとに、`entities` の型だけを変える）:
 
 ```bash
-curl -i -X POST '<接続先>/subscriptions/' \
-  -H 'Content-Type: application/ld+json' -H 'NGSILD-Tenant: smart_farm_monitoring' \
-  --data-raw '{
+curl -i -X POST '<接続先>/subscriptions/'   -H 'Content-Type: application/ld+json' -H 'NGSILD-Tenant: smart_farm_monitoring'   --data-raw '{
     "description": "EquipmentObserved を QuantumLeap へ",
     "type": "Subscription",
     "entities": [{"type": "EquipmentObserved"}],
@@ -58,12 +73,6 @@ curl -i -X POST '<接続先>/subscriptions/' \
   }'
 ```
 
-   - 期待: `201`。
-   - `NGSILD-Tenant` と、`receiverInfo` の `fiware-service` は、**同じテナント名**にする（QuantumLeap は、`fiware-service` でテナントを知る。ずれると、別のスキーマに入る）。
-   - `uri`: Orion-LD から届く、QuantumLeap の内部のアドレス（公開のホスト名とは限らない）。リポジトリ・Issue・PR に書かない。
-   - `watchedAttributes`・`attributes` は、書かない（`EquipmentObserved` の属性は、項目ごとに変わるため、すべての属性を対象にする）。
-   - `@context` は、本体に書く（画面の context URL と同じ）。
-   - 確認: `GET <接続先>/subscriptions/`（`NGSILD-Tenant` と `Link` ヘッダー付き）で、3 件の `status` が `active`。通知が出たあとは、`notification` に `timesSent`・`lastNotification`・`lastSuccess` が付く（通知が出る前は付かない）。`lastFailure` が付いたら、QuantumLeap のアドレスと、context の展開を確認する。
 2. 次のように、`observedAt` の違う値を、2 回送る。
 
 ```bash

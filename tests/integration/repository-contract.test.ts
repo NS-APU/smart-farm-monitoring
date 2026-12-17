@@ -853,7 +853,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect((await repositories.evaluations.getLastStatusChange(ROBOT_ID, 'safety'))?.status).toBe(
       'ERROR',
     );
-    // 状態の変化の履歴は、古い順（ステータスの推移。FR-6.10）。観点・設備ごと
+    // 状態の変化の履歴は、古い順（評価の推移。FR-6.10）。観点・設備ごと
     expect(
       (await repositories.evaluations.listStatusChanges(ROBOT_ID, 'safety')).map(
         (entry) => entry.status,

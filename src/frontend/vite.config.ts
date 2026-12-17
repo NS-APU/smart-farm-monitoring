@@ -20,14 +20,19 @@ export default defineConfig({
     emptyOutDir: true,
     // CSS の最小化は esbuild で行う（既定の lightningcss は、MPL-2.0 のため導入しない）
     cssMinify: 'esbuild',
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Zod と、その設定（lib/zod-config.ts。jitless）を、専用のチャンクにまとめる。共有スキーマ（Zod を使う）より先に、設定が実行され、
         // CSP（unsafe-eval なし）のもとで、Zod が eval を試して、違反として報告されることを防ぐ
-        manualChunks: (id) =>
-          id.includes('/node_modules/zod/') || id.endsWith('/src/frontend/lib/zod-config.ts')
-            ? 'zod'
-            : undefined,
+        codeSplitting: {
+          groups: [
+            {
+              name: 'zod',
+              test: (id) =>
+                id.includes('/node_modules/zod/') || id.endsWith('/src/frontend/lib/zod-config.ts'),
+            },
+          ],
+        },
       },
     },
   },

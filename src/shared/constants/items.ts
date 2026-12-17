@@ -87,6 +87,8 @@ export interface ItemDefinition {
   readonly itemKey: string;
   readonly category: Category;
   readonly label: string;
+  /** データ入力の画面での項目名（省略は `label`。満足度は、カテゴリの見出しが「満足度情報」のため、観点の名前だけにする）。 */
+  readonly entryLabel?: string;
   readonly unit: string;
   readonly valueType: ItemValueType;
   readonly min?: number;
@@ -117,6 +119,7 @@ const SATISFACTION_ITEMS: readonly ItemDefinition[] = VIEWPOINTS.filter(
   itemKey: satisfactionItemKey(viewpoint.id),
   category: 'SATISFACTION',
   label: `満足度（${viewpoint.name}）`,
+  entryLabel: viewpoint.name,
   unit: 'スター',
   valueType: 'integer',
   min: 1,
@@ -147,7 +150,7 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     valueType: 'number',
     min: 0,
     max: 3600,
-    manualMax: 300,
+    manualMax: 1800,
     aggregation: 'LEVEL',
     origins: BOTH,
   },

@@ -11,9 +11,6 @@ export const PATHS = {
   satisfaction: '/satisfaction',
   notifications: '/notifications',
   dataEntry: '/data-entry',
-  /** データ入力を、対象の設備を指定して開く（「対応の結果を記録する」から。初期値は、直前に入力した設備より優先する）。 */
-  dataEntryFor: (equipmentId: string) =>
-    `/data-entry?${new URLSearchParams({ equipmentId }).toString()}`,
   dataEntryList: '/data-entry/list',
   dataEntryHistory: '/data-entry/history',
   /** 変更履歴を、対象の種類と ID で絞って開く（クエリは、変更履歴の絞り込みの条件）。 */
@@ -24,14 +21,12 @@ export const PATHS = {
     `/data-entry/list?${new URLSearchParams({ equipmentId, from: date, to: date }).toString()}`,
   observations: '/observations',
   settingsEquipment: '/settings/equipment',
+  /** 取り込み状況。分割前の取り込みの URL でもある（取り込みのログの絞り込みの条件つきは、取り込みのログへ移す）。 */
   settingsIngestion: '/settings/ingestion',
+  settingsIngestionLogs: '/settings/ingestion/logs',
+  settingsFederation: '/settings/ingestion/federation',
   settingsStatusCodes: '/settings/status-codes',
   settingsUsers: '/settings/users',
-  settingsPush: '/settings/push',
-  /** パスワードの変更（本人。変更が必要な利用者は、ログイン後に、この画面だけが使える。D-45）。 */
-  changePassword: '/change-password',
-  /** 自身のユーザー名の変更（本人。ロール・ユーザー ID は、変えられない。FR-9.7）。 */
-  profile: '/profile',
   /** 観点の詳細。 */
   viewpoint: (viewpointId: string) => `/viewpoints/${viewpointId}`,
   /** 判断基準の編集。 */

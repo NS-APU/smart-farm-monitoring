@@ -30,7 +30,6 @@ function source(sourceId: string): IngestionSource {
     sourceId,
     kind: 'ROBOT',
     profileId: 'robot-json',
-    isEnabled: true,
   };
 }
 

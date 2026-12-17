@@ -132,7 +132,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(panel).toHaveCount(0);
   });
 
-  test('閾値を編集して保存すると、変更済み（最終変更の変更者・日時つき。内部の版は示さない）になり、現在の評価が更新され、診断メッセージで、変更した基準による判定である旨を示す', async ({
+  test('閾値を編集して保存すると、変更済み（最終変更の変更者・日時つき。内部の版は示さない）になり、現在の評価が更新され、診断結果の欄で、変更した基準による判定である旨を示す', async ({
     page,
     request,
   }, testInfo) => {
@@ -153,7 +153,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await save(page).click();
 
     // 3. 保存し、変更済みであることを識別できる
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(state(page)).toContainText('変更済み');
     await expect(state(page)).toContainText('最終変更');
     // 変更者は、「ユーザー名（ID）」（SC-07-7）
@@ -163,13 +163,15 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await expect(state(page)).not.toContainText('版');
     await expect(state(page)).not.toContainText('CUSTOM');
     await shot(page, testInfo, 'uc19-saved');
-    // 観点の詳細: 変更済みの判断基準・評価の更新・診断メッセージ
+    // 観点の詳細: 変更済みの判断基準・評価の更新・カスタムの旨
     await page.getByRole('link', { name: '観点の詳細へ戻る' }).click();
     await expect(
       page.getByTestId('diagnosis-period').locator('.diagnosis-block-head .status-badge'),
     ).toContainText('正常');
-    await expect(page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    // 正常の診断メッセージは、示さない。カスタムの判断基準による判定である旨は、欄の注記に示す
+    await expect(page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
     await expect(page.getByTestId('criteria-state')).toHaveText('変更済み');
     await expect(page.getByTestId('criterion-temperatureCelsius')).toContainText(
@@ -206,7 +208,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
 
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(state(page)).toContainText('既定値');
     await expect(card(page, 'temperatureCelsius').getByLabel('正常上限（未満で正常）')).toHaveValue(
       '25',
@@ -236,7 +238,7 @@ test.describe('基本フロー: 現在の閾値（上限型・下限型・範囲
     await rate.getByLabel('注意下限（未満で注意）').fill('93');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(state(page)).toContainText('変更済み');
     await expect(state(page)).not.toContainText('版');
     await expect.poll(() => storedVersion(request, 'harvestAccuracy')).toBe('CUSTOM-2');
@@ -347,49 +349,49 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
       viewpointId: 'harvestSpeed',
       indicator: 'travelStoppedRatePercent',
       values: { '注意開始値（以上で注意）': '5', '異常開始値（以上で異常）': '5' },
-      message: '注意開始値は異常開始値より小さくしてください',
+      message: '注意開始値は異常開始値より小さくしてください。',
     },
     {
       name: '上限型: 注意開始値が異常開始値より大きい（12 > 10）',
       viewpointId: 'harvestSpeed',
       indicator: 'travelStoppedRatePercent',
       values: { '注意開始値（以上で注意）': '12' },
-      message: '注意開始値は異常開始値より小さくしてください',
+      message: '注意開始値は異常開始値より小さくしてください。',
     },
     {
       name: '下限型: 異常下限が注意下限と等しい（90 = 90）',
       viewpointId: 'harvestAccuracy',
       indicator: 'marketableFruitRatePercent',
       values: { '異常下限（未満で異常）': '90' },
-      message: '異常下限は注意下限より小さくしてください',
+      message: '異常下限は注意下限より小さくしてください。',
     },
     {
       name: '下限型: 異常下限が注意下限より大きい（95 > 90）',
       viewpointId: 'harvestAccuracy',
       indicator: 'marketableFruitRatePercent',
       values: { '異常下限（未満で異常）': '95' },
-      message: '異常下限は注意下限より小さくしてください',
+      message: '異常下限は注意下限より小さくしてください。',
     },
     {
       name: '範囲型: 正常下限が正常上限より大きい（30 > 25）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '正常下限（以上で正常）': '30' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
     {
       name: '範囲型: 異常上限が正常上限と等しい（25 = 25）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '異常上限（以上で異常）': '25' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
     {
       name: '範囲型: 異常下限が正常下限と等しい（10 = 10）',
       viewpointId: 'environmentalAdaptability',
       indicator: 'temperatureCelsius',
       values: { '異常下限（未満で異常）': '10' },
-      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください',
+      message: '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。',
     },
   ];
 
@@ -434,7 +436,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
 
       await expect(
         fieldError(page, 'marketableFruitRatePercent', 'criteria.0.thresholds.cautionBelow'),
-      ).toHaveText('閾値は数値で指定してください');
+      ).toHaveText('閾値は数値で指定してください。');
       await expect(notice(page)).toHaveCount(0);
     });
   }
@@ -450,7 +452,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
     await card(page, 'temperatureCelsius').getByLabel('異常下限（未満で異常）').fill('-5.5');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
   });
 
   const labels: readonly { name: string; value: string; ok: boolean }[] = [
@@ -474,7 +476,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
       await save(page).click();
 
       if (item.ok) {
-        await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+        await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
       } else {
         await expect(
           fieldError(page, 'marketableFruitRatePercent', 'criteria.0.label'),
@@ -509,7 +511,7 @@ test.describe('代替フロー: 不正な組み合わせは、保存できない
     await card(page, 'recognitionAccuracyPercent').getByLabel('注意下限（未満で注意）').fill('92');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(page.getByTestId('criterion-error-recognitionAccuracyPercent')).toHaveCount(0);
     await page.reload();
     await expect(
@@ -539,8 +541,10 @@ test.describe('ステータスコードで判定する指標・存在しない�
       '「期間の評価」では使いません',
     );
     await expect(
-      page.getByTestId('criteria-status-note').getByRole('link', { name: 'ステータスコードへ' }),
-    ).toHaveAttribute('href', '/settings/status-codes');
+      page
+        .getByTestId('criteria-status-note')
+        .getByRole('link', { name: '下のステータスコードへ' }),
+    ).toHaveAttribute('href', '#status-codes');
     // ステータスを使わない観点（メンテナンス性・耐久性・収穫精度）では、表示しない
     for (const viewpointId of ['maintainability', 'durability', 'harvestAccuracy']) {
       await page.goto(`/viewpoints/${viewpointId}/criteria`);
@@ -554,7 +558,7 @@ test.describe('ステータスコードで判定する指標・存在しない�
 
     await openAs(page, '/viewpoints/no-such-viewpoint/criteria');
 
-    await expect(page.getByRole('alert')).toContainText('観点が見つかりません');
+    await expect(page.getByRole('alert')).toContainText('観点が見つかりません。');
   });
 });
 
@@ -587,8 +591,9 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
       b.page.getByTestId('diagnosis-period').locator('.diagnosis-block-head .status-badge'),
     ).toContainText('正常');
     await expect(b.page.getByTestId('criteria-state')).toHaveText('変更済み');
-    await expect(b.page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    await expect(b.page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(b.page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
     await shot(b.page, testInfo, 'uc19-user-b');
     await b.context.close();
@@ -617,7 +622,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await card(b.page, 'humidityPercent').getByLabel('正常上限（未満で正常）').fill('75');
     await save(b.page).click();
     const conflict = b.page.getByTestId('criteria-conflict');
-    await expect(conflict).toContainText('他の管理者が変更しました。読み込み直してください');
+    await expect(conflict).toContainText('他の管理者が変更しました。読み込み直してください。');
     await expect(conflict.getByRole('button', { name: '読み込み直す' })).toBeVisible();
     await expect(notice(b.page)).toHaveCount(0);
     await shot(b.page, testInfo, 'uc19-conflict');
@@ -671,7 +676,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await openCriteria(first.page, 'harvestAccuracy', USER_B);
     await card(page, 'marketableFruitRatePercent').getByLabel('注意下限（未満で注意）').fill('93');
     await save(page).click();
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect.poll(() => storedVersion(request, 'harvestAccuracy')).toBe('CUSTOM-2');
 
     await first.page.getByRole('button', { name: '既定値へ戻す' }).click();
@@ -699,7 +704,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await expect(notice(page)).toBeVisible();
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
 
     await page.goto('/data-entry/history?targetType=criteria');
 
@@ -773,7 +778,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     expect(after.length).toBeGreaterThan(before.length);
   });
 
-  test('過去の評価は、再計算せず保持する（ステータスの推移に、変更前の状態が残る）', async ({
+  test('過去の評価は、再計算せず保持する（評価の推移に、変更前の状態が残る）', async ({
     page,
     request,
   }) => {
@@ -809,7 +814,7 @@ test.describe('権限: 編集する権限のない利用者（閲覧者）は、
     await openCriteria(page, 'harvestAccuracy', VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      '判断基準を編集する権限がありません。参照のみできます',
+      '判断基準を編集する権限がありません。参照のみできます。',
     );
     await expect(save(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: '既定値へ戻す' })).toHaveCount(0);
@@ -1078,7 +1083,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     ).toContainText('注意');
   });
 
-  test('キーボード（矢印キー・Home・End）でも、スライダーを操作できる。目盛り（0.5）ごとに動く', async ({
+  test('キーボード（矢印キー・Home・End）でも、スライダーを操作できる。目盛り（0.1）ごとに動く', async ({
     page,
     request,
   }) => {
@@ -1091,7 +1096,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(card(page, 'temperatureCelsius').getByLabel('異常上限（以上で異常）')).toHaveValue(
-      '36',
+      '35.2',
     );
     await page.keyboard.press('End');
     await expect(card(page, 'temperatureCelsius').getByLabel('異常上限（以上で異常）')).toHaveValue(
@@ -1105,6 +1110,66 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await expect(page.getByTestId('zone-invalid-temperatureCelsius')).toBeVisible();
     await expect(page.getByTestId('zone-after-temperatureCelsius')).toHaveCount(0);
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveCount(0);
+  });
+
+  test('数値の欄のステッパー（欄の右端の内側の上下の矢印と上下キー）で、指標の刻みずつ増減する。データ入力と同じ部品', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, {});
+    await openCriteria(page, 'environmentalAdaptability');
+    const temperature = card(page, 'temperatureCelsius');
+    const upperLimit = temperature.getByLabel('異常上限（以上で異常）');
+
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは、幅 28px・高さ 19px 以上。欄の高さは、ほかの入力欄（条件名）と同じ
+    const box = await upperLimit.locator('xpath=..').boundingBox();
+    const up = await temperature
+      .getByRole('button', { name: '異常上限を刻みずつ増やす' })
+      .boundingBox();
+    const down = await temperature
+      .getByRole('button', { name: '異常上限を刻みずつ減らす' })
+      .boundingBox();
+    expect(box && up && down).toBeTruthy();
+    if (box && up && down) {
+      expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(up.x).toBeGreaterThan(box.x + box.width / 2);
+      expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
+      expect(up.width).toBeGreaterThanOrEqual(28);
+      expect(up.height).toBeGreaterThanOrEqual(19);
+      expect(down.height).toBeGreaterThanOrEqual(19);
+      // 欄の高さは、ほかの入力欄（条件名のテキスト入力）と同じ（ステッパーで高くならない）
+      const labelBox = await temperature.getByLabel('条件名').first().boundingBox();
+      expect(labelBox).toBeTruthy();
+      expect(Math.abs(box.height - (labelBox?.height ?? 0))).toBeLessThanOrEqual(1);
+    }
+
+    // 温度の刻みは 0.1（データ入力の温度と同じ）。スライダーも連動する
+    await temperature.getByRole('button', { name: '異常上限を刻みずつ増やす' }).click();
+    await expect(upperLimit).toHaveValue('35.1');
+    await expect(slider(page, 'temperatureCelsius', '異常上限のスライダー')).toHaveValue('35.1');
+    await upperLimit.press('ArrowDown');
+    await upperLimit.press('ArrowDown');
+    await expect(upperLimit).toHaveValue('34.9');
+  });
+
+  test('数値の欄のステッパーは、率（%）の閾値を、0〜100 の外へ増減しない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, {});
+    await openCriteria(page, 'harvestAccuracy');
+    const cautionBelow = card(page, 'marketableFruitRatePercent').getByLabel(
+      '注意下限（未満で注意）',
+    );
+
+    await cautionBelow.fill('100');
+    await cautionBelow.press('ArrowUp');
+    await expect(cautionBelow).toHaveValue('100');
+    await cautionBelow.fill('0');
+    await cautionBelow.press('ArrowDown');
+    await expect(cautionBelow).toHaveValue('0');
   });
 
   test('すべての観点（9 観点）の判断基準の編集に、同じ部品（スライダー・帯・現在値と変更後の値）がある', async ({
@@ -1166,7 +1231,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
     await expect(page).toHaveURL(/\/satisfaction$/);
     await expect(page.locator('.overall .status-badge')).toContainText('正常');
     await expect(page.getByTestId('criteria-state')).toContainText('変更済み');
-    await expect(page.getByRole('list', { name: '判断基準' })).toContainText('3.5以上');
+    await expect(page.getByTestId('criteria')).toContainText('3.5以上');
   });
 
   test('編集の権限がなければ、スライダーは操作できない（無効）。現在値・帯は見える', async ({
@@ -1202,6 +1267,24 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       await slider(page, 'temperatureCelsius', '正常下限のスライダー').fill('20');
 
       await expectNoPageOverflow(page);
+      // 閾値の入力は、条件名より下の行に並ぶ。デスクトップ幅（1280px）は、温度の 4 つが 1 行（同じ高さの位置）に並ぶ
+      const temperature = card(page, 'temperatureCelsius');
+      const labelBox = await temperature.getByLabel('条件名').first().boundingBox();
+      const tops: number[] = [];
+      for (const name of [
+        '異常下限（未満で異常）',
+        '正常下限（以上で正常）',
+        '正常上限（未満で正常）',
+        '異常上限（以上で異常）',
+      ]) {
+        const field = await temperature.getByLabel(name).boundingBox();
+        expect(field).toBeTruthy();
+        expect(field?.y ?? 0).toBeGreaterThan((labelBox?.y ?? 0) + (labelBox?.height ?? 0));
+        tops.push(field?.y ?? 0);
+      }
+      if (viewport.width >= 1280) {
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+      }
       // スライダー・数値の欄は、潰れない（幅・高さ）
       await expectNotCrushed(page, '.criterion-card .threshold-slider', {
         minWidth: 90,
@@ -1306,7 +1389,7 @@ test.describe('閾値の既定値の併記（SC-13-3）', () => {
     await openCriteria(page, 'environmentalAdaptability');
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(defaults(page, 'temperatureCelsius').nth(1)).toHaveText('既定: 10℃');
     await expect(page.locator('.threshold-default-changed')).toHaveCount(0);
   });
@@ -1413,7 +1496,7 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
     await expect(previewNotice(page)).toHaveText('状態が変わる設備: 2 件');
     await save(page).click();
 
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     // 保存後のダッシュボードの状態は、確認した「変更後」（正常）と同じ
     await page.goto('/');
     await expect(
@@ -1431,12 +1514,12 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     // 変更なし
     await previewButton(page).click();
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
     await expect(page.getByTestId('criteria-preview-table')).toHaveCount(0);
     // 20℃ は、正常上限を 22℃ にしても、正常のまま
     await normalUpper(page).fill('22');
     await previewButton(page).click();
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
   });
 
   test('状態が「不明」の設備（観測値がない）は、閾値を変えても「不明」のままで、変わる設備に含めない。その旨と件数を示す', async ({
@@ -1451,7 +1534,7 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     await previewButton(page).click();
 
-    await expect(previewNotice(page)).toHaveText('変わる設備はありません');
+    await expect(previewNotice(page)).toHaveText('変わる設備はありません。');
     await expect(page.getByTestId('criteria-preview-unknown')).toContainText('「不明」のまま');
     await expect(page.getByTestId('criteria-preview-unknown')).toContainText('2 件');
   });
@@ -1467,11 +1550,60 @@ test.describe('影響の確認（SC-13-2。ADR-0017 の D-24）', () => {
 
     await previewButton(page).click();
 
-    const message = '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください';
+    const message = '異常下限 < 正常下限 < 正常上限 < 異常上限 になるように指定してください。';
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveText(message);
     await expect(previewNotice(page)).toHaveCount(0);
     await save(page).click();
     await expect(page.getByTestId('criterion-error-temperatureCelsius')).toHaveText(message);
+  });
+
+  test('満足度の判断基準の編集でも、「条件名」と「影響の確認」の「?」は、隣の文字と縦の中心がそろい、「影響を確認」の結果は、ボタンから間をあけて表示される', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seed(request, satisfactionData([4, 4, 4, 4, 4, 4, 4, 4, 3]));
+    await openAs(page, '/viewpoints/satisfaction/criteria');
+    await expect(page.locator('#criteria-preview-heading .help-hint')).toBeVisible();
+    await expect(page.locator('[data-field$=".label"] .help-hint').first()).toBeVisible();
+
+    // 「?」の丸の縦の中心と、同じ行の文字（同じ親の中の、文字だけの範囲）の縦の中心の差
+    const offsets = await page.evaluate(() => {
+      const gap = (hint: Element): number => {
+        const mark = hint.querySelector('.help-hint-mark')?.getBoundingClientRect();
+        const range = document.createRange();
+        const text = [...(hint.parentElement?.childNodes ?? [])].find(
+          (node) => node !== hint && node.textContent?.trim() !== '',
+        );
+        if (mark === undefined || text === undefined) {
+          return Number.NaN;
+        }
+        range.selectNodeContents(text);
+        const rect = range.getBoundingClientRect();
+        return Math.abs(mark.top + mark.height / 2 - (rect.top + rect.height / 2));
+      };
+      const label = document.querySelector('[data-field$=".label"] .help-hint');
+      const heading = document.querySelector('#criteria-preview-heading .help-hint');
+      return [label, heading].map((hint) => (hint === null ? Number.NaN : gap(hint)));
+    });
+    for (const offset of offsets) {
+      expect(offset).toBeLessThanOrEqual(1);
+    }
+
+    await previewButton(page).click();
+    await expect(previewNotice(page)).toBeVisible();
+    // ボタンとメッセージの位置は、同じ時点で測る（結果の表示で、画面が自動でスクロールするため、別々に測ると、ずれる）
+    const gap = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(
+        (element) => element.textContent.trim() === '影響を確認',
+      );
+      const notice = document.querySelector('[data-testid="criteria-preview-notice"]');
+      if (button === undefined || notice === null) {
+        return Number.NaN;
+      }
+      return notice.getBoundingClientRect().top - button.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(8);
   });
 
   test('権限のない利用者（閲覧者）には、「影響を確認」を出さない。サーバー側でも拒否する（403）', async ({

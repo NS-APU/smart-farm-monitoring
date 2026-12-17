@@ -182,8 +182,8 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     ],
     ['カテゴリが存在しない', { category: 'UNKNOWN' }, 400, 'category'],
     [
-      '1 果実あたりの収穫時間が、手動入力の上限（300 秒）を超える',
-      { category: 'HARVEST', items: { harvestSecondsPerFruit: 300.1 } },
+      '1 果実あたりの収穫時間が、手動入力の上限（1800 秒）を超える',
+      { category: 'HARVEST', items: { harvestSecondsPerFruit: 1800.1 } },
       400,
       'items.harvestSecondsPerFruit',
     ],
@@ -236,7 +236,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     expect(response.status).toBe(status);
   });
 
-  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（300 秒）も保存できる', async () => {
+  it('自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（1800 秒）も保存できる', async () => {
     const context = await withEquipment();
 
     const operation = await createEntry(
@@ -255,12 +255,12 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
       context,
       entryBody({
         category: 'HARVEST',
-        items: { harvestCount: 120, harvestSecondsPerFruit: 300 },
+        items: { harvestCount: 120, harvestSecondsPerFruit: 1800 },
       }),
     );
 
     expect(operation.entry.category).toBe('OPERATION');
-    expect(harvest.entry.items).toEqual({ harvestCount: 120, harvestSecondsPerFruit: 300 });
+    expect(harvest.entry.items).toEqual({ harvestCount: 120, harvestSecondsPerFruit: 1800 });
     const stored = (
       await context.container.repositories.observations.query(
         { equipmentIds: [ROBOT_ID] },
@@ -325,7 +325,7 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
       const error = await errorOf(response);
       expect(error.fields).toContainEqual({
         name: 'items.statusCode',
-        message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください',
+        message: 'ステータスコードは、登録済み（削除していない）のコードから選択してください。',
       });
       expect(
         (
@@ -1878,7 +1878,6 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(body.sources.map((source) => source.sourceId)).toEqual(['robot', 'environment-sensor']);
     const robot = body.sources[0];
     expect(robot).toMatchObject({
-      isEnabled: true,
       isRunning: false,
       formatProfile: { versionLabel: 'robot-json@1.0.0(CONFIRMED)', status: 'CONFIRMED' },
       lastStartedAt: TEST_NOW.toISOString(),
@@ -1920,100 +1919,107 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(failed?.lastSuccessAt).toBe(new Date(TEST_NOW.getTime() + 60_000).toISOString());
   });
 
-  it('有効／無効を保存し、変更履歴に残す。指定のない取り込み元はそのまま（接続設定の参照名は、持たない。ADR-0026）', async () => {
+  it('設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み）を保存し、変更履歴に残す。取り込みの設定の応答に、設備ごとの値が出る', async () => {
     const context = await withEquipment();
 
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [
-        {
-          sourceId: 'robot',
-          isEnabled: false,
-        },
-      ],
+    const response = await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      sourceFilePath: '/robots/changed.json',
+      intervalMinutes: 30,
+      autoIngestEnabled: false,
     });
 
     expect(response.status).toBe(200);
-    const body = await settings(context);
-    expect(body.sources[0]).toMatchObject({ isEnabled: false });
-    expect(body.sources[1]).toMatchObject({ isEnabled: true });
-    expect(JSON.stringify(body)).not.toContain('connectionRef');
+    expect(await response.json()).toMatchObject({
+      equipmentId: ROBOT_ID,
+      sourceFilePath: '/robots/changed.json',
+      intervalMinutes: 30,
+      autoIngestEnabled: false,
+    });
+    const robot = (await settings(context)).sources[0]?.equipment.find(
+      (item) => item.equipmentId === ROBOT_ID,
+    );
+    expect(robot).toMatchObject({
+      sourceFilePath: '/robots/changed.json',
+      intervalMinutes: 30,
+      autoIngestEnabled: false,
+    });
     const audit = AuditLogListResponseSchema.parse(
-      await (await send(context, 'GET', '/audit-logs?targetType=ingestion-settings')).json(),
+      await (await send(context, 'GET', '/audit-logs?targetType=equipment')).json(),
     );
-    expect(audit.items).toHaveLength(1);
+    expect(audit.items.some((item) => item.targetId === ROBOT_ID)).toBe(true);
   });
 
-  it('取得間隔は、設備ごとの設定。以前のクライアントが、取り込み元の取得間隔・接続設定の参照名を送っても、無視して保存し、設定にも応答にも残らない', async () => {
+  it('取り込みの設定の応答に、取り込み元ごとの有効／無効（isEnabled）は、ない。設備は、省略のとき自動取り込みが有効', async () => {
     const context = await withEquipment();
 
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [
-        {
-          sourceId: 'robot',
-          connectionRef: 'FILE_SERVER_MOCK',
-          intervalMinutes: 360,
-          isEnabled: true,
-        },
-      ],
+    const body = await settings(context);
+
+    for (const source of body.sources) {
+      expect(source).not.toHaveProperty('isEnabled');
+    }
+    expect(
+      body.sources.flatMap((source) => source.equipment.map((item) => item.autoIngestEnabled)),
+    ).not.toContain(false);
+  });
+
+  it('設備ごとの取り込みの設定は、省略した項目を、持たない・既定に戻す（置き換え）。名前・ハウスは、変えない', async () => {
+    const context = await withEquipment();
+    await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      sourceFilePath: '/robots/changed.json',
+      intervalMinutes: 30,
+      autoIngestEnabled: false,
+    });
+
+    const response = await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      autoIngestEnabled: true,
     });
 
     expect(response.status).toBe(200);
-    expect(
-      JSON.stringify(await (await send(context, 'GET', '/ingestion/settings')).json()),
-    ).not.toContain('intervalMinutes');
-    expect(
-      JSON.stringify(await context.container.repositories.settings.get('ingestion.sources')),
-    ).not.toContain('intervalMinutes');
-    expect(
-      JSON.stringify(await context.container.repositories.settings.get('ingestion.sources')),
-    ).not.toContain('connectionRef');
-  });
-
-  it('不正な設定（存在しない取り込み元）は保存しない', async () => {
-    const context = await withEquipment();
-
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [{ sourceId: 'unknown', isEnabled: true }],
-    });
-
-    expect(response.status).toBe(400);
-    expect((await errorOf(response)).fields?.map((item) => item.name)).toContain(
-      'sources.0.sourceId',
-    );
+    const saved = await response.json();
+    expect(saved).toMatchObject({ equipmentId: ROBOT_ID, autoIngestEnabled: true });
+    expect(saved).not.toHaveProperty('sourceFilePath');
+    expect(saved).not.toHaveProperty('intervalMinutes');
   });
 
   it.each([
-    ['空', ''],
-    ['使えない文字', 'bad ref!'],
-    ['長すぎる値', 'a'.repeat(101)],
-  ])(
-    '以前の接続設定の参照名（%s）を送っても、検証せず、無視して保存する（共通の接続の廃止。ADR-0026）',
-    async (_name, connectionRef) => {
-      const context = await withEquipment();
-
-      const response = await send(context, 'PUT', '/ingestion/settings', {
-        sources: [{ sourceId: 'robot', connectionRef, isEnabled: false }],
-      });
-
-      expect(response.status).toBe(200);
-      expect(
-        JSON.stringify(await context.container.repositories.settings.get('ingestion.sources')),
-      ).not.toContain('connectionRef');
-    },
-  );
-
-  it('同じ取り込み元を重複して指定した設定は保存しない', async () => {
+    ['自動取り込みの指定がない', { sourceFilePath: '/robots/x.json' }, 'autoIngestEnabled'],
+    ['取得間隔が候補にない', { intervalMinutes: 7, autoIngestEnabled: true }, 'intervalMinutes'],
+  ])('設備ごとの取り込みの設定: %s は、保存しない（400）', async (_name, body, field) => {
     const context = await withEquipment();
-    const source = {
-      sourceId: 'robot',
-      isEnabled: true,
-    };
 
-    const response = await send(context, 'PUT', '/ingestion/settings', {
-      sources: [source, source],
-    });
+    const response = await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, body);
 
     expect(response.status).toBe(400);
+    expect((await errorOf(response)).fields?.map((item) => item.name)).toContain(field);
+  });
+
+  it('設備ごとの取り込みの設定: ハウスは、検証エラー（400）。存在しない設備は、404', async () => {
+    const context = await withEquipment();
+
+    const facility = await send(context, 'PUT', `/ingestion/equipment/${FACILITY_ID}/settings`, {
+      autoIngestEnabled: true,
+    });
+    const missing = await send(context, 'PUT', '/ingestion/equipment/NO-SUCH/settings', {
+      autoIngestEnabled: true,
+    });
+
+    expect(facility.status).toBe(400);
+    expect(missing.status).toBe(404);
+  });
+
+  it('設備ごとの取り込みの設定: ほかの設備と同じファイルパスは、保存しない（409）', async () => {
+    const context = await withEquipment();
+    await send(context, 'PUT', `/ingestion/equipment/${SENSOR_ID}/settings`, {
+      sourceFilePath: '/sensors/shared.json',
+      autoIngestEnabled: true,
+    });
+
+    const response = await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      sourceFilePath: '/sensors/shared.json',
+      autoIngestEnabled: true,
+    });
+
+    expect(response.status).toBe(409);
   });
 
   it('接続テスト（設備ごと）: 接続できれば成功、ファイルサーバーが停止していれば、内部情報を含まない失敗を返す', async () => {
@@ -2025,7 +2031,7 @@ describe('取り込み（UC-15、UC-16）', () => {
     const failed = await send(context, 'POST', `/ingestion/equipment/${ROBOT_ID}/test`);
     const unknown = await send(context, 'POST', '/ingestion/equipment/ROBOT-NONE/test');
 
-    expect(await ok.json()).toEqual({ ok: true, message: '接続できました' });
+    expect(await ok.json()).toEqual({ ok: true, message: '接続できました。' });
     const failure = (await failed.json()) as { ok: boolean; message: string };
     expect(failure.ok).toBe(false);
     expect(failure.message).not.toContain('127.0.0.1');
@@ -2049,6 +2055,28 @@ describe('取り込み（UC-15、UC-16）', () => {
       JSON.stringify({ timestamp: '2026-10-09T01:00:00Z', temperature }),
     );
   }
+
+  it('即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400', async () => {
+    const context = await withHttpFiles();
+    await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
+
+    const unknown = await send(context, 'POST', '/ingestion/robot/run', { equipmentId: 'NO-SUCH' });
+    const wrongKind = await send(context, 'POST', '/ingestion/robot/run', {
+      equipmentId: SENSOR_ID,
+    });
+    const facility = await send(context, 'POST', '/ingestion/robot/run', {
+      equipmentId: FACILITY_ID,
+    });
+    const invalid = await send(context, 'POST', '/ingestion/robot/run', { equipmentId: 1 });
+    const empty = await send(context, 'POST', '/ingestion/robot/run', {});
+
+    expect(unknown.status).toBe(404);
+    expect(wrongKind.status).toBe(400);
+    expect(facility.status).toBe(400);
+    expect(invalid.status).toBe(400);
+    expect((await errorOf(wrongKind)).fields).toMatchObject([{ name: 'equipmentId' }]);
+    expect(empty.status).toBe(202);
+  });
 
   it('即時取得: 取り込んだ件数を返し、ログに記録する。同じファイルは、2回目は取り込まない（新しいデータがなければ、ログに残さない）', async () => {
     const context = await withHttpFiles();

@@ -38,7 +38,7 @@ import {
 const ENVIRONMENT_ACTION =
   'ハウスの環境を現場で確認し、調整してください（本システムは環境を自動では制御しません）';
 const NORMAL_ACTION = '現在の状態を維持し、引き続き推移を確認してください';
-const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）';
+const UNKNOWN_ACTION = 'データの取得・入力を確認してください（取り込みの状況、手動入力）。';
 const CAUTION_PREFIX = '確認が望ましい状態です。';
 const ERROR_PREFIX = '対応が必要な状態です。';
 
@@ -152,7 +152,7 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     });
   }
 
-  test('不明（データなし）: データの取得・入力を確認する推奨アクションと、データ入力・取り込みの状況への導線を表示する', async ({
+  test('不明（データなし）: データの取得・入力を確認する推奨アクションを表示する。観点の詳細には、データ入力・取り込みへの導線は出さない', async ({
     page,
     request,
   }, testInfo) => {
@@ -160,21 +160,19 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, {});
 
     await openDashboard(page);
-    // 不明のカードは、理由の 1 行と、データ入力・取り込みへの案内（推奨アクションは、観点の詳細で読む）
+    // 不明のカードは、理由の 1 行だけ（データ入力・取り込みへの案内は出さない。推奨アクションは、観点の詳細で読む）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toBeVisible();
     await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
-    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
+    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toHaveCount(0);
     await page.goto('/viewpoints/operability');
     await expect(page.getByTestId('recommended-action')).toContainText(UNKNOWN_ACTION);
-    const guide = page.getByTestId('unknown-guide');
-    await expect(guide.getByRole('link', { name: 'データ入力へ' })).toHaveAttribute(
-      'href',
-      '/data-entry',
-    );
-    await expect(guide.getByRole('link', { name: '取り込みへ' })).toHaveAttribute(
-      'href',
-      '/settings/ingestion',
-    );
+    await expect(page.getByTestId('unknown-guide')).toHaveCount(0);
+    await expect(
+      page.getByTestId('diagnosis').getByRole('link', { name: 'データ入力へ' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('diagnosis').getByRole('link', { name: '取り込みへ' }),
+    ).toHaveCount(0);
     await shot(page, testInfo, 'uc04-unknown-action');
   });
 
@@ -260,25 +258,20 @@ test.describe('評価が行われていない（評価前）の観点', () => {
     await expect(dashboardPeriod(page, 'operability').locator('.status-badge')).toContainText(
       '不明',
     );
-    // 評価前の不明のカードは、理由の 1 行と案内（推奨アクションは、観点の詳細で読む）
+    // 評価前の不明のカードは、理由の 1 行だけ（案内は出さない。推奨アクションは、観点の詳細で読む）
     await expect(dashboardPeriod(page, 'operability').locator('.diagnostic')).toContainText(
       '評価がまだ行われていません',
     );
     await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
-    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toBeVisible();
+    await expect(dashboardPeriod(page, 'operability').locator('.card-guide')).toHaveCount(0);
 
     await card(page, 'operability').locator('h3').getByRole('link').click();
     await expect(page.getByTestId('diagnosis')).toContainText('まだ評価されていません');
     await expect(page.getByTestId('recommended-action')).toContainText(UNKNOWN_ACTION);
-    const guide = page.getByTestId('unknown-guide');
-    await expect(guide.getByRole('link', { name: 'データ入力へ' })).toHaveAttribute(
-      'href',
-      '/data-entry',
-    );
-    await expect(guide.getByRole('link', { name: '取り込みへ' })).toHaveAttribute(
-      'href',
-      '/settings/ingestion',
-    );
+    await expect(page.getByTestId('unknown-guide')).toHaveCount(0);
+    await expect(
+      page.getByTestId('diagnosis').getByRole('link', { name: 'データ入力へ' }),
+    ).toHaveCount(0);
     await shot(page, testInfo, 'uc04-not-evaluated-action');
   });
 });

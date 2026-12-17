@@ -105,9 +105,10 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     expect(state.textContent).toContain('2026');
     expect(state.textContent).not.toContain('版');
     expect(state.textContent).not.toContain('v2');
+    // ステータスコードの設定は、この画面の下の区画（同じ画面の中のアンカー）
     expect(
       within(screen.getByTestId('criteria-status-note')).getByRole('link').getAttribute('href'),
-    ).toBe('/settings/status-codes');
+    ).toBe('#status-codes');
   });
 
   it('最終変更の変更者は、「ユーザー名（ID）」で示す（SC-07-7）。ユーザー名がなければ（削除済みの利用者）、ID だけを示す', async () => {
@@ -175,7 +176,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
 
   it('観点が存在しなければ、その旨を示し、API は呼ばない', async () => {
     const { calls } = renderApp('/viewpoints/unknown-viewpoint/criteria');
-    expect((await screen.findByRole('alert')).textContent).toBe('観点が見つかりません');
+    expect((await screen.findByRole('alert')).textContent).toBe('観点が見つかりません。');
     expect(callsOf(calls, 'GET', '/viewpoints/unknown-viewpoint/criteria')).toHaveLength(0);
   });
 
@@ -214,7 +215,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criteria-notice')).textContent).toBe(
-      '保存しました。現在の評価を更新しました',
+      '保存しました。現在の評価を更新しました。',
     );
     const body = callsOf(calls, 'PUT', '/viewpoints/environmentalAdaptability/criteria')[0]
       ?.body as {
@@ -257,14 +258,16 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await within(humidity).findByText('条件名は必須です')).toBeDefined();
-    expect(within(humidity).getAllByText('閾値は数値で指定してください').length).toBeGreaterThan(0);
+    expect(await within(humidity).findByText('条件名は必須です。')).toBeDefined();
+    expect(within(humidity).getAllByText('閾値は数値で指定してください。').length).toBeGreaterThan(
+      0,
+    );
     expect(
       within(screen.getByTestId('criterion-edit-temperatureCelsius')).getByTestId(
         'criterion-error-temperatureCelsius',
       ).textContent,
     ).toContain('異常下限 < 正常下限 < 正常上限 < 異常上限');
-    expect(within(co2).getByText('条件名は200文字以内で指定してください')).toBeDefined();
+    expect(within(co2).getByText('条件名は200文字以内で指定してください。')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/viewpoints/environmentalAdaptability/criteria')).toHaveLength(0);
   });
 
@@ -287,10 +290,10 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criterion-error-humidityPercent')).textContent).toBe(
-      '注意開始値は異常開始値より小さくしてください',
+      '注意開始値は異常開始値より小さくしてください。',
     );
     expect(screen.getByTestId('criterion-error-co2Ppm').textContent).toBe(
-      '異常下限は注意下限より小さくしてください',
+      '異常下限は注意下限より小さくしてください。',
     );
   });
 
@@ -342,7 +345,7 @@ describe('判断基準の編集（UC-19。SC-13）', () => {
         name: '既定値へ戻す',
       }),
     );
-    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました');
+    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました。');
   });
 });
 
@@ -403,7 +406,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
       'PUT /viewpoints/environmentalAdaptability/criteria': (request) => {
         if (request.ifMatch === '"etag-1"') {
           latest = 'other';
-          return errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください');
+          return errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。');
         }
         return jsonResponse(OTHER);
       },
@@ -415,7 +418,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
 
     const conflict = await screen.findByTestId('criteria-conflict');
     expect(conflict.getAttribute('role')).toBe('alert');
-    expect(conflict.textContent).toContain('他の管理者が変更しました。読み込み直してください');
+    expect(conflict.textContent).toContain('他の管理者が変更しました。読み込み直してください。');
     expect(screen.queryByTestId('criteria-notice')).toBeNull();
 
     fireEvent.click(within(conflict).getByRole('button', { name: '読み込み直す' }));
@@ -437,7 +440,7 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
     renderApp(PATH, {
       'GET /viewpoints/environmentalAdaptability/criteria': () => versioned(CHANGED, '"etag-2"'),
       'POST /viewpoints/environmentalAdaptability/criteria/reset': () =>
-        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください'),
+        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。'),
     });
     await screen.findByTestId('criteria-state');
 
@@ -492,7 +495,7 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
     const temperature = criterion('temperatureCelsius');
     expect(within(temperature).getAllByRole('slider')).toHaveLength(4);
     const lower = slider('temperatureCelsius', '異常下限のスライダー');
-    expect([lower.min, lower.max, lower.step, lower.value]).toEqual(['-10', '50', '0.5', '5']);
+    expect([lower.min, lower.max, lower.step, lower.value]).toEqual(['-10', '50', '0.1', '5']);
     expect(slider('humidityPercent', '注意開始値のスライダー').max).toBe('100');
     // 数値の欄は、これまでどおり、ラベルで 1 つだけ見つかる
     expect(numberField('temperatureCelsius', '異常下限（未満で異常）（℃）').value).toBe('5');
@@ -535,15 +538,15 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
     });
   });
 
-  it('小数の目盛り（0.5）でも、数値の欄に、浮動小数点の誤差のない値を入れる', async () => {
+  it('小数の目盛り（0.1）でも、数値の欄に、浮動小数点の誤差のない値を入れる', async () => {
     renderApp(PATH, ROUTE);
     await screen.findByTestId('criteria-state');
 
     fireEvent.change(slider('temperatureCelsius', '正常上限のスライダー'), {
-      target: { value: '30.5' },
+      target: { value: '30.1' },
     });
 
-    expect(numberField('temperatureCelsius', '正常上限（未満で正常）').value).toBe('30.5');
+    expect(numberField('temperatureCelsius', '正常上限（未満で正常）').value).toBe('30.1');
   });
 
   it('数値の欄に入力すると、スライダーが連動する。数値として読めない間は、スライダーは最小の位置で、変更後は「—」', async () => {
@@ -619,7 +622,7 @@ describe('判断基準の編集: スライダー・帯・現在値と変更後�
 
     expect(screen.queryByTestId('zone-after-humidityPercent')).toBeNull();
     expect(screen.getByTestId('zone-invalid-humidityPercent').textContent).toBe(
-      '閾値の大小関係が整うまで、帯は表示しません',
+      '閾値の大小関係が整うまで、帯は表示しません。',
     );
     expect(screen.queryByTestId('criterion-error-humidityPercent')).toBeNull();
     expect(screen.getByTestId('zone-current-humidityPercent')).toBeDefined();
@@ -830,7 +833,7 @@ describe('判断基準の編集: 既定値の併記（SC-13-3）', () => {
         name: '既定値へ戻す',
       }),
     );
-    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました');
+    expect((await screen.findByTestId('criteria-notice')).textContent).toBe('既定値へ戻しました。');
 
     await waitFor(() => {
       expect(defaultNotes('marketableFruitRatePercent').map((node) => node.textContent)).toEqual([

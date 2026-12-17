@@ -2,7 +2,7 @@
  * ダッシュボード（SC-02）の「推奨アクション」の帯（ADR-0028 の D-2）の単体テスト（画面に組み込んだ状態）。
  * - 位置: 「データの情報」の下・「収穫の情報」の上（「状態の見かた」は廃止）。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
  * - 項目: 重点 2 観点（収穫速度・環境適応性。収穫精度は、「現在」を持たず、重点観点ではない）のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
- *   推奨アクションの文だけ（「対応の結果を記録する」は出さない。観点の詳細に残る）。並び順は異常 → 注意、同じ状態の中は表示順
+ *   推奨アクションの文だけ（「対応の結果を記録する」は出さない）。並び順は異常 → 注意、同じ状態の中は表示順
  * - 押す操作: 観点名のリンクは項目全体に広がる（疑似要素）。項目のリンクは、観点名の 1 つだけ
  * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない重点観点があれば、同じ行の末尾に、観点名を添える
  * 見た目（stretched link の当たり範囲・色・折り返し）は、CSS の検証が要るため、E2E（UC-01）で確かめる。
@@ -496,14 +496,13 @@ describe('押す操作', () => {
     });
   });
 
-  it('「対応の結果を記録する」は、項目にない。項目のリンクは、観点名の 1 つだけ（リンクの入れ子もない）。観点の詳細（ドロワー）にリンクが残る', async () => {
+  it('「対応の結果を記録する」は、項目にない。項目のリンクは、観点名の 1 つだけ（リンクの入れ子もない）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards({ harvestSpeed: { long: 'ERROR' } }) })));
     const element = await item('harvestSpeed');
 
     expect(within(element).queryByRole('link', { name: '対応の結果を記録する' })).toBeNull();
     expect(within(element).queryByText(/対応の結果を記録する/)).toBeNull();
     expect(element.querySelector('.action-item-record')).toBeNull();
-    expect(element.querySelector('.record-response')).toBeNull();
     expect(element.querySelector('a[href^="/data-entry"]')).toBeNull();
     expect(element.querySelectorAll('a a')).toHaveLength(0);
     // 項目全体を押せるようにするのは、観点名のリンクの疑似要素（CSS。リンク自体は、観点名の 1 つ）
@@ -564,7 +563,7 @@ describe('0 件のとき', () => {
     const actions = await band();
 
     const empty = within(actions).getByTestId('actions-empty');
-    expect(empty.textContent).toBe('対応が必要な重点観点はありません');
+    expect(empty.textContent).toBe('対応が必要な重点観点はありません。');
     expect(empty.querySelector('[data-icon="check"]')).not.toBeNull();
     expect(within(actions).queryAllByRole('listitem')).toHaveLength(0);
     expect(
@@ -589,7 +588,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
     );
     // 不明の観点があるときは、「問題なし」を思わせるチェックでなく、中立の情報のアイコン
     expect(empty.querySelector('[data-icon="info"]')).not.toBeNull();
@@ -609,7 +608,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）。',
     );
   });
 

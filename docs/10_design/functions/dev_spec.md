@@ -131,11 +131,11 @@ flowchart LR
 | 13 | データの品質（欠損・不正・遅延） | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-10・D-13、[evaluation.md](../viewpoint/evaluation.md) 4 章 | - | `domain/observation-quality.ts` | - |
 | 14 | データ活用度合いの「全データ数」 | [operation-health.md](../viewpoint/operation-health.md) 1 章 | - | `domain/evaluation/measures.ts` | - |
 | 15 | MTTR の単位・運用コスト・EconomicProductivity | [robot-health.md](../viewpoint/robot-health.md)、[ADR-0017](../adr/0017-evaluation-rules.md) D-21 | Q-007 | `domain/evaluation/viewpoints/robot-viewpoints.ts`、`helpers.ts` | - |
-| 16 | 診断メッセージ・推奨アクション | [evaluation.md](../viewpoint/evaluation.md) 6 章 | Q-010 | `domain/evaluation/messages.ts`、`viewpoints/`、`shared/constants/status.ts` | - |
+| 16 | 診断メッセージ・推奨アクション。「注意」「異常」の診断メッセージは、最も悪い指標を、原因として先頭に示す（D-17） | [evaluation.md](../viewpoint/evaluation.md) 6 章 | Q-010 | `domain/evaluation/messages.ts`、`viewpoints/`、`shared/constants/status.ts` | - |
 | 17 | 取り込みの再試行・重複判定 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-07・D-08・D-09、[ADR-0023](../adr/0023-http-file-source-per-equipment-file.md) | Q-001 | `application/ingestion/ingestion-service.ts`、`application/settings.ts` | - |
 | 18 | 連携の再送・保留 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-06、[ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md) 5 章、[ADR-0007](../adr/0007-dynamodb-table-design.md)、[ADR-0019](../adr/0019-notification-rules.md) D-38、[data-dictionary.md](../data/data-dictionary.md) | Q-005 | `application/federation/federation-service.ts`、`application/settings.ts` | - |
 | 19 | Web Push の購読・配信 | [ADR-0019](../adr/0019-notification-rules.md) D-36・D-38・D-41、[data-dictionary.md](../data/data-dictionary.md)、[functional-specification.md](./functional-specification.md) 3.15（SC-15） | Q-011 | `application/notification/notification-service.ts`、`application/settings.ts` | - |
-| 20 | ステータスコードの状態判定 | [ADR-0017](../adr/0017-evaluation-rules.md) D-23、[ADR-0016](../adr/0016-ingestion-federation-rules.md) D-10 | Q-001 | `domain/status-code.ts` | 状態は、カテゴリ（正常・注意・異常）で判定する。`describeRobotState` は、本体のコードから呼ばれていない（単体テストだけが使う） |
+| 20 | ステータスコードの状態判定 | [ADR-0017](../adr/0017-evaluation-rules.md) D-23、[ADR-0016](../adr/0016-ingestion-federation-rules.md) D-10 | Q-001 | `domain/evaluation/measures.ts`・`domain/evaluation/engine.ts` | 状態は、カテゴリ（正常・注意・異常）で判定する。走行・姿勢異常・故障の区分は、コードでは判定せず、ステータスコードの名称・説明で表す |
 | 21 | 取り込み後・手動入力後の評価 | [ADR-0018](../adr/0018-manual-input-and-data-rules.md) D-27、[ADR-0014](../adr/0014-defer-evaluation-on-manual-entry-write.md)、[ADR-0011](../adr/0011-jobs-eventbridge-lambda.md) | - | `application/ingestion/ingestion-service.ts`、`application/manual-entry/manual-entry-service.ts` | - |
 | 22 | 保存期間 | [ADR-0018](../adr/0018-manual-input-and-data-rules.md) D-30、[ADR-0007](../adr/0007-dynamodb-table-design.md) | - | `infrastructure/common/log-retention.ts`・`infrastructure/dynamodb/ingestion-repositories.ts`・`infrastructure/local/repositories/ingestion-repositories.ts` | - |
 | 23 | セッションのブラウザでの保持 | [ADR-0008](../adr/0008-cognito-authentication.md)、[coding-standards.md](../../20_development/coding-standards.md) | - | `src/frontend/api/session-storage.ts` | - |
@@ -144,7 +144,7 @@ flowchart LR
 | 26 | 手動入力の一意性・連携 | [functional-specification.md](./functional-specification.md) 3.5（SC-06）、[ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md) 5 章 | - | `application/manual-entry/manual-entry-service.ts` | - |
 | 27 | ユーザー管理の制約 | [ADR-0013](../adr/0013-environments-and-access-control.md)、[functional-specification.md](./functional-specification.md) 3.13（SC-14） | - | `application/auth/user-service.ts` | - |
 | 28 | 通知のメッセージの対象名 | [functional-specification.md](./functional-specification.md) 3.4（SC-05） | - | `application/ingestion/ingestion-settings.ts`（`sourceDisplayName`）、`frontend/pages/notifications-page.tsx` | - |
-| 29 | 取り込みの即時取得 | [ADR-0016](../adr/0016-ingestion-federation-rules.md)（即時取得）、[functional-specification.md](./functional-specification.md) 3.10（SC-11）・4 章 | - | `presentation/admin-handlers.ts`、`application/ingestion/ingestion-service.ts` | - |
+| 29 | 取り込みの即時取得 | [ADR-0016](../adr/0016-ingestion-federation-rules.md)（即時取得）、[functional-specification.md](./functional-specification.md) 3.10（SC-11）・4 章 | - | `presentation/ingestion-handlers.ts`、`application/ingestion/ingestion-service.ts`、`shared/schemas/ingestion.ts`（`IngestionRunRequestSchema`）、`frontend/pages/ingestion-page.tsx`、`frontend/components/equipment-ingestion-table.tsx` | - |
 | 30 | 手動入力の画面の既定 | [functional-specification.md](./functional-specification.md) 3.5（SC-06） | - | `frontend/components/manual-entry-form.tsx`、`shared/schemas/manual-entry.ts` | - |
 | 31 | 推移（FR-6.5、6.10）の粒度・期間・表示方法 | [evaluation.md](../viewpoint/evaluation.md) 5 章、[functional-specification.md](./functional-specification.md) 3.2（SC-03） | - | `domain/evaluation/series.ts`、`application/query/viewpoint-query.ts`、`frontend/components/trend-section.tsx`・`line-chart.tsx` | - |
 | 32 | 開発用 API の有効化 | [security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md)、[commands.md](../../00_project/commands.md)、[.env.example](../../../.env.example) | - | `runtime/config.ts`、`runtime/container.ts`、`runtime/lambda.ts` | - |
@@ -412,7 +412,7 @@ sequenceDiagram
 - ローカルは、更新のたびにトークンを替える。Cognito は、リフレッシュトークンを回転しない。ログアウトは、ローカルはその端末だけ、Cognito はそのユーザーのすべての端末のセッションを終了する（ADR-0008）
 - 管理者が決めたパスワードは一時のもの（`mustChangePassword`）。変更が済むまで、パスワードの変更とログアウト以外のルートは `PASSWORD_CHANGE_REQUIRED` で拒否し、画面は変更の画面だけを出す（ADR-0020 D-45）
 - パスワードの変更は、現在のパスワードの確認を求める（誤りは、接続元ごとの失敗に数える）。ほかの端末を含め全セッションを失効し、この端末は新しいセッションに替わる。パスワードは変更履歴に残さない
-- Cognito は、全セッションの失効と同じ秒に発行したトークンも、失効として扱うことがある。そのため、新しいセッションが有効（アクセストークンを検証できる）になるまで、700 ms の間隔で、最大 3 回、ログインし直す。有効にならなければ、パスワードは変更済みのまま、401（「パスワードを変更しました。新しいパスワードで、ログインし直してください」）を返す
+- Cognito は、全セッションの失効と同じ秒に発行したトークンも、失効として扱うことがある。そのため、新しいセッションが有効（アクセストークンを検証できる）になるまで、700 ms の間隔で、最大 3 回、ログインし直す。有効にならなければ、パスワードは変更済みのまま、401（「パスワードを変更しました。新しいパスワードで、ログインし直してください。」）を返す
 - 本人のユーザー名の変更（`PUT /auth/profile`。`LOGIN`。権限は不要）は、入力が `{ userName }` だけで、ロール・ユーザーID・パスワードは変えられない。ユーザーの記録を更新し、変更履歴に、変更前後の内容を、操作者を本人として残す（`UserService.updateOwnProfile`）。パスワードの変更が済んでいない利用者は使えない（`PASSWORD_CHANGE_REQUIRED`。許すルートは、パスワードの変更とログアウトだけ）
 - ログイン後の戻り先（`next`）は、同じサイト内のパスだけを許す
 
@@ -462,7 +462,7 @@ sequenceDiagram
   MS-->>MH: entry と viewpointStatuses と evaluation と usage
   MH-->>API: 201 JSON
   API-->>FORM: ManualEntrySaveResponse
-  FORM->>FORM: notifyUnreadChanged<br>でヘッダーの未読件数を読み直し<br>直前の設備とカテゴリを<br>localStorage に記憶し 入力をクリア
+  FORM->>FORM: notifyUnreadChanged<br>でヘッダーの未読件数を読み直し<br>直前の設備を<br>localStorage に記憶し 入力をクリア
 ```
 
 - 同じ設備・項目・計測日時の手動入力は 1 つだけ（取得元が同じ観測値の一意キー）。重なると、入力済みデータの修正を促す（409）
@@ -708,8 +708,8 @@ sequenceDiagram
   end
 ```
 
-- 画面は、成功後に設備の階層を読み直し、削除の確認ダイアログを挟む。ハウスは、配下の設備とデータがすべて削除されることを示し、ハウスの名前を入力させて確認する。ロボット・センサーは、警告つきの確認ダイアログ
-- 登録・修正のダイアログは、設備の保存のあとに、設備ごとの接続（入力があれば）を続けて保存する（9.12.3）。接続の保存に失敗しても、保存した設備は取り消さない
+- 画面は、成功後に設備の階層を読み直し、削除の確認ダイアログを挟む。ハウスは、配下の設備とデータがすべて削除されることを示す。ハウス・ロボット・環境センサーとも、削除する設備の名前を入力させて確認する
+- 登録・修正のダイアログは、設備の名称・ハウスなどだけを保存する。ファイルパス・取得間隔・自動取り込み・接続は、「接続設定」のダイアログが、取り込みの設定（`PUT /ingestion/equipment/{id}/settings`）→ 接続の順に保存する（9.12.3）。接続の保存に失敗しても、保存した取り込みの設定は取り消さない。修正（`PUT /equipment/{id}`）は、ファイルパス・取得間隔を、いまの値のまま送る
 - 設備IDは、削除中の設備と同じものを登録できない。削除が終わると、同じ設備IDを再登録できる（ADR-0018）
 - 修正で変えられないのは、設備ID・種別・作成日時。ハウスは親を持てず、ファイルのパス・取得間隔も指定できない
 - `externalId` は、同じ種別の設備の中で一意。`sourceFilePath` は、種別を問わず全設備の中で一意（1 設備 = 1 ファイルで、ファイルのパスで設備を決めるため。ADR-0023）
@@ -1056,7 +1056,7 @@ sequenceDiagram
 - 取り込み元は 2 つ（ロボット・環境センサー）で、ファイルは設備ごとに 1 つ（1 設備 = 1 ファイル）。設備はファイルのパスで決め、接続と認証情報も設備ごとに持つ。ファイルの置き場は HTTP のファイルサーバーのみ（ADR-0023・ADR-0026・ADR-0027）
 - 取得間隔は設備ごとで、最終の開始日時から判定する。取得に失敗しても、次の間隔が来るまで再試行しない（記録はジョブ全体の 1 分周期とは独立）。JB-01 は 1 分ごとに起動し、間隔が来た設備だけを取り込む
 - 1 つの設備の接続・認証の失敗は、同じ取り込み元のほかの設備を止めない。対象のすべての設備で一覧を取得できないときだけ、取り込み元全体の失敗として扱う。取り込み元ごとに独立して実行し、想定外のエラーで 1 つが失敗しても、他の取り込み元は実行する
-- 画面の「即時取得」（`POST /ingestion/{sourceId}/run`。`ingestion:run`。SC-11）は、取得間隔の判定を通らず、ファイルのパスを持つ設備すべてを、同期して取り込み、結果の概要を 202 で返す（図の `runDueSources` と、以降の処理は同じ）。取り込み元がなければ `NOT_FOUND`、同じ取り込み元が実行中なら `CONFLICT`（409）。「接続テスト」は設備ごと（取り込み元単位はない。ADR-0026。9.12.3）
+- 画面の「すべての設備を即時取得」（`POST /ingestion/{sourceId}/run`。`ingestion:run`。SC-11）は、取得間隔の判定を通らず、ファイルのパスを持つ設備すべてを、同期して取り込み、結果の概要を 202 で返す（図の `runDueSources` と、以降の処理は同じ）。取り込み元がなければ `NOT_FOUND`、同じ取り込み元が実行中なら `CONFLICT`（409）。設備の行の「即時取得」は、同じ API の本文（省略できる）に `{ equipmentId }` を付けて、**その設備のファイルだけ**を取り込む: `runSource(sourceId, { equipmentId })` が、設備を検査し（設備がない・削除済みは `NOT_FOUND`。取り込み元の種別〔ROBOT・SENSOR〕と違う設備・ハウスは `VALIDATION_ERROR`〔項目 `equipmentId`〕。ファイルのパスがない設備は `VALIDATION_ERROR`〔項目 `equipmentId`、「ファイルのパスが設定されていません。」〕）、その設備の集合を、取得間隔の判定で絞った実行（`runLocked(sourceId, dueEquipmentIds)`）と同じ経路に渡す（実行中の判定は、取り込み元単位のまま。検査は、実行中の判定より先。取り込みログ・通知・評価・設備ごとの最終の実行の記録は、取り込み元全体の実行と同じ処理）。本文の解釈は、本文なし・空を許す（`IngestionRunRequestSchema`。`parseOptionalJsonBody`）。「接続テスト」は設備ごと（取り込み元単位はない。ADR-0026。9.12.3）。画面からの接続テストは、設備の「接続設定」ダイアログだけ
 - 同じファイルを繰り返し読むため、重複は 2 段で防ぐ。ファイルは識別子とハッシュ（設備のファイルは最新の 1 件だけ記録）、観測値は一意キー（設備・項目・計測日時・取得元）で、値と品質が同じなら保存も連携もせず、受信日時も変えない（提供元が書き換え続けても「新しい計測がない」ことを受信日時で検知するため）。ファイルから消えた行は反映しない（ADR-0016 の D-08）
 - 更新から 1 秒以内のファイルは、途中までの内容を読まないよう次の周期に回す。回すのは続けて 2 周期までで、時計のずれや書き換えが続くファイルが永遠に取り込まれないようにする安全策
 - 読めない・大きすぎる・形式違いのファイルは、そのファイルだけを失敗として数え、ほかのファイルの取り込みは続ける。形式違いは「取り込み済み」として記録し、同じ内容を繰り返し取り込まない。想定外の例外（保存の失敗など）は記録を作らず、次回に再び取り込む
@@ -1164,7 +1164,7 @@ sequenceDiagram
   participant NS as NotificationService
   participant NR as NotificationRepository
 
-  ING->>NS: notifyIngestionFailure(sourceId, 失敗の項目)<br>状況は失敗または停止
+  ING->>NS: notifyIngestionFailure(sourceId, 失敗の項目, 失敗した設備)<br>状況は失敗または停止。通知に失敗した設備を持たせる
   NS->>NR: getIngestionFailureKeys(dedupKey) 通知済みの項目
   NS->>NS: newIngestionFailureKeys いま失敗している項目のうち 通知済みにないもの
   alt 新しい項目がない
@@ -1384,7 +1384,7 @@ sequenceDiagram
   participant AU as AuditService
 
   alt 割り当ての表の取得 GET /facility-access 権限 user:manage
-    PG->>APP: ハウスの行の閲覧の割り当て
+    PG->>APP: ハウスの行の閲覧設定
     APP->>FS: table()
     FS->>UR: list 全設備を閲覧できる権限を<br>もたないユーザーだけを対象にする
     FS->>FA: list
@@ -1405,7 +1405,7 @@ sequenceDiagram
 - 変更は、そのハウスの閲覧できるユーザーを、置き換える。閲覧範囲の判定は、リクエストのたびに割り当てを読むため、変更は、次のリクエストから反映される（ADR-0013）
 - ハウスを削除すると、そのハウスの割り当ても削除する（同じハウスIDを再登録したときに、旧ハウスの閲覧権限を引き継がないため。9.5.1）
 
-#### 9.12.3 取り込み設定（取り込み元・設備ごとの接続と認証情報）
+#### 9.12.3 取り込み設定（設備ごとの取り込みの設定・接続・認証情報）
 
 ```mermaid
 sequenceDiagram
@@ -1413,18 +1413,18 @@ sequenceDiagram
   participant PG as EquipmentPage
   participant APP as Hono アプリ
   participant IA as IngestionAdminService
-  participant IS as IngestionSettings
+  participant ES as EquipmentService
   participant ER as EquipmentRepository
   participant EC as EquipmentConnections
   participant SEC as SecretPort
   participant AU as AuditService
 
-  alt 取り込み元の更新 PUT /ingestion/settings
-    APP->>IA: update(input, actor) 権限<br>ingestion:configure
-    IA->>IS: listSources 現在の設定を取得
-    IA->>IA: sourceId の存在と重複を確認<br>不正は VALIDATION_ERROR<br>isEnabled を変更<br>指定のない取り込み元は残す
-    IA->>IS: saveSources
-    IA->>AU: record UPDATE ingestion-settings<br>before と after
+  alt 設備ごとの取り込みの設定の保存 PUT /ingestion/equipment/ID/settings
+    PG->>APP: 接続設定のダイアログの保存<br>（接続の保存の前）
+    APP->>ES: updateIngestionSettings(equipmentId, input, actor) 権限<br>ingestion:configure
+    ES->>ES: 無い・削除済みは NOT_FOUND<br>ハウスは VALIDATION_ERROR<br>同じファイルパスは CONFLICT
+    ES->>ES: ファイルパス・取得間隔・自動取り込みを置き換える<br>省略したファイルパス・取得間隔は解除
+    ES->>AU: record UPDATE equipment<br>before と after
   else 設備ごとの接続の保存 PUT /ingestion/equipment/ID/connection
     PG->>APP: 設備の保存のあとに<br>接続を送信
     APP->>IA: setEquipmentConnection(equipmentId, connection, actor) 権限<br>ingestion:configure
@@ -1449,7 +1449,7 @@ sequenceDiagram
   end
 ```
 
-- 取り込みの設定は、取り込み元ごとの有効・無効だけ。接続（接続先・認証方式）と認証情報は、設備ごとに持つ（ADR-0026）。取得間隔と、ファイルのパスは、設備の項目（9.5）
+- 取り込み元（種別）は、識別子・種別・FormatProfile だけを持つ。自動取り込みの有効・無効（`autoIngestEnabled`）・取得間隔・ファイルのパスは、設備の項目（9.5。ADR-0031）。接続（接続先・認証方式）と認証情報は、設備ごとに持つ（ADR-0026）
 - 設備ごとの接続は、設備の項目には持たず、取り込みの設定の保存先に持つ。設備の一覧は、ログインした利用者のだれもが読めるが、接続先は、取り込みを参照する権限が要るため
 - 認証情報の値は、保管先（SecretPort）へ渡すだけで、応答・ログ・変更履歴・例外のメッセージに含めない。保管先のエラーは、値を含みうるため、引き継がない
 - 認証情報の登録は、接続の保存が先に要る。保存済みの認証方式と同じ方式だけ登録できる

@@ -36,10 +36,10 @@ test.describe('数値の項目の、スライダー', () => {
 
     // 範囲の目安（単位つき）と、入力できる値の説明（ヒント）
     await expect(items(page).getByTestId('entry-slider-meta').first()).toHaveText(
-      '目安の範囲: 0〜20回',
+      '範囲: 0〜1000回',
     );
     await expect(items(page)).toContainText('0以上の整数');
-    await expect(slider(page, '故障回数のスライダー')).toHaveAttribute('max', '20');
+    await expect(slider(page, '故障回数のスライダー')).toHaveAttribute('max', '1000');
 
     // スライダー → 数値の欄
     await slider(page, '故障回数のスライダー').fill('7');
@@ -95,6 +95,51 @@ test.describe('数値の項目の、スライダー', () => {
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
     await expect(items(page).getByRole('radiogroup')).toHaveCount(9);
     await expect(items(page).getByRole('slider')).toHaveCount(0);
+  });
+
+  test('数値の欄のステッパー（欄の右端の内側の上下の矢印と上下キー）で、項目の刻みずつ増減する', async ({
+    page,
+  }) => {
+    await alignBrowserClock(page);
+    await openAs(page, '/data-entry');
+    await fillEntryForm(page, { equipment: SENSOR_ID, category: 'ENVIRONMENT' });
+
+    // 矢印は、数値の欄の右端の内側に、縦に 2 つ（上が増やす、下が減らす）並ぶ。押せる大きさは、幅 28px・高さ 19px 以上。欄の高さは、ほかの入力欄（セレクトボックス）と同じ
+    const stepper = field(page, '温度').locator('xpath=..');
+    const box = await stepper.boundingBox();
+    const up = await items(page)
+      .getByRole('button', { name: '温度を刻みずつ増やす' })
+      .boundingBox();
+    const down = await items(page)
+      .getByRole('button', { name: '温度を刻みずつ減らす' })
+      .boundingBox();
+    expect(box && up && down).toBeTruthy();
+    if (box && up && down) {
+      expect(up.x + up.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(up.x).toBeGreaterThan(box.x + box.width / 2);
+      expect(up.y + up.height).toBeLessThanOrEqual(down.y + 1);
+      expect(up.width).toBeGreaterThanOrEqual(28);
+      expect(up.height).toBeGreaterThanOrEqual(19);
+      expect(down.height).toBeGreaterThanOrEqual(19);
+      const selectBox = await page.getByLabel('対象の設備').boundingBox();
+      expect(selectBox).toBeTruthy();
+      expect(Math.abs(box.height - (selectBox?.height ?? 0))).toBeLessThanOrEqual(1);
+    }
+
+    // 温度の刻みは 0.1、照度の刻みは 10
+    await field(page, '温度').fill('20');
+    await items(page).getByRole('button', { name: '温度を刻みずつ増やす' }).click();
+    await expect(field(page, '温度')).toHaveValue('20.1');
+    await items(page).getByRole('button', { name: '温度を刻みずつ減らす' }).click();
+    await items(page).getByRole('button', { name: '温度を刻みずつ減らす' }).click();
+    await expect(field(page, '温度')).toHaveValue('19.9');
+    await field(page, '照度').fill('0');
+    await field(page, '照度').press('ArrowUp');
+    await expect(field(page, '照度')).toHaveValue('10');
+    await field(page, '照度').press('ArrowDown');
+    await expect(field(page, '照度')).toHaveValue('0');
+    await field(page, '照度').press('ArrowDown');
+    await expect(field(page, '照度')).toHaveValue('0');
   });
 });
 

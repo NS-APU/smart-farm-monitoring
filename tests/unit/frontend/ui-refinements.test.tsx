@@ -67,7 +67,7 @@ describe('ハウスの削除の確認（V-200）', () => {
 });
 
 describe('推移のグラフの数値の表（V-153）', () => {
-  it('グラフの点の値を、見える折りたたみの表としても提供する（スクリーンリーダーでも読める）。値がない時刻は「—」', async () => {
+  it('値の表は、示さない（グラフの点を選ぶと値を読める）', async () => {
     window.history.pushState(null, '', '/viewpoints/environmentalAdaptability');
     const routes = withBaseRoutes({
       'GET /equipment': () => jsonResponse(equipmentTree()),
@@ -79,17 +79,12 @@ describe('推移のグラフの数値の表（V-153）', () => {
     const { fetchFn } = createFakeFetch(routes);
     render(<App session={createMemorySession(WORKER_LOGIN)} fetchFn={fetchFn} />);
 
-    const table = await screen.findByTestId('trend-table-temperatureCelsius');
+    const trend = await screen.findByTestId('trend');
 
-    // 値の表は、見える折りたたみ（SC-03-2。以前は、見えない枠〔visually-hidden〕）
-    expect(table.closest('.visually-hidden')).toBeNull();
-    expect(table.closest('details')?.getAttribute('data-testid')).toBe(
-      'trend-values-temperatureCelsius',
-    );
-    expect(within(table).getByText('温度の推移（数値）')).toBeDefined();
-    expect(within(table).getAllByRole('row')).toHaveLength(8);
-    // 欠損の時刻は、値と状態の 2 つの欄が「—」（状態の列を足したため。SC-03-2）
-    expect(within(table).getAllByText('—')).toHaveLength(2);
+    expect(within(trend).queryByTestId('trend-table-temperatureCelsius')).toBeNull();
+    expect(within(trend).queryByTestId('trend-values-temperatureCelsius')).toBeNull();
+    expect(trend.querySelector('table')).toBeNull();
+    expect(trend.querySelectorAll('g.chart-point').length).toBeGreaterThan(0);
   });
 });
 

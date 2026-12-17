@@ -19,7 +19,7 @@
 ### 対象のコード
 
 - `src/shared/criteria-text.ts`（判断基準の表示用の変換。`formatThreshold`（閾値の整形）、`describeCriterionRows`（正常・注意・異常の条件の文言）、`criterionBands`（グラフの背景の帯））
-- `src/backend/domain/evaluation/default-criteria.ts`（`getDefaultCriteria`。テストの入力に使う判断基準の既定値）
+- `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。テストの入力に使う判断基準の既定値）
 - `src/shared/constants/observation-labels.ts`（観測値の取得元・状態の表示名 `OBSERVATION_SOURCE_LABELS`・`OBSERVATION_QUALITY_LABELS`）
 
 ### 概要
@@ -93,6 +93,8 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-entry-ranges-001 | データ入力のスライダーの範囲の目安 | 確認の前提: 手動入力できる数値の項目（満足度を除く）が、複数ある |
 | U-entry-ranges-002 | データ入力のスライダーの範囲の目安 | 〈…〉: 範囲の目安があり、保存できる範囲に収まる。整数の項目の目盛りは整数 |
 | U-entry-ranges-003 | データ入力のスライダーの範囲の目安 | 数値でない項目（ステータスコード・満足度）は、範囲の目安を持たない |
+| U-entry-ranges-004 | データ入力のスライダーの範囲の目安 | ステッパーの刻み（ロボット・環境センサーの 27 項目）が、定めた値である |
+| U-entry-ranges-005 | データ入力のスライダーの範囲の目安 | 範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費は、単位が円／時間のまま、現状の範囲で確定） |
 
 ## `tests/unit/shared/equipment-interval.test.ts`
 
@@ -189,8 +191,9 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-federation-connection-006 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 不正な設定（〈…〉）は、拒否する |
 | U-federation-connection-007 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 更新の要求: 設定と、接続先（省略できる。省略は、保存済みの接続先を保つ） |
 | U-federation-connection-008 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 不正な接続先・設定の更新は、拒否する |
-| U-federation-connection-009 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答は、方式・設定・接続先の状態（値は、含めない） |
-| U-federation-connection-010 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 接続の確認の応答は、成否とメッセージ |
+| U-federation-connection-009 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答は、方式・設定・接続先の状態（設定済みなら、URL を含む） |
+| U-federation-connection-010 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 応答の接続先は、未設定なら、URL を持たない |
+| U-federation-connection-011 | 連携先の設定の更新・応答のスキーマ（SC-11。ADR-0024） | 接続の確認の応答は、成否とメッセージ |
 
 ## `tests/unit/shared/file-server-connection.test.ts`
 
@@ -220,10 +223,8 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-file-server-connection-014 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、有効 |
 | U-file-server-connection-015 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、無効 |
 | U-file-server-connection-016 | 接続設定 HTTP: 認証方式 | 認証情報の値（パスワード・トークン・API キー）は、接続設定に持てない（未知の項目は、除かれる） |
-| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（有効／無効だけ） |
+| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（識別子・種別・FormatProfile だけ） |
 | U-file-server-connection-018 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 以前に保存された取り込み元の connection（〈…〉）・connectionRef・intervalMinutes は、読み込むときに無視する |
-| U-file-server-connection-019 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 変更の入力は、{ sourceId, isEnabled } だけで足りる |
-| U-file-server-connection-020 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 変更の入力に、旧項目（connection・connectionRef・intervalMinutes）を含めても、無視する（不正な接続設定でも、拒否しない） |
 | U-file-server-connection-021 | 接続先の表示（describeConnectionTarget） | HTTP: プロトコル・ホスト・ポートを組み立てる（パスは、設備ごとのため含めない）。既定のポートは省略する |
 | U-file-server-connection-022 | 接続先の表示（describeConnectionTarget） | 未設定（undefined）は、undefined（接続先を持たない） |
 
@@ -298,6 +299,21 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-ingestion-credentials-input-007 | Bearer・API キー | 認証方式 NONE・未知の認証方式は、無効。認証方式と値の組み合わせが違う（BEARER に apiKey）も、無効 |
 | U-ingestion-credentials-input-008 | 認証情報の状態 | 〈…〉 を受け付ける。値は、持たない |
 | U-ingestion-credentials-input-009 | 認証情報の状態 | 更新日時を持てる。未知の状態は、無効 |
+
+## `tests/unit/shared/input-steps.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-input-steps-001 | 数値の入力の刻みの共有の定義 | 同じ項目（データ入力の項目と、同じ値を表す判断基準の指標）は、同じ刻みである |
+| U-input-steps-002 | 数値の入力の刻みの共有の定義 | データ入力・判断基準の編集の範囲の刻みは、すべて、共有の定義と同じ |
+| U-input-steps-003 | 数値の入力の刻みの共有の定義 | 既定の判断基準の指標は、すべて、刻みが定義され、既定の閾値は刻みの桁で表せる |
+| U-input-steps-004 | 数値の入力の刻みの共有の定義 | 判断基準だけの指標の刻み（根拠: 表示の小数桁数・既定の閾値の桁）が、定めた値である |
+| U-input-steps-005 | 数値の入力の刻みの共有の定義 | 定義のないキーは undefined。範囲の定義用の requireInputStep は、例外にする（定義の漏れに気づく） |
+| U-input-steps-006 | 数値の入力の刻みの共有の定義 | 判断基準の温度の刻みは、データ入力の温度と同じ 0.1 |
 
 ## `tests/unit/shared/jst-date.test.ts`
 
@@ -378,10 +394,10 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-manual-entry-012 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） | 稼働情報の 4 項目と、収穫情報の収穫数・1 果実あたりの収穫時間を、手動入力の項目にする |
 | U-manual-entry-013 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） | 稼働情報の手動入力は、エラーなしで検証を通る（0 以上の数値） |
 | U-manual-entry-014 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） | 収穫数は 0 以上の整数（手動入力） |
-| U-manual-entry-015 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒） | 説明に、手動入力の範囲を示す |
-| U-manual-entry-016 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒） | 〈…〉 秒は有効（境界を含む） |
-| U-manual-entry-017 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒） | 〈…〉 秒は、手動入力の範囲外（範囲を示すエラー） |
-| U-manual-entry-018 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒） | データとしての上限（3,600 秒）は、別に保つ（項目の定義） |
+| U-manual-entry-015 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒） | 説明に、手動入力の範囲を示す |
+| U-manual-entry-016 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒） | 〈…〉 秒は有効（境界を含む） |
+| U-manual-entry-017 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒） | 〈…〉 秒は、手動入力の範囲外（範囲を示すエラー） |
+| U-manual-entry-018 | 自動取り込みの項目を、手動でも入力できる（予備の入口。ADR-0016 の D-10） > 1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒） | データとしての上限（3,600 秒）は、別に保つ（項目の定義） |
 | U-manual-entry-019 | describeRange（入力できる値の説明） | 環境情報の項目は、データとして許容する範囲（上限・下限）を説明する（D-10） |
 | U-manual-entry-020 | validateManualEntry（手動入力の検証） | 手動入力できないカテゴリ（不明な値）は、エラー |
 | U-manual-entry-021 | validateManualEntry（手動入力の検証） > ステータスコード（文字列の項目。ステータスのカテゴリ） | ステータスのカテゴリで、ステータスコードを、文字列で入力できる |
@@ -540,7 +556,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-shared-032 | 範囲型: 異常下限が正常下限以上 は保存できない           | RANGE、errorLower 10・normalLower 10・normalUpper 20・errorUpper 40（等しい）→ エラー 1 件、項目名 `criteria.0.thresholds`                             |
 | U-shared-033 | 範囲型: 正常上限が異常上限以上 は保存できない           | RANGE、errorLower 0・normalLower 10・normalUpper 40・errorUpper 40（等しい）→ エラー 1 件、項目名 `criteria.0.thresholds`                              |
 | U-shared-034 | 範囲型の正しい組み合わせは保存できる                    | RANGE、errorLower 0・normalLower 10・normalUpper 25・errorUpper 35。`CriterionSchema.safeParse` が成功。`findThresholdOrderViolation` が null          |
-| U-shared-035 | 数値でない閾値は保存できない                            | UPPER、cautionFrom が文字列 'x'・errorFrom 10 → 最初のエラーが、項目名 `criteria.0.thresholds.cautionFrom`、メッセージ「閾値は数値で指定してください」 |
+| U-shared-035 | 数値でない閾値は保存できない                            | UPPER、cautionFrom が文字列 'x'・errorFrom 10 → 最初のエラーが、項目名 `criteria.0.thresholds.cautionFrom`、メッセージ「閾値は数値で指定してください。」 |
 | U-shared-036 | 条件名が空欄または200文字超なら保存できない             | 条件名が空白のみ（' '）→ 最初のエラーの項目名が `criteria.0.label`。「あ」×201 文字 → 同じ（境界の無効）。「あ」×200 文字 → 空配列（境界の有効）       |
 | U-shared-037 | 条件が0件、または20件を超えるときは保存できない         | 条件 0 件 → 最初のエラーの項目名が `criteria`。同じ条件 20 件 → 空配列（境界の有効）。21 件 → 最初のエラーの項目名が `criteria`（境界の無効）          |
 

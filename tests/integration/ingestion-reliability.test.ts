@@ -231,7 +231,13 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
       item.message.includes('データ取得停止'),
     );
     expect(stopped).toHaveLength(1);
-    expect(stopped[0]).toMatchObject({ kind: 'INGESTION_FAILURE', sourceId: 'robot' });
+    expect(stopped[0]).toMatchObject({
+      kind: 'INGESTION_FAILURE',
+      sourceId: 'robot',
+      // 停止した設備を持つ
+      failedEquipmentIds: [ROBOT_ID],
+      failedEquipmentCount: 1,
+    });
     expect(stopped[0]?.message).toContain('ロボットデータ');
   });
 
@@ -302,13 +308,15 @@ describe('データ供給の停止の検知（V-018。無音の停止）', () =>
     expect(await stoppedNotificationsOf(context)).toEqual([]);
   });
 
-  it('無効にした取り込み元は、停止していても通知しない', async () => {
+  it('自動取り込みを無効にした設備は、停止していても通知しない', async () => {
     const context = await setup();
     await ingestOnce(context);
-    const sources = await context.container.ingestionSettings.listSources();
-    await context.container.ingestionSettings.saveSources(
-      sources.map((source) => ({ ...source, isEnabled: false })),
-    );
+    const equipment = context.container.repositories.equipment;
+    for (const item of await equipment.list()) {
+      if (item.equipmentType !== 'FACILITY') {
+        await equipment.save({ ...item, autoIngestEnabled: false });
+      }
+    }
 
     context.clock.advance((THRESHOLD_MINUTES + 1) * 60_000);
     await context.container.ingestionService.runDueSources();
@@ -367,19 +375,6 @@ describe('データ供給の停止の検知: 設備ごとの基準（ADR-0016 �
 
   it('自動取り込みの対象でない設備（HTTP で、設備ごとのファイルパスがない）は、取り込み元が有効でも、停止を通知しない（手動のみの運用）。ファイルパスがあれば、通知する', async () => {
     const context = await setup();
-    const sources = await context.container.ingestionSettings.listSources();
-    await context.container.ingestionSettings.saveSources(
-      sources.map((source) => ({
-        ...source,
-        connection: {
-          type: 'HTTP' as const,
-          protocol: 'HTTPS' as const,
-          host: 'files.example.invalid',
-          authMethod: 'NONE' as const,
-          apiKeyHeaderName: 'X-API-Key',
-        },
-      })),
-    );
     await receive(context, ROBOT_ID, 10, { hasFilePath: false });
 
     await context.container.ingestionService.runDueSources();

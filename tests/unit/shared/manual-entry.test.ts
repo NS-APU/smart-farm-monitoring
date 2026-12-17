@@ -75,7 +75,7 @@ describe('自動取り込みの項目を、手動でも入力できる（予備�
     expect(
       validateManualEntry(draft({ category: 'OPERATION', items: { operatingHours: -1 } }), NOW),
     ).toEqual([
-      { name: 'items.operatingHours', message: '稼働時間は0以上の数値で指定してください' },
+      { name: 'items.operatingHours', message: '稼働時間は0以上の数値で指定してください。' },
     ]);
   });
 
@@ -85,12 +85,12 @@ describe('自動取り込みの項目を、手動でも入力できる（予備�
     expect(harvest(0)).toEqual([]);
     expect(harvest(12)).toEqual([]);
     expect(harvest(1.5)).toEqual([
-      { name: 'items.harvestCount', message: '収穫数は0以上の整数で指定してください' },
+      { name: 'items.harvestCount', message: '収穫数は0以上の整数で指定してください。' },
     ]);
     expect(harvest(-1)).toHaveLength(1);
   });
 
-  describe('1 果実あたりの収穫時間: 手動入力は 0〜300 秒（データとしては 0〜3,600 秒）', () => {
+  describe('1 果実あたりの収穫時間: 手動入力は 0〜1800 秒（データとしては 0〜3,600 秒）', () => {
     const perFruit = (value: number) =>
       validateManualEntry(
         draft({ category: 'HARVEST', items: { harvestSecondsPerFruit: value } }),
@@ -98,24 +98,24 @@ describe('自動取り込みの項目を、手動でも入力できる（予備�
       );
 
     it('説明に、手動入力の範囲を示す', () => {
-      expect(describeRange(item('harvestSecondsPerFruit'))).toBe('0以上300以下の数値');
+      expect(describeRange(item('harvestSecondsPerFruit'))).toBe('0以上1800以下の数値');
     });
 
-    it.each([0, 0.1, 300])('%s 秒は有効（境界を含む）', (value) => {
+    it.each([0, 0.1, 1800])('%s 秒は有効（境界を含む）', (value) => {
       expect(perFruit(value)).toEqual([]);
     });
 
-    it.each([-0.1, 300.1, 3600])('%s 秒は、手動入力の範囲外（範囲を示すエラー）', (value) => {
+    it.each([-0.1, 1800.1, 3600])('%s 秒は、手動入力の範囲外（範囲を示すエラー）', (value) => {
       expect(perFruit(value)).toEqual([
         {
           name: 'items.harvestSecondsPerFruit',
-          message: '1果実あたりの収穫時間は0以上300以下の数値で指定してください',
+          message: '1果実あたりの収穫時間は0以上1800以下の数値で指定してください。',
         },
       ]);
     });
 
     it('データとしての上限（3,600 秒）は、別に保つ（項目の定義）', () => {
-      expect(item('harvestSecondsPerFruit')).toMatchObject({ max: 3600, manualMax: 300 });
+      expect(item('harvestSecondsPerFruit')).toMatchObject({ max: 3600, manualMax: 1800 });
     });
   });
 });
@@ -156,7 +156,7 @@ describe('findItemValueViolation', () => {
   it('正しい値は null。不正な値は、項目名と値の説明を含む理由を返す', () => {
     expect(findItemValueViolation(item('operationStepCount'), 3)).toBeNull();
     expect(findItemValueViolation(item('operationStepCount'), -1)).toBe(
-      '操作ステップ数は0以上の整数で指定してください',
+      '操作ステップ数は0以上の整数で指定してください。',
     );
     expect(findItemValueViolation(item('operationStepCount'), 1.5)).not.toBeNull();
   });
@@ -178,7 +178,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
   it('手動入力できないカテゴリ（不明な値）は、エラー', () => {
     expect(validateManualEntry(draft({ category: 'UNKNOWN', items: {} }), NOW)).toContainEqual({
       name: 'category',
-      message: 'このカテゴリは手動で入力できません',
+      message: 'このカテゴリは手動で入力できません。',
     });
     expect(
       names(validateManualEntry(draft({ category: 'UNKNOWN', items: { failureCount: 1 } }), NOW)),
@@ -203,14 +203,14 @@ describe('validateManualEntry（手動入力の検証）', () => {
       expect(status(value)).toEqual([
         {
           name: 'items.statusCode',
-          message: 'ステータスコードは、登録済みのコードから選択してください',
+          message: 'ステータスコードは、登録済みのコードから選択してください。',
         },
       ]);
     });
 
     it('数値の項目に、文字列は指定できない（範囲を示すエラー）', () => {
       expect(validateManualEntry(draft({ items: { failureCount: 'abc' } }), NOW)).toEqual([
-        { name: 'items.failureCount', message: '故障回数は0以上の整数で指定してください' },
+        { name: 'items.failureCount', message: '故障回数は0以上の整数で指定してください。' },
       ]);
     });
 
@@ -232,14 +232,14 @@ describe('validateManualEntry（手動入力の検証）', () => {
   it('計測日時: 形式が不正ならエラー。未来は許容（5分）を超えるとエラーで、許容の範囲内なら有効', () => {
     expect(validateManualEntry(draft({ observedAt: 'invalid' }), NOW)).toContainEqual({
       name: 'observedAt',
-      message: '計測日時の形式が正しくありません',
+      message: '計測日時の形式が正しくありません。',
     });
     const limit = new Date(NOW.getTime() + FUTURE_TOLERANCE_MINUTES * 60_000);
     expect(validateManualEntry(draft({ observedAt: limit.toISOString() }), NOW)).toEqual([]);
     const over = new Date(limit.getTime() + 1);
     expect(validateManualEntry(draft({ observedAt: over.toISOString() }), NOW)).toContainEqual({
       name: 'observedAt',
-      message: '計測日時に未来の日時は指定できません',
+      message: '計測日時に未来の日時は指定できません。',
     });
   });
 
@@ -247,7 +247,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
     const wrongCategory = validateManualEntry(draft({ items: { operationStepCount: 1 } }), NOW);
     expect(wrongCategory).toContainEqual({
       name: 'items.operationStepCount',
-      message: 'この項目は「故障情報」に含まれません',
+      message: 'この項目は「故障情報」に含まれません。',
     });
     const unknownItem = validateManualEntry(draft({ items: { noSuchItem: 1 } }), NOW);
     expect(names(unknownItem)).toEqual(['items.noSuchItem']);
@@ -257,7 +257,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
     );
     expect(noCategory).toContainEqual({
       name: 'items.failureCount',
-      message: '項目を指定できません',
+      message: '項目を指定できません。',
     });
   });
 
@@ -282,12 +282,12 @@ describe('validateManualEntry（手動入力の検証）', () => {
     });
 
     it.each([
-      ['temperatureCelsius', -50.1, '温度は-50以上100以下の数値で指定してください'],
-      ['temperatureCelsius', 100.1, '温度は-50以上100以下の数値で指定してください'],
-      ['illuminanceLux', -1, '照度は0以上200000以下の数値で指定してください'],
-      ['illuminanceLux', 200_001, '照度は0以上200000以下の数値で指定してください'],
-      ['co2Ppm', -1, 'CO2濃度は0以上10000以下の数値で指定してください'],
-      ['co2Ppm', 10_001, 'CO2濃度は0以上10000以下の数値で指定してください'],
+      ['temperatureCelsius', -50.1, '温度は-50以上100以下の数値で指定してください。'],
+      ['temperatureCelsius', 100.1, '温度は-50以上100以下の数値で指定してください。'],
+      ['illuminanceLux', -1, '照度は0以上200000以下の数値で指定してください。'],
+      ['illuminanceLux', 200_001, '照度は0以上200000以下の数値で指定してください。'],
+      ['co2Ppm', -1, 'CO2濃度は0以上10000以下の数値で指定してください。'],
+      ['co2Ppm', 10_001, 'CO2濃度は0以上10000以下の数値で指定してください。'],
     ] as const)('%s: 範囲外の値（%d）は、範囲を示すエラー', (key, value, message) => {
       expect(environment({ [key]: value })).toEqual([{ name: `items.${key}`, message }]);
     });
@@ -308,7 +308,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
         Object.entries(fullItems).filter(([key]) => key !== 'satisfaction.safety'),
       );
       expect(validateManualEntry(draft({ category: 'SATISFACTION', items: partial }), NOW)).toEqual(
-        [{ name: 'items.satisfaction.safety', message: '満足度（安全性）を選択してください' }],
+        [{ name: 'items.satisfaction.safety', message: '満足度（安全性）を選択してください。' }],
       );
     });
 
@@ -341,7 +341,7 @@ describe('validateManualEntry（手動入力の検証）', () => {
     expect(validateManualEntry(draft({ note: 'あ'.repeat(MAX_NOTE_LENGTH) }), NOW)).toEqual([]);
     expect(
       validateManualEntry(draft({ note: 'あ'.repeat(MAX_NOTE_LENGTH + 1) }), NOW),
-    ).toContainEqual({ name: 'note', message: '備考は2000文字以内で入力してください' });
+    ).toContainEqual({ name: 'note', message: '備考は2000文字以内で入力してください。' });
   });
 });
 

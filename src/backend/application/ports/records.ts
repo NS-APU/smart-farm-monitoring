@@ -121,7 +121,7 @@ export const EquipmentDeletionSchema = z.object({
 });
 export type EquipmentDeletion = z.infer<typeof EquipmentDeletionSchema>;
 
-/** 観点の最終ステータスの変化の記録（通知の判定と、ステータスの推移。FR-6.10）。 */
+/** 観点の最終ステータスの変化の記録（通知の判定と、評価の推移。FR-6.10）。 */
 export const StatusChangeEntrySchema = z.object({
   equipmentId: EquipmentIdSchema,
   viewpointId: ViewpointIdSchema,

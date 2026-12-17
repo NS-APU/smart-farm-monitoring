@@ -195,7 +195,7 @@ export interface Container {
   readonly facilityAccessService: FacilityAccessService;
   readonly facilityScope: FacilityScopeService;
   readonly ingestionAdminService: IngestionAdminService;
-  /** 連携先の設定（SC-11。接続先は書き込み専用）。 */
+  /** 連携先の設定（SC-11）。 */
   readonly federationAdminService: FederationAdminService;
   readonly facilityLogService: FacilityLogService;
   readonly pushSubscriptionService: PushSubscriptionService;
@@ -530,7 +530,6 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     federation,
     clock,
     settings,
-    ingestionSettings,
     logger,
   });
   // HTTP のファイルサーバーのファイルソース（設備ごとのファイルパスで、接続テスト・一覧・取得）
@@ -848,7 +847,6 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     pushSubscriptionService: services.pushSubscriptionService,
     dashboardQuery: createDashboardQuery({
       repositories,
-      ingestionSettings: services.ingestionSettings,
       settings,
       clock,
     }),

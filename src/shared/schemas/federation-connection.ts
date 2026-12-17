@@ -1,6 +1,6 @@
 /**
  * 農業情報基盤の連携先の設定（ADR-0024）。
- * - 接続先（エンドポイントの URL）: 書き込み専用の秘密情報（画面・ログ・エラーに出さない。SecretPort）
+ * - 接続先（エンドポイントの URL）: 秘密情報として保管する（SecretPort）。認証のない URL のため、設定の取得 API の応答と、設定の画面には出す。ログ・エラー・変更履歴には出さない
  * - テナント名・context の URL・有効／無効: 通常の設定
  * 接続先・認証情報・ホスト名を、リポジトリ・Issue・PR に書かない（リポジトリは公開）。
  */
@@ -69,28 +69,28 @@ export function parseFederationEndpoint(value: string): FederationEndpoint | und
   };
 }
 
-/** 接続先の URL の入力（書き込み専用）。 */
+/** 接続先の URL の入力。 */
 export const FederationEndpointInputSchema = z
   .string()
   .trim()
   .refine((value) => parseFederationEndpoint(value) !== undefined, {
-    message:
-      '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+    error:
+      '接続先は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください。',
   });
 
 export const FederationTenantSchema = z
   .string()
   .regex(
     /^[a-z][a-z0-9_]{0,63}$/,
-    'テナント名は、英小文字で始まる、英小文字・数字・_ の 64 文字以内で指定してください',
+    'テナント名は、英小文字で始まる、英小文字・数字・_ の 64 文字以内で指定してください。',
   );
 
 export const FederationContextUrlSchema = z
   .string()
   .trim()
   .refine((value) => parseHttpUrl(value) !== undefined, {
-    message:
-      'context の URL は、http または https の URL（認証情報・クエリ・# を含まない）で指定してください',
+    error:
+      'コンテキストのURLは、http または https の URL（認証情報・クエリ・# を含まない）で指定してください。',
   });
 
 /** 連携先の通常の設定（接続先を除く）。 */
@@ -105,19 +105,21 @@ export type FederationSettings = z.infer<typeof FederationSettingsSchema>;
 export const FEDERATION_MODES = ['mock', 'ngsi-ld'] as const;
 export type FederationMode = (typeof FEDERATION_MODES)[number];
 
-/** PUT /federation/settings の入力。接続先は、省略できる（省略は、保存済みの接続先を保つ。書き込み専用）。 */
+/** PUT /federation/settings の入力。接続先は、省略できる（省略は、保存済みの接続先を保つ）。 */
 export const FederationSettingsUpdateRequestSchema = z.object({
   settings: FederationSettingsSchema,
   endpoint: FederationEndpointInputSchema.optional(),
 });
 export type FederationSettingsUpdateRequest = z.infer<typeof FederationSettingsUpdateRequestSchema>;
 
-/** GET・PUT /federation/settings の応答。接続先の値は、含めない（設定済みかと、更新日時だけ）。 */
+/** GET・PUT /federation/settings の応答。接続先の URL は、設定済みなら含める（未設定なら、省略する）。 */
 export const FederationSettingsResponseSchema = z.object({
   mode: z.enum(FEDERATION_MODES),
   settings: FederationSettingsSchema,
   endpoint: z.object({
     configured: z.boolean(),
+    /** 設定済みの接続先の URL。未設定なら、省略する。 */
+    url: z.string().optional(),
     updatedAt: z.string().optional(),
   }),
 });

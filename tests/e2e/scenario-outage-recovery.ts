@@ -11,6 +11,12 @@
  * 各ユースケースの値の同値分割は、UC-NN-*.ts が担う。ここでは、ユースケースの連なりと、利用者をまたぐ影響を確かめる。
  */
 
+import {
+  openIngestion,
+  showIngestionStatus,
+  showIngestionLogs,
+  showFederation,
+} from './support/pages.ts';
 import { expect, test, type Page } from '@playwright/test';
 import {
   USER_B,
@@ -21,6 +27,7 @@ import {
   confirmDialog,
   goToMenu,
   goToNotifications,
+  goToUserMenu,
   newUserSession,
   openAs,
   prepareApp,
@@ -54,7 +61,8 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
     // UC-23: 利用者Aが、Web Push を有効にする
     await stubPush(page, { device: 'a-phone' });
     await alignBrowserClock(page);
-    await openAs(page, '/settings/push');
+    await openAs(page, '/');
+    await goToUserMenu(page, '通知の設定');
     await page.getByRole('button', { name: '有効にする' }).click();
     await expect(page.getByTestId('push-state')).toContainText('有効');
 
@@ -65,18 +73,23 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       'sensor.json',
       sensorJson({ hoursAgo: 0.5, temperature: 40, humidity: 60, illuminance: 30000, co2: 900 }),
     );
-    await goToMenu(page, '取り込み');
+    // 通知の設定のダイアログを閉じてから、画面を操作する
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: '通知の設定' })).toHaveCount(0);
+    await goToMenu(page, '取り込み状況');
     await expect(await runNow(page, 'environment-sensor')).toContainText('取得しました（成功）');
 
     // UC-11: 農業情報基盤が停止している間は、連携を保留する
     await setMock(request, 'federation', 'DOWN');
     await runJob(request, 'JB-03');
     await page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await showFederation(page);
     await expect(federationRows(page).first().locator('.log-result')).toHaveText('保留');
     await expect(queueCount(page, 'HELD')).not.toHaveText('0');
 
     // UC-24: ファイルサーバーも停止し、ロボットの取り込みが失敗する（失敗の通知を作る）
     await setFileServerMode(request, 'DOWN');
+    await showIngestionStatus(page);
     await expect(await runNow(page, 'robot')).toContainText('取得しました（失敗）');
     await shot(page, testInfo, 'scenario-outage-a-failed');
 
@@ -104,9 +117,11 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
     await failure.getByRole('link', { name: '取り込みの状況を確認' }).click();
 
     // UC-16: Bが、取り込みのログ（ロボットは失敗・センサーは成功）と、連携の状況（保留）を確認する
+    await showIngestionLogs(b.page);
     await expect(logRows(b.page)).toHaveCount(2);
     await expect(logRows(b.page).filter({ hasText: 'ロボットデータ' })).toContainText('失敗');
     await expect(logRows(b.page).filter({ hasText: '環境センサーデータ' })).toContainText('成功');
+    await showFederation(b.page);
     await expect(federationRows(b.page).first().locator('.log-result')).toHaveText('保留');
     const heldWhileDown = Number(await queueCount(b.page, 'HELD').textContent());
     expect(heldWhileDown).toBeGreaterThan(0);
@@ -127,9 +142,11 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       'robot.json',
       robotJson({ hoursAgo: 0.25, fields: { harvestCount: 8 } }),
     );
-    await goToMenu(b.page, '取り込み');
-    await expect(await testEquipmentConnection(b.page, ROBOT_ID)).toHaveText('接続できました');
+    // 接続テストは、設備の「接続設定」のダイアログで行う（開いたまま）。終わったら、取り込み状況へ戻る
+    await expect(await testEquipmentConnection(b.page, ROBOT_ID)).toHaveText('接続できました。');
+    await openIngestion(b.page, USER_B);
     await expect(await runNow(b.page, 'robot')).toContainText('取得しました（成功）');
+    await showIngestionLogs(b.page);
     await expect(logRows(b.page)).toHaveCount(3);
     await expect(logRows(b.page).first()).toContainText('成功');
 
@@ -138,6 +155,7 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
     await advanceMinutes(request, 6);
     await runJob(request, 'JB-03');
     await b.page.getByRole('button', { name: '最新の状況を読み込む' }).click();
+    await showFederation(b.page);
     await expect(federationRows(b.page).first().locator('.log-result')).toHaveText('送信済み');
     await expect(queueCount(b.page, 'HELD')).toHaveText('0');
     await expect(queueCount(b.page, 'PENDING')).toHaveText('0');

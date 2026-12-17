@@ -46,7 +46,7 @@ export function createApp(deps: ApiDeps, routes: readonly RouteSpec[] = ROUTE_TA
     '*',
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
-      onError: (c) => c.json(buildErrorBody('VALIDATION_ERROR', 'リクエストが大きすぎます'), 413),
+      onError: (c) => c.json(buildErrorBody('VALIDATION_ERROR', 'リクエストが大きすぎます。'), 413),
     }),
   );
 
@@ -59,7 +59,7 @@ export function createApp(deps: ApiDeps, routes: readonly RouteSpec[] = ROUTE_TA
         if (user.mustChangePassword && !PASSWORD_CHANGE_ALLOWED_ROUTES.has(routeKey(spec))) {
           throw new AppError(
             'PASSWORD_CHANGE_REQUIRED',
-            'パスワードを変更してください。変更するまで、ほかの操作はできません',
+            'パスワードを変更してください。変更するまで、ほかの操作はできません。',
           );
         }
         if (spec.access !== 'LOGIN') {

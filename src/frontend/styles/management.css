@@ -128,6 +128,14 @@ textarea {
   margin-bottom: 12px;
 }
 
+/* 入力欄を縦に並べるフォーム（ダイアログ） */
+.form-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -189,6 +197,40 @@ textarea {
   border-radius: 8px;
 }
 
+/* 「すべて」の入力: カテゴリごとの区画（枠と見出し）を縦に並べる。スマートフォン幅でも、区画の見出しで区切る */
+.entry-bulk {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.entry-bulk .entry-items {
+  margin: 0;
+}
+
+.entry-bulk-result {
+  padding: 12px var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.entry-bulk-result h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.entry-bulk-result ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-bulk-result li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* 満足度の入力（9 観点のスター）: 枠の幅が、3 列分（約 760px）あれば、3 つずつ。狭いときは、1 列（スターの 1 組は、約 220px） */
 .satisfaction-grid-frame {
   container-type: inline-size;
@@ -211,6 +253,9 @@ textarea {
 
 .entry-form .field {
   margin-bottom: 12px;
+
+  /* フォーカスの枠（3px + 間隔 2px）が、上のラベル・ヘルプのアイコンに重ならない間隔 */
+  gap: 8px;
 }
 
 .entry-form .form-grid .field,
@@ -416,15 +461,33 @@ textarea {
 }
 
 .dialog {
+  display: flex;
+  flex-direction: column;
   width: min(480px, 100%);
-  padding: 24px;
+  max-height: 100%;
   background: var(--color-surface);
   border-radius: 8px;
   box-shadow: var(--shadow-dialog);
 }
 
-.dialog h2 {
-  margin: 0 0 8px;
+/* タイトルの行（登録・修正のダイアログ .modal-head と同じ見た目） */
+.dialog-head {
+  flex: none;
+  padding: 12px var(--space);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space);
+  overflow-y: auto;
 }
 
 .dialog p {
@@ -470,6 +533,26 @@ textarea {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+/* 名前の入力欄と、ボタンの間隔 */
+.dialog .field + .dialog-actions {
+  margin-top: 20px;
+}
+
+.dialog-question {
+  font-weight: 700;
+}
+
+/* 閲覧設定: ユーザーが多いときは、表の部分だけをスクロールする（見出し行は残す） */
+.access-scroll {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+
+.access-scroll thead th {
+  position: sticky;
+  top: 0;
 }
 
 /* フォームを入れるダイアログ（登録・修正・割り当て。components/modal.tsx）。確認のダイアログ（.dialog-backdrop。z-index 20）より、前面 */
@@ -566,11 +649,45 @@ textarea {
   margin: 0 0 4px;
 }
 
-.notification-details summary {
-  cursor: pointer;
-  min-height: 32px;
-  display: flex;
+/* 開閉の見出し（アコーディオン）: 矢印を示し、開くと矢印が上を向く。メモがあるときは、枠と太字で強調する（アイコンと件数の文字も添える） */
+.notification-details-toggle {
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.notification-details-toggle .icon:first-child {
+  transition: transform 0.15s;
+}
+
+.notification-details-toggle[aria-expanded='true'] .icon:first-child {
+  transform: rotate(180deg);
+}
+
+.notification-details.has-memo .notification-details-toggle {
+  border-color: var(--color-primary-ink);
+  border-width: 2px;
+  font-weight: 700;
+}
+
+.notification-details-panel {
+  margin-top: 4px;
+}
+
+/* 既読にする操作の結果（成功・失敗）は、ボタンとの間をあける */
+.notification-action-results:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .notification-progress {
@@ -824,9 +941,28 @@ textarea {
 }
 
 .criterion-card .form-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  /* 条件名を 1 行目に全幅で置き、閾値の入力（1〜4 個）を、次の行に 1 行で並べる（折り返しで 1 個だけ孤立させない） */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   /* 入力の部品（ラベル・スライダー・数値の欄・目安）は、上端をそろえる（ラベルの行数が違っても、並びが乱れない） */
   align-items: start;
+}
+
+.criterion-card .form-grid > .field:first-child {
+  grid-column: 1 / -1;
+}
+
+/* 900px 以下: 閾値は 2 列（2 個ずつ） */
+@media (width <= 900px) {
+  .criterion-card .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 狭い幅: 縦に並べる */
+@media (width <= 480px) {
+  .criterion-card .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .criterion-card legend {
@@ -846,8 +982,16 @@ textarea {
 }
 
 .criteria-preview h2 {
+  display: flex;
+  align-items: center;
   margin: 0 0 4px;
   font-size: 1.1rem;
+}
+
+/* 「影響を確認」の結果のメッセージは、ボタンから間をあける */
+.criteria-preview > div > .form-success,
+.criteria-preview > div > .form-error {
+  margin-top: 12px;
 }
 
 .criteria-preview .data-table {
@@ -927,6 +1071,82 @@ textarea {
   font-size: 0.85rem;
 }
 
+/*
+ * ステッパー（データ入力・判断基準の編集で共通。number-stepper.tsx）: 数値の欄の右端の内側に、上下の矢印（上＝増やす、下＝減らす）を縦に並べ、枠を 1 つにして、
+ * 1 つの入力欄に見せる。高さは、ほかの入力欄と同じ 40px で、矢印の押せる大きさは、幅 28px・高さ 20px（スマートフォン幅は、幅 40px）。
+ */
+.number-stepper {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  /* ほかの入力欄（セレクトボックス・テキスト入力。app.css の共通の高さ）と同じ高さにする */
+  min-height: 40px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.number-stepper > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* フォーカスの枠は、数値の欄ではなく、1 つの入力欄としての外側に出す */
+.number-stepper:has(> input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.number-stepper > input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.number-stepper-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-left: 1px solid var(--color-border-control);
+}
+
+.number-stepper-button {
+  flex: 1 1 50%;
+  min-width: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.number-stepper-button + .number-stepper-button {
+  border-top: 1px solid var(--color-border-control);
+}
+
+.number-stepper-button:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.number-stepper-button:disabled {
+  color: var(--color-muted);
+}
+
+/* 狭い幅: 矢印のボタンの押せる大きさを広げる */
+@media (width <= 480px) {
+  .number-stepper-button {
+    min-width: 40px;
+  }
+}
+
 /* 閾値の入力（スライダーと数値の欄） */
 .threshold-input {
   display: flex;
@@ -936,9 +1156,21 @@ textarea {
 
 .threshold-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(5rem, 8rem);
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
   gap: 12px;
   align-items: center;
+}
+
+/* 狭い幅: スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（スライダーを押しつぶさない） */
+@media (width <= 480px) {
+  .threshold-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 判断基準の編集: 入力の部品の置き場（1 つの閾値の幅）が狭いため、スライダーを 1 行目に全幅で置き、数値の欄（ステッパー）を 2 行目に置く（数値の欄を狭くしない） */
+.criterion-card .threshold-controls {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 入力欄の共通の高さ（40px）より優先する（指で押せる大きさ 44px。詳細度を合わせ、あとに書く） */
@@ -994,27 +1226,6 @@ textarea {
 .panel p.state-view:not(.state-error) {
   padding-left: 0;
   padding-right: 0;
-}
-
-.source-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 0 0 12px;
-}
-
-.source-meta div {
-  display: flex;
-  gap: 8px;
-}
-
-.source-meta dt {
-  color: var(--color-muted);
-}
-
-.source-meta dd {
-  margin: 0;
-  font-weight: 600;
 }
 
 .queue-counts {
@@ -1150,32 +1361,21 @@ textarea {
   }
 }
 
-/* 取り込み（SC-11）の、設備ごとの接続と状況の表（SC-11。.equipment-runs）: 7 列。列が 1 文字幅へ潰れず、見出し・タグが縦に伸びない。
-   設備名・日時・認証情報・見出しは折り返さず（最小の幅を保つ）、長くなりうるファイルのパス・接続先だけを、枠の中で折り返す。
-   表が枠より広い場合は、表の枠（.table-scroll）の中で横にスクロールする。900px 以下は、card-table で、設備ごとのカードにする */
-.equipment-runs {
-  min-width: 900px;
-}
-
+/* 取り込み（SC-11）の、設備ごとの状況の表（.equipment-runs）: 5 列（設備・自動取り込み・最終の実行・最後にデータが取れた日時・操作）。
+   設備名・日時・見出し・タグは折り返さず、列が 1 文字幅へ潰れない。表が枠より広い場合は、表の枠（.table-scroll）の中で横にスクロールする。
+   900px 以下は、card-table で、設備ごとのカードにする */
 .equipment-runs th {
   white-space: nowrap;
 }
 
 .equipment-runs td:nth-child(1),
-.equipment-runs td:nth-child(4),
-.equipment-runs td:nth-child(5),
-.equipment-runs td:nth-child(6) {
+.equipment-runs td:nth-child(3),
+.equipment-runs td:nth-child(4) {
   white-space: nowrap;
 }
 
 .equipment-runs td:nth-child(1) {
   min-width: 8em;
-}
-
-.equipment-runs td:nth-child(2),
-.equipment-runs td:nth-child(3) {
-  min-width: 11em;
-  overflow-wrap: anywhere;
 }
 
 .equipment-runs .tag,
@@ -1197,22 +1397,16 @@ textarea {
   font-size: 0.85em;
 }
 
-/* 設備の表: 狭い幅でも、列が 1 文字ずつ折り返すほど押しつぶされないよう、最小の幅を保つ（表の枠の中で横にスクロールする） */
-.equipment-table {
-  min-width: 760px;
-}
-
+/* 設備の表（種別・設備ID・名称・データ上の識別子・操作）: 列が少ないため、最小の幅は設けず、狭い幅でも、表の枠の中で横にスクロールしない。
+   設備ID・名称・データ上の識別子（長いことがある）は、折り返す。種別は、折り返さない。操作のボタンは、並べて折り返す（.row-actions） */
 .equipment-table th,
 .equipment-table td {
   white-space: nowrap;
 }
 
-/* 設備ID・名称・データ上の識別子・ファイルパス（長いことがある）は、折り返す。種別・操作は、折り返さない */
 .equipment-table td:nth-child(2),
 .equipment-table td:nth-child(3),
-.equipment-table td:nth-child(4),
-.equipment-table td:nth-child(5) {
-  min-width: 10em;
+.equipment-table td:nth-child(4) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1563,4 +1757,30 @@ textarea {
   font-size: 0.85rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* タブ（取り込み状況の、取り込み元の切り替え。Tabs）。選んだタブは、下線と太字で示す（色だけに頼らない） */
+.tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tab-button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.tab-button[aria-selected='true'] {
+  border-bottom-color: var(--color-primary-ink);
+  color: var(--color-primary-ink);
+  font-weight: 700;
 }

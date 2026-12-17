@@ -1,8 +1,8 @@
 {
   "name": "smart-farm-monitoring",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
-  "description": "イチゴ収穫ロボット・スマートハウス向け稼働モニタリング基盤",
+  "description": "いちご収穫ロボット・スマートハウス向け稼働モニタリング基盤",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,6 +12,7 @@
     "dev:backend": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backend/runtime/main.ts",
     "dev:frontend": "vite src/frontend",
     "build": "vite build src/frontend",
+    "icons:generate": "node --disable-warning=ExperimentalWarning scripts/generate-app-icons.ts",
     "licenses:generate": "node --disable-warning=ExperimentalWarning scripts/generate-licenses.ts",
     "test": "vitest run --coverage && playwright test",
     "test:unit": "vitest run --coverage",
@@ -23,6 +24,7 @@
     "migrate-deleted-equipment": "node --disable-warning=ExperimentalWarning src/backend/runtime/migrate-deleted-equipment-main.ts",
     "dev:demo-feed": "node --disable-warning=ExperimentalWarning src/backend/runtime/demo-feed-main.ts",
     "dev:file-server": "node --disable-warning=ExperimentalWarning src/backend/runtime/dev-file-server-main.ts",
+    "federation:subscriptions": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/federation-subscriptions.ts",
     "simulate": "node --disable-warning=ExperimentalWarning src/backend/runtime/simulate-main.ts",
     "demo-data": "node --disable-warning=ExperimentalWarning src/backend/runtime/demo-data-main.ts",
     "data:backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backend/runtime/data-backup-main.ts",
@@ -36,7 +38,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.64.0",
     "@smart-farm/shared": "workspace:*",
     "@testing-library/dom": "^10.4.2",
@@ -46,7 +48,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "^0.28.0",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.5.0",
@@ -57,7 +59,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.71.1",
+    "typescript-eslint": "^8.75.0",
     "vite": "~8.3.1",
     "vitest": "^4.1.12",
     "zod": "^4.6.6"

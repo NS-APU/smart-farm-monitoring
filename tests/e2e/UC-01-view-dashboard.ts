@@ -12,7 +12,13 @@
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { HOUSE_ID, alignBrowserClock, apiOk, setEquipmentInterval } from './support/app.ts';
+import {
+  HOUSE_ID,
+  alignBrowserClock,
+  apiOk,
+  setEquipmentAutoIngest,
+  setEquipmentInterval,
+} from './support/app.ts';
 import { assignPlaceholderPaths } from './support/http-files.ts';
 import { gotoAuthenticated, loginViaUi } from './support/helpers.ts';
 import {
@@ -246,6 +252,16 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
       expect(valueBox?.y ?? 0).toBeGreaterThanOrEqual(
         (nameBox?.y ?? 0) + (nameBox?.height ?? 0) - 1,
       );
+      // 下段（判定の印と値）は、ミニカードの左右中央に寄る
+      const readingCenter = await first.locator('dd').evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      });
+      expect(
+        Math.abs(readingCenter - ((miniBox?.x ?? 0) + (miniBox?.width ?? 0) / 2)),
+      ).toBeLessThan(3);
       // 下段: 判定の印（アイコン）→ 値 → 単位
       await expect(first.locator('dd .metric-mark svg')).toBeVisible();
       await expect(first.locator('dd .metric-number')).toBeVisible();
@@ -319,7 +335,8 @@ test.describe('基本フロー: ダッシュボードを開き、観点ごとの
     await expect(page).toHaveURL(/\/\?viewpoint=satisfaction&periodDays=30$/);
     await expect(
       page.getByRole('dialog', { name: '満足度の詳細' }).getByRole('heading', {
-        name: /満足度の詳細/,
+        name: '満足度',
+        exact: true,
         level: 2,
       }),
     ).toBeVisible();
@@ -488,12 +505,9 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     await expect(accuracy.locator('.status-badge [data-icon="status-unknown"]')).toBeVisible();
     await expect(accuracy.locator('.diagnostic')).toContainText('データ不足のため評価できません');
     await expect(accuracy.locator('.action')).toHaveCount(0);
-    await expect(
-      accuracy.locator('.card-guide').getByRole('link', { name: 'データ入力へ' }),
-    ).toBeVisible();
-    await expect(
-      accuracy.locator('.card-guide').getByRole('link', { name: '取り込みへ' }),
-    ).toBeVisible();
+    await expect(accuracy.locator('.card-guide')).toHaveCount(0);
+    await expect(accuracy.getByRole('link', { name: 'データ入力へ' })).toHaveCount(0);
+    await expect(accuracy.getByRole('link', { name: '取り込みへ' })).toHaveCount(0);
     expect(await summaryCount(page, 'UNKNOWN')).toBe(10);
     await shot(page, testInfo, 'dashboard-all-unknown');
   });
@@ -899,7 +913,7 @@ test.describe('古いデータで判定した「現在」: 本日の最新の値
       '古いデータ',
     );
     await expect(current.getByTestId('current-environmentalAdaptability-stale-note')).toHaveText(
-      'この値は 11:40 の記録です（古いデータのため、設備の今の状態と違う可能性があります）',
+      'この値は 11:40 の記録です（古いデータのため、設備の今の状態と違う可能性があります）。',
     );
     await expect(current.getByTestId('current-environmentalAdaptability-basis')).toHaveText(
       '最新の値（11:40 の記録）',
@@ -976,7 +990,10 @@ test.describe('古いデータで判定した「現在」: 本日の最新の値
     await expect(current.getByTestId('current-environmentalAdaptability-stale-tag')).toHaveCount(0);
     await expect(current.locator('dd .metric-number').first()).toHaveText('—');
     await expect(current.locator('.diagnostic')).toContainText('データ不足のため評価できません');
-    await expect(current.locator('.card-guide')).toBeVisible();
+    // 「現在」の不明には、データ入力・取り込みの案内（メッセージとリンク）は出さない
+    await expect(current.locator('.card-guide')).toHaveCount(0);
+    await expect(current.getByRole('link', { name: 'データ入力へ' })).toHaveCount(0);
+    await expect(current.getByRole('link', { name: '取り込みへ' })).toHaveCount(0);
   });
 });
 
@@ -1070,13 +1087,12 @@ test.describe('手動のみの運用（自動取り込みが有効でない間�
         },
       ],
     });
-    const setEnabled = (isEnabled: boolean) =>
-      apiOk(request, 'PUT', '/ingestion/settings', {
-        sources: ['robot', 'environment-sensor'].map((sourceId) => ({
-          sourceId,
-          isEnabled,
-        })),
-      });
+    // 自動取り込みの有効／無効は、設備ごとの設定（ロボット・環境センサーの両方を切り替える）
+    const setEnabled = async (autoIngestEnabled: boolean): Promise<void> => {
+      for (const equipmentId of [ROBOT, SENSOR]) {
+        await setEquipmentAutoIngest(request, equipmentId, autoIngestEnabled);
+      }
+    };
 
     // 自動取り込みが有効（既定）: 自動取り込みのデータが古いため、警告する（帯は既定で閉じ、見出し行のバッジで知らせる。開くと、警告が見える）
     await openDashboard(page);
@@ -1512,10 +1528,10 @@ test.describe('ヘルプヒントと状態の意味（SC-02-7。凡例は、内�
     await expect(page.getByRole('button', { name: '状態の見かた' })).toHaveCount(0);
     await expect(page.getByTestId('status-legend')).toHaveCount(0);
     const meaning = (status: string) => page.getByTestId(`breakdown-meaning-${status}`);
-    await expect(meaning('NORMAL')).toHaveText('判断基準を満たしています');
+    await expect(meaning('NORMAL')).toHaveText('判断基準を満たしています。');
     await expect(meaning('CAUTION')).toContainText('農作業者の確認が望ましい');
     await expect(meaning('ERROR')).toContainText('農作業者の対応が必要');
-    await expect(meaning('UNKNOWN')).toHaveText('評価に必要なデータが足りず、評価できません');
+    await expect(meaning('UNKNOWN')).toHaveText('評価に必要なデータが足りず、評価できません。');
   });
 
   test('指標名の「?」を押すと説明が開き、Esc・外側のクリックで閉じる。キーボード（Enter）でも開ける', async ({
@@ -1864,7 +1880,7 @@ test.describe('「収穫の情報」の帯（ADR-0028 の D-3）', () => {
     const band = page.getByTestId('band-harvest');
     await expect(band.getByTestId('harvest-today-value')).toHaveText('—');
     await expect(band.getByTestId('harvest-month-value')).toHaveText('—');
-    await expect(band.getByTestId('harvest-today-empty')).toHaveText('本日の記録がありません');
+    await expect(band.getByTestId('harvest-today-empty')).toHaveText('本日の記録がありません。');
     await expect(band.getByTestId('harvest-forecast')).toHaveText(
       '今月の見込み —（データが足りないため）',
     );
@@ -2056,7 +2072,10 @@ test.describe('「収穫の情報」の帯（ADR-0028 の D-3）', () => {
  */
 async function pointInsideSegment(page: Page, status: string): Promise<{ x: number; y: number }> {
   const segment = page.getByTestId(`breakdown-segment-${status}`);
-  await segment.scrollIntoViewIfNeeded();
+  // 固定のヘッダーの下に隠れないよう、画面の中央へスクロールする（「必要なときだけ」では、ヘッダーの下に残ることがある）
+  await segment.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
   const point = await segment.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     const steps = 40;
@@ -2094,16 +2113,16 @@ test.describe('「期間の評価」の内訳（ドーナツ＋表。ADR-0028 �
     ).toBeVisible();
     await expect(breakdown.getByRole('columnheader')).toHaveText(['状態', '件数', '割合', '意味']);
     const expected = [
-      ['NORMAL', '正常', '2', '20%', '判断基準を満たしています'],
+      ['NORMAL', '正常', '2', '20%', '判断基準を満たしています。'],
       [
         'CAUTION',
         '注意',
         '2',
         '20%',
-        '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です',
+        '正常ではありませんが、異常ほどではありません。農作業者の確認が望ましい状態です。',
       ],
-      ['ERROR', '異常', '3', '30%', '判断基準を満たしていません。農作業者の対応が必要です'],
-      ['UNKNOWN', '不明', '3', '30%', '評価に必要なデータが足りず、評価できません'],
+      ['ERROR', '異常', '3', '30%', '判断基準を満たしていません。農作業者の対応が必要です。'],
+      ['UNKNOWN', '不明', '3', '30%', '評価に必要なデータが足りず、評価できません。'],
     ] as const;
     for (const [status, label, count, share, meaning] of expected) {
       const row = page.getByTestId(`breakdown-${status}`);
@@ -2563,7 +2582,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
       '推奨アクション',
     );
-    await expect(empty).toHaveText('対応が必要な重点観点はありません');
+    await expect(empty).toHaveText('対応が必要な重点観点はありません。');
     await expect(empty.locator('svg')).toBeVisible();
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty');
@@ -2579,7 +2598,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await openDashboard(page);
 
     await expect(page.getByTestId('actions-empty')).toHaveText(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）',
+      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
     );
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty-unknown');

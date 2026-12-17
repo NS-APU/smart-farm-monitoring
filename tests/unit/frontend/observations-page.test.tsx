@@ -117,7 +117,7 @@ describe('計測データ一覧: 項目ごと（日時以外の並べ替え。UC
   it('絞り込み中でデータがなければ、該当なしを示す', async () => {
     renderApp('/observations?source=MANUAL', measurementsRoute([]));
     expect((await screen.findByTestId('observations-empty')).textContent).toBe(
-      '該当するデータはありません',
+      '該当するデータはありません。',
     );
   });
 
@@ -206,7 +206,7 @@ describe('計測データ一覧: 項目ごと（日時以外の並べ替え。UC
 });
 
 describe('並べ替え（値・カテゴリ）・キーワード検索は、期間（31 日以内）が必須（SC-09）', () => {
-  const GUIDANCE = '並べ替え・検索は、期間（31 日以内）を指定してください';
+  const GUIDANCE = '並べ替え・検索は、期間（31 日以内）を指定してください。';
   const listRoute = {
     'GET /observations': () => jsonResponse({ items: [observation()], nextCursor: null }),
   };

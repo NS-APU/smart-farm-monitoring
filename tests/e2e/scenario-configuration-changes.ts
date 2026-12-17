@@ -52,7 +52,9 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
 
     // UC-17: 利用者Aが、ステータスコード「充電待ち」（注意）を登録する
     await openAs(page, '/');
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     // ステータスコードの登録は、ダイアログで行う
     await page.getByRole('button', { name: 'ステータスコードの登録' }).click();
     const addForm = page.getByTestId('status-code-add');
@@ -61,7 +63,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await addForm.getByLabel('カテゴリ').selectOption('CAUTION');
     await addForm.getByLabel('説明').fill('充電のため、収穫を待っている');
     await addForm.getByRole('button', { name: '登録する' }).click();
-    await expect(page.getByTestId('status-codes-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('status-codes-notice')).toHaveText('登録しました。');
 
     // UC-15・UC-08: Aが、そのコードを含むロボットデータを、即時取得で取り込む
     const fields = {
@@ -73,7 +75,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       statusCode: 'CHARGING_WAIT',
     };
     await placeFile(request, 'robot', 'robot.json', robotJson({ hoursAgo: 0.25, fields }));
-    await goToMenu(page, '取り込み');
+    await goToMenu(page, '取り込み状況');
     await expect(await runNow(page, 'robot')).toContainText('取得しました（成功）');
 
     // UC-01・UC-04: 利用者Bが、ダッシュボードで、収穫速度が注意であること・コードの名称・推奨アクションを確認する
@@ -99,14 +101,16 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
 
     // UC-17: Aが、コード「充電待ち」のカテゴリを、異常へ変更する（変更後の評価が、更新される）
     await advanceMinutes(request, 1);
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     await page
       .locator('[data-testid="status-code-row"][data-code="CHARGING_WAIT"]')
       .getByRole('button', { name: '修正' })
       .click();
     await page.getByTestId('status-code-edit').getByLabel('カテゴリ').selectOption('ERROR');
     await page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click();
-    await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました');
+    await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました。');
 
     // UC-01・UC-10・UC-22: Bの画面は、異常になり、異常の通知が届く
     const unreadBefore = Number(await unreadBadge(b.page).textContent());
@@ -136,7 +140,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       .click();
     await page.getByTestId('equipment-edit').getByLabel('名称').fill('改名ロボット');
     await page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click();
-    await expect(page.getByTestId('equipment-notice')).toHaveText('修正しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('修正しました。');
 
     // UC-20・UC-22: Bの設備の選択・一覧・通知に、新しい名称が現れる
     await b.page.reload();
@@ -157,9 +161,11 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       .getByRole('button', { name: '削除' })
       .click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('観測値・手動入力・評価結果');
+    // ロボットの名前（変更後の名称）を入力して、確認する
+    await page.getByTestId('confirm-typed-input').fill('改名ロボット');
     await confirmDialog(page, '削除');
     await expect(page.getByTestId('equipment-notice')).toHaveText(
-      '削除を始めました。データの削除には、数分かかることがあります',
+      '削除を始めました。データの削除には、数分かかることがあります。',
     );
 
     // UC-01・UC-20: Bの設備の選択から外れ、ハウスの収穫速度は、評価の対象がなくなって不明になる。設備のデータは、一覧にも出ない

@@ -17,31 +17,46 @@ import { periodTitle } from './diagnosis-section.tsx';
 import { MetricLabel } from './metric-label.tsx';
 import { StatusBadge } from './status-badge.tsx';
 
-/** 値と判定（1 つの評価の結果）。 */
+/** 判定（上）と値（下）（1 つの評価の結果）。列の中央にそろえる。 */
 function ValueCell(props: {
   readonly testId: string;
+  readonly className?: string;
   readonly value: string;
   readonly judgement: ReactNode;
 }): ReactNode {
   return (
-    <td data-testid={props.testId}>
-      <span className="metric-cell-value numeric">{props.value}</span>
+    <td
+      data-testid={props.testId}
+      className={`metric-value-column${props.className === undefined ? '' : ` ${props.className}`}`}
+    >
       <span className="metric-cell-judgement">{props.judgement}</span>
+      <span className="metric-cell-value numeric">{props.value}</span>
     </td>
   );
 }
 
-function Judgement(props: { readonly status: MetricRow['indicatorStatus'] }): ReactNode {
+/** 判定なしの表示: 「現在」の列は「判定なし」、「期間の評価」の列は「—」（値がないときの表記）。 */
+function Judgement(props: {
+  readonly status: MetricRow['indicatorStatus'];
+  readonly period?: boolean;
+}): ReactNode {
   return props.status === null ? (
-    <span className="muted">{MESSAGES.viewpoint.noJudgement}</span>
+    <span className="muted">
+      {props.period === true ? MESSAGES.common.missingValue : MESSAGES.viewpoint.noJudgement}
+    </span>
   ) : (
     <StatusBadge status={props.status} />
   );
 }
 
-function StatusJudgement(props: { readonly statusDetail: StatusDetail | null }): ReactNode {
+function StatusJudgement(props: {
+  readonly statusDetail: StatusDetail | null;
+  readonly period?: boolean;
+}): ReactNode {
   return props.statusDetail === null ? (
-    <span className="muted">{MESSAGES.viewpoint.noJudgement}</span>
+    <span className="muted">
+      {props.period === true ? MESSAGES.common.missingValue : MESSAGES.viewpoint.noJudgement}
+    </span>
   ) : (
     <StatusBadge status={props.statusDetail.category} />
   );
@@ -61,9 +76,13 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
           <tr>
             <th scope="col">{MESSAGES.viewpoint.metric}</th>
             {currentRows === null ? null : (
-              <th scope="col">{currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}</th>
+              <th scope="col" className="metric-value-column">
+                {currentTitle(detail.viewpointId, detail.short?.basisObservedAt)}
+              </th>
             )}
-            <th scope="col">{periodTitle(detail.periodDays)}</th>
+            <th scope="col" className="metric-value-column metric-period-column">
+              {periodTitle(detail.periodDays)}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -72,10 +91,12 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
             return (
               <tr key={row.metricId} data-testid={`metric-${row.metricId}`}>
                 <th scope="row">
-                  <MetricLabel metricId={row.metricId} />
-                  {row.isPrimary ? (
-                    <span className="tag">{MESSAGES.viewpoint.primaryMark}</span>
-                  ) : null}
+                  <span className="metric-name-cell">
+                    <MetricLabel metricId={row.metricId} />
+                    {row.isPrimary ? (
+                      <span className="tag">{MESSAGES.viewpoint.primaryMark}</span>
+                    ) : null}
+                  </span>
                 </th>
                 {current === undefined ? null : (
                   <ValueCell
@@ -86,15 +107,18 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
                 )}
                 <ValueCell
                   testId={`metric-period-${row.metricId}`}
+                  className="metric-period-column"
                   value={formatMetricValue(row.metricId, row.value)}
-                  judgement={<Judgement status={row.indicatorStatus} />}
+                  judgement={<Judgement status={row.indicatorStatus} period />}
                 />
               </tr>
             );
           })}
           {detail.usesStatusIndicator ? (
             <tr data-testid="metric-status">
-              <th scope="row">{MESSAGES.viewpoint.statusRow}</th>
+              <th scope="row">
+                <span className="metric-name-cell">{MESSAGES.viewpoint.statusRow}</span>
+              </th>
               {currentRows === null ? null : (
                 <ValueCell
                   testId="metric-current-status"
@@ -104,8 +128,9 @@ export function MetricsTable(props: { readonly detail: ViewpointDetailResponse }
               )}
               <ValueCell
                 testId="metric-period-status"
+                className="metric-period-column"
                 value={periodStatusDetail?.name ?? MESSAGES.common.missingValue}
-                judgement={<StatusJudgement statusDetail={periodStatusDetail} />}
+                judgement={<StatusJudgement statusDetail={periodStatusDetail} period />}
               />
             </tr>
           ) : null}

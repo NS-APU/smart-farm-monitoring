@@ -168,7 +168,7 @@ export function createCognitoIdentity(deps: CognitoIdentityDeps): CognitoIdentit
     } catch (error) {
       if (isNamed(error, 'InvalidPasswordException')) {
         throw validationError([
-          { name: 'password', message: 'パスワードが、パスワードの条件を満たしていません' },
+          { name: 'password', message: 'パスワードが、パスワードの条件を満たしていません。' },
         ]);
       }
       throw error;

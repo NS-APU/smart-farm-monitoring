@@ -27,7 +27,13 @@ function stubViewport(narrow: boolean): void {
   }));
 }
 
-function renderApp(unread = 0, login: LoginResponse = WORKER_LOGIN) {
+/** 管理者（変更履歴を参照できる権限を含む）。 */
+const ADMIN_LOGIN: LoginResponse = {
+  ...WORKER_LOGIN,
+  user: { ...WORKER_LOGIN.user, permissions: [...WORKER_LOGIN.user.permissions, 'audit:read'] },
+};
+
+function renderApp(unread = 0, login: LoginResponse = ADMIN_LOGIN) {
   const routes = withBaseRoutes({
     'GET /equipment': () => jsonResponse(equipmentTree()),
     'GET /dashboard': () => jsonResponse(dashboard()),
@@ -64,8 +70,8 @@ describe('共通のレイアウト', () => {
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
     await screen.findByRole('heading', { name: '安全性' });
 
-    // メニューの中のリンクは、7 つの項目だけ（「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
-    expect(within(menu).getAllByRole('link')).toHaveLength(7);
+    // メニューの中のリンクは、8 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「ステータスコード」は、収穫速度の判断基準の編集の中へ移した。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
+    expect(within(menu).getAllByRole('link')).toHaveLength(10);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
     const main = must(document.getElementById('main'));
@@ -138,7 +144,7 @@ describe('共通のレイアウト', () => {
     ).toBeTruthy();
   });
 
-  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 4 項目（「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
+  it('「設定」は、開閉できるまとまりで、既定では開いている。中は、設定の 6 項目（取り込み状況・取り込みのログ・農業情報基盤連携・変更履歴を含む。「通知の設定」は、ヘッダーのユーザーメニューへ移した）', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -147,13 +153,15 @@ describe('共通のレイアウト', () => {
     expect(group?.querySelector('summary')?.textContent).toBe('設定');
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
-      '取り込み',
-      'ステータスコード',
+      '取り込み状況',
+      '取り込みのログ',
+      '農業情報基盤連携',
       'ユーザー',
+      '変更履歴',
     ]);
   });
 
-  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込み」は、閲覧できるハウスの記録として表示する', async () => {
+  it('一般（手動入力の権限だけ）には、権限のない「ユーザー」を表示しない。「取り込みのログ」「農業情報基盤連携」は、閲覧できるハウスの記録として表示する（「取り込み状況」は、取り込みの参照権限がないため、表示しない）', async () => {
     renderApp(0, {
       ...WORKER_LOGIN,
       user: { ...WORKER_LOGIN.user, permissions: ['manual-entry:write'] },
@@ -163,8 +171,8 @@ describe('共通のレイアウト', () => {
     const group = menu.querySelector('details');
     expect(Array.from(group?.querySelectorAll('a') ?? []).map((link) => link.textContent)).toEqual([
       'ハウス・設備',
-      '取り込み',
-      'ステータスコード',
+      '取り込みのログ',
+      '農業情報基盤連携',
     ]);
   });
 
@@ -178,12 +186,13 @@ describe('共通のレイアウト', () => {
   // 現在地の強調は、パスの前方一致（SC-COM-4）。強調される項目は、常に 1 つだけ（ダッシュボード `/` は、完全一致のみ）
   it.each([
     ['/data-entry', 'データ入力'],
-    ['/data-entry/list', 'データ入力'],
-    ['/data-entry/history', 'データ入力'],
+    ['/data-entry/list', '入力済みデータ一覧'],
+    ['/data-entry/history', '変更履歴'],
     ['/observations', '計測データ'],
     ['/settings/equipment', 'ハウス・設備'],
-    ['/settings/ingestion', '取り込み'],
-    ['/settings/status-codes', 'ステータスコード'],
+    ['/settings/ingestion', '取り込み状況'],
+    ['/settings/ingestion/logs', '取り込みのログ'],
+    ['/settings/ingestion/federation', '農業情報基盤連携'],
     ['/settings/users', 'ユーザー'],
     ['/', 'ダッシュボード'],
   ])('%s では、メニューの「%s」だけを、現在の画面として強調する', async (path, label) => {
@@ -350,8 +359,9 @@ describe('広い幅の、サイドメニューの開閉', () => {
     fireEvent.click(toggle);
 
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    // 閉じている間は、見えず、キーボードの移動・読み上げの対象にもならない（hidden）
-    expect(sidebar.hidden).toBe(true);
+    // 閉じても、アイコンの列として、残る（hidden にしない。文字は、CSS で隠し、読み上げ・ツールチップには、残す）
+    expect(sidebar.hidden).toBe(false);
+    expect(within(sidebar).getByRole('link', { name: 'ダッシュボード' })).toBeDefined();
     expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
       true,
     );
@@ -370,13 +380,17 @@ describe('広い幅の、サイドメニューの開閉', () => {
     const first = renderApp();
     await screen.findByRole('heading', { name: '安全性' });
     fireEvent.click(screen.getByRole('button', { name: 'メニューの開閉' }));
-    expect(must(document.getElementById('app-sidebar')).hidden).toBe(true);
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      true,
+    );
     first.unmount();
 
     renderApp();
     await screen.findByRole('heading', { name: '安全性' });
 
-    expect(must(document.getElementById('app-sidebar')).hidden).toBe(false);
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      false,
+    );
     expect(
       screen.getByRole('button', { name: 'メニューの開閉' }).getAttribute('aria-expanded'),
     ).toBe('true');
@@ -391,32 +405,128 @@ describe('広い幅の、サイドメニューの開閉', () => {
     fireEvent.click(await screen.findByRole('link', { name: /^未読の通知/ }));
     await screen.findByRole('heading', { name: '通知' });
 
-    expect(must(document.getElementById('app-sidebar')).hidden).toBe(true);
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      true,
+    );
+  });
+});
+
+describe('メニューの項目', () => {
+  it('「データ入力」の次に、「入力済みデータ一覧」が並ぶ（ダッシュボード・データ入力・入力済みデータ一覧・計測データ・設定）。それぞれ、既存のページを開く', async () => {
+    renderApp();
+    const menu = await screen.findByRole('navigation', { name: 'メニュー' });
+
+    const topLevel = Array.from(menu.querySelectorAll(':scope > ul > li.nav-item a'));
+    expect(topLevel.map((link) => link.textContent)).toEqual([
+      'ダッシュボード',
+      'データ入力',
+      '入力済みデータ一覧',
+      '計測データ',
+    ]);
+    expect(topLevel.map((link) => link.getAttribute('href'))).toEqual([
+      '/',
+      '/data-entry',
+      '/data-entry/list',
+      '/observations',
+    ]);
+    expect(within(menu).getByRole('link', { name: '変更履歴' }).getAttribute('href')).toBe(
+      '/data-entry/history',
+    );
+  });
+
+  it('「変更履歴」は、変更履歴を参照できる権限（管理者）がある利用者だけに表示する', async () => {
+    renderApp(0, {
+      ...WORKER_LOGIN,
+      user: { ...WORKER_LOGIN.user, permissions: ['manual-entry:write'] },
+    });
+    const menu = await screen.findByRole('navigation', { name: 'メニュー' });
+
+    expect(within(menu).queryByRole('link', { name: '変更履歴' })).toBeNull();
+    expect(within(menu).getByRole('link', { name: '入力済みデータ一覧' })).toBeDefined();
+  });
+});
+
+describe('広い幅: サイドメニューを閉じたときの、アイコンの列', () => {
+  it('閉じると、「設定」は、開閉しない見出し（アイコン）になり、項目が、下に並ぶ。項目は、名前（読み上げ・ツールチップ）を持つ', async () => {
+    stubViewport(false);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const menu = await screen.findByRole('navigation', { name: 'メニュー' });
+    expect(menu.querySelector('details')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'メニューの開閉' }));
+
+    expect(menu.querySelector('details')).toBeNull();
+    expect(menu.querySelector('.nav-rail-heading')?.getAttribute('title')).toBe('設定');
+    const links = within(menu).getAllByRole('link');
+    expect(links).toHaveLength(10);
+    for (const link of links) {
+      expect(link.getAttribute('title')).toBe(link.textContent);
+    }
+    expect(within(menu).getByRole('link', { name: 'ハウス・設備' })).toBeDefined();
+  });
+
+  it('狭い幅では、アイコンの列にしない（引き出しのまま。「設定」は、開閉できるまとまり）', async () => {
+    stubViewport(true);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const menu = await screen.findByRole('navigation', { name: 'メニュー' });
+
+    expect(menu.querySelector('details')).not.toBeNull();
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      false,
+    );
   });
 });
 
 describe('ヘッダーの ☰ とタイトル', () => {
-  it.each([
-    ['広い幅', false],
-    ['狭い幅', true],
-  ])(
-    '%s: 画面の幅に関わらず、ヘッダーの左に、☰（メニューの開閉）と、タイトル（ダッシュボードへのリンク）を、この順に置く。サイドメニューの中に、タイトルはない',
-    async (_name, narrow) => {
-      stubViewport(narrow);
-      renderApp();
-      const header = await screen.findByRole('banner');
-      await screen.findByRole('heading', { name: '安全性' });
+  it('広い幅: ☰（メニューの開閉）は、サイドメニューの列の先頭に、タイトル（ダッシュボードへのリンク）は、ヘッダーの左に置く', async () => {
+    stubViewport(false);
+    renderApp();
+    const header = await screen.findByRole('banner');
+    await screen.findByRole('heading', { name: '安全性' });
+    const top = must(document.querySelector<HTMLElement>('#app-sidebar .sidebar-top'));
 
-      const toggle = within(header).getByRole('button', { name: 'メニューの開閉' });
-      const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
+    const toggle = within(top).getByRole('button', { name: 'メニューの開閉' });
+    const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
 
-      expect(title.getAttribute('href')).toBe('/');
-      expect(toggle.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      const sidebar = must(document.getElementById('app-sidebar'));
-      expect(within(sidebar).queryByRole('link', { name: 'Greenhouse Monitor' })).toBeNull();
-      expect(sidebar.textContent).not.toContain('Greenhouse Monitor');
-    },
-  );
+    expect(toggle).toBeDefined();
+    expect(title.getAttribute('href')).toBe('/');
+    expect(within(top).queryByRole('link', { name: 'Greenhouse Monitor' })).toBeNull();
+    expect(within(header).queryByRole('button', { name: 'メニューの開閉' })).toBeNull();
+    // タイトルは、サイドメニューの列が閉じていても（アイコンの列でも）、ヘッダーに残る
+    fireEvent.click(toggle);
+    expect(within(header).getByRole('link', { name: 'Greenhouse Monitor' })).toBeDefined();
+  });
+
+  it('狭い幅: ヘッダーの左に、☰ とタイトルを、この順に置く。サイドメニュー（引き出し）の中に、タイトルはない', async () => {
+    stubViewport(true);
+    renderApp();
+    const header = await screen.findByRole('banner');
+    await screen.findByRole('heading', { name: '安全性' });
+
+    const toggle = within(header).getByRole('button', { name: 'メニューの開閉' });
+    const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
+
+    expect(title.getAttribute('href')).toBe('/');
+    expect(toggle.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const sidebar = must(document.getElementById('app-sidebar'));
+    expect(within(sidebar).queryByRole('link', { name: 'Greenhouse Monitor' })).toBeNull();
+    expect(sidebar.querySelector('.sidebar-top')).toBeNull();
+  });
+
+  it('タイトルは、正式名と略称（GM。モバイルで表示。読み上げの対象外）の両方を持ち、リンクの名前は、正式名', async () => {
+    stubViewport(true);
+    renderApp();
+    const header = await screen.findByRole('banner');
+    const title = within(header).getByRole('link', { name: 'Greenhouse Monitor' });
+
+    expect(title.getAttribute('aria-label')).toBe('Greenhouse Monitor');
+    expect(title.querySelector('.app-title-full')?.textContent).toBe('Greenhouse Monitor');
+    const short = title.querySelector('.app-title-short');
+    expect(short?.textContent).toBe('GM');
+    expect(short?.getAttribute('aria-hidden')).toBe('true');
+  });
 
   it('タイトルを押すと、ダッシュボードへ移る（サイドメニューは、開閉しない）', async () => {
     stubViewport(false);
@@ -443,5 +553,51 @@ describe('サイドメニューの「設定」のアイコン', () => {
     // 歯車の外形（歯のある多角形）と、中心の円
     expect(icon.querySelectorAll('circle')).toHaveLength(1);
     expect(icon.querySelector('path')?.getAttribute('d')?.split('L').length).toBeGreaterThan(24);
+  });
+});
+
+describe('広い幅の、サイドバーの閉じるボタン（←|）', () => {
+  it('開いているとき、サイドメニューの列の先頭に、「サイドバーを閉じる」のボタンがある。押すと閉じ、☰ にフォーカスが戻り、ボタンは消える', async () => {
+    stubViewport(false);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const top = must(document.querySelector<HTMLElement>('#app-sidebar .sidebar-top'));
+    const toggle = within(top).getByRole('button', { name: 'メニューの開閉' });
+    const collapse = within(top).getByRole('button', { name: 'サイドバーを閉じる' });
+    expect(collapse.getAttribute('aria-controls')).toBe('app-sidebar');
+    // ☰ の次（右端）に置く。アイコンは装飾（名前は、ボタンの名前）
+    expect(toggle.nextElementSibling).toBe(collapse);
+    expect(collapse.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    fireEvent.click(collapse);
+
+    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
+      true,
+    );
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+    expect(within(top).queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+  });
+
+  it('閉じている（アイコンの列）ときは出さず、☰ で開くと、再び出る', async () => {
+    stubViewport(false);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+    const toggle = screen.getByRole('button', { name: 'メニューの開閉' });
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'サイドバーを閉じる' })).toBeDefined();
+  });
+
+  it('狭い幅では、出さない（引き出しは、従来どおり「メニューを閉じる」と、☰・Esc で閉じる）', async () => {
+    stubViewport(true);
+    renderApp();
+    await screen.findByRole('heading', { name: '安全性' });
+
+    expect(screen.queryByRole('button', { name: 'サイドバーを閉じる' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'メニューを閉じる' })).toBeDefined();
   });
 });

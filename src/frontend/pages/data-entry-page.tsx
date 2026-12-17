@@ -31,9 +31,6 @@ export function DataEntryPage(): ReactNode {
     <div className="data-entry-page">
       <div className="page-head">
         <h1>{TEXT.title}</h1>
-        <p className="page-meta">
-          <Link to={PATHS.dataEntryList}>{TEXT.goList}</Link>
-        </p>
       </div>
       <p className="muted">{TEXT.lead}</p>
       {result === undefined ? null : (

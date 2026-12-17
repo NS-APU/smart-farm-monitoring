@@ -10,6 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { STATIC_CONTENT_SECURITY_POLICY } from '../../infra/lib/content-security-policy.ts';
 import { fillEntryForm, saveEntry } from '../e2e/support/entry.ts';
+import { goToUserMenu } from '../e2e/support/app.ts';
 import { gotoAuthenticated } from '../e2e/support/helpers.ts';
 import { environmentData, prepare, seed } from '../e2e/support/viewpoint-scenarios.ts';
 
@@ -31,10 +32,9 @@ const SCREEN_PATHS: readonly string[] = [
   '/observations',
   '/settings/equipment',
   '/settings/ingestion',
-  '/settings/status-codes',
+  '/settings/ingestion/logs',
+  '/settings/ingestion/federation',
   '/settings/users',
-  '/settings/push',
-  '/profile',
 ];
 
 const violationsOf = (page: Page): Promise<string[]> =>
@@ -99,6 +99,15 @@ test('画面の中の移動（メニュー）と、API の呼び出し（手動�
   await prepare(request);
   await gotoAuthenticated(page, '/');
   await expect(page.getByRole('banner')).toBeVisible();
+
+  // ヘッダーのユーザーメニューのダイアログ（ユーザー名・パスワード・通知の設定・ライセンス）
+  for (const name of ['ユーザー名の変更', 'パスワードの変更', '通知の設定', 'ライセンス']) {
+    await goToUserMenu(page, name);
+    await expect(page.getByRole('dialog', { name })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(await violationsOf(page), name).toEqual([]);
+    await page.keyboard.press('Escape');
+  }
 
   await page
     .getByRole('navigation', { name: 'メニュー' })

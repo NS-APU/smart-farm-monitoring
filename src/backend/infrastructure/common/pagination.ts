@@ -13,8 +13,8 @@ export function encodeCursor(offset: number): string {
 
 /** 不正なカーソルの入力不正（VALIDATION_ERROR）。 */
 export function invalidCursorError(): AppError {
-  return new AppError('VALIDATION_ERROR', 'cursor が不正です', {
-    fields: [{ name: 'cursor', message: 'cursor が不正です' }],
+  return new AppError('VALIDATION_ERROR', 'cursor が不正です。', {
+    fields: [{ name: 'cursor', message: 'cursor が不正です。' }],
   });
 }
 

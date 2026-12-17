@@ -1,7 +1,7 @@
 /**
- * 参照（Query）: 観点の詳細（UC-02・UC-04・UC-21。SC-03・SC-04）と、メトリクス・ステータスの推移（UC-03）。
+ * 参照（Query）: 観点の詳細（UC-02・UC-04・UC-21。SC-03・SC-04）と、メトリクス・評価の推移（UC-03）。
  * - 詳細: 保存済みの最新の評価結果を読むだけで、この呼び出しでは評価しない（NFR-3.4）
- * - 推移: 観測値から、評価と同じ集計・算出式で、区間ごとのメトリクスを求める。ステータスの推移は、
+ * - 推移: 観測値から、評価と同じ集計・算出式で、区間ごとのメトリクスを求める。評価の推移は、
  *   評価の状態変化の履歴から返す（architecture.md 4.3。FR-6.10）
  */
 
@@ -109,10 +109,10 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
     const equipment = await requireActiveEquipment(repositories.equipment, params.equipmentId);
     const meta = findViewpointMeta(params.viewpointId);
     if (meta === undefined) {
-      throw new AppError('NOT_FOUND', '観点が見つかりません');
+      throw new AppError('NOT_FOUND', '観点が見つかりません。');
     }
     if (!viewpointsForEquipmentType(equipment.equipmentType).some((item) => item.id === meta.id)) {
-      throw new AppError('NOT_FOUND', 'この設備では評価しない観点です');
+      throw new AppError('NOT_FOUND', 'この設備では評価しない観点です。');
     }
     return {
       equipment,

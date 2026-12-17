@@ -31,7 +31,7 @@ describe('API のエラー処理', () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual(
-      buildErrorBody('VALIDATION_ERROR', 'リクエストが正しくありません'),
+      buildErrorBody('VALIDATION_ERROR', 'リクエストが正しくありません。'),
     );
   });
 

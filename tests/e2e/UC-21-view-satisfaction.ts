@@ -82,16 +82,12 @@ async function enterSatisfaction(
 async function openSatisfaction(page: Page, query = ''): Promise<void> {
   await alignBrowserClock(page);
   await openAs(page, `/satisfaction${query}`);
-  await expect(page.getByRole('heading', { name: /満足度の詳細/, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '満足度', level: 1, exact: true })).toBeVisible();
 }
 
 const overallScore = (page: Page) => page.getByTestId('overall-score');
-// 全画面のページは h1、ドロワーは h2 の見出しに、ステータスがある
-const overallBadge = (page: Page) =>
-  page
-    .getByRole('heading', { level: 1 })
-    .or(page.getByRole('dialog').getByRole('heading', { level: 2 }))
-    .locator('.status-badge');
+// 総合満足度の評価（ステータス）は、根拠の指標のパネルの、総合満足度に示す（見出しには示さない）
+const overallBadge = (page: Page) => page.getByTestId('overall').locator('.status-badge');
 
 test.describe('基本フロー: 満足度の詳細を開き、各観点の満足度を、レーダーチャートで確認する', () => {
   test('満足度を入力（UC-07）し、ダッシュボードの満足度のカードから詳細を開くと、総合満足度（小数第1位）・判断基準・レーダーチャート・観点別のスターを表示する', async ({
@@ -107,9 +103,7 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: '2026-10-09T11:00',
-      stars: Object.fromEntries(
-        VIEWPOINTS.map(([, name], index) => [`満足度（${name}）`, stars[index] ?? 4]),
-      ),
+      stars: Object.fromEntries(VIEWPOINTS.map(([, name], index) => [name, stars[index] ?? 4])),
     });
     await saveEntry(page);
     await expect(page.getByTestId('entry-result')).toBeVisible();
@@ -126,9 +120,15 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
     await expect(page.getByRole('dialog', { name: '満足度の詳細' })).toBeVisible();
     await expect(overallScore(page)).toHaveText('4.0');
     await expect(overallBadge(page)).toContainText('正常');
-    await expect(page.getByLabel('判断基準')).toContainText('4.0以上');
-    await expect(page.getByLabel('判断基準')).toContainText('3.0以上4.0未満');
-    await expect(page.getByLabel('判断基準')).toContainText('3.0未満');
+    // 判断基準のパネル（ほかの観点と同じ）
+    await expect(page.getByTestId('criteria')).toContainText('4.0以上');
+    await expect(page.getByTestId('criteria')).toContainText('3.0以上4.0未満');
+    await expect(page.getByTestId('criteria')).toContainText('3.0未満');
+    // 診断結果・根拠の指標・推移・判断基準の 4 つのパネル
+    await expect(page.getByTestId('diagnosis-period')).toBeVisible();
+    await expect(page.getByTestId('diagnosis-current')).toHaveCount(0);
+    await expect(page.getByTestId('basis').getByTestId('overall')).toBeVisible();
+    await expect(page.getByTestId('trend')).toBeVisible();
     const radar = page.getByTestId('radar').locator('svg.radar-chart');
     await expect(radar).toBeVisible();
     await expect(radar).toHaveAttribute('aria-label', /9観点が入力済み/);
@@ -137,6 +137,11 @@ test.describe('基本フロー: 満足度の詳細を開き、各観点の満足
     await expect(radar.locator('circle.radar-dot')).toHaveCount(9);
     await expect(radar.locator('polygon.radar-area')).toHaveCount(1);
     await expect(radar.locator('text.radar-label')).toHaveText(VIEWPOINTS.map(([, name]) => name));
+    // 背景に、判断基準の範囲（正常・注意・異常）。色だけに頼らず、名称と条件の文字を添える
+    await expect(radar.locator('polygon.radar-band')).toHaveCount(3);
+    await expect(radar.getByTestId('radar-band-normal')).toHaveText('正常 4.0以上');
+    await expect(radar.getByTestId('radar-band-caution')).toHaveText('注意 3.0以上4.0未満');
+    await expect(radar.getByTestId('radar-band-error')).toHaveText('異常 3.0未満');
     // 観点別のスター
     for (const [index, [viewpointId]] of VIEWPOINTS.entries()) {
       await expect(page.getByTestId(`score-${viewpointId}`).getByRole('img')).toHaveAttribute(
@@ -493,7 +498,7 @@ test.describe('対象の設備', () => {
       'この観点（満足度）は、ハウスの評価です（ロボットでは評価しません）',
     );
     await expect(page.getByTestId('not-applicable')).toContainText(
-      'この設備では評価しない観点です',
+      'この設備では評価しない観点です。',
     );
     await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
     await page.getByRole('main').getByLabel('対象の設備').selectOption(HOUSE_ID);
@@ -554,7 +559,7 @@ test.describe('シナリオ: 利用者Aが満足度を入力し、利用者Bが�
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: '2026-10-09T11:00',
-      stars: allSatisfactionStars(4, { '満足度（収穫精度）': 1 }),
+      stars: allSatisfactionStars(4, { 収穫精度: 1 }),
     });
     await saveEntry(b.page);
     await expect(b.page.getByTestId('entry-result')).toBeVisible();

@@ -74,6 +74,35 @@ const GLYPHS = {
       <path d="m13.5 6.5 4 4" />
     </>
   ),
+  // 入力済みデータ一覧（行のある書類）
+  'nav-entry-list': (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+      <path d="M8 8.5h8M8 12.5h8M8 16.5h5" />
+    </>
+  ),
+  // 変更履歴（戻る矢印つきの時計）
+  'nav-history': (
+    <>
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5" />
+      <path d="M4 4.5v4h4" />
+      <path d="M12 8v4.5l3 1.8" />
+    </>
+  ),
+  // 取り込みのログ（折り目のある書類）
+  'nav-ingestion-logs': (
+    <>
+      <path d="M5 3.5h10l4 4v13H5z" />
+      <path d="M15 3.5v4h4M8.5 12.5h7M8.5 16.5h4.5" />
+    </>
+  ),
+  // 農業情報基盤連携（雲から外へ送る）
+  'nav-federation': (
+    <>
+      <path d="M7.5 18a4 4 0 0 1-.7-7.9A5.5 5.5 0 0 1 17.4 9.4 4.3 4.3 0 0 1 17 18z" />
+      <path d="M12 15.5v-5m0 0-2.2 2.2M12 10.5l2.2 2.2" />
+    </>
+  ),
   'nav-notifications': (
     <>
       <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z" />
@@ -95,21 +124,16 @@ const GLYPHS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  // 設備（箱。家の形は、ホーム画面〔ダッシュボード〕を連想させるため使わない）
   'nav-equipment': (
     <>
-      <path d="M3 20v-8.5L12 5l9 6.5V20z" />
-      <path d="M9.5 20v-5h5v5" />
+      <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
+      <path d="M4 7.5 12 12l8-4.5M12 12v9" />
     </>
   ),
   'nav-ingestion': (
     <>
       <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />
-    </>
-  ),
-  'nav-status-codes': (
-    <>
-      <path d="M3.5 12.5V4.5h8l9 9-8 8z" />
-      <circle cx="8" cy="9" r="1.3" fill="currentColor" />
     </>
   ),
   'nav-users': (
@@ -161,19 +185,38 @@ const GLYPHS = {
       <path d="M3.5 10h17M8 3v4M16 3v4" />
     </>
   ),
+  // 並べ替え（表の列ヘッダー。昇順・降順・並べ替えの対象でない列）
+  'sort-asc': <path d="M12 19V5M6 11l6-6 6 6" />,
+  'sort-desc': <path d="M12 5v14M6 13l6 6 6-6" />,
+  'sort-none': <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />,
   menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  // サイドメニューを閉じる（左向きの矢印と縦線「←|」）
+  'sidebar-collapse': <path d="M20 5v14M15 12H4m5-5-5 5 5 5" />,
   chevron: <path d="m6 9 6 6 6-6" />,
+  // メモ（通知のメモがあるとき）
+  memo: (
+    <>
+      <path d="M6 3.5h9l3.5 3.5v13.5H6z" />
+      <path d="M9 11h6M9 14.5h6" />
+    </>
+  ),
   user: (
     <>
       <circle cx="12" cy="8.5" r="3.6" />
       <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
     </>
   ),
+  // ブランド（ヘッダーのタイトル）。ログイン画面のイラストと同じ、ハウスとイチゴを、簡略にした形。public/icon.svg（favicon）と同じ形
   brand: (
     <>
-      <path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15z" />
-      <path d="M5 19c3-5 6-8 11-10" />
+      <path d="M2.5 20.5V12.5a9.5 9.5 0 0 1 19 0v8" />
+      <path d="M1.5 20.5h21" />
+      <path
+        d="M12 20c-3.9-2-5.5-4.6-5.5-7 0-1.7 1.5-2.6 5.5-2.6s5.5.9 5.5 2.6c0 2.4-1.6 5-5.5 7z"
+        fill="currentColor"
+      />
+      <path d="M12 9V6.4M12 9 9.2 7M12 9l2.8-2" />
     </>
   ),
 } as const satisfies Record<string, ReactNode>;

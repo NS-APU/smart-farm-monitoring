@@ -44,7 +44,7 @@ describe('listPeriodGuidance（期間が必要なときの案内）', () => {
   it('「問題あり」を指定したときは、期間（31 日以内）と、多いときは期間を狭める案内。それ以外は、並べ替え・検索の案内', () => {
     expect(listPeriodGuidance({ problemOnly: true })).toBe(PROBLEM_LIST_PERIOD_GUIDANCE);
     expect(PROBLEM_LIST_PERIOD_GUIDANCE).toBe(
-      '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください',
+      '「問題あり」の絞り込みは、期間（31 日以内）を指定してください。多いときは、期間を狭めてください。',
     );
     expect(listPeriodGuidance({ problemOnly: false })).toBe(LIST_PERIOD_GUIDANCE);
     expect(listPeriodGuidance({})).toBe(LIST_PERIOD_GUIDANCE);
@@ -73,6 +73,6 @@ describe('checkListPeriod（期間の判定）', () => {
   });
 
   it('案内の文言に、31 日を含む', () => {
-    expect(LIST_PERIOD_GUIDANCE).toBe('並べ替え・検索は、期間（31 日以内）を指定してください');
+    expect(LIST_PERIOD_GUIDANCE).toBe('並べ替え・検索は、期間（31 日以内）を指定してください。');
   });
 });

@@ -1,6 +1,7 @@
 /**
  * SC-14 ユーザー（UC-14。FR-9.4）。ユーザーの一覧（最終ログイン日時を含む）・登録・編集・削除（確認を求める）。
- * ユーザーIDは一意（重複はエラー）。パスワードは、8文字以上で英大文字・英小文字・数字を含む（変更する場合のみ入力）。
+ * ユーザーIDは一意（重複はエラー）。パスワードは、8文字以上で英大文字・英小文字・数字を含む。登録のときに決め、変更は、専用のダイアログで行う。
+ * 修正できるのは、ユーザー名とロールだけ。
  * ユーザーを管理する権限（user:manage）が必要。ログイン中のユーザー自身は削除できない。
  */
 
@@ -14,6 +15,7 @@ import {
 import { createUser, deleteUser, listUsers, updateUser } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { ConfirmDialog, Field, FormError, PermissionNotice } from '../components/form-controls.tsx';
+import { PasswordChangeDialog } from '../components/password-change-dialog.tsx';
 import { PasswordInput } from '../components/password-input.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
@@ -43,13 +45,21 @@ function UserForm(props: UserFormProps): ReactNode {
   const [userId, setUserId] = useState(user?.userId ?? '');
   const [userName, setUserName] = useState(user?.userName ?? '');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState(user?.role ?? props.roles[0]?.roleId ?? '');
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const errors = { ...clientErrors, ...submit.fieldErrors };
+  // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
+  const confirmMismatch =
+    user === undefined && confirmPassword !== '' && password !== confirmPassword;
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
     if (user === undefined) {
+      if (password !== confirmPassword) {
+        // 登録のボタンは、押せない（Enter キーなど、ほかの経路でも、送らない）
+        return;
+      }
       const parsed = UserCreateRequestSchema.safeParse({ userId, userName, password, role });
       if (!parsed.success) {
         setClientErrors(fieldErrorsOfZod(parsed.error));
@@ -61,15 +71,12 @@ function UserForm(props: UserFormProps): ReactNode {
         setUserId('');
         setUserName('');
         setPassword('');
+        setConfirmPassword('');
         props.onDone(TEXT.created);
       }
       return;
     }
-    const parsed = UserUpdateRequestSchema.safeParse({
-      userName,
-      role,
-      ...(password === '' ? {} : { password }),
-    });
+    const parsed = UserUpdateRequestSchema.safeParse({ userName, role });
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;
@@ -81,7 +88,7 @@ function UserForm(props: UserFormProps): ReactNode {
     }
   }
 
-  const title = user === undefined ? TEXT.add : `${user.userName}を${MESSAGES.form.edit}`;
+  const title = user === undefined ? TEXT.add : TEXT.editTitle;
   return (
     <form
       className="inline-form"
@@ -92,7 +99,7 @@ function UserForm(props: UserFormProps): ReactNode {
         void handleSubmit(event);
       }}
     >
-      <div className="form-grid">
+      <div className="form-stack">
         {user === undefined ? (
           <Field label={TEXT.userId} name="userId" error={errors.userId} required>
             {(control) => (
@@ -118,24 +125,6 @@ function UserForm(props: UserFormProps): ReactNode {
             />
           )}
         </Field>
-        <Field
-          label={TEXT.password}
-          name="password"
-          error={errors.password}
-          hint={user === undefined ? TEXT.passwordHint : TEXT.passwordEditHint}
-          required={user === undefined}
-        >
-          {(control) => (
-            <PasswordInput
-              {...control}
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
-            />
-          )}
-        </Field>
         <Field label={TEXT.role} name="role" error={errors.role} required>
           {(control) => (
             <select
@@ -154,10 +143,52 @@ function UserForm(props: UserFormProps): ReactNode {
             </select>
           )}
         </Field>
+        {user === undefined ? (
+          <Field
+            label={TEXT.password}
+            name="password"
+            error={errors.password}
+            hint={TEXT.passwordHint}
+            required
+          >
+            {(control) => (
+              <PasswordInput
+                {...control}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        ) : null}
+        {user === undefined ? (
+          <Field
+            label={TEXT.confirmPassword}
+            name="confirmPassword"
+            error={confirmMismatch ? TEXT.confirmMismatch : errors.confirmPassword}
+            required
+          >
+            {(control) => (
+              <PasswordInput
+                {...control}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        ) : null}
       </div>
       <FormError message={submit.formMessage} />
       <div className="form-actions">
-        <button type="submit" disabled={submit.busy}>
+        <button
+          type="submit"
+          disabled={submit.busy || (user === undefined && password !== confirmPassword)}
+        >
           {user === undefined ? TEXT.addSubmit : MESSAGES.form.save}
         </button>
         <button type="button" className="button-secondary" onClick={props.onCancel}>
@@ -178,6 +209,8 @@ export function UsersPage(): ReactNode {
   );
   const { data, error, reload } = usePolling(fetchList);
   const [editing, setEditing] = useState<PublicUser | undefined>(undefined);
+  // パスワードの変更のダイアログ（自分の行は、自分のパスワード。ほかの行は、管理者による変更）
+  const [changingPassword, setChangingPassword] = useState<PublicUser | undefined>(undefined);
   // 登録のダイアログ
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<PublicUser | undefined>(undefined);
@@ -185,6 +218,7 @@ export function UsersPage(): ReactNode {
 
   function done(message: string): void {
     setEditing(undefined);
+    setChangingPassword(undefined);
     setAdding(false);
     setNotice(message);
     reload();
@@ -250,6 +284,16 @@ export function UsersPage(): ReactNode {
                     </button>
                     <button
                       type="button"
+                      className="button-secondary"
+                      onClick={() => {
+                        setNotice(undefined);
+                        setChangingPassword(item);
+                      }}
+                    >
+                      {TEXT.changePassword}
+                    </button>
+                    <button
+                      type="button"
                       className="button-danger-outline"
                       disabled={item.userId === me?.userId}
                       onClick={() => {
@@ -295,7 +339,7 @@ export function UsersPage(): ReactNode {
       </section>
       {canManage && data !== undefined && editing !== undefined ? (
         <Modal
-          title={`${editing.userName}を${MESSAGES.form.edit}`}
+          title={TEXT.editTitle}
           testId="user-edit-dialog"
           onClose={() => {
             setEditing(undefined);
@@ -328,6 +372,15 @@ export function UsersPage(): ReactNode {
             }}
           />
         </Modal>
+      ) : null}
+      {canManage && changingPassword !== undefined ? (
+        <PasswordChangeDialog
+          target={changingPassword.userId === me?.userId ? undefined : changingPassword}
+          onClose={() => {
+            setChangingPassword(undefined);
+          }}
+          onDone={done}
+        />
       ) : null}
       {deleting === undefined ? null : (
         <ConfirmDialog

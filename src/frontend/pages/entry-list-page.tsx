@@ -11,7 +11,11 @@ import {
   MANUAL_INPUT_CATEGORIES,
   findItemDefinition,
 } from '@smart-farm/shared/constants/items';
-import { MANUAL_ENTRY_SORT_KEYS } from '@smart-farm/shared/constants/sorting';
+import {
+  MANUAL_ENTRY_SORT_KEYS,
+  type ManualEntrySortKey,
+  type SortDirection,
+} from '@smart-farm/shared/constants/sorting';
 import { formatThreshold } from '@smart-farm/shared/criteria-text';
 import type { ManualEntry, ManualEntrySaveResponse } from '@smart-farm/shared/schemas/manual-entry';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
@@ -35,6 +39,7 @@ import {
 } from '../components/filter-controls.tsx';
 import { equipmentOptionLabel } from '../components/equipment-options.ts';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { userLabel } from '../lib/user-label.ts';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -113,6 +118,9 @@ export function EntryListPage(): ReactNode {
   const from = query.get('from');
   const to = query.get('to');
   const { sort, direction } = readSortParams(query, MANUAL_ENTRY_SORT_KEYS, 'observedAt');
+  // PC 画面は、列ヘッダーで並べ替える（狭い幅は、一覧の上の選択）
+  const wide = useWideTable();
+  const current = { sort, direction };
   const paging = useCursorPaging(
     [keyword, category, equipmentId, from, to, sort, direction].join('|'),
   );
@@ -156,6 +164,26 @@ export function EntryListPage(): ReactNode {
     }
   }
 
+  /** 列ヘッダー。PC 画面は、押して並べ替える。狭い幅は、見出しだけ（表は、カード表示）。 */
+  const sortHeader = (
+    key: ManualEntrySortKey,
+    label: string,
+    defaultDirection: SortDirection,
+  ): ReactNode =>
+    wide ? (
+      <SortableHeader
+        label={label}
+        sortKey={key}
+        current={current}
+        defaultDirection={defaultDirection}
+        onSort={(next) => {
+          query.set({ sort: next.sort, direction: next.direction });
+        }}
+      />
+    ) : (
+      <th scope="col">{label}</th>
+    );
+
   let body: ReactNode;
   if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
@@ -172,15 +200,15 @@ export function EntryListPage(): ReactNode {
   } else {
     body = (
       <>
-        <div className="table-scroll">
+        <ListTableFrame>
           <table className="data-table card-table entry-table">
             <thead>
               <tr>
-                <th scope="col">{TEXT.observedAt}</th>
+                {sortHeader('observedAt', TEXT.observedAt, 'desc')}
                 <th scope="col">{TEXT.equipment}</th>
-                <th scope="col">{TEXT.category}</th>
+                {sortHeader('category', TEXT.category, 'asc')}
                 <th scope="col">{TEXT.values}</th>
-                <th scope="col">{TEXT.enteredBy}</th>
+                {sortHeader('enteredBy', TEXT.enteredBy, 'asc')}
                 <th scope="col">{TEXT.note}</th>
                 {showActions ? <th scope="col">{TEXT.actions}</th> : null}
               </tr>
@@ -247,7 +275,7 @@ export function EntryListPage(): ReactNode {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListTableFrame>
         <Pager
           pageNumber={paging.pageNumber}
           hasPrevious={paging.hasPrevious}
@@ -269,15 +297,6 @@ export function EntryListPage(): ReactNode {
     <div className="entry-list-page">
       <div className="page-head">
         <h1>{TEXT.title}</h1>
-        <p className="page-meta">
-          <Link to={PATHS.dataEntry}>{TEXT.goEntry}</Link>
-          {canReadAudit ? (
-            <>
-              <span className="meta-separator">|</span>
-              <Link to={PATHS.dataEntryHistory}>{TEXT.goHistory}</Link>
-            </>
-          ) : null}
-        </p>
       </div>
       <p className="muted">{TEXT.lead}</p>
       <p className="muted" data-testid="entries-keyword-note">
@@ -339,22 +358,29 @@ export function EntryListPage(): ReactNode {
               query.set({ to: value });
             }}
           />
-          <SelectFilter
-            label={MESSAGES.form.sort}
-            value={sort}
-            options={MANUAL_ENTRY_SORT_KEYS.map((value) => ({ value, label: SORT_LABELS[value] }))}
-            onChange={(value) => {
-              query.set({ sort: value });
-            }}
-          />
-          <SelectFilter
-            label={MESSAGES.form.direction}
-            value={direction}
-            options={DIRECTION_OPTIONS}
-            onChange={(value) => {
-              query.set({ direction: value });
-            }}
-          />
+          {wide ? null : (
+            <>
+              <SelectFilter
+                label={MESSAGES.form.sort}
+                value={sort}
+                options={MANUAL_ENTRY_SORT_KEYS.map((value) => ({
+                  value,
+                  label: SORT_LABELS[value],
+                }))}
+                onChange={(value) => {
+                  query.set({ sort: value });
+                }}
+              />
+              <SelectFilter
+                label={MESSAGES.form.direction}
+                value={direction}
+                options={DIRECTION_OPTIONS}
+                onChange={(value) => {
+                  query.set({ direction: value });
+                }}
+              />
+            </>
+          )}
         </FilterPanel>
       </section>
 

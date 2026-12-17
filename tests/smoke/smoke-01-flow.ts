@@ -139,8 +139,7 @@ async function deleteSmokeEntry(
     'screen',
     {
       act: async () => {
-        await menuLink(page, 'データ入力').click();
-        await page.getByRole('link', { name: '入力済みデータの一覧へ' }).click();
+        await menuLink(page, '入力済みデータ一覧').click();
         await page.getByLabel('キーワード').fill('スモークテスト');
       },
       respond: async () => {

@@ -1,10 +1,9 @@
 /**
- * 閲覧の割り当て（ハウスごと）の操作（設備管理 SC-10。ADR-0013）。ハウスの行の「閲覧できるユーザー」の列に、割り当てた
- * 一般ユーザーを示し、「閲覧の割り当て」のボタンで、そのハウスを閲覧できる一般ユーザーを選んで、保存する（ハウス側から、
+ * 閲覧の割り当て（ハウスごと）の操作（設備管理 SC-10。ADR-0013）。ハウスの行の「閲覧設定」のボタンで、そのハウスを閲覧できる一般ユーザーを選んで、保存する（ハウス側から、
  * 一般ユーザーを個別に割り当てる）。また、閲覧できるハウスがない一般ユーザーへの案内（ダッシュボード・データ入力）。
  */
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { jsonResponse } from '../../support/frontend.ts';
 import {
@@ -50,7 +49,7 @@ async function houseRow(): Promise<HTMLElement> {
 }
 
 async function openPanel(): Promise<HTMLElement> {
-  fireEvent.click(within(await houseRow()).getByRole('button', { name: '閲覧の割り当て' }));
+  fireEvent.click(within(await houseRow()).getByRole('button', { name: '閲覧設定' }));
   return screen.findByTestId('facility-access');
 }
 
@@ -62,31 +61,16 @@ beforeEach(() => {
 });
 
 describe('閲覧の割り当て（設備管理のハウスの行）', () => {
-  it('ハウスの行に、閲覧できるユーザーを示す。ロボット・センサーの行には、示さない', async () => {
+  it('一覧に、「閲覧できるユーザー」の列はない。ハウスの行にだけ「閲覧設定」のボタンがあり、ロボット・センサーの行にはない', async () => {
     renderApp('/settings/equipment', routes());
 
-    await waitFor(() => {
-      expect(rowOf('HOUSE-01').textContent).toContain('一般ユーザーA');
-    });
-    expect(rowOf('HOUSE-01').textContent).not.toContain('一般ユーザーB');
-    expect(rowOf('ROBOT-01').textContent).not.toContain('一般ユーザー');
-    expect(within(rowOf('ROBOT-01')).queryByRole('button', { name: '閲覧の割り当て' })).toBeNull();
-  });
+    await houseRow();
 
-  it('割り当てがないハウスは「なし」', async () => {
-    renderApp(
-      '/settings/equipment',
-      routes({
-        'GET /facility-access': () =>
-          jsonResponse(
-            table({ facilities: [{ facilityId: 'HOUSE-01', name: 'ハウス1', userIds: [] }] }),
-          ),
-      }),
-    );
-
-    await waitFor(() => {
-      expect(rowOf('HOUSE-01').textContent).toContain('なし');
-    });
+    expect(screen.queryByRole('columnheader', { name: '閲覧できるユーザー' })).toBeNull();
+    expect(rowOf('HOUSE-01').textContent).not.toContain('一般ユーザー');
+    expect(within(rowOf('HOUSE-01')).getByRole('button', { name: '閲覧設定' })).toBeDefined();
+    expect(within(rowOf('HOUSE-01')).queryByRole('button', { name: '閲覧の割り当て' })).toBeNull();
+    expect(within(rowOf('ROBOT-01')).queryByRole('button', { name: '閲覧設定' })).toBeNull();
   });
 
   it('ボタンで、そのハウスを閲覧できる一般ユーザーを選ぶダイアログが開く。割り当て済みのユーザーは、チェック済み', async () => {
@@ -94,8 +78,10 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
 
     const panel = await openPanel();
 
-    // ダイアログの名前（見出し）が、ハウス名を含む
-    expect(screen.getByRole('dialog', { name: /ハウス1/ })).toBeDefined();
+    // ダイアログのタイトルは「閲覧設定」。対象のハウスは、先頭に「ハウス: {ハウス名}」で示す
+    expect(screen.getByRole('dialog', { name: '閲覧設定' })).toBeDefined();
+    expect(within(panel).getByTestId('facility-access-target').textContent).toBe('ハウス: ハウス1');
+    expect(panel.firstElementChild).toBe(within(panel).getByTestId('facility-access-target'));
     expect(checkbox('一般ユーザーA').checked).toBe(true);
     expect(checkbox('一般ユーザーB').checked).toBe(false);
     expect(
@@ -126,6 +112,8 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent),
     ).toEqual(['閲覧', 'ユーザーID', 'ユーザー名']);
+    // ユーザーの表は、スクロール枠（最大の高さは CSS）に入る
+    expect(table.closest('.access-scroll')).not.toBeNull();
     const rows = within(panel).getAllByTestId('facility-access-row');
     expect(rows.map((row) => row.getAttribute('data-user-id'))).toEqual(['general-1', 'general-2']);
     expect(rows[0]?.textContent).toContain('一般ユーザーA');
@@ -139,7 +127,7 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
     fireEvent.click(checkbox('一般ユーザーB'));
 
     fireEvent.click(requireElement(document.querySelector('.modal-backdrop')));
-    expect(screen.getByRole('dialog', { name: /ハウス1/ })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: '閲覧設定' })).toBeDefined();
     expect(checkbox('一般ユーザーB').checked).toBe(true);
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -154,7 +142,7 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('チェックを変えて保存すると、そのハウスの全ユーザー（置き換え）を送り、保存した旨を示し、パネルを閉じて、行の表示も新しくなる', async () => {
+  it('チェックを変えて保存すると、そのハウスの全ユーザー（置き換え）を送り、保存した旨を示し、パネルを閉じる。開き直すと、保存した割り当てで開く', async () => {
     let saved = false;
     const { calls } = renderApp(
       '/settings/equipment',
@@ -193,9 +181,10 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
       userIds: ['general-1', 'general-2'],
     });
     expect(screen.queryByTestId('facility-access')).toBeNull();
-    await waitFor(() => {
-      expect(rowOf('HOUSE-01').textContent).toContain('一般ユーザーB');
-    });
+    // 開き直すと、保存した割り当てで開く
+    await openPanel();
+    expect(checkbox('一般ユーザーA').checked).toBe(true);
+    expect(checkbox('一般ユーザーB').checked).toBe(true);
   });
 
   it('チェックを外して、もとに戻すと、変更なし（保存ボタンは無効）。「閉じる」で、保存せずに閉じる', async () => {
@@ -245,15 +234,14 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
     );
   });
 
-  it('割り当ての取得に失敗しても、設備の一覧は表示する（列には、取得できない旨を示す）', async () => {
+  it('割り当ての取得に失敗しても、設備の一覧は表示する', async () => {
     renderApp(
       '/settings/equipment',
       routes({ 'GET /facility-access': () => errorBody(500, 'INTERNAL_ERROR', '取得できません') }),
     );
 
-    await waitFor(() => {
-      expect(rowOf('HOUSE-01').textContent).toContain('取得できません');
-    });
+    await houseRow();
+
     expect(screen.getAllByTestId('equipment-row').length).toBeGreaterThan(1);
   });
 
@@ -265,7 +253,7 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
     await houseRow();
 
     expect(screen.queryByRole('columnheader', { name: '閲覧できるユーザー' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '閲覧の割り当て' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '閲覧設定' })).toBeNull();
     expect(callsOf(calls, 'GET', '/facility-access')).toHaveLength(0);
   });
 
@@ -274,7 +262,7 @@ describe('閲覧の割り当て（設備管理のハウスの行）', () => {
 
     await screen.findByTestId('permission-notice');
 
-    expect(screen.queryByRole('button', { name: '閲覧の割り当て' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '閲覧設定' })).toBeNull();
   });
 });
 
@@ -320,7 +308,7 @@ describe('閲覧できるハウスがない一般ユーザーへの案内', () =
     );
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.queryByText(/閲覧できるハウスが割り当てられていません/)).toBeNull();
   });

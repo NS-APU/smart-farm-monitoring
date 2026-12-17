@@ -15,9 +15,9 @@
 
 - UI を持たないユースケースのため、連携キューに積まれたデータを、連携ジョブ JB-03（`POST /api/v1/dev/jobs/JB-03/run`）で送信し、結果を、SC-11 の連携の状況（取り込みの画面 `/settings/ingestion` の連携の欄）と、開発用 API（連携キューの件数 `GET /federation/logs` の `queue`、連携の結果の一覧 `GET /federation/logs?limit=100`、モックが受け取った内容 `GET /dev/mocks/federation/received`）で確認する。農業情報基盤の停止（DOWN）・拒否（REJECT）・遅延（SLOW）・復旧（UP）は、`PUT /dev/mocks/federation` で再現する。
 - 基本フロー（連携対象を送り、結果を記録する）は E11-001〜E11-003。連携対象の内容（生データ・派生データ、人手入力の修正・削除、1 回の送信の上限 100 件）は E11-004〜E11-006。代替フロー「農業情報基盤が停止している場合は、連携を保留し、他の UC は継続する」は E11-007〜E11-009。拒否（失敗）と再送の間隔、応答の遅延は E11-010〜E11-012。UC をまたぐシナリオは E11-013。
-- 共通の前提: 各テストの最初に `prepareApp(request)`（ファイルサーバーのモックを空にし、`POST /dev/reset` でデモの設備 HOUSE-01・ROBOT-01・SENSOR-01 を投入し、サーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する）。
-- 補助の `produceData`: 連携対象のデータを用意する。ロボットの取り込み元 `robot` に `robot.json`（0.5 時間前、harvestCount 10 の 1 件）、環境センサーの取り込み元 `environment-sensor` に `sensor.csv`（0.5 時間前、温度 40℃・湿度 60・照度 30000・CO2 900 の 1 行）を置き、`POST /ingestion/robot/run`・`POST /ingestion/environment-sensor/run` で取り込み、手動入力（`POST /manual-entries`、設備 ROBOT-01、カテゴリ FAILURE、1 時間前、failureCount 1・recoveryMinutes 30）を登録する。評価結果（派生データ）も、連携キューに積まれる。
-- 補助の `openStatus`: ブラウザの時計を固定し、`/settings/ingestion` を開き、連携の欄（`federation-section`）が表示されるのを待つ。連携キューの件数は、`queue-{PENDING|SENT|FAILED|HELD}` の `strong` で確認する。連携の結果の行は `federation-log-row`。
+- 共通の前提: 各テストの最初に `prepareApp(request)`（`POST /dev/reset` でデモの設備 HOUSE-01・ROBOT-01・SENSOR-01 を投入し、サーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する。ファイルサーバーには触れない）。ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`）で、`placeFile` が、最初に使うときに、空にして、設備ごとの接続を保存する。
+- 補助の `produceData`: 連携対象のデータを用意する。ファイルサーバーに、ロボットの取り込み元 `robot` の `robot.json`（0.5 時間前、harvestCount 10 の JSON のスナップショット 1 つ）、環境センサーの取り込み元 `environment-sensor` の `sensor.json`（0.5 時間前、温度 40℃・湿度 60・照度 30000・CO2 900 の JSON のスナップショット 1 つ）を、`placeFile` で置き（`placeFile` は、その種別の最初の設備のファイルのパスを `/<取り込み元>/<ファイル名>` にし、ファイルサーバーへの接続を保存する）、`POST /ingestion/robot/run`・`POST /ingestion/environment-sensor/run` で取り込み、手動入力（`POST /manual-entries`、設備 ROBOT-01、カテゴリ FAILURE、1 時間前、failureCount 1・recoveryMinutes 30）を登録する。評価結果（派生データ）も、連携キューに積まれる。
+- 補助の `openStatus`: ブラウザの時計を固定し、`/settings/ingestion` を開き、連携の欄（`federation-section`）が表示されるのを待つ。連携先の設定は、補助 `openFederationSettings`（「連携先の設定」ボタンを押し、ダイアログの設定が読み込まれるのを待つ）で開く。連携キューの件数は、`queue-{PENDING|SENT|FAILED|HELD|EXPIRED}` の `strong` で確認する。連携の結果の行は `federation-log-row`。
 
 ## テスト詳細
 
@@ -45,11 +45,10 @@
 
 - 検証内容: スケジューラの tick で、連携が送信される。
 - 前提: `prepareApp`、`produceData`。
-- 操作: `POST /dev/scheduler/tick` を呼ぶ。
-- 期待結果: モックが受け取った件数が 1 件以上。（「5 分ごと」の間隔の確認はない）
-- 観点: 通常ケース（定期の経路）
+- 操作: `POST /dev/scheduler/tick` を呼ぶ。時計を 4 分進めて、tick を呼ぶ。さらに 1 分進めて（合計 5 分）、tick を呼ぶ。
+- 期待結果: 1 回目の tick の応答の `executed` に `JB-03` を含み、モックが受け取った件数が 1 件以上。4 分後の tick の `executed` は `JB-03` を含まない。5 分後の tick の `executed` は `JB-03` を含む。
+- 観点: 通常ケース（定期の経路）と、境界値（5 分の前後（4 分・5 分））
 - データ: produceData の内容
-- 追加の検証: 5分ごと: 4分後は実行せず、5分後に実行
 
 ### 連携対象の内容: 生データ（ロボット・環境センサー・人手入力）と、派生データ（メトリクス・診断結果・推奨アクション）
 
@@ -66,7 +65,7 @@
 
 - 検証内容: 人手入力の修正と削除が、生データとして連携される。
 - 前提: `prepareApp`。手動入力（カテゴリ SAFETY、3 時間前、emergencyStopCount 1）を登録し、JB-03 を実行。その時点の受け取り件数を記録。
-- 操作: `PUT /manual-entries/{ID}`（設備 ROBOT-01、SAFETY、3 時間前、emergencyStopCount 2）で修正（応答 200）。`DELETE /manual-entries/{ID}`（応答 204）。JB-03 を実行する。
+- 操作: `PUT /manual-entries/{ID}`（設備 ROBOT-01、SAFETY、3 時間前、emergencyStopCount 2）で修正（応答 200）。`DELETE /manual-entries/{ID}`（応答 200）。JB-03 を実行する。
 - 期待結果: 記録後に受け取った項目のうち、`targetRef` が `manual-entry#{ID}` のものが 2 件。1 件目の payload の `observations` に、`emergencyStopCount`（値 1、`isDeleted: true`）と（値 2、`isDeleted: false`）を含む。2 件目の payload の `observations` が、`emergencyStopCount`（値 2、`isDeleted: true`）の 1 件のみ。
 - 観点: 修正・削除
 - データ: emergencyStopCount 1 → 2 → 削除
@@ -124,11 +123,10 @@
 
 - 検証内容: 再送の間隔の境界での、再送の有無（連携の結果の記録の件数の増減）。
 - 前提: `prepareApp`。federation を DOWN にし、`produceData`。
-- 操作: JB-03 を実行 → 記録件数 1。時計を 4 分進めて JB-03 → 記録件数 1。1 分進めて（合計 5 分）JB-03 → 2。9 分進めて（合計 14 分）JB-03 → 2。1 分進めて（合計 15 分）JB-03 → 3。
-- 期待結果: 連携の結果の記録の件数（`GET /federation/logs?limit=100` の `items` の数）が、順に 1、1、2、2、3。
-- 観点: 境界値（5 分の前後（4 分・5 分）、10 分の前後（14 分・15 分））。20 分の間隔の確認はない
+- 操作: JB-03 を実行 → 記録件数 1。時計を 4 分進めて JB-03 → 記録件数 1。1 分進めて（合計 5 分）JB-03 → 2。9 分進めて（合計 14 分）JB-03 → 2。1 分進めて（合計 15 分）JB-03 → 3。19 分進めて（合計 34 分）JB-03 → 3。1 分進めて（合計 35 分）JB-03 → 4。
+- 期待結果: 連携の結果の記録の件数（`GET /federation/logs?limit=100` の `items` の数）が、順に 1、1、2、2、3、3、4。
+- 観点: 境界値（5 分の前後（4 分・5 分）、10 分の前後（14 分・15 分）、20 分の前後（34 分・35 分））
 - データ: federation DOWN、produceData の内容
-- 追加の検証: 3回目の失敗後の 20 分の境界
 
 **E11-012 農業情報基盤の応答が遅くても（遅延）、連携は成功する（待たずに、時計だけが進む）**
 
@@ -144,8 +142,8 @@
 **E11-013 異常なセンサーデータを取り込んで通知が作られ、農業情報基盤の停止中は保留し、復旧後に、評価結果を含めて送られ、連携の状況に反映される**
 
 - 検証内容: UC-09 → UC-10 → UC-11 → UC-16 の一連（1 人の利用者、E2E のユーザー）。
-- 前提: `prepareApp`。federation を DOWN にし、`environment-sensor` に `sensor.csv`（0.5 時間前、温度 40℃・湿度 60・照度 30000・CO2 900）を置く。ブラウザの時計を固定。
-- 操作（利用者の切替はなく、E2E のユーザーのみ）: (1) `/settings/ingestion` で、環境センサーデータの「即時取得」を押す（UC-09）。(2) `/notifications` を開く（UC-10）。(3) JB-03 を実行し（UC-11。停止中）、`/settings/ingestion` を開いて「最新の状況を読み込む」を押す（UC-16）。(4) federation を UP に戻し、時計を 6 分進めて JB-03 を実行し、「最新の状況を読み込む」を押す。
+- 前提: `prepareApp`。federation を DOWN にし、`environment-sensor` に `sensor.json`（0.5 時間前、温度 40℃・湿度 60・照度 30000・CO2 900 の JSON のスナップショット 1 つ）を `placeFile` で置く。ブラウザの時計を固定。
+- 操作（利用者の切替はなく、E2E のユーザーのみ）: (1) `/settings/ingestion` で、環境センサーデータのタブで「すべての設備を即時取得」を押す（UC-09）。(2) `/notifications` を開く（UC-10）。(3) JB-03 を実行し（UC-11。停止中）、`/settings/ingestion` を開いて「最新の状況を読み込む」を押す（UC-16）。(4) federation を UP に戻し、時計を 6 分進めて JB-03 を実行し、「最新の状況を読み込む」を押す。
 - 期待結果: (1) 結果欄に「取得しました（成功）」。(2) 「環境適応性」の最初の通知の行が「異常」を含む。(3) 連携の結果の最新の行の結果が「保留」。(4) 最新の行の結果が「送信済み」、キューの HELD が「0」。モックが受け取った項目に、targetType `EVALUATION` と `OBSERVATION` の両方がある。
 - 観点: UC をまたぐ流れ（停止 → 保留 → 復旧 → 送信）
 - データ: 温度 40℃（0.5 時間前）。レイアウトの検査あり（shot）: `uc11-scenario`
@@ -157,7 +155,7 @@
 | ID | ファイル | グループ | テスト名 |
 | --- | --- | --- | --- |
 | E11-014 | `UC-11-federate-data.ts` | 代替フロー: 農業情報基盤が停止している場合は、連携を保留し、他のユースケースは影響を受けずに継続する | 停止が、破棄の期限（30 日）を過ぎて続くと、送れていない項目を破棄し、連携のログに「期限切れ」で記録して、通知する。復旧しても、破棄した項目は送らない |
-| E11-015 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先は書き込み専用） | モックの環境では、設定が使われない旨を示す。接続先・テナント名・context の URL を保存でき、接続先の値は、画面に表示しない |
-| E11-016 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先は書き込み専用） | 接続の確認: モックの環境では、確認できない旨を示す。不正な入力は、項目のエラーで保存しない |
-| E11-017 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先は書き込み専用） | 接続先が未設定のまま、連携を有効にして保存すると、エラーになる |
-| E11-018 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先は書き込み専用） | スマートフォン幅（375px）でも、設定の欄が、横にはみ出さない |
+| E11-015 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先の URL は、入力欄に表示する） | モックの環境では、設定が使われない旨を示す。設定は、ページに置かず、「連携先の設定」ボタンのダイアログで行う。項目は 1 行に 1 項目で、縦に並ぶ。接続先・テナント名・コンテキストのURL を保存でき（保存すると、ダイアログを閉じ、結果をページに示す）、開き直すと、保存した接続先の URL が、伏字にならず、入力欄に表示される。ページ（ダイアログの外）には、URL を出さない |
+| E11-016 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先の URL は、入力欄に表示する） | 接続の確認: モックの環境では、確認できない旨を示す。不正な入力は、項目のエラーで保存しない |
+| E11-017 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先の URL は、入力欄に表示する） | 接続先が未設定のまま、連携を有効にして保存すると、エラーになる |
+| E11-018 | `UC-11-federate-data.ts` | 連携先の設定（SC-11。ADR-0024。接続先の URL は、入力欄に表示する） | スマートフォン幅（375px）でも、設定の欄が、横にはみ出さない |

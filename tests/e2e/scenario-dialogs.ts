@@ -35,7 +35,7 @@ test.describe('ダイアログの操作（ハウス・設備の登録）', () =>
     await opener.click();
 
     await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page)).toHaveAccessibleName('ハウスを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ハウスの登録');
     await expect(dialog(page).getByLabel('設備ID')).toBeFocused();
     await expect(page.locator('body')).toHaveClass(/modal-open/);
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
@@ -100,11 +100,11 @@ test.describe('ダイアログの操作（ハウス・設備の登録）', () =>
     await dialog(page).getByRole('button', { name: '登録する' }).click();
 
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.getByTestId('equipment-notice')).toHaveText('登録しました');
+    await expect(page.getByTestId('equipment-notice')).toHaveText('登録しました。');
     await expect(page.getByTestId('equipment-row').filter({ hasText: 'HOUSE-NEW' })).toBeVisible();
 
     await page.getByRole('button', { name: 'ロボット・環境センサーの登録' }).click();
-    await expect(dialog(page)).toHaveAccessibleName('ロボット・環境センサーを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ロボット・環境センサーの登録');
     await expect(dialog(page).getByLabel('種別')).toBeFocused();
   });
 
@@ -122,7 +122,7 @@ test.describe('ダイアログの操作（ハウス・設備の登録）', () =>
     await expect(dialog(page).getByLabel('名称')).toHaveValue('名前だけ');
   });
 
-  test('修正も、ダイアログ（名前は、種別と設備 ID を含む）。キャンセルで閉じる', async ({
+  test('修正も、ダイアログ（題名は、種別ごとの「ロボットの修正」など）。キャンセルで閉じる', async ({
     page,
   }) => {
     await openEquipment(page);
@@ -133,7 +133,7 @@ test.describe('ダイアログの操作（ハウス・設備の登録）', () =>
       .getByRole('button', { name: '修正' })
       .click();
 
-    await expect(dialog(page)).toHaveAccessibleName(/ロボット（ROBOT-01）を修正/);
+    await expect(dialog(page)).toHaveAccessibleName('ロボットの修正');
     await dialog(page).getByRole('button', { name: 'キャンセル' }).click();
     await expect(dialog(page)).toHaveCount(0);
   });
@@ -151,16 +151,18 @@ test.describe('ユーザー・ステータスコードの登録も、ダイア�
     await goToMenu(page, 'ユーザー');
     const addUser = page.getByRole('button', { name: 'ユーザーの登録' });
     await addUser.click();
-    await expect(dialog(page)).toHaveAccessibleName('ユーザーを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ユーザーの登録');
     await expect(dialog(page).getByLabel('ユーザーID')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
     await expect(addUser).toBeFocused();
 
-    await goToMenu(page, 'ステータスコード');
+    // ステータスコードは、収穫速度の判断基準の編集の画面の中の区画
+    await page.goto('/viewpoints/harvestSpeed/criteria');
+    await expect(page.getByTestId('status-codes-section')).toBeVisible();
     const addCode = page.getByRole('button', { name: 'ステータスコードの登録' });
     await addCode.click();
-    await expect(dialog(page)).toHaveAccessibleName('ステータスコードを登録');
+    await expect(dialog(page)).toHaveAccessibleName('ステータスコードの登録');
     await expect(dialog(page).getByLabel('コード値')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);

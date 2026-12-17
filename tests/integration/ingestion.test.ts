@@ -1017,11 +1017,11 @@ describe('取り込みの実行の制御・設定', () => {
     context.files.faults.set({ mode: 'DOWN' });
     const ng = await context.container.ingestionService.testEquipmentConnection(ROBOT_ID);
 
-    expect(ok).toEqual({ ok: true, message: '接続できました' });
+    expect(ok).toEqual({ ok: true, message: '接続できました。' });
     expect(ng.ok).toBe(false);
     // HTTP の停止（接続できない）は、理由が分かる失敗として、固定の理由を示す。接続先（ホスト・ポート）・ファイルのパスは含めない
     expect(ng.message).toBe(
-      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください',
+      '接続できませんでした（ファイルサーバーに接続できません）。接続先と認証情報の設定を確認してください。',
     );
     expect(ng.message).not.toContain('127.0.0.1');
     expect(ng.message).not.toContain(String(context.files.server.port));
@@ -1090,7 +1090,7 @@ describe('取り込みの実行の制御・設定', () => {
     expect(logs.items).toHaveLength(0);
   });
 
-  it('無効にした取り込み元は、スケジューラから実行しない', async () => {
+  it('自動取り込みを無効にした設備は、スケジューラから実行しない（有効な設備のある取り込み元だけ動く）', async () => {
     const context = await setup();
     // HTTP は、ファイルを持つ設備がある取り込み元だけが、実行の対象になる
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
@@ -1098,10 +1098,12 @@ describe('取り込みの実行の制御・設定', () => {
       'environment-sensor',
       'environment-sensor/sensor-sample-001.json',
     );
-    const sources = await context.container.ingestionSettings.listSources();
-    await context.container.ingestionSettings.saveSources(
-      sources.map((source) => ({ ...source, isEnabled: source.sourceId === 'robot' })),
-    );
+    const equipment = context.container.repositories.equipment;
+    for (const item of await equipment.list()) {
+      if (item.equipmentType === 'SENSOR') {
+        await equipment.save({ ...item, autoIngestEnabled: false });
+      }
+    }
 
     const summaries = await context.container.ingestionService.runDueSources();
 
@@ -1142,14 +1144,11 @@ describe('取り込みの実行の制御・設定', () => {
     if (robotSource === undefined) {
       throw new Error('テストの前提');
     }
-    await context.container.ingestionSettings.saveSources([{ ...robotSource, isEnabled: false }]);
+    await context.container.ingestionSettings.saveSources([{ ...robotSource, profileId: 'saved' }]);
     const saved = await context.container.ingestionSettings.listSources();
 
-    expect(defaults.map((source) => [source.sourceId, source.isEnabled])).toEqual([
-      ['robot', true],
-      ['environment-sensor', true],
-    ]);
-    expect(saved).toEqual([{ ...robotSource, isEnabled: false }]);
+    expect(defaults.map((source) => source.sourceId)).toEqual(['robot', 'environment-sensor']);
+    expect(saved).toEqual([{ ...robotSource, profileId: 'saved' }]);
   });
 });
 
@@ -1190,6 +1189,8 @@ describe('取り込みの境界（スタブのファイル取得）', () => {
       sourceName: 'ロボットデータ',
       reason: 'ファイルの一覧を取得できませんでした',
       failureKeys: ['LISTING:ファイルの一覧を取得できませんでした'],
+      // ファイルのパスを持つ設備がないため、失敗した設備はなし
+      equipmentIds: [],
     });
   });
 

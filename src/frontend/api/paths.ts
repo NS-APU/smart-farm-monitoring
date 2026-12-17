@@ -23,6 +23,9 @@ export const API_PATHS = {
   /** 設備ごとの接続（ADR-0026）。 */
   ingestionEquipmentConnection: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/connection`,
+  /** 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み。ADR-0031）。 */
+  ingestionEquipmentSettings: (equipmentId: string) =>
+    `/ingestion/equipment/${segment(equipmentId)}/settings`,
   ingestionEquipmentCredentials: (equipmentId: string) =>
     `/ingestion/equipment/${segment(equipmentId)}/credentials`,
   ingestionEquipmentTest: (equipmentId: string) =>

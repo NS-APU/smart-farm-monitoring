@@ -1,7 +1,7 @@
 /**
- * 連携先の設定（SC-11 の「農業情報基盤への連携」。UC-15。ADR-0024）。
- * 接続先は書き込み専用: 値は、表示しない（設定済みか・更新日時だけ）。入力して保存すると、上書きする。空のままなら、保存済みの接続先を保つ。
- * テナント名・context の URL・有効／無効を設定する。接続の確認は、読み取りだけを行い、成功か、理由だけを示す。
+ * 連携先の設定のダイアログ（SC-11 の「農業情報基盤への連携」から開く。UC-15。ADR-0024）。
+ * 項目は、1 行に 1 項目で縦に並べる。接続先の URL は、設定済みなら入力欄に表示する（伏字にしない）。変更して保存すると、上書きする。変更しなければ、送らない（保存済みの接続先を保つ）。空にして保存しても、保存済みの接続先を保つ。
+ * テナント名・コンテキストのURL・有効／無効を設定する。保存に成功したら、ダイアログを閉じる（結果は、呼び出し側のページに示す）。接続の確認は、読み取りだけを行い、成功か、理由だけを示す。
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
@@ -24,6 +24,7 @@ import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { Field, FormError } from './form-controls.tsx';
 import { formatDateTimeJst } from './format.ts';
+import { Modal } from './modal.tsx';
 import { ErrorView, LoadingView } from './state-views.tsx';
 import { ResultNotice } from './result-notice.tsx';
 
@@ -31,7 +32,7 @@ const TEXT = MESSAGES.ingestion.federationSettings;
 /** 設定の読み直しの間隔（ミリ秒）。設定は、まれにしか変わらないため、画面の更新（約 10 秒）より、長くする。 */
 const SETTINGS_REFRESH_MS = 60_000;
 
-interface OperationResult {
+export interface OperationResult {
   readonly ok: boolean;
   readonly text: string;
 }
@@ -44,9 +45,8 @@ function issueOf(schema: ZodType, value: unknown): string | undefined {
 
 function SettingsForm(props: {
   readonly data: FederationSettingsResponse;
-  /** 保存の結果の表示（設定が変わって、フォームが作り直されても、残す）。 */
-  readonly saved: OperationResult | undefined;
-  readonly onSaved: (result: OperationResult | undefined) => void;
+  /** 保存に成功したとき（ダイアログを閉じて、結果をページに示す）。 */
+  readonly onSaved: (result: OperationResult) => void;
   /** 保存の後に、設定を読み直す。 */
   readonly reload: () => void;
 }): ReactNode {
@@ -58,7 +58,7 @@ function SettingsForm(props: {
   const [tenant, setTenant] = useState(data.settings.tenant);
   const [contextUrl, setContextUrl] = useState(data.settings.contextUrl);
   const [enabled, setEnabled] = useState(data.settings.enabled);
-  const [endpoint, setEndpoint] = useState('');
+  const [endpoint, setEndpoint] = useState(data.endpoint.url ?? '');
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const [tested, setTested] = useState<OperationResult | undefined>(undefined);
   const errors = {
@@ -89,20 +89,21 @@ function SettingsForm(props: {
       found.contextUrl = contextIssue;
     }
     setClientErrors(found);
-    props.onSaved(undefined);
     if (Object.keys(found).length > 0) {
       return;
     }
     const result = await submit.run(() =>
       updateFederationSettings(api, {
         settings: { tenant, contextUrl: contextUrl.trim(), enabled },
-        ...(trimmedEndpoint === '' ? {} : { endpoint: trimmedEndpoint }),
+        // 変えていない接続先は、送らない（変更履歴に、更新として残さない）
+        ...(trimmedEndpoint === '' || trimmedEndpoint === (data.endpoint.url ?? '')
+          ? {}
+          : { endpoint: trimmedEndpoint }),
       }),
     );
     if (result.ok) {
-      setEndpoint('');
-      props.onSaved({ ok: true, text: TEXT.saved });
       props.reload();
+      props.onSaved({ ok: true, text: TEXT.saved });
     }
   }
 
@@ -136,7 +137,7 @@ function SettingsForm(props: {
       <p data-testid="federation-endpoint-status">
         {TEXT.endpointStatus}: {status}
       </p>
-      <div className="form-grid">
+      <div className="form-stack">
         <Field
           label={TEXT.endpoint}
           name="endpoint"
@@ -146,10 +147,10 @@ function SettingsForm(props: {
           {(control) => (
             <input
               {...control}
-              type="password"
               value={endpoint}
               readOnly={!canConfigure}
               autoComplete="off"
+              inputMode="url"
               onChange={(event) => {
                 setEndpoint(event.target.value);
               }}
@@ -225,20 +226,22 @@ function SettingsForm(props: {
           ) : null}
         </div>
       ) : null}
-      <ResultNotice message={props.saved?.text} testId="federation-settings-result" />
       <ResultNotice message={tested?.text} ok={tested?.ok} testId="federation-test-result" />
     </form>
   );
 }
 
-export function FederationSettingsPanel(): ReactNode {
+/** 連携先の設定のダイアログ。 */
+export function FederationSettingsDialog(props: {
+  readonly onClose: () => void;
+  /** 保存に成功したとき（呼び出し側が、ダイアログを閉じて、結果を示す）。 */
+  readonly onSaved: (result: OperationResult) => void;
+}): ReactNode {
   const { api } = useAuth();
   const fetchSettings = useCallback(() => getFederationSettings(api), [api]);
   const settings = usePolling(fetchSettings, SETTINGS_REFRESH_MS);
-  const [saved, setSaved] = useState<OperationResult | undefined>(undefined);
   return (
-    <div className="federation-settings" data-testid="federation-settings">
-      <h3>{TEXT.heading}</h3>
+    <Modal title={TEXT.heading} testId="federation-settings" onClose={props.onClose}>
       <p className="muted">{TEXT.lead}</p>
       {settings.error !== undefined ? (
         <ErrorView error={settings.error} onRetry={settings.reload} />
@@ -247,13 +250,12 @@ export function FederationSettingsPanel(): ReactNode {
       ) : (
         // サーバーの設定が変わったときは、フォームを作り直して、入力を合わせる
         <SettingsForm
-          key={`${settings.data.settings.tenant}|${settings.data.settings.contextUrl}|${String(settings.data.settings.enabled)}`}
+          key={`${settings.data.endpoint.url ?? ''}|${settings.data.settings.tenant}|${settings.data.settings.contextUrl}|${String(settings.data.settings.enabled)}`}
           data={settings.data}
-          saved={saved}
-          onSaved={setSaved}
+          onSaved={props.onSaved}
           reload={settings.reload}
         />
       )}
-    </div>
+    </Modal>
   );
 }

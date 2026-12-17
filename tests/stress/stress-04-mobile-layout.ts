@@ -11,12 +11,12 @@ import { fillLogin, loadingView, screenshot } from './support/ui.ts';
 const SCREENS = [
   { name: 'dashboard', path: '/', heading: 'ダッシュボード' },
   { name: 'viewpoint', path: '/viewpoints/environmentalAdaptability', heading: '環境適応性' },
-  { name: 'satisfaction', path: '/satisfaction', heading: '満足度の詳細' },
+  { name: 'satisfaction', path: '/satisfaction', heading: '満足度' },
   { name: 'observations', path: '/observations', heading: '計測データ' },
   { name: 'notifications', path: '/notifications', heading: '通知' },
   { name: 'entry-list', path: '/data-entry/list', heading: '入力済みデータ' },
   { name: 'equipment', path: '/settings/equipment', heading: 'ハウス・設備' },
-  { name: 'status-codes', path: '/settings/status-codes', heading: 'ステータスコード' },
+  { name: 'status-codes', path: '/viewpoints/harvestSpeed/criteria', heading: '判断基準の編集' },
   { name: 'users', path: '/settings/users', heading: 'ユーザー' },
 ] as const;
 

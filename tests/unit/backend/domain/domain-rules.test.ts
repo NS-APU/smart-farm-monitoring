@@ -25,7 +25,6 @@ import {
   isWithinSuppression,
   selectStatusChangeHorizon,
 } from '../../../../src/backend/domain/notification-rules.ts';
-import { describeRobotState } from '../../../../src/backend/domain/status-code.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
 
 describe('判断基準の既定値', () => {
@@ -180,46 +179,6 @@ describe('評価の単位の評価: 累積の項目の期間の値（D-26）', (
   });
 });
 
-describe('ステータスコードの状態判定', () => {
-  const codes = statusCodeMap();
-
-  it.each([
-    ['RUNNING', 'RUNNING', false, false],
-    ['HARVESTING', 'RUNNING', false, false],
-    ['STANDBY', 'STOPPED', false, false],
-    ['STOPPED', 'STOPPED', false, false],
-    ['RUNNING_ERROR', 'STOPPED', false, true],
-    ['FALLEN', 'STOPPED', true, true],
-  ] as const)(
-    '%s は、走行・停止が %s、姿勢異常が %s、故障が %s',
-    (code, motion, posture, fault) => {
-      const state = describeRobotState(code, codes);
-
-      expect(state).toMatchObject({
-        isDefined: true,
-        motion,
-        isPostureError: posture,
-        isFault: fault,
-      });
-    },
-  );
-
-  it('定義にないコード値と、削除済みのコード値は、不正な値として区別する', () => {
-    const deleted = new Map(codes);
-    const running = codes.get('RUNNING');
-    if (running === undefined) {
-      throw new Error('テストの前提: RUNNING が定義されている');
-    }
-    deleted.set('RUNNING', { ...running, isDeleted: true });
-
-    expect(describeRobotState('NOT_DEFINED', codes)).toEqual({
-      isDefined: false,
-      code: 'NOT_DEFINED',
-    });
-    expect(describeRobotState('RUNNING', deleted)).toEqual({ isDefined: false, code: 'RUNNING' });
-  });
-});
-
 describe('通知の規則', () => {
   it('通知の単位は、設備（ロボット・センサー）。ハウスは、運用面の観点（データ活用度合い・満足度）だけ通知する（D-19 の論点 3）', () => {
     // 設備（ロボット・センサー）の結果は、観点によらず通知の単位
@@ -335,7 +294,7 @@ describe('取り込んだ値の品質の判定', () => {
     expect(classifyValue('statusCode', 'RUNNING', context)).toEqual({ quality: 'VALID' });
   });
 
-  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 300 秒より広い）', () => {
+  it('1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 1800 秒より広い）', () => {
     expect(classifyValue('harvestSecondsPerFruit', 301, context)).toEqual({ quality: 'VALID' });
     expect(classifyValue('harvestSecondsPerFruit', 3600, context)).toEqual({ quality: 'VALID' });
   });

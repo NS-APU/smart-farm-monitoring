@@ -33,7 +33,6 @@ import { summarizeHarvest } from '../../domain/harvest/harvest-summary.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
-import type { IngestionSettings } from '../ingestion/ingestion-settings.ts';
 import { requireActiveEquipment } from '../equipment/require-active-equipment.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
@@ -59,7 +58,6 @@ export interface DashboardQuery {
 
 export interface DashboardQueryDeps {
   readonly repositories: Pick<Repositories, 'equipment' | 'observations' | 'evaluations'>;
-  readonly ingestionSettings: IngestionSettings;
   readonly settings: Pick<AppSettings, 'staleAfterIntervals'>;
   readonly clock: ClockPort;
 }
@@ -275,7 +273,7 @@ function latestOfDates(dates: readonly Date[]): Date | null {
 }
 
 export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
-  const { repositories, ingestionSettings, settings, clock } = deps;
+  const { repositories, settings, clock } = deps;
 
   return {
     async get(params) {
@@ -301,8 +299,7 @@ export function createDashboardQuery(deps: DashboardQueryDeps): DashboardQuery {
           item.equipmentType !== 'FACILITY' &&
           scope.equipmentIds.includes(item.equipmentId),
       );
-      const sources = await ingestionSettings.listSources();
-      const targets = members.filter((item) => isAutoIngestionTarget(item, sources));
+      const targets = members.filter((item) => isAutoIngestionTarget(item));
       if (members.length > 0 && targets.length === 0) {
         const manualAt = await repositories.observations.receivedAtByEquipment(
           members.map((item) => item.equipmentId),

@@ -1,5 +1,5 @@
 /**
- * 閲覧の割り当て（ハウスごと）のパネル（設備管理 SC-10。ADR-0013。FR-9.8）。ハウスの行の「閲覧の割り当て」から、
+ * 閲覧設定（ハウスごとの閲覧の割り当て）のパネル（設備管理 SC-10。ADR-0013。FR-9.8）。ハウスの行の「閲覧設定」から、
  * ダイアログ（components/modal.tsx。題名は、ダイアログが持つ）で開く。
  * ユーザーの一覧を、表（選択・ユーザーID・ユーザー名）で示し、そのハウスを閲覧できる一般ユーザーを、チェックボックスで選んで、
  * 保存する（そのハウスを閲覧できる全ユーザーで、置き換える）。管理者は、すべてのハウスを閲覧できるため、選択肢に含めない。
@@ -55,13 +55,16 @@ export function FacilityAccessPanel(props: FacilityAccessPanelProps): ReactNode 
 
   return (
     <div data-testid="facility-access">
+      <p data-testid="facility-access-target">
+        {TEXT.facilityLabel}: {facility.name}
+      </p>
       <p className="muted">{TEXT.lead}</p>
       {users.length === 0 ? (
         <p className="muted" data-testid="facility-access-no-users">
           {TEXT.noUsers}
         </p>
       ) : (
-        <div className="table-scroll">
+        <div className="table-scroll access-scroll">
           <table className="data-table card-table access-table" data-testid="facility-access-table">
             <thead>
               <tr>

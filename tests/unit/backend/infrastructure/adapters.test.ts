@@ -266,7 +266,7 @@ describe('ローカルの認証（AuthPort）', () => {
 
     await expect(auth.login({ userId, password }, 'client-1')).rejects.toMatchObject({
       code: 'UNAUTHENTICATED',
-      message: 'ユーザーIDまたはパスワードが正しくありません',
+      message: 'ユーザーIDまたはパスワードが正しくありません。',
     });
   });
 
@@ -298,7 +298,7 @@ describe('ローカルの認証（AuthPort）', () => {
     ).rejects.toMatchObject({
       code: 'RATE_LIMITED',
       message:
-        'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください',
+        'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください。',
     });
   });
 
@@ -316,7 +316,7 @@ describe('ローカルの認証（AuthPort）', () => {
     ).rejects.toMatchObject({
       code: 'RATE_LIMITED',
       message:
-        'ログインに失敗した回数が上限に達しました。30 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください',
+        'ログインに失敗した回数が上限に達しました。30 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください。',
     });
   });
 

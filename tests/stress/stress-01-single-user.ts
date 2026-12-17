@@ -10,8 +10,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CATEGORY_LABELS } from '@smart-farm/shared/constants/items';
 import { VIEWPOINTS } from '@smart-farm/shared/constants/viewpoints';
-import { expandPanel } from '../e2e/support/helpers.ts';
 import { stubPush } from '../e2e/support/push.ts';
+import { sortTo } from '../e2e/support/sort-header.ts';
 import {
   putSeededFiles,
   seededUnits,
@@ -260,15 +260,6 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       respond: () => expectDetailShown(page),
     },
   );
-  // 元データの表のページ送り（元データの欄は、折りたたみ。測定の前に開く）
-  await expandPanel(page, 'source-data');
-  await m('UC-02', '元データの表で、次のページを開く', '観点の詳細・元データ（SC-03）', 'screen', {
-    act: () => page.getByTestId('source-data').getByRole('button', { name: '次へ' }).click(),
-    respond: async () => {
-      await expect(page.getByTestId('source-data-page')).toHaveText('2');
-      await expect(loadingView(page)).toHaveCount(0);
-    },
-  });
   await backToDashboard();
 
   // 他の設備の観点の詳細（ロボット・センサー）: 観点の詳細を開いてから、「対象の設備」に選ぶ
@@ -364,7 +355,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await screenshot(page, '07-observations');
   await m('UC-20', 'カテゴリ「環境情報」で絞り込む', '計測データ（SC-09）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption('ENVIRONMENT'),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption('ENVIRONMENT'),
     respond: () => expectEveryRowContains(measurementRows, CATEGORY_LABELS.ENVIRONMENT),
   });
   await m('UC-20', '取得元「手動入力」で絞り込む', '計測データ（SC-09）', 'screen', {
@@ -374,7 +365,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-20', '取得元・カテゴリの絞り込みを解除する', '計測データ（SC-09）', 'screen', {
     act: async () => {
       await page.getByLabel('取得元').selectOption('');
-      await page.getByLabel('カテゴリ').selectOption('');
+      await page.getByLabel('カテゴリ', { exact: true }).selectOption('');
     },
     respond: () => expectListShown(page, 'measurement-row'),
   });
@@ -403,19 +394,19 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await m('UC-20', '値の昇順で並べ替える', '計測データ（SC-09）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
-      await page.getByLabel('並べ替えの向き').selectOption('asc');
+      // 値の列は、項目ごとの一覧（カテゴリ順）の列ヘッダーにある
+      await sortTo(page, 'category', 'asc');
+      await sortTo(page, 'value', 'asc');
     },
     respond: () => expectListShown(page, 'observation-row'),
   });
   await m('UC-20', 'カテゴリ順に並べ替える', '計測データ（SC-09）', 'screen', {
-    act: () => page.getByLabel('並べ替え', { exact: true }).selectOption('category'),
+    act: () => sortTo(page, 'category', 'asc'),
     respond: () => expectListShown(page, 'observation-row'),
   });
   await m('UC-20', '日時の新しい順に戻す', '計測データ（SC-09）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
-      await page.getByLabel('並べ替えの向き').selectOption('desc');
+      await sortTo(page, 'observedAt', 'desc');
     },
     respond: () => expectListShown(page, 'measurement-row'),
   });
@@ -569,22 +560,15 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const entryRows = rowsOf(page, 'entry-row');
   // 修正・削除の結果（評価の更新の表示つき）の、見出し（D-27）
   const entryNotice = page.getByTestId('entries-notice').getByRole('heading');
-  await m(
-    'UC-18',
-    'データ入力の画面から「入力済みデータの一覧へ」を開く',
-    '入力済みデータ（SC-07）',
-    'screen',
-    {
-      act: async () => {
-        await menu('データ入力').click();
-        await page.getByRole('link', { name: '入力済みデータの一覧へ' }).click();
-      },
-      respond: async () => {
-        await expect(page.getByRole('heading', { name: '入力済みデータ', level: 1 })).toBeVisible();
-        await expectListShown(page, 'entry-row');
-      },
+  await m('UC-18', 'メニューの「入力済みデータ一覧」を開く', '入力済みデータ（SC-07）', 'screen', {
+    act: async () => {
+      await menu('入力済みデータ一覧').click();
     },
-  );
+    respond: async () => {
+      await expect(page.getByRole('heading', { name: '入力済みデータ', level: 1 })).toBeVisible();
+      await expectListShown(page, 'entry-row');
+    },
+  });
   await screenshot(page, '10-entry-list');
   await m('UC-18', 'キーワード「負荷試験」で検索する', '入力済みデータ（SC-07）', 'screen', {
     act: () => page.getByLabel('キーワード').fill('負荷試験'),
@@ -595,11 +579,11 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', 'カテゴリ「故障情報」で絞り込む', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption('FAILURE'),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption('FAILURE'),
     respond: () => expectEveryRowContains(entryRows, CATEGORY_LABELS.FAILURE),
   });
   await m('UC-18', 'カテゴリの絞り込みを解除する', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('カテゴリ').selectOption(''),
+    act: () => page.getByLabel('カテゴリ', { exact: true }).selectOption(''),
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '設備「ロボット」で絞り込む', '入力済みデータ（SC-07）', 'screen', {
@@ -626,19 +610,17 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   });
   await m('UC-18', 'カテゴリの昇順に並べ替える', '入力済みデータ（SC-07）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('category');
-      await page.getByLabel('並べ替えの向き').selectOption('asc');
+      await sortTo(page, 'category', 'asc');
     },
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '入力者の順に並べ替える', '入力済みデータ（SC-07）', 'screen', {
-    act: () => page.getByLabel('並べ替え', { exact: true }).selectOption('enteredBy'),
+    act: () => sortTo(page, 'enteredBy', 'asc'),
     respond: () => expectListShown(page, 'entry-row'),
   });
   await m('UC-18', '計測日時の新しい順に戻す', '入力済みデータ（SC-07）', 'screen', {
     act: async () => {
-      await page.getByLabel('並べ替え', { exact: true }).selectOption('observedAt');
-      await page.getByLabel('並べ替えの向き').selectOption('desc');
+      await sortTo(page, 'observedAt', 'desc');
     },
     respond: () => expectListShown(page, 'entry-row'),
   });
@@ -700,11 +682,11 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   );
   await m(
     'UC-18',
-    '「変更履歴を見る」から変更履歴（約5,000件）を開く',
+    'メニューの「変更履歴」から変更履歴（約5,000件）を開く',
     '変更履歴（SC-08）',
     'screen',
     {
-      act: () => page.getByRole('link', { name: '変更履歴を見る' }).click(),
+      act: () => menu('変更履歴').click(),
       respond: async () => {
         await expect(page.getByRole('heading', { name: '変更履歴', level: 1 })).toBeVisible();
         await expectListShown(page, 'audit-row');
@@ -719,13 +701,13 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-18', '変更者「stress-user-03」で絞り込む', '変更履歴（SC-08）', 'screen', {
     act: async () => {
       await page.getByLabel('操作種別').selectOption('');
-      await page.getByLabel('変更者').fill('stress-user-03');
+      await page.getByLabel('変更者').selectOption('stress-user-03');
     },
     respond: () => expectEveryRowContains(rowsOf(page, 'audit-row'), 'stress-user-03'),
   });
   await m('UC-18', '絞り込みを解除し、次のページを開く', '変更履歴（SC-08）', 'screen', {
     act: async () => {
-      await page.getByLabel('変更者').fill('');
+      await page.getByLabel('変更者').selectOption('');
       await page.getByRole('button', { name: '次へ' }).click();
     },
     respond: async () => {
@@ -765,7 +747,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       act: () => page.getByRole('button', { name: '保存する' }).click(),
       respond: () =>
         expect(page.getByTestId('criteria-notice')).toHaveText(
-          '保存しました。現在の評価を更新しました',
+          '保存しました。現在の評価を更新しました。',
         ),
     },
   );
@@ -777,7 +759,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .getByRole('button', { name: '既定値へ戻す', exact: true })
         .click();
     },
-    respond: () => expect(page.getByTestId('criteria-notice')).toHaveText('既定値へ戻しました'),
+    respond: () => expect(page.getByTestId('criteria-notice')).toHaveText('既定値へ戻しました。'),
   });
   await menu('ダッシュボード').click();
   await expectDashboardShown(page);
@@ -787,13 +769,31 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   // ---------------------------------------------------------------------------------------------
   const sourceCard = (id: 'robot' | 'environment-sensor') => page.getByTestId(`source-${id}`);
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
+  /** 取り込み元のタブを選ぶ（選んだ取り込み元のカードだけが表示される）。 */
+  const selectSource = async (id: 'robot' | 'environment-sensor'): Promise<void> => {
+    const name = id === 'robot' ? 'ロボットデータ' : '環境センサーデータ';
+    await page.getByRole('tab', { name }).click();
+    await expect(sourceCard(id)).toBeVisible();
+  };
+  const runAllButton = (id: 'robot' | 'environment-sensor') =>
+    sourceCard(id).getByRole('button', { name: 'すべての設備を即時取得', exact: true });
   const logRows = rowsOf(page, 'ingestion-log-row');
   const ingestionShown = async (): Promise<void> => {
-    await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'ロボットデータ' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '環境センサーデータ' })).toBeVisible();
     await expect(sourceCard('robot')).toBeVisible();
-    await expect(sourceCard('environment-sensor')).toBeVisible();
+  };
+  /** 取り込みのログの画面（メニューから）。 */
+  const logsShown = async (): Promise<void> => {
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     await expectListShown(page, 'ingestion-log-row');
+  };
+  /** 農業情報基盤連携の画面（メニューから）。 */
+  const federationShown = async (): Promise<void> => {
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
     await expect(rowsOf(page, 'federation-log-row').first()).toBeVisible();
+    await expect(page.getByTestId('federation-queue')).toBeVisible();
   };
   // ファイルサーバー（HTTP。設備ごとに 1 ファイル）。ファイルのパスを持つ設備だけが取得の対象のため、接続テストの前に、ファイルを置く
   const fileServer = await useHttpFiles();
@@ -803,59 +803,109 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await putSeededFiles(request, USER, 'environment-sensor', {
     startIndex: 0,
   });
+  await m('UC-16', 'メニューから「取り込み状況」を開く', '取り込み（SC-11）', 'screen', {
+    act: () => menu('取り込み状況').click(),
+    respond: ingestionShown,
+  });
+  await screenshot(page, '12-ingestion');
+  await m('UC-16', 'メニューから「取り込みのログ」を開く', '取り込みのログ（SC-11）', 'screen', {
+    act: () => menu('取り込みのログ').click(),
+    respond: logsShown,
+  });
   await m(
-    'UC-16',
-    'メニューから「取り込み」を開く（取り込みのログ・連携の状況を表示）',
-    '取り込み（SC-11）',
+    'UC-11',
+    'メニューから「農業情報基盤連携」を開く',
+    '農業情報基盤連携（SC-11）',
     'screen',
     {
-      act: () => menu('取り込み').click(),
-      respond: ingestionShown,
+      act: () => menu('農業情報基盤連携').click(),
+      respond: federationShown,
     },
   );
-  await screenshot(page, '12-ingestion');
-  for (const [id, name] of [
-    ['robot', 'ロボットデータ'],
-    ['environment-sensor', '環境センサーデータ'],
-  ] as const) {
-    // 取得間隔・接続は、設備ごとの設定。この画面では、自動取り込みの有効／無効（変えずに）の保存を押す
-    await m('UC-15', `${name}の「設定を保存」を押す`, '取り込み（SC-11）', 'operation', {
-      act: () => sourceCard(id).getByRole('button', { name: '設定を保存' }).click(),
-      respond: () => expect(result(id)).toHaveText('設定を保存しました'),
-    });
-  }
-  // 接続テストは、設備ごとの表の「接続テスト」。シードの最初のロボットで行う
+  await menu('取り込み状況').click();
+  await ingestionShown();
+  // 取得間隔・自動取り込み・接続は、設備ごとの設定。設備ごとの表の「接続設定」を開き、自動取り込みの有効／無効（変えずに）の保存を押す。
+  // シードの最初のロボットで行う
   const firstRobotId = seededUnits()[0]?.robot.equipmentId ?? '';
+  // 「接続設定」の保存は、設備のいまの値（ファイルパス・取得間隔）を送る。ファイルのパスは API で設定したため、設備の一覧を読み直してから開く
+  await page.reload();
+  await ingestionShown();
   await m(
     'UC-15',
-    'ロボット 1 台の「接続テスト」を押す（設備ごとの表）',
-    '取り込み（SC-11）',
-    'operation',
+    'ロボット 1 台の「接続設定」を押す（設備ごとの表）',
+    '取り込み（SC-11）→ 接続設定のダイアログ（SC-10）',
+    'screen',
     {
-      act: () => page.getByTestId(`equipment-test-${firstRobotId}`).click(),
-      respond: () =>
-        expect(page.getByTestId(`equipment-test-result-${firstRobotId}`)).toBeVisible(),
+      act: () => page.getByTestId(`equipment-configure-${firstRobotId}`).click(),
+      // 接続設定のダイアログは、接続の読み込み（取り込みの取得）まで含めて、表示できたとする
+      respond: async () => {
+        await expect(page.getByTestId('connection-settings')).toBeVisible();
+        await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+      },
     },
   );
+  await m('UC-15', '「接続設定」の「保存」を押す（ロボット）', '接続設定（SC-10）', 'operation', {
+    act: () =>
+      page
+        .getByTestId('connection-settings')
+        .getByRole('button', { name: '保存', exact: true })
+        .click(),
+    respond: () =>
+      expect(page.getByTestId('equipment-notice')).toHaveText('接続設定を保存しました。'),
+  });
+  await menu('取り込み状況').click();
+  await ingestionShown();
+  // 接続テストは、設備の「接続設定」ダイアログの「接続テスト」だけ（設備ごとの表には、接続テストのボタンはない）。
+  // 計測の対象は、設備ごとの表のボタンから、ダイアログのボタンに変わった（ダイアログを開く操作は、計測に含めない）。しきい値（operation）は同じ
+  await page.getByTestId(`equipment-configure-${firstRobotId}`).click();
+  await expect(page.getByTestId('connection-settings')).toBeVisible();
+  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+  await m(
+    'UC-15',
+    'ロボット 1 台の「接続設定」ダイアログで「接続テスト」を押す',
+    '接続設定のダイアログ（SC-10）',
+    'operation',
+    {
+      act: () => page.getByTestId('equipment-connection-test').click(),
+      respond: () => expect(page.getByTestId('equipment-connection-result')).toBeVisible(),
+    },
+  );
+  await page.keyboard.press('Escape');
+  await menu('取り込み状況').click();
+  await ingestionShown();
 
   // UC-08・UC-09 即時取得（ファイルサーバーにファイルを置き、画面の「即時取得」を押す）
   await m(
     'UC-08',
-    `ロボットのデータ（${String(FILES.count)} ファイル）を「即時取得」する`,
+    `ロボットのデータ（${String(FILES.count)} ファイル）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText(`ファイル ${String(FILES.count)} 件`),
+    },
+  );
+  // 設備の行の「即時取得」（その設備だけ。ファイルは取り込み済みのため、取り込み済みの判定のみ）
+  await m(
+    'UC-08',
+    'ロボット 1 台の行の「即時取得」を押す（その設備だけ）',
+    '取り込み（SC-11）',
+    'job',
+    {
+      act: () => page.getByTestId(`equipment-run-button-${firstRobotId}`).click(),
+      respond: () => expect(result('robot')).toBeVisible(),
     },
   );
   await m(
     'UC-09',
-    `環境センサーのデータ（${String(FILES.count)} ファイル）を「即時取得」する`,
+    `環境センサーのデータ（${String(FILES.count)} ファイル）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('environment-sensor').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await selectSource('environment-sensor');
+        await runAllButton('environment-sensor').click();
+      },
       respond: () =>
         expect(result('environment-sensor')).toContainText(`ファイル ${String(FILES.count)} 件`),
     },
@@ -876,8 +926,10 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   );
 
   // UC-08・UC-09 定期取り込み（JB-01）: 設備ごとの取得間隔（既定: ロボット 1 分・センサー 5 分）が過ぎたことにして、ジョブを起動する
-  await menu('取り込み').click();
+  await menu('取り込み状況').click();
   await ingestionShown();
+  await menu('取り込みのログ').click();
+  await logsShown();
   await putSeededFiles(request, USER, 'robot', {
     startIndex: 100,
   });
@@ -922,6 +974,8 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     act: () => logs.getByLabel('設備', { exact: true }).selectOption(''),
     respond: () => expectListShown(page, 'ingestion-log-row'),
   });
+  await menu('農業情報基盤連携').click();
+  await federationShown();
   const federation = page.getByTestId('federation-section');
   await m('UC-16', '連携の結果の、次のページを開く', '取り込み（SC-11）', 'screen', {
     act: () => federation.getByRole('button', { name: '次へ' }).click(),
@@ -977,15 +1031,17 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     },
   );
 
-  // UC-24 取り込み失敗の通知（ファイルサーバーの停止 → 即時取得 → 通知）
+  // UC-24 取り込み失敗の通知（ファイルサーバーの停止 → 即時取得 → 通知）。即時取得は、取り込み状況の画面
+  await menu('取り込み状況').click();
+  await ingestionShown();
   await setFileServerMode('DOWN');
   await m(
     'UC-24',
-    'ファイルサーバーの停止中に「即時取得」を押す（再試行のあと失敗）',
+    'ファイルサーバーの停止中に「すべての設備を即時取得」を押す（再試行のあと失敗）',
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText('失敗'),
     },
   );
@@ -1044,7 +1100,10 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByRole('link', { name: /^未読の通知/ }).click();
   await expectListShown(page, 'notification-row');
   await m('UC-22', '既読状態「未読」で絞り込む', '通知（SC-05）', 'screen', {
-    act: () => page.getByLabel('既読状態').selectOption('UNREAD'),
+    act: async () => {
+      await page.getByLabel('既読状態').selectOption('ALL');
+      await page.getByLabel('既読状態').selectOption('UNREAD');
+    },
     respond: () => expectEveryRowContains(notificationRows, '未読'),
   });
   for (const [action, button, expected] of [
@@ -1080,7 +1139,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: async () => {
-        await page.getByLabel('既読状態').selectOption('');
+        await page.getByLabel('既読状態').selectOption('ALL');
         // 直前の操作で、未読はなくなっているため、確認は開かず、既読にする通知がない旨が示される（D-39）
         await page.getByRole('button', { name: 'すべての通知を既読にする' }).click();
       },
@@ -1120,7 +1179,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => facilityForm.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(equipmentNotice).toHaveText('登録しました'),
+      respond: () => expect(equipmentNotice).toHaveText('登録しました。'),
     },
   );
   for (const [type, id, name, externalId] of [
@@ -1152,37 +1211,39 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         .filter({ hasText: 'ROBOT-ADDED' })
         .getByRole('button', { name: '修正' })
         .click(),
-    // 設備のダイアログは、「取り込み元の接続」の欄の読み込み（取り込みの取得）まで含めて、表示できたとする
-    respond: async () => {
-      await expect(page.getByTestId('equipment-edit')).toBeVisible();
-      await expect(page.getByTestId('equipment-connection')).toBeVisible();
-      await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
-    },
+    respond: () => expect(page.getByTestId('equipment-edit')).toBeVisible(),
   });
   await page.getByTestId('equipment-edit').getByLabel('名称').fill('負荷試験の追加ロボット（改）');
   await m('UC-12', 'ロボットの名称を変更して「保存」を押す', '設備（SC-10）', 'operation', {
     act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
-    respond: () => expect(equipmentNotice).toHaveText('修正しました'),
+    respond: () => expect(equipmentNotice).toHaveText('修正しました。'),
   });
-  // 設備ごとの接続: 修正のダイアログで、取り込み元の接続（ホスト名・ポート）を入力して保存する（設備を保存してから、接続を保存する）
-  await equipmentRows
-    .filter({ hasText: 'ROBOT-ADDED' })
-    .getByRole('button', { name: '修正' })
-    .click();
+  // 設備ごとの接続: 「接続設定」のダイアログで、取り込みの設定と、接続（ホスト名・ポート）を入力して保存する（取り込みの設定を保存してから、接続を保存する）
+  await m('UC-12', '追加したロボットの「接続設定」を押す', '設備（SC-10）', 'screen', {
+    act: () => page.getByTestId('equipment-connect-ROBOT-ADDED').click(),
+    // 接続設定のダイアログは、接続の読み込み（取り込みの取得）まで含めて、表示できたとする
+    respond: async () => {
+      await expect(page.getByTestId('connection-settings')).toBeVisible();
+      await expect(page.getByTestId('equipment-connection')).toBeVisible();
+      await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
+    },
+  });
   const connectionBox = page.getByTestId('equipment-connection');
-  await expect(connectionBox).toBeVisible();
-  await expect(page.getByTestId('equipment-connection-loading')).toHaveCount(0);
   await connectionBox.getByLabel('プロトコル').selectOption('HTTP');
   await connectionBox.getByLabel('ホスト名').fill('127.0.0.1');
   await connectionBox.getByLabel('ポート番号').fill(String(fileServer.port));
   await m(
     'UC-12',
-    'ロボットの取り込み元の接続（ホスト名・ポート）を入力して「保存」を押す（設備と接続の保存）',
+    'ロボットの接続（ホスト名・ポート）を入力して「接続設定」の「保存」を押す（取り込みの設定と接続の保存）',
     '設備（SC-10）',
     'operation',
     {
-      act: () => page.getByTestId('equipment-edit').getByRole('button', { name: '保存' }).click(),
-      respond: () => expect(equipmentNotice).toHaveText('修正しました'),
+      act: () =>
+        page
+          .getByTestId('connection-settings')
+          .getByRole('button', { name: '保存', exact: true })
+          .click(),
+      respond: () => expect(equipmentNotice).toHaveText('接続設定を保存しました。'),
     },
   );
   await m(
@@ -1206,7 +1267,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       },
       respond: async () => {
         await expect(equipmentNotice).toHaveText(
-          '削除を始めました。データの削除には、数分かかることがあります',
+          '削除を始めました。データの削除には、数分かかることがあります。',
         );
         await expect(equipmentRows.filter({ hasText: 'ROBOT-ADDED' })).toHaveCount(0);
       },
@@ -1221,15 +1282,13 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   const codeAdd = page.getByTestId('status-code-add');
   await m(
     'UC-17',
-    'メニューから「ステータスコード」を開く',
+    '収穫速度の判断基準の編集を開く（ステータスコードの区画）',
     'ステータスコード（SC-12）',
     'screen',
     {
-      act: () => menu('ステータスコード').click(),
+      act: () => page.goto('/viewpoints/harvestSpeed/criteria'),
       respond: async () => {
-        await expect(
-          page.getByRole('heading', { name: 'ステータスコード', level: 1 }),
-        ).toBeVisible();
+        await expect(page.getByTestId('status-codes-section')).toBeVisible();
         await expectListShown(page, 'status-code-row');
       },
     },
@@ -1247,7 +1306,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => codeAdd.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(codeNotice).toHaveText('登録しました'),
+      respond: () => expect(codeNotice).toHaveText('登録しました。'),
     },
   );
   await m('UC-17', '登録したコードの「修正」を押す', 'ステータスコード（SC-12）', 'screen', {
@@ -1267,7 +1326,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => page.getByTestId('status-code-edit').getByRole('button', { name: '保存' }).click(),
-      respond: () => expect(codeNotice).toHaveText('修正しました'),
+      respond: () => expect(codeNotice).toHaveText('修正しました。'),
     },
   );
   await m(
@@ -1287,7 +1346,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
           .click();
       },
       respond: async () => {
-        await expect(codeNotice).toHaveText('削除しました');
+        await expect(codeNotice).toHaveText('削除しました。');
         await expect(codeRows.filter({ hasText: 'STRESS_NEW_CODE' })).toHaveCount(0);
       },
     },
@@ -1316,7 +1375,8 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByRole('button', { name: 'ユーザーの登録' }).click();
   await userAdd.getByLabel('ユーザーID').fill('stress-added-user');
   await userAdd.getByLabel('ユーザー名').fill('負荷試験の追加ユーザー');
-  await userAdd.getByLabel('パスワード').fill('Dummy-Passw0rd-added1');
+  await userAdd.getByLabel(/^パスワード(?!の確認)/).fill('Dummy-Passw0rd-added1');
+  await userAdd.getByLabel('パスワードの確認').fill('Dummy-Passw0rd-added1');
   await m(
     'UC-14',
     'ユーザーを登録する（ユーザーID・ユーザー名・パスワードを入力して「登録する」）',
@@ -1324,7 +1384,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
     'operation',
     {
       act: () => userAdd.getByRole('button', { name: '登録する' }).click(),
-      respond: () => expect(userNotice).toHaveText('登録しました'),
+      respond: () => expect(userNotice).toHaveText('登録しました。'),
     },
   );
   const addedRow = page.locator('[data-testid="user-row"][data-user-id="stress-added-user"]');
@@ -1335,7 +1395,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await page.getByTestId('user-edit').getByLabel('ユーザー名').fill('負荷試験の追加ユーザー（改）');
   await m('UC-14', 'ユーザー名を変更して「保存」を押す', 'ユーザー（SC-14）', 'operation', {
     act: () => page.getByTestId('user-edit').getByRole('button', { name: '保存' }).click(),
-    respond: () => expect(userNotice).toHaveText('修正しました'),
+    respond: () => expect(userNotice).toHaveText('修正しました。'),
   });
   await m(
     'UC-14',
@@ -1351,7 +1411,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
           .click();
       },
       respond: async () => {
-        await expect(userNotice).toHaveText('削除しました');
+        await expect(userNotice).toHaveText('削除しました。');
         await expect(userRows.filter({ hasText: 'stress-added-user' })).toHaveCount(0);
       },
     },
@@ -1365,7 +1425,7 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
   await m('UC-23', 'ユーザーメニューから「通知の設定」を開く', '通知の設定（SC-15）', 'screen', {
     act: () => page.getByRole('menuitem', { name: '通知の設定', exact: true }).click(),
     respond: async () => {
-      await expect(page.getByRole('heading', { name: '通知の設定', level: 1 })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '通知の設定' })).toBeVisible();
       await expect(page.getByTestId('push-state')).toBeVisible();
     },
   });
@@ -1389,6 +1449,9 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
       respond: () => expect(page.getByTestId('push-done')).toContainText('解除'),
     },
   );
+  // 通知の設定のダイアログを閉じる（開いている間は、背面のヘッダーを操作できない）
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '通知の設定' })).toHaveCount(0);
 
   // ---------------------------------------------------------------------------------------------
   // UC-13 ログアウト

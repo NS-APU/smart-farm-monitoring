@@ -24,7 +24,7 @@ export async function authenticateRequest(
   const token = bearerTokenOf(c);
   const user = token === undefined ? null : await authService.authenticate(token);
   if (user === null) {
-    throw new AppError('UNAUTHENTICATED', '認証が必要です。ログインしてください');
+    throw new AppError('UNAUTHENTICATED', '認証が必要です。ログインしてください。');
   }
   c.set('user', user);
   return user;
@@ -35,6 +35,6 @@ export function requirePermission(c: Context<AppEnv>, permission: Permission): v
   const user = c.get('user');
   if (!user.permissions.includes(permission)) {
     c.get('logger').warn('権限のない操作を拒否しました', { userId: user.userId, permission });
-    throw new AppError('FORBIDDEN', 'この操作を行う権限がありません');
+    throw new AppError('FORBIDDEN', 'この操作を行う権限がありません。');
   }
 }

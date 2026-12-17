@@ -26,6 +26,7 @@ pnpm dev:backend     # バックエンド（Node サーバー。http://127.0.0.1
 pnpm dev:frontend    # フロントエンド（Vite。http://127.0.0.1:5173。/api/v1 をバックエンドへ中継）
 pnpm dev:demo-feed   # デモ用の合成データの HTTP 配信（ファイルサーバーの代わり。http://127.0.0.1:8790。--port N または DEMO_FEED_PORT でポート指定。ADR-0025）。使い方は「ローカルでの動かし方」
 pnpm dev:file-server # ローカルの自前のファイルサーバー（ロボットと同じ PUT で置ける。http://127.0.0.1:8791。メモリ。ダミーのトークン。--port N または DEV_FILE_SERVER_PORT でポート指定。ADR-0027）
+pnpm federation:subscriptions [--apply]  # 農業情報基盤に、QuantumLeap への購読を作る（ユーザーが実行。既定は確認だけ、--apply で作成。環境変数 FEDERATION_ENDPOINT・QUANTUMLEAP_NOTIFY_URI が必要。ADR-0024。手順は docs/40_operations/federation-platform-setup.md）
 pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境センサーのデータを、PUT で置く（シミュレーション。ローカル以外は --target development と環境変数 SIM_WRITE_TOKEN が必要。本番へは置けない。手順は docs/40_operations/simulation.md）
 
 # ビルド
@@ -33,6 +34,9 @@ pnpm build           # フロントエンドを dist/frontend へ出力
 
 # 依存のライセンスの一覧（依存を追加・更新したら、コピーレフトのライセンスがないことを確認する）
 pnpm licenses list
+
+# アプリのアイコン（src/frontend/public/ の PNG・favicon.ico）の出力（icon.svg から。絵柄を変えたら実行して、出力をコミットする）
+pnpm icons:generate
 
 # 画面に表示するライセンス情報の出力（src/frontend/third-party-licenses.json。画面の依存を追加・更新したら実行して、出力をコミットする。古いと pnpm test:unit が失敗する。ADR-0030）
 pnpm licenses:generate
@@ -244,8 +248,8 @@ Lambda を AWS につなぐ前の確認の方法として、**手元のバック
 - 取り込み（ファイルサーバー）をローカルで試すには、デモ用の合成データの HTTP 配信を使う（接続方式は HTTP だけ。ADR-0025）:
   1. `pnpm dev:demo-feed` を別のターミナルで起動する（127.0.0.1 だけ。既定ポート 8790。ファイルは `/robot/latest.json`・`/environment-sensor/latest.json`。停止は Ctrl+C）
   2. `.env` に `HTTP_FILE_SOURCE_ALLOW_PRIVATE=true` を指定して、バックエンドを起動する（手元の配信など、内部のアドレスに接続するため。ローカル・テストだけ。`APP_MODE=production` では無効）
-  3. 画面の SC-10（設備）で、ロボット・環境センサーの「ファイルのパス」に、上のファイルのパスを設定する（`SEED_MODE=DEMO` のデモの設備は、ファイルのパスを持たない）
-  4. 同じ設備のダイアログの「取り込み元の接続」で、接続を、プロトコル HTTP・ホスト 127.0.0.1・ポート 8790・認証方式 なし にして保存する（接続は、設備ごと。ADR-0026。接続がない設備は、「接続先が設定されていません」の失敗になる）。SC-11 の設備ごとの「接続テスト」と、「即時取得」で確かめる
+  3. 画面の SC-10（設備）で、ロボット・環境センサーの行の「接続設定」を開き、「ファイルパス」に、上のファイルのパスを設定する（`SEED_MODE=DEMO` のデモの設備は、ファイルのパスを持たない）
+  4. 同じ「接続設定」のダイアログで、接続を、プロトコル HTTP・ホスト 127.0.0.1・ポート 8790・認証方式 なし にして保存する（接続は、設備ごと。ADR-0026。接続がない設備は、「接続先が設定されていません」の失敗になる）。設備の「接続設定」ダイアログの「接続テスト」と、SC-11 の設備の行の「即時取得」（または「すべての設備を即時取得」）で確かめる
   - 一日を通して変化するデータを置くには、`pnpm dev:file-server`（ローカルのファイルサーバー）と `pnpm simulate --url http://127.0.0.1:8791/`（シミュレーション）を使う（手順は [simulation.md](../40_operations/simulation.md)）
   - `pnpm demo-data use-http-feed --url http://127.0.0.1:8790` は、`PERSISTENCE=dynamodb` 専用（DynamoDB のデータに対して、デモの設備ごとの接続・デモの設備のパスを一括で設定する。取り込み元の共通の接続は、設定しない）。`PERSISTENCE=file` のローカルでは、上の 3・4 を画面で行う
 - 開発用 API（時計・連携・通知のモックの停止・ジョブの起動・リセット）は、既定で無効。`.env` に `DEV_API_ENABLED=true` を指定したときだけ有効（E2E の設定は、指定済み）。dev_spec.md 3.8

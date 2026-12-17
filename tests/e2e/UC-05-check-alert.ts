@@ -34,10 +34,12 @@ import {
   openAs,
   prepareApp,
   robotJson,
+  showAllNotifications,
   unreadBadge,
 } from './support/app.ts';
 import { placeFile, setFileServerMode } from './support/http-files.ts';
 import { fillEntryForm, saveEntry } from './support/entry.ts';
+import { runNow } from './support/ingestion.ts';
 import { seedAbnormalEnvironment } from './support/notifications.ts';
 import {
   environmentData,
@@ -46,8 +48,7 @@ import {
   seed,
   shot,
 } from './support/viewpoint-scenarios.ts';
-import { locatorOf } from './support/pages.ts';
-import { expandPanel } from './support/helpers.ts';
+import { locatorOf, showIngestionStatus, showIngestionLogs } from './support/pages.ts';
 
 const rows = locatorOf('notification-row');
 
@@ -107,6 +108,11 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await goToNotifications(page);
+    // 既読状態の既定は「未読」のため、既読になった通知は、一覧から外れる。「すべて」にすると、既読として表示される
+    await expect(
+      rows(page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
+    ).toHaveCount(0);
+    await showAllNotifications(page);
     await expect(
       rows(page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
     ).toHaveAttribute('data-read-state', 'READ');
@@ -192,6 +198,10 @@ test.describe('基本フロー: 異常の通知を受け取り、通知から対
     await goToNotifications(page);
     await expect(
       rows(page).filter({ hasText: '収穫精度' }).filter({ hasText: '収穫ロボット1' }),
+    ).toHaveCount(0);
+    await showAllNotifications(page);
+    await expect(
+      rows(page).filter({ hasText: '収穫精度' }).filter({ hasText: '収穫ロボット1' }),
     ).toHaveAttribute('data-read-state', 'READ');
   });
 });
@@ -231,7 +241,7 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     await setFileServerMode(request, 'DOWN');
     await alignBrowserClock(page);
     await openAs(page, '/settings/ingestion');
-    await page.getByTestId('source-robot').getByRole('button', { name: '即時取得' }).click();
+    await runNow(page, 'robot');
     await expect(page.getByTestId('result-robot')).toContainText('取得しました（失敗）');
     await expect(unreadBadge(page)).toHaveText('1');
 
@@ -242,11 +252,13 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
       .click();
 
     await expect(page).toHaveURL(/\/settings\/ingestion$/);
+    await showIngestionLogs(page);
     await expect(page.getByTestId('ingestion-log-row').first()).toContainText(
       'ファイルサーバーに接続できませんでした',
     );
     await expect(unreadBadge(page)).toHaveText('0');
-    // 接続先を見直す（SC-11 の設備ごとの表から、設備のダイアログの「取り込み元の接続」を開き、接続テストで確かめる）→ 復旧 → 取り込む
+    // 接続先を見直す（SC-11 の設備ごとの表から、設備の「接続設定」のダイアログを開き、接続テストで確かめる）→ 復旧 → 取り込む
+    await showIngestionStatus(page);
     await page.getByTestId(`equipment-configure-${ROBOT_ID}`).click();
     const connection = page.getByTestId('equipment-connection');
     await expect(connection.getByLabel('ホスト名')).toHaveValue('127.0.0.1');
@@ -263,13 +275,13 @@ test.describe('代替フロー: 通知が取り込み失敗の場合は、取り
     );
     await connection.getByTestId('equipment-connection-test').click();
     await expect(connection.getByTestId('equipment-connection-result')).toHaveText(
-      '接続できました',
+      '接続できました。',
     );
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await goToMenu(page, '取り込み');
-    // 復旧後は、即時取得で、取り込める
-    await page.getByTestId('source-robot').getByRole('button', { name: '即時取得' }).click();
+    await goToMenu(page, '取り込み状況');
+    // 復旧後は、「すべての設備を即時取得」で、取り込める
+    await runNow(page, 'robot');
     await expect(page.getByTestId('result-robot')).toContainText('取得しました（成功）');
     await expect(page.getByTestId('result-robot')).toContainText('取り込み 1 件');
     await shot(page, testInfo, 'uc05-ingestion-recovered');
@@ -314,8 +326,8 @@ test.describe('シナリオ: 異常の検知 → 通知 → 確認 → 復旧 �
     await target.getByRole('link', { name: '詳細を確認' }).click();
     await expect(b.page.getByTestId('diagnostic-message')).toContainText('温度 40.0℃（異常）');
     await expect(b.page.getByTestId('recommended-action')).toContainText('対応が必要な状態です');
-    await expandPanel(b.page, 'source-data');
-    await expect(b.page.getByTestId('source-data')).toContainText('手動入力');
+    // 元データの欄はない（手動入力のデータは、計測データの画面で読む）
+    await expect(b.page.getByTestId('source-data')).toHaveCount(0);
     await shot(b.page, testInfo, 'uc05-scenario-b-detail');
     // 6. 確認した通知が、既読になる（Bの未読が減る）
     await expect(unreadBadge(b.page)).toHaveText(String(unreadForB - 1));
@@ -362,7 +374,7 @@ test.describe('シナリオ: 異常の検知 → 通知 → 確認 → 復旧 �
     await confirmDialog(page, '既読にする');
     await expect(unreadBadge(page)).toHaveText('0');
     // 利用者B: 自分の既読は、そのまま（Aが全件を既読にしても、Bの既読・未読には影響しない）
-    await b.page.goto('/notifications');
+    await b.page.goto('/notifications?readState=ALL');
     await expect(
       rows(b.page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
     ).toHaveAttribute('data-read-state', 'READ');

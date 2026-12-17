@@ -88,7 +88,7 @@ describe('API クライアント', () => {
 
   it('セッションがなければ、トークンを付けず、401 でも更新を試みない', async () => {
     const { api, calls, onSessionExpired } = setup(
-      () => errorResponse(401, 'UNAUTHENTICATED', '認証が必要です'),
+      () => errorResponse(401, 'UNAUTHENTICATED', '認証が必要です。'),
       createMemorySession(null),
     );
 
@@ -108,7 +108,7 @@ describe('API クライアント', () => {
         {
           error: {
             code: 'VALIDATION_ERROR',
-            message: '入力内容に誤りがあります',
+            message: '入力内容に誤りがあります。',
             fields: [{ name: 'a', message: 'b' }],
           },
         },
@@ -124,7 +124,7 @@ describe('API クライアント', () => {
     expect(error).toMatchObject({
       status: 400,
       code: 'VALIDATION_ERROR',
-      message: '入力内容に誤りがあります',
+      message: '入力内容に誤りがあります。',
       fields: [{ name: 'a', message: 'b' }],
     });
   });

@@ -51,6 +51,16 @@ async function openAddUser(page: Page): Promise<void> {
 }
 
 const editForm = (page: Page) => page.getByTestId('user-edit');
+const passwordForm = (page: Page) => page.getByTestId('password-change-form');
+/** パスワードの変更は、ダイアログで行う。行の「パスワードの変更」で開き、新しいパスワード（確認も同じ）を入れる。 */
+async function openPasswordDialog(page: Page, userId: string): Promise<void> {
+  await rowOf(page, userId).getByRole('button', { name: 'パスワードの変更' }).click();
+  await expect(passwordForm(page)).toBeVisible();
+}
+async function fillNewPassword(page: Page, password: string, confirm = password): Promise<void> {
+  await passwordForm(page).getByLabel('新しいパスワード', { exact: true }).fill(password);
+  await passwordForm(page).getByLabel('新しいパスワード（確認）').fill(confirm);
+}
 const notice = locatorOf('users-notice');
 
 async function openUsers(page: Page, user?: Parameters<typeof openAs>[2]): Promise<void> {
@@ -68,7 +78,8 @@ async function register(
   const form = addForm(page);
   await form.getByLabel('ユーザーID').fill(values.userId);
   await form.getByLabel('ユーザー名').fill(values.userName);
-  await form.getByLabel('パスワード').fill(values.password);
+  await form.getByLabel(/^パスワード(?!の確認)/).fill(values.password);
+  await form.getByLabel('パスワードの確認').fill(values.password);
   if (values.role !== undefined) {
     await form.getByLabel('ロール').selectOption(values.role);
   }
@@ -118,8 +129,9 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await prepareApp(request);
     await openUsers(page);
     await openAddUser(page);
-    const password = addForm(page).getByLabel('パスワード');
-    const toggle = addForm(page).getByRole('button', { name: '入力した文字を表示' });
+    const password = addForm(page).getByLabel(/^パスワード(?!の確認)/);
+    // パスワードの欄と、確認の欄に、それぞれ切替がある。ここは、パスワードの欄（先に並ぶ方）
+    const toggle = addForm(page).getByRole('button', { name: '入力した文字を表示' }).first();
     await expect(password).toHaveAttribute('type', 'password');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
@@ -153,13 +165,13 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
       role: 'general',
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rowOf(page, 'worker-new')).toContainText('新しい作業者');
     await expect(rowOf(page, 'worker-new')).toContainText('一般');
     await expect(rowOf(page, 'worker-new')).toContainText('未ログイン');
     // 入力欄はクリアされる（パスワードを画面に残さない）
     await openAddUser(page);
-    await expect(addForm(page).getByLabel('パスワード')).toHaveValue('');
+    await expect(addForm(page).getByLabel(/^パスワード(?!の確認)/)).toHaveValue('');
     // 登録したユーザーが、別のブラウザで、そのパスワードでログインできる（UC-13）。管理者が決めたパスワードは、一時のもの
     // （最初のログインでは、パスワードの変更の画面だけが表示される。変更すると、使える。D-45）
     const other = await newUserSession(browser, testInfo, 'new-user');
@@ -189,7 +201,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
       password: 'Abcdef12',
       role: 'viewer',
     });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rowOf(page, 'viewer-new')).toContainText('閲覧者');
 
     // 管理者が決めたパスワードの変更を済ませて（D-45）、権限の確認に進む
@@ -205,7 +217,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     ).toHaveCount(0);
     await other.page.goto('/settings/users');
     await expect(other.page.getByTestId('permission-notice')).toHaveText(
-      'ユーザーを管理する権限がありません',
+      'ユーザーを管理する権限がありません。',
     );
     await other.context.close();
   });
@@ -225,7 +237,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await editForm(page).getByLabel('ロール').selectOption('viewer');
     await editForm(page).getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, USER_B.userId)).toContainText('利用者B（改）');
     await expect(rowOf(page, USER_B.userId)).toContainText('閲覧者');
     // パスワードは変えていない → 元のパスワードでログインできる
@@ -244,15 +256,18 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await addUser(request, USER_B);
     await openUsers(page);
 
-    await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
-    await editForm(page).getByLabel('パスワード').fill('Changed-Pw1');
-    await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await openPasswordDialog(page, USER_B.userId);
+    await expect(passwordForm(page).getByLabel('現在のパスワード')).toHaveCount(0);
+    await fillNewPassword(page, 'Changed-Pw1');
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(notice(page)).toContainText(
+      `${USER_B.userName}のパスワードを変更しました。決めたパスワードは一時のもの`,
+    );
 
     const other = await newUserSession(browser, testInfo, 'user-b');
     await tryLogin(other.page, USER_B);
     await expect(other.page.getByRole('alert')).toHaveText(
-      'ユーザーIDまたはパスワードが正しくありません',
+      'ユーザーIDまたはパスワードが正しくありません。',
     );
     await tryLogin(other.page, { userId: USER_B.userId, password: 'Changed-Pw1' });
     // 管理者が再設定したパスワードも、一時のもの: 変更するまで、ほかの操作はできない（D-45）
@@ -274,7 +289,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await openUsers(page);
 
     await rowOf(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
-    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーを削除しますか');
+    await expect(page.getByTestId('confirm-dialog')).toContainText('ユーザーの削除');
     // 対象（ユーザー名・ユーザーID）と、購読・セッションも削除される旨を示す
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userName);
     await expect(page.getByTestId('confirm-dialog')).toContainText(USER_B.userId);
@@ -288,12 +303,12 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await rowOf(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
     await confirmDialog(page, '削除');
 
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
     await expect(rowOf(page, USER_B.userId)).toHaveCount(0);
     const other = await newUserSession(browser, testInfo, 'user-b');
     await tryLogin(other.page, USER_B);
     await expect(other.page.getByRole('alert')).toHaveText(
-      'ユーザーIDまたはパスワードが正しくありません',
+      'ユーザーIDまたはパスワードが正しくありません。',
     );
     await other.context.close();
   });
@@ -311,7 +326,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
 
     await rowOf(page, USER_B.userId).getByRole('button', { name: '削除' }).click();
     await confirmDialog(page, '削除');
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
 
     // 削除されたユーザーの画面は、次の更新（約10秒）または操作で、ログイン画面へ戻る
     await goToNotifications(other.page);
@@ -336,7 +351,7 @@ test.describe('代替フロー: 同じユーザーIDを重複して登録しよ�
 
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="userId"] .field-error')).toHaveText(
-      '同じユーザーIDがすでに登録されています',
+      '同じユーザーIDがすでに登録されています。',
     );
     await expect(rows(page)).toHaveCount(1);
   });
@@ -344,21 +359,21 @@ test.describe('代替フロー: 同じユーザーIDを重複して登録しよ�
 
 test.describe('入力の検証（ユーザーID・ユーザー名・パスワード・ロール）', () => {
   const invalidIds: readonly { name: string; value: string; message: string }[] = [
-    { name: '空', value: '', message: 'ユーザーIDは必須です' },
+    { name: '空', value: '', message: 'ユーザーIDは必須です。' },
     {
       name: '空白を含む',
       value: 'user a',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '日本語',
       value: 'ユーザー',
-      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）',
+      message: '英数字・ハイフン・アンダースコアのみ使えます（先頭は英数字）。',
     },
     {
       name: '101文字（境界の外）',
       value: `u${'a'.repeat(100)}`,
-      message: 'ユーザーIDは100文字以内で指定してください',
+      message: 'ユーザーIDは100文字以内で指定してください。',
     },
   ];
 
@@ -378,12 +393,12 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
   }
 
   const invalidNames: readonly { name: string; value: string; message: string }[] = [
-    { name: '空', value: '', message: 'ユーザー名は必須です' },
-    { name: '空白のみ', value: '   ', message: 'ユーザー名は必須です' },
+    { name: '空', value: '', message: 'ユーザー名は必須です。' },
+    { name: '空白のみ', value: '   ', message: 'ユーザー名は必須です。' },
     {
       name: '201文字（境界の外）',
       value: 'あ'.repeat(201),
-      message: 'ユーザー名は200文字以内で指定してください',
+      message: 'ユーザー名は200文字以内で指定してください。',
     },
   ];
 
@@ -406,28 +421,28 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
       name: '7文字（境界の外）',
       value: 'Abcdef1',
       ok: false,
-      message: 'パスワードは8文字以上で指定してください',
+      message: 'パスワードは8文字以上で指定してください。',
     },
     { name: '8文字（境界）', value: 'Abcdef12', ok: true },
     {
       name: '数字がない',
       value: 'Abcdefgh',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
     {
       name: '英大文字がない',
       value: 'abcdefg1',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
     {
       name: '英小文字がない',
       value: 'ABCDEFG1',
       ok: false,
-      message: 'パスワードは英大文字・英小文字・数字を含めてください',
+      message: 'パスワードは英大文字・英小文字・数字を含めてください。',
     },
-    { name: '空', value: '', ok: false, message: 'パスワードは8文字以上で指定してください' },
+    { name: '空', value: '', ok: false, message: 'パスワードは8文字以上で指定してください。' },
     { name: '記号を含む長いパスワード', value: 'Abc-def_12345!?', ok: true },
   ];
 
@@ -442,7 +457,7 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
       await register(page, { userId: 'user-pw', userName: '名前', password: item.value });
 
       if (item.ok) {
-        await expect(notice(page)).toHaveText('登録しました');
+        await expect(notice(page)).toHaveText('登録しました。');
       } else {
         await openAddUser(page);
         await expect(addForm(page).locator('[data-field="password"] .field-error')).toHaveText(
@@ -473,7 +488,7 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await expect(rows(page)).toHaveCount(1);
   });
 
-  test('編集で、パスワードを変更する場合に条件を満たさなければエラー（空のままなら、変更しない）', async ({
+  test('パスワードの変更で、条件を満たさない・確認が一致しなければエラー（送らず、パスワードは変わらない）', async ({
     page,
     request,
     browser,
@@ -481,20 +496,77 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await prepareApp(request);
     await addUser(request, USER_B);
     await openUsers(page);
-    await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
-    await editForm(page).getByLabel('パスワード').fill('short');
+    await openPasswordDialog(page, USER_B.userId);
+    await fillNewPassword(page, 'short');
 
-    await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(editForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
-    await editForm(page).getByLabel('パスワード').fill('');
-    await editForm(page).getByRole('button', { name: '保存' }).click();
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(
+      passwordForm(page).locator('[data-field="newPassword"] .field-error'),
+    ).toBeVisible();
+    await fillNewPassword(page, 'Changed-Pw1', 'Changed-Pw2');
+    await passwordForm(page).getByRole('button', { name: 'パスワードを変更する' }).click();
+    await expect(
+      passwordForm(page).locator('[data-field="confirmPassword"] .field-error'),
+    ).toBeVisible();
+    await passwordForm(page).getByRole('button', { name: 'キャンセル' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
-    // 空のままなら、パスワードは変わらない → 元のパスワードでログインできる
+    await expect(passwordForm(page)).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    // 送っていないため、パスワードは変わらない → 元のパスワードでログインできる
     const other = await newUserSession(browser, testInfo, 'user-b');
     await tryLogin(other.page, USER_B);
     await expect(other.page.getByText(USER_B.userName, { exact: true })).toBeVisible();
     await other.context.close();
+  });
+
+  test('登録のダイアログは、入力欄を縦に並べる。パスワードの確認が一致しない間は、メッセージを示し、「登録する」を押せない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openUsers(page);
+    await openAddUser(page);
+
+    // ユーザーID・ユーザー名・ロール・パスワード・パスワードの確認の順に、縦に並ぶ
+    const boxes = await addForm(page)
+      .locator('[data-field]')
+      .evaluateAll((fields) =>
+        fields.map((field) => ({
+          name: field.getAttribute('data-field'),
+          top: field.getBoundingClientRect().top,
+          left: field.getBoundingClientRect().left,
+        })),
+      );
+    expect(boxes.map((box) => box.name)).toEqual([
+      'userId',
+      'userName',
+      'role',
+      'password',
+      'confirmPassword',
+    ]);
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left).toBe(boxes[0]?.left);
+      if (index > 0) {
+        expect(box.top).toBeGreaterThan(boxes[index - 1]?.top ?? 0);
+      }
+    }
+
+    await addForm(page).getByLabel('ユーザーID').fill('user-confirm');
+    await addForm(page).getByLabel('ユーザー名').fill('確認の利用者');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef13');
+    await expect(addForm(page).locator('[data-field="confirmPassword"] .field-error')).toHaveText(
+      'パスワード（確認）が一致しません。',
+    );
+    await expect(addForm(page).getByRole('button', { name: '登録する' })).toBeDisabled();
+
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
+    await expect(addForm(page).locator('.field-error')).toHaveCount(0);
+    await expect(addForm(page).getByRole('button', { name: '登録する' })).toBeEnabled();
+    await addForm(page).getByRole('button', { name: '登録する' }).click();
+    await expect(notice(page)).toHaveText('登録しました。');
   });
 
   test('エラーを直して、もう一度登録できる', async ({ page, request }) => {
@@ -504,10 +576,14 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
 
-    await addForm(page).getByLabel('パスワード').fill('Abcdef12');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
     await addForm(page).getByRole('button', { name: '登録する' }).click();
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(addForm(page).locator('.field-error')).toHaveCount(0);
   });
 });
@@ -528,7 +604,7 @@ test.describe('権限: ユーザーを管理する権限のない利用者（閲
     await page.goto('/settings/users');
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      'ユーザーを管理する権限がありません',
+      'ユーザーを管理する権限がありません。',
     );
     await expect(rows(page)).toHaveCount(0);
     // 登録のボタンも、フォームも、ない
@@ -558,17 +634,23 @@ test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・
     await openAs(page, '/', GENERAL);
     const menu = page.getByRole('navigation', { name: 'メニュー' });
     await expect(menu.getByRole('link', { name: 'ユーザー', exact: true })).toHaveCount(0);
-    await expect(menu.getByRole('link', { name: '取り込み', exact: true })).toBeVisible();
+    // 取り込み状況は、取り込みの参照権限がないため出さない。取り込みのログ・農業情報基盤連携は、閲覧できるハウスの記録として出す
+    await expect(menu.getByRole('link', { name: '取り込み状況', exact: true })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: '取り込みのログ', exact: true })).toBeVisible();
+    await expect(menu.getByRole('link', { name: '農業情報基盤連携', exact: true })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'ハウス・設備', exact: true })).toBeVisible();
 
-    await page.goto('/settings/ingestion');
-    await expect(
-      page.getByRole('heading', { name: '取り込み・連携の記録', level: 1 }),
-    ).toBeVisible();
+    await page.goto('/settings/ingestion/logs');
+    await expect(page.getByRole('heading', { name: '取り込みのログ', level: 1 })).toBeVisible();
     await expect(page.getByTestId('source-robot')).toHaveCount(0);
+    await page.goto('/settings/ingestion/federation');
+    await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
+    // 取り込み状況の URL は、取り込みのログへ移す
+    await page.goto('/settings/ingestion');
+    await expect(page).toHaveURL(/\/settings\/ingestion\/logs$/);
     await page.goto('/settings/users');
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      'ユーザーを管理する権限がありません',
+      'ユーザーを管理する権限がありません。',
     );
     await shot(page, testInfo, 'uc14-general-forbidden');
 
@@ -594,14 +676,14 @@ test.describe('権限: 一般ユーザー（手動入力のみ）。ロール・
     await openAs(page, '/', GENERAL);
 
     await goToUserMenu(page, 'ユーザー名の変更');
-    await expect(page.getByRole('heading', { name: 'ユーザー名の変更', level: 1 })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'ユーザー名の変更' })).toBeVisible();
     await expect(page.getByTestId('profile-user-id')).toHaveText(GENERAL.userId);
     await expect(page.getByLabel('ユーザー名', { exact: true })).toHaveValue(GENERAL.userName);
     await expect(page.getByLabel('ロール')).toHaveCount(0);
     await page.getByLabel('ユーザー名', { exact: true }).fill('E2E一般ユーザー（改）');
     await page.getByRole('button', { name: 'ユーザー名を変更する' }).click();
 
-    await expect(page.getByTestId('profile-saved')).toHaveText('ユーザー名を変更しました');
+    await expect(page.getByTestId('profile-saved')).toHaveText('ユーザー名を変更しました。');
     await expect(page.getByTestId('user-name')).toHaveText('E2E一般ユーザー（改）');
     await shot(page, testInfo, 'uc14-profile-saved');
     // 画面を読み直しても、変更が残る（サーバーに保存されている）
@@ -672,28 +754,32 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await openAddUser(page);
     await expect(addForm(page).locator('[data-field="password"] .field-error')).toBeVisible();
     await shot(page, testInfo, 'uc14-validation-error');
-    await addForm(page).getByLabel('パスワード').fill('Abcdef12');
+    await addForm(page)
+      .getByLabel(/^パスワード(?!の確認)/)
+      .fill('Abcdef12');
+    await addForm(page).getByLabel('パスワードの確認').fill('Abcdef12');
     await addForm(page).getByLabel('ロール').selectOption('viewer');
     await addForm(page).getByRole('button', { name: '登録する' }).click();
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await shot(page, testInfo, 'uc14-registered');
 
     // 編集（編集中の画面を撮影する）
     await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
     await expect(editForm(page)).toBeVisible();
     await expect(editForm(page).getByLabel('ユーザー名')).toHaveValue(USER_B.userName);
-    await expect(editForm(page).getByLabel('パスワード')).toHaveValue('');
+    // パスワードは、修正ダイアログでは変えない（専用の「パスワードの変更」で行う）
+    await expect(editForm(page).getByLabel(/^パスワード(?!の確認)/)).toHaveCount(0);
     await expect(editForm(page).getByLabel('ロール')).toHaveValue('admin');
     await shot(page, testInfo, 'uc14-edit');
     await editForm(page).getByLabel('ユーザー名').fill('保存された名前');
     await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(editForm(page)).toHaveCount(0);
 
     // 削除
     await rowOf(page, VIEWER.userId).getByRole('button', { name: '削除' }).click();
     await confirmDialog(page, '削除');
-    await expect(notice(page)).toHaveText('削除しました');
+    await expect(notice(page)).toHaveText('削除しました。');
 
     // 読み直しても、結果が残る（3人: 本人・B・登録したユーザー。削除したユーザーはいない）
     await page.reload();
@@ -715,7 +801,7 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await editForm(page).getByLabel('ユーザー名').fill('名前を変えた本人');
     await editForm(page).getByRole('button', { name: '保存' }).click();
 
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
     await expect(rowOf(page, E2E_USER.userId)).toContainText('名前を変えた本人');
     await expect(rowOf(page, E2E_USER.userId)).toContainText('（ログイン中）');
     await expect(rowOf(page, E2E_USER.userId).getByRole('button', { name: '削除' })).toBeDisabled();
@@ -744,7 +830,7 @@ test.describe('事後条件: ユーザーの情報が保存されている（画
     await rowOf(page, USER_B.userId).getByRole('button', { name: '修正' }).click();
     await editForm(page).getByLabel('ロール').selectOption('viewer');
     await editForm(page).getByRole('button', { name: '保存' }).click();
-    await expect(notice(page)).toHaveText('修正しました');
+    await expect(notice(page)).toHaveText('修正しました。');
 
     expect((await listUsersAs()).status()).toBe(403);
   });
@@ -782,7 +868,7 @@ test.describe('スマートフォン幅（375px）でも、ユーザーの画面
       password: 'Abcdef12',
       role: 'general',
     });
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await shot(page, testInfo, 'uc14-registered-narrow');
   });
 });
@@ -804,7 +890,7 @@ test.describe('境界値: 長いユーザー名・ユーザーID（上限ちょ�
       role: 'general',
     });
 
-    await expect(notice(page)).toHaveText('登録しました');
+    await expect(notice(page)).toHaveText('登録しました。');
     await expect(rowOf(page, longId)).toContainText(longName);
     await shot(page, testInfo, 'uc14-long-values');
     // 操作のボタンが、表の枠の中で、切れずに見える（ユーザー名の列だけが折り返す）

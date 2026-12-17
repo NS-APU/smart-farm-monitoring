@@ -34,10 +34,10 @@ import { E2E_USER } from './support/e2e-user.ts';
 import { changePasswordViaUi, loginViaUi, resetBackend } from './support/helpers.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 
-const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません';
+const FAILED_MESSAGE = 'ユーザーIDまたはパスワードが正しくありません。';
 // ロック時の文言: 待ち時間は、設定の時間（既定は 15 分）から作る。解除できないときは、管理者に連絡する旨を添える（SC-01-3）
 const LOCKED_MESSAGE =
-  'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください';
+  'ログインに失敗した回数が上限に達しました。15 分ほどしてから、やり直してください。解除できないときは、管理者に連絡してください。';
 const EXPIRED_MESSAGE = 'セッションの有効期限が切れました。もう一度ログインしてください';
 const FORGOT_MESSAGE = 'パスワードを忘れたときは、管理者に連絡してください';
 const PURPOSE_MESSAGE =
@@ -167,6 +167,37 @@ test.describe('基本フロー: ログインし、利用し、ログアウトす
     expect(text).not.toMatch(/@|\d{2,4}-\d{2,4}-\d{3,4}/);
   });
 
+  test('PC 幅でも、システムの目的の説明文は、短い行を残さずに折り返し、ログインの枠は、画面の縦の中心にある', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/login');
+    await expect(page.getByText(PURPOSE_MESSAGE)).toBeVisible();
+
+    // 行ごとの幅（同じ縦位置の矩形をまとめる）。最も短い行が、最も長い行の 6 割以上
+    const lineWidths = await page.getByText(PURPOSE_MESSAGE).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = new Map<number, { left: number; right: number }>();
+      for (const rect of range.getClientRects()) {
+        const top = Math.round(rect.top);
+        const line = lines.get(top);
+        lines.set(top, {
+          left: Math.min(line?.left ?? rect.left, rect.left),
+          right: Math.max(line?.right ?? rect.right, rect.right),
+        });
+      }
+      return [...lines.values()].map((line) => line.right - line.left);
+    });
+    expect(lineWidths.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...lineWidths) / Math.max(...lineWidths)).toBeGreaterThanOrEqual(0.6);
+
+    const form = await page.locator('.login-form').boundingBox();
+    expect(form).not.toBeNull();
+    const center = (form?.y ?? 0) + (form?.height ?? 0) / 2;
+    expect(Math.abs(center - 400)).toBeLessThanOrEqual(2);
+  });
+
   test('ログイン済みで、ログイン画面を開くと、ダッシュボードへ移る', async ({ page }) => {
     await page.goto('/');
     await loginViaUi(page);
@@ -272,15 +303,15 @@ test.describe('代替フロー: 認証に失敗した場合は、原因を特定
 
     await page.getByRole('button', { name: 'ログイン' }).click();
 
-    await expect(page.getByText('ユーザーIDを入力してください')).toBeVisible();
-    await expect(page.getByText('パスワードを入力してください')).toBeVisible();
+    await expect(page.getByText('ユーザーIDを入力してください。')).toBeVisible();
+    await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
     await expect(page.getByLabel('ユーザーID')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('alert')).toHaveCount(0);
     // 片方だけ入力すると、もう片方のエラーだけが残る
     await page.getByLabel('ユーザーID').fill(E2E_USER.userId);
     await page.getByRole('button', { name: 'ログイン' }).click();
-    await expect(page.getByText('ユーザーIDを入力してください')).toHaveCount(0);
-    await expect(page.getByText('パスワードを入力してください')).toBeVisible();
+    await expect(page.getByText('ユーザーIDを入力してください。')).toHaveCount(0);
+    await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
   });
 
   test('失敗した後に、正しい認証情報でログインできる（エラー表示は消える）', async ({ page }) => {
@@ -493,9 +524,10 @@ test.describe('代替フロー: 未認証でアクセスした場合は、ログ
       '/observations',
       '/settings/equipment',
       '/settings/ingestion',
+      '/settings/ingestion/logs',
+      '/settings/ingestion/federation',
       '/settings/status-codes',
       '/settings/users',
-      '/settings/push',
       '/satisfaction',
       '/viewpoints/safety',
       '/viewpoints/safety/criteria',
@@ -780,7 +812,7 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
 
     await changePasswordViaUi(page, 'Wrong-Passw0rd-1', OWN);
     await expect(page.locator('[data-field="currentPassword"] .field-error')).toHaveText(
-      '現在のパスワードが正しくありません',
+      '現在のパスワードが正しくありません。',
     );
 
     await changePasswordViaUi(page, TEMPORARY, 'short');
@@ -793,12 +825,12 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await page.getByLabel('新しいパスワード（確認）').fill('Other-Passw0rd-1');
     await page.getByRole('button', { name: 'パスワードを変更する' }).click();
     await expect(page.locator('[data-field="confirmPassword"] .field-error')).toHaveText(
-      '新しいパスワード（確認）が一致しません',
+      '新しいパスワード（確認）が一致しません。',
     );
 
     await changePasswordViaUi(page, TEMPORARY, TEMPORARY);
     await expect(page.locator('[data-field="newPassword"] .field-error')).toHaveText(
-      '新しいパスワードは、現在のパスワードと違うものにしてください',
+      '新しいパスワードは、現在のパスワードと違うものにしてください。',
     );
     // 変更されていない: 管理者が決めたパスワードで、ログインできる
     await expect(heading(page)).toBeVisible();
@@ -849,15 +881,16 @@ test.describe('管理者が決めたパスワードは、一時のもの。本�
     await openAs(otherDevice.page, '/', USER_B);
 
     await goToUserMenu(page, 'パスワードの変更');
-    await expect(
-      page.getByRole('main').getByRole('heading', { name: 'パスワードの変更', level: 1 }),
-    ).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'パスワードの変更' })).toBeVisible();
     // 強制の案内は、出さない
     await expect(page.getByTestId('password-change-required')).toHaveCount(0);
     await changePasswordViaUi(page, TEMPORARY, OWN);
 
-    // この端末は、新しいセッションで、ダッシュボードへ戻る
+    // この端末は、新しいセッションで、結果を示す（画面は、ダッシュボードのまま）
+    await expect(page.getByTestId('password-change-done')).toHaveText('パスワードを変更しました。');
     await expect(page.getByRole('heading', { name: 'ダッシュボード', level: 1 })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('password-change-result')).toHaveCount(0);
     // ほかの端末は、次の操作（または、約 10 秒の更新）で、ログイン画面へ戻る
     await otherDevice.page.getByRole('link', { name: /^未読の通知/ }).click();
     await expect(otherDevice.page.getByRole('heading', { name: 'ログイン', level: 2 })).toBeVisible(

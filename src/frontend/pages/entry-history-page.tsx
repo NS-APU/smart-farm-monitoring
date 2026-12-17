@@ -15,8 +15,9 @@ import {
   AUDIT_TARGET_TYPES,
   type AuditLogListItem,
 } from '@smart-farm/shared/schemas/audit';
+import type { PublicUser } from '@smart-farm/shared/schemas/auth';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import { listAuditLogs } from '../api/management-endpoints.ts';
+import { listAuditLogs, listUsers } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { AuditValue } from '../components/audit-value.tsx';
@@ -26,6 +27,7 @@ import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/forma
 import { jstDateToIso } from '../components/jst.ts';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { recordOf } from '../lib/audit-diff.ts';
 import { userLabel } from '../lib/user-label.ts';
@@ -37,8 +39,6 @@ import {
   useQueryParams,
 } from '../hooks/use-query-params.ts';
 import { MESSAGES } from '../i18n/messages.ts';
-import { PATHS } from '../router/paths.ts';
-import { Link } from '../router/router.tsx';
 
 const PAGE_SIZE = 20;
 const TEXT = MESSAGES.history;
@@ -98,6 +98,26 @@ function targetNameOf(
   return undefined;
 }
 
+/**
+ * 変更者の選択肢（「ユーザー名（ID）」）。ユーザーの一覧を読めていない（権限がない・読み込み中）ときは、undefined（入力欄にする）。
+ * 絞り込み中の ID が一覧にない（削除済みの利用者。URL で指定）ときは、その ID も選べるようにする。
+ */
+function actorOptionsOf(
+  users: readonly PublicUser[] | undefined,
+  actor: string,
+): { value: string; label: string }[] | undefined {
+  if (users === undefined) {
+    return undefined;
+  }
+  const options = users.map((user) => ({
+    value: user.userId,
+    label: userLabel(user.userId, user.userName),
+  }));
+  return actor === '' || options.some((option) => option.value === actor)
+    ? options
+    : [...options, { value: actor, label: actor }];
+}
+
 export function EntryHistoryPage(): ReactNode {
   const { api } = useAuth();
   const canRead = usePermission('audit:read');
@@ -112,6 +132,8 @@ export function EntryHistoryPage(): ReactNode {
   const from = query.get('from');
   const to = query.get('to');
   const direction = readSortDirection(query);
+  // PC 画面は、列ヘッダー（日時）で並べ替える（狭い幅は、一覧の上の選択）
+  const wide = useWideTable();
   const paging = useCursorPaging(
     [operation, targetType, targetId, actor, from, to, direction].join('|'),
   );
@@ -157,6 +179,14 @@ export function EntryHistoryPage(): ReactNode {
     direction,
     cursor,
   ]);
+  // 変更者の選択肢。ユーザーの一覧を読む権限（user:manage）があるときだけ、一覧から選ぶ（一度だけ読む）。ないときは、ID を入力する
+  const canListUsers = usePermission('user:manage');
+  const fetchUsers = useCallback(
+    async () => (canListUsers ? listUsers(api) : undefined),
+    [api, canListUsers],
+  );
+  const { data: userList } = usePolling(fetchUsers, null);
+  const actorOptions = actorOptionsOf(userList?.items, actor);
   // 対象を絞った表示は、期間内の履歴を読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
   const { data, error, reload, version } = usePolling(
     fetchPage,
@@ -222,11 +252,23 @@ export function EntryHistoryPage(): ReactNode {
   } else {
     body = (
       <>
-        <div className="table-scroll">
+        <ListTableFrame>
           <table className="data-table card-table audit-table">
             <thead>
               <tr>
-                <th scope="col">{TEXT.occurredAt}</th>
+                {wide ? (
+                  <SortableHeader
+                    label={TEXT.occurredAt}
+                    sortKey="occurredAt"
+                    current={{ sort: 'occurredAt', direction }}
+                    defaultDirection="desc"
+                    onSort={(next) => {
+                      query.set({ direction: next.direction });
+                    }}
+                  />
+                ) : (
+                  <th scope="col">{TEXT.occurredAt}</th>
+                )}
                 <th scope="col">{TEXT.operation}</th>
                 <th scope="col">{TEXT.target}</th>
                 <th scope="col">{TEXT.actor}</th>
@@ -236,7 +278,7 @@ export function EntryHistoryPage(): ReactNode {
             </thead>
             <tbody>{data.items.map(row)}</tbody>
           </table>
-        </div>
+        </ListTableFrame>
         <Pager
           pageNumber={paging.pageNumber}
           hasPrevious={paging.hasPrevious}
@@ -258,9 +300,6 @@ export function EntryHistoryPage(): ReactNode {
     <div className="entry-history-page">
       <div className="page-head">
         <h1>{TEXT.title}</h1>
-        <p className="page-meta">
-          <Link to={PATHS.dataEntryList}>{TEXT.backToEntries}</Link>
-        </p>
       </div>
       <p className="muted">{TEXT.lead}</p>
       {canRead ? (
@@ -295,13 +334,25 @@ export function EntryHistoryPage(): ReactNode {
                 query.set({ targetType: value });
               }}
             />
-            <InputFilter
-              label={TEXT.actor}
-              value={query.get('actor')}
-              onChange={(value) => {
-                query.set({ actor: value });
-              }}
-            />
+            {actorOptions === undefined ? (
+              <InputFilter
+                label={TEXT.actor}
+                value={query.get('actor')}
+                onChange={(value) => {
+                  query.set({ actor: value });
+                }}
+              />
+            ) : (
+              <SelectFilter
+                label={TEXT.actor}
+                value={actor}
+                withAll
+                options={actorOptions}
+                onChange={(value) => {
+                  query.set({ actor: value });
+                }}
+              />
+            )}
             <InputFilter
               label={MESSAGES.form.from}
               type="date"
@@ -318,17 +369,19 @@ export function EntryHistoryPage(): ReactNode {
                 query.set({ to: value });
               }}
             />
-            <SelectFilter
-              label={MESSAGES.form.sort}
-              value={direction}
-              options={[
-                { value: 'desc', label: MESSAGES.form.newestFirst },
-                { value: 'asc', label: MESSAGES.form.oldestFirst },
-              ]}
-              onChange={(value) => {
-                query.set({ direction: value });
-              }}
-            />
+            {wide ? null : (
+              <SelectFilter
+                label={MESSAGES.form.sort}
+                value={direction}
+                options={[
+                  { value: 'desc', label: MESSAGES.form.newestFirst },
+                  { value: 'asc', label: MESSAGES.form.oldestFirst },
+                ]}
+                onChange={(value) => {
+                  query.set({ direction: value });
+                }}
+              />
+            )}
           </FilterPanel>
           {hasTarget ? (
             <>

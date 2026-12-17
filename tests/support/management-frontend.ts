@@ -112,7 +112,7 @@ export function notification(overrides: Partial<NotificationItem> = {}): Notific
     viewpointId: 'environmentalAdaptability',
     equipmentId: toEquipmentId('HOUSE-01'),
     status: 'ERROR',
-    message: '【異常】環境適応性（ハウス1）: 環境適応性: 異常。温度 40.0℃（異常）',
+    message: '【異常】環境適応性（ハウス1）: 環境適応性: 異常。原因: 温度 40.0℃（異常）。',
     createdAt: '2026-10-09T02:00:00.000Z',
     readState: 'UNREAD',
     memoCount: 0,

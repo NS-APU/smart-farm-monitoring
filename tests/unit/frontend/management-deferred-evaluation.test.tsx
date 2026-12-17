@@ -12,17 +12,47 @@ import { equipmentTree, jsonResponse } from '../../support/frontend.ts';
 import { STATUS_CODES_RESPONSE } from '../../support/viewpoint-fixtures.ts';
 import { at, callsOf, renderApp } from '../../support/management-frontend.ts';
 
-const NOTE = '評価の更新は、定期の評価で行われ、反映には、数分かかります';
+const NOTE = '評価の更新は、定期の評価で行われ、反映には、数分かかります。';
+
+/** ステータスコードの区画は、収穫速度の判断基準の編集の画面の中にある。 */
+const HARVEST_SPEED_CRITERIA = {
+  viewpointId: 'harvestSpeed',
+  version: 'DEFAULT',
+  isDefault: true,
+  usesStatusIndicator: true,
+  criteria: [
+    {
+      indicator: 'travelStoppedRatePercent',
+      kind: 'UPPER',
+      label: '走行停止の割合',
+      thresholds: { cautionFrom: 5, errorFrom: 10 },
+    },
+  ],
+};
+
+function renderStatusCodes(routes: Parameters<typeof renderApp>[1]) {
+  return renderApp('/viewpoints/harvestSpeed/criteria', {
+    'GET /viewpoints/harvestSpeed/criteria': () => jsonResponse(HARVEST_SPEED_CRITERIA),
+    ...routes,
+  });
+}
 
 beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
 
+/** 設備の削除の確認で、設備の名前を入力して、削除を確定する。 */
+async function confirmDeleteByName(name: string): Promise<void> {
+  const dialog = await screen.findByTestId('confirm-dialog');
+  fireEvent.change(within(dialog).getByTestId('confirm-typed-input'), { target: { value: name } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '削除' }));
+}
+
 describe('withEvaluationNote（評価の状態に応じた補足）', () => {
   it('DEFERRED のときだけ、メッセージの後に、定期の評価で行われる旨を加える。DONE・項目なしは、そのまま', () => {
     expect(withEvaluationNote('登録しました', 'DEFERRED')).toBe(`登録しました。${NOTE}`);
-    expect(withEvaluationNote('登録しました', 'DONE')).toBe('登録しました');
-    expect(withEvaluationNote('登録しました', undefined)).toBe('登録しました');
+    expect(withEvaluationNote('登録しました。', 'DONE')).toBe('登録しました。');
+    expect(withEvaluationNote('登録しました。', undefined)).toBe('登録しました。');
   });
 });
 
@@ -63,7 +93,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
       within(await screen.findByTestId('equipment-edit')).getByRole('button', { name: '保存' }),
     );
 
-    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('equipment-notice')).textContent).toBe('修正しました。');
   });
 
   it('ハウスの登録: DEFERRED なら、定期の評価で行われる旨を示す', async () => {
@@ -107,9 +137,7 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
     const rows = await screen.findAllByTestId('equipment-row');
 
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
-    fireEvent.click(
-      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
-    );
+    await confirmDeleteByName('収穫ロボット1');
     expect((await screen.findByTestId('equipment-notice')).textContent).toBe(
       `削除を始めました。データの削除には、数分かかることがあります。${NOTE}`,
     );
@@ -119,10 +147,8 @@ describe('設備の保存後のメッセージ（SC-10）', () => {
         name: '削除',
       }),
     );
-    fireEvent.click(
-      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
-    );
-    await screen.findByText('削除を始めました。データの削除には、数分かかることがあります');
+    await confirmDeleteByName('環境センサー1');
+    await screen.findByText('削除を始めました。データの削除には、数分かかることがあります。');
   });
 });
 
@@ -130,7 +156,7 @@ describe('ステータスコードの保存後のメッセージ（SC-12）', ()
   const SAVED = { code: 'FALLEN', name: '転倒', category: 'ERROR', isDeleted: false };
 
   it('登録: DEFERRED なら、定期の評価で行われる旨を示す', async () => {
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'GET /status-codes': () => jsonResponse(STATUS_CODES_RESPONSE),
       'POST /status-codes': () =>
         jsonResponse({ ...SAVED, code: 'CHARGING', evaluation: 'DEFERRED' }, 201),
@@ -153,7 +179,7 @@ describe('ステータスコードの保存後のメッセージ（SC-12）', ()
 
   it('修正: DEFERRED なら、定期の評価で行われる旨を示す。DONE なら、従来どおり', async () => {
     let state: 'DEFERRED' | 'DONE' = 'DEFERRED';
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'GET /status-codes': () => jsonResponse(STATUS_CODES_RESPONSE),
       'PUT /status-codes/HARVESTING': () => jsonResponse({ ...SAVED, evaluation: state }),
     });
@@ -174,11 +200,11 @@ describe('ステータスコードの保存後のメッセージ（SC-12）', ()
 
     state = 'DONE';
     await edit();
-    await screen.findByText('修正しました');
+    await screen.findByText('修正しました。');
   });
 
   it('削除: DEFERRED なら、定期の評価で行われる旨を示す', async () => {
-    const { calls } = renderApp('/settings/status-codes', {
+    const { calls } = renderStatusCodes({
       'GET /status-codes': () => jsonResponse(STATUS_CODES_RESPONSE),
       'DELETE /status-codes/FALLEN': () => jsonResponse({ evaluation: 'DEFERRED' }),
     });
@@ -231,7 +257,7 @@ describe('判断基準の保存後のメッセージ（SC-13。SC-13-8）', () =
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
     expect((await screen.findByTestId('criteria-notice')).textContent).toBe(
-      '保存しました。現在の評価を更新しました',
+      '保存しました。現在の評価を更新しました。',
     );
   });
 
@@ -259,6 +285,6 @@ describe('判断基準の保存後のメッセージ（SC-13。SC-13-8）', () =
 
     evaluation = 'DONE';
     await reset();
-    await screen.findByText('既定値へ戻しました');
+    await screen.findByText('既定値へ戻しました。');
   });
 });

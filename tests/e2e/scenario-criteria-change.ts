@@ -4,7 +4,7 @@
  * 通るユースケース（use-cases.md）:
  *   UC-01・UC-04 Bが、変更前のダッシュボード（注意・確認が望ましい）を確認 → UC-19 Aが、環境適応性と満足度の判断基準を緩める
  *   → UC-01・UC-04・UC-02 Bの画面が、正常・「現在の状態を維持」・変更済みの基準に変わる → UC-21 Bが、満足度の詳細で正常を確認
- *   → UC-03 Bが、ステータスの推移で、変更前（注意）→ 変更後（正常）を確認 → UC-19 Aが、環境適応性の基準を厳しくする
+ *   → UC-03 Bが、評価の推移で、変更前（注意）→ 変更後（正常）を確認 → UC-19 Aが、環境適応性の基準を厳しくする
  *   → UC-10・UC-22・UC-05 異常の通知がBに届き、Bが詳細・推奨アクション（対応が必要）を確認 → UC-19 Aが、既定値へ戻す
  *   → UC-01・UC-02 Bの画面は、既定値の評価（注意）に戻り、満足度は変更済みのまま → UC-18 Aが、変更履歴で、4件の操作を確認
  *
@@ -93,7 +93,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await openCriteria(page, 'environmentalAdaptability');
     await criterion(page, 'temperatureCelsius').getByLabel('正常上限（未満で正常）').fill('30');
     await saveButton(page).click();
-    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました');
+    await expect(notice(page)).toHaveText('保存しました。現在の評価を更新しました。');
     await expect(page.getByTestId('criteria-state')).toContainText('変更済み');
     await expect(page.getByTestId('criteria-state')).not.toContainText('版');
     // SC-13-3: 保存した正常上限（30℃）は、既定（25℃）と違うため、「変更済み」と強調する
@@ -121,8 +121,9 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await shot(b.page, testInfo, 'scenario-criteria-b-relaxed');
     await b.page.goto('/viewpoints/environmentalAdaptability');
     await expect(b.page.getByTestId('criteria-state')).toHaveText('変更済み');
-    await expect(b.page.getByTestId('diagnostic-message')).toContainText(
-      'カスタムの判断基準による判定です',
+    await expect(b.page.getByTestId('diagnostic-message')).toHaveCount(0);
+    await expect(b.page.getByTestId('diagnosis-period').locator('.custom-criteria')).toContainText(
+      'カスタムの判断基準',
     );
 
     // UC-21: Bが、満足度の詳細で、総合満足度 3.9 が正常になったことを確認する
@@ -130,7 +131,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(b.page.getByTestId('overall-score')).toHaveText('3.9');
     await expect(b.page.locator('.overall .status-badge')).toContainText('正常');
 
-    // UC-03: Bが、ステータスの推移で、変更前（注意）→ 変更後（正常）を確認する
+    // UC-03: Bが、評価の推移で、変更前（注意）→ 変更後（正常）を確認する
     await b.page.goto('/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01');
     await expandPanel(b.page, 'trend');
     await expect(b.page.getByTestId('status-history').locator('.status-segment')).toHaveText([
@@ -172,7 +173,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await openCriteria(page, 'environmentalAdaptability');
     await page.getByRole('button', { name: '既定値へ戻す' }).click();
     await confirmDialog(page, '既定値へ戻す');
-    await expect(notice(page)).toHaveText('既定値へ戻しました');
+    await expect(notice(page)).toHaveText('既定値へ戻しました。');
     await expect(page.getByTestId('criteria-state')).toContainText('既定値');
     // SC-13-3: 既定値へ戻すと、強調は消える
     await expect(

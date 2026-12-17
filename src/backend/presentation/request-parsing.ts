@@ -15,7 +15,7 @@ function readJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new AppError('VALIDATION_ERROR', 'リクエストの本文が JSON として読み取れません');
+    throw new AppError('VALIDATION_ERROR', 'リクエストの本文が JSON として読み取れません。');
   }
 }
 

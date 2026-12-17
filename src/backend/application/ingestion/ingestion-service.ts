@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { findItemDefinition } from '@smart-farm/shared/constants/items';
 import { MIN_STALE_THRESHOLD_MINUTES } from '@smart-farm/shared/constants/status';
-import { AppError } from '@smart-farm/shared/errors';
+import { AppError, validationError } from '@smart-farm/shared/errors';
 import { toEquipmentId, type EquipmentId } from '@smart-farm/shared/schemas/common';
 import {
   effectiveIntervalMinutes,
@@ -104,8 +104,15 @@ export interface ConnectionTestResult {
 }
 
 export interface IngestionService {
-  /** 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止）。 */
-  runSource(sourceId: string): Promise<IngestionRunSummary>;
+  /**
+   * 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止。設備を指定しても、取り込み元単位）。
+   * `equipmentId` を指定すると、その設備のファイルだけを取り込む（設備がなければ NOT_FOUND、
+   * 取り込み元の種別の設備でない・ファイルのパスがなければ VALIDATION_ERROR）。
+   */
+  runSource(
+    sourceId: string,
+    options?: { readonly equipmentId?: string },
+  ): Promise<IngestionRunSummary>;
   /** 取得間隔が来ている取り込み元を実行する（スケジューラ。JB-01）。 */
   runDueSources(): Promise<IngestionRunSummary[]>;
   /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス）。設備がなければ NOT_FOUND。 */
@@ -308,7 +315,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       (candidate) => candidate.sourceId === sourceId,
     );
     if (source === undefined) {
-      throw new AppError('NOT_FOUND', '取り込み元が見つかりません');
+      throw new AppError('NOT_FOUND', '取り込み元が見つかりません。');
     }
     return source;
   }
@@ -901,6 +908,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     profile: FormatProfile,
     startedAt: Date,
     listing: Extract<Listing, { ok: false }>,
+    fetchedEquipmentIds: readonly EquipmentId[],
   ): Promise<IngestionRunSummary> {
     const reason =
       listing.error instanceof FileSourceUnavailableError
@@ -917,7 +925,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     };
     await writeLog(source, profile, startedAt, { ...summary, errorMessage: reason });
     // 再試行しても失敗した場合は、取り込み失敗を通知する
-    await notifyFailureSafely(source, reason, [ingestionFailureKey.listing(reason)]);
+    await notifyFailureSafely(
+      source,
+      reason,
+      [ingestionFailureKey.listing(reason)],
+      fetchedEquipmentIds,
+    );
     return summary;
   }
 
@@ -1016,11 +1029,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   /**
    * 取り込み失敗を通知する。通知の失敗は、取り込みの結果に影響させない（ログに残す）。
    * `failureKeys` は、いま失敗している項目（同じ項目が続く間は、再通知しない。D-38）。
+   * `equipmentIds` は、失敗した設備（通知に持たせ、画面が、ハウス・設備の名称を示す）。取り込み元全体の失敗は、取得の対象だった設備。
    */
   async function notifyFailureSafely(
     source: IngestionSource,
     reason: string,
     failureKeys: readonly string[],
+    equipmentIds: readonly EquipmentId[] = [],
   ): Promise<void> {
     try {
       await deps.notifications.notifyIngestionFailure({
@@ -1028,6 +1043,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         sourceName: sourceDisplayName(source.sourceId),
         reason,
         failureKeys,
+        equipmentIds,
       });
     } catch (error) {
       logger.error('取り込み失敗の通知に失敗しました', {
@@ -1083,22 +1099,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       }
       return;
     }
-    const sources = (await ingestionSettings.listSources()).filter((source) => source.isEnabled);
-    if (sources.length === 0) {
-      return;
-    }
-    // 自動取り込みの対象でない設備（取得先がない。手動のみの運用）は、対象にしない
-    const targets = equipment.filter(
-      (item) =>
-        !item.isDeleted &&
-        item.equipmentType !== 'FACILITY' &&
-        isAutoIngestionTarget(item, sources),
-    );
+    // 自動取り込みの対象でない設備（取得先がない・自動取り込みが無効。手動のみの運用）は、対象にしない
+    const targets = equipment.filter((item) => !item.isDeleted && isAutoIngestionTarget(item));
     const receivedAt = await repositories.observations.receivedAtByEquipment(
       targets.map((item) => item.equipmentId),
       { autoImportOnly: true },
     );
-    for (const source of sources) {
+    for (const source of await ingestionSettings.listSources()) {
       const stopped = targets
         .filter((item) => {
           const received = receivedAt.get(item.equipmentId);
@@ -1123,6 +1130,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
             reason: `${stoppedEquipmentNames(stopped)}で、設備ごとの基準（取得間隔 × ${String(settings.stopAfterIntervals)}、最低 ${String(MIN_STALE_THRESHOLD_MINUTES)} 分）を超えて、新しいデータが届いていません。ロボット・センサーとファイルの出力を確認してください`,
             situation: 'STOPPED',
             failureKeys: [...activeKeys],
+            equipmentIds: stopped.map((item) => item.equipmentId),
           });
         } catch (error) {
           logger.error('データ取得の停止の通知に失敗しました', {
@@ -1147,7 +1155,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     const startedAt = clock.now();
     const profile = profiles.get(source.profileId);
     if (profile === undefined) {
-      throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります');
+      throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
     }
 
     const equipmentIndex = await loadEquipmentIndex(source);
@@ -1179,7 +1187,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? { ok: false, error: found.failures[0]?.error, attempts: found.attempts }
         : found;
     if (!listing.ok) {
-      const failed = await handleListingFailure(source, profile, startedAt, listing);
+      const failed = await handleListingFailure(
+        source,
+        profile,
+        startedAt,
+        listing,
+        fetched.map((member) => member.equipmentId),
+      );
       await recordEquipmentRuns(fetched, startedAt, undefined);
       return failed;
     }
@@ -1208,9 +1222,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         facilities: tally.facilities,
       });
       await recordEquipmentRuns(fetched, startedAt, undefined);
-      await notifyFailureSafely(source, FAILURE_REASONS.UNEXPECTED, [
-        ingestionFailureKey.unexpected(),
-      ]);
+      await notifyFailureSafely(
+        source,
+        FAILURE_REASONS.UNEXPECTED,
+        [ingestionFailureKey.unexpected()],
+        fetched.map((member) => member.equipmentId),
+      );
       throw error;
     }
     const { failedFiles, firstFailureKind, affectedEquipmentIds, ...counts } =
@@ -1262,6 +1279,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         source,
         equipmentFailureReason(equipmentFailures, equipmentIndex),
         keys,
+        [...equipmentFailures.keys()],
       );
     }
     // ファイル単位の失敗（読み取り・形式違い・大きさ）は、設定で有効にした場合のみ通知する（FR-7.4。同じ失敗が続く間は、再通知しない。V-017。D-38）
@@ -1269,7 +1287,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       const key = ingestionFailureKey.file(firstFailureKind);
       activeFailureKeys.add(key);
       if (settings.notifyFileFailures) {
-        await notifyFailureSafely(source, FAILURE_REASONS[firstFailureKind], [key]);
+        // 失敗したファイルの設備（ファイルの持ち主。設備に結びつかないファイルは、含めない）
+        const failedOwners = outcomes.flatMap((outcome) => {
+          const owner =
+            outcome?.failed === true
+              ? equipmentIndex.equipmentByFile.get(outcome.fileId)
+              : undefined;
+          return owner === undefined ? [] : [owner];
+        });
+        await notifyFailureSafely(source, FAILURE_REASONS[firstFailureKind], [key], failedOwners);
       }
     }
     // 調べた範囲で、失敗していない項目は、回復とみなして消す。設備の項目は、今回、取得の対象だった設備（と、なくなった設備）だけ
@@ -1299,21 +1325,53 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   async function runLocked(
     sourceId: string,
     dueEquipmentIds?: ReadonlySet<EquipmentId>,
+    resolveScope?: (source: IngestionSource) => Promise<ReadonlySet<EquipmentId>>,
   ): Promise<IngestionRunSummary> {
     const source = await findSource(sourceId);
+    // 設備の指定の検査は、実行中の判定より先に行う（誤った指定は、実行中でも、検証エラー・見つからない）
+    const scope = resolveScope === undefined ? dueEquipmentIds : await resolveScope(source);
     if (running.has(sourceId)) {
-      throw new AppError('CONFLICT', '取り込みを実行中です');
+      throw new AppError('CONFLICT', '取り込みを実行中です。');
     }
     running.add(sourceId);
     try {
-      return await runSourceUnlocked(source, dueEquipmentIds);
+      return await runSourceUnlocked(source, scope);
     } finally {
       running.delete(sourceId);
     }
   }
 
-  function runSource(sourceId: string): Promise<IngestionRunSummary> {
-    return runLocked(sourceId);
+  /** 設備を指定した実行の対象を検査し、取り込む設備の集合にする。 */
+  async function singleEquipmentScope(
+    source: IngestionSource,
+    equipmentId: string,
+  ): Promise<ReadonlySet<EquipmentId>> {
+    const equipment = await repositories.equipment.get(toEquipmentId(equipmentId));
+    if (equipment === undefined || equipment.isDeleted) {
+      throw new AppError('NOT_FOUND', '設備が見つかりません。');
+    }
+    if (equipment.equipmentType !== source.kind) {
+      throw validationError([
+        { name: 'equipmentId', message: 'この取り込み元の設備ではありません。' },
+      ]);
+    }
+    if (equipment.sourceFilePath === undefined) {
+      throw validationError([
+        { name: 'equipmentId', message: 'ファイルのパスが設定されていません。' },
+      ]);
+    }
+    return new Set([equipment.equipmentId]);
+  }
+
+  async function runSource(
+    sourceId: string,
+    options?: { readonly equipmentId?: string },
+  ): Promise<IngestionRunSummary> {
+    if (options?.equipmentId === undefined) {
+      return runLocked(sourceId);
+    }
+    const equipmentId = options.equipmentId;
+    return runLocked(sourceId, undefined, (source) => singleEquipmentScope(source, equipmentId));
   }
 
   /**
@@ -1327,7 +1385,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   ): { readonly dueEquipmentIds: ReadonlySet<EquipmentId> } | undefined {
     const due = members.filter(
       (member) =>
-        member.sourceFilePath !== undefined &&
+        isAutoIngestionTarget(member) &&
         isIntervalDue(member, states.get(member.equipmentId), nowMs),
     );
     return due.length === 0
@@ -1339,13 +1397,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   async function runConnectionTest(test: () => Promise<void>): Promise<ConnectionTestResult> {
     try {
       await withTimeout(test, settings.ioTimeoutMs, 'ファイルサーバーへの接続テスト');
-      return { ok: true, message: '接続できました' };
+      return { ok: true, message: '接続できました。' };
     } catch (error) {
       // 理由が分かる失敗（FileSourceFailure）は、理由を示す（接続先・認証情報を含まない固定の文言）
       const reason = error instanceof FileSourceFailure ? `（${error.message}）` : '';
       return {
         ok: false,
-        message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください`,
+        message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください。`,
       };
     }
   }
@@ -1371,7 +1429,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
           ]),
         );
       for (const source of await ingestionSettings.listSources()) {
-        if (!source.isEnabled || running.has(source.sourceId)) {
+        if (running.has(source.sourceId)) {
           continue;
         }
         // 取り込み元ごとに独立して実行する。想定外のエラーで1つが失敗しても、他の取り込み元は実行する
@@ -1412,7 +1470,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     async testEquipmentConnection(equipmentId) {
       const found = await repositories.equipment.get(toEquipmentId(equipmentId));
       if (found === undefined || found.isDeleted) {
-        throw new AppError('NOT_FOUND', '設備が見つかりません');
+        throw new AppError('NOT_FOUND', '設備が見つかりません。');
       }
       return runConnectionTest(() => fileSource.testEquipment(equipmentId));
     },
@@ -1423,7 +1481,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       const profile = source === undefined ? undefined : profiles.get(source.profileId);
       if (profile === undefined) {
-        throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります');
+        throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
       }
       const base = {
         formatLabel: profile.versionLabel,

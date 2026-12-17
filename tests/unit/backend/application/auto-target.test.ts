@@ -1,53 +1,41 @@
 /**
- * 自動取り込みの対象の判定（ADR-0016 の D-12）の単体テスト。
- * 設備は、取り込み元が有効で、種別が同じで、取得先がある（設備ごとのファイルパスを持つ。ファイルサーバーは HTTP。ADR-0023）とき、
+ * 自動取り込みの対象の判定（ADR-0016 の D-12。設備ごとの有効・無効は ADR-0031）の単体テスト。
+ * ロボット・センサーは、自動取り込みが有効（省略は有効）で、取得先がある（設備ごとのファイルパスを持つ。ファイルサーバーは HTTP。ADR-0023）とき、
  * 自動取り込みの対象。対象でない設備（手動のみの運用）は、「古い」「未取得」の警告を出さない。
  */
 
 import { describe, expect, it } from 'vitest';
-import type { IngestionSource } from '../../../../src/shared/schemas/ingestion.ts';
 import { isAutoIngestionTarget } from '../../../../src/backend/application/ingestion/auto-target.ts';
 
 const ROBOT_WITH_PATH = { equipmentType: 'ROBOT', sourceFilePath: '/robots/1.json' } as const;
 
-function source(overrides: Partial<IngestionSource> = {}): IngestionSource {
-  return {
-    sourceId: 'robot',
-    kind: 'ROBOT',
-    profileId: 'robot-json',
-    isEnabled: true,
-    ...overrides,
-  };
-}
-
 describe('自動取り込みの対象', () => {
-  it('取り込み元が有効で、種別が同じで、設備にファイルパスがあれば、対象', () => {
-    expect(isAutoIngestionTarget(ROBOT_WITH_PATH, [source()])).toBe(true);
+  it('ファイルパスがあり、自動取り込みの指定がなければ（有効）、対象', () => {
+    expect(isAutoIngestionTarget(ROBOT_WITH_PATH)).toBe(true);
   });
 
-  it('取り込み元が無効なら、ファイルパスがあっても、対象でない', () => {
-    expect(isAutoIngestionTarget(ROBOT_WITH_PATH, [source({ isEnabled: false })])).toBe(false);
+  it('自動取り込みを有効にしていて、ファイルパスがあれば、対象', () => {
+    expect(isAutoIngestionTarget({ ...ROBOT_WITH_PATH, autoIngestEnabled: true })).toBe(true);
   });
 
-  it('種別が違う取り込み元だけなら、対象でない', () => {
+  it('自動取り込みを無効にした設備は、ファイルパスがあっても、対象でない（手動のみ）', () => {
+    expect(isAutoIngestionTarget({ ...ROBOT_WITH_PATH, autoIngestEnabled: false })).toBe(false);
+  });
+
+  it('同じ種別でも、設備ごとに決まる（一方を無効にしても、他方は対象）', () => {
+    const disabled = { ...ROBOT_WITH_PATH, autoIngestEnabled: false };
+    const other = { equipmentType: 'ROBOT', sourceFilePath: '/robots/2.json' } as const;
+    expect([disabled, other].map((item) => isAutoIngestionTarget(item))).toEqual([false, true]);
+  });
+
+  it('設備にファイルパスがなければ、有効でも、対象でない（取得されない）', () => {
+    expect(isAutoIngestionTarget({ equipmentType: 'ROBOT' })).toBe(false);
+    expect(isAutoIngestionTarget({ equipmentType: 'SENSOR', autoIngestEnabled: true })).toBe(false);
+  });
+
+  it('ハウスは、対象でない', () => {
     expect(
-      isAutoIngestionTarget({ equipmentType: 'SENSOR', sourceFilePath: '/sensors/1.json' }, [
-        source(),
-        source({ isEnabled: false, sourceId: 'environment-sensor', kind: 'SENSOR' }),
-      ]),
+      isAutoIngestionTarget({ equipmentType: 'FACILITY', sourceFilePath: '/houses/1.json' }),
     ).toBe(false);
-  });
-
-  it('設備にファイルパスがなければ、取り込み元が有効で、種別が同じでも、対象でない（取得されない）', () => {
-    expect(isAutoIngestionTarget({ equipmentType: 'ROBOT' }, [source()])).toBe(false);
-  });
-
-  it('ハウスは、対象でない（取り込み元の種別に、ハウスはない）。取り込み元がなければ、対象でない', () => {
-    expect(
-      isAutoIngestionTarget({ equipmentType: 'FACILITY', sourceFilePath: '/houses/1.json' }, [
-        source(),
-      ]),
-    ).toBe(false);
-    expect(isAutoIngestionTarget(ROBOT_WITH_PATH, [])).toBe(false);
   });
 });

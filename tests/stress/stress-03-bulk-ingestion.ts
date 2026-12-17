@@ -54,6 +54,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name, exact: true });
   const sourceCard = (id: 'robot' | 'environment-sensor') => page.getByTestId(`source-${id}`);
   const result = (id: 'robot' | 'environment-sensor') => page.getByTestId(`result-${id}`);
+  const runAllButton = (id: 'robot' | 'environment-sensor') =>
+    sourceCard(id).getByRole('button', { name: 'すべての設備を即時取得', exact: true });
   const logRows = page.getByTestId('ingestion-log-row');
 
   // 取得間隔は、設備ごとの設定（既定: ロボット 1 分・センサー 5 分）。定期取り込みは、時計を 6 分進めて起動する
@@ -65,9 +67,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   await fillLogin(page, USER);
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expectDashboardShown(page);
-  await menu('取り込み').click();
-  await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
-  await expect(logRows.first()).toBeVisible();
+  await menu('取り込み状況').click();
+  await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
 
   // 1. 即時取得（画面の操作）: ロボット・センサー、それぞれ数百ファイル
   await putBulkFiles('robot', {
@@ -77,11 +78,11 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   });
   await m(
     'UC-08',
-    `ロボットのデータ（${ROBOT_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「即時取得」する`,
+    `ロボットのデータ（${ROBOT_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: () => runAllButton('robot').click(),
       respond: () => expect(result('robot')).toContainText(`ファイル ${String(robots)} 件`),
     },
   );
@@ -92,11 +93,14 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   });
   await m(
     'UC-09',
-    `環境センサーのデータ（${SENSOR_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「即時取得」する`,
+    `環境センサーのデータ（${SENSOR_LABEL}。形式違い ${String(BROKEN)} ファイルを含む）を「すべての設備を即時取得」する`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('environment-sensor').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await page.getByRole('tab', { name: '環境センサーデータ' }).click();
+        await runAllButton('environment-sensor').click();
+      },
       respond: () =>
         expect(result('environment-sensor')).toContainText(`ファイル ${String(sensors)} 件`),
     },
@@ -106,11 +110,14 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   // 2. 取り込み済みのファイルが数百ある状態での、再度の即時取得（新しいファイルなし。取り込み済みの判定のみ）
   await m(
     'UC-08',
-    `取り込み済みの ${String(robots)} ファイルがある状態で、もう一度「即時取得」する（新しいファイルなし）`,
+    `取り込み済みの ${String(robots)} ファイルがある状態で、もう一度「すべての設備を即時取得」する（新しいファイルなし）`,
     '取り込み（SC-11）',
     'job',
     {
-      act: () => sourceCard('robot').getByRole('button', { name: '即時取得' }).click(),
+      act: async () => {
+        await page.getByRole('tab', { name: 'ロボットデータ' }).click();
+        await runAllButton('robot').click();
+      },
       respond: () => expect(result('robot')).toBeVisible(),
     },
   );
@@ -126,6 +133,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     startIndex: 100,
   });
   expect((await api(request, USER, 'POST', '/dev/clock/advance', { minutes: 6 })).ok()).toBe(true);
+  await menu('取り込みのログ').click();
+  await expect(logRows.first()).toBeVisible();
   const firstLog = (await logRows.first().textContent()) ?? '';
   await m(
     'UC-08',
@@ -142,6 +151,8 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
   );
 
   // 4. 取り込みで積まれた連携キュー・評価の定期実行
+  await menu('農業情報基盤連携').click();
+  await expect(page.getByRole('heading', { name: '農業情報基盤連携', level: 1 })).toBeVisible();
   await m(
     'UC-11',
     '大量の取り込みのあとに、連携（JB-03）を起動し、連携の状況で結果を確認する',
@@ -178,9 +189,9 @@ test('取り込みの大量実行: 数百ファイルの即時取得・定期取
     '取り込み（SC-11）',
     'screen',
     {
-      act: () => menu('取り込み').click(),
+      act: () => menu('取り込み状況').click(),
       respond: async () => {
-        await expect(page.getByRole('heading', { name: '取り込み', level: 1 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '取り込み状況', level: 1 })).toBeVisible();
         await expect(equipmentRunRows.first()).toBeVisible();
         await expect(loadingView(page)).toHaveCount(0);
         expect(await equipmentRunRows.count()).toBeGreaterThanOrEqual(robots + sensors);

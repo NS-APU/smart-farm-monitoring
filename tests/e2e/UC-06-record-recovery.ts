@@ -10,7 +10,7 @@
  *
  * 値の同値分割: 復旧に要した時間（MTTR = 時間 ÷ 故障回数。4時間・8時間の境界）、故障回数（0・1・複数）、
  * 不正な入力（必須項目の欠け・形式・範囲・備考の長さ・未来の日時・同じ計測日時の重複）。
- * 関連するユースケース: UC-10（保存後の通知）・UC-01/UC-02（評価の反映。異常・注意の観点の詳細から「対応の結果を記録する」で入る。SC-02-10。ダッシュボードのカード・推奨アクションの帯には出さない）・UC-18（入力済みデータ）。
+ * 関連するユースケース: UC-10（保存後の通知）・UC-01/UC-02（評価の反映。観点の詳細・ダッシュボードのカード・推奨アクションの帯に、「対応の結果を記録する」のリンクは出さない）・UC-18（入力済みデータ）。
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -186,7 +186,7 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: RECOVERY_AT,
-      stars: allSatisfactionStars(3, { '満足度（メンテナンス性）': 4 }),
+      stars: allSatisfactionStars(3, { メンテナンス性: 4 }),
       note: '復旧の手順が分かりやすく、短時間で対応できた',
     });
     await shot(page, testInfo, 'uc06-evaluation-form');
@@ -247,7 +247,7 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
   });
 
-  test('直前に入力した設備・カテゴリを記憶し、画面を開き直したときに選んでおく', async ({
+  test('直前に入力した設備を記憶し、画面を開き直したときに選んでおく。カテゴリは記憶せず、「すべて」にする', async ({
     page,
     request,
   }) => {
@@ -259,8 +259,7 @@ test.describe('基本フロー: 復旧対応の結果を入力し、保存して
     await page.reload();
 
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(ROBOT_ID);
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
-    await expect(mainArea(page).getByTestId('entry-items')).toBeVisible();
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
   });
 
   test('計測日時の既定値は、現在の日時（日本時間）', async ({ page, request }) => {
@@ -416,9 +415,9 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
 
     await saveEntry(page);
 
-    await expect(fieldError(page, 'equipmentId')).toHaveText('対象の設備を選択してください');
-    await expect(fieldError(page, 'category')).toHaveText('カテゴリを選択してください');
-    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時を入力してください');
+    await expect(fieldError(page, 'equipmentId')).toHaveText('対象の設備を選択してください。');
+    await expect(fieldError(page, 'category')).toHaveText('カテゴリを選択してください。');
+    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時を入力してください。');
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
     await shot(page, testInfo, 'uc06-required-errors');
   });
@@ -437,7 +436,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
 
     await saveEntry(page);
 
-    await expect(fieldError(page, 'items')).toHaveText('1つ以上の項目を入力してください');
+    await expect(fieldError(page, 'items')).toHaveText('1つ以上の項目を入力してください。');
   });
 
   const invalidValues: readonly {
@@ -452,35 +451,35 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       failures: '1.5',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '故障回数が負（-1。境界の下）',
       failures: '-1',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '故障回数が数値でない（abc）',
       failures: 'abc',
       minutes: '30',
       field: 'items.failureCount',
-      message: '故障回数は0以上の整数で指定してください',
+      message: '故障回数は0以上の整数で指定してください。',
     },
     {
       name: '復旧に要した時間が負（-0.1）',
       failures: '1',
       minutes: '-0.1',
       field: 'items.recoveryMinutes',
-      message: '復旧に要した時間は0以上の数値で指定してください',
+      message: '復旧に要した時間は0以上の数値で指定してください。',
     },
     {
       name: '復旧に要した時間が数値でない（1時間）',
       failures: '1',
       minutes: '1時間',
       field: 'items.recoveryMinutes',
-      message: '復旧に要した時間は0以上の数値で指定してください',
+      message: '復旧に要した時間は0以上の数値で指定してください。',
     },
   ];
 
@@ -516,7 +515,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await openEntry(page);
 
     await recordRecovery(page, { failures: '1', minutes: '30', note: 'あ'.repeat(2001) });
-    await expect(fieldError(page, 'note')).toHaveText('備考は2000文字以内で入力してください');
+    await expect(fieldError(page, 'note')).toHaveText('備考は2000文字以内で入力してください。');
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
 
     await mainArea(page).getByLabel('備考（所感・補足情報）').fill('あ'.repeat(2000));
@@ -541,7 +540,9 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     };
 
     await record('2026-10-09T12:06');
-    await expect(fieldError(page, 'observedAt')).toHaveText('計測日時に未来の日時は指定できません');
+    await expect(fieldError(page, 'observedAt')).toHaveText(
+      '計測日時に未来の日時は指定できません。',
+    );
     await record('2026-10-09T12:05');
     await expect(page.getByTestId('entry-result')).toBeVisible();
   });
@@ -577,7 +578,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await recordRecovery(page, { failures: '2', minutes: '60' });
 
     await expect(page.getByRole('alert').first()).toContainText(
-      '同じ計測日時の入力がすでにあります',
+      '同じ計測日時の入力がすでにあります。',
     );
     await expect(fieldError(page, 'items.failureCount')).toContainText(
       '同じ設備・項目・計測日時の入力がすでにあります',
@@ -647,18 +648,20 @@ test.describe('入力欄のヘルプヒント（SC-06-9）', () => {
     for (const category of ['COST', 'FAILURE', 'OPERABILITY']) {
       await fillEntryForm(page, { category });
       await expect(
-        mainArea(page).getByTestId('entry-items').getByRole('button'),
+        mainArea(page)
+          .getByTestId('entry-items')
+          .getByRole('button', { name: /の説明$/ }),
         category,
       ).toHaveCount(0);
     }
   });
 });
 
-test.describe('異常・注意の観点の詳細から、対応の結果を記録する（SC-02-10。ダッシュボードのカード・帯からは、観点名で詳細を開いて入る）', () => {
+test.describe('対応の結果の記録は、観点の詳細・満足度の詳細・ダッシュボードの「対応の結果を記録する」のリンクからは入らない（SC-02-10。メニューの「データ入力」・設備を指定した URL から入る）', () => {
   const RECORD = '対応の結果を記録する';
   const REMEMBER_KEY = 'smart-farm:last-entry-target';
 
-  test('ダッシュボードのカード・推奨アクションの帯には、「対応の結果を記録する」は出ない。異常の観点のカードの観点名から詳細を開き、詳細の「対応の結果を記録する」を押すと、直前に入力した設備の記憶があっても、そのハウスでデータ入力が開く。正常の観点の詳細には出ない。通常の入口は、記憶した設備', async ({
+  test('ダッシュボードのカード・推奨アクションの帯・観点の詳細（異常・正常・ドロワー）・満足度の詳細に、「対応の結果を記録する」は出ない。設備を指定した URL では、直前に入力した設備の記憶があっても、そのハウスでデータ入力が開く。通常の入口は、記憶した設備', async ({
     page,
     request,
   }, testInfo) => {
@@ -687,42 +690,32 @@ test.describe('異常・注意の観点の詳細から、対応の結果を記�
     await page.keyboard.press('Escape');
     await expect(safetyDialog).toHaveCount(0);
 
-    // 異常の観点（環境適応性）: カードの観点名 → 詳細（ドロワー）の「対応の結果を記録する」
+    // 異常の観点（環境適応性）の詳細（ドロワー）にも、出ない
     await dashboardCard(page, 'environmentalAdaptability').locator('h3').getByRole('link').click();
     const dialog = page.getByRole('dialog', { name: '環境適応性の詳細' });
     await expect(dialog.getByTestId('diagnosis')).toBeVisible();
-    await expect(dialog.getByTestId('diagnosis').getByRole('link', { name: RECORD })).toHaveCount(
-      1,
-    );
-    await dialog.getByTestId('diagnosis').getByRole('link', { name: RECORD }).click();
+    await expect(dialog.getByRole('link', { name: RECORD })).toHaveCount(0);
 
-    await expect(page).toHaveURL(new RegExp(`/data-entry[?]equipmentId=${HOUSE_ID}$`));
+    // 設備を指定した URL（?equipmentId=）は、直前に入力した設備の記憶より、指定した設備を優先する
+    await openAs(page, `/data-entry?equipmentId=${HOUSE_ID}`);
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(HOUSE_ID);
-    // 記憶したカテゴリ（故障情報）は、ハウスに合わないので、空にする
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('');
+    // 記憶したカテゴリ（故障情報）は、ハウスに合わないので、「すべて」にする
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
     await shot(page, testInfo, 'uc06-from-viewpoint-detail');
 
-    // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備
+    // 通常の入口（メニュー・URL の直接指定）は、従来どおり、記憶した設備。カテゴリは、記憶せず、「すべて」
     await openAs(page, '/data-entry');
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(ROBOT_ID);
-    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('FAILURE');
+    await expect(mainArea(page).getByLabel('カテゴリ')).toHaveValue('ALL');
   });
 
-  test('観点の詳細（ドロワー）の診断結果にも出る。押すと、評価した設備でデータ入力が開き、そのまま入力して保存できる', async ({
-    page,
-    request,
-  }) => {
+  test('設備を指定したデータ入力から、そのまま入力して保存できる', async ({ page, request }) => {
     await prepareApp(request);
     await seed(request, environmentData({ temperature: 40 }));
     await alignBrowserClock(page);
-    await openAs(page, '/?viewpoint=environmentalAdaptability');
-    const dialog = page.getByRole('dialog', { name: '環境適応性の詳細' });
-    await expect(dialog.getByTestId('diagnosis')).toBeVisible();
+    await openAs(page, `/data-entry?equipmentId=${HOUSE_ID}`);
 
-    await dialog.getByTestId('diagnosis').getByRole('link', { name: RECORD }).click();
-
-    await expect(page).toHaveURL(new RegExp(`/data-entry[?]equipmentId=${HOUSE_ID}$`));
     await expect(mainArea(page).getByLabel('対象の設備')).toHaveValue(HOUSE_ID);
     await fillEntryForm(page, {
       category: 'SATISFACTION',
@@ -733,7 +726,7 @@ test.describe('異常・注意の観点の詳細から、対応の結果を記�
     await expect(page.getByTestId('entry-result')).toContainText('保存しました');
   });
 
-  test('評価前・データ不足（不明）の観点には出さない（不明は、既存の「データ入力へ」の案内）', async ({
+  test('評価前・データ不足（不明）の観点には出さない（不明には、データ入力・取り込みへの案内も出さない）', async ({
     page,
     request,
   }) => {
@@ -741,7 +734,8 @@ test.describe('異常・注意の観点の詳細から、対応の結果を記�
     await alignBrowserClock(page);
     await openAs(page, '/viewpoints/environmentalAdaptability');
 
-    await expect(page.getByTestId('unknown-guide')).toBeVisible();
+    await expect(page.getByTestId('diagnosis')).toContainText('まだ評価されていません');
+    await expect(page.getByTestId('unknown-guide')).toHaveCount(0);
     await expect(page.getByRole('link', { name: RECORD })).toHaveCount(0);
   });
 });

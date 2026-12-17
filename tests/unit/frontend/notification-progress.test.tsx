@@ -54,9 +54,9 @@ function memo(overrides: Partial<NotificationMemoView> = {}): NotificationMemoVi
   };
 }
 
-async function openDetails(): Promise<HTMLDetailsElement> {
-  const details = await screen.findByTestId<HTMLDetailsElement>('notification-details');
-  fireEvent.click(within(details).getByText(/メモ（\d+ 件）/));
+async function openDetails(): Promise<HTMLElement> {
+  const details = await screen.findByTestId('notification-details');
+  fireEvent.click(within(details).getByTestId('notification-details-toggle'));
   return details;
 }
 
@@ -174,7 +174,7 @@ describe('通知の経過・回復日時（SC-05-1）', () => {
 });
 
 describe('通知のメモ（SC-05-1）', () => {
-  it('欄の見出しに、メモの件数を示す。開くまで、メモは読み込まない。開くと、入力の古い順に、入力者・日時つきで示す', async () => {
+  it('欄の見出しに、メモの件数を示す。開くまで、メモは読み込まない。開くと、新しい順に、入力者・日時つきで示す', async () => {
     const { calls } = renderApp('/notifications', {
       'GET /notifications': listOf([withProgress({ memoCount: 2 })]),
       'GET /notifications/n-1/memos': () =>
@@ -190,23 +190,24 @@ describe('通知のメモ（SC-05-1）', () => {
           ],
         }),
     });
-    const summary = (await screen.findByTestId('notification-details')).querySelector('summary');
-    expect(summary?.textContent).toBe('経過・メモ（2 件）');
+    const toggle = await screen.findByTestId('notification-details-toggle');
+    expect(toggle.textContent).toBe('経過・メモ（2 件）');
     expect(callsOf(calls, 'GET', '/notifications/n-1/memos')).toHaveLength(0);
 
     await openDetails();
 
     const items = await screen.findAllByTestId('notification-memo');
+    // 新しい順（入力日時の降順。API が返す順に関わらず）
     expect(items.map((item) => item.textContent)).toEqual([
-      expect.stringContaining('ファイルサーバーを再起動した'),
       expect.stringContaining('復旧を確認した'),
+      expect.stringContaining('ファイルサーバーを再起動した'),
     ]);
     // 入力者は、「ユーザー名（ID）」。ユーザー名がなければ（削除済みの利用者）、ID だけ（SC-07-7）
     expect(items[0]?.querySelector('.notification-memo-meta')?.textContent).toBe(
-      '作業者1（worker-1） / 2026/10/09 11:05:00',
+      'worker-2 / 2026/10/09 11:30:00',
     );
     expect(items[1]?.querySelector('.notification-memo-meta')?.textContent).toBe(
-      'worker-2 / 2026/10/09 11:30:00',
+      '作業者1（worker-1） / 2026/10/09 11:05:00',
     );
     expect(callsOf(calls, 'GET', '/notifications/n-1/memos')).toHaveLength(1);
   });
@@ -220,7 +221,7 @@ describe('通知のメモ（SC-05-1）', () => {
     const details = await openDetails();
 
     expect((await within(details).findByTestId('notification-memo-empty')).textContent).toBe(
-      'メモはありません',
+      'メモはありません。',
     );
     expect(within(details).queryByRole('button', { name: /編集|削除/ })).toBeNull();
   });
@@ -258,7 +259,9 @@ describe('通知のメモ（SC-05-1）', () => {
       'ケーブルを差し直した',
     );
     await waitFor(() => {
-      expect(details.querySelector('summary')?.textContent).toBe('経過・メモ（1 件）');
+      expect(within(details).getByTestId('notification-details-toggle').textContent).toBe(
+        '経過・メモ（1 件）',
+      );
     });
   });
 
@@ -273,8 +276,8 @@ describe('通知のメモ（SC-05-1）', () => {
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(within(details).getByRole('button', { name: 'メモを追加' }));
 
-    expect((await within(details).findByText('メモを入力してください')).textContent).toBe(
-      'メモを入力してください',
+    expect((await within(details).findByText('メモを入力してください。')).textContent).toBe(
+      'メモを入力してください。',
     );
     expect(callsOf(calls, 'POST', '/notifications/n-1/memos')).toHaveLength(0);
   });
@@ -283,7 +286,7 @@ describe('通知のメモ（SC-05-1）', () => {
     renderApp('/notifications', {
       'GET /notifications': listOf([withProgress()]),
       'GET /notifications/n-1/memos': () => jsonResponse({ items: [] }),
-      'POST /notifications/n-1/memos': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません'),
+      'POST /notifications/n-1/memos': () => errorBody(404, 'NOT_FOUND', '通知が見つかりません。'),
     });
     const details = await openDetails();
     const input = await within(details).findByLabelText('メモ');
@@ -291,7 +294,7 @@ describe('通知のメモ（SC-05-1）', () => {
     fireEvent.change(input, { target: { value: '復旧した' } });
     fireEvent.click(within(details).getByRole('button', { name: 'メモを追加' }));
 
-    expect((await within(details).findByRole('alert')).textContent).toBe('通知が見つかりません');
+    expect((await within(details).findByRole('alert')).textContent).toBe('通知が見つかりません。');
     expect((input as HTMLTextAreaElement).value).toBe('復旧した');
   });
 
@@ -305,7 +308,7 @@ describe('通知のメモ（SC-05-1）', () => {
     const details = await openDetails();
 
     expect((await within(details).findByTestId('notification-memo-error')).textContent).toBe(
-      'メモを読み込めませんでした',
+      'メモを読み込めませんでした。',
     );
   });
 
@@ -327,7 +330,7 @@ describe('通知のメモ（SC-05-1）', () => {
     expect(within(details).queryByLabelText('メモ')).toBeNull();
     expect(within(details).queryByRole('button', { name: 'メモを追加' })).toBeNull();
     expect(within(details).getByTestId('notification-memo-no-permission').textContent).toBe(
-      'メモを入力する権限がありません',
+      'メモを入力する権限がありません。',
     );
   });
 
@@ -369,5 +372,53 @@ describe('表示の整形', () => {
     expect(formatElapsed(5400)).toBe('1 時間 30 分');
     expect(formatElapsed(86_400)).toBe('1 日');
     expect(formatElapsed(90_000)).toBe('1 日 1 時間');
+  });
+});
+
+describe('通知のメモの欄の開閉と見た目（SC-05-1）', () => {
+  it('メモの欄は、アコーディオン: 見出しのボタンに、開閉の矢印・aria-expanded・aria-controls を示し、クリックで開閉する（既定は閉じる）', async () => {
+    renderApp('/notifications', {
+      'GET /notifications': listOf([withProgress()]),
+      'GET /notifications/n-1/memos': () => jsonResponse({ items: [] }),
+    });
+    const toggle = await screen.findByTestId('notification-details-toggle');
+
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.querySelector('[data-icon="chevron"]')).not.toBeNull();
+    const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(panel).not.toBeNull();
+    expect(panel?.hidden).toBe(true);
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(panel?.hidden).toBe(false);
+    expect(
+      await within(screen.getByTestId('notification-details')).findByTestId(
+        'notification-memo-empty',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(panel?.hidden).toBe(true);
+  });
+
+  it('メモがあるときは、見出しを目立たせる（メモのアイコンと件数の文字つき）。メモがなければ、目立たせない', async () => {
+    renderApp('/notifications', {
+      'GET /notifications': listOf([
+        notification({ notificationId: 'n-1' as never, progress: null, memoCount: 0 }),
+        notification({ notificationId: 'n-2' as never, progress: null, memoCount: 2 }),
+      ]),
+    });
+    const [none, some] = await screen.findAllByTestId('notification-details');
+
+    expect(must(none).classList.contains('has-memo')).toBe(false);
+    expect(must(none).querySelector('[data-icon="memo"]')).toBeNull();
+    expect(must(some).classList.contains('has-memo')).toBe(true);
+    expect(must(some).querySelector('[data-icon="memo"]')).not.toBeNull();
+    expect(must(some).textContent).toContain('メモ（2 件）');
   });
 });

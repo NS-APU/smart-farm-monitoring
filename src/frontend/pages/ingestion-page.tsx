@@ -1,64 +1,51 @@
 /**
- * SC-11 取り込み（UC-15、UC-16。FR-1.4〜1.8、FR-8.3）。取り込み元ごとの有効／無効の設定、即時取得（実行中は二重実行を防ぐ）、
- * 設備ごとの接続と状況の表（接続先・認証情報の状態・最後にデータが取れた日時・停止中・設備だけの接続テスト）、
- * 解釈に使っている仕様の版と状態、取り込みのログ、農業情報基盤への連携の状況（送信済み・失敗・保留・期限切れ）。接続・認証情報の入力は、設備のダイアログ（SC-10）で行う。
+ * SC-11-1 取り込み状況（UC-15、UC-16。FR-1.4〜1.8）。取り込み元（ロボット・環境センサー）をタブで切り替える（選んだタブは、
+ * URL のクエリ `source` に保つ。既定はロボット）。タブごとに、設備ごとの状況の表（自動取り込み・最終の実行・最後にデータが取れた日時・
+ * 停止中）と、即時取得（設備の行は、その設備だけ。「すべての設備を即時取得」は、取り込み元全体。実行中は二重実行を防ぐ）。
+ * 「最新の状況を読み込む」は、読み込み中の表示と、読み込んだ時刻（失敗したときはエラー）を通知する。
+ * 接続・認証情報の入力と接続テストは、設備のダイアログ（SC-10）で行う。
+ * 取り込みのログ（SC-11-2）・農業情報基盤連携（SC-11-3）は、別の画面（メニューの項目）。
  * 認証情報は、画面に表示しない。設定・実行の権限（ingestion:configure・ingestion:run）がなければ、参照のみ。
  * 設定の権限がある利用者は、ファイルのパスがある設備に、ブラウザから、取り込み用のファイルを置ける（「ファイルを置く」。
  * ダイアログは SourceFileDialog。置いたあとは、結果を通知し、「今すぐ取り込む」（即時取得と同じ処理）へ導く。自動では取り込まない）。
+ * 取り込みの参照権限（ingestion:read）がない利用者（一般）は、この画面を使えない（取り込みのログへ移す）。
+ * 分割前の URL に、取り込みのログの絞り込みの条件（equipment・result・from・to）が付いていたら、取り込みのログへ、条件ごと移す。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
-import {
-  type FederationLogListResponse,
-  type IngestionLog,
-  type IngestionLogListResponse,
-  type IngestionSourceStatus,
-} from '@smart-farm/shared/schemas/ingestion';
-import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import {
-  listFederationLogs,
-  listIngestionLogs,
-  runIngestion,
-  testEquipmentConnection,
-  updateIngestionSettings,
-  getIngestionSettings,
-} from '../api/management-endpoints.ts';
+import { useCallback, useState, type ReactNode } from 'react';
+import { type IngestionSourceStatus } from '@smart-farm/shared/schemas/ingestion';
+import { runIngestion, getIngestionSettings } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import {
-  EquipmentIngestionTable,
-  type EquipmentTestResult,
-} from '../components/equipment-ingestion-table.tsx';
-import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
-import { FederationSettingsPanel } from '../components/federation-settings-panel.tsx';
-import { FormError, Pager, PermissionNotice } from '../components/form-controls.tsx';
+import { EquipmentIngestionTable } from '../components/equipment-ingestion-table.tsx';
+import { FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
-import { isoToJstDateTimeInput, jstDateToIso } from '../components/jst.ts';
+import { ReloadButton } from '../components/reload-button.tsx';
 import { SourceFileDialog } from '../components/source-file-dialog.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { Tabs } from '../components/tabs.tsx';
 import { notifyUnreadChanged } from '../components/unread-events.ts';
-import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
-import { countActiveConditions, useQueryParams } from '../hooks/use-query-params.ts';
+import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
-import { Link } from '../router/router.tsx';
-import { FacilityIngestionView } from './facility-ingestion-view.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
 
+import { Redirect } from '../router/redirect.tsx';
+import { navigate, useLocation } from '../router/router.tsx';
+import { sourceName } from '../lib/ingestion-source-name.ts';
+
 const TEXT = MESSAGES.ingestion;
-/** 一覧の 1 ページの件数（共通の一覧のルール。ADR-0016 の D-48）。 */
-const LOG_PAGE_SIZE = 20;
-/** ログの条件のクリアで、初期値に戻す条件（URL のクエリ。ほかのクエリは残す）。 */
+/** 分割前の URL に付いていた、取り込みのログの絞り込みの条件（URL のクエリ）。 */
 const LOG_CONDITION_NAMES = ['equipment', 'result', 'from', 'to'];
 
-function sourceName(sourceId: string): string {
-  const names: Readonly<Record<string, string>> = TEXT.sourceNames;
-  return names[sourceId] ?? sourceId;
-}
+/** 取り込み元の既定（タブの選択が URL にないとき）。 */
+const DEFAULT_SOURCE_ID = 'robot';
+/** 取り込み元のタブを保つ URL のクエリ。 */
+const SOURCE_QUERY = 'source';
 
-/** 操作（保存・即時取得）の結果の表示。設定の保存で、カードが作り直されても、残す。 */
+/** 操作（即時取得）の結果の表示。設定の保存で、カードが作り直されても、残す。 */
 interface OperationResult {
   readonly ok: boolean;
   readonly text: string;
@@ -70,9 +57,7 @@ interface SourceCardProps {
   readonly onResult: (result: OperationResult | undefined) => void;
   readonly canConfigure: boolean;
   readonly canRun: boolean;
-  /** 設備のダイアログ（SC-10）へのリンクを出す（設備を変更する権限がある）。 */
-  readonly canOpenEquipment: boolean;
-  /** 設定の保存・即時取得の後に、画面の表示を更新する。 */
+  /** 即時取得の後に、画面の表示を更新する。 */
   readonly onChanged: () => void;
 }
 
@@ -80,14 +65,8 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const { source } = props;
   const { api } = useAuth();
   const submit = useSubmit();
-  /** 実行中の操作（実行中の表示を、その操作のボタンだけに出す）。 */
-  const [operation, setOperation] = useState<'run' | undefined>(undefined);
-  /** 接続テストを実行している設備と、設備ごとの接続テストの結果。 */
-  const [testingId, setTestingId] = useState<string | undefined>(undefined);
-  const [testResults, setTestResults] = useState<
-    Readonly<Record<string, EquipmentTestResult | undefined>>
-  >({});
-  const [isEnabled, setIsEnabled] = useState(source.isEnabled);
+  /** 実行中の即時取得（'all': 取り込み元全体。設備の ID: その設備だけ。実行中の表示を、その操作のボタンだけに出す）。 */
+  const [operation, setOperation] = useState<string | undefined>(undefined);
   /** 「ファイルを置く」のダイアログを開いている設備。 */
   const [placing, setPlacing] = useState<
     { readonly equipmentId: string; readonly name: string; readonly path: string } | undefined
@@ -96,32 +75,6 @@ function SourceCard(props: SourceCardProps): ReactNode {
   const [placedMessage, setPlacedMessage] = useState<string | undefined>(undefined);
   const { result, onResult: setResult } = props;
   const locked = submit.busy || source.isRunning;
-
-  async function handleSave(event: SyntheticEvent): Promise<void> {
-    event.preventDefault();
-    setResult(undefined);
-    // 接続は、設備ごとに設定する（この画面では送らない。取り込み元ごとの設定は、有効／無効だけ）
-    const saved = await submit.run(() =>
-      updateIngestionSettings(api, { sources: [{ sourceId: source.sourceId, isEnabled }] }),
-    );
-    if (saved.ok) {
-      setResult({ ok: true, text: TEXT.saved });
-      props.onChanged();
-    }
-  }
-
-  async function handleTestEquipment(equipmentId: string): Promise<void> {
-    setResult(undefined);
-    setTestingId(equipmentId);
-    const tested = await submit.run(() => testEquipmentConnection(api, equipmentId));
-    setTestingId(undefined);
-    if (tested.ok) {
-      setTestResults((current) => ({
-        ...current,
-        [equipmentId]: { ok: tested.value.ok, text: tested.value.message },
-      }));
-    }
-  }
 
   function handlePlaceFile(equipmentId: string): void {
     const target = source.equipment.find((item) => item.equipmentId === equipmentId);
@@ -133,16 +86,21 @@ function SourceCard(props: SourceCardProps): ReactNode {
     setPlacing({ equipmentId, name: target.name, path: target.sourceFilePath });
   }
 
-  async function handleRun(): Promise<void> {
+  /** 即時取得。設備を指定すると、その設備だけ。指定しなければ、取り込み元全体。 */
+  async function handleRun(equipmentId?: string): Promise<void> {
+    const target =
+      equipmentId === undefined
+        ? undefined
+        : source.equipment.find((item) => item.equipmentId === equipmentId);
     setResult(undefined);
     setPlacedMessage(undefined);
-    setOperation('run');
-    const ran = await submit.run(() => runIngestion(api, source.sourceId));
+    setOperation(equipmentId ?? 'all');
+    const ran = await submit.run(() => runIngestion(api, source.sourceId, equipmentId));
     setOperation(undefined);
     if (ran.ok) {
       setResult({
         ok: ran.value.result !== 'FAILURE',
-        text: `${TEXT.runDone}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
+        text: `${target === undefined ? TEXT.runDone : TEXT.runEquipmentDone(target.name)}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
           ran.value.filesProcessed,
           ran.value.recordCount,
           ran.value.rejectedCount,
@@ -164,32 +122,16 @@ function SourceCard(props: SourceCardProps): ReactNode {
       <div className="panel-head">
         <h3 id={`source-${source.sourceId}`}>{sourceName(source.sourceId)}</h3>
         {source.isRunning ? <span className="tag tag-changed">{TEXT.isRunning}</span> : null}
-        <span className="tag">
-          {TEXT.profile}: {source.formatProfile.versionLabel}（
-          {TEXT.profileStatus[source.formatProfile.status]}）
-        </span>
       </div>
-      <dl className="source-meta">
-        <div>
-          <dt>{TEXT.lastStarted}</dt>
-          <dd data-testid={`last-started-${source.sourceId}`}>
-            {source.lastStartedAt === null
-              ? TEXT.neverRun
-              : formatDateTimeJst(source.lastStartedAt)}
-          </dd>
-        </div>
-      </dl>
       <EquipmentIngestionTable
         source={source}
         sourceLabel={sourceName(source.sourceId)}
         canRun={props.canRun}
-        canOpenEquipment={props.canOpenEquipment}
         locked={locked}
-        testingId={testingId}
-        results={testResults}
+        runningId={operation === undefined || operation === 'all' ? undefined : operation}
         now={new Date()}
-        onTest={(equipmentId) => {
-          void handleTestEquipment(equipmentId);
+        onRun={(equipmentId) => {
+          void handleRun(equipmentId);
         }}
         canPlaceFile={props.canConfigure}
         onPlaceFile={handlePlaceFile}
@@ -235,401 +177,82 @@ function SourceCard(props: SourceCardProps): ReactNode {
           }}
         />
       )}
-      <form
-        noValidate
-        aria-label={`${sourceName(source.sourceId)}の設定`}
-        onSubmit={(event) => {
-          void handleSave(event);
-        }}
-      >
-        <div className="form-grid">
-          <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
-            {TEXT.intervalMoved}
-          </p>
-          <div className="field field-checkbox">
-            <label>
-              <input
-                type="checkbox"
-                checked={isEnabled}
-                disabled={!props.canConfigure}
-                aria-describedby={`enabled-impact-${source.sourceId}`}
-                onChange={(event) => {
-                  setIsEnabled(event.target.checked);
-                }}
-              />
-              {TEXT.enabled}
-            </label>
-            <p
-              id={`enabled-impact-${source.sourceId}`}
-              className="field-hint"
-              data-testid={`enabled-impact-${source.sourceId}`}
-            >
-              {TEXT.enabledImpact}
-            </p>
-          </div>
-        </div>
+      <div aria-label={`${sourceName(source.sourceId)}の操作`} role="group">
+        <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
+          {TEXT.intervalMoved}
+        </p>
         <FormError message={submit.formMessage} />
-        {props.canConfigure || props.canRun ? (
+        {props.canRun ? (
           <div className="form-actions">
-            {props.canConfigure ? (
-              <button type="submit" disabled={locked}>
-                {TEXT.save}
-              </button>
-            ) : null}
-            {props.canRun ? (
-              <button
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  void handleRun();
-                }}
-              >
-                {operation === 'run' || source.isRunning ? TEXT.running : TEXT.run}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => {
+                void handleRun();
+              }}
+            >
+              {operation === 'all' || source.isRunning ? TEXT.running : TEXT.runAll}
+            </button>
           </div>
         ) : null}
         <ResultNotice message={result?.text} ok={result?.ok} testId={`result-${source.sourceId}`} />
-      </form>
+      </div>
     </section>
   );
 }
 
-/** ログの設備の表示用の情報（名前・ファイルのパス）。 */
-interface LogEquipment {
-  readonly name: string;
-  readonly sourceFilePath: string | undefined;
-}
-
-/**
- * ログの設備の列。設備に結びつかないログは「—」。失敗の行には、設備名の下に、その設備のファイルのパスを示す
- * （管理者の画面だけ。接続先のホスト名・認証情報は示さない。ログにはパスの記録がないため、設備の現在の設定を示す）。
- * 設備の一覧にない設備は「（削除済みの設備）」（識別子・パスは示さない）。一覧を取得するまでは、識別子のまま。
- */
-function EquipmentCell(props: {
-  readonly log: IngestionLog;
-  readonly equipment: ReadonlyMap<string, LogEquipment> | undefined;
-}): ReactNode {
-  const { log, equipment } = props;
-  if (log.equipmentId === undefined) {
-    return MESSAGES.common.missingValue;
-  }
-  if (equipment === undefined) {
-    return log.equipmentId;
-  }
-  const found = equipment.get(log.equipmentId);
-  if (found === undefined) {
-    return TEXT.logEquipmentDeleted;
-  }
-  if (log.result !== 'FAILURE') {
-    return found.name;
-  }
-  return (
-    <div className="cell-stack">
-      <span>{found.name}</span>
-      <span className="muted log-file-path" data-testid="ingestion-log-path">
-        {found.sourceFilePath === undefined
-          ? TEXT.logFilePathNone
-          : TEXT.logFilePath(found.sourceFilePath)}
-      </span>
-    </div>
-  );
-}
-
-function LogTable(props: {
-  readonly data: IngestionLogListResponse;
-  readonly paging: CursorPaging;
-  /**
-   * 設備の識別子 → 名前・ファイルのパス（設備の状況の応答から。現在の設定）。応答を取得するまでは、undefined。
-   * 一覧にない設備は、削除済みの設備として示す。
-   */
-  readonly equipment: ReadonlyMap<string, LogEquipment> | undefined;
-}): ReactNode {
-  const { data, paging, equipment } = props;
-  if (data.items.length === 0) {
-    return (
-      <p className="state-view" data-testid="ingestion-logs-empty">
-        {TEXT.logEmpty}
-      </p>
-    );
-  }
-  return (
-    <>
-      <div className="table-scroll">
-        <table className="data-table log-table">
-          <thead>
-            <tr>
-              <th scope="col">{TEXT.logStarted}</th>
-              <th scope="col">{TEXT.logSource}</th>
-              <th scope="col">{TEXT.logEquipment}</th>
-              <th scope="col">{TEXT.logResult}</th>
-              <th scope="col" className="numeric">
-                {TEXT.logFiles}
-              </th>
-              <th scope="col" className="numeric">
-                {TEXT.logRecords}
-              </th>
-              <th scope="col" className="numeric">
-                {TEXT.logRejected}
-              </th>
-              <th scope="col" className="numeric">
-                {TEXT.logDeleted}
-              </th>
-              <th scope="col">{TEXT.logError}</th>
-              <th scope="col">{TEXT.logData}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((log) => (
-              <tr key={log.logId} data-testid="ingestion-log-row" data-result={log.result}>
-                <td data-label={TEXT.logStarted}>
-                  <time dateTime={log.startedAt}>{formatDateTimeJst(log.startedAt)}</time>
-                </td>
-                <td data-label={TEXT.logSource}>{sourceName(log.sourceId)}</td>
-                <td data-label={TEXT.logEquipment}>
-                  <EquipmentCell log={log} equipment={equipment} />
-                </td>
-                <td data-label={TEXT.logResult}>
-                  <span className={`log-result log-result-${log.result.toLowerCase()}`}>
-                    {TEXT.runResultLabels[log.result]}
-                  </span>
-                </td>
-                <td className="numeric" data-label={TEXT.logFiles}>
-                  {log.filesProcessed}
-                </td>
-                <td className="numeric" data-label={TEXT.logRecords}>
-                  {log.recordCount}
-                </td>
-                <td className="numeric" data-label={TEXT.logRejected}>
-                  {log.rejectedCount}
-                </td>
-                <td className="numeric" data-label={TEXT.logDeleted}>
-                  {log.deletedEquipmentCount ?? MESSAGES.common.missingValue}
-                </td>
-                <td data-label={TEXT.logError}>
-                  {log.errorMessage ?? MESSAGES.common.missingValue}
-                </td>
-                <td data-label={TEXT.logData}>
-                  {log.recordCount === 0 ? (
-                    MESSAGES.common.missingValue
-                  ) : (
-                    <Link to={loggedDataPath(log)}>{TEXT.logDataLink}</Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <Pager
-        pageNumber={paging.pageNumber}
-        hasPrevious={paging.hasPrevious}
-        hasNext={data.nextCursor !== null}
-        onPrevious={paging.goPrevious}
-        onNext={() => {
-          if (data.nextCursor !== null) {
-            paging.goNext(data.nextCursor);
-          }
-        }}
-        pageSize={LOG_PAGE_SIZE}
-        itemCount={data.items.length}
-      />
-    </>
-  );
-}
-
-function FederationTable(props: {
-  readonly data: FederationLogListResponse;
-  readonly paging: CursorPaging;
-}): ReactNode {
-  const { data, paging } = props;
-  return (
-    <>
-      <ul className="queue-counts" aria-label={TEXT.queue} data-testid="federation-queue">
-        {(['PENDING', 'SENT', 'FAILED', 'HELD', 'EXPIRED'] as const).map((status) => (
-          <li key={status} data-testid={`queue-${status}`}>
-            <span>{TEXT.queueLabels[status]}</span>
-            <strong>{data.queue[status]}</strong>
-          </li>
-        ))}
-      </ul>
-      {data.items.length === 0 ? (
-        <p className="state-view" data-testid="federation-logs-empty">
-          {TEXT.federationEmpty}
-        </p>
-      ) : (
-        <>
-          <div className="table-scroll">
-            <table className="data-table log-table">
-              <thead>
-                <tr>
-                  <th scope="col">{TEXT.federationOccurred}</th>
-                  <th scope="col">{TEXT.federationResult}</th>
-                  <th scope="col" className="numeric">
-                    {TEXT.federationCount}
-                  </th>
-                  <th scope="col">{TEXT.federationMessage}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((log) => (
-                  <tr key={log.logId} data-testid="federation-log-row" data-result={log.result}>
-                    <td data-label={TEXT.federationOccurred}>
-                      <time dateTime={log.occurredAt}>{formatDateTimeJst(log.occurredAt)}</time>
-                    </td>
-                    <td data-label={TEXT.federationResult}>
-                      <span className={`log-result log-result-${log.result.toLowerCase()}`}>
-                        {TEXT.federationResultLabels[log.result]}
-                      </span>
-                    </td>
-                    <td className="numeric" data-label={TEXT.federationCount}>
-                      {log.itemCount}
-                    </td>
-                    <td data-label={TEXT.federationMessage}>
-                      {log.message ?? MESSAGES.common.missingValue}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pager
-            pageNumber={paging.pageNumber}
-            hasPrevious={paging.hasPrevious}
-            hasNext={data.nextCursor !== null}
-            onPrevious={paging.goPrevious}
-            onNext={() => {
-              if (data.nextCursor !== null) {
-                paging.goNext(data.nextCursor);
-              }
-            }}
-            pageSize={LOG_PAGE_SIZE}
-            itemCount={data.items.length}
-          />
-        </>
-      )}
-    </>
-  );
-}
-
-/**
- * 取り込みの設定・状況・ログ。閲覧の権限（ingestion:read）がない利用者（一般）には、閲覧できるハウスの、取り込み・連携の記録だけを示す
- * （設定・接続先・失敗の理由・全体の件数は、取得も表示もしない。ADR-0013）。
- */
-/**
- * 取り込みのログから、取得したデータ（計測データの一覧）へのリンク。設備（あれば）・自動取り込み・
- * 実行の期間（日本時間の日付）で絞る。一覧は日付単位の絞り込みのため、同じ日の、ほかの取り込みのデータも含む。
- */
-function loggedDataPath(log: IngestionLog): string {
-  const jstDate = (iso: string): string => isoToJstDateTimeInput(iso).slice(0, 10);
-  const params = new URLSearchParams({ source: 'AUTO_IMPORT' });
-  if (log.equipmentId !== undefined) {
-    params.set('equipmentId', log.equipmentId);
-  }
-  params.set('from', jstDate(log.startedAt));
-  params.set('to', jstDate(log.finishedAt));
-  return `${PATHS.observations}?${params.toString()}`;
-}
-
 export function IngestionPage(): ReactNode {
-  return usePermission('ingestion:read') ? <IngestionContent /> : <FacilityIngestionView />;
+  const canRead = usePermission('ingestion:read');
+  const { search } = useLocation();
+  const hasLogCondition = LOG_CONDITION_NAMES.some((name) => search.has(name));
+  if (!canRead || hasLogCondition) {
+    const query = search.size > 0 ? `?${search.toString()}` : '';
+    return <Redirect to={`${PATHS.settingsIngestionLogs}${query}`} />;
+  }
+  return <IngestionStatusContent />;
 }
 
-function IngestionContent(): ReactNode {
+function IngestionStatusContent(): ReactNode {
   const { api } = useAuth();
+  const { pathname, search } = useLocation();
   const [results, setResults] = useState<Readonly<Record<string, OperationResult | undefined>>>({});
   const canConfigure = usePermission('ingestion:configure');
   const canRun = usePermission('ingestion:run');
-  const canOpenEquipment = usePermission('equipment:manage');
-  const query = useQueryParams();
-  // ログの絞り込み（設備・結果・期間〔日本時間の日付〕。条件は URL に反映する）
-  const logEquipment = query.get('equipment');
-  const logResultFilter = query.get('result');
-  const logFrom = query.get('from');
-  const logTo = query.get('to');
-
   const fetchSettings = useCallback(() => getIngestionSettings(api), [api]);
   const settings = usePolling(fetchSettings);
+  const { reload: reloadSettings, data, error } = settings;
+  const reload = useReloadFeedback([settings]);
 
-  const logPaging = useCursorPaging(
-    ['log', logEquipment, logResultFilter, logFrom, logTo].join('|'),
-  );
-  const { cursor: logCursor } = logPaging;
-  const logFromIso = jstDateToIso(logFrom, 'start');
-  const logToIso = jstDateToIso(logTo, 'end');
-  const logActiveCount = countActiveConditions([
-    logEquipment !== '',
-    logResultFilter !== '',
-    logFrom !== '',
-    logTo !== '',
-  ]);
-  const fetchLogs = useCallback(
-    () =>
-      listIngestionLogs(api, {
-        ...(logEquipment === '' ? {} : { equipmentId: logEquipment }),
-        ...(logResultFilter === 'SUCCESS' || logResultFilter === 'FAILURE'
-          ? { result: logResultFilter }
-          : {}),
-        ...(logFromIso === null ? {} : { from: logFromIso }),
-        ...(logToIso === null ? {} : { to: logToIso }),
-        limit: LOG_PAGE_SIZE,
-        ...omitUndefined({ cursor: logCursor }),
-      }),
-    [api, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
-  );
-  const logs = usePolling(fetchLogs);
+  const sources = data?.sources ?? [];
+  const requested = search.get(SOURCE_QUERY);
+  const selected =
+    sources.find((source) => source.sourceId === requested) ??
+    sources.find((source) => source.sourceId === DEFAULT_SOURCE_ID) ??
+    sources[0];
 
-  const federationPaging = useCursorPaging('federation');
-  const { cursor: federationCursor } = federationPaging;
-  const fetchFederation = useCallback(
-    () =>
-      listFederationLogs(api, {
-        limit: LOG_PAGE_SIZE,
-        ...omitUndefined({ cursor: federationCursor }),
-      }),
-    [api, federationCursor],
-  );
-  const federation = usePolling(fetchFederation);
-
-  const { reload: reloadSettings } = settings;
-  const { reload: reloadLogs } = logs;
-  const { reload: reloadFederation } = federation;
-  const refreshAll = useCallback(() => {
-    reloadSettings();
-    reloadLogs();
-    reloadFederation();
-  }, [reloadSettings, reloadLogs, reloadFederation]);
-
-  // 設備の選択肢・名前・ファイルのパスは、取り込み元ごとの設備（設定・状況の応答）から作る
-  const equipmentInfo =
-    settings.data === undefined
-      ? undefined
-      : new Map<string, LogEquipment>(
-          settings.data.sources.flatMap((source) =>
-            source.equipment.map(
-              (item) =>
-                [
-                  item.equipmentId,
-                  { name: item.name, sourceFilePath: item.sourceFilePath },
-                ] as const,
-            ),
-          ),
-        );
-  const equipmentOptions = [...(equipmentInfo ?? [])].map(([value, item]) => ({
-    value,
-    label: item.name,
-  }));
+  function handleSelectSource(sourceId: string): void {
+    const next = new URLSearchParams(search);
+    next.set(SOURCE_QUERY, sourceId);
+    navigate(`${pathname}?${next.toString()}`, { replace: true });
+  }
 
   return (
     <div className="ingestion-page">
       <div className="page-head">
-        <h1>{TEXT.title}</h1>
+        <h1>{TEXT.statusTitle}</h1>
         <p className="page-meta">
-          <button type="button" className="button-secondary" onClick={refreshAll}>
-            {TEXT.reload}
-          </button>
+          <ReloadButton
+            reloading={reload.reloading}
+            onClick={reload.onReload}
+            testId="ingestion-reload"
+          />
         </p>
       </div>
+      <ResultNotice
+        message={reload.notice?.text}
+        ok={reload.notice?.ok}
+        testId="ingestion-reload-result"
+      />
       <p className="muted">{TEXT.lead}</p>
       <p className="muted" data-testid="ingestion-connection-lead">
         <strong>{TEXT.connectionHeading}</strong> {TEXT.connectionLead}
@@ -637,106 +260,34 @@ function IngestionContent(): ReactNode {
       {canConfigure || canRun ? null : <PermissionNotice message={TEXT.readOnly} />}
 
       <h2>{TEXT.sources}</h2>
-      {settings.error !== undefined ? (
-        <ErrorView error={settings.error} onRetry={settings.reload} />
-      ) : settings.data === undefined ? (
+      {error !== undefined ? (
+        <ErrorView error={error} onRetry={reloadSettings} />
+      ) : selected === undefined ? (
         <LoadingView />
       ) : (
-        settings.data.sources.map((source) => (
+        <Tabs
+          tabs={sources.map((source) => ({
+            id: source.sourceId,
+            label: sourceName(source.sourceId),
+          }))}
+          selectedId={selected.sourceId}
+          onSelect={handleSelectSource}
+          label={TEXT.sourceTabs}
+          idPrefix="source"
+        >
           <SourceCard
-            key={`${source.sourceId}|${String(source.isEnabled)}`}
-            source={source}
-            result={results[source.sourceId]}
+            key={selected.sourceId}
+            source={selected}
+            result={results[selected.sourceId]}
             onResult={(result) => {
-              setResults((current) => ({ ...current, [source.sourceId]: result }));
+              setResults((current) => ({ ...current, [selected.sourceId]: result }));
             }}
             canConfigure={canConfigure}
             canRun={canRun}
-            canOpenEquipment={canOpenEquipment}
-            onChanged={refreshAll}
+            onChanged={reloadSettings}
           />
-        ))
+        </Tabs>
       )}
-
-      <section
-        className="panel"
-        aria-labelledby="ingestion-logs-heading"
-        data-testid="ingestion-logs"
-      >
-        <div className="panel-head">
-          <h2 id="ingestion-logs-heading">{TEXT.logs}</h2>
-        </div>
-        <FilterPanel
-          activeCount={logActiveCount}
-          onClear={() => {
-            query.clear(LOG_CONDITION_NAMES);
-          }}
-        >
-          <SelectFilter
-            label={TEXT.logEquipment}
-            value={logEquipment}
-            withAll
-            options={equipmentOptions}
-            onChange={(value) => {
-              query.set({ equipment: value });
-            }}
-          />
-          <SelectFilter
-            label={TEXT.logResult}
-            value={logResultFilter}
-            withAll
-            options={[
-              { value: 'SUCCESS', label: TEXT.logResultFilterLabels.SUCCESS },
-              { value: 'FAILURE', label: TEXT.logResultFilterLabels.FAILURE },
-            ]}
-            onChange={(value) => {
-              query.set({ result: value });
-            }}
-          />
-          <InputFilter
-            label={MESSAGES.form.from}
-            type="date"
-            value={logFrom}
-            onChange={(value) => {
-              query.set({ from: value });
-            }}
-          />
-          <InputFilter
-            label={MESSAGES.form.to}
-            type="date"
-            value={logTo}
-            onChange={(value) => {
-              query.set({ to: value });
-            }}
-          />
-        </FilterPanel>
-        {logs.error !== undefined ? (
-          <ErrorView error={logs.error} onRetry={logs.reload} />
-        ) : logs.data === undefined ? (
-          <LoadingView />
-        ) : (
-          <LogTable data={logs.data} paging={logPaging} equipment={equipmentInfo} />
-        )}
-      </section>
-
-      <section
-        className="panel"
-        aria-labelledby="federation-heading"
-        data-testid="federation-section"
-      >
-        <div className="panel-head">
-          <h2 id="federation-heading">{TEXT.federation}</h2>
-        </div>
-        <p className="muted">{TEXT.federationLead}</p>
-        <FederationSettingsPanel />
-        {federation.error !== undefined ? (
-          <ErrorView error={federation.error} onRetry={federation.reload} />
-        ) : federation.data === undefined ? (
-          <LoadingView />
-        ) : (
-          <FederationTable data={federation.data} paging={federationPaging} />
-        )}
-      </section>
     </div>
   );
 }

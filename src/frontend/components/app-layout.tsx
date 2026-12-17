@@ -1,9 +1,12 @@
 /**
  * 共通のレイアウト（functional-specification.md 2.3。ui-design-guidelines.md 8 章）。
- * 左のサイドメニュー（アイコン + 文字）と、上部のバー（☰・タイトル・通知のアイコンと未読の件数のバッジ・ユーザーメニュー）。
+ * 左のサイドメニュー（アイコン + 文字）と、上部のバー（通知のアイコンと未読の件数のバッジ・ユーザーメニュー）。
+ * タイトル（ロゴ）は、上部のバーの左に置く。広い幅では、☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ）に置き、サイドメニューを閉じても、アイコンの列（☰ とアイコン）が残る。
+ * 広い幅で、サイドメニューを開いているときは、その列の先頭の右端に、閉じるボタン（←|）を置く（閉じているときは出さない）。
+ * 狭い幅では、☰ も、上部のバーの左（タイトルの前）に置く。
  * 対象の設備の選択・最終のデータ取得日時は、ヘッダーに置かず、各画面の中に置く（設備の選択は、ダッシュボード・観点の詳細・満足度の詳細。
  * 最終のデータ取得日時は、ダッシュボード）。
- * 狭い幅（900px 以下）では、メニューを、☰ で開閉する引き出しにする。メニューの項目・名前・遷移先は、変えない。
+ * 狭い幅（900px 以下）では、メニューを、☰ で開閉する引き出しにする（アイコンの列はない）。メニューの項目・名前・遷移先は、広い幅と同じ。
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -26,25 +29,49 @@ interface NavItem {
   readonly icon: IconName;
   /** 必要な権限。権限のないロールには、メニューに表示しない（暫定。Q-017）。 */
   readonly permission?: Permission;
+  /** true なら、パスが完全に一致するときだけ、現在の画面とする（既定は、区切りの `/` の単位の前方一致）。 */
+  readonly exact?: boolean;
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
   { to: PATHS.dashboard, label: MESSAGES.nav.dashboard, icon: 'nav-dashboard' },
-  { to: PATHS.dataEntry, label: MESSAGES.nav.dataEntry, icon: 'nav-entry' },
+  // 入力済みデータ一覧（`/data-entry/list`）は、「データ入力」の配下のパスだが、別の項目にする（両方を強調しないよう、完全一致）
+  { to: PATHS.dataEntry, label: MESSAGES.nav.dataEntry, icon: 'nav-entry', exact: true },
+  { to: PATHS.dataEntryList, label: MESSAGES.nav.entryList, icon: 'nav-entry-list' },
   { to: PATHS.observations, label: MESSAGES.nav.observations, icon: 'nav-observations' },
 ];
 
 /** 「設定」の下にまとめる項目（機能仕様書 2.3）。 */
 const SETTINGS_ITEMS: readonly NavItem[] = [
   { to: PATHS.settingsEquipment, label: MESSAGES.nav.equipment, icon: 'nav-equipment' },
-  // 取り込みの参照権限がない利用者（一般）には、閲覧できるハウスの記録だけを示す。メニューは、全員に表示する
-  { to: PATHS.settingsIngestion, label: MESSAGES.nav.ingestion, icon: 'nav-ingestion' },
-  { to: PATHS.settingsStatusCodes, label: MESSAGES.nav.statusCodes, icon: 'nav-status-codes' },
+  // 取り込み状況は、取り込みの参照権限（管理者）がある利用者だけ。取り込みのログ・農業情報基盤連携は、全員に表示する
+  // （取り込みの参照権限がない利用者〔一般〕には、閲覧できるハウスの記録だけを示す）。設定の中の `/settings/ingestion/…` は、
+  // 「取り込み状況」の配下のパスだが、別の項目にする（完全一致）
+  {
+    to: PATHS.settingsIngestion,
+    label: MESSAGES.nav.ingestionStatus,
+    icon: 'nav-ingestion',
+    permission: 'ingestion:read',
+    exact: true,
+  },
+  {
+    to: PATHS.settingsIngestionLogs,
+    label: MESSAGES.nav.ingestionLogs,
+    icon: 'nav-ingestion-logs',
+  },
+  { to: PATHS.settingsFederation, label: MESSAGES.nav.federation, icon: 'nav-federation' },
   {
     to: PATHS.settingsUsers,
     label: MESSAGES.nav.users,
     icon: 'nav-users',
     permission: 'user:manage',
+  },
+  // 変更履歴（`/data-entry/history`）を参照できる権限（管理者）がある利用者だけ
+  {
+    to: PATHS.dataEntryHistory,
+    label: MESSAGES.nav.history,
+    icon: 'nav-history',
+    permission: 'audit:read',
   },
 ];
 
@@ -94,11 +121,12 @@ function NotificationLink(): ReactNode {
 }
 
 /**
- * メニューの項目が、現在の画面か。パスの前方一致（区切りの `/` の単位。入力データ一覧・変更履歴でも「データ入力」を強調する）。
- * ダッシュボード（`/`）は、すべてのパスの前方になるため、完全一致のみ。
+ * メニューの項目が、現在の画面か。パスの前方一致（区切りの `/` の単位。「設定」の配下など）。
+ * ダッシュボード（`/`）は、すべてのパスの前方になるため、完全一致のみ。`exact` の項目も、完全一致。
  */
-function isCurrentPath(itemPath: string, pathname: string): boolean {
-  if (itemPath === PATHS.dashboard) {
+function isCurrentPath(item: NavItem, pathname: string): boolean {
+  const itemPath = item.to;
+  if (itemPath === PATHS.dashboard || item.exact === true) {
     return pathname === itemPath;
   }
   return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
@@ -108,15 +136,20 @@ function NavLinkItem(props: { readonly item: NavItem; readonly pathname: string 
   const { item } = props;
   return (
     <li className="nav-item">
-      <Link to={item.to} aria-current={isCurrentPath(item.to, props.pathname) ? 'page' : undefined}>
+      <Link
+        to={item.to}
+        title={item.label}
+        aria-current={isCurrentPath(item, props.pathname) ? 'page' : undefined}
+      >
         <Icon name={item.icon} size={19} />
-        {item.label}
+        <span className="nav-label">{item.label}</span>
       </Link>
     </li>
   );
 }
 
-function NavMenu(): ReactNode {
+/** `rail`: アイコンだけの細い列（広い幅で、サイドメニューを閉じたとき）。文字は、読み上げ・ツールチップに残し、「設定」の項目は、アイコンを縦に並べる。 */
+function NavMenu(props: { readonly rail: boolean }): ReactNode {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const allowed = (item: NavItem): boolean =>
@@ -128,19 +161,33 @@ function NavMenu(): ReactNode {
           <NavLinkItem key={item.to} item={item} pathname={pathname} />
         ))}
         <li className="nav-group">
-          {/* 「設定」は、開閉できるまとまり。既定では、開いておく */}
-          <details open>
-            <summary>
-              <Icon name="nav-settings" size={19} />
-              <span>{MESSAGES.nav.settings}</span>
-              <Icon name="chevron" size={16} />
-            </summary>
-            <ul>
-              {SETTINGS_ITEMS.filter(allowed).map((item) => (
-                <NavLinkItem key={item.to} item={item} pathname={pathname} />
-              ))}
-            </ul>
-          </details>
+          {props.rail ? (
+            <>
+              <span className="nav-rail-heading" title={MESSAGES.nav.settings}>
+                <Icon name="nav-settings" size={19} />
+                <span className="nav-label">{MESSAGES.nav.settings}</span>
+              </span>
+              <ul>
+                {SETTINGS_ITEMS.filter(allowed).map((item) => (
+                  <NavLinkItem key={item.to} item={item} pathname={pathname} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            // 「設定」は、開閉できるまとまり。既定では、開いておく
+            <details open>
+              <summary>
+                <Icon name="nav-settings" size={19} />
+                <span>{MESSAGES.nav.settings}</span>
+                <Icon name="chevron" size={16} />
+              </summary>
+              <ul>
+                {SETTINGS_ITEMS.filter(allowed).map((item) => (
+                  <NavLinkItem key={item.to} item={item} pathname={pathname} />
+                ))}
+              </ul>
+            </details>
+          )}
         </li>
       </ul>
     </nav>
@@ -235,6 +282,46 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
     toggleRef.current?.focus();
   }, []);
 
+  // ☰（メニューの開閉）。広い幅は、サイドメニューの列の先頭、狭い幅は、上部のバーの左に置く
+  const toggle = (
+    <>
+      <button
+        type="button"
+        ref={toggleRef}
+        className="menu-toggle"
+        aria-label={MESSAGES.layout.toggleMenu}
+        aria-expanded={narrow ? drawerOpen : !collapsed}
+        aria-controls="app-sidebar"
+        onClick={() => {
+          if (!narrow) {
+            setCollapsed((value) => !value);
+          } else if (drawerOpen) {
+            closeMenu();
+          } else {
+            setOpened({ pathname, narrow });
+          }
+        }}
+      >
+        <Icon name="menu" size={22} />
+      </button>
+    </>
+  );
+
+  // タイトル（ダッシュボードへのリンク）。上部のバーの左に置く
+  const title = (
+    <>
+      {/* タイトル（ダッシュボードへのリンク） */}
+      <Link to={PATHS.dashboard} className="app-title" aria-label={MESSAGES.appName}>
+        <Icon name="brand" size={22} />
+        <span className="app-title-full">{MESSAGES.appName}</span>
+        {/* 狭い幅（モバイル）では、略称にする。名前（読み上げ）は、リンクの aria-label の正式名 */}
+        <span className="app-title-short" aria-hidden="true">
+          {MESSAGES.appShortName}
+        </span>
+      </Link>
+    </>
+  );
+
   return (
     <>
       <a className="skip-link" href="#main">
@@ -243,7 +330,28 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
       <div
         className={`app-shell${drawerOpen ? ' menu-is-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}
       >
-        <aside id="app-sidebar" ref={sidebarRef} className="app-sidebar" hidden={sidebarCollapsed}>
+        <aside id="app-sidebar" ref={sidebarRef} className="app-sidebar">
+          {/* 広い幅: ☰ は、サイドメニューの列の先頭（上部のバーと同じ高さ） */}
+          {narrow ? null : (
+            <div className="sidebar-top">
+              {toggle}
+              {/* 開いているときだけ、右端に「←|」（閉じる）を置く。閉じたら、☰ にフォーカスを戻す（このボタンは消える） */}
+              {sidebarCollapsed ? null : (
+                <button
+                  type="button"
+                  className="sidebar-collapse"
+                  aria-label={MESSAGES.layout.collapseSidebar}
+                  aria-controls="app-sidebar"
+                  onClick={() => {
+                    setCollapsed(true);
+                    toggleRef.current?.focus();
+                  }}
+                >
+                  <Icon name="sidebar-collapse" size={20} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="sidebar-head">
             <button
               type="button"
@@ -254,7 +362,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
               <Icon name="close" size={20} />
             </button>
           </div>
-          <NavMenu />
+          <NavMenu rail={sidebarCollapsed} />
         </aside>
         {/* 引き出しの外（本文）を押すと閉じる。キーボードでは、Esc と、閉じるボタンで閉じる */}
         <button
@@ -267,30 +375,8 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
         <div className="app-body">
           <header className="app-header">
             <div className="app-header-row">
-              <button
-                type="button"
-                ref={toggleRef}
-                className="menu-toggle"
-                aria-label={MESSAGES.layout.toggleMenu}
-                aria-expanded={narrow ? drawerOpen : !collapsed}
-                aria-controls="app-sidebar"
-                onClick={() => {
-                  if (!narrow) {
-                    setCollapsed((value) => !value);
-                  } else if (drawerOpen) {
-                    closeMenu();
-                  } else {
-                    setOpened({ pathname, narrow });
-                  }
-                }}
-              >
-                <Icon name="menu" size={22} />
-              </button>
-              {/* タイトル（ダッシュボードへのリンク）。☰ とタイトルを、画面の幅に関わらず、ヘッダーの左に置く */}
-              <Link to={PATHS.dashboard} className="app-title">
-                <Icon name="brand" size={22} />
-                <span>{MESSAGES.appName}</span>
-              </Link>
+              {narrow ? toggle : null}
+              {title}
               <NotificationLink />
               <UserMenu />
             </div>

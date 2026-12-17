@@ -51,12 +51,23 @@ const ENDPOINT_PREFIX = 'https://push.example.invalid/e2e/';
 /** 購読の宛先の長さの上限（API。PushSubscriptionRequestSchema）。 */
 const ENDPOINT_MAX_LENGTH = 2000;
 
+/** 通知の設定は、ヘッダーのユーザーメニューから開くダイアログ。ダッシュボードを開いて、ダイアログを開く。 */
+async function openPushDialog(page: Page, user?: Parameters<typeof openAs>[2]): Promise<void> {
+  await openAs(page, '/', user);
+  await goToUserMenu(page, '通知の設定');
+  await expect(page.getByRole('dialog', { name: '通知の設定' })).toBeVisible();
+}
+
+/** 通知の設定のダイアログを閉じる（Esc）。ダイアログが開いている間は、背面の画面（ヘッダー・メニューなど）を操作できない。 */
+async function closePushDialog(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '通知の設定' })).toHaveCount(0);
+}
+
 async function openPushSettings(page: Page, options: PushStubOptions = {}): Promise<void> {
   await stubPush(page, options);
   await alignBrowserClock(page);
-  await openAs(page, '/');
-  await goToUserMenu(page, '通知の設定');
-  await expect(page.getByRole('heading', { name: '通知の設定', level: 1 })).toBeVisible();
+  await openPushDialog(page);
 }
 
 const state = (page: Page) => page.getByTestId('push-state');
@@ -77,7 +88,7 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
     // 1. 有効にする
     await enable(page).click();
 
-    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を有効にしました');
+    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を有効にしました。');
     await expect(state(page)).toContainText('有効');
     await expect(disable(page)).toBeVisible();
     expect((await pushStatus(request)).isSubscribed).toBe(true);
@@ -85,6 +96,7 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
     expect(await page.evaluate(() => Notification.permission)).toBe('granted');
     await shot(page, testInfo, 'uc23-enabled');
     await page.reload();
+    await goToUserMenu(page, '通知の設定');
     await expect(state(page)).toContainText('有効');
   });
 
@@ -128,13 +140,14 @@ test.describe('基本フロー: Web Push 通知を有効にし、以降の通知
       created.map((item) => item.notificationId).sort(),
     );
     // 画面内の通知も、そのまま作られる
+    await closePushDialog(page);
     await goToNotifications(page);
     await expect(page.getByTestId('notification-row')).toHaveCount(created.length);
 
     // 3. 解除する → 以降の通知は、配信されない
     await goToUserMenu(page, '通知の設定');
     await disable(page).click();
-    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました');
+    await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました。');
     await expect(state(page)).toContainText('無効');
     await advanceMinutes(request, 61);
     await recoverIngestion(request, ['robot']);
@@ -255,6 +268,7 @@ test.describe('配信の失敗と再送（UC-10・UC-24 の通知の配信）', 
     await runJob(request, 'JB-04');
 
     expect(await deliveredPushes(request)).toHaveLength(created.length);
+    await closePushDialog(page);
     await goToNotifications(page);
     await expect(page.getByTestId('notification-row')).toHaveCount(created.length);
   });
@@ -300,6 +314,7 @@ test.describe('配信の失敗と再送（UC-10・UC-24 の通知の配信）', 
 
     expect((await pushStatus(request)).isSubscribed).toBe(false);
     await page.reload();
+    await goToUserMenu(page, '通知の設定');
     await expect(state(page)).toContainText('無効');
     // 通知が止まったことを、設定画面を開いたときに伝える（SC-15-6）
     await expect(page.getByTestId('push-invalidated')).toContainText(
@@ -319,6 +334,7 @@ test.describe('配信の失敗と再送（UC-10・UC-24 の通知の配信）', 
     await setMock(request, 'web-push', 'REJECT');
     await runJob(request, 'JB-04');
     await page.reload();
+    await goToUserMenu(page, '通知の設定');
     await expect(state(page)).toContainText('無効');
     await setMock(request, 'web-push', 'UP');
 
@@ -348,7 +364,7 @@ test.describe('端末・利用者ごとの購読', () => {
     await expect(state(page)).toContainText('有効');
     const tablet = await newUserSession(browser, testInfo, 'tablet');
     await stubPush(tablet.page, { device: 'tablet' });
-    await openAs(tablet.page, '/settings/push');
+    await openPushDialog(tablet.page);
     await enable(tablet.page).click();
     await expect(state(tablet.page)).toContainText('有効');
     await seedAbnormalEnvironment(request);
@@ -373,7 +389,7 @@ test.describe('端末・利用者ごとの購読', () => {
 
     const b = await newUserSession(browser, testInfo, 'user-b');
     await stubPush(b.page, { device: 'b-device' });
-    await openAs(b.page, '/settings/push', USER_B);
+    await openPushDialog(b.page, USER_B);
     await expect(state(b.page)).toContainText('無効');
     await enable(b.page).click();
     await expect(state(b.page)).toContainText('有効');
@@ -387,6 +403,7 @@ test.describe('端末・利用者ごとの購読', () => {
     await disable(page).click();
     await expect(state(page)).toContainText('無効');
     await b.page.reload();
+    await goToUserMenu(b.page, '通知の設定');
     await expect(state(b.page)).toContainText('有効');
     await b.context.close();
   });
@@ -394,7 +411,7 @@ test.describe('端末・利用者ごとの購読', () => {
 
 test.describe('iPhone・iPad の Safari のタブでの案内（SC-15-8。SC-15-4 と同一）', () => {
   const GUIDANCE = 'ホーム画面に追加して、アイコンから開き直してください';
-  const GENERIC = 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます';
+  const GENERIC = 'このブラウザは、Web Push 通知に対応していません。画面内の通知のみ利用できます。';
 
   test('iPhone の Safari のタブ（Web Push に未対応）では、ホーム画面に追加して、アイコンから開き直すよう案内する。有効にできない', async ({
     page,
@@ -484,12 +501,13 @@ test.describe('テスト通知（SC-15-2）: 自分のこの端末へだけ、1 
     await sendTest(page).click();
 
     await expect(page.getByTestId('push-done')).toHaveText(
-      'テスト通知を送りました。この端末に届いたか、確認してください',
+      'テスト通知を送りました。この端末に届いたか、確認してください。',
     );
     expect(await deliveredTestPushes(request)).toHaveLength(1);
     // 通知の出来事ではない: 通知の記録・通知の配信の記録に、含めない
     expect(await listNotifications(request)).toHaveLength(0);
     expect(await deliveredPushes(request)).toHaveLength(0);
+    await closePushDialog(page);
     await goToNotifications(page);
     await expect(page.getByTestId('notification-row')).toHaveCount(0);
     await shot(page, testInfo, 'uc23-test-notification-sent');
@@ -535,7 +553,7 @@ test.describe('テスト通知（SC-15-2）: 自分のこの端末へだけ、1 
     await expect(page.getByTestId('push-done')).toBeVisible();
     const tablet = await newUserSession(browser, testInfo, 'tablet');
     await stubPush(tablet.page, { device: 'tablet' });
-    await openAs(tablet.page, '/settings/push');
+    await openPushDialog(tablet.page);
     await enable(tablet.page).click();
     await expect(state(tablet.page)).toContainText('有効');
 
@@ -588,22 +606,25 @@ const BUTTON_BOTTOM_TOLERANCE_PX = 24;
 async function expectPushPanelIntact(page: Page, label: string): Promise<void> {
   const viewportWidth = page.viewportSize()?.width ?? 0;
   const viewportHeight = page.viewportSize()?.height ?? 0;
-  const layout = await page.locator('.push-settings-page .panel').evaluate((panel) => {
-    const rectOf = (element: Element) => {
-      const rect = element.getBoundingClientRect();
-      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
-    };
-    return {
-      panel: rectOf(panel),
-      children: [...panel.children]
-        .map((element) => ({ name: element.className || element.tagName, ...rectOf(element) }))
-        .filter((rect) => rect.bottom - rect.top > 0),
-      buttons: [...panel.querySelectorAll('button')].map((button) => ({
-        ...rectOf(button),
-        clipped: button.scrollWidth > button.clientWidth + 1,
-      })),
-    };
-  });
+  const layout = await page
+    .getByTestId('push-settings-dialog')
+    .locator('section')
+    .evaluate((panel) => {
+      const rectOf = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+      };
+      return {
+        panel: rectOf(panel),
+        children: [...panel.children]
+          .map((element) => ({ name: element.className || element.tagName, ...rectOf(element) }))
+          .filter((rect) => rect.bottom - rect.top > 0),
+        buttons: [...panel.querySelectorAll('button')].map((button) => ({
+          ...rectOf(button),
+          clipped: button.scrollWidth > button.clientWidth + 1,
+        })),
+      };
+    });
   const { panel, children, buttons } = layout;
   expect(panel.left, `${label}: 枠の左端`).toBeGreaterThanOrEqual(0);
   expect(panel.right, `${label}: 枠の右端`).toBeLessThanOrEqual(viewportWidth);
@@ -642,8 +663,7 @@ for (const viewport of PUSH_VIEWPORTS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await stubPush(page, options);
       await alignBrowserClock(page);
-      await openAs(page, '/settings/push');
-      await expect(page.getByRole('heading', { name: '通知の設定', level: 1 })).toBeVisible();
+      await openPushDialog(page);
       await expect(state(page)).toBeVisible();
     }
 
@@ -659,7 +679,7 @@ for (const viewport of PUSH_VIEWPORTS) {
       await shot(page, testInfo, `uc23-${tag}-enabled`);
 
       await disable(page).click();
-      await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました');
+      await expect(page.getByTestId('push-done')).toHaveText('Web Push 通知を解除しました。');
       await expectPushPanelIntact(page, '解除後');
       await shot(page, testInfo, `uc23-${tag}-disabled-again`);
     });
@@ -698,6 +718,7 @@ for (const viewport of PUSH_VIEWPORTS) {
       const tooLong = 'b'.repeat(ENDPOINT_MAX_LENGTH - ENDPOINT_PREFIX.length + 1);
       await stubPush(page, { device: tooLong });
       await page.reload();
+      await goToUserMenu(page, '通知の設定');
       await expect(state(page)).toContainText('無効');
       await enable(page).click();
       await expect(page.getByRole('alert')).toBeVisible();

@@ -20,9 +20,9 @@ export interface EntryFormValues {
   readonly note?: string;
 }
 
-/** 満足度の項目の表示名（例: 満足度（収穫精度））。9観点の表示順。 */
+/** 満足度の項目の、入力欄の名前（観点の名前。例: 収穫精度）。9観点の表示順。 */
 export const SATISFACTION_LABELS: readonly string[] = SATISFACTION_TARGET_VIEWPOINT_IDS.map(
-  (viewpointId) => `満足度（${findViewpointMeta(viewpointId)?.name ?? viewpointId}）`,
+  (viewpointId) => findViewpointMeta(viewpointId)?.name ?? viewpointId,
 );
 
 /** 満足度の 9 観点すべての、スターの数（既定は `stars`。`overrides` で観点ごとに変える）。 */

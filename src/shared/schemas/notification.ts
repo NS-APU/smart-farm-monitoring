@@ -1,7 +1,7 @@
 /** 通知のスキーマ。data-dictionary.md 9.1、FR-7。 */
 
 import { z } from 'zod';
-import { MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import { MAX_NOTE_LENGTH, MAX_NOTIFICATION_FAILED_EQUIPMENT } from '../constants/limits.ts';
 import {
   EquipmentIdSchema,
   EvaluationStatusSchema,
@@ -57,6 +57,13 @@ export const NotificationSchema = z.object({
    */
   facilityId: EquipmentIdSchema.optional(),
   sourceId: z.string().optional(),
+  /**
+   * 取り込みの失敗・停止の通知で、失敗した（停止した）設備の ID（先頭の最大 50 件。重複なし）。取り込み元ごとに 1 通知のため、複数の設備を持ちうる。
+   * ない通知は、設備を特定できない（以前の通知など）。取り込みの失敗の通知は、ハウスに属さず、全設備を閲覧できる利用者だけが読むため、閲覧範囲の絞り込みは要らない。
+   */
+  failedEquipmentIds: z.array(EquipmentIdSchema).max(MAX_NOTIFICATION_FAILED_EQUIPMENT).optional(),
+  /** 失敗した設備の総数（`failedEquipmentIds` の件数以上。上限を超えた分を、「ほか N 件」と示すため）。 */
+  failedEquipmentCount: z.number().int().positive().optional(),
   /** 異常検知の場合のステータス（注意・異常）。 */
   status: EvaluationStatusSchema.optional(),
   message: z.string(),
@@ -113,8 +120,8 @@ export const NotificationMemoInputSchema = z.object({
   body: z
     .string()
     .trim()
-    .min(1, 'メモを入力してください')
-    .max(MAX_NOTE_LENGTH, `メモは${String(MAX_NOTE_LENGTH)}文字以内で入力してください`),
+    .min(1, 'メモを入力してください。')
+    .max(MAX_NOTE_LENGTH, `メモは${String(MAX_NOTE_LENGTH)}文字以内で入力してください。`),
 });
 export type NotificationMemoInput = z.infer<typeof NotificationMemoInputSchema>;
 
@@ -177,7 +184,7 @@ export const PushEndpointSchema = z
     protocol: /^https$/,
     // 内部の名前・IP アドレスの直接指定は不可（プッシュサービスは、ドメイン名で提供される）
     hostname: /^(?!localhost$)(?!\d+(?:\.\d+){3}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i,
-    message: '購読の宛先（endpoint）が正しくありません',
+    error: '購読の宛先（endpoint）が正しくありません。',
   })
   .max(2000);
 
@@ -187,8 +194,8 @@ export const PushEndpointSchema = z
  */
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 export const PushKeysSchema = z.object({
-  p256dh: z.string().min(1).max(128).regex(BASE64URL, '購読の鍵（p256dh）が正しくありません'),
-  auth: z.string().min(1).max(64).regex(BASE64URL, '購読の鍵（auth）が正しくありません'),
+  p256dh: z.string().min(1).max(128).regex(BASE64URL, '購読の鍵（p256dh）が正しくありません。'),
+  auth: z.string().min(1).max(64).regex(BASE64URL, '購読の鍵（auth）が正しくありません。'),
 });
 export type PushKeys = z.infer<typeof PushKeysSchema>;
 

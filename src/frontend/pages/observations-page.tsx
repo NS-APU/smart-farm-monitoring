@@ -18,13 +18,19 @@ import {
   OBSERVATION_QUALITY_LABELS,
   OBSERVATION_SOURCE_LABELS,
 } from '@smart-farm/shared/constants/observation-labels';
-import { OBSERVATION_SORT_KEYS } from '@smart-farm/shared/constants/sorting';
+import {
+  OBSERVATION_SORT_KEYS,
+  type ObservationSortKey,
+  type SortDirection,
+} from '@smart-farm/shared/constants/sorting';
 import type {
   EvaluationUsage,
   Measurement,
+  Observation,
   ObservationRow,
 } from '@smart-farm/shared/schemas/observation';
 import { OBSERVATION_SOURCES } from '@smart-farm/shared/constants/status';
+import { formatThreshold } from '@smart-farm/shared/criteria-text';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import {
   checkListPeriod,
@@ -49,7 +55,7 @@ import {
 } from '../components/filter-controls.tsx';
 import { QualityLegend } from '../components/legend.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
-import { formatObservationValue } from '../components/source-data-section.tsx';
+import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { POLLING_INTERVAL_MS, usePolling } from '../hooks/use-polling.ts';
@@ -97,6 +103,21 @@ type ListResult =
     };
 
 const EMPTY_RESULT: ListResult = { mode: 'items', items: [], nextCursor: null };
+
+/** 値の表示（単位つき。ステータスコードは名称。欠損は「—」）。 */
+function formatObservationValue(
+  observation: Pick<Observation, 'itemKey' | 'value'>,
+  statusNames: ReadonlyMap<string, string>,
+): string {
+  if (observation.value === null) {
+    return MESSAGES.common.missingValue;
+  }
+  if (typeof observation.value === 'string') {
+    return statusNames.get(observation.value) ?? observation.value;
+  }
+  const unit = findItemDefinition(observation.itemKey)?.unit ?? '';
+  return `${formatThreshold(observation.value)}${unit}`;
+}
 
 /** 1 回の計測のカテゴリ（項目のカテゴリを、重複なしで、並べる）。 */
 function categoriesOf(measurement: Measurement): string {
@@ -183,6 +204,9 @@ export function ObservationsPage(): ReactNode {
   // 「問題あり」の絞り込み（URL のクエリが true のときだけ。SC-09-3）
   const problemOnly = query.get('problemOnly') === 'true';
   const { sort, direction } = readSortParams(query, OBSERVATION_SORT_KEYS, 'observedAt');
+  // PC 画面は、列ヘッダーで並べ替える（狭い幅は、一覧の上の選択）
+  const wide = useWideTable();
+  const current = { sort, direction };
   const paging = useCursorPaging(
     [keyword, category, source, equipmentId, from, to, problemOnly, sort, direction].join('|'),
   );
@@ -262,6 +286,30 @@ export function ObservationsPage(): ReactNode {
   };
   const statusNames = useStatusNames();
 
+  /** 列ヘッダー。PC 画面は、押して並べ替える。狭い幅は、見出しだけ（表は、カード表示）。 */
+  const sortHeader = (
+    key: ObservationSortKey,
+    label: string,
+    defaultDirection: SortDirection,
+    className?: string,
+  ): ReactNode =>
+    wide ? (
+      <SortableHeader
+        label={label}
+        sortKey={key}
+        current={current}
+        defaultDirection={defaultDirection}
+        onSort={(next) => {
+          query.set({ sort: next.sort, direction: next.direction });
+        }}
+        {...(className === undefined ? {} : { className })}
+      />
+    ) : (
+      <th scope="col" {...(className === undefined ? {} : { className })}>
+        {label}
+      </th>
+    );
+
   let body: ReactNode;
   if (periodMissing) {
     body = (
@@ -292,13 +340,13 @@ export function ObservationsPage(): ReactNode {
     body = (
       <>
         {data.mode === 'measurements' ? (
-          <div className="table-scroll">
+          <ListTableFrame>
             <table className="data-table card-table measurement-table">
               <thead>
                 <tr>
-                  <th scope="col">{MESSAGES.viewpoint.observedAt}</th>
+                  {sortHeader('observedAt', MESSAGES.viewpoint.observedAt, 'desc')}
                   <th scope="col">{TEXT.equipment}</th>
-                  <th scope="col">{TEXT.category}</th>
+                  {sortHeader('category', TEXT.category, 'asc')}
                   <th scope="col">{TEXT.itemsAndValues}</th>
                   <th scope="col">{TEXT.source}</th>
                   <th scope="col">{MESSAGES.viewpoint.quality}</th>
@@ -358,19 +406,17 @@ export function ObservationsPage(): ReactNode {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ListTableFrame>
         ) : (
-          <div className="table-scroll">
+          <ListTableFrame>
             <table className="data-table card-table source-table observation-table">
               <thead>
                 <tr>
-                  <th scope="col">{MESSAGES.viewpoint.observedAt}</th>
+                  {sortHeader('observedAt', MESSAGES.viewpoint.observedAt, 'desc')}
                   <th scope="col">{TEXT.equipment}</th>
-                  <th scope="col">{TEXT.category}</th>
+                  {sortHeader('category', TEXT.category, 'asc')}
                   <th scope="col">{MESSAGES.viewpoint.item}</th>
-                  <th scope="col" className="numeric">
-                    {MESSAGES.viewpoint.value}
-                  </th>
+                  {sortHeader('value', MESSAGES.viewpoint.value, 'desc', 'numeric')}
                   <th scope="col">{TEXT.source}</th>
                   <th scope="col">{MESSAGES.viewpoint.quality}</th>
                 </tr>
@@ -413,7 +459,7 @@ export function ObservationsPage(): ReactNode {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ListTableFrame>
         )}
         <Pager
           pageNumber={paging.pageNumber}
@@ -515,22 +561,29 @@ export function ObservationsPage(): ReactNode {
               query.set({ problemOnly: checked ? 'true' : undefined });
             }}
           />
-          <SelectFilter
-            label={MESSAGES.form.sort}
-            value={sort}
-            options={OBSERVATION_SORT_KEYS.map((value) => ({ value, label: SORT_LABELS[value] }))}
-            onChange={(value) => {
-              query.set({ sort: value });
-            }}
-          />
-          <SelectFilter
-            label={MESSAGES.form.direction}
-            value={direction}
-            options={DIRECTION_OPTIONS}
-            onChange={(value) => {
-              query.set({ direction: value });
-            }}
-          />
+          {wide ? null : (
+            <>
+              <SelectFilter
+                label={MESSAGES.form.sort}
+                value={sort}
+                options={OBSERVATION_SORT_KEYS.map((value) => ({
+                  value,
+                  label: SORT_LABELS[value],
+                }))}
+                onChange={(value) => {
+                  query.set({ sort: value });
+                }}
+              />
+              <SelectFilter
+                label={MESSAGES.form.direction}
+                value={direction}
+                options={DIRECTION_OPTIONS}
+                onChange={(value) => {
+                  query.set({ direction: value });
+                }}
+              />
+            </>
+          )}
         </FilterPanel>
         {manualRefresh ? (
           <>

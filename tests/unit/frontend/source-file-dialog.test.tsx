@@ -28,6 +28,7 @@ function equipment(overrides: Record<string, unknown>) {
   return {
     connection: CONNECTION,
     credentials: { state: 'NOT_REQUIRED' },
+    autoIngestEnabled: true,
     lastStartedAt: null,
     lastResult: null,
     lastSuccessAt: null,
@@ -42,7 +43,6 @@ const SETTINGS = {
       sourceId: 'robot',
       kind: 'ROBOT',
       profileId: 'robot-v1',
-      isEnabled: true,
       formatProfile: { versionLabel: 'robot-json@1.0.0(CONFIRMED)', status: 'CONFIRMED' },
       lastStartedAt: null,
       lastSuccessAt: null,
@@ -61,7 +61,6 @@ const SETTINGS = {
       sourceId: 'environment-sensor',
       kind: 'SENSOR',
       profileId: 'environment-sensor-v1',
-      isEnabled: true,
       formatProfile: {
         versionLabel: 'environment-sensor-json@1.0.0(CONFIRMED)',
         status: 'CONFIRMED',
@@ -142,7 +141,9 @@ function openButton(equipmentName: string): HTMLButtonElement {
 }
 
 async function openDialog(equipmentName = '収穫ロボット1'): Promise<HTMLElement> {
-  await screen.findByTestId('source-robot');
+  await screen.findByTestId(
+    equipmentName === '収穫ロボット1' ? 'source-robot' : 'source-environment-sensor',
+  );
   // 実際のブラウザでは、押したボタンにフォーカスが移る（閉じたら、そのボタンへ戻す）
   openButton(equipmentName).focus();
   fireEvent.click(openButton(equipmentName));
@@ -170,19 +171,23 @@ describe('SC-11: 「ファイルを置く」ボタンの表示', () => {
     await screen.findByTestId('source-robot');
 
     expect(openButton('収穫ロボット1').textContent).toBe('ファイルを置く');
-    expect(openButton('環境センサー1').textContent).toBe('ファイルを置く');
     expect(screen.queryByRole('button', { name: '収穫ロボット2のファイルを置く' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: /のファイルを置く$/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /のファイルを置く$/ })).toHaveLength(1);
+    // 環境センサーは、別のタブ
+    fireEvent.click(screen.getByRole('tab', { name: '環境センサーデータ' }));
+    await screen.findByTestId('source-environment-sensor');
+    expect(openButton('環境センサー1').textContent).toBe('ファイルを置く');
+    expect(screen.getAllByRole('button', { name: /のファイルを置く$/ })).toHaveLength(1);
   });
 
-  it('接続テストの隣（同じ操作の欄）に出す', async () => {
+  it('即時取得の隣（同じ操作の欄）に出す', async () => {
     renderApp('/settings/ingestion', baseRoutes(), { login: ADMIN });
     await screen.findByTestId('source-robot');
 
     const actions = openButton('収穫ロボット1').closest('.row-actions');
     expect(actions).not.toBeNull();
     expect(
-      within(actions as HTMLElement).getByRole('button', { name: '収穫ロボット1の接続テスト' }),
+      within(actions as HTMLElement).getByRole('button', { name: '収穫ロボット1を即時取得' }),
     ).toBeDefined();
   });
 
@@ -193,8 +198,8 @@ describe('SC-11: 「ファイルを置く」ボタンの表示', () => {
     await screen.findByTestId('source-robot');
 
     expect(screen.queryByRole('button', { name: /のファイルを置く$/ })).toBeNull();
-    // 接続テストは、実行の権限で使える（ボタンの有無は、権限ごとに独立）
-    expect(screen.getByRole('button', { name: '収穫ロボット1の接続テスト' })).toBeDefined();
+    // 即時取得は、実行の権限で使える（ボタンの有無は、権限ごとに独立）
+    expect(screen.getByRole('button', { name: '収穫ロボット1を即時取得' })).toBeDefined();
   });
 });
 
@@ -667,7 +672,7 @@ describe('SC-11: ファイルを置く（確認のダイアログ・結果の通
     );
   });
 
-  it('通知から、「今すぐ取り込む」で、画面の「即時取得」と同じ処理（POST /ingestion/robot/run）を呼ぶ。実行したら、置いた通知は消え、取得の結果を示す', async () => {
+  it('通知から、「今すぐ取り込む」で、画面の「すべての設備を即時取得」と同じ処理（POST /ingestion/robot/run）を呼ぶ。実行したら、置いた通知は消え、取得の結果を示す', async () => {
     const { confirm, calls } = await openConfirm({
       'PUT /ingestion/equipment/ROBOT-1/source-file': () =>
         jsonResponse({ ...INSPECTION_OK, placedAt: '2026-10-09T03:00:00.000Z' }),
@@ -785,7 +790,7 @@ describe('SC-11: ファイルを置く（確認のダイアログ・結果の通
 
   it('センサーの設備でも、同じように置ける（設備の API は、その設備の識別子）', async () => {
     const { calls } = renderApp(
-      '/settings/ingestion',
+      '/settings/ingestion?source=environment-sensor',
       baseRoutes({
         'POST /ingestion/equipment/SENSOR-1/source-file/check': () => jsonResponse(INSPECTION_OK),
         'PUT /ingestion/equipment/SENSOR-1/source-file': () =>

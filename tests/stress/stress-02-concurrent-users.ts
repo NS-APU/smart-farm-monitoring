@@ -7,6 +7,7 @@
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { VIEWPOINTS } from '@smart-farm/shared/constants/viewpoints';
+import { sortTo } from '../e2e/support/sort-header.ts';
 import { CONCURRENT_USERS, type LimitKey } from './support/limits.ts';
 import { createObservedAtSource } from './support/observed-at.ts';
 import { measure, trackApi, type ActionSteps } from './support/recorder.ts';
@@ -202,8 +203,9 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
               .getByLabel('期間（開始日）')
               .fill(jstInput(new Date(Date.now() - 30 * 86_400_000)).slice(0, 10));
             await page.getByLabel('期間（終了日）').fill(jstInput(new Date()).slice(0, 10));
-            await page.getByLabel('並べ替え', { exact: true }).selectOption('value');
-            await page.getByLabel('並べ替えの向き').selectOption('asc');
+            // 値の列は、項目ごとの一覧（カテゴリ順）の列ヘッダーにある
+            await sortTo(page, 'category', 'asc');
+            await sortTo(page, 'value', 'asc');
           },
           respond: async () => {
             await expect(loadingView(page)).toHaveCount(0);

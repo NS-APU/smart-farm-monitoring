@@ -10,6 +10,7 @@ import {
   confirmNotesOf,
   errorBody,
   renderApp,
+  type Routes,
 } from '../../support/management-frontend.ts';
 import { expectCardLabels } from '../../support/card-table.ts';
 
@@ -27,6 +28,34 @@ const CODES = {
 };
 const SAVED = { code: 'CHARGING', name: '充電中', category: 'CAUTION', isDeleted: false };
 
+/** 収穫速度の判断基準（ステータスコードで判定する指標を持つ）。ステータスコードの区画は、この画面の中にある。 */
+const HARVEST_SPEED_CRITERIA = {
+  viewpointId: 'harvestSpeed',
+  version: 'DEFAULT',
+  isDefault: true,
+  usesStatusIndicator: true,
+  criteria: [
+    {
+      indicator: 'travelStoppedRatePercent',
+      kind: 'UPPER',
+      label: '走行停止の割合',
+      thresholds: { cautionFrom: 5, errorFrom: 10 },
+    },
+  ],
+};
+
+/** ステータスコードの区画を、収穫速度の判断基準の編集の画面で開く。 */
+function renderStatusCodes(routes: Routes = {}, options?: Parameters<typeof renderApp>[2]) {
+  return renderApp(
+    '/viewpoints/harvestSpeed/criteria',
+    {
+      'GET /viewpoints/harvestSpeed/criteria': () => jsonResponse(HARVEST_SPEED_CRITERIA),
+      ...routes,
+    },
+    options,
+  );
+}
+
 beforeEach(() => {
   window.history.pushState(null, '', '/');
 });
@@ -39,7 +68,7 @@ function openAddForm(): HTMLElement {
 
 describe('ステータスコード（UC-17。SC-12）', () => {
   it('定義を、コード値・名称・カテゴリ・説明で表示する。説明がなければ「—」', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
+    renderStatusCodes({ 'GET /status-codes': () => jsonResponse(CODES) });
     const rows = await screen.findAllByTestId('status-code-row');
     expect(rows.map((row) => row.getAttribute('data-code'))).toEqual([
       'HARVESTING',
@@ -51,52 +80,21 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     expect(rows[2]?.textContent).toContain('注意');
   });
 
-  it('「カテゴリの見かた」の凡例は、はじめは閉じている。開くと、正常・注意・異常の意味と対応の目安を示し、「不明」は示さない。もう一度押すと閉じる', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
-    await screen.findAllByTestId('status-code-row');
-    const toggle = screen.getByRole('button', { name: 'カテゴリの見かた' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('status-code-legend-body')).toBeNull();
-
-    fireEvent.click(toggle);
-
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const body = screen.getByTestId('status-code-legend-body');
-    expect(within(body).getByTestId('status-code-legend-NORMAL').textContent).toContain(
-      '判断基準を満たしています',
-    );
-    expect(within(body).getByTestId('status-code-legend-CAUTION').textContent).toContain(
-      '農作業者の確認が望ましい',
-    );
-    expect(within(body).getByTestId('status-code-legend-ERROR').textContent).toContain(
-      '農作業者の対応が必要',
-    );
-    expect(within(body).queryByTestId('status-code-legend-UNKNOWN')).toBeNull();
-    // カテゴリが、判定にどう使われるか
-    expect(body.textContent).toContain('収穫速度の「現在」の判定にそのまま使われます');
-
-    fireEvent.click(toggle);
-    expect(screen.queryByTestId('status-code-legend-body')).toBeNull();
-  });
-
-  it('変更する権限がなくても、凡例を開ける', async () => {
-    renderApp('/settings/status-codes', {}, { login: READ_ONLY_LOGIN });
-    await screen.findAllByTestId('status-code-row');
-    fireEvent.click(screen.getByRole('button', { name: 'カテゴリの見かた' }));
-    expect(screen.getByTestId('status-code-legend-body')).toBeDefined();
-  });
-
   it('定義がなければ、その旨を表示する', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse({ items: [] }) });
+    renderStatusCodes({ 'GET /status-codes': () => jsonResponse({ items: [] }) });
     expect((await screen.findByTestId('status-codes-empty')).textContent).toContain(
       '登録されていません',
     );
   });
 
   it('変更する権限がなければ、参照のみ', async () => {
-    renderApp('/settings/status-codes', {}, { login: READ_ONLY_LOGIN });
+    renderStatusCodes({}, { login: READ_ONLY_LOGIN });
     await screen.findAllByTestId('status-code-row');
-    expect(screen.getByTestId('permission-notice').textContent).toContain('権限がありません');
+    // ステータスコードの区画の中に、変更する権限がない旨を示す（判断基準の編集の権限の案内とは、別）
+    expect(
+      within(screen.getByTestId('status-codes-section')).getByTestId('permission-notice')
+        .textContent,
+    ).toContain('ステータスコードを変更する権限がありません');
     expect(screen.queryByRole('button', { name: '修正' })).toBeNull();
     expect(screen.queryByTestId('status-code-add')).toBeNull();
     expect(screen.queryByRole('button', { name: 'ステータスコードの登録' })).toBeNull();
@@ -104,7 +102,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
 
   it('取得に失敗した場合は、エラーを表示し、再読み込みできる', async () => {
     let failing = true;
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'GET /status-codes': () =>
         failing ? errorBody(500, 'INTERNAL_ERROR', '取得できません') : jsonResponse(CODES),
     });
@@ -115,15 +113,15 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 
   it('登録: コード値・名称が必須で、コード値は英大文字・数字・アンダースコア。登録すると、一覧を読み直す', async () => {
-    const { calls } = renderApp('/settings/status-codes', {
+    const { calls } = renderStatusCodes({
       'POST /status-codes': () => jsonResponse(SAVED, 201),
     });
     await screen.findAllByTestId('status-code-row');
     const form = openAddForm();
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-    expect(within(form).getByText('コード値は必須です')).toBeDefined();
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('コード値は必須です。')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('コード値', { exact: false }), {
       target: { value: 'charging' },
@@ -133,7 +131,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
     expect(
-      await within(form).findByText('コード値は英大文字・数字・アンダースコアで指定してください'),
+      await within(form).findByText('コード値は英大文字・数字・アンダースコアで指定してください。'),
     ).toBeDefined();
     expect(callsOf(calls, 'POST', '/status-codes')).toHaveLength(0);
 
@@ -148,7 +146,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/status-codes')[0]?.body).toEqual({
       code: 'CHARGING',
       name: '充電中',
@@ -164,7 +162,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
 
   it('説明が空なら、説明を送らない。コード値が重複した場合は、サーバーのエラーを項目に表示する。その他のエラーは画面に表示する', async () => {
     let attempt = 0;
-    const { calls } = renderApp('/settings/status-codes', {
+    const { calls } = renderStatusCodes({
       'POST /status-codes': () => {
         attempt += 1;
         return attempt === 1
@@ -195,14 +193,24 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 
   it('編集: コード値は変更できない。名称・カテゴリ・説明を変更して保存すると、更新して一覧を読み直す。キャンセルで閉じる', async () => {
-    const { calls } = renderApp('/settings/status-codes', {
+    const { calls } = renderStatusCodes({
       'GET /status-codes': () => jsonResponse(CODES),
       'PUT /status-codes/CHARGING': () => jsonResponse(SAVED),
     });
     const rows = await screen.findAllByTestId('status-code-row');
     fireEvent.click(within(at(rows, 2)).getByRole('button', { name: '修正' }));
     const form = await screen.findByTestId('status-code-edit');
-    expect(within(form).queryByLabelText('コード値', { exact: false })).toBeNull();
+    // コード値は、表示だけ（読み取り専用）。修正できるのは、名称・カテゴリ・説明
+    const codeField = within(form).getByLabelText<HTMLInputElement>('コード値', { exact: false });
+    expect(codeField.value).toBe('CHARGING');
+    expect(codeField.readOnly).toBe(true);
+    // 入力欄は、縦に並べる（コード値・名称・カテゴリ・説明の順）
+    expect(form.querySelector('.form-stack')).not.toBeNull();
+    expect(
+      Array.from(form.querySelectorAll('[data-field]')).map((field) =>
+        field.getAttribute('data-field'),
+      ),
+    ).toEqual(['code', 'name', 'category', 'description']);
     expect(within(form).getByLabelText<HTMLInputElement>('名称', { exact: false }).value).toBe(
       '充電中',
     );
@@ -211,7 +219,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect(within(form).getByText('名称は必須です')).toBeDefined();
+    expect(within(form).getByText('名称は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('名称', { exact: false }), {
       target: { value: '充電中（急速）' },
@@ -221,7 +229,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/status-codes/CHARGING')[0]?.body).toEqual({
       name: '充電中（急速）',
       category: 'ERROR',
@@ -243,7 +251,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 
   it('編集の保存に失敗した場合は、エラーを表示する', async () => {
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'PUT /status-codes/HARVESTING': () =>
         errorBody(500, 'INTERNAL_ERROR', '修正できませんでした'),
     });
@@ -255,7 +263,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 
   it('削除: 評価への影響を示す確認のダイアログ。確定すると削除して一覧を読み直す。キャンセルなら何もしない', async () => {
-    const { calls } = renderApp('/settings/status-codes', {
+    const { calls } = renderStatusCodes({
       'DELETE /status-codes/FALLEN': () => jsonResponse({ evaluation: 'DONE' }),
     });
     const rows = await screen.findAllByTestId('status-code-row');
@@ -270,12 +278,12 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     dialog = await screen.findByTestId('confirm-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: '削除' }));
 
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('削除しました');
+    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('削除しました。');
     expect(callsOf(calls, 'DELETE', '/status-codes/FALLEN')).toHaveLength(1);
   });
 
   it('削除の確認は、対象（コード値・名称）と、影響（次の評価から反映・過去の評価は保持・影響する観点）の静的な説明を示す（SC-12-2・SC-12-3）', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
+    renderStatusCodes({ 'GET /status-codes': () => jsonResponse(CODES) });
     const rows = await screen.findAllByTestId('status-code-row');
 
     fireEvent.click(within(at(rows, 2)).getByRole('button', { name: '削除' }));
@@ -284,13 +292,13 @@ describe('ステータスコード（UC-17。SC-12）', () => {
     expect(confirmDetailsOf(dialog)).toEqual({ コード値: 'CHARGING', 名称: '充電中' });
     expect(dialog.textContent).toContain('不正な値');
     expect(confirmNotesOf(dialog)).toEqual([
-      '削除は、次の評価から反映されます。過去の評価は、そのまま保持します',
+      '削除は、次の評価から反映されます。過去の評価は、そのまま保持します。',
       '影響する観点: 収穫速度（「現在」の評価）',
     ]);
   });
 
   it('カテゴリの変更の影響（次の評価から反映・過去の評価は保持・影響する観点）を、修正のダイアログのカテゴリの欄に常に示す。登録のダイアログには、示さない（SC-12-3）', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
+    renderStatusCodes({ 'GET /status-codes': () => jsonResponse(CODES) });
     const rows = await screen.findAllByTestId('status-code-row');
 
     fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '修正' }));
@@ -308,7 +316,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
   });
 
   it('削除に失敗した場合は、エラーを表示する', async () => {
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'DELETE /status-codes/FALLEN': () => errorBody(500, 'INTERNAL_ERROR', '削除できませんでした'),
     });
     const rows = await screen.findAllByTestId('status-code-row');
@@ -326,7 +334,7 @@ describe('ステータスコード（UC-17。SC-12）', () => {
 
 describe('ステータスコードの表の、狭い幅のカード（SC-12）', () => {
   it('各セルが、同じ列の見出しを、カードの項目名（data-label）として持つ', async () => {
-    renderApp('/settings/status-codes', { 'GET /status-codes': () => jsonResponse(CODES) });
+    renderStatusCodes({ 'GET /status-codes': () => jsonResponse(CODES) });
     await screen.findAllByTestId('status-code-row');
 
     expectCardLabels();
@@ -335,7 +343,7 @@ describe('ステータスコードの表の、狭い幅のカード（SC-12）',
 
 describe('ステータスコード: 登録・修正は、ダイアログで行う', () => {
   it('表の上に、「ステータスコードの登録」のボタンがあり、押すまで、登録のフォームは出ない。キャンセル・Esc で閉じる', async () => {
-    renderApp('/settings/status-codes');
+    renderStatusCodes();
     await screen.findAllByTestId('status-code-row');
 
     expect(screen.queryByTestId('status-code-add')).toBeNull();
@@ -344,7 +352,7 @@ describe('ステータスコード: 登録・修正は、ダイアログで行�
     expect(button.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(button);
-    expect(screen.getByRole('dialog', { name: 'ステータスコードを登録' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ステータスコードの登録' })).toBeDefined();
     fireEvent.click(
       within(screen.getByTestId('status-code-add')).getByRole('button', { name: 'キャンセル' }),
     );
@@ -356,7 +364,7 @@ describe('ステータスコード: 登録・修正は、ダイアログで行�
   });
 
   it('一覧が空でも、登録のボタンは表示する（最初の 1 件を登録できる）', async () => {
-    renderApp('/settings/status-codes', {
+    renderStatusCodes({
       'GET /status-codes': () => jsonResponse({ items: [] }),
     });
     await screen.findByTestId('status-codes-empty');
@@ -364,208 +372,69 @@ describe('ステータスコード: 登録・修正は、ダイアログで行�
     expect(screen.getByRole('button', { name: 'ステータスコードの登録' })).toBeDefined();
   });
 
-  it('修正のボタンで、ダイアログが開く（名前は、「〇〇を修正」）', async () => {
-    renderApp('/settings/status-codes');
+  it('修正のボタンで、ダイアログが開く（タイトルは「ステータスコードの修正」）', async () => {
+    renderStatusCodes();
     const rows = await screen.findAllByTestId('status-code-row');
 
     fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '修正' }));
 
-    expect(screen.getByRole('dialog', { name: /を修正/ })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ステータスコードの修正' })).toBeDefined();
   });
 });
 
-describe('ステータスコード: 未登録のコード値の一覧（SC-12-5）', () => {
-  const UNREGISTERED = {
-    items: [
-      {
-        code: 'LOW_BATTERY',
-        count: 12,
-        lastSeenAt: '2026-11-20T03:00:00.000Z',
-        isRegistrable: true,
-        suggestedCode: 'LOW_BATTERY',
-      },
-      {
-        code: 'low battery',
-        count: 5,
-        lastSeenAt: '2026-11-19T00:30:00.000Z',
-        isRegistrable: false,
-        suggestedCode: 'LOW_BATTERY_2',
-      },
-      {
-        code: '充電異常',
-        count: 1,
-        lastSeenAt: '2026-11-18T00:00:00.000Z',
-        isRegistrable: false,
-      },
-    ],
-  };
+describe('ステータスコードの区画の置き場所（収穫速度の判断基準の編集）', () => {
+  it('ステータスコードで判定する観点（収穫速度）の判断基準の編集にだけ、区画を出す。閾値のフォームの外（下）に置く', async () => {
+    renderStatusCodes();
+    const section = await screen.findByTestId('status-codes-section');
+    const form = document.querySelector<HTMLElement>('form.criteria-form');
 
-  const panel = (): HTMLElement => screen.getByTestId('unregistered-codes');
-  const unregisteredRows = (): HTMLElement[] => within(panel()).getAllByTestId('unregistered-row');
-
-  it('管理者には、コード値・件数・最後に取り込んだ日時を、API の順（件数の多い順）で示す。取得は 1 回で、自動では更新しない', async () => {
-    const { calls } = renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () => jsonResponse(UNREGISTERED),
-    });
-    await screen.findAllByTestId('unregistered-row');
-
-    expect(unregisteredRows().map((row) => row.getAttribute('data-code'))).toEqual([
-      'LOW_BATTERY',
-      'low battery',
-      '充電異常',
-    ]);
-    const first = at(unregisteredRows(), 0);
-    expect(first.textContent).toContain('12');
-    expect(first.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-20T03:00:00.000Z');
-    expect(within(panel()).getByRole('heading', { name: '未登録のコード値' })).toBeDefined();
-    // 登録後に取り込む分から有効になること・保存済みの値は評価し直さないことの注記
-    expect(panel().textContent).toContain('登録した後に取り込む');
-    expect(panel().textContent).toContain('評価し直しません');
-    expect(callsOf(calls, 'GET', '/status-codes/unregistered')).toHaveLength(1);
-  });
-
-  it('表は、狭い幅のカードにする（各セルが、同じ列の見出しを項目名として持つ）', async () => {
-    renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () => jsonResponse(UNREGISTERED),
-    });
-    await screen.findAllByTestId('unregistered-row');
-
-    const table = within(panel()).getByRole('table');
-    expect(table.classList.contains('card-table')).toBe(true);
-    expectCardLabels(table as HTMLTableElement);
-  });
-
-  it('0 件なら、空の状態の文言を示す', async () => {
-    renderApp('/settings/status-codes');
-    expect((await screen.findByTestId('unregistered-codes-empty')).textContent).toContain(
-      '未登録のコード値はありません',
-    );
-  });
-
-  it('取得に失敗したら、エラーと再読み込みを示す。定義の一覧は、影響を受けない', async () => {
-    let failing = true;
-    renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () =>
-        failing
-          ? errorBody(500, 'INTERNAL_ERROR', '未登録の値を取得できません')
-          : jsonResponse(UNREGISTERED),
-    });
-    const alert = await within(await screen.findByTestId('unregistered-codes')).findByRole('alert');
-    expect(alert.textContent).toContain('未登録の値を取得できません');
-    expect(await screen.findAllByTestId('status-code-row')).toHaveLength(2);
-    failing = false;
-    fireEvent.click(within(panel()).getByRole('button', { name: '再読み込み' }));
-    expect(await within(panel()).findAllByTestId('unregistered-row')).toHaveLength(3);
-  });
-
-  it('「更新」で読み直す', async () => {
-    let items = UNREGISTERED.items.slice(0, 1);
-    const { calls } = renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () => jsonResponse({ items }),
-    });
-    await screen.findAllByTestId('unregistered-row');
-    expect(unregisteredRows()).toHaveLength(1);
-
-    items = UNREGISTERED.items;
-    fireEvent.click(within(panel()).getByRole('button', { name: '更新' }));
-    await waitFor(() => {
-      expect(unregisteredRows()).toHaveLength(3);
-    });
-    expect(callsOf(calls, 'GET', '/status-codes/unregistered')).toHaveLength(2);
-  });
-
-  it('登録できる形式の行は、「登録」で登録のダイアログを開き、コード値を初期値にする。登録すると、定義と未登録の一覧の両方を読み直す', async () => {
-    let registered = false;
-    const { calls } = renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () =>
-        jsonResponse({ items: registered ? UNREGISTERED.items.slice(1) : UNREGISTERED.items }),
-      'POST /status-codes': () => {
-        registered = true;
-        return jsonResponse(
-          { code: 'LOW_BATTERY', name: '電池残量が少ない', category: 'NORMAL', isDeleted: false },
-          201,
-        );
-      },
-    });
-    await screen.findAllByTestId('unregistered-row');
-
-    fireEvent.click(within(at(unregisteredRows(), 0)).getByRole('button', { name: '登録' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ステータスコードを登録' });
-    const form = within(dialog).getByTestId('status-code-add');
-    expect(within(form).getByLabelText<HTMLInputElement>('コード値', { exact: false }).value).toBe(
-      'LOW_BATTERY',
-    );
-    expect(dialog.textContent).toContain('登録した後に取り込む');
-
-    fireEvent.change(within(form).getByLabelText('名称', { exact: false }), {
-      target: { value: '電池残量が少ない' },
-    });
-    fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-
-    expect((await screen.findByTestId('status-codes-notice')).textContent).toBe('登録しました');
-    expect(callsOf(calls, 'POST', '/status-codes')[0]?.body).toEqual({
-      code: 'LOW_BATTERY',
-      name: '電池残量が少ない',
-      category: 'NORMAL',
-    });
-    await waitFor(() => {
-      expect(unregisteredRows().map((row) => row.getAttribute('data-code'))).toEqual([
-        'low battery',
-        '充電異常',
-      ]);
-    });
-    expect(callsOf(calls, 'GET', '/status-codes')).toHaveLength(2);
-  });
-
-  it('登録できる形式の値でも、キャンセルで閉じる。通常の登録を開くと、初期値は空で、一覧からの注記は出ない', async () => {
-    renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () => jsonResponse(UNREGISTERED),
-    });
-    await screen.findAllByTestId('unregistered-row');
-
-    fireEvent.click(within(at(unregisteredRows(), 0)).getByRole('button', { name: '登録' }));
-    const form = await screen.findByTestId('status-code-add');
-    expect(screen.getByRole('dialog').textContent).toContain('「LOW_BATTERY」を登録します');
-    fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'ステータスコードの登録' }));
     expect(
-      within(screen.getByTestId('status-code-add')).getByLabelText<HTMLInputElement>('コード値', {
-        exact: false,
-      }).value,
-    ).toBe('');
-    expect(screen.queryByTestId('status-code-add-note')).toBeNull();
+      within(section).getByRole('heading', { name: 'ステータスコード', level: 2 }),
+    ).toBeDefined();
+    // 閾値のフォームの中には、置かない（フォームの入れ子を避ける）
+    expect(form?.contains(section) ?? false).toBe(false);
   });
 
-  it('登録できない形式の行は、「登録できない形式」と理由を示し、登録のボタンを出さない（案があれば、形式の例を示す）', async () => {
-    renderApp('/settings/status-codes', {
-      'GET /status-codes/unregistered': () => jsonResponse(UNREGISTERED),
+  it('ステータスコードで判定しない観点の判断基準の編集には、区画を出さない', async () => {
+    renderApp('/viewpoints/environmentalAdaptability/criteria', {
+      'GET /viewpoints/environmentalAdaptability/criteria': () =>
+        jsonResponse({
+          ...HARVEST_SPEED_CRITERIA,
+          viewpointId: 'environmentalAdaptability',
+          usesStatusIndicator: false,
+        }),
     });
-    await screen.findAllByTestId('unregistered-row');
+    await screen.findByTestId('criteria-state');
 
-    const withExample = at(unregisteredRows(), 1);
-    expect(withExample.textContent).toContain('low battery');
-    expect(withExample.textContent).toContain('登録できない形式');
-    expect(withExample.textContent).toContain('「LOW_BATTERY_2」のような形式なら、登録できます');
-    expect(within(withExample).queryByRole('button', { name: '登録' })).toBeNull();
-
-    const noExample = at(unregisteredRows(), 2);
-    expect(noExample.textContent).toContain('充電異常');
-    expect(noExample.textContent).toContain('登録できない形式');
-    expect(noExample.textContent).not.toContain('のような形式');
-    expect(within(noExample).queryByRole('button', { name: '登録' })).toBeNull();
+    expect(screen.queryByTestId('status-codes-section')).toBeNull();
   });
 
-  it('変更する権限がなければ、一覧を出さず、取得もしない', async () => {
-    const { calls } = renderApp(
-      '/settings/status-codes',
-      { 'GET /status-codes/unregistered': () => jsonResponse(UNREGISTERED) },
-      { login: READ_ONLY_LOGIN },
-    );
-    await screen.findAllByTestId('status-code-row');
+  it('以前の URL（/settings/status-codes）は、収穫速度の判断基準の編集へ移す', async () => {
+    renderApp('/settings/status-codes', {
+      'GET /viewpoints/harvestSpeed/criteria': () => jsonResponse(HARVEST_SPEED_CRITERIA),
+    });
 
-    expect(screen.queryByTestId('unregistered-codes')).toBeNull();
-    expect(callsOf(calls, 'GET', '/status-codes/unregistered')).toHaveLength(0);
+    expect(await screen.findByTestId('status-codes-section')).toBeDefined();
+    expect(window.location.pathname).toBe('/viewpoints/harvestSpeed/criteria');
+  });
+
+  it('メニューに、「ステータスコード」の項目はない', async () => {
+    renderStatusCodes();
+    const menu = await screen.findByRole('navigation', { name: 'メニュー' });
+
+    expect(within(menu).queryByRole('link', { name: 'ステータスコード' })).toBeNull();
+  });
+
+  it('削除の確認のタイトルは、「ステータスコードの削除」', async () => {
+    renderStatusCodes();
+    const rows = await screen.findAllByTestId('status-code-row');
+
+    fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '削除' }));
+
+    expect(
+      within(screen.getByTestId('confirm-dialog')).getByRole('heading', {
+        name: 'ステータスコードの削除',
+      }),
+    ).toBeDefined();
   });
 });

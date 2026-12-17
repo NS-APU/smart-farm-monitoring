@@ -1,9 +1,7 @@
 /**
  * 凡例（折りたたみ式）。ボタンで開閉し（aria-expanded・aria-controls）、はじめは閉じている。
  * - データの状態の凡例（`QualityLegend`）: 計測データ（SC-09）に置く。有効・欠損・遅延・不正の意味と、評価での扱い（ADR-0016 の D-10）
- * - カテゴリの凡例（`StatusCodeLegend`）: ステータスコード（SC-12）に置く。正常・注意・異常の意味と対応の目安（evaluation.md 2 章。ADR-0017 の D-23）。
- *   意味と対応の目安は、ダッシュボードの内訳の表の「意味」の列と同じ定義（`STATUS_MEANINGS`）から表示する（「不明」は、カテゴリにないため示さない）。
- *   ダッシュボードの「状態の見かた」（旧 `StatusLegend`）は、内訳の表の「意味」の列に移して廃止した
+ * ダッシュボードの「状態の見かた」（旧 `StatusLegend`）は、内訳の表の「意味」の列に移して廃止した。ステータスコードのカテゴリの凡例（旧 `StatusCodeLegend`）は、意味が自明のため、廃止した
  */
 
 import { useId, useState, type ReactNode } from 'react';
@@ -11,13 +9,8 @@ import {
   OBSERVATION_QUALITY_LABELS,
   OBSERVATION_QUALITY_MEANINGS,
 } from '@smart-farm/shared/constants/observation-labels';
-import {
-  JUDGED_STATUSES,
-  OBSERVATION_QUALITIES,
-  STATUS_MEANINGS,
-} from '@smart-farm/shared/constants/status';
+import { OBSERVATION_QUALITIES } from '@smart-farm/shared/constants/status';
 import { MESSAGES } from '../i18n/messages.ts';
-import { StatusBadge } from './status-badge.tsx';
 
 export function Legend(props: {
   readonly title: string;
@@ -49,25 +42,6 @@ export function Legend(props: {
   );
 }
 
-/** ステータスコードのカテゴリ（正常・注意・異常）の凡例。意味と対応の目安を示し、判定への使われ方を添える。 */
-export function StatusCodeLegend(): ReactNode {
-  return (
-    <Legend title={MESSAGES.help.statusCodeLegendTitle} testId="status-code-legend">
-      <dl className="legend-list">
-        {JUDGED_STATUSES.map((status) => (
-          <div key={status} data-testid={`status-code-legend-${status}`}>
-            <dt>
-              <StatusBadge status={status} />
-            </dt>
-            <dd>{STATUS_MEANINGS[status]}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="muted">{MESSAGES.help.statusCodeLegendNote}</p>
-    </Legend>
-  );
-}
-
 /** データの状態（有効・欠損・遅延・不正）の凡例。評価での扱いを添える。 */
 export function QualityLegend(): ReactNode {
   return (
@@ -83,7 +57,7 @@ export function QualityLegend(): ReactNode {
                 </span>
               </dt>
               <dd>
-                {item.meaning}。
+                {item.meaning}
                 <strong>
                   {item.usedInEvaluation
                     ? MESSAGES.help.usedInEvaluation

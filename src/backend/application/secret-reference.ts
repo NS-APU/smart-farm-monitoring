@@ -18,7 +18,7 @@ export function isValidSecretReference(reference: string): boolean {
 /** 参照名を検証して返す。不正なら、エラー（参照名の値は、メッセージに含めない）。 */
 export function parseSecretReference(reference: string): string {
   if (!isValidSecretReference(reference)) {
-    throw new AppError('VALIDATION_ERROR', '秘密情報の参照名が正しくありません');
+    throw new AppError('VALIDATION_ERROR', '秘密情報の参照名が正しくありません。');
   }
   return reference;
 }
@@ -26,6 +26,6 @@ export function parseSecretReference(reference: string): string {
 /** 値を検証する。空・4 KB を超える値は、拒否する（値は、メッセージに含めない）。 */
 export function assertValidSecretValue(value: string): void {
   if (value.length === 0 || Buffer.byteLength(value, 'utf8') > MAX_SECRET_VALUE_BYTES) {
-    throw new AppError('VALIDATION_ERROR', '秘密情報の値が正しくありません');
+    throw new AppError('VALIDATION_ERROR', '秘密情報の値が正しくありません。');
   }
 }

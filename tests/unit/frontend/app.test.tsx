@@ -98,8 +98,8 @@ describe('ログイン（UC-13。SC-01）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
 
-    expect(await screen.findByText('ユーザーIDを入力してください')).toBeDefined();
-    expect(screen.getByText('パスワードを入力してください')).toBeDefined();
+    expect(await screen.findByText('ユーザーIDを入力してください。')).toBeDefined();
+    expect(screen.getByText('パスワードを入力してください。')).toBeDefined();
     expect(screen.getByLabelText('ユーザーID').getAttribute('aria-invalid')).toBe('true');
     expect(calls).toHaveLength(0);
   });
@@ -107,13 +107,13 @@ describe('ログイン（UC-13。SC-01）', () => {
   it('入力のエラーは、入力し直して送信すると消える', async () => {
     renderApp({ session: null, path: '/login' });
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
-    await screen.findByText('ユーザーIDを入力してください');
+    await screen.findByText('ユーザーIDを入力してください。');
 
     fillLogin('worker-1', 'Dummy-Passw0rd-1');
     fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('ユーザーIDを入力してください')).toBeNull();
+      expect(screen.queryByText('ユーザーIDを入力してください。')).toBeNull();
     });
   });
 
@@ -151,12 +151,12 @@ describe('ログイン（UC-13。SC-01）', () => {
     [
       '認証の失敗',
       () => errorResponse(401, 'UNAUTHENTICATED', '内部の詳細'),
-      'ユーザーIDまたはパスワードが正しくありません',
+      'ユーザーIDまたはパスワードが正しくありません。',
     ],
     [
       '試行回数の制限',
-      () => errorResponse(429, 'RATE_LIMITED', 'ログインの試行回数が上限を超えました'),
-      'ログインの試行回数が上限を超えました',
+      () => errorResponse(429, 'RATE_LIMITED', 'ログインの試行回数が上限を超えました。'),
+      'ログインの試行回数が上限を超えました。',
     ],
   ])('%s: 利用者向けのメッセージを表示し、再度入力できる', async (_name, login, message) => {
     renderApp({ session: null, path: '/login', scenario: { login } });
@@ -347,9 +347,9 @@ describe('ログイン後の戻り先（SC-01）', () => {
 });
 
 describe('ログイン画面の文言（SC-01-1・01-2・01-5）', () => {
-  const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください';
-  const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください';
-  const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです';
+  const EXPIRED = 'セッションの有効期限が切れました。もう一度ログインしてください。';
+  const FORGOT = 'パスワードを忘れたときは、管理者に連絡してください。';
+  const PURPOSE = 'ロボットとハウスの状態をデータで見える化し、早めの対応を支えるシステムです。';
 
   /** ログイン中に、セッションを更新できなくなる（アクセストークンも、リフレッシュトークンも、期限切れ）。 */
   const expiredHandler: FakeHandler = (request) =>
@@ -507,10 +507,12 @@ describe('共通のヘッダー・ナビゲーション', () => {
     ).toEqual([
       'ダッシュボード',
       'データ入力',
+      '入力済みデータ一覧',
       '計測データ',
       'ハウス・設備',
-      '取り込み',
-      'ステータスコード',
+      '取り込み状況',
+      '取り込みのログ',
+      '農業情報基盤連携',
       'ユーザー',
     ]);
     expect(
@@ -543,7 +545,8 @@ describe('共通のヘッダー・ナビゲーション', () => {
     fireEvent.click(link);
 
     expect(await screen.findByRole('heading', { name: '通知' })).toBeDefined();
-    expect(await screen.findByText('通知はありません')).toBeDefined();
+    // ヘッダーの未読の件数からは、既定（未読）の一覧が開く
+    expect(await screen.findByText('未読の通知はありません。')).toBeDefined();
     expect(link.getAttribute('aria-current')).toBe('page');
     expect(
       screen.getByRole('navigation', { name: 'メニュー' }).querySelector('[aria-current="page"]'),
@@ -595,7 +598,7 @@ describe('共通のヘッダー・ナビゲーション', () => {
     renderApp({ scenario: { equipment: () => jsonResponse({ facilities: [] }) } });
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.queryByLabelText('対象')).toBeNull();
     expect(screen.queryByLabelText('対象の設備')).toBeNull();
@@ -797,7 +800,7 @@ describe('ダッシュボード（UC-01。SC-02）', () => {
     renderApp({ scenario: { equipment: () => jsonResponse({ facilities: [] }) } });
 
     expect(
-      await screen.findByText('設備が登録されていません。設備を登録してください'),
+      await screen.findByText('設備が登録されていません。設備を登録してください。'),
     ).toBeDefined();
     expect(screen.getAllByRole('link', { name: 'ハウス・設備' }).at(-1)?.getAttribute('href')).toBe(
       '/settings/equipment',
@@ -880,7 +883,7 @@ describe('ログイン: パスワード欄・初期フォーカス（SC-01-4）'
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     // 切替は、フォームを送信しない（検証のエラーも出さない）
     expect(calls).toHaveLength(0);
-    expect(screen.queryByText('パスワードを入力してください')).toBeNull();
+    expect(screen.queryByText('パスワードを入力してください。')).toBeNull();
   });
 
   it('パスワードの欄で、Caps Lock がオンのキー入力をすると、注意を示す', async () => {

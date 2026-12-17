@@ -89,7 +89,7 @@ export function createStatusCodeService(deps: StatusCodeServiceDeps): StatusCode
   async function findActive(code: string): Promise<StatusCodeDefinition> {
     const found = await statusCodes.get(code);
     if (found === undefined || found.isDeleted) {
-      throw new AppError('NOT_FOUND', 'ステータスコードが見つかりません');
+      throw new AppError('NOT_FOUND', 'ステータスコードが見つかりません。');
     }
     return found;
   }
@@ -134,7 +134,7 @@ export function createStatusCodeService(deps: StatusCodeServiceDeps): StatusCode
     async create(input, actor) {
       const existing = await statusCodes.get(input.code);
       if (existing !== undefined && !existing.isDeleted) {
-        throw conflictError('code', '同じコード値がすでに登録されています');
+        throw conflictError('code', '同じコード値がすでに登録されています。');
       }
       const created: StatusCodeDefinition = {
         code: input.code,

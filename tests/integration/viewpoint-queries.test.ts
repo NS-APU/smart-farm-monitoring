@@ -977,7 +977,7 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     expect(series.feedback.long?.recommendedAction).toContain('対応が必要な状態です');
   });
 
-  it('評価前は、フィードバックが null で、ステータスの推移も空', async () => {
+  it('評価前は、フィードバックが null で、評価の推移も空', async () => {
     const context = await setup();
 
     const series = await seriesOf(context);
@@ -986,7 +986,7 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
     expect(series.statusHistory).toEqual({ initial: null, changes: [] });
   });
 
-  it('ステータスの推移は、期間の開始時点のステータスと、期間内の変化を、古い順に返す', async () => {
+  it('評価の推移は、期間の開始時点のステータスと、期間内の変化を、古い順に返す', async () => {
     const context = await setup();
     // 20日前: 正常、5日前: 注意（27℃）、1日前: 異常（40℃）に変わる
     context.clock.set(new Date(TEST_NOW.getTime() - 20 * DAY_MS));

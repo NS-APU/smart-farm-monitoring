@@ -187,9 +187,9 @@ test.describe('基本フロー: センサーから取得できない環境の値
       category: 'SATISFACTION',
       items: {},
       stars: allSatisfactionStars(3, {
-        '満足度（収穫精度）': 5,
-        '満足度（収穫速度）': 3,
-        '満足度（安全性）': 1,
+        収穫精度: 5,
+        収穫速度: 3,
+        安全性: 1,
       }),
       count: 9,
     },
@@ -469,7 +469,7 @@ test.describe('代替フロー: 合計（累積）の項目は、評価の期間
     // 保存はできるが、自動取り込みの値を使うため、評価に使われない旨を、項目名とともに示す（SC-06-5）
     await expect(page.getByTestId('usage-notice')).toContainText('評価に使われない項目があります');
     await expect(page.getByTestId('usage-harvestCount')).toHaveText(
-      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+      '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
     );
 
     // 果実損傷数 50 ÷ 収穫数 2,400（自動だけ）= 2.1%。手動を混ぜた 4,200 なら 1.2%
@@ -588,7 +588,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
         await expect(page.getByTestId('entry-result')).toBeVisible();
       } else {
         await expect(fieldError(page, 'items.humidityPercent')).toHaveText(
-          '湿度は0以上100以下の数値で指定してください',
+          '湿度は0以上100以下の数値で指定してください。',
         );
         await expect(page.getByTestId('entry-result')).toHaveCount(0);
       }
@@ -610,7 +610,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'temperatureCelsius',
       value: '-50.1',
       ok: false,
-      message: '温度は-50以上100以下の数値で指定してください',
+      message: '温度は-50以上100以下の数値で指定してください。',
     },
     {
       name: '温度 -50℃（下限）',
@@ -634,7 +634,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'temperatureCelsius',
       value: '100.1',
       ok: false,
-      message: '温度は-50以上100以下の数値で指定してください',
+      message: '温度は-50以上100以下の数値で指定してください。',
     },
     {
       name: '照度 200000 lx（上限）',
@@ -650,7 +650,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'illuminanceLux',
       value: '200001',
       ok: false,
-      message: '照度は0以上200000以下の数値で指定してください',
+      message: '照度は0以上200000以下の数値で指定してください。',
     },
     {
       name: 'CO2濃度 10000 ppm（上限）',
@@ -666,7 +666,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'co2Ppm',
       value: '10001',
       ok: false,
-      message: 'CO2濃度は0以上10000以下の数値で指定してください',
+      message: 'CO2濃度は0以上10000以下の数値で指定してください。',
     },
   ];
 
@@ -760,7 +760,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await saveEntry(page);
 
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
-    await expect(mainArea(page).getByText('1つ以上の項目を入力してください')).toBeVisible();
+    await expect(mainArea(page).getByText('1つ以上の項目を入力してください。')).toBeVisible();
   });
 
   const harvestValues: readonly {
@@ -776,21 +776,21 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       key: 'harvestCount',
       value: '1.5',
       ok: false,
-      message: '収穫数は0以上の整数で指定してください',
+      message: '収穫数は0以上の整数で指定してください。',
     },
     {
-      name: '1 果実あたりの収穫時間 300 秒（手動入力の上限）',
+      name: '1 果実あたりの収穫時間 1800 秒（手動入力の上限）',
       key: 'harvestSecondsPerFruit',
-      value: '300',
+      value: '1800',
       ok: true,
       message: '',
     },
     {
-      name: '1 果実あたりの収穫時間 300.1 秒（手動入力の上限の外）',
+      name: '1 果実あたりの収穫時間 1800.1 秒（手動入力の上限の外）',
       key: 'harvestSecondsPerFruit',
-      value: '300.1',
+      value: '1800.1',
       ok: false,
-      message: '1果実あたりの収穫時間は0以上300以下の数値で指定してください',
+      message: '1果実あたりの収穫時間は0以上1800以下の数値で指定してください。',
     },
   ];
 
@@ -828,7 +828,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
         equipment: HOUSE_ID,
         category: 'SATISFACTION',
         observedAt: AT,
-        stars: allSatisfactionStars(3, { '満足度（収穫精度）': value }),
+        stars: allSatisfactionStars(3, { 収穫精度: value }),
       });
       await saveEntry(page);
 
@@ -893,7 +893,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
       equipment: HOUSE_ID,
       category: 'SATISFACTION',
       observedAt: AT,
-      stars: { '満足度（収穫精度）': 5, '満足度（収穫速度）': 4 },
+      stars: { 収穫精度: 5, 収穫速度: 4 },
     });
 
     await saveEntry(page);
@@ -902,10 +902,10 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     // 選んでいない 7 観点のエラー。選んだ 2 観点のエラーは出ない
     await expect(mainArea(page).locator('[data-field^="items."] .field-error')).toHaveCount(7);
     await expect(fieldError(page, 'items.satisfaction.environmentalAdaptability')).toHaveText(
-      '満足度（環境適応性）を選択してください',
+      '満足度（環境適応性）を選択してください。',
     );
     await expect(fieldError(page, 'items.satisfaction.harvestAccuracy')).toHaveCount(0);
-    await expect(starGroup(mainArea(page), '満足度（環境適応性）')).toBeFocused();
+    await expect(starGroup(mainArea(page), '環境適応性')).toBeFocused();
     await shot(page, testInfo, 'uc07-satisfaction-missing');
     // API も、一部の観点だけの入力を拒否する
     const partial = await api(request, 'POST', '/manual-entries', {
@@ -926,7 +926,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await prepareApp(request);
     await openEntry(page);
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
-    const group = starGroup(mainArea(page), '満足度（収穫精度）');
+    const group = starGroup(mainArea(page), '収穫精度');
 
     await group.getByRole('radio').first().focus();
     await page.keyboard.press('ArrowRight');
@@ -947,7 +947,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await fillEntryForm(page, { equipment: HOUSE_ID, category: 'SATISFACTION' });
 
     await expectNoHorizontalScroll(page);
-    const star = starGroup(mainArea(page), '満足度（収穫精度）').locator('label.star').first();
+    const star = starGroup(mainArea(page), '収穫精度').locator('label.star').first();
     const box = await star.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -968,7 +968,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     });
 
     await expect(fieldError(page, 'items.illuminanceLux')).toHaveText(
-      '照度は0以上200000以下の数値で指定してください',
+      '照度は0以上200000以下の数値で指定してください。',
     );
     await expect(fieldError(page, 'items.co2Ppm')).toBeVisible();
     await expect(fieldError(page, 'items.temperatureCelsius')).toHaveCount(0);
@@ -1027,7 +1027,7 @@ test.describe('権限: 入力する権限のない利用者（閲覧者）は、
     await openAs(page, '/data-entry', VIEWER);
 
     await expect(page.getByTestId('permission-notice')).toHaveText(
-      'この操作を行う権限がありません',
+      'この操作を行う権限がありません。',
     );
     await expect(mainArea(page).getByRole('button', { name: '保存する' })).toHaveCount(0);
     // サーバー側でも拒否する（閲覧者のトークンで、直接 API を呼ぶ）

@@ -6,15 +6,16 @@
 import { z } from 'zod';
 import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
 import { EquipmentIdSchema, IsoDateTimeSchema } from '@smart-farm/shared/schemas/common';
+import { EquipmentIngestionSettingsUpdateSchema } from '@smart-farm/shared/schemas/equipment';
 import { FederationSettingsUpdateRequestSchema } from '@smart-farm/shared/schemas/federation-connection';
 import {
   EquipmentConnectionUpdateSchema,
   IngestionCredentialsInputSchema,
-  IngestionSettingsUpdateRequestSchema,
+  IngestionRunRequestSchema,
 } from '@smart-farm/shared/schemas/ingestion';
 import type { ApiDeps } from './api-deps.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
-import { parseInput, parseJsonBody, parseQuery } from './request-parsing.ts';
+import { parseInput, parseJsonBody, parseOptionalJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 
 /** 取り込みログの絞り込み。結果: SUCCESS＝成功、FAILURE＝失敗（一部成功を含む）。期間: 開始日時（両端を含む）。 */
@@ -31,9 +32,13 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
     async 'GET /ingestion/settings'(c) {
       return c.json(await deps.ingestionAdminService.describe());
     },
-    async 'PUT /ingestion/settings'(c) {
-      const input = await parseJsonBody(c, IngestionSettingsUpdateRequestSchema);
-      return c.json(await deps.ingestionAdminService.update(input, actorOf(c)));
+    // 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込みの有効／無効。ADR-0031）
+    async 'PUT /ingestion/equipment/:equipmentId/settings'(c) {
+      const equipmentId = parseInput(EquipmentIdSchema, pathParam(c, 'equipmentId'));
+      const input = await parseJsonBody(c, EquipmentIngestionSettingsUpdateSchema);
+      return c.json(
+        await deps.equipmentService.updateIngestionSettings(equipmentId, input, actorOf(c)),
+      );
     },
     // 設備ごとの接続（ADR-0026）
     async 'PUT /ingestion/equipment/:equipmentId/connection'(c) {
@@ -83,7 +88,14 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
     },
     async 'POST /ingestion/:sourceId/run'(c) {
       // ローカルでは、実行を待って、結果の概要を返す（本番は非同期に実行し、結果は取り込みログで確認する）
-      return c.json(await deps.ingestionService.runSource(pathParam(c, 'sourceId')), 202);
+      // 本文は省略できる（省略: 取り込み元全体。`equipmentId` を指定: その設備だけ）
+      const input = await parseOptionalJsonBody(c, IngestionRunRequestSchema);
+      return c.json(
+        await deps.ingestionService.runSource(pathParam(c, 'sourceId'), {
+          ...(input.equipmentId === undefined ? {} : { equipmentId: input.equipmentId }),
+        }),
+        202,
+      );
     },
     async 'GET /ingestion/logs'(c) {
       const query = parseQuery(c, IngestionLogQuerySchema);
@@ -95,7 +107,7 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
         }),
       );
     },
-    // 連携先の設定（接続先は書き込み専用。ADR-0024）
+    // 連携先の設定（接続先の URL は、取得の応答に含める。ログ・変更履歴には出さない。ADR-0024）
     async 'GET /federation/settings'(c) {
       return c.json(await deps.federationAdminService.describe());
     },

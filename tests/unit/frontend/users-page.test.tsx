@@ -30,6 +30,15 @@ const USERS = {
 };
 const SAVED = { userId: 'new-1', userName: '新しい利用者', role: 'viewer' };
 const GOOD_PASSWORD = 'Dummy-Passw0rd';
+/** 登録のフォームの、パスワードと、確認の欄（「パスワードの確認」は、「パスワード」に前方一致するため、区別する）。 */
+const PASSWORD = /^パスワード(?!の確認)/;
+const CONFIRM = /^パスワードの確認/;
+
+/** 登録のフォームに、パスワードと確認を入れる（確認は、既定で、同じ値）。 */
+function fillPassword(form: HTMLElement, password: string, confirm: string = password): void {
+  fireEvent.change(within(form).getByLabelText(PASSWORD), { target: { value: password } });
+  fireEvent.change(within(form).getByLabelText(CONFIRM), { target: { value: confirm } });
+}
 
 beforeEach(() => {
   window.history.pushState(null, '', '/');
@@ -49,7 +58,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
   it('権限（user:manage）がなければ、その旨を示し、一覧を取得しない', async () => {
     const { calls } = renderApp('/settings/users', {}, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      'ユーザーを管理する権限がありません',
+      'ユーザーを管理する権限がありません。',
     );
     expect(callsOf(calls, 'GET', '/users')).toHaveLength(0);
     expect(screen.queryByTestId('user-add')).toBeNull();
@@ -94,10 +103,10 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
-    expect(within(form).getByText('ユーザーIDは必須です')).toBeDefined();
-    expect(within(form).getByText('ユーザー名は必須です')).toBeDefined();
+    expect(within(form).getByText('ユーザーIDは必須です。')).toBeDefined();
+    expect(within(form).getByText('ユーザー名は必須です。')).toBeDefined();
     expect(form.querySelector('[data-field="role"] .field-error')?.textContent).toBe(
-      'ロールを選択してください',
+      'ロールを選択してください。',
     );
 
     fireEvent.change(within(form).getByLabelText('ユーザーID', { exact: false }), {
@@ -110,23 +119,19 @@ describe('ユーザー（UC-14。SC-14）', () => {
       target: { value: 'viewer' },
     });
     for (const [password, message] of [
-      ['Ab1', 'パスワードは8文字以上で指定してください'],
-      ['alllowercase1', 'パスワードは英大文字・英小文字・数字を含めてください'],
+      ['Ab1', 'パスワードは8文字以上で指定してください。'],
+      ['alllowercase1', 'パスワードは英大文字・英小文字・数字を含めてください。'],
     ] as const) {
-      fireEvent.change(within(form).getByLabelText('パスワード', { exact: false }), {
-        target: { value: password },
-      });
+      fillPassword(form, password);
       fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
       expect(await within(form).findByText(message)).toBeDefined();
     }
     expect(callsOf(calls, 'POST', '/users')).toHaveLength(0);
 
-    fireEvent.change(within(form).getByLabelText('パスワード', { exact: false }), {
-      target: { value: GOOD_PASSWORD },
-    });
+    fillPassword(form, GOOD_PASSWORD);
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
 
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('登録しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('登録しました。');
     expect(callsOf(calls, 'POST', '/users')[0]?.body).toEqual({
       userId: 'new-1',
       userName: '新しい利用者',
@@ -135,9 +140,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     });
     // 登録に成功すると、ダイアログは閉じる。開き直すと、入力は空
     expect(screen.queryByTestId('user-add')).toBeNull();
-    expect(
-      within(openAddForm()).getByLabelText<HTMLInputElement>('パスワード', { exact: false }).value,
-    ).toBe('');
+    expect(within(openAddForm()).getByLabelText<HTMLInputElement>(PASSWORD).value).toBe('');
   });
 
   it('IDが重複した場合は、項目にエラーを表示する。その他のエラーは、画面に表示する', async () => {
@@ -163,9 +166,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fireEvent.change(within(form).getByLabelText('ユーザー名', { exact: false }), {
       target: { value: '重複' },
     });
-    fireEvent.change(within(form).getByLabelText('パスワード', { exact: false }), {
-      target: { value: GOOD_PASSWORD },
-    });
+    fillPassword(form, GOOD_PASSWORD);
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
     expect(await within(form).findByText('ユーザーIDは、すでに使われています')).toBeDefined();
@@ -175,7 +176,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     });
   });
 
-  it('編集: ユーザーIDは変更できない。パスワードは、変更する場合のみ送る', async () => {
+  it('修正: ユーザーIDとパスワードは変更できない（ユーザー名とロールだけ）。ユーザー名は必須', async () => {
     const { calls } = renderApp(
       '/settings/users',
       routes({ 'PUT /users/viewer-1': () => jsonResponse(SAVED) }),
@@ -184,42 +185,29 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
     const form = await screen.findByTestId('user-edit');
     expect(within(form).queryByLabelText('ユーザーID', { exact: false })).toBeNull();
+    expect(within(form).queryByLabelText('パスワード', { exact: false })).toBeNull();
+    // 入力欄は、縦に並べる（ユーザー名・ロールの順）
+    expect(form.querySelector('.form-stack')).not.toBeNull();
+    expect(
+      Array.from(form.querySelectorAll('input, select')).map((element) =>
+        element.closest('[data-field]')?.getAttribute('data-field'),
+      ),
+    ).toEqual(['userName', 'role']);
 
     fireEvent.change(within(form).getByLabelText('ユーザー名', { exact: false }), {
       target: { value: '' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect(within(form).getByText('ユーザー名は必須です')).toBeDefined();
+    expect(within(form).getByText('ユーザー名は必須です。')).toBeDefined();
 
     fireEvent.change(within(form).getByLabelText('ユーザー名', { exact: false }), {
       target: { value: '閲覧者B2' },
     });
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('修正しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('修正しました。');
     expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
       userName: '閲覧者B2',
       role: 'viewer',
-    });
-
-    fireEvent.click(
-      within(at(await screen.findAllByTestId('user-row'), 1)).getByRole('button', { name: '修正' }),
-    );
-    const second = await screen.findByTestId('user-edit');
-    fireEvent.change(within(second).getByLabelText('パスワード', { exact: false }), {
-      target: { value: 'weak' },
-    });
-    fireEvent.click(within(second).getByRole('button', { name: '保存' }));
-    expect(
-      await within(second).findByText('パスワードは8文字以上で指定してください'),
-    ).toBeDefined();
-    fireEvent.change(within(second).getByLabelText('パスワード', { exact: false }), {
-      target: { value: GOOD_PASSWORD },
-    });
-    fireEvent.click(within(second).getByRole('button', { name: '保存' }));
-    await waitFor(() => {
-      expect(callsOf(calls, 'PUT', '/users/viewer-1')[1]?.body).toMatchObject({
-        password: GOOD_PASSWORD,
-      });
     });
   });
 
@@ -266,7 +254,7 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fireEvent.click(
       within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '削除' }),
     );
-    expect((await screen.findByTestId('users-notice')).textContent).toBe('削除しました');
+    expect((await screen.findByTestId('users-notice')).textContent).toBe('削除しました。');
 
     fireEvent.click(
       within(at(await screen.findAllByTestId('user-row'), 1)).getByRole('button', { name: '削除' }),
@@ -317,7 +305,7 @@ describe('ユーザー: 登録・修正は、ダイアログで行う', () => {
     expect(button.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(button);
-    expect(screen.getByRole('dialog', { name: 'ユーザーを登録' })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ユーザーの登録' })).toBeDefined();
     fireEvent.click(
       within(screen.getByTestId('user-add')).getByRole('button', { name: 'キャンセル' }),
     );
@@ -328,13 +316,13 @@ describe('ユーザー: 登録・修正は、ダイアログで行う', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('修正のボタンで、ダイアログが開く（名前は、「〇〇を修正」）。キャンセルで閉じる', async () => {
+  it('修正のボタンで、ダイアログが開く（タイトルは「ユーザーの修正」）。キャンセルで閉じる', async () => {
     renderApp('/settings/users', routes());
     const rows = await screen.findAllByTestId('user-row');
 
     fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '修正' }));
 
-    expect(screen.getByRole('dialog', { name: /を修正/ })).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'ユーザーの修正' })).toBeDefined();
     fireEvent.click(
       within(screen.getByTestId('user-edit')).getByRole('button', { name: 'キャンセル' }),
     );
@@ -347,10 +335,8 @@ describe('ユーザー: パスワード欄の表示切替・Caps Lock の注意�
     renderApp('/settings/users', routes());
     await screen.findAllByTestId('user-row');
     const form = openAddForm();
-    const password = within(form).getByLabelText<HTMLInputElement>('パスワード', {
-      exact: false,
-    });
-    const toggle = within(form).getByRole('button', { name: '入力した文字を表示' });
+    const password = within(form).getByLabelText<HTMLInputElement>(PASSWORD);
+    const toggle = at(within(form).getAllByRole('button', { name: '入力した文字を表示' }), 0);
 
     expect(password.type).toBe('password');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
@@ -360,22 +346,180 @@ describe('ユーザー: パスワード欄の表示切替・Caps Lock の注意�
     expect(password.type).toBe('text');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     // 切替は、フォームを送信しない（必須のエラーも出さない）
-    expect(within(form).queryByText('ユーザーIDは必須です')).toBeNull();
+    expect(within(form).queryByText('ユーザーIDは必須です。')).toBeNull();
   });
 
-  it('修正（再設定）のダイアログのパスワード欄にも、表示切替と Caps Lock の注意がある', async () => {
+  it('パスワードの変更のダイアログのパスワード欄にも、表示切替と Caps Lock の注意がある', async () => {
     renderApp('/settings/users', routes());
     const rows = await screen.findAllByTestId('user-row');
-    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
-    const form = await screen.findByTestId('user-edit');
-    const password = within(form).getByLabelText<HTMLInputElement>('パスワード', {
-      exact: false,
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: 'パスワードの変更' }));
+    const form = await screen.findByTestId('password-change-form');
+    const password = within(form).getByLabelText<HTMLInputElement>('新しいパスワード', {
+      exact: true,
     });
 
     fireEvent.keyDown(password, { key: 'A', modifierCapsLock: true });
-    fireEvent.click(within(form).getByRole('button', { name: '入力した文字を表示' }));
+    fireEvent.click(at(within(form).getAllByRole('button', { name: '入力した文字を表示' }), 0));
 
     expect(password.type).toBe('text');
-    expect(within(form).getByTestId('caps-lock-notice').textContent).toContain('Caps Lock');
+    expect(within(form).getAllByTestId('caps-lock-notice')[0]?.textContent).toContain('Caps Lock');
+  });
+});
+
+describe('ユーザー: パスワードの変更（ダイアログ）', () => {
+  function openPasswordDialog(rows: readonly HTMLElement[], index: number): HTMLElement {
+    fireEvent.click(within(at(rows, index)).getByRole('button', { name: 'パスワードの変更' }));
+    return screen.getByTestId('password-change-form');
+  }
+
+  function fillNewPassword(form: HTMLElement, password: string, confirm: string): void {
+    fireEvent.change(within(form).getByLabelText('新しいパスワード', { exact: true }), {
+      target: { value: password },
+    });
+    fireEvent.change(within(form).getByLabelText('新しいパスワード（確認）', { exact: false }), {
+      target: { value: confirm },
+    });
+  }
+
+  it('管理者が、ほかのユーザーのパスワードを変える: 対象を示し、現在のパスワードは求めない。確認が一致しないと送らない。変更できたら、一時のパスワードである旨を示す', async () => {
+    const { calls } = renderApp(
+      '/settings/users',
+      routes({ 'PUT /users/viewer-1': () => jsonResponse(SAVED) }),
+    );
+    const rows = await screen.findAllByTestId('user-row');
+    const form = openPasswordDialog(rows, 1);
+
+    expect(screen.getByRole('dialog', { name: 'パスワードの変更' })).toBeDefined();
+    expect(within(form).getByTestId('password-change-target').textContent).toContain(
+      '閲覧者B（viewer-1）',
+    );
+    expect(within(form).queryByLabelText('現在のパスワード', { exact: false })).toBeNull();
+
+    fillNewPassword(form, GOOD_PASSWORD, 'Different-Passw0rd');
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+    expect(within(form).getByText('新しいパスワード（確認）が一致しません。')).toBeDefined();
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')).toHaveLength(0);
+
+    fillNewPassword(form, GOOD_PASSWORD, GOOD_PASSWORD);
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+
+    expect((await screen.findByTestId('users-notice')).textContent).toContain(
+      '閲覧者Bのパスワードを変更しました。決めたパスワードは一時のもの',
+    );
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
+      userName: '閲覧者B',
+      role: 'viewer',
+      password: GOOD_PASSWORD,
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('パスワードの条件を満たさなければ、送らずにエラーを示す。キャンセルで閉じる', async () => {
+    const { calls } = renderApp('/settings/users', routes());
+    const rows = await screen.findAllByTestId('user-row');
+    const form = openPasswordDialog(rows, 1);
+
+    fillNewPassword(form, 'weak', 'weak');
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+    expect(
+      await within(form).findByText('パスワードは8文字以上で指定してください。'),
+    ).toBeDefined();
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')).toHaveLength(0);
+
+    fireEvent.click(within(form).getByRole('button', { name: 'キャンセル' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('管理者の変更に失敗したら、ダイアログを閉じずに、エラーを示す', async () => {
+    renderApp(
+      '/settings/users',
+      routes({
+        'PUT /users/viewer-1': () => errorBody(500, 'INTERNAL_ERROR', '変更できませんでした'),
+      }),
+    );
+    const rows = await screen.findAllByTestId('user-row');
+    const form = openPasswordDialog(rows, 1);
+    fillNewPassword(form, GOOD_PASSWORD, GOOD_PASSWORD);
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+
+    expect((await within(form).findByRole('alert')).textContent).toBe('変更できませんでした');
+    expect(screen.getByRole('dialog', { name: 'パスワードの変更' })).toBeDefined();
+  });
+
+  it('自分の行は、自分のパスワードの変更: 現在のパスワードを求め、ユーザー管理の API（PUT /users）は使わない', async () => {
+    const { calls } = renderApp('/settings/users', routes());
+    const rows = await screen.findAllByTestId('user-row');
+    const form = openPasswordDialog(rows, 0);
+
+    expect(within(form).queryByTestId('password-change-target')).toBeNull();
+    fireEvent.change(within(form).getByLabelText('現在のパスワード', { exact: false }), {
+      target: { value: 'Current-Passw0rd' },
+    });
+    fillNewPassword(form, GOOD_PASSWORD, GOOD_PASSWORD);
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'POST', '/auth/password')[0]?.body).toEqual({
+        currentPassword: 'Current-Passw0rd',
+        newPassword: GOOD_PASSWORD,
+      });
+    });
+    expect(callsOf(calls, 'PUT', '/users/worker-1')).toHaveLength(0);
+  });
+});
+
+describe('ユーザー: 登録・削除のダイアログの整理', () => {
+  it('登録の入力欄は、縦に並べる（ユーザーID・ユーザー名・ロール・パスワード・パスワードの確認の順）', async () => {
+    renderApp('/settings/users', routes());
+    await screen.findAllByTestId('user-row');
+    const form = openAddForm();
+
+    expect(form.querySelector('.form-stack')).not.toBeNull();
+    expect(
+      Array.from(form.querySelectorAll('[data-field]')).map((field) =>
+        field.getAttribute('data-field'),
+      ),
+    ).toEqual(['userId', 'userName', 'role', 'password', 'confirmPassword']);
+  });
+
+  it('パスワードの確認が一致しない間は、メッセージを示し、登録のボタンを押せない。一致すると押せる', async () => {
+    const { calls } = renderApp(
+      '/settings/users',
+      routes({ 'POST /users': () => jsonResponse(SAVED, 201) }),
+    );
+    await screen.findAllByTestId('user-row');
+    const form = openAddForm();
+    const submit = within(form).getByRole<HTMLButtonElement>('button', { name: '登録する' });
+    fireEvent.change(within(form).getByLabelText(/^ユーザーID/), { target: { value: 'new-1' } });
+    fireEvent.change(within(form).getByLabelText(/^ユーザー名/), {
+      target: { value: '新しい利用者' },
+    });
+
+    fillPassword(form, GOOD_PASSWORD, 'Different-Passw0rd');
+
+    expect(submit.disabled).toBe(true);
+    expect(within(form).getByText('パスワード（確認）が一致しません。')).toBeDefined();
+    fireEvent.submit(form);
+    expect(callsOf(calls, 'POST', '/users')).toHaveLength(0);
+
+    fillPassword(form, GOOD_PASSWORD);
+
+    expect(submit.disabled).toBe(false);
+    expect(within(form).queryByText('パスワード（確認）が一致しません。')).toBeNull();
+  });
+
+  it('削除の確認のタイトルは、「ユーザーの削除」', async () => {
+    renderApp('/settings/users', routes());
+    const rows = await screen.findAllByTestId('user-row');
+
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '削除' }));
+
+    expect(
+      within(screen.getByTestId('confirm-dialog')).getByRole('heading', { name: 'ユーザーの削除' }),
+    ).toBeDefined();
+    // タイトルは、ダイアログのヘッダー（タイトルの行）に置く
+    expect(screen.getByTestId('confirm-dialog').querySelector('.dialog-head')?.textContent).toBe(
+      'ユーザーの削除',
+    );
   });
 });

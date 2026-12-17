@@ -2,7 +2,7 @@
  * メトリクスの推移の折れ線グラフ（SVG。UC-03、FR-6.5）。
  * 背景の帯は、判断基準の区分（正常・注意・異常。色だけに頼らないよう、凡例の文字でも示す）、
  * 破線は期間の平均値。区間にデータがない（欠損）ところは、線を途切れさせる（0 で代用しない）。
- * 点をタップ（クリック）・フォーカスすると、日時・値・状態を、グラフの下に表示する（SC-03-2。マウスを載せたときの `title` だけに頼らない）。
+ * 点をタップ（クリック）・フォーカス・ホバー（マウスを載せる）すると、日時・値・状態を、グラフの下に表示する（SC-03-2。`title` だけに頼らない）。ホバーを外すと、選択中の点に戻る。
  * Tab で止まるのは 1 点だけで、矢印キー（←→・↑↓）・Home・End で、前後の点へ移る。
  */
 
@@ -50,6 +50,7 @@ export interface LineChartProps {
 export function LineChart(props: LineChartProps): ReactNode {
   const { points, bands, average } = props;
   const [selected, setSelected] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
   const pointRefs = useRef(new Map<number, SVGGElement>());
   const values = points.flatMap((point) => (point.value === null ? [] : [point.value]));
   const domain = computeDomain(values);
@@ -82,6 +83,8 @@ export function LineChart(props: LineChartProps): ReactNode {
   const tabbable = selected ?? selectable.at(-1);
   const moveTo = (index: number | undefined): void => {
     if (index !== undefined) {
+      // キーで選んだ点を示す（ポインターが別の点の上に残っていても、ホバーより優先する）
+      setHovered(null);
       setSelected(index);
       pointRefs.current.get(index)?.focus();
     }
@@ -105,7 +108,9 @@ export function LineChart(props: LineChartProps): ReactNode {
     }
   };
 
-  const selectedPoint = selected === null ? undefined : points[selected];
+  // 読み出しは、ホバー中の点（なければ、選択中の点）
+  const shown = hovered ?? selected;
+  const selectedPoint = shown === null ? undefined : points[shown];
   const selectedValue = selectedPoint?.value ?? null;
   const selectedStatus = selectedValue === null ? null : criterionStatusAt(bands, selectedValue);
 
@@ -227,6 +232,15 @@ export function LineChart(props: LineChartProps): ReactNode {
               }}
               onKeyDown={(event) => {
                 onPointKeyDown(event, index);
+              }}
+              onPointerEnter={(event) => {
+                // タッチは、ホバーがない（指を離したあとも、ホバーが残らないようにする）
+                if (event.pointerType !== 'touch') {
+                  setHovered(index);
+                }
+              }}
+              onPointerLeave={() => {
+                setHovered(null);
               }}
             >
               {/* 指で押しやすいよう、見えない大きな当たりを重ねる */}

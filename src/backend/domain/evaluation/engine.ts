@@ -239,6 +239,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       status: outcome.worst,
       reason: '',
       details: judgement.details,
+      detailStatuses: judgement.judgements,
       isCustomCriteria,
     }),
     recommendedAction: buildRecommendedAction(definition, outcome.worst),

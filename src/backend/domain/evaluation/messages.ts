@@ -9,6 +9,7 @@ import {
   UNKNOWN_ACTION,
   UNKNOWN_WAIT_ACTION,
   type EvaluationStatus,
+  type JudgedStatus,
   type UnknownReason,
 } from '@smart-farm/shared/constants/status';
 import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
@@ -27,6 +28,11 @@ export interface DiagnosticMessageInput {
   readonly unknownReason?: UnknownReason;
   /** 判定の根拠（指標ごとの値と判定）。 */
   readonly details: readonly string[];
+  /**
+   * `details` と同じ順の、指標ごとの判定。渡すと、「注意」「異常」のメッセージは、最も悪い指標（メッセージの状態と同じ判定の指標）を、
+   * 「原因」として先頭に示す（D-17）。省略（または `details` と件数が違う）は、`details` を並べるだけ。
+   */
+  readonly detailStatuses?: readonly JudgedStatus[];
   readonly isCustomCriteria: boolean;
 }
 
@@ -40,7 +46,29 @@ export function buildDiagnosticMessage(input: DiagnosticMessageInput): string {
         : 'データ不足のため評価できません';
     return `${name}: ${lead}。${input.reason}${note}`;
   }
-  return `${name}: ${STATUS_LABELS[input.status]}。${input.details.join('、')}${note}`;
+  const label = STATUS_LABELS[input.status];
+  const causes = causeFirst(input);
+  if (causes === null) {
+    return `${name}: ${label}。${input.details.join('、')}${note}`;
+  }
+  const rest = causes.rest.join('、');
+  return `${name}: ${label}。原因: ${causes.causes.join('、')}。${rest}${note}`;
+}
+
+/** 「注意」「異常」で、判定が渡されたときだけ、原因（メッセージの状態と同じ判定の指標）と残りの指標に分ける。 */
+function causeFirst(input: DiagnosticMessageInput): { causes: string[]; rest: string[] } | null {
+  const { status, details, detailStatuses } = input;
+  if (status !== 'CAUTION' && status !== 'ERROR') {
+    return null;
+  }
+  if (detailStatuses?.length !== details.length) {
+    return null;
+  }
+  const causes = details.filter((_, index) => detailStatuses[index] === status);
+  if (causes.length === 0) {
+    return null;
+  }
+  return { causes, rest: details.filter((_, index) => detailStatuses[index] !== status) };
 }
 
 export function buildRecommendedAction(

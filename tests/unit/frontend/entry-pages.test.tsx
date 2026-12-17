@@ -1,12 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { satisfactionItemKey } from '../../../src/shared/constants/items.ts';
-import { PERMISSIONS } from '../../../src/shared/constants/permissions.ts';
 import { SATISFACTION_TARGET_VIEWPOINT_IDS } from '../../../src/shared/constants/viewpoints.ts';
 import { toEquipmentId } from '../../../src/shared/schemas/common.ts';
 import { jsonResponse, twoFacilityTree } from '../../support/frontend.ts';
 import {
-  FULL_LOGIN,
   READ_ONLY_LOGIN,
   at,
   callsOf,
@@ -54,7 +53,7 @@ function field(label: string): HTMLElement {
   return within(entryForm()).getByLabelText(label, { exact: false });
 }
 
-/** 満足度の観点のスター（ラジオ）のグループ。名前は、観点の項目名（例: 満足度（収穫精度））。 */
+/** 満足度の観点のスター（ラジオ）のグループ。名前は、観点の名前（例: 収穫精度）。 */
 function starGroup(container: HTMLElement, label: string): HTMLElement {
   return within(container).getByRole('radiogroup', { name: label });
 }
@@ -69,16 +68,17 @@ function pickStars(container: HTMLElement, label: string, stars: number): void {
   fireEvent.click(starRadio(container, label, stars));
 }
 
+/** 満足度の観点の入力欄の名前（観点の名前だけ）。 */
 const SATISFACTION_LABELS = [
-  '満足度（収穫精度）',
-  '満足度（収穫速度）',
-  '満足度（環境適応性）',
-  '満足度（操作性）',
-  '満足度（メンテナンス性）',
-  '満足度（コスト効率）',
-  '満足度（安全性）',
-  '満足度（データ活用度合い）',
-  '満足度（耐久性）',
+  '収穫精度',
+  '収穫速度',
+  '環境適応性',
+  '操作性',
+  'メンテナンス性',
+  'コスト効率',
+  '安全性',
+  'データ活用度合い',
+  '耐久性',
 ];
 
 afterEach(() => {
@@ -102,9 +102,19 @@ describe('データ入力（UC-06。SC-06）', () => {
   it('権限（manual-entry:write）がなければ、入力できない旨を示し、フォームを表示しない', async () => {
     renderApp('/data-entry', {}, { login: READ_ONLY_LOGIN });
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      'この操作を行う権限がありません',
+      'この操作を行う権限がありません。',
     );
     expect(document.querySelector('form.entry-form')).toBeNull();
+  });
+
+  it('画面上部に、ほかの画面へのリンク（入力済みのデータ一覧）を置かない。見出しの行は、見出しだけ', async () => {
+    renderApp('/data-entry');
+    await screen.findByRole('button', { name: '保存する' });
+
+    const head = document.querySelector<HTMLElement>('.data-entry-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
+    expect(screen.queryByRole('link', { name: '入力済みデータの一覧へ' })).toBeNull();
   });
 
   it('設備が登録されていなければ、その旨と、設備の管理への案内を示す', async () => {
@@ -125,16 +135,18 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('計測日時'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('対象の設備を選択してください')).toBeDefined();
-    expect(screen.getByText('カテゴリを選択してください')).toBeDefined();
-    expect(screen.getByText('計測日時を入力してください')).toBeDefined();
+    expect(await screen.findByText('対象の設備を選択してください。')).toBeDefined();
+    expect(screen.getByText('カテゴリを選択してください。')).toBeDefined();
+    expect(screen.getByText('計測日時を入力してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
   });
 
   it('カテゴリを選ぶと、そのカテゴリの項目だけを、値の範囲の説明つきで表示する。カテゴリを変えると、入力した値を消す', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
-    expect(screen.queryByTestId('entry-items')).toBeNull();
+    // 設備が選ばれていれば、カテゴリの既定は「すべて」（カテゴリごとの区画に分けて示す）
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    expect(screen.getByTestId('entry-category-SATISFACTION')).toBeDefined();
 
     // カテゴリは、対象の設備の種別に合うものだけ選べる。ロボットを選んでから、カテゴリを選ぶ
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
@@ -154,7 +166,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     ).toBe('');
   });
 
-  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜300）を示す', async () => {
+  it('自動取り込みの項目も、手動入力のカテゴリ（稼働情報・収穫情報）で選べる。1 果実あたりの収穫時間は、手動入力の範囲（0〜1800）を示す', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
@@ -179,7 +191,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     const harvest = screen.getByTestId('entry-items');
     expect(within(harvest).getByLabelText('収穫数（個）')).toBeDefined();
     expect(within(harvest).getByLabelText('1果実あたりの収穫時間（秒/果実）')).toBeDefined();
-    expect(within(harvest).getByText('0以上300以下の数値')).toBeDefined();
+    expect(within(harvest).getByText('0以上1800以下の数値')).toBeDefined();
   });
 
   describe('満足度は、スターで選び、9観点が揃わないと保存できない（D-18）', () => {
@@ -198,20 +210,29 @@ describe('データ入力（UC-06。SC-06）', () => {
       for (const label of SATISFACTION_LABELS) {
         expect(within(starGroup(items, label)).getAllByRole('radio')).toHaveLength(5);
       }
+      // 入力欄の名前は、観点の名前だけ（「満足度（」を付けない）
+      expect(
+        within(items)
+          .getAllByRole('radiogroup')
+          .map(
+            (group) =>
+              document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent,
+          ),
+      ).toEqual(SATISFACTION_LABELS);
       expect(within(items).queryByRole('textbox')).toBeNull();
       expect(within(items).queryByRole('spinbutton')).toBeNull();
-      expect(within(items).getByText('9観点すべてを選んでください（1〜5 スター）')).toBeDefined();
+      expect(within(items).getByText('9観点すべてを選んでください（1〜5 スター）。')).toBeDefined();
     });
 
     it('スターを選ぶと、その値が選ばれた状態になる。選び直せる', async () => {
       const { items } = await openSatisfactionForm();
 
-      pickStars(items, '満足度（収穫精度）', 4);
-      expect(starRadio(items, '満足度（収穫精度）', 4).checked).toBe(true);
-      pickStars(items, '満足度（収穫精度）', 2);
+      pickStars(items, '収穫精度', 4);
+      expect(starRadio(items, '収穫精度', 4).checked).toBe(true);
+      pickStars(items, '収穫精度', 2);
 
-      expect(starRadio(items, '満足度（収穫精度）', 2).checked).toBe(true);
-      expect(starRadio(items, '満足度（収穫精度）', 4).checked).toBe(false);
+      expect(starRadio(items, '収穫精度', 2).checked).toBe(true);
+      expect(starRadio(items, '収穫精度', 4).checked).toBe(false);
     });
 
     it('何も選ばずに保存すると、9観点すべてのエラーを示し、API は呼ばない', async () => {
@@ -220,7 +241,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
       for (const label of SATISFACTION_LABELS) {
-        expect(await screen.findByText(`${label}を選択してください`)).toBeDefined();
+        expect(await screen.findByText(`満足度（${label}）を選択してください。`)).toBeDefined();
         expect(starGroup(items, label).getAttribute('aria-invalid')).toBe('true');
       }
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
@@ -234,7 +255,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-      expect(await screen.findByText('満足度（収穫精度）を選択してください')).toBeDefined();
+      expect(await screen.findByText('満足度（収穫精度）を選択してください。')).toBeDefined();
       expect(screen.getAllByText(/を選択してください/)).toHaveLength(1);
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
     });
@@ -267,9 +288,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
     it('スターは、観点ごとに 1 つのラジオのグループ（矢印キーで選べ、Tab の停止は 1 つ）', async () => {
       const { items } = await openSatisfactionForm();
-      const radios = within(starGroup(items, '満足度（収穫精度）')).getAllByRole<HTMLInputElement>(
-        'radio',
-      );
+      const radios = within(starGroup(items, '収穫精度')).getAllByRole<HTMLInputElement>('radio');
 
       expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
       expect(radios.map((radio) => radio.value)).toEqual(['1', '2', '3', '4', '5']);
@@ -283,14 +302,14 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
-    expect(await screen.findByText('1つ以上の項目を入力してください')).toBeDefined();
+    expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
 
     fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: 'abc' } });
     fireEvent.change(screen.getByLabelText('復旧に要した時間（分）'), { target: { value: '-5' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('故障回数は0以上の整数で指定してください')).toBeDefined();
-    expect(screen.getByText('復旧に要した時間は0以上の数値で指定してください')).toBeDefined();
+    expect(await screen.findByText('故障回数は0以上の整数で指定してください。')).toBeDefined();
+    expect(screen.getByText('復旧に要した時間は0以上の数値で指定してください。')).toBeDefined();
     expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
   });
 
@@ -305,8 +324,8 @@ describe('データ入力（UC-06。SC-06）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-    expect(await screen.findByText('計測日時に未来の日時は指定できません')).toBeDefined();
-    expect(screen.getByText('備考は2000文字以内で入力してください')).toBeDefined();
+    expect(await screen.findByText('計測日時に未来の日時は指定できません。')).toBeDefined();
+    expect(screen.getByText('備考は2000文字以内で入力してください。')).toBeDefined();
   });
 
   it('保存: 日本時間の計測日時を UTC にして送り、入力した項目だけを送る。保存後は、関連観点のステータスを示し、フォームをクリアして、設備・カテゴリを引き継ぐ', async () => {
@@ -342,10 +361,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
     expect(
       JSON.parse(window.localStorage.getItem('smart-farm:last-entry-target') ?? 'null'),
-    ).toEqual({
-      equipmentId: 'ROBOT-01',
-      category: 'FAILURE',
-    });
+    ).toEqual({ equipmentId: 'ROBOT-01' });
   });
 
   it('SC-06-3: 保存結果のパネルは、role="status" で、保存後に画面内へスクロールする（保存のたびに）。フォーカスは、結果へ移さない', async () => {
@@ -389,7 +405,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       { horizon: 'LONG', periodDays: 7 },
     ];
     const NOT_USED_SENTENCE =
-      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）';
+      'この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。';
 
     async function saveWith(response: Record<string, unknown>): Promise<HTMLElement> {
       renderApp('/data-entry', {
@@ -454,7 +470,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       const text = within(result).getByTestId('usage-harvestCount').textContent;
       expect(text).toBe(
-        '収穫数: 長期視点（直近7日）・長期視点（直近30日）の評価では、自動取り込みの値を使うため、この入力は使われません',
+        '収穫数: 長期視点（直近7日）・長期視点（直近30日）の評価では、自動取り込みの値を使うため、この入力は使われません。',
       );
     });
 
@@ -543,7 +559,7 @@ describe('データ入力（UC-06。SC-06）', () => {
 
       fireEvent.click(screen.getByRole('button', { name: '保存する' }));
 
-      expect(await screen.findByText('1つ以上の項目を入力してください')).toBeDefined();
+      expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
       expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
     });
 
@@ -656,7 +672,7 @@ describe('データ入力（UC-06。SC-06）', () => {
     expect(callsOf(calls, 'POST', '/manual-entries')[0]?.body).not.toHaveProperty('note');
   });
 
-  it('次に開いたときは、直前に入力した設備・カテゴリを選んでおく。記憶が壊れていても、入力に支障はない', async () => {
+  it('次に開いたときは、直前に入力した設備を選んでおく。カテゴリは、記憶せず、いつも「すべて」にする（以前に保存した、カテゴリを含む記憶でも）', async () => {
     window.localStorage.setItem(
       'smart-farm:last-entry-target',
       JSON.stringify({ equipmentId: 'SENSOR-01', category: 'ENVIRONMENT' }),
@@ -664,11 +680,11 @@ describe('データ入力（UC-06。SC-06）', () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     expect((field('対象の設備') as HTMLSelectElement).value).toBe('SENSOR-01');
-    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ENVIRONMENT');
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
   });
 
   describe('対象の設備の初期値: リンクで明示された設備（?equipmentId=。「対応の結果を記録する」から。SC-02-10）', () => {
-    it('直前に入力した設備の記憶があっても、リンクの設備を選ぶ（記憶したカテゴリは、その設備の種別に合わないので、空にする）', async () => {
+    it('直前に入力した設備の記憶があっても、リンクの設備を選ぶ（記憶したカテゴリは、その設備の種別に合わないので、「すべて」にする）', async () => {
       window.localStorage.setItem(
         'smart-farm:last-entry-target',
         JSON.stringify({ equipmentId: 'SENSOR-01', category: 'ENVIRONMENT' }),
@@ -677,10 +693,10 @@ describe('データ入力（UC-06。SC-06）', () => {
       await screen.findByRole('button', { name: '保存する' });
 
       expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
-      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('');
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     });
 
-    it('記憶したカテゴリが、リンクの設備の種別に合うときは、そのカテゴリを使う', async () => {
+    it('記憶したカテゴリが、リンクの設備の種別に合うときも、使わず、「すべて」にする', async () => {
       window.localStorage.setItem(
         'smart-farm:last-entry-target',
         JSON.stringify({ equipmentId: 'ROBOT-01', category: 'FAILURE' }),
@@ -691,7 +707,7 @@ describe('データ入力（UC-06。SC-06）', () => {
       await screen.findByRole('button', { name: '保存する' });
 
       expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-02');
-      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('FAILURE');
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
     });
 
     it('記憶がなければ、ダッシュボードの対象より、リンクの設備を優先する', async () => {
@@ -729,15 +745,45 @@ describe('データ入力（UC-06。SC-06）', () => {
     });
   });
 
+  describe('カテゴリの既定は、いつも「すべて」（新規の入力）', () => {
+    it('設備を選ぶと、カテゴリは「すべて」になる', async () => {
+      renderApp('/data-entry');
+      await screen.findByRole('button', { name: '保存する' });
+      fireEvent.change(field('対象の設備'), { target: { value: '' } });
+      fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    });
+
+    it('1 つのカテゴリを保存したあとに、開き直しても、カテゴリは「すべて」（設備だけを引き継ぐ）', async () => {
+      const first = renderApp('/data-entry', {
+        'POST /manual-entries': () => jsonResponse(SAVED, 201),
+      });
+      await screen.findByRole('button', { name: '保存する' });
+      fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+      fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+      fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '1' } });
+      fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+      await screen.findByTestId('entry-result');
+      first.unmount();
+
+      renderApp('/data-entry');
+      await screen.findByRole('button', { name: '保存する' });
+
+      expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
+      expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    });
+  });
+
   it.each([
     ['JSON ではない', 'not-json'],
     ['形が違う', JSON.stringify({ equipmentId: 1 })],
     ['null', 'null'],
-  ])('記憶の内容が%sときは、無視して、未選択にする', async (_name, stored) => {
+  ])('記憶の内容が%sときは、無視して、カテゴリは「すべて」にする', async (_name, stored) => {
     window.localStorage.setItem('smart-farm:last-entry-target', stored);
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
-    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('');
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
   });
 
   it('記憶の保存・読み出しができない環境でも、保存できる', async () => {
@@ -793,20 +839,26 @@ describe('データ入力（UC-06。SC-06）', () => {
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
     fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: 'abc' } });
     fireEvent.click(screen.getByRole('button', { name: '保存する' }));
-    await screen.findByText('故障回数は0以上の整数で指定してください');
+    await screen.findByText('故障回数は0以上の整数で指定してください。');
 
     fireEvent.click(screen.getByRole('button', { name: '入力のクリア' }));
 
-    expect(screen.queryByText('故障回数は0以上の整数で指定してください')).toBeNull();
+    expect(screen.queryByText('故障回数は0以上の整数で指定してください。')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
   });
 
-  it('データ入力から、入力済みデータの一覧へ移れる', async () => {
-    renderApp('/data-entry');
-    fireEvent.click(await screen.findByRole('link', { name: '入力済みデータの一覧へ' }));
-    await waitFor(() => {
-      expect(window.location.pathname).toBe('/data-entry/list');
-    });
+  it('保存直後の結果には、入力済みデータの一覧へのリンクを添える（画面上部のリンクの代わり）', async () => {
+    renderApp('/data-entry', { 'POST /manual-entries': () => jsonResponse(SAVED, 201) });
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    const result = await screen.findByTestId('entry-result');
+    expect(
+      within(result).getByRole('link', { name: '入力済みデータの一覧へ' }).getAttribute('href'),
+    ).toBe('/data-entry/list');
   });
 });
 
@@ -864,7 +916,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
     expect(
       screen.getByText(
-        '手動で入力したデータの一覧です。誤りは、修正・削除できます。削除したデータは、一覧と集計の対象から外れます。変更履歴には残ります',
+        '手動で入力したデータの一覧です。誤りは、修正・削除できます。削除したデータは、一覧と集計の対象から外れます。変更履歴には残ります。',
       ),
     ).toBeDefined();
     expect(document.body.textContent).not.toContain('論理削除');
@@ -875,13 +927,15 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     expect((await screen.findByTestId('entries-empty')).textContent).toContain(
       '入力済みのデータはありません',
     );
-    expect(screen.getAllByRole('link', { name: 'データ入力へ' }).length).toBeGreaterThan(0);
+    expect(
+      within(screen.getByTestId('entries-empty')).getByRole('link', { name: 'データ入力へ' }),
+    ).toBeDefined();
   });
 
   it('絞り込み中でデータがなければ、該当なしを示す', async () => {
     renderApp('/data-entry/list?q=abc', listRoutes([]));
     const empty = await screen.findByTestId('entries-empty');
-    expect(empty.textContent).toBe('該当するデータがありません');
+    expect(empty.textContent).toBe('該当するデータがありません。');
   });
 
   it('条件（キーワード・カテゴリ・設備・期間・並べ替え）は、URL と、API のクエリに反映する。期間は日本時間の日の始め・終わり', async () => {
@@ -950,17 +1004,28 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
   });
 
-  it('入力の権限がなければ、操作の列を表示しない。変更履歴の権限があれば、変更履歴へのリンクを表示する', async () => {
+  it('入力の権限がなければ、操作の列を表示しない。変更履歴の権限があれば、行の「履歴」のリンクを表示する（画面上部に、変更履歴へのリンクは置かない）', async () => {
     renderApp('/data-entry/list', listRoutes(), { login: loginWith(['audit:read']) });
     await screen.findAllByTestId('entry-row');
     expect(screen.queryByRole('button', { name: '修正' })).toBeNull();
-    expect(screen.getByRole('link', { name: '変更履歴を見る' })).toBeDefined();
+    expect(screen.getAllByRole('link', { name: '履歴' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '変更履歴を見る' })).toBeNull();
   });
 
-  it('変更履歴の権限がなければ、変更履歴へのリンクを表示しない', async () => {
+  it('変更履歴の権限がなければ、行の「履歴」のリンクを表示しない', async () => {
     renderApp('/data-entry/list', listRoutes(), { login: loginWith(['manual-entry:write']) });
     await screen.findAllByTestId('entry-row');
-    expect(screen.queryByRole('link', { name: '変更履歴を見る' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '履歴' })).toBeNull();
+  });
+
+  it('画面上部に、ほかの画面へのリンク（データ入力・入力済みのデータ・変更履歴）を置かない。移動は、サイドバーだけ', async () => {
+    renderApp('/data-entry/list', listRoutes(), {
+      login: loginWith(['audit:read', 'manual-entry:write']),
+    });
+    await screen.findAllByTestId('entry-row');
+    const head = document.querySelector<HTMLElement>('.entry-list-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
   });
 
   it('修正: 入力内容をフォームに表示し、保存すると、更新の API を呼び、一覧を読み直して「修正しました」', async () => {
@@ -1006,14 +1071,14 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: '修正' }));
     const edit = await screen.findByTestId('entry-edit');
-    expect(starRadio(edit, '満足度（安全性）', 3).checked).toBe(true);
+    expect(starRadio(edit, '安全性', 3).checked).toBe(true);
 
     fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
-    expect(await within(edit).findByText('満足度（収穫精度）を選択してください')).toBeDefined();
+    expect(await within(edit).findByText('満足度（収穫精度）を選択してください。')).toBeDefined();
     expect(callsOf(calls, 'PUT', '/manual-entries/e-1')).toHaveLength(0);
 
-    for (const label of SATISFACTION_LABELS.filter((item) => item !== '満足度（安全性）')) {
+    for (const label of SATISFACTION_LABELS.filter((item) => item !== '安全性')) {
       pickStars(edit, label, 5);
     }
     fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
@@ -1080,7 +1145,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
       expect((await within(edit).findByRole('alert')).textContent).toBe(
-        'エラーが発生しました。しばらくしてからやり直してください',
+        'エラーが発生しました。しばらくしてからやり直してください。',
       );
       expect(screen.getByRole('dialog')).toBe(edit);
       expect(screen.queryByTestId('entries-notice')).toBeNull();
@@ -1121,7 +1186,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       expect(resultTitle()).toBe('修正しました');
       expect(result.getAttribute('role')).toBe('status');
       expect(within(result).getByTestId('entry-lead').textContent).toBe(
-        '入力内容を修正し、評価を更新しました。関連する観点の現在のステータスです',
+        '入力内容を修正し、評価を更新しました。関連する観点の現在のステータスです。',
       );
       expect(within(result).getByTestId('related-durability').textContent).toContain('耐久性');
       expect(
@@ -1146,7 +1211,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       const result = await updateEntry();
 
       expect(within(result).getByTestId('usage-harvestCount').textContent).toBe(
-        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）',
+        '収穫数: この期間は自動取り込みの値を使うため、この入力は評価に使われません（「現在」の判定は、直近 24 時間で見た近似です）。',
       );
     });
 
@@ -1185,7 +1250,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
       expect(resultTitle()).toBe('削除しました');
       expect(within(result).getByTestId('entry-lead').textContent).toBe(
-        '入力内容を削除し、評価を更新しました。関連する観点の現在のステータスです',
+        '入力内容を削除し、評価を更新しました。関連する観点の現在のステータスです。',
       );
       expect(within(result).getByTestId('related-durability').textContent).toContain('耐久性');
     });
@@ -1211,7 +1276,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
       const result = await updateEntry();
 
-      expect(within(result).getByText('関連する観点の評価は、まだありません')).toBeDefined();
+      expect(within(result).getByText('関連する観点の評価は、まだありません。')).toBeDefined();
 
       fireEvent.click(screen.getByRole('button', { name: '削除' }));
       expect(screen.queryByTestId('entries-notice')).toBeNull();
@@ -1357,9 +1422,29 @@ describe('変更履歴（UC-18。SC-08）', () => {
       { login: loginWith(['manual-entry:write']) },
     );
     expect((await screen.findByTestId('permission-notice')).textContent).toBe(
-      '変更履歴を参照する権限がありません',
+      '変更履歴を参照する権限がありません。',
     );
     expect(callsOf(calls, 'GET', '/audit-logs')).toHaveLength(0);
+  });
+
+  it('画面上部に、ほかの画面へのリンク（入力済みのデータへ戻る）を置かない', async () => {
+    renderApp('/data-entry/history', {
+      'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }),
+    });
+    await screen.findByRole('heading', { name: '変更履歴' });
+
+    const head = document.querySelector<HTMLElement>('.entry-history-page .page-head');
+    expect(head?.querySelectorAll('a').length).toBe(0);
+    expect(head?.querySelector('.page-meta')).toBeNull();
+    expect(screen.queryByRole('link', { name: '入力済みデータへ戻る' })).toBeNull();
+  });
+
+  it('「内容を表示」（開閉の見出し）は、マウスカーソルがポインターになる（ほかの開閉の見出しと同じ）', () => {
+    const css = readFileSync('src/frontend/styles/app.css', 'utf8');
+    const start = css.indexOf('summary {');
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(css.slice(start, css.indexOf('}', start))).toContain('cursor: pointer');
   });
 
   it('履歴を、日時・操作種別・対象・変更者・変更前後の値で表示する。手動入力は、項目と値、その他は内容を開いて確認する', async () => {
@@ -1423,6 +1508,59 @@ describe('変更履歴（UC-18。SC-08）', () => {
 
     expect(rows[0]?.querySelectorAll('td')[3]?.textContent).toBe('作業者1（worker-1）');
     expect(rows[1]?.querySelectorAll('td')[3]?.textContent).toBe('gone-user');
+  });
+
+  describe('変更者の絞り込み（ユーザーの一覧から選ぶ）', () => {
+    const USER_LIST = {
+      items: [
+        { userId: 'worker-1', userName: '作業者1', role: 'worker' },
+        { userId: 'worker-2', userName: '作業者2', role: 'worker' },
+      ],
+      roles: [{ roleId: 'worker', name: '農作業者' }],
+    };
+    const handlers = {
+      'GET /audit-logs': () => jsonResponse({ items: [AUDIT_ENTRY], nextCursor: null }),
+      'GET /users': () => jsonResponse(USER_LIST),
+    };
+
+    it('ユーザーの一覧を読める権限（user:manage）があれば、「すべて」と「ユーザー名（ID）」の選択肢から選ぶ。選ぶと、その ID で絞り込む', async () => {
+      const { calls } = renderApp('/data-entry/history', handlers);
+      await screen.findAllByTestId('audit-row');
+      const panel = screen.getByRole('region', { name: '検索' });
+
+      const select = await within(panel).findByRole('combobox', { name: '変更者' });
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['すべて', '作業者1（worker-1）', '作業者2（worker-2）']);
+      fireEvent.change(select, { target: { value: 'worker-2' } });
+
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/audit-logs').at(-1)?.query.get('actor')).toBe('worker-2');
+      });
+      fireEvent.change(select, { target: { value: '' } });
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/audit-logs').at(-1)?.query.get('actor')).toBeNull();
+      });
+    });
+
+    it('一覧にない ID（削除済みの利用者。URL で指定）で絞り込んでいるときも、その ID を選択肢に残す', async () => {
+      renderApp('/data-entry/history?actor=gone-user', handlers);
+      const select = await screen.findByRole('combobox', { name: '変更者' });
+
+      expect((select as HTMLSelectElement).value).toBe('gone-user');
+    });
+
+    it('ユーザーの一覧を読める権限がなければ、一覧は読まず、ID の入力欄のまま', async () => {
+      const { calls } = renderApp('/data-entry/history', handlers, {
+        login: loginWith(['audit:read']),
+      });
+      await screen.findAllByTestId('audit-row');
+
+      expect(screen.getByRole('textbox', { name: '変更者' })).toBeTruthy();
+      expect(callsOf(calls, 'GET', '/users')).toHaveLength(0);
+    });
   });
 
   it('手動入力の履歴は、項目の値のほかに、計測日時・設備・カテゴリ・備考を示す（備考が空・カテゴリが未知でも表示できる）', async () => {
@@ -1502,7 +1640,9 @@ describe('変更履歴（UC-18。SC-08）', () => {
     renderApp('/data-entry/history', {
       'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }),
     });
-    expect((await screen.findByTestId('audit-empty')).textContent).toBe('該当する履歴はありません');
+    expect((await screen.findByTestId('audit-empty')).textContent).toBe(
+      '該当する履歴はありません。',
+    );
   });
 
   it('取得に失敗したら、エラーを表示する', async () => {
@@ -1530,17 +1670,6 @@ describe('変更履歴（UC-18。SC-08）', () => {
     await waitFor(() => {
       expect(screen.getByTestId('pager-page').textContent).toBe('1');
     });
-  });
-
-  it('入力済みデータへ戻るリンクがある', async () => {
-    renderApp(
-      '/data-entry/history',
-      { 'GET /audit-logs': () => jsonResponse({ items: [], nextCursor: null }) },
-      { login: { ...FULL_LOGIN, user: { ...FULL_LOGIN.user, permissions: [...PERMISSIONS] } } },
-    );
-    expect(
-      (await screen.findByRole('link', { name: '入力済みデータへ戻る' })).getAttribute('href'),
-    ).toBe('/data-entry/list');
   });
 });
 
@@ -1570,6 +1699,11 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
       .filter((text) => text !== '選択してください');
   }
 
+  /** 「すべて」を除く、カテゴリの選択肢。 */
+  function specificCategoryOptions(): string[] {
+    return categoryOptions().filter((text) => text !== 'すべて');
+  }
+
   it('対象の設備を選ぶまでは、カテゴリを選べない（選択欄は無効）。先に設備を選ぶ旨を案内する', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
@@ -1579,7 +1713,7 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
     expect(categoryOptions()).toEqual([]);
     expect(
       within(entryForm()).getByText(
-        '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）',
+        '先に、対象の設備を選んでください（設備に合うカテゴリだけ選べます）。',
       ),
     ).toBeDefined();
 
@@ -1588,13 +1722,22 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
   });
 
   it.each([
-    ['ハウス', 'HOUSE-01', ['満足度情報']],
+    ['ハウス', 'HOUSE-01', ['すべて', '満足度情報']],
     [
       'ロボット',
       'ROBOT-01',
-      ['操作情報', '収穫情報', '稼働情報', 'ステータス', '安全情報', 'コスト情報', '故障情報'],
+      [
+        'すべて',
+        '操作情報',
+        '収穫情報',
+        '稼働情報',
+        'ステータス',
+        '安全情報',
+        'コスト情報',
+        '故障情報',
+      ],
     ],
-    ['環境センサー', 'SENSOR-01', ['環境情報']],
+    ['環境センサー', 'SENSOR-01', ['すべて', '環境情報']],
   ])('%s を選ぶと、選べるカテゴリは、その種別のものだけ', async (_name, equipmentId, expected) => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
@@ -1604,7 +1747,7 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
     expect(categoryOptions()).toEqual(expected);
   });
 
-  it('対象の設備を変えて、選んでいたカテゴリが選べなくなるときは、カテゴリと入力した値を空にして、その旨を案内する', async () => {
+  it('対象の設備を変えて、選んでいたカテゴリが選べなくなるときは、カテゴリを「すべて」に戻し、入力した値を空にして、その旨を案内する', async () => {
     renderApp('/data-entry');
     await screen.findByRole('button', { name: '保存する' });
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
@@ -1613,12 +1756,14 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
 
     fireEvent.change(field('対象の設備'), { target: { value: 'SENSOR-01' } });
 
-    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('');
-    expect(screen.queryByTestId('entry-items')).toBeNull();
-    expect(within(entryForm()).getByText(/カテゴリと入力値を空にしました/)).toBeDefined();
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    expect(screen.getByTestId('entry-category-ENVIRONMENT')).toBeDefined();
+    expect(
+      within(entryForm()).getByText(/カテゴリを「すべて」に戻し、入力値を空にしました/),
+    ).toBeDefined();
     // 案内は、カテゴリを選ぶと消え、入力した値は、戻らない
     fireEvent.change(field('カテゴリ'), { target: { value: 'ENVIRONMENT' } });
-    expect(within(entryForm()).queryByText(/カテゴリと入力値を空にしました/)).toBeNull();
+    expect(within(entryForm()).queryByText(/入力値を空にしました/)).toBeNull();
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
@@ -1635,10 +1780,10 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
 
     expect((field('カテゴリ') as HTMLSelectElement).value).toBe('FAILURE');
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('3');
-    expect(within(entryForm()).queryByText(/カテゴリと入力値を空にしました/)).toBeNull();
+    expect(within(entryForm()).queryByText(/入力値を空にしました/)).toBeNull();
   });
 
-  it('直前に入力したカテゴリが、記憶した設備に合わないとき（以前の入力）は、カテゴリを空にする', async () => {
+  it('記憶に、設備に合わないカテゴリ（以前の保存）が残っていても、カテゴリは「すべて」にする', async () => {
     window.localStorage.setItem(
       'smart-farm:last-entry-target',
       JSON.stringify({ equipmentId: 'HOUSE-01', category: 'FAILURE' }),
@@ -1647,8 +1792,8 @@ describe('データ入力: カテゴリは、対象の設備の種別に合う�
     await screen.findByRole('button', { name: '保存する' });
 
     expect((field('対象の設備') as HTMLSelectElement).value).toBe('HOUSE-01');
-    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('');
-    expect(categoryOptions()).toEqual(['満足度情報']);
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    expect(specificCategoryOptions()).toEqual(['満足度情報']);
   });
 
   it('修正: 以前の入力（ハウスの故障情報）は、そのカテゴリのまま修正できる。対象を、合わない種別へ変えると、カテゴリを空にする', async () => {
@@ -1691,14 +1836,11 @@ describe('データ入力: 数値の項目の、スライダー', () => {
     await openFailure();
 
     const count = slider('故障回数のスライダー');
-    expect([count.min, count.max, count.step]).toEqual(['0', '20', '1']);
+    expect([count.min, count.max, count.step]).toEqual(['0', '1000', '1']);
     const minutes = slider('復旧に要した時間のスライダー');
-    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '480', '5']);
+    expect([minutes.min, minutes.max, minutes.step]).toEqual(['0', '1440', '1']);
     const metas = within(screen.getByTestId('entry-items')).getAllByTestId('entry-slider-meta');
-    expect(metas.map((meta) => meta.textContent)).toEqual([
-      '目安の範囲: 0〜20回',
-      '目安の範囲: 0〜480分',
-    ]);
+    expect(metas.map((meta) => meta.textContent)).toEqual(['範囲: 0〜1000回', '範囲: 0〜1440分']);
     expect(screen.getByText('0以上の整数')).toBeDefined();
     // 数値の欄は、これまでどおり、ラベル（単位つき）で 1 つだけ見つかる
     expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
@@ -1780,5 +1922,312 @@ describe('データ入力: 数値の項目の、スライダー', () => {
     fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
     fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
     expect(document.querySelector('.satisfaction-grid-frame')).toBeNull();
+  });
+});
+
+describe('データ入力: カテゴリ「すべて」（一括入力）', () => {
+  /** 保存の応答（カテゴリごとに、関連する観点が違う。耐久性は、複数のカテゴリで重なる）。 */
+  function savedFor(category: string, viewpointIds: readonly string[]): Record<string, unknown> {
+    return {
+      entry: manualEntry({ category: category as 'FAILURE' }),
+      viewpointStatuses: viewpointIds.map((viewpointId) => ({
+        viewpointId,
+        name: viewpointId === 'durability' ? '耐久性' : 'メンテナンス性',
+        status: 'CAUTION',
+        current: null,
+        period: 'CAUTION',
+      })),
+    };
+  }
+
+  function bodyOf(call: { readonly body?: unknown } | undefined): Record<string, unknown> {
+    return (call?.body ?? {}) as Record<string, unknown>;
+  }
+
+  async function openRobot(routes: Routes = {}): Promise<ReturnType<typeof renderApp>> {
+    const rendered = renderApp('/data-entry', routes);
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('計測日時'), { target: { value: '2026-10-09T11:00' } });
+    return rendered;
+  }
+
+  function sections(): (string | null)[] {
+    return Array.from(
+      screen.getByTestId('entry-items').querySelectorAll('fieldset.entry-items > legend'),
+    ).map((legend) => legend.textContent);
+  }
+
+  it('設備を選ぶと、カテゴリの既定は「すべて」。「選択してください」は、設備を選ぶまでの表示だけ', async () => {
+    renderApp('/data-entry');
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: '' } });
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('');
+
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    const select = field('カテゴリ') as HTMLSelectElement;
+    expect(select.value).toBe('ALL');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).not.toContain('選択してください');
+  });
+
+  it.each([
+    ['ハウス', 'HOUSE-01', ['満足度情報']],
+    [
+      'ロボット',
+      'ROBOT-01',
+      ['操作情報', '収穫情報', '稼働情報', 'ステータス', '安全情報', 'コスト情報', '故障情報'],
+    ],
+    ['環境センサー', 'SENSOR-01', ['環境情報']],
+  ])(
+    '%s の「すべて」は、その種別のすべてのカテゴリを、区画（見出し）に分けて示す',
+    async (_name, equipmentId, expected) => {
+      renderApp('/data-entry');
+      await screen.findByRole('button', { name: '保存する' });
+      fireEvent.change(field('対象の設備'), { target: { value: equipmentId } });
+
+      expect(sections()).toEqual(expected);
+    },
+  );
+
+  it('ロボットの「すべて」: 入力のあるカテゴリだけ、同じ計測日時で、順に保存する（入力のないカテゴリは送らない）。備考は、各記録に同じものを付ける', async () => {
+    const { calls } = await openRobot({
+      'POST /manual-entries': () => jsonResponse(savedFor('FAILURE', ['durability']), 201),
+    });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.change(field('備考'), { target: { value: '午前の作業' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    await screen.findByTestId('entry-result');
+    const posts = callsOf(calls, 'POST', '/manual-entries').map(bodyOf);
+    expect(posts).toEqual([
+      {
+        equipmentId: 'ROBOT-01',
+        category: 'OPERABILITY',
+        observedAt: '2026-10-09T02:00:00.000Z',
+        items: { operationMinutes: 30 },
+        note: '午前の作業',
+      },
+      {
+        equipmentId: 'ROBOT-01',
+        category: 'FAILURE',
+        observedAt: '2026-10-09T02:00:00.000Z',
+        items: { failureCount: 2 },
+        note: '午前の作業',
+      },
+    ]);
+    // すべて成功: フォームを空にして、設備・「すべて」を引き継ぐ
+    expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('');
+    expect((field('備考') as HTMLTextAreaElement).value).toBe('');
+    expect((field('カテゴリ') as HTMLSelectElement).value).toBe('ALL');
+    expect(
+      JSON.parse(window.localStorage.getItem('smart-farm:last-entry-target') ?? 'null'),
+    ).toEqual({ equipmentId: 'ROBOT-01' });
+  });
+
+  it('保存後の関連する観点のステータスは、カテゴリごとの応答を、重複を 1 つにして、まとめて示す', async () => {
+    let attempt = 0;
+    await openRobot({
+      'POST /manual-entries': () => {
+        attempt += 1;
+        return jsonResponse(
+          attempt === 1
+            ? savedFor('OPERABILITY', ['durability'])
+            : savedFor('FAILURE', ['durability', 'maintainability']),
+          201,
+        );
+      },
+    });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    const result = await screen.findByTestId('entry-result');
+    expect(within(result).getAllByTestId('related-durability')).toHaveLength(1);
+    expect(within(result).getByTestId('related-maintainability')).toBeDefined();
+  });
+
+  it('ハウスの「すべて」: 満足度情報を、9観点そろえて保存する。一部だけの入力は、保存しない', async () => {
+    const { calls } = renderApp('/data-entry', {
+      'POST /manual-entries': () => jsonResponse(savedFor('SATISFACTION', ['durability']), 201),
+    });
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'HOUSE-01' } });
+    fireEvent.change(field('計測日時'), { target: { value: '2026-10-09T11:00' } });
+    pickStars(entryForm(), '収穫精度', 4);
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    expect(await screen.findByText('満足度（操作性）を選択してください。')).toBeDefined();
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
+
+    for (const label of SATISFACTION_LABELS) {
+      pickStars(entryForm(), label, 3);
+    }
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByTestId('entry-result');
+    const posts = callsOf(calls, 'POST', '/manual-entries').map(bodyOf);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.category).toBe('SATISFACTION');
+    expect(Object.keys(posts[0]?.items as object)).toHaveLength(9);
+  }, 20_000);
+
+  it('環境センサーの「すべて」: 環境情報を保存する', async () => {
+    const { calls } = renderApp('/data-entry', {
+      'POST /manual-entries': () => jsonResponse(savedFor('ENVIRONMENT', ['durability']), 201),
+    });
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'SENSOR-01' } });
+    fireEvent.change(screen.getByLabelText('温度（℃）'), { target: { value: '21.5' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    await screen.findByTestId('entry-result');
+    const posts = callsOf(calls, 'POST', '/manual-entries').map(bodyOf);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      category: 'ENVIRONMENT',
+      items: { temperatureCelsius: 21.5 },
+    });
+  });
+
+  it('送る前に、全カテゴリを検証する。1 つでも不正なら、何も送らず、項目ごとにエラーを示す', async () => {
+    const { calls } = await openRobot({
+      'POST /manual-entries': () => jsonResponse(savedFor('FAILURE', ['durability']), 201),
+    });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '-1' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    expect(await screen.findByText(/操作時間は0以上の数値で指定してください/)).toBeDefined();
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
+    // 入力した値は、残る
+    expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('2');
+  });
+
+  it('どのカテゴリにも入力がなければ、保存しない（1つ以上の項目を入力する旨のエラー）', async () => {
+    const { calls } = await openRobot();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    expect(await screen.findByText('1つ以上の項目を入力してください。')).toBeDefined();
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(0);
+  });
+
+  it('一部のカテゴリが失敗しても、残りも続けて送る。結果は、カテゴリごとに示し、保存済みのカテゴリは入力欄から外し、失敗したカテゴリは残して、やり直せる（保存済みは、再送しない）', async () => {
+    const failing = new Set(['OPERABILITY']);
+    const { calls } = await openRobot({
+      'POST /manual-entries': (request) => {
+        const category = bodyOf(request).category as string;
+        return failing.has(category)
+          ? errorBody(409, 'CONFLICT', '同じ計測日時の入力が、すでにあります', [
+              { name: 'items.operationMinutes', message: '重複しています' },
+            ])
+          : jsonResponse(savedFor(category, ['durability']), 201);
+      },
+    });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('収穫数（個）'), { target: { value: '100' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    // 失敗した操作情報で止めず、収穫情報・故障情報も送る
+    await waitFor(() => {
+      expect(
+        callsOf(calls, 'POST', '/manual-entries').map((call) => bodyOf(call).category),
+      ).toEqual(['OPERABILITY', 'HARVEST', 'FAILURE']);
+    });
+    const resultList = await screen.findByTestId('bulk-result');
+    expect(within(resultList).getByTestId('bulk-result-OPERABILITY').textContent).toContain(
+      '保存できませんでした。理由: 同じ計測日時の入力が、すでにあります',
+    );
+    expect(within(resultList).getByTestId('bulk-result-HARVEST').textContent).toContain(
+      '保存しました',
+    );
+    expect(within(resultList).getByTestId('bulk-result-FAILURE').textContent).toContain(
+      '保存しました',
+    );
+    expect(screen.getByRole('alert').textContent).toContain('一部のカテゴリを保存できませんでした');
+    // 保存済みの結果（関連する観点のステータス）は、示す
+    expect(screen.getByTestId('entry-result')).toBeDefined();
+    // 保存済みのカテゴリは、入力欄から外し、失敗したカテゴリだけ残す。計測日時・設備は、そのまま
+    expect(sections()).toEqual(['操作情報', '稼働情報', 'ステータス', '安全情報', 'コスト情報']);
+    expect(screen.getByLabelText<HTMLInputElement>('操作時間（分）').value).toBe('30');
+    expect(screen.getByText('重複しています')).toBeDefined();
+    expect((field('計測日時') as HTMLInputElement).value).toBe('2026-10-09T11:00');
+    expect((field('対象の設備') as HTMLSelectElement).value).toBe('ROBOT-01');
+
+    // やり直し: 失敗したカテゴリだけ送る（保存済みの 2 つは、重複になるため、送らない）
+    failing.clear();
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await waitFor(() => {
+      expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(4);
+    });
+    expect(bodyOf(callsOf(calls, 'POST', '/manual-entries')[3]).category).toBe('OPERABILITY');
+    // すべて成功: フォームを空にして、「すべて」の区画を、元に戻す
+    await waitFor(() => {
+      expect(sections()).toHaveLength(7);
+    });
+    expect(screen.queryByTestId('bulk-result')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('操作時間（分）').value).toBe('');
+  });
+
+  it('どのカテゴリも保存できなかったときは、その旨を示し、入力は、すべて残す', async () => {
+    await openRobot({
+      'POST /manual-entries': () => errorBody(500, 'INTERNAL_ERROR', '保存できませんでした'),
+    });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'どのカテゴリも保存できませんでした',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('操作時間（分）').value).toBe('30');
+    expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('2');
+    expect(sections()).toHaveLength(7);
+  });
+
+  it('保存済みのカテゴリを入力欄から外したあと、計測日時を変えると、元の区画に戻す', async () => {
+    const failing = new Set(['OPERABILITY']);
+    await openRobot({
+      'POST /manual-entries': (request) => {
+        const category = bodyOf(request).category as string;
+        return failing.has(category)
+          ? errorBody(500, 'INTERNAL_ERROR', '保存できませんでした')
+          : jsonResponse(savedFor(category, ['durability']), 201);
+      },
+    });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByTestId('bulk-result');
+    expect(sections()).toHaveLength(6);
+
+    fireEvent.change(field('計測日時'), { target: { value: '2026-10-09T12:00' } });
+
+    expect(sections()).toHaveLength(7);
+    expect(screen.queryByTestId('bulk-result')).toBeNull();
+  });
+
+  it('カテゴリを 1 つ選ぶと、そのカテゴリの項目だけを示す（従来どおり、1 カテゴリ分を保存する）。「すべて」に戻すと、区画に分けて示す', async () => {
+    const { calls } = await openRobot({
+      'POST /manual-entries': () => jsonResponse(savedFor('FAILURE', ['durability']), 201),
+    });
+    fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+    expect(screen.queryByTestId('entry-category-FAILURE')).toBeNull();
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByTestId('entry-result');
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(1);
+
+    fireEvent.change(field('カテゴリ'), { target: { value: 'ALL' } });
+    expect(sections()).toHaveLength(7);
   });
 });

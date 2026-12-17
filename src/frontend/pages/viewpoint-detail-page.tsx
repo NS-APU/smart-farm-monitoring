@@ -1,6 +1,6 @@
 /**
  * SC-03 観点の詳細（UC-02・UC-03・UC-04。FR-5、FR-6.4、6.5、6.10）。
- * 診断結果（ステータス・診断メッセージ・推奨アクション・判定の対象期間）、根拠のメトリクス、判断基準、推移、元データを示す。
+ * 診断結果（ステータス・診断メッセージ・推奨アクション・判定の対象期間）、根拠のメトリクス、判断基準、推移を示す。
  * 期間は URL のクエリで保持する。視点（短期・長期）の切り替えはない（「現在」と「期間の評価」を、並べて示す。FR-5.6）。
  * 満足度は、専用の詳細（SC-04）へ移る。
  * 全画面のページ（`/viewpoints/:viewpointId`）と、ダッシュボードの右からのドロワー（`variant="drawer"`）の両方で使う。
@@ -21,7 +21,6 @@ import { HorizonControls } from '../components/horizon-controls.tsx';
 import { ViewpointIcon } from '../components/icon.tsx';
 import { MetricsTable } from '../components/metrics-table.tsx';
 import { NotApplicableNotice } from '../components/not-applicable-notice.tsx';
-import { SourceDataSection } from '../components/source-data-section.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { TrendSection } from '../components/trend-section.tsx';
 import { usePeriodSelection } from '../hooks/use-horizon-selection.ts';
@@ -57,9 +56,8 @@ export function ViewpointDetailView(props: {
   const Heading = isDrawer ? 'h2' : 'h1';
   const { api } = useAuth();
   const { selectedEquipmentId, equipmentError } = useAppState();
-  // 推移・元データの欄の開閉（既定は閉。期間・設備を切り替えて、欄が作り直されても、開いたままにする。SC-03-4）
+  // 推移の欄の開閉（既定は閉。期間・設備を切り替えて、欄が作り直されても、開いたままにする。SC-03-4）
   const [trendOpen, setTrendOpen] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(false);
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection(
     defaultPeriodDays(viewpointId),
   );
@@ -129,17 +127,6 @@ export function ViewpointDetailView(props: {
             onOpenChange={setTrendOpen}
           />
         )}
-        <SourceDataSection
-          open={sourceOpen}
-          onOpenChange={setSourceOpen}
-          equipmentId={loaded.equipmentId}
-          viewpointId={loaded.viewpointId}
-          period={
-            loaded.selected === null
-              ? null
-              : { from: loaded.selected.evaluatedFrom, to: loaded.selected.evaluatedTo }
-          }
-        />
         <CriteriaTable detail={loaded} />
       </>
     );
@@ -165,7 +152,7 @@ export function ViewpointDetailView(props: {
         </nav>
       )}
       <div className="page-head">
-        <Heading>
+        <Heading className="viewpoint-heading">
           {viewpointMeta === undefined || (detail.data === undefined && !isNotApplicable) ? null : (
             <ViewpointIcon viewpointId={viewpointMeta.id} size={22} />
           )}

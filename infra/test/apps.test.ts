@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type App, type Stack } from 'aws-cdk-lib';
+import { type App, Stack } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEvaluationApp, createGithubOidcApp } from '../lib/apps.ts';
@@ -27,6 +27,14 @@ function stackNames(app: App): string[] {
   return app.node.children.map((child) => child.node.id).sort();
 }
 
+function stackOf(app: App, id: string): Stack {
+  const child = app.node.findChild(id);
+  if (!Stack.isStack(child)) {
+    throw new Error(`スタックではありません: ${id}`);
+  }
+  return child;
+}
+
 describe('CDK アプリの組み立て', () => {
   it('評価環境: 設定がなければ、データ・ファイルサーバー・評価環境のスタックだけを作る（アカウントに依存しない）', () => {
     const app = createEvaluationApp({}, assets());
@@ -35,7 +43,7 @@ describe('CDK アプリの組み立て', () => {
 
   it('評価環境: ログインの失敗の制限（SFM_LOGIN_FAILURE_LIMIT・SFM_LOGIN_FAILURE_WINDOW_MINUTES）を、API の Lambda の環境変数に渡す。指定しなければ、5 回 / 15 分', () => {
     const variablesOf = (app: App): Record<string, unknown> => {
-      const stack = app.node.findChild('SfmEvaluation') as Stack;
+      const stack = stackOf(app, 'SfmEvaluation');
       const functions = Object.values(
         Template.fromStack(stack).findResources('AWS::Lambda::Function') as Record<
           string,
@@ -68,7 +76,7 @@ describe('CDK アプリの組み立て', () => {
 
   it('評価環境: Web Push の実配信（SFM_WEB_PUSH_PUBLIC_KEY・SFM_WEB_PUSH_SUBJECT）を、API・ジョブの両方の Lambda の環境変数に渡す。指定しなければ、渡さない（ダミー）', () => {
     const variablesOf = (app: App): Record<string, unknown>[] => {
-      const stack = app.node.findChild('SfmEvaluation') as Stack;
+      const stack = stackOf(app, 'SfmEvaluation');
       return Object.values(
         Template.fromStack(stack).findResources('AWS::Lambda::Function') as Record<
           string,
@@ -228,7 +236,7 @@ describe('CDK アプリの組み立て', () => {
 
   it('秘密情報（パラメータストア）のパスの接頭辞は、サイトの環境ごとに分ける（開発 /sfm/development/・本番 /sfm/production/）。Lambda の環境変数と、IAM のリソースに入る', () => {
     const resourcesOf = (app: App, stackName: string) =>
-      Template.fromStack(app.node.findChild(stackName) as Stack).toJSON().Resources as Record<
+      Template.fromStack(stackOf(app, stackName)).toJSON().Resources as Record<
         string,
         { Type: string; Properties: Record<string, unknown> }
       >;
@@ -263,7 +271,7 @@ describe('CDK アプリの組み立て', () => {
 
   it('ファイルサーバー（ADR-0027）: 評価環境とは別のスタックで、環境ごとに作る。本番サイトだけ、削除の保護がある。同時実行数の上限（SFM_FILE_SERVER_RESERVED_CONCURRENCY）を、関数に渡す', () => {
     const fileServerOf = (env: Record<string, string>, name: string) => {
-      const stack = createEvaluationApp(env, assets()).node.findChild(name) as Stack;
+      const stack = stackOf(createEvaluationApp(env, assets()), name);
       return { stack, template: Template.fromStack(stack) };
     };
 
@@ -288,7 +296,7 @@ describe('CDK アプリの組み立て', () => {
   it('画面から置くファイルの保管先: 開発・本番とも、評価環境の API の Lambda に、そのサイトのファイルサーバーのバケットを渡す（環境変数と、PutObject の権限）。評価環境が、ファイルサーバーに依存する', () => {
     const apiOf = (env: Record<string, string>, evaluationName: string) => {
       const app = createEvaluationApp(env, assets());
-      const stack = app.node.findChild(evaluationName) as Stack;
+      const stack = stackOf(app, evaluationName);
       const json = Template.fromStack(stack).toJSON() as {
         Resources: Record<string, { Type: string; Properties: Record<string, unknown> }>;
       };
@@ -316,7 +324,7 @@ describe('CDK アプリの組み立て', () => {
 
   it('ファイルサーバーは、評価環境のスタックに含まれない（評価環境を作り直しても、URL・ファイルが変わらない）', () => {
     const app = createEvaluationApp({}, assets());
-    const evaluation = Template.fromStack(app.node.findChild('SfmEvaluation') as Stack).toJSON();
+    const evaluation = Template.fromStack(stackOf(app, 'SfmEvaluation')).toJSON();
 
     expect(JSON.stringify(evaluation)).not.toContain('hosted-file-server');
     expect(JSON.stringify(evaluation)).not.toContain('HostedFileServer');

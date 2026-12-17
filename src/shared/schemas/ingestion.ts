@@ -50,7 +50,7 @@ export function defaultHttpPort(protocol: FileServerProtocol): number {
   return protocol === 'HTTPS' ? 443 : 80;
 }
 
-const PORT_MESSAGE = 'ポート番号は、1〜65535 の数字で指定してください';
+const PORT_MESSAGE = 'ポート番号は、1〜65535 の数字で指定してください。';
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -87,14 +87,14 @@ const HostSchema = z
   .toLowerCase()
   .refine(
     isValidHost,
-    '接続先のホスト名は、FQDN・IPv4・[IPv6] で指定してください（スキーム・ポート・パスは含めません）',
+    '接続先のホスト名は、FQDN・IPv4・[IPv6] で指定してください（スキーム・ポート・パスは含めません）。',
   );
 
 const ApiKeyHeaderNameSchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'ヘッダー名は、英数字・_・- の 64 文字以内で指定してください')
-  .refine((name) => !RESERVED_HEADER_NAMES.has(name.toLowerCase()), 'このヘッダー名は使えません');
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'ヘッダー名は、英数字・_・- の 64 文字以内で指定してください。')
+  .refine((name) => !RESERVED_HEADER_NAMES.has(name.toLowerCase()), 'このヘッダー名は使えません。');
 
 /**
  * ファイルサーバーの接続設定（ADR-0022）。認証情報の値（パスワード・トークン・API キー）は持たない。
@@ -144,10 +144,9 @@ export const IngestionSourceSchema = z.object({
   /** 解釈に使う FormatProfile の識別子。 */
   profileId: z.string().min(1),
   /**
-   * 取得間隔は、設備ごとの設定（Equipment.intervalMinutes）。以前に保存された取り込み元ごとの取得間隔は、
-   * 読み込むときに無視する（移行しない）。
+   * 取得間隔・自動取り込みの有効／無効は、設備ごとの設定（Equipment.intervalMinutes・autoIngestEnabled。ADR-0031）。
+   * 以前に保存された取り込み元ごとの値は、読み込むときに無視する（移行しない）。
    */
-  isEnabled: z.boolean(),
 });
 export type IngestionSource = z.infer<typeof IngestionSourceSchema>;
 
@@ -231,18 +230,6 @@ export const FederationItemSchema = z.object({
 });
 export type FederationItem = z.infer<typeof FederationItemSchema>;
 
-/** 取り込み元の設定の変更（有効／無効。FR-1.4）。接続は設備ごと、取得間隔も設備ごと。 */
-export const IngestionSourceUpdateSchema = z.object({
-  sourceId: z.string().min(1).max(100),
-  isEnabled: z.boolean(),
-});
-export type IngestionSourceUpdate = z.infer<typeof IngestionSourceUpdateSchema>;
-
-export const IngestionSettingsUpdateRequestSchema = z.object({
-  sources: z.array(IngestionSourceUpdateSchema).min(1),
-});
-export type IngestionSettingsUpdateRequest = z.infer<typeof IngestionSettingsUpdateRequestSchema>;
-
 /** 制御文字（0x00〜0x1f・0x7f）を含むか。 */
 function hasControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -256,14 +243,15 @@ function hasControlCharacter(value: string): boolean {
 
 /** トークン・API キーの値にできる文字（表示できる ASCII。空白・改行・日本語を含めない。ヘッダーの注入を避ける）。 */
 const SECRET_TOKEN_PATTERN = /^[\x21-\x7e]+$/;
-const SECRET_TOKEN_MESSAGE = '英数字と記号だけで入力してください（空白・改行・日本語は使えません）';
+const SECRET_TOKEN_MESSAGE =
+  '英数字と記号だけで入力してください（空白・改行・日本語は使えません）。';
 
 function secretTokenSchema(requiredMessage: string) {
   return z
     .string()
     .trim()
     .min(1, requiredMessage)
-    .max(2000, '2000文字以内で入力してください')
+    .max(2000, '2000文字以内で入力してください。')
     .regex(SECRET_TOKEN_PATTERN, SECRET_TOKEN_MESSAGE);
 }
 
@@ -276,22 +264,22 @@ export const IngestionCredentialsInputSchema = z.discriminatedUnion('authMethod'
     authMethod: z.literal('BASIC'),
     username: z
       .string()
-      .min(1, 'ユーザー名を入力してください')
-      .max(200, 'ユーザー名は200文字以内で入力してください')
-      .refine((value) => !value.includes(':'), 'ユーザー名に : は使えません')
-      .refine((value) => !hasControlCharacter(value), 'ユーザー名に制御文字は使えません'),
+      .min(1, 'ユーザー名を入力してください。')
+      .max(200, 'ユーザー名は200文字以内で入力してください。')
+      .refine((value) => !value.includes(':'), 'ユーザー名に : は使えません。')
+      .refine((value) => !hasControlCharacter(value), 'ユーザー名に制御文字は使えません。'),
     password: z
       .string()
-      .min(1, 'パスワードを入力してください')
-      .max(1000, 'パスワードは1000文字以内で入力してください'),
+      .min(1, 'パスワードを入力してください。')
+      .max(1000, 'パスワードは1000文字以内で入力してください。'),
   }),
   z.object({
     authMethod: z.literal('BEARER'),
-    token: secretTokenSchema('トークンを入力してください'),
+    token: secretTokenSchema('トークンを入力してください。'),
   }),
   z.object({
     authMethod: z.literal('API_KEY'),
-    apiKey: secretTokenSchema('API キーを入力してください'),
+    apiKey: secretTokenSchema('API キーを入力してください。'),
   }),
 ]);
 export type IngestionCredentialsInput = z.infer<typeof IngestionCredentialsInputSchema>;
@@ -319,6 +307,10 @@ export const EquipmentIngestionStatusSchema = z.object({
    * （ダッシュボードと同じ基準。ADR-0016 の D-12）。画面は、最後にデータが取れた日時から、この分数を超えていれば「停止中」にする。
    */
   staleThresholdMinutes: z.number().positive().optional(),
+  /** 自動取り込みを有効にするか（Equipment.autoIngestEnabled。省略は有効。ADR-0031）。 */
+  autoIngestEnabled: z.boolean(),
+  /** 取得間隔（分）の指定（Equipment.intervalMinutes）。省略は、種別ごとの既定。 */
+  intervalMinutes: z.number().int().positive().optional(),
   /** 設備の認証情報の状態（接続が未設定、または、認証方式が「なし」なら、不要）。値は含めない。 */
   credentials: IngestionCredentialStatusSchema.default({ state: 'NOT_REQUIRED' }),
   lastStartedAt: IsoDateTimeSchema.nullable(),
@@ -396,6 +388,15 @@ export const SourceFilePlacedSchema = SourceFileInspectionSchema.extend({
   placedAt: IsoDateTimeSchema,
 });
 export type SourceFilePlaced = z.infer<typeof SourceFilePlacedSchema>;
+
+/**
+ * 取り込みの即時実行の本文（`POST /ingestion/{sourceId}/run`）。本文は省略できる。
+ * `equipmentId` を指定すると、その設備のファイルだけを取り込む。省略すると、取り込み元全体。
+ */
+export const IngestionRunRequestSchema = z.object({
+  equipmentId: EquipmentIdSchema.optional(),
+});
+export type IngestionRunRequest = z.infer<typeof IngestionRunRequestSchema>;
 
 export const IngestionRunResponseSchema = z.object({
   sourceId: z.string(),

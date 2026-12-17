@@ -104,7 +104,7 @@ test.describe('基本フロー: 判断基準に照らして判定し、注意・
     await expect(sensor).toContainText('状態の悪化');
     await expect(sensor.locator('.status-badge')).toContainText('異常');
     await expect(sensor).toContainText('【異常】環境適応性（環境センサー1）［現在］');
-    await expect(sensor).toContainText('温度 40.0℃（異常）、湿度 60.0%（正常）');
+    await expect(sensor).toContainText('原因: 温度 40.0℃（異常）。湿度 60.0%（正常）');
     await expect(sensor).toHaveAttribute('data-read-state', 'UNREAD');
     await expect(unreadBadge(page)).not.toHaveText('0');
     await shot(page, testInfo, 'uc10-notifications');
@@ -701,7 +701,7 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
 });
 
 test.describe('事後条件: 異常・注意の発生が記録されている', () => {
-  test('注意・異常になった時刻とステータスが、観点の詳細（SC-03）のステータスの推移に記録される', async ({
+  test('注意・異常になった時刻とステータスが、観点の詳細（SC-03）の評価の推移に記録される', async ({
     page,
     request,
   }, testInfo) => {
@@ -716,12 +716,8 @@ test.describe('事後条件: 異常・注意の発生が記録されている', 
     const history = page.getByTestId('status-history');
     await expect(history).toBeVisible();
     await expect(history.locator('.status-segment')).toHaveText(['注意', '異常']);
-    const items = history.locator('ol li');
-    await expect(items).toHaveCount(2);
-    await expect(items.nth(0)).toContainText('2026/10/09 12:00:00');
-    await expect(items.nth(0)).toContainText('注意');
-    await expect(items.nth(1)).toContainText('2026/10/09 12:30:00');
-    await expect(items.nth(1)).toContainText('異常');
+    // 変化の一覧（値の履歴）は、示さない（帯から読み取れる）
+    await expect(history.locator('ol')).toHaveCount(0);
     await history.scrollIntoViewIfNeeded();
     await shot(page, testInfo, 'uc10-status-history');
   });
