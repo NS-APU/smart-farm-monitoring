@@ -700,7 +700,7 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T01:00:00Z',
+      observedAt: '2026-10-09T01:00:00.000Z',
       fields: {
         harvestCount: 12,
         harvestSecondsPerFruit: 45,
@@ -749,7 +749,7 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T01:30:00Z',
+      observedAt: '2026-10-09T01:30:00.000Z',
       fields: {
         temperatureCelsius: null,
         humidityPercent: 59,
@@ -816,11 +816,25 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
       ['秒のない日時も', '2026-10-09T10:00', '2026-10-09T01:00:00.000Z'],
       ['小数秒つきも', '2026-10-09T10:00:00.5', '2026-10-09T01:00:00.500Z'],
       ['日付をまたぐ変換も', '2026-10-09T08:30:00', '2026-10-08T23:30:00.000Z'],
-      ['Z つきは、そのまま', '2026-10-09T01:00:00Z', '2026-10-09T01:00:00Z'],
       [
-        'オフセットつきは、そのまま（空白区切りは T にする）',
+        'Z つきは、UTC の ISO 8601 形式にそろえて',
+        '2026-10-09T01:00:00Z',
+        '2026-10-09T01:00:00.000Z',
+      ],
+      [
+        'オフセットつきは、UTC にそろえて（空白区切りは T として）',
         '2026-10-09 10:00:00+09:00',
-        '2026-10-09T10:00:00+09:00',
+        '2026-10-09T01:00:00.000Z',
+      ],
+      [
+        'マイナスのオフセットも、UTC にそろえて',
+        '2026-10-09T10:00:00-05:00',
+        '2026-10-09T15:00:00.000Z',
+      ],
+      [
+        'タイムゾーンつきの小数秒（4 桁以上）も',
+        '2026-10-09T10:00:00.1234+09:00',
+        '2026-10-09T01:00:00.123Z',
       ],
     ])('%s解釈する', (_name, text, expected) => {
       expect(observedAtOf(text)).toBe(expected);
