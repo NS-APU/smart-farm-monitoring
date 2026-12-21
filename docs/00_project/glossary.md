@@ -19,6 +19,7 @@
 | 現在 | 短期視点 | 重点 2 観点（収穫速度・環境適応性）だけが持つ評価。基準は最新の値（古さの上限を超えた値も、本日の記録なら判定し、古いデータとして示す）。「直近 24 時間」とは別 | [evaluation.md](../10_design/viewpoint/evaluation.md) 5 章 |
 | 期間の評価 | 長期視点 | 選んだ期間（既定は直近 30 日）の集計値による評価。10 観点すべてが持つ | [evaluation.md](../10_design/viewpoint/evaluation.md) 5 章 |
 | 重点 2 観点 | - | 収穫速度・環境適応性。「現在」の評価を持ち、ダッシュボードの推奨アクションの帯の対象になる。ほかの 8 観点（収穫精度を含む）は、「期間の評価」だけを持つ | [evaluation.md](../10_design/viewpoint/evaluation.md) 5 章 |
+| 故障 | - | ロボットの機能が停止し、復旧の作業が必要になった出来事。復旧の作業が要らない軽微なエラーは、故障に数えない。手動入力の故障回数は、1つの出来事を1件として数える | [functional-specification.md](../10_design/functions/functional-specification.md) SC-06 |
 | 平均故障間隔 | MTBF | 故障から次の故障までの平均時間。ロボット運用の信頼性を示す指標 | [project-overview.md](./project-overview.md) |
 | 平均修復時間 | MTTR | 故障から復旧までにかかる平均時間。復旧のしやすさを示す指標 | [project-overview.md](./project-overview.md) |
 | 経済生産性 | EconomicProductivity | 運用コストに対する収穫の成果の比（無次元）。（収穫成功率 × 収穫速度 × 可用率）÷ 運用コスト。コスト効率の観点の判定に使う | [robot-health.md](../10_design/viewpoint/robot-health.md) |

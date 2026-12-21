@@ -309,10 +309,11 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-help-dictionary-005 | 入力項目の説明（findItemHelp） | 説明のある項目は、すべて項目カタログにあり、手動入力で入力できる |
 | U-help-dictionary-006 | 入力項目の説明（findItemHelp） | 環境の項目・1 果実あたりの収穫時間は、意味と入力例を持つ。入力例は、保存できる範囲に収まる |
 | U-help-dictionary-007 | 入力項目の説明（findItemHelp） | ヒヤリハットの説明は、設計の定義（緊急停止を伴う出来事は、数えない）を使う |
-| U-help-dictionary-008 | 入力項目の説明（findItemHelp） | D-20（コスト 4 項目の単位）・D-21（復旧時間）・D-22（操作性）の項目には、説明を付けない |
-| U-help-dictionary-009 | 入力項目の説明（findItemHelp） | D-26 の合計の項目（自動取り込みの 5 項目）は、値の意味（今日これまでの累計）と、自動取り込みの値がある期間の扱いを説明する |
-| U-help-dictionary-010 | 入力項目の説明（findItemHelp） | 満足度の項目・未定義の項目には、説明がない |
-| U-help-dictionary-011 | カテゴリの説明（CATEGORY_HELP。data-dictionary.md 4 章） | すべてのカテゴリに、説明がある |
+| U-help-dictionary-008 | 入力項目の説明（findItemHelp） | 故障回数の説明は、故障の定義（復旧の作業が必要になった出来事）と、軽微なエラーを数えないこと・1 件の数え方・用途（メンテナンス性の評価）を示す |
+| U-help-dictionary-009 | 入力項目の説明（findItemHelp） | D-20（コスト 4 項目の単位）・D-21（復旧に要した時間）・D-22（操作性）の項目には、説明を付けない（故障回数は、故障の定義の説明がある） |
+| U-help-dictionary-010 | 入力項目の説明（findItemHelp） | D-26 の合計の項目（自動取り込みの 5 項目）は、値の意味（今日これまでの累計）と、自動取り込みの値がある期間の扱いを説明する |
+| U-help-dictionary-011 | 入力項目の説明（findItemHelp） | 満足度の項目・未定義の項目には、説明がない |
+| U-help-dictionary-012 | カテゴリの説明（CATEGORY_HELP。data-dictionary.md 4 章） | すべてのカテゴリに、説明がある |
 
 ## `tests/unit/shared/ingestion-credentials-input.test.ts`
 
