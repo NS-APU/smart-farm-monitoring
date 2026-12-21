@@ -108,9 +108,12 @@ function parseJson(config: FormatProfileConfig, content: string): ParsedFile {
   }
   const timestamp = document[config.layout.timestampField];
   const fields: Record<string, unknown> = {};
+  const missingFields: string[] = [];
   for (const { source, itemKey } of config.fields) {
     const value = document[source];
-    if (value !== undefined) {
+    if (value === undefined) {
+      missingFields.push(itemKey);
+    } else {
       fields[itemKey] = value;
     }
   }
@@ -128,7 +131,11 @@ function parseJson(config: FormatProfileConfig, content: string): ParsedFile {
   if (!hasFields) {
     throw new FormatError('項目名が仕様と異なります');
   }
-  return { record: { observedAt, fields }, rejectedCount: 0 };
+  return {
+    record: { observedAt, fields },
+    rejectedCount: 0,
+    ...(missingFields.length > 0 ? { missingFields } : {}),
+  };
 }
 
 export function createDeclarativeProfile(rawConfig: unknown): FormatProfile {

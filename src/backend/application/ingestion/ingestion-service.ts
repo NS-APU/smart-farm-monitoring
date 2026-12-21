@@ -81,6 +81,8 @@ interface Tally {
   recordCount: number;
   rejectedCount: number;
   failedFiles: number;
+  /** 設定したが、ファイルに見つからなかった項目の識別子（取り込みログの「エラー内容」に、項目名だけを残す）。 */
+  missingFields: Set<string>;
 }
 
 const emptyTally = (): Tally => ({
@@ -88,7 +90,23 @@ const emptyTally = (): Tally => ({
   recordCount: 0,
   rejectedCount: 0,
   failedFiles: 0,
+  missingFields: new Set(),
 });
+
+/**
+ * 取り込みログの「エラー内容」。取り込めなかったファイルの件数と、設定した項目で、ファイルに見つからなかったもの（項目名だけ。値は含めない）。
+ * どちらもなければ、なし（従来のログと同じ）。結果（成功・一部成功・失敗）は、項目の欠落では変えない。
+ */
+function tallyErrorMessage(tally: Tally): string | undefined {
+  const parts: string[] = [];
+  if (tally.failedFiles > 0) {
+    parts.push(`${String(tally.failedFiles)}件のファイルを取り込めませんでした`);
+  }
+  if (tally.missingFields.size > 0) {
+    parts.push(`設定した項目がファイルに見つかりません: ${[...tally.missingFields].join(', ')}`);
+  }
+  return parts.length === 0 ? undefined : parts.join('。');
+}
 
 /**
  * 取り込みの実行結果。API の応答（IngestionRunResponse）と同じ形。
@@ -197,6 +215,8 @@ interface FileOutcome {
   readonly facilities: readonly FacilityIngestion[];
   /** 新しく保存した「不正」の観測値のうち、定義にないステータスコードの値の、コード値ごとの件数（SC-12-5）。 */
   readonly unregisteredStatusCodes: ReadonlyMap<string, number>;
+  /** 設定したが、ファイルに見つからなかった項目の識別子（値は含めない）。 */
+  readonly missingFields: readonly string[];
 }
 
 function failedOutcome(
@@ -216,6 +236,7 @@ function failedOutcome(
     rejectedByEquipment: new Map(),
     unlinkedRejected: rejectedCount,
     unregisteredStatusCodes: new Map(),
+    missingFields: [],
     facilities: failedFacilityIds.map((facilityId) => ({
       facilityId,
       result: 'FAILURE',
@@ -407,8 +428,10 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     rejectedCount: number;
     unlinkedRejected: number;
     itemRejected: Map<EquipmentId, number>;
+    missingFields: readonly string[];
   } {
     const parsed = profile.parse(content);
+    const missingFields = parsed.missingFields ?? [];
     const observations: Observation[] = [];
     let rejectedCount = parsed.rejectedCount;
     let unlinkedRejected = parsed.rejectedCount;
@@ -419,7 +442,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       if (equipmentId === undefined || Number.isNaN(observedAtMs)) {
         rejectedCount += 1;
         unlinkedRejected += 1;
-        return { observations, rejectedCount, unlinkedRejected, itemRejected };
+        return { observations, rejectedCount, unlinkedRejected, itemRejected, missingFields };
       }
       const observedAt = new Date(observedAtMs);
       for (const [itemKey, rawValue] of Object.entries(record.fields)) {
@@ -455,7 +478,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         });
       }
     }
-    return { observations, rejectedCount, unlinkedRejected, itemRejected };
+    return { observations, rejectedCount, unlinkedRejected, itemRejected, missingFields };
   }
 
   async function loadStatusCodes(): Promise<StatusCodeMap> {
@@ -628,6 +651,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         unlinkedRejected: parsed.unlinkedRejected,
         facilities: facilityResultsOf(observations, equipmentIndex),
         unregisteredStatusCodes: countUnregisteredStatusCodes(observations, statusCodes),
+        missingFields: parsed.missingFields,
       };
     } catch (error) {
       if (!(error instanceof FormatError)) {
@@ -723,6 +747,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         tally.rejectedCount +=
           (outcome.rejectedByEquipment.get(owner) ?? 0) + outcome.unlinkedRejected;
         tally.failedFiles += outcome.failed ? 1 : 0;
+        addMissing(tally, outcome);
         continue;
       }
       // 記録を保存した設備が 1 つだけのファイルは、結びつかない記録（解釈できない行など）も、その設備のログに数える
@@ -734,6 +759,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         tally.filesProcessed += 1;
         tally.recordCount += outcome.savedByEquipment.get(equipmentId) ?? 0;
         tally.rejectedCount += outcome.rejectedByEquipment.get(equipmentId) ?? 0;
+        addMissing(tally, outcome);
         if (soleHasData) {
           tally.rejectedCount += outcome.unlinkedRejected;
         }
@@ -742,6 +768,9 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         continue;
       }
       if (outcome.failed || outcome.unlinkedRejected > 0) {
+        if (involved.size === 0) {
+          addMissing(unlinked, outcome);
+        }
         unlinked.filesProcessed += 1;
         unlinked.rejectedCount += outcome.unlinkedRejected;
         unlinked.failedFiles += outcome.failed ? 1 : 0;
@@ -755,6 +784,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       unlinked,
       unlinkedFacilities: mergeFacilities(unlinkedFacilities),
     };
+  }
+
+  function addMissing(tally: Tally, outcome: FileOutcome): void {
+    for (const itemKey of outcome.missingFields) {
+      tally.missingFields.add(itemKey);
+    }
   }
 
   /**
@@ -781,9 +816,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         recordCount: tally.recordCount,
         rejectedCount: tally.rejectedCount,
         attempts,
-        ...(tally.failedFiles > 0
-          ? { errorMessage: `${String(tally.failedFiles)}件のファイルを取り込めませんでした` }
-          : {}),
+        ...omitUndefined({ errorMessage: tallyErrorMessage(tally) }),
         ...(facilityId === undefined
           ? {}
           : {
@@ -806,9 +839,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         recordCount: 0,
         rejectedCount: unlinked.rejectedCount,
         attempts,
-        ...(unlinked.failedFiles > 0
-          ? { errorMessage: `${String(unlinked.failedFiles)}件のファイルを取り込めませんでした` }
-          : {}),
+        ...omitUndefined({ errorMessage: tallyErrorMessage(unlinked) }),
         facilities: attribution.unlinkedFacilities,
       });
     }

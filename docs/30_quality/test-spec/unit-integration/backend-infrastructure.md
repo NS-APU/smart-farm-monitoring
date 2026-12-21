@@ -175,6 +175,10 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-adapters-093 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | JSON: 設定した項目が 1 つも読み取れなければ（項目名が変わった）、形式違いにする |
 | U-adapters-094 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | JSON: 一部の項目だけがあるファイルは、読める |
 | U-adapters-095 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | 環境センサー: 設定した項目が 1 つも読み取れなければ（項目名が変わった）、形式違いにする |
+| U-adapters-096 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | すべて見つかれば、missingFields は持たない | `robot/robot-sample-001.json` を読む。`missingFields` が undefined。 |
+| U-adapters-097 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 一部だけ見つからなければ、その項目の識別子（itemKey）を、設定の順に返す。値は含めない | ロボットの `harvestCount` だけのファイルを読む。`record.fields` が `{harvestCount: 12}`、`missingFields` が、残り 6 項目の itemKey（設定の順）。 |
+| U-adapters-098 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 値が null の項目は、見つかったものとして扱う（欠損は、取り込みの検証で扱う） | 環境センサーの `temperature` が null のファイルを読む。`missingFields` が、湿度・照度・CO2 の itemKey のみ。 |
+| U-adapters-099 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 全項目が見つからなければ、従来どおり形式違い（項目名が仕様と異なる）として扱う | ロボットの項目が 1 つもないファイルを読む。FormatError を投げる。 |
 
 ## `tests/unit/backend/infrastructure/address-guard.test.ts`
 

@@ -174,6 +174,35 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     });
   });
 
+  it('設定した項目の一部がファイルに見つからなければ、結果は成功のまま、取り込みログのエラー内容に、項目名だけを残す', async () => {
+    const context = await setup();
+    await context.files.placeFile(
+      'robot',
+      'latest.json',
+      '{"timestamp":"2026-10-09T01:00:00Z","harvestCount":98765,"statusCode":"HARVESTING"}',
+    );
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]).toMatchObject({ result: 'SUCCESS', recordCount: 2, rejectedCount: 0 });
+    const message = logs.items[0]?.errorMessage ?? '';
+    expect(message).toBe(
+      '設定した項目がファイルに見つかりません: harvestSecondsPerFruit, operatingHours, standbyHours, harvestOperatingHours, travelStoppedHours',
+    );
+    expect(message).not.toContain('98765');
+  });
+
+  it('設定した項目がすべてファイルにあれば、取り込みログのエラー内容は、なし', async () => {
+    const context = await setup();
+    await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]?.errorMessage).toBeUndefined();
+  });
+
   it('同じファイルを、重複して取り込まない', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');

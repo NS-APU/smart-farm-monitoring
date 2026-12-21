@@ -25,6 +25,11 @@ export interface ParsedFile {
   readonly record: ParsedRecord | undefined;
   /** 読み取れなかった記録の数（0 または 1。計測日時がない・読めない。FR-1.6）。 */
   readonly rejectedCount: number;
+  /**
+   * 設定した項目のうち、ファイルに見つからなかったものの識別子（itemKey）。設定の順。1 つもなければ、持たない。
+   * 値は含めない。ファイルの項目名の変更・欠落を、運用で気づけるようにする（全項目が見つからない場合は、FormatError）。
+   */
+  readonly missingFields?: readonly string[];
 }
 
 /** ファイル全体が仕様と異なり、読み取れない（形式違い）。 */

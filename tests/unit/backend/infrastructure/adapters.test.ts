@@ -792,6 +792,40 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
     expect(() => sensor.parse(content)).toThrow(FormatError);
   });
 
+  describe('設定した項目のうち、ファイルに見つからなかったもの（missingFields）', () => {
+    it('すべて見つかれば、missingFields は持たない', () => {
+      const parsed = robot.parse(fixture('robot/robot-sample-001.json'));
+
+      expect(parsed.missingFields).toBeUndefined();
+    });
+
+    it('一部だけ見つからなければ、その項目の識別子（itemKey）を、設定の順に返す。値は含めない', () => {
+      const parsed = robot.parse('{"timestamp":"2026-10-09T01:00:00Z","harvestCount":12}');
+
+      expect(parsed.record?.fields).toEqual({ harvestCount: 12 });
+      expect(parsed.missingFields).toEqual([
+        'harvestSecondsPerFruit',
+        'operatingHours',
+        'standbyHours',
+        'harvestOperatingHours',
+        'travelStoppedHours',
+        'statusCode',
+      ]);
+    });
+
+    it('値が null の項目は、見つかったものとして扱う（欠損は、取り込みの検証で扱う）', () => {
+      const parsed = sensor.parse('{"timestamp":"2026-10-09T01:00:00Z","temperature":null}');
+
+      expect(parsed.missingFields).toEqual(['humidityPercent', 'illuminanceLux', 'co2Ppm']);
+    });
+
+    it('全項目が見つからなければ、従来どおり形式違い（項目名が仕様と異なる）として扱う', () => {
+      expect(() => robot.parse('{"timestamp":"2026-10-09T01:00:00Z","other":1}')).toThrow(
+        FormatError,
+      );
+    });
+  });
+
   it('環境センサー: ファイルにない項目は、含めない', () => {
     const parsed = sensor.parse('{"timestamp":"2026-10-09T01:00:00Z","temperature":20}');
 
