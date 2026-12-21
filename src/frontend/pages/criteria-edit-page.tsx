@@ -13,6 +13,7 @@
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
+import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import {
   CriteriaUpdateRequestSchema,
@@ -21,6 +22,7 @@ import {
   PERCENT_MIN,
   type Criterion,
   type CriteriaPreviewResponse,
+  type CriteriaUpdateRequest,
   type CriteriaView,
 } from '@smart-farm/shared/schemas/criteria';
 import { MS_PER_HOUR } from '@smart-farm/shared/time';
@@ -132,8 +134,13 @@ function defaultThresholdOf(
 }
 
 /** 入力途中の値から、保存・影響の確認の要求を組み立てて検証する（同じ検証・同じエラーのメッセージ）。 */
-function requestOf(rows: readonly Row[]) {
-  return CriteriaUpdateRequestSchema.safeParse({
+function requestOf(
+  rows: readonly Row[],
+  viewpointId: CriteriaView['viewpointId'],
+):
+  | { readonly success: true; readonly data: CriteriaUpdateRequest }
+  | { readonly success: false; readonly errors: Readonly<Record<string, string>> } {
+  const parsed = CriteriaUpdateRequestSchema.safeParse({
     criteria: rows.map((row) => ({
       indicator: row.indicator,
       kind: row.kind,
@@ -143,6 +150,19 @@ function requestOf(rows: readonly Row[]) {
       ),
     })),
   });
+  if (!parsed.success) {
+    return { success: false, errors: fieldErrorsOfZod(parsed.error) };
+  }
+  // 指標の構成（重複・観点との対応・不足）は、API と同じ検証（共通）
+  const violations = findIndicatorViolations(viewpointId, parsed.data);
+  if (violations.length > 0) {
+    const errors: Record<string, string> = {};
+    for (const { name, message } of violations) {
+      errors[name] ??= message;
+    }
+    return { success: false, errors };
+  }
+  return { success: true, data: parsed.data };
 }
 
 interface EditorProps {
@@ -174,9 +194,9 @@ function CriteriaEditor(props: EditorProps): ReactNode {
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
-    const parsed = requestOf(rows);
+    const parsed = requestOf(rows, props.criteria.viewpointId);
     if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
+      setClientErrors(parsed.errors);
       return;
     }
     setClientErrors({});
@@ -195,9 +215,9 @@ function CriteriaEditor(props: EditorProps): ReactNode {
 
   async function handlePreview(): Promise<void> {
     setImpact(undefined);
-    const parsed = requestOf(rows);
+    const parsed = requestOf(rows, props.criteria.viewpointId);
     if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
+      setClientErrors(parsed.errors);
       return;
     }
     setClientErrors({});

@@ -862,7 +862,7 @@ sequenceDiagram
     PG->>PG: CriteriaUpdateRequestSchema で検証
     PG->>APP: POST /viewpoints/:id/criteria/preview<br>権限 criteria:edit 保存しない
     APP->>PV: preview(viewpointId, input, scope)<br>scope は閲覧範囲
-    PV->>PV: indicatorViolations<br>保存と同じ検証
+    PV->>PV: findIndicatorViolations<br>保存と同じ検証
     PV->>CS: getEffective で現在の基準
     PV->>ER: equipment.list<br>対象は 閲覧できる設備のうち この観点を持つもの
     PV->>ER: evaluations.listLatest 対象の設備ごとに並列<br>観測値は読まない
@@ -876,7 +876,7 @@ sequenceDiagram
     APP->>CA: get で現在の版を求め<br>assertIfMatch で If-Match と比較<br>なければ 428 不一致は 409 で保存しない
     APP->>APP: CriteriaUpdateRequestSchema で本文を検証<br>不備は VALIDATION_ERROR
     APP->>CA: update(viewpointId, input,<br>actor)
-    CA->>CA: indicatorViolations<br>指標は既定値と同じ構成 重複と不足は<br>VALIDATION_ERROR
+    CA->>CA: findIndicatorViolations<br>指標は既定値と同じ構成 重複と不足は<br>VALIDATION_ERROR
     CA->>CS: getEffective で before を取得
     CA->>REP: save 版 CUSTOM-n isDefault false<br>updatedAt updatedBy
     CA->>AU: record UPDATE before と after
