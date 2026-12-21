@@ -38,7 +38,11 @@ import { aggregateWorstSeries } from '../../domain/evaluation/worst-series.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { requireActiveEquipment } from '../equipment/require-active-equipment.ts';
 import type { CriteriaService } from '../evaluation/criteria-service.ts';
-import { memberEquipmentOf, resolveEvaluationScope } from '../evaluation/scope.ts';
+import {
+  coverageEquipmentOf,
+  memberEquipmentOf,
+  resolveEvaluationScope,
+} from '../evaluation/scope.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
@@ -68,7 +72,7 @@ export interface ViewpointQueryDeps {
     'equipment' | 'evaluations' | 'observations' | 'statusCodes'
   >;
   readonly criteria: CriteriaService;
-  readonly settings: Pick<AppSettings, 'defaultIngestionIntervalMinutes'>;
+  readonly settings: Pick<AppSettings, 'defaultIngestionIntervalMinutes' | 'staleAfterIntervals'>;
   readonly clock: ClockPort;
 }
 
@@ -208,7 +212,7 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
         timeZoneOffsetMinutes: JST_OFFSET_MINUTES,
       } satisfies Omit<
         SeriesInput,
-        'observations' | 'priorObservations' | 'expectedStreams' | 'criteria'
+        'observations' | 'priorObservations' | 'expectedStreams' | 'coverageEquipment' | 'criteria'
       >;
       // 最悪の設備は、評価と同じ判定後のステータスで選ぶ（設備が 2 つ以上のときだけ、判断基準を読む）
       const effectiveCriteria =
@@ -229,6 +233,11 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
                 ? priorObservations
                 : priorObservations.filter((item) => ids.has(item.equipmentId)),
             expectedStreams: scope.expectedStreams,
+            coverageEquipment: coverageEquipmentOf(
+              scope.equipment,
+              allEquipment,
+              settings.staleAfterIntervals,
+            ),
             ...(effectiveCriteria === undefined ? {} : { criteria: effectiveCriteria }),
           }),
         };

@@ -23,6 +23,7 @@ import {
   isCumulativeItem,
 } from '@smart-farm/shared/constants/items';
 import { STATUS_SEVERITY, type Horizon } from '@smart-farm/shared/constants/status';
+import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
@@ -35,6 +36,16 @@ import { isUsableQuality } from '../observation-quality.ts';
 export interface ExpectedStreams {
   readonly robot: boolean;
   readonly sensor: boolean;
+}
+
+/**
+ * データ活用度合いの、設備ごとの数え方（自動取り込みの入口の設備）。スロットの長さは、その設備の「データが古い」の基準（分）。
+ * 評価の範囲のロボット・環境センサーを 1 台ずつ並べる（ハウスは、配下の設備が並ぶ。ハウス自身は含めない）。
+ */
+export interface CoverageEquipment {
+  readonly equipmentId: EquipmentId;
+  readonly stream: 'robot' | 'sensor';
+  readonly slotMinutes: number;
 }
 
 /**
@@ -68,8 +79,16 @@ export interface AggregationInput {
   readonly knownAt?: Date;
   readonly statusCodes: ReadonlyMap<string, StatusCodeDefinition>;
   readonly expectedStreams: ExpectedStreams;
-  /** データ活用度合いの「期待される取得数」を数える間隔（分）。取り込み間隔の既定値を使う。 */
+  /**
+   * データ活用度合いの「期待される取得数」を数える間隔（分）。`coverageEquipment` がないときの、全設備共通の間隔（取り込み間隔の既定値）。
+   * 実際の評価・推移は、設備ごとの間隔（`coverageEquipment`）を渡し、この値は使わない。
+   */
   readonly coverageSlotMinutes: number;
+  /**
+   * データ活用度合いを、設備ごとの間隔で数える設備（ロボット・環境センサー）。取得数・全データ数を、設備ごとに求めて、入口ごとに合算する。
+   * 指定すると、`expectedStreams`・`coverageSlotMinutes` は、データ連携率に使わない（ここに並ぶ設備が、数える範囲）。
+   */
+  readonly coverageEquipment?: readonly CoverageEquipment[];
   /**
    * 累積の項目の基準にする、期間（from）より前の観測値（累積の項目だけが使われる。ほかの項目・期間内の観測値は無視する）。
    * 設備・項目・取得元ごとに、計測日時が最も新しい、使える観測値を、期間の直前の値にする（使う取得元の値だけを基準にする。D-26）。
@@ -539,10 +558,18 @@ function slotIndex(startMs: number, observedMs: number, slotMs: number, slotCoun
   return Math.min(slotCount - 1, Math.max(0, Math.floor((observedMs - startMs) / slotMs)));
 }
 
+interface CoverageEntry {
+  readonly stream: 'robot' | 'sensor';
+  readonly slotMs: number;
+  readonly slotCount: number;
+  readonly slots: Set<number>;
+}
+
 /**
  * データ活用度合いの入力（取得数・全データ数）。暫定の定義（operation-health.md 1 章）:
- * 期間を一定の間隔のスロットに区切り、データの入口（ロボット・環境センサー・手動入力）ごとに、
+ * 期間をスロットに区切り、データの入口（ロボット・環境センサー・手動入力）ごとに、
  * 値が1件以上あったスロットの数を「取得数」、スロットの総数を「全データ数」とする。
+ * ロボット・環境センサーは、設備ごとに、その設備の「データが古い」の基準の長さで区切り、設備ごとの数を、入口ごとに合算する。
  * 期間の開始は、最初の観測値の日時（データの取得が始まってから）。手動入力のスロットは1日。
  */
 function computeCoverage(
@@ -555,30 +582,64 @@ function computeCoverage(
   );
   const startMs = Math.max(input.from.getTime(), first);
   const spanMs = Math.max(0, input.to.getTime() - startMs);
-  const autoSlotMs = input.coverageSlotMinutes * MS_PER_MINUTE;
-  const autoSlotCount = Math.max(1, Math.ceil(spanMs / autoSlotMs));
   const manualSlotCount = Math.max(1, Math.ceil(spanMs / MS_PER_DAY));
-
-  const robotSlots = new Set<number>();
-  const sensorSlots = new Set<number>();
   const manualSlots = new Set<number>();
+
+  const entryOf = (stream: 'robot' | 'sensor', slotMinutes: number): CoverageEntry => ({
+    stream,
+    slotMs: slotMinutes * MS_PER_MINUTE,
+    slotCount: Math.max(1, Math.ceil(spanMs / (slotMinutes * MS_PER_MINUTE))),
+    slots: new Set<number>(),
+  });
+  // 設備ごと（`coverageEquipment` がないときは、入口ごとに 1 つ。全設備共通の間隔）の、数える単位
+  const entries = new Map<string, CoverageEntry>();
+  if (input.coverageEquipment === undefined) {
+    if (input.expectedStreams.robot) {
+      entries.set('robot', entryOf('robot', input.coverageSlotMinutes));
+    }
+    if (input.expectedStreams.sensor) {
+      entries.set('sensor', entryOf('sensor', input.coverageSlotMinutes));
+    }
+  } else {
+    for (const item of input.coverageEquipment) {
+      entries.set(String(item.equipmentId), entryOf(item.stream, item.slotMinutes));
+    }
+  }
+  const entryKeyOf = (observation: Observation): string =>
+    input.coverageEquipment !== undefined
+      ? String(observation.equipmentId)
+      : observation.category === 'ENVIRONMENT'
+        ? 'sensor'
+        : 'robot';
+
   for (const { observation, observedMs } of points) {
     if (observation.source === 'MANUAL') {
       manualSlots.add(slotIndex(startMs, observedMs, MS_PER_DAY, manualSlotCount));
-    } else if (observation.category === 'ENVIRONMENT') {
-      sensorSlots.add(slotIndex(startMs, observedMs, autoSlotMs, autoSlotCount));
-    } else {
-      robotSlots.add(slotIndex(startMs, observedMs, autoSlotMs, autoSlotCount));
+      continue;
+    }
+    const entry = entries.get(entryKeyOf(observation));
+    if (entry !== undefined) {
+      entry.slots.add(slotIndex(startMs, observedMs, entry.slotMs, entry.slotCount));
     }
   }
 
-  const robotDataCount = input.expectedStreams.robot ? robotSlots.size : 0;
-  const sensorDataCount = input.expectedStreams.sensor ? sensorSlots.size : 0;
-  const totalDataCount =
-    (input.expectedStreams.robot ? autoSlotCount : 0) +
-    (input.expectedStreams.sensor ? autoSlotCount : 0) +
-    manualSlotCount;
-  return { robotDataCount, sensorDataCount, manualDataCount: manualSlots.size, totalDataCount };
+  let robotDataCount = 0;
+  let sensorDataCount = 0;
+  let autoTotal = 0;
+  for (const { stream, slots, slotCount } of entries.values()) {
+    autoTotal += slotCount;
+    if (stream === 'robot') {
+      robotDataCount += slots.size;
+    } else {
+      sensorDataCount += slots.size;
+    }
+  }
+  return {
+    robotDataCount,
+    sensorDataCount,
+    manualDataCount: manualSlots.size,
+    totalDataCount: autoTotal + manualSlotCount,
+  };
 }
 
 /** 観測値を、視点（短期・長期）に応じて集計し、評価の入力にする。 */
