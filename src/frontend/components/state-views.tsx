@@ -33,7 +33,7 @@ export function LoadingView(): ReactNode {
 /** 期間（開始日・終了日）の前後が逆のときの案内。一覧の絞り込みで、開始日が終了日より後のとき、一覧の代わりに示す（一覧の API は呼ばない）。 */
 export function PeriodOrderNotice(): ReactNode {
   return (
-    <p role="alert" className="state-view state-error" data-testid="period-order-notice">
+    <p role="status" className="state-view state-error" data-testid="period-order-notice">
       {MESSAGES.form.periodReversed}
     </p>
   );

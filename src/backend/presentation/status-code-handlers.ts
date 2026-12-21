@@ -9,6 +9,7 @@ import {
   StatusCodeUpdateRequestSchema,
 } from '@smart-farm/shared/schemas/status-code';
 import type { Context } from 'hono';
+import { z } from 'zod';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
 import { actorOf, pathParam } from './request-helpers.ts';
 import { parseInput, parseJsonBody } from './request-parsing.ts';
@@ -16,7 +17,8 @@ import type { RouteHandler } from './route-types.ts';
 
 /** パスのコード値。登録できる形式（英大文字で始まる。100 文字以内）でなければ 400（POST の本文と同じ検証）。 */
 function codeOf(c: Context<AppEnv>): string {
-  return parseInput(StatusCodeValueSchema, pathParam(c, 'code'));
+  // フィールド名を `code` にするため、オブジェクトで検証する
+  return parseInput(z.object({ code: StatusCodeValueSchema }), { code: pathParam(c, 'code') }).code;
 }
 
 export function createStatusCodeHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {

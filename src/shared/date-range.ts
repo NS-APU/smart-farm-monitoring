@@ -6,7 +6,7 @@
 /** 期間の前後関係の問題: REVERSED = 開始が終了より後／INVALID = 日時として読めない。問題がなければ null。 */
 export type DateRangeProblem = 'REVERSED' | 'INVALID';
 
-/** 開始が終了より後のときの、画面・API のメッセージ。 */
+/** 開始が終了より後のときの、API のメッセージ（画面の案内は、別の文言。画面のメッセージ定義にある）。 */
 export const DATE_RANGE_REVERSED_MESSAGE = '期間の開始は、終了以前にしてください。';
 
 /** 日時として読めないときの、API のメッセージ。 */

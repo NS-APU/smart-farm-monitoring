@@ -22,9 +22,7 @@ type Context = Awaited<ReturnType<typeof setup>>;
 async function errorOf(context: Context, method: string, path: string, body?: unknown) {
   const response = await context.request(path, {
     method,
-    ...(body === undefined
-      ? {}
-      : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+    ...(body === undefined ? {} : { body }),
   });
   const parsed = ErrorResponseSchema.safeParse(await response.clone().json());
   return { status: response.status, error: parsed.success ? parsed.data.error : undefined };
@@ -120,6 +118,8 @@ describe('ステータスのコード値（パスのパラメータ）', () => {
     expect(put.error?.code).toBe('VALIDATION_ERROR');
     expect(del.status).toBe(400);
     expect(del.error?.code).toBe('VALIDATION_ERROR');
+    expect(put.error?.fields?.map((field) => field.name)).toEqual(['code']);
+    expect(del.error?.fields?.map((field) => field.name)).toEqual(['code']);
   });
 
   it('形式が正しい未登録のコード値は、これまでどおり 404', async () => {
