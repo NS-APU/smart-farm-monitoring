@@ -1115,6 +1115,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-084 | 通知の経過・回復日時（ADR-0019 の D-42） | 1 件ずつのページで読んでも、同じ（次の通知が、別のページにあっても、経過を導出する） |
 | I-evaluation-notification-085 | 通知の経過・回復日時（ADR-0019 の D-42） | 注意 → 異常 の通知: 注意の通知の経過に、異常への変化が入る。どちらも、未回復 |
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
+| I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
