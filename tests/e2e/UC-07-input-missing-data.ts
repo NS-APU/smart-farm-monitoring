@@ -1016,13 +1016,11 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
 
     // API も拒否する（画面の検証を通さない直接の呼び出し）
-    const rejected = await request.post('/api/v1/manual-entries', {
-      data: {
-        equipmentId: ROBOT_ID,
-        category: 'HARVEST',
-        observedAt: '2026-10-09T02:00:00.000Z',
-        items: { harvestAttemptCount: 10, harvestSuccessCount: 11 },
-      },
+    const rejected = await api(request, 'POST', '/manual-entries', {
+      equipmentId: ROBOT_ID,
+      category: 'HARVEST',
+      observedAt: '2026-10-09T02:00:00.000Z',
+      items: { harvestAttemptCount: 10, harvestSuccessCount: 11 },
     });
     expect(rejected.status()).toBe(400);
 
