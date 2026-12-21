@@ -1154,6 +1154,82 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(trend).getByText(/日ごと/)).toBeDefined();
   });
 
+  it('ハウスで配下の設備が複数のとき: 設備ごとの線と凡例・説明を示し、最悪の設備の系列を太線で強調する。選べる点は最悪の系列だけで、読み出しに設備ごとの値を示す', async () => {
+    const days = ['02', '03', '04', '05', '06', '07', '08'];
+    const equipmentOf = (id: string, name: string, values: number[], worst: boolean[]) => ({
+      equipmentId: toEquipmentId(id),
+      equipmentName: name,
+      points: days.map((day, index) => ({
+        at: `2026-10-${day}T15:00:00.000Z`,
+        value: values[index] ?? null,
+        isWorst: worst[index] ?? false,
+      })),
+      average: values.at(-1) ?? null,
+      isWorstOfPeriod: worst.at(-1) ?? false,
+    });
+    const high = equipmentOf(
+      'S-A',
+      'センサーA',
+      [40, 40, 40, 40, 40, 40, 40],
+      Array.from({ length: 7 }, () => true),
+    );
+    const low = equipmentOf(
+      'S-B',
+      'センサーB',
+      [22, 22, 22, 22, 22, 22, 22],
+      Array.from({ length: 7 }, () => false),
+    );
+    renderPath('/viewpoints/environmentalAdaptability', {
+      series: () =>
+        jsonResponse(
+          series({
+            metrics: [
+              {
+                metricId: 'temperatureCelsius',
+                isPrimary: true,
+                points: days.map((day) => ({ at: `2026-10-${day}T15:00:00.000Z`, value: 40 })),
+                average: 40,
+                equipmentSeries: [high, low],
+              },
+            ],
+          }),
+        ),
+    });
+
+    const trend = await screen.findByTestId('trend');
+    const temperature = within(trend).getByTestId('trend-temperatureCelsius');
+
+    expect(within(trend).getByTestId('chart-equipment-note').textContent).toContain(
+      '最悪の設備の値です',
+    );
+    // 設備ごとの線（細い線。線の種類を変える）と、最悪の太線
+    expect(temperature.querySelectorAll('path.chart-equipment-line')).toHaveLength(2);
+    expect(temperature.querySelector('path.chart-equipment-line[stroke-dasharray]')).not.toBeNull();
+    expect(temperature.querySelectorAll('path.chart-line-worst')).toHaveLength(1);
+    // 選べる点は、最悪の系列だけ
+    expect(temperature.querySelectorAll('g.chart-point')).toHaveLength(7);
+    expect(within(temperature).getByTestId('chart-equipment-legend').textContent).toContain(
+      'センサーB',
+    );
+    fireEvent.click(temperature.querySelectorAll('g.chart-point').item(0));
+    const readout = within(temperature).getByTestId('chart-readout-equipment');
+    expect(readout.textContent).toContain('センサーA');
+    expect(readout.textContent).toContain('40.0℃（最悪）');
+    expect(readout.textContent).toContain('センサーB');
+    expect(readout.textContent).toContain('22.0℃');
+  });
+
+  it('設備ごとの系列がないとき（設備を選んだ・設備が 1 つ）は、設備ごとの線・凡例・説明を示さない', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+
+    const trend = await screen.findByTestId('trend');
+
+    expect(within(trend).queryByTestId('chart-equipment-note')).toBeNull();
+    expect(trend.querySelector('.chart-equipment-line')).toBeNull();
+    expect(trend.querySelector('.chart-equipment-legend')).toBeNull();
+    expect(trend.querySelector('path.chart-line-worst')).toBeNull();
+  });
+
   it('データのない指標は、グラフの代わりに、データがない旨と、期間の値は「—」', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 

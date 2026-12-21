@@ -55,6 +55,7 @@ function MetricTrend(props: {
           bucket={series.bucket}
           bands={bands}
           average={metric.average}
+          equipmentSeries={metric.equipmentSeries}
           formatValue={(value) => formatMetricValue(metric.metricId, value)}
         />
       ) : (
@@ -308,6 +309,11 @@ export function TrendSection(
       <p className="muted" data-testid="chart-band-note">
         {MESSAGES.viewpoint.chartBandNote}
       </p>
+      {series.metrics.some((metric) => metric.equipmentSeries.length > 0) ? (
+        <p className="muted" data-testid="chart-equipment-note">
+          {MESSAGES.viewpoint.chartEquipmentNote}
+        </p>
+      ) : null}
       <div className="trend-list">
         {series.metrics.map((metric) => (
           <MetricTrend key={metric.metricId} metric={metric} series={series} detail={detail} />

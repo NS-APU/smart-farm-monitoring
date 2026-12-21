@@ -841,6 +841,62 @@ th[aria-sort='descending'] .sort-button svg {
   stroke-width: 1.5;
 }
 
+/* 設備が複数のとき: 最悪の設備の系列は太く、設備ごとの線は細く（線の種類と点の形で区別する。色だけに頼らない） */
+.chart-line-worst {
+  stroke-width: 4;
+}
+
+.chart-equipment-line {
+  fill: none;
+  stroke: var(--color-chart-average);
+  stroke-width: 1.5;
+}
+
+.chart-equipment-marker {
+  fill: var(--color-chart-average);
+  stroke: var(--color-surface);
+  stroke-width: 1;
+}
+
+.chart-equipment-cross {
+  fill: none;
+  stroke: var(--color-chart-average);
+  stroke-width: 2;
+}
+
+.chart-readout-equipment {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-readout-worst {
+  font-weight: 700;
+}
+
+.chart-equipment-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-equipment-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend-swatch {
+  flex: none;
+}
+
 .chart-average {
   stroke: var(--color-chart-average);
   stroke-width: 1.5;
