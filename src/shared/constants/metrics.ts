@@ -106,17 +106,17 @@ const METRIC_META: Readonly<Record<string, MetricMeta>> = {
   operatingCostYen: { label: '運用コスト', unit: '円', fractionDigits: 0, minValue: 0 },
   emergencyStopPerHour: {
     label: '緊急停止頻度',
-    unit: '回/時間',
-    fractionDigits: 3,
+    unit: '回/100稼働時間',
+    fractionDigits: 1,
     minValue: 0,
-    help: '稼働時間1時間あたりの、緊急停止の回数です。',
+    help: '稼働時間100時間あたりの、緊急停止の回数です。',
   },
   nearMissPerHour: {
     label: 'ヒヤリハット頻度',
-    unit: '回/時間',
-    fractionDigits: 3,
+    unit: '回/100稼働時間',
+    fractionDigits: 1,
     minValue: 0,
-    help: '稼働時間1時間あたりの、ヒヤリハット（事故や損傷にはならなかったが、ロボットの動作で、人・作物・設備に、危害や損傷を与えかけた出来事）の件数です。',
+    help: '稼働時間100時間あたりの、ヒヤリハット（事故や損傷にはならなかったが、ロボットの動作で、人・作物・設備に、危害や損傷を与えかけた出来事）の件数です。',
   },
   dataCoveragePercent: {
     label: 'データ連携率',

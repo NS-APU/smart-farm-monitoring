@@ -3,7 +3,7 @@
  * 刻みは、スライダーの 1 目盛りと、数値の欄のステッパー（上下の矢印・上下キー）の増減幅で、入力の補助（刻みの倍数でない値も入力できる。保存の検証は変わらない）。
  * 同じ項目（データ入力の項目と、同じ値を表す判断基準の指標）は、同じ刻みにする（例: 温度・湿度・照度・CO2 濃度・操作時間・操作ステップ数・平均処理時間〔収穫時間〕）。
  * 範囲の目安（最小・最大）は、`entry-ranges.ts`・`criteria-ranges.ts` に、画面ごとに定義する。
- * 刻みの値は、確認の記入をもとに確定した。次の項目だけは、確認待ちで、現状の値のまま（仮の値）:
+ * 刻みの値は、確認の記入をもとに確定した。次の項目だけは、確認待ちの仮の値:
  * 緊急停止頻度、ヒヤリハット頻度。
  * 判断基準だけの指標の刻みは、既存の表示の小数桁数（`metrics.ts`）と、既定の閾値（`default-criteria.ts`）の桁から決めた。
  */
@@ -50,9 +50,9 @@ const STEPS = {
   dataCoveragePercent: 1,
   mttrHours: 0.01,
   mtbfHours: 1,
-  // 緊急停止頻度・ヒヤリハット頻度は、仮の値（単位の見直し待ちで、現状の値のまま）
-  emergencyStopPerHour: 0.001,
-  nearMissPerHour: 0.01,
+  // 緊急停止頻度・ヒヤリハット頻度（回/100稼働時間）は、仮の値
+  emergencyStopPerHour: 0.1,
+  nearMissPerHour: 1,
   economicProductivity: 0.1,
   overallSatisfaction: 0.1,
 } as const satisfies Readonly<Record<string, number>>;
