@@ -174,6 +174,35 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     });
   });
 
+  it('設定した項目の一部がファイルに見つからなければ、結果は成功のまま、取り込みログのエラー内容に、項目名だけを残す', async () => {
+    const context = await setup();
+    await context.files.placeFile(
+      'robot',
+      'latest.json',
+      '{"timestamp":"2026-10-09T01:00:00Z","harvestCount":98765,"statusCode":"HARVESTING"}',
+    );
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]).toMatchObject({ result: 'SUCCESS', recordCount: 2, rejectedCount: 0 });
+    const message = logs.items[0]?.errorMessage ?? '';
+    expect(message).toBe(
+      '設定した項目がファイルに見つかりません: harvestSecondsPerFruit, operatingHours, standbyHours, harvestOperatingHours, travelStoppedHours',
+    );
+    expect(message).not.toContain('98765');
+  });
+
+  it('設定した項目がすべてファイルにあれば、取り込みログのエラー内容は、なし', async () => {
+    const context = await setup();
+    await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]?.errorMessage).toBeUndefined();
+  });
+
   it('同じファイルを、重複して取り込まない', async () => {
     const context = await setup();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
@@ -259,6 +288,20 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     ).toEqual(['harvestCount', 'statusCode']);
     // 不正な値は、元の値を残す（調査できるように）
     expect(byQuality('INVALID').find((item) => item.itemKey === 'harvestCount')?.value).toBe(-3);
+  });
+
+  it('取り込めなかった記録の理由の種類を、取り込みログのエラー内容に、種類ごとの件数で残す。結果（一部成功）は変えない', async () => {
+    const context = await setup();
+    await context.files.placeFixture('robot', 'robot/robot-sample-002-partial.json');
+    context.clock.set(new Date('2026-10-09T02:05:00Z'));
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]).toMatchObject({ result: 'PARTIAL', recordCount: 3, rejectedCount: 3 });
+    expect(logs.items[0]?.errorMessage).toBe(
+      '取り込めなかった記録: 値が不正 2件、値がない 1件。設定した項目がファイルに見つかりません: harvestSecondsPerFruit',
+    );
   });
 
   it('形式違いのファイルは、失敗として記録し、他のファイル（別の設備のファイル）の取り込みを継続する', async () => {

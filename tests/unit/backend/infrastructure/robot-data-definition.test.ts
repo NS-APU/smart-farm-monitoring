@@ -205,7 +205,7 @@ describe('ロボットのデータ定義: 文書のサンプル（合成デー�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T02:00:00Z',
+      observedAt: '2026-10-09T02:00:00.000Z',
       fields: {
         harvestCount: 128,
         harvestSecondsPerFruit: 42.5,
@@ -312,14 +312,14 @@ describe('ロボットのデータ定義: 値の範囲と、欠損・異常値�
     expect(parsed.record?.fields.harvestCount).toBeNull();
   });
 
-  it('タイムゾーンのない日時は日本時間、オフセットつき・UTC はそのまま。読めない日時は、読み取れなかった記録', () => {
+  it('タイムゾーンのない日時は日本時間、オフセットつき・UTC は UTC にそろえる。読めない日時は、読み取れなかった記録', () => {
     expect(
       profile.parse('{"timestamp":"2026-10-09T11:00:00","harvestCount":1}').record?.observedAt,
     ).toBe('2026-10-09T02:00:00.000Z');
     expect(
       profile.parse('{"timestamp":"2026-10-09T11:00:00+09:00","harvestCount":1}').record
         ?.observedAt,
-    ).toBe('2026-10-09T11:00:00+09:00');
+    ).toBe('2026-10-09T02:00:00.000Z');
     expect(profile.parse('{"timestamp":"Oct 9 2026","harvestCount":1}')).toEqual({
       record: undefined,
       rejectedCount: 1,

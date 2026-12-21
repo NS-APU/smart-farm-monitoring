@@ -52,15 +52,18 @@ const ZONED_DATETIME =
   /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
 /**
- * 計測日時の文字列を、ISO 8601 の UTC の文字列にする。ISO 8601 以外の形式・存在しない日時は undefined（読み取れない記録）。
- * - タイムゾーンの指定（Z・±hh:mm）がある場合は、その指定で解釈する（元の文字列を保つ。区切りが空白なら `T` にする）
+ * 計測日時の文字列を、常に UTC の ISO 8601 の文字列（`toISOString()` 形式。例: `2026-10-09T01:00:00.000Z`）にする。
+ * ISO 8601 以外の形式・存在しない日時は undefined（読み取れない記録）。
+ * - タイムゾーンの指定（Z・±hh:mm）がある場合は、その指定で解釈して UTC にそろえる（区切りが空白なら `T` として解釈する）
  * - ない場合は、utcOffsetMinutes（プロファイルの設定）の時刻として解釈する。実行環境のタイムゾーンは使わない
+ * - 小数秒の桁数: タイムゾーンの指定がない場合は 1〜3 桁（4 桁以上は読み取れない記録）。
+ *   指定がある場合は桁数に制限がなく、ミリ秒（3 桁）までを採る（それより細かい桁は切り捨てる）
  */
 export function toUtcTimestamp(text: string, utcOffsetMinutes: number): string | undefined {
   const trimmed = text.trim();
   if (ZONED_DATETIME.test(trimmed)) {
-    const normalized = trimmed.replace(' ', 'T');
-    return Number.isNaN(Date.parse(normalized)) ? undefined : normalized;
+    const parsedMs = Date.parse(trimmed.replace(' ', 'T'));
+    return Number.isNaN(parsedMs) ? undefined : new Date(parsedMs).toISOString();
   }
   const match = OFFSET_LESS_DATETIME.exec(trimmed);
   if (match === null) {
@@ -105,9 +108,12 @@ function parseJson(config: FormatProfileConfig, content: string): ParsedFile {
   }
   const timestamp = document[config.layout.timestampField];
   const fields: Record<string, unknown> = {};
+  const missingFields: string[] = [];
   for (const { source, itemKey } of config.fields) {
     const value = document[source];
-    if (value !== undefined) {
+    if (value === undefined) {
+      missingFields.push(itemKey);
+    } else {
       fields[itemKey] = value;
     }
   }
@@ -125,7 +131,11 @@ function parseJson(config: FormatProfileConfig, content: string): ParsedFile {
   if (!hasFields) {
     throw new FormatError('項目名が仕様と異なります');
   }
-  return { record: { observedAt, fields }, rejectedCount: 0 };
+  return {
+    record: { observedAt, fields },
+    rejectedCount: 0,
+    ...(missingFields.length > 0 ? { missingFields } : {}),
+  };
 }
 
 export function createDeclarativeProfile(rawConfig: unknown): FormatProfile {

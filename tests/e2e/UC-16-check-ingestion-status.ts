@@ -285,7 +285,8 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
       files: '1',
       records: '3',
       rejected: '3',
-      error: '—',
+      error:
+        '取り込めなかった記録: 値が不正 2件、値がない 1件。設定した項目がファイルに見つかりません: harvestSecondsPerFruit',
     },
     {
       name: '失敗（形式違い: 壊れた JSON）',
@@ -315,7 +316,7 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
       files: '1',
       records: '2',
       rejected: '2',
-      error: '—',
+      error: '取り込めなかった記録: 値が不正 2件',
     },
   ];
 
