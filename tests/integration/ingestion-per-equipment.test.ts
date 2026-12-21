@@ -54,7 +54,7 @@ async function build(
     /** ファイルの置き換え（パス → 内容の設備の識別子。`+` で区切ると、1 つのファイルに複数の設備）。省略は、既定の 3 ファイル。 */
     files?: Record<string, string>;
     /** 記録の項目の値（既定は、収穫数 2）。不正な値を試すとき。 */
-    fields?: Record<string, number | string>;
+    fields?: Record<string, number | string | null>;
     /** 形式が仕様と異なる（解釈できない）ファイルのパス。 */
     brokenFiles?: readonly string[];
   } = {},
@@ -539,6 +539,55 @@ describe('設備を指定した即時取得（runSource の equipmentId）', () 
     control.listDelayMs = 0;
     await expect(service.runSource('robot', { equipmentId: ROBOT_ID })).resolves.toMatchObject({
       sourceId: 'robot',
+    });
+  });
+
+  describe('取り込めなかった記録の理由の種類を、取り込みログのエラー内容に、種類ごとの件数で残す（値は含めない）', () => {
+    it('計測日時が読めない記録は、「計測日時が読めない」', async () => {
+      const { runAfter, repositories } = await build({ files: { [ROBOT_1_FILE]: 'NO-TIMESTAMP' } });
+
+      await runAfter(0);
+
+      const log = (await logsOf(repositories)).find((item) => item.sourceId === 'robot');
+      expect(log?.errorMessage).toBe('取り込めなかった記録: 計測日時が読めない 1件');
+    });
+
+    it('不正な値は「値が不正」。値そのものは含めない', async () => {
+      const { runAfter, repositories } = await build({
+        files: { [ROBOT_1_FILE]: 'OK' },
+        fields: { harvestCount: 1.5 },
+      });
+
+      await runAfter(0);
+
+      const log = (await logsOf(repositories)).find((item) => item.sourceId === 'robot');
+      expect(log?.errorMessage).toBe('取り込めなかった記録: 値が不正 1件');
+      expect(log?.errorMessage).not.toContain('1.5');
+    });
+
+    it('値がない（null）項目は「値がない」', async () => {
+      const { runAfter, repositories } = await build({
+        files: { [ROBOT_1_FILE]: 'OK' },
+        fields: { harvestCount: null },
+      });
+
+      await runAfter(0);
+
+      const log = (await logsOf(repositories)).find((item) => item.sourceId === 'robot');
+      expect(log?.errorMessage).toBe('取り込めなかった記録: 値がない 1件');
+    });
+
+    it('項目の定義にない項目は「定義にない項目」。項目名も含めない', async () => {
+      const { runAfter, repositories } = await build({
+        files: { [ROBOT_1_FILE]: 'OK' },
+        fields: { harvestCount: 2, notDefinedItem: 1 },
+      });
+
+      await runAfter(0);
+
+      const log = (await logsOf(repositories)).find((item) => item.sourceId === 'robot');
+      expect(log?.errorMessage).toBe('取り込めなかった記録: 定義にない項目 1件');
+      expect(log?.result).toBe('PARTIAL');
     });
   });
 });

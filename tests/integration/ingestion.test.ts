@@ -290,6 +290,20 @@ describe('UC-08 ロボットデータの自動取り込み', () => {
     expect(byQuality('INVALID').find((item) => item.itemKey === 'harvestCount')?.value).toBe(-3);
   });
 
+  it('取り込めなかった記録の理由の種類を、取り込みログのエラー内容に、種類ごとの件数で残す。結果（一部成功）は変えない', async () => {
+    const context = await setup();
+    await context.files.placeFixture('robot', 'robot/robot-sample-002-partial.json');
+    context.clock.set(new Date('2026-10-09T02:05:00Z'));
+
+    await context.container.ingestionService.runSource('robot');
+
+    const logs = await context.container.repositories.ingestion.listLogs({}, { limit: 10 });
+    expect(logs.items[0]).toMatchObject({ result: 'PARTIAL', recordCount: 3, rejectedCount: 3 });
+    expect(logs.items[0]?.errorMessage).toBe(
+      '取り込めなかった記録: 値が不正 2件、値がない 1件。設定した項目がファイルに見つかりません: harvestSecondsPerFruit',
+    );
+  });
+
   it('形式違いのファイルは、失敗として記録し、他のファイル（別の設備のファイル）の取り込みを継続する', async () => {
     const context = await setup();
     await addEquipment(context, 'ROBOT', ROBOT_2_ID, 'ROBOT-SAMPLE-02');
