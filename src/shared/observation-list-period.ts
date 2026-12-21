@@ -5,6 +5,7 @@
  * API の入力検証と、画面の案内で、同じ判定を使う（ローカルの実装・DynamoDB の実装で、挙動を変えない）。
  */
 
+import { checkDateRange, type DateRangeProblem } from './date-range.ts';
 import type { ObservationSortKey } from './constants/sorting.ts';
 import { MS_PER_DAY } from './time.ts';
 
@@ -39,8 +40,11 @@ export function listPeriodGuidance(params: { readonly problemOnly?: boolean | un
   return params.problemOnly === true ? PROBLEM_LIST_PERIOD_GUIDANCE : LIST_PERIOD_GUIDANCE;
 }
 
-/** 期間の問題: MISSING = 開始・終了のどちらかがない／TOO_LONG = 終了 − 開始が上限（31 日）を超える。問題がなければ null。 */
-export type ListPeriodProblem = 'MISSING' | 'TOO_LONG';
+/**
+ * 期間の問題: MISSING = 開始・終了のどちらかがない／REVERSED = 開始が終了より後／INVALID = 日時として読めない／
+ * TOO_LONG = 終了 − 開始が上限（31 日）を超える。問題がなければ null。
+ */
+export type ListPeriodProblem = 'MISSING' | DateRangeProblem | 'TOO_LONG';
 
 export function checkListPeriod(period: {
   readonly from?: string | undefined;
@@ -48,6 +52,10 @@ export function checkListPeriod(period: {
 }): ListPeriodProblem | null {
   if (period.from === undefined || period.to === undefined) {
     return 'MISSING';
+  }
+  const rangeProblem = checkDateRange(period);
+  if (rangeProblem !== null) {
+    return rangeProblem;
   }
   const length = Date.parse(period.to) - Date.parse(period.from);
   return length > MAX_LIST_PERIOD_DAYS * MS_PER_DAY ? 'TOO_LONG' : null;

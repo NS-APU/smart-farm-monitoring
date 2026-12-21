@@ -6,14 +6,9 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { MANUAL_ENTRY_SORT_KEYS } from '@smart-farm/shared/constants/sorting';
-import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
+import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
 import { AUDIT_OPERATIONS, AUDIT_TARGET_TYPES } from '@smart-farm/shared/schemas/audit';
-import {
-  CategorySchema,
-  EquipmentIdSchema,
-  IsoDateTimeSchema,
-  UserIdSchema,
-} from '@smart-farm/shared/schemas/common';
+import { CategorySchema, EquipmentIdSchema, UserIdSchema } from '@smart-farm/shared/schemas/common';
 import { ManualEntryInputSchema } from '@smart-farm/shared/schemas/manual-entry';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
 import { SortDirectionSchema, toOptionalDate } from './query-schemas.ts';
@@ -26,11 +21,10 @@ const ManualEntryListQuerySchema = PageQuerySchema.extend({
   q: z.string().max(100).optional(),
   category: CategorySchema.optional(),
   equipmentId: EquipmentIdSchema.optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   sort: z.enum(MANUAL_ENTRY_SORT_KEYS).default('observedAt'),
   direction: SortDirectionSchema,
-});
+}).superRefine(refineDateRange);
 
 const AuditLogQuerySchema = PageQuerySchema.extend({
   operation: z.enum(AUDIT_OPERATIONS).optional(),
@@ -38,10 +32,9 @@ const AuditLogQuerySchema = PageQuerySchema.extend({
   targetType: z.enum(AUDIT_TARGET_TYPES).optional(),
   /** 対象の ID（その対象の履歴だけを返す）。 */
   targetId: z.string().min(1).max(200).optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   direction: SortDirectionSchema,
-});
+}).superRefine(refineDateRange);
 
 const entryIdOf = (c: Context<AppEnv>): string =>
   pathParam(c, 'entryId', '入力データが見つかりません。');

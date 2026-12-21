@@ -1,7 +1,13 @@
 /** API の共通スキーマ（エラー応答・ページ分割）。functional-specification.md 1.3。 */
 
 import { z } from 'zod';
+import {
+  checkDateRange,
+  DATE_RANGE_INVALID_MESSAGE,
+  DATE_RANGE_REVERSED_MESSAGE,
+} from '../date-range.ts';
 import { ERROR_CODES } from '../errors.ts';
+import { IsoDateTimeSchema } from './common.ts';
 
 export const ErrorResponseSchema = z.object({
   error: z.object({
@@ -21,5 +27,31 @@ export const PageQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 export type PageQuery = z.infer<typeof PageQuerySchema>;
+
+/** 期間（開始・終了。日時）のクエリの項目。期間つきのクエリは、この項目を足し、`refineDateRange` で前後関係を検証する。 */
+export const DateRangeShape = {
+  from: IsoDateTimeSchema.optional(),
+  to: IsoDateTimeSchema.optional(),
+};
+
+/** 開始が終了より後（両方があるときだけ検証）なら、`from`・`to` の両方に、日本語のメッセージの問題を足す。 */
+export function refineDateRange(
+  range: { readonly from?: string | undefined; readonly to?: string | undefined },
+  context: z.core.$RefinementCtx,
+): void {
+  const problem = checkDateRange(range);
+  if (problem !== null) {
+    for (const field of ['from', 'to'] as const) {
+      context.addIssue({
+        code: 'custom',
+        path: [field],
+        message: problem === 'REVERSED' ? DATE_RANGE_REVERSED_MESSAGE : DATE_RANGE_INVALID_MESSAGE,
+      });
+    }
+  }
+}
+
+/** 期間（`from` ≦ `to`）だけのクエリ。 */
+export const DateRangeSchema = z.object(DateRangeShape).superRefine(refineDateRange);
 
 export const API_BASE_PATH = '/api/v1';

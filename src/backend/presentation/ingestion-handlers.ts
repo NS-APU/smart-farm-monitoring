@@ -4,8 +4,8 @@
  */
 
 import { z } from 'zod';
-import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
-import { EquipmentIdSchema, IsoDateTimeSchema } from '@smart-farm/shared/schemas/common';
+import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
+import { EquipmentIdSchema } from '@smart-farm/shared/schemas/common';
 import { EquipmentIngestionSettingsUpdateSchema } from '@smart-farm/shared/schemas/equipment';
 import { FederationSettingsUpdateRequestSchema } from '@smart-farm/shared/schemas/federation-connection';
 import {
@@ -23,9 +23,8 @@ const IngestionLogQuerySchema = PageQuerySchema.extend({
   sourceId: z.string().min(1).max(100).optional(),
   equipmentId: z.string().min(1).max(100).optional(),
   result: z.enum(['SUCCESS', 'FAILURE']).optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
-});
+  ...DateRangeShape,
+}).superRefine(refineDateRange);
 
 export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {
