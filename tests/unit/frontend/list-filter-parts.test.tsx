@@ -84,19 +84,19 @@ describe('入力欄（InputFilter）', () => {
     expect(onChange).toHaveBeenCalledWith('温度');
   });
 
-  it('入力欄を離れたときは、待たずに反映する', () => {
+  it('入力欄を離れても（ほかの操作の途中で一覧を読み込み直さないよう）、待ってから反映する', () => {
     const onChange = vi.fn();
     render(<InputFilter label="キーワード" value="" onChange={onChange} />);
 
     fireEvent.change(input(), { target: { value: 'abc' } });
     fireEvent.blur(input());
 
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('abc');
+    expect(onChange).not.toHaveBeenCalled();
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(500);
     });
     expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('abc');
   });
 
   it('外から value が変わったとき（条件のクリア・戻る操作）は、入力欄に反映し、入力中の反映は取り消す', () => {

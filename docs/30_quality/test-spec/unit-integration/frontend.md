@@ -1689,7 +1689,7 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-list-filter-parts-012 | データ入力のフォーム（SC-06）への適用 | データ入力のフォームの設備の選択肢にも、種別を付ける（SC-06-8） |
 | U-list-filter-parts-013 | 絞り込みの項目の入力欄（InputFilter） | 文字の入力を続けている間は反映せず、入力が止まってから、最後の値で 1 回だけ onChange を呼ぶ |
 | U-list-filter-parts-014 | 絞り込みの項目の入力欄（InputFilter） | 日本語の変換中（未確定）は反映せず、確定したら、反映する |
-| U-list-filter-parts-015 | 絞り込みの項目の入力欄（InputFilter） | 入力欄を離れたときは、待たずに反映する |
+| U-list-filter-parts-015 | 絞り込みの項目の入力欄（InputFilter） | 入力欄を離れても、待ってから反映する（ほかの操作の途中で一覧を読み込み直さない） |
 | U-list-filter-parts-016 | 絞り込みの項目の入力欄（InputFilter） | 外から value が変わったとき（条件のクリア・戻る操作）は、入力欄に反映し、入力中の反映は取り消す |
 | U-list-filter-parts-017 | 絞り込みの項目の入力欄（InputFilter） | 反映した値が、value として戻ってきても、入力の続きを巻き戻さない |
 | U-list-filter-parts-018 | 絞り込みの項目の入力欄（InputFilter） | 日付は、待たずに、すぐ反映する |
@@ -2628,6 +2628,21 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-ui-refinements-002 | ハウスの削除の確認 | 配下の設備がないハウスは、その旨を示す |
 | U-ui-refinements-003 | 推移のグラフの数値の表 | 値の表は、示さない（グラフの点を選ぶと値を読める） |
 | U-ui-refinements-004 | サービスワーカーの準備の待ち時間 | 準備が完了しない（ready が保留のまま）場合は、時間の上限で、エラーにする（画面が止まらない） |
+
+## `tests/unit/frontend/use-query-params.test.tsx`
+
+### 概要
+
+一覧の条件を URL のクエリで持つフック（useQueryParams）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-query-params-001 | 条件の更新（useQueryParams） | 同じ描画の間に set を続けて呼んでも、後の更新が、前の更新を消さない |
+| U-use-query-params-002 | 条件の更新（useQueryParams） | 古い set（前の描画のもの）を呼んでも、そのときの URL のほかの条件を消さない |
 
 ## `tests/unit/frontend/user-label.test.ts`
 

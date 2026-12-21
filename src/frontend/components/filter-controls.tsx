@@ -57,8 +57,6 @@ export function InputFilter(props: {
   const [draft, setDraft] = useState(props.value);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const composing = useRef(false);
-  // 反映していない入力があるときだけ、その値（なければ undefined）
-  const pending = useRef<string | undefined>(undefined);
   // 最後に onChange へ渡した値（その値が value として戻ってきたときは、入力の続きを巻き戻さない）
   const emitted = useRef(props.value);
   // タイマーが呼ぶ onChange は、常に、最新のもの（呼び出し側は、その時点の URL のクエリを元に更新する）
@@ -72,7 +70,6 @@ export function InputFilter(props: {
       clearTimeout(timer.current);
       timer.current = undefined;
     }
-    pending.current = undefined;
   };
   const emit = (value: string): void => {
     cancel();
@@ -81,7 +78,6 @@ export function InputFilter(props: {
   };
   const schedule = (value: string): void => {
     cancel();
-    pending.current = value;
     timer.current = setTimeout(() => {
       emit(value);
     }, INPUT_FILTER_DEBOUNCE_MS);
@@ -122,11 +118,6 @@ export function InputFilter(props: {
           composing.current = false;
           if (type !== 'date') {
             schedule(event.currentTarget.value);
-          }
-        }}
-        onBlur={() => {
-          if (pending.current !== undefined) {
-            emit(pending.current);
           }
         }}
       />
