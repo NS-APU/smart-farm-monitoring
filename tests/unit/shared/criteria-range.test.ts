@@ -52,7 +52,7 @@ describe('判断基準の保存時の検証: 率以外の指標の下限・未�
     ['時間（MTTR）', upper('mttrHours', -1, 5)],
     ['秒/果実（平均処理時間）', upper('averageSecondsPerFruit', -5, 10)],
     ['円（運用コスト）', upper('operatingCostYen', -100, 500)],
-    ['回/時間（緊急停止頻度）', upper('emergencyStopPerHour', -0.1, 0.5)],
+    ['回/100稼働時間（緊急停止頻度）', upper('emergencyStopPerHour', -0.1, 0.5)],
     ['個/時間（収穫速度）', lower('harvestRatePerHour', -1, 10)],
     ['件（ロボットデータ取得数）', lower('robotDataCount', -2, 5)],
     ['経済生産性', lower('economicProductivity', -1, 1)],

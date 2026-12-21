@@ -427,7 +427,7 @@ describe('ダッシュボード: 表示', () => {
           dashboard({
             viewpoints: [
               card({
-                metrics: { emergencyStopPerHour: 0.03, nearMissPerHour: null },
+                metrics: { emergencyStopPerHour: 3, nearMissPerHour: null },
                 metricStatuses: { emergencyStopPerHour: 'CAUTION' },
                 statusDetail: { code: 'FALLEN', name: '転倒（姿勢異常）', category: 'ERROR' },
               }),
@@ -439,8 +439,8 @@ describe('ダッシュボード: 表示', () => {
     await screen.findByRole('heading', { name: '安全性' });
     const element = cardOf('安全性');
 
-    const emergency = within(element).getByText('0.030').closest('dd');
-    expect(emergency?.textContent).toContain('0.030回/時間');
+    const emergency = within(element).getByText('3.0').closest('dd');
+    expect(emergency?.textContent).toContain('3.0回/100稼働時間');
     expect(emergency?.className).toContain('metric-caution');
     expect(emergency?.textContent).toContain('注意');
     const nearMiss = within(element).getByText('—').closest('dd');
@@ -530,7 +530,7 @@ describe('ダッシュボード: 状態の見せ方', () => {
                 recommendedAction: '期間の推奨アクション',
                 current: currentResult({
                   status: 'ERROR',
-                  metrics: { emergencyStopPerHour: 3, nearMissPerHour: null },
+                  metrics: { emergencyStopPerHour: 300, nearMissPerHour: null },
                   metricStatuses: { emergencyStopPerHour: 'ERROR' },
                   diagnosticMessage: '収穫速度: 異常（現在）',
                   recommendedAction: '現在の推奨アクション',
@@ -557,7 +557,7 @@ describe('ダッシュボード: 状態の見せ方', () => {
     // 異常のカードでも、診断メッセージ・推奨アクションは出さない（推奨アクションの帯と、観点の詳細で読む）
     expect(current.textContent).not.toContain('収穫速度: 異常（現在）');
     expect(current.textContent).not.toContain('現在の推奨アクション');
-    expect(current.textContent).toContain('3.000回/時間');
+    expect(current.textContent).toContain('300.0回/100稼働時間');
     expect(screen.getByTestId('current-harvestSpeed-evaluated-at').textContent).toBe(
       '評価: 2026/10/09 12:04',
     );

@@ -78,8 +78,8 @@ describe('数値の入力の刻みの共有の定義', () => {
       dataCoveragePercent: 1,
       mttrHours: 0.01,
       mtbfHours: 1,
-      emergencyStopPerHour: 0.001,
-      nearMissPerHour: 0.01,
+      emergencyStopPerHour: 0.1,
+      nearMissPerHour: 1,
       economicProductivity: 0.1,
       overallSatisfaction: 0.1,
     };

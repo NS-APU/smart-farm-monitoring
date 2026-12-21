@@ -645,24 +645,24 @@ const VIEWPOINT_CASES: readonly {
         level: 'NORMAL',
         status: '正常',
         metrics: [
-          ['emergencyStopPerHour', '0.000回/時間', '正常'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '0.0回/100稼働時間', '正常'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
       {
         level: 'CAUTION',
         status: '注意',
         metrics: [
-          ['emergencyStopPerHour', '0.043回/時間', '注意'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '4.3回/100稼働時間', '注意'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
       {
         level: 'ERROR',
         status: '異常',
         metrics: [
-          ['emergencyStopPerHour', '0.087回/時間', '異常'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '8.7回/100稼働時間', '異常'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
     ],

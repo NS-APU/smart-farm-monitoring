@@ -40,15 +40,15 @@ describe('スライダーの範囲の目安は、すべての既定の判断基�
   it('範囲の目安がない指標は、undefined を返す', () => {
     expect(findThresholdSliderRange('unknownMetric')).toBeUndefined();
   });
-  it('範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度は、単位の見直し待ちで現状の値）', () => {
+  it('範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度・ヒヤリハット頻度は、単位〔回/100稼働時間〕に合わせた仮の値）', () => {
     const ranges = {
       averageSecondsPerFruit: { min: 0, max: 1800, step: 0.1 },
       mttrHours: { min: 0, max: 48, step: 0.01 },
       mtbfHours: { min: 0, max: 10000, step: 1 },
       operationStepCount: { min: 0, max: 100, step: 1 },
       operationMinutes: { min: 0, max: 120, step: 1 },
-      emergencyStopPerHour: { min: 0, max: 0.2, step: 0.001 },
-      nearMissPerHour: { min: 0, max: 1, step: 0.01 },
+      emergencyStopPerHour: { min: 0, max: 20, step: 0.1 },
+      nearMissPerHour: { min: 0, max: 100, step: 1 },
       economicProductivity: { min: 0, max: 3, step: 0.1 },
       overallSatisfaction: { min: 1, max: 5, step: 0.1 },
       temperatureCelsius: { min: -10, max: 50, step: 0.1 },
