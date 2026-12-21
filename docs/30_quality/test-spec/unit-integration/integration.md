@@ -2340,6 +2340,23 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-category-by-equipment-004 | 修正: 既存の組み合わせは、そのまま修正できる | カテゴリを、合わないものへ変える修正は、400（category）。対象を、合わないものへ変える修正も、400 |
 | I-manual-entry-category-by-equipment-005 | 修正: 既存の組み合わせは、そのまま修正できる | 対象とカテゴリを、合う組み合わせへ変える修正は、保存できる |
 
+## `tests/integration/manual-entry-cross-field.test.ts`
+
+### 概要
+
+手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`）で拒否し、何も保存しない。同じ入力に両方の項目があるときだけ比べる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-cross-field-001 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 成功回数が試行回数より大きい入力は、400（items.harvestSuccessCount）で拒否し、保存しない |
+| I-manual-entry-cross-field-002 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 成功回数が試行回数と同じ・以下なら、保存できる（201） |
+| I-manual-entry-cross-field-003 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 片方だけの入力は、比べない（保存済みの値とも比べない） |
+| I-manual-entry-cross-field-004 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 修正でも、同じ制約で拒否する（400） |
+
 ## `tests/integration/manual-entry-deferred-evaluation.test.ts`
 
 ### 概要

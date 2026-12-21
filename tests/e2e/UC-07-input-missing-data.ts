@@ -998,6 +998,38 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await expect(page.getByTestId('entry-result')).toHaveCount(0);
   });
 
+  test('収穫成功回数が収穫試行回数より大きいと、収穫成功回数の欄にエラーを示し、保存しない。同じ値は保存できる。API も 400', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await openEntry(page);
+
+    await fillEntryForm(page, { equipment: ROBOT_ID, category: 'HARVEST', observedAt: AT });
+    await itemInput(page, 'harvestAttemptCount').fill('10');
+    await itemInput(page, 'harvestSuccessCount').fill('11');
+    await saveEntry(page);
+
+    await expect(fieldError(page, 'items.harvestSuccessCount')).toHaveText(
+      '収穫成功回数は、収穫試行回数以下で入力してください。',
+    );
+    await expect(page.getByTestId('entry-result')).toHaveCount(0);
+
+    // API も拒否する（画面の検証を通さない直接の呼び出し）
+    const rejected = await api(request, 'POST', '/manual-entries', {
+      equipmentId: ROBOT_ID,
+      category: 'HARVEST',
+      observedAt: '2026-10-09T02:00:00.000Z',
+      items: { harvestAttemptCount: 10, harvestSuccessCount: 11 },
+    });
+    expect(rejected.status()).toBe(400);
+
+    // 同じ値は保存できる
+    await itemInput(page, 'harvestSuccessCount').fill('10');
+    await saveEntry(page);
+    await expect(page.getByTestId('entry-result')).toBeVisible();
+  });
+
   test('エラーの後、入力を直して、もう一度保存できる', async ({ page, request }) => {
     await prepareApp(request);
     await openEntry(page);

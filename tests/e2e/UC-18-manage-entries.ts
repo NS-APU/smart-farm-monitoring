@@ -686,6 +686,30 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(rows(page).first()).toContainText('故障回数: 1回');
   });
 
+  test('修正で、収穫成功回数が収穫試行回数より大きいと、収穫成功回数の欄にエラーを示し、保存しない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await addEntry(request, {
+      category: 'HARVEST',
+      observedAt: hoursAgo(1),
+      items: { harvestAttemptCount: 10, harvestSuccessCount: 5 },
+    });
+    await openList(page);
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+
+    await fillEntryForm(page, { items: { 収穫成功回数: '11' } }, editor(page));
+    await editor(page).getByRole('button', { name: '保存', exact: true }).click();
+
+    await expect(fieldError(page, 'items.harvestSuccessCount', editor(page))).toHaveText(
+      '収穫成功回数は、収穫試行回数以下で入力してください。',
+    );
+    await expect(notice(page)).toHaveCount(0);
+    await editor(page).getByRole('button', { name: 'キャンセル' }).click();
+    await expect(rows(page).first()).toContainText('収穫成功回数: 5回');
+  });
+
   test('修正で、ほかの入力と同じ設備・項目・計測日時になると、サーバーが拒否し、その旨を表示する', async ({
     page,
     request,
