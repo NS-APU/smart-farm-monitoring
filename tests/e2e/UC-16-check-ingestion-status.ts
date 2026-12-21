@@ -482,6 +482,20 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     await logs.getByLabel('期間（開始日）').fill('2026-10-09');
     await logs.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(logRows(page)).toHaveCount(4);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない（空の表示ではない）
+    await logs.getByLabel('期間（開始日）').fill('2026-10-10');
+    await expect(page.getByTestId('period-order-notice')).toHaveText(
+      '開始日は、終了日以前にしてください。',
+    );
+    await expect(logRows(page)).toHaveCount(0);
+    await expect(page.getByTestId('ingestion-logs-empty')).toHaveCount(0);
+    // 開始日を直すと、案内は消え、一覧が戻る
+    await logs.getByLabel('期間（開始日）').fill('2026-10-09');
+    await expect(page.getByTestId('period-order-notice')).toHaveCount(0);
+    await expect(logRows(page)).toHaveCount(4);
+    // ログのない期間（開始日 ≦ 終了日）は、空の表示
+    await logs.getByLabel('期間（終了日）').fill('2026-10-10');
+    await expect(logRows(page)).toHaveCount(4);
     await logs.getByLabel('期間（開始日）').fill('2026-10-10');
     await expect(page.getByTestId('ingestion-logs-empty')).toBeVisible();
     await logs.getByLabel('期間（開始日）').fill('');

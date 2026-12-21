@@ -246,7 +246,9 @@ test.describe('基本フロー 2: 検索（キーワード）・絞り込み（�
 
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
     await expect(rows(page)).toHaveCount(2);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toBeVisible();
     await expect(rows(page)).toHaveCount(0);
     await page.getByLabel('期間（開始日）').fill('2026-10-08');
     await expect(rows(page)).toHaveCount(1);
@@ -911,7 +913,9 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await page.getByLabel('期間（開始日）').fill('2026-10-10');
     await expect(auditRows(page)).toHaveCount(0);
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toBeVisible();
     await expect(auditRows(page)).toHaveCount(0);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(auditRows(page)).toHaveCount(4);
