@@ -295,7 +295,7 @@ export const SeriesMetricSchema = z.object({
   metricId: z.string(),
   isPrimary: z.boolean(),
   points: z.array(SeriesPointSchema),
-  /** 期間の平均値（値がある区間の平均）。値がある区間がなければ null。 */
+  /** 期間の値（診断と同じ算出式を、推移の期間の全体に当てた値。区間の値の平均ではない）。算出できなければ null。 */
   average: z.number().nullable(),
 });
 export type SeriesMetric = z.infer<typeof SeriesMetricSchema>;

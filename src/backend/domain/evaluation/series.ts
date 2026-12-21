@@ -3,7 +3,7 @@
  * 期間を区間（バケット）に区切り、区間ごとに、評価と同じ集計・算出式でメトリクスを求める。
  * - 短期視点・当日: 直近24時間の1時間ごと（短期の集計＝状態値は最新）。直近7日以上: 日本時間の日ごと（長期の集計）
  * - 区間にデータがない・算出できないメトリクスは、欠損（null）。0 で代用しない
- * - 期間の平均値は、値がある区間の平均（暫定。evaluation.md 5 章）
+ * - 期間の値は、診断と同じ集計・算出式を、推移の期間の全体（最初の区間の開始から評価時刻まで）に当てた値（D-25。区間の値の平均ではない）
  * - 累積の項目（収穫数・稼働時間など）の区間の値は、区間内の増分の合計。基準は、前の区間までの最後の値（なければ、期間の前の値。D-26）
  * - 累積の項目の取得元（自動を優先。D-26）は、区間ごとではなく、推移の期間の全体で、設備・項目ごとに決める（区間ごとに取得元が変わらない）
  */
@@ -20,7 +20,6 @@ import {
   latestBaselineObservations,
   type ExpectedStreams,
 } from './measures.ts';
-import { normalizeMetric } from './numbers.ts';
 
 /** 短期・当日の推移の区間の数（24時間）。 */
 const HOURLY_BUCKET_COUNT = 24;
@@ -85,14 +84,6 @@ export interface SeriesResult {
   readonly metrics: SeriesMetric[];
 }
 
-function averageOf(values: readonly (number | null)[]): number | null {
-  const present = values.filter((value): value is number => value !== null);
-  if (present.length === 0) {
-    return null;
-  }
-  return normalizeMetric(present.reduce((sum, value) => sum + value, 0) / present.length);
-}
-
 export function computeMetricSeries(input: SeriesInput): SeriesResult {
   const { definition, now } = input;
   const plan = planBuckets(now, input.horizon, input.periodDays, input.timeZoneOffsetMinutes);
@@ -136,6 +127,21 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
     return definition.computeMetrics(measures.values);
   });
 
+  // 期間の値: 期間の全体を 1 つの区間として、区間ごとと同じ集計・算出式で求める（診断の値と同じ算出式。D-25）
+  const periodMeasures = aggregateMeasures({
+    observations: input.observations,
+    priorObservations: input.priorObservations ?? [],
+    autoCumulativeKeys: autoCumulativeKeys,
+    horizon: input.horizon,
+    from: new Date(firstStartMs),
+    to: now,
+    knownAt: now,
+    statusCodes: input.statusCodes,
+    expectedStreams: input.expectedStreams,
+    coverageSlotMinutes: input.coverageSlotMinutes,
+  });
+  const periodValues = definition.computeMetrics(periodMeasures.values);
+
   const metrics = definition.detailMetrics.map((metricId): SeriesMetric => {
     const values = metricValues.map((computed) => computed[metricId] ?? null);
     return {
@@ -145,7 +151,7 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
         at: start.toISOString(),
         value: values[index] ?? null,
       })),
-      average: averageOf(values),
+      average: periodValues[metricId] ?? null,
     };
   });
   return { bucket: plan.bucket, from: new Date(firstStartMs), metrics };
