@@ -16,7 +16,7 @@ describe('スライダーの範囲の目安は、すべての既定の判断基�
   );
 
   it('既定の判断基準の指標は、観点をまたいで、重複を除いて 1 つ以上ある（確認の前提）', () => {
-    expect(new Set(cases.map(([, indicator]) => indicator)).size).toBeGreaterThanOrEqual(19);
+    expect(new Set(cases.map(([, indicator]) => indicator)).size).toBeGreaterThanOrEqual(18);
   });
 
   it.each(cases)(

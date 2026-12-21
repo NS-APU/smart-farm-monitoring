@@ -68,8 +68,8 @@ describe('データ入力のスライダーの範囲の目安', () => {
       nearMissCount: 1,
       robotCostYenPerHour: 100,
       laborCostYenPerHour: 1,
-      maintenanceCostYen: 1000,
-      electricityCostYen: 100,
+      maintenanceCostYen: 10,
+      electricityCostYen: 10,
       failureCount: 1,
       recoveryMinutes: 1,
       temperatureCelsius: 0.1,
@@ -84,7 +84,7 @@ describe('データ入力のスライダーの範囲の目安', () => {
       ),
     ).toEqual(steps);
   });
-  it('範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費は、単位が円／時間のまま、現状の範囲で確定）', () => {
+  it('範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費は現状の範囲で確定。メンテナンス費・電気代は、単位を円／時間にそろえ、ロボットコストと同じ上限）', () => {
     const ranges = {
       operationMinutes: [0, 120],
       operationStepCount: [0, 100],
@@ -105,8 +105,8 @@ describe('データ入力のスライダーの範囲の目安', () => {
       nearMissCount: [0, 1000],
       robotCostYenPerHour: [0, 10000],
       laborCostYenPerHour: [0, 5000],
-      maintenanceCostYen: [0, 10000000],
-      electricityCostYen: [0, 10000000],
+      maintenanceCostYen: [0, 10000],
+      electricityCostYen: [0, 10000],
       failureCount: [0, 1000],
       recoveryMinutes: [0, 1440],
       temperatureCelsius: [-20, 60],
