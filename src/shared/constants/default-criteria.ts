@@ -73,7 +73,7 @@ const CRITERIA_BY_VIEWPOINT: Readonly<Record<ViewpointId, readonly Criterion[]>>
     lower('availabilityPercent', 95, 90),
     lower('economicProductivity', 1.2, 1.0),
   ],
-  safety: [upper('emergencyStopPerHour', 0.01, 0.05), upper('nearMissPerHour', 0.05, 0.2)],
+  safety: [upper('emergencyStopPerHour', 1, 5), upper('nearMissPerHour', 5, 20)],
   dataUtilization: [lower('dataCoveragePercent', 90, 70)],
   durability: [lower('mtbfHours', 500, 100), lower('availabilityPercent', 95, 90)],
   satisfaction: [lower('overallSatisfaction', 4, 3)],

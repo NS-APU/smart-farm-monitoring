@@ -285,7 +285,7 @@ export function maintainabilityData(level: Level, statusCode = 'STANDBY'): SeedB
   };
 }
 
-/** 安全性。緊急停止頻度 = 緊急停止回数 ÷ 稼働時間（0.01回/時間以上 注意、0.05以上 異常）。稼働時間は 23時間。 */
+/** 安全性。緊急停止頻度 = 緊急停止回数 ÷ 稼働時間（1回/100稼働時間以上 注意、5以上 異常）。稼働時間は 23時間。 */
 export function safetyData(level: Level): SeedBody {
   const emergencyStops = { NORMAL: 0, CAUTION: 1, ERROR: 2 }[level];
   return {

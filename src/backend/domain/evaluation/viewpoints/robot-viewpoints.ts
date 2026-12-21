@@ -127,6 +127,14 @@ export const maintainability = defineViewpoint({
   },
 });
 
+/** 100 稼働時間あたりの回数（回数 ÷ 稼働時間 × 100）。稼働時間が 0 の場合は null（不明）。 */
+function perHundredHoursOrNull(count: number, operatingHours: number): number | null {
+  if (operatingHours === 0) {
+    return null;
+  }
+  return normalizeMetric((count / operatingHours) * 100);
+}
+
 /** 運用コスト（円）。暫定: (ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代。 */
 function operatingCostYen(values: Readonly<Record<string, number>>): number | null {
   const picked = pickAll(values, [
@@ -232,9 +240,11 @@ export const safety = defineViewpoint({
       emergencyStopPerHour:
         emergency === null
           ? null
-          : divideOrNull(emergency.emergencyStopCount, emergency.operatingHours),
+          : perHundredHoursOrNull(emergency.emergencyStopCount, emergency.operatingHours),
       nearMissPerHour:
-        nearMiss === null ? null : divideOrNull(nearMiss.nearMissCount, nearMiss.operatingHours),
+        nearMiss === null
+          ? null
+          : perHundredHoursOrNull(nearMiss.nearMissCount, nearMiss.operatingHours),
       ...passThrough(values, ['emergencyStopCount', 'nearMissCount']),
     };
   },
