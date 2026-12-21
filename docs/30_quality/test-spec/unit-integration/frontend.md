@@ -522,7 +522,7 @@ UC-03（トレンドの確認。LineChart が推移を表示）、UC-04（観点
 - 共通の準備:
   - `renderApp` は、`window.history.pushState` で指定のパスを開き、メモリ上のセッション（既定は全権限の農作業者 `FULL_LOGIN`。`READ_ONLY_LOGIN` は権限なしの閲覧者）と、API のスタブ（`createFakeFetch`）で `App` を描画する。ルートは `METHOD /path` をキーにしたハンドラで指定し、共通のルート（`GET /equipment`・`GET /notifications/unread-count`・`GET /status-codes`）に重ねる。ハンドラが無いリクエストは 404（`NOT_FOUND`）を返す。呼び出しは `calls` に記録され、`callsOf(calls, method, path)` で絞り込む。
   - 各テストの前に `window.history.pushState(null, '', '/')`（`beforeEach`）。`tests/unit/frontend/setup.ts` が、テストごとに `localStorage` を空のメモリ実装に差し替え、テストごとに `cleanup` で描画を片付ける。
-  - 合成データ `BASE`（観点 `environmentalAdaptability`。版 `DEFAULT`・既定値。指標は、温度（`temperatureCelsius`。`RANGE`。異常下限 5・正常下限 15・正常上限 28・異常上限 35）、湿度（`humidityPercent`。`UPPER`。注意開始 80・異常開始 90）、CO2 濃度（`co2Ppm`。`LOWER`。異常下限 200・注意下限 300）の 3 つ）と、`CHANGED`（`BASE` の版 `v2`・既定値ではない・変更者 `worker-1`・変更日時 `2026-10-09T02:00:00.000Z`）。対象のパスは `/viewpoints/environmentalAdaptability/criteria`。
+  - 合成データ `BASE`（観点 `environmentalAdaptability`。版 `DEFAULT`・既定値。指標は、温度（`temperatureCelsius`。`RANGE`。異常下限 5・正常下限 15・正常上限 28・異常上限 35）、湿度（`humidityPercent`。`UPPER`。注意開始 80・異常開始 90）、照度（`illuminanceLux`。`RANGE`。異常下限 10000・正常下限 20000・正常上限 40000・異常上限 50000）、CO2 濃度（`co2Ppm`。`LOWER`。異常下限 200・注意下限 300）の 4 つ。観点の既定値と同じ指標の構成）と、`CHANGED`（`BASE` の版 `v2`・既定値ではない・変更者 `worker-1`・変更日時 `2026-10-09T02:00:00.000Z`）。対象のパスは `/viewpoints/environmentalAdaptability/criteria`。
   - 時計の固定・スタブ化は行わない（日時はサーバー応答の固定値を表示させる）。
 
 ### 関連する UC
@@ -579,6 +579,7 @@ UC-19（根拠: describe 名が「判断基準の編集（UC-19。SC-13）」。
 | U-criteria-edit-page-037 | 判断基準の編集: 既定値の併記（SC-13-3） | 既定値へ戻した後は、強調が消える（読み直した判断基準が、既定値） |
 | U-criteria-edit-page-038 | 判断基準の編集: 既定値の併記（SC-13-3） | 参照のみの利用者（権限なし）にも、既定を示す |
 | U-criteria-edit-page-039 | 判断基準の編集: 既定値の併記（SC-13-3） | 既定値の指標・型と合わない判断基準には、既定を示さない（比べる既定がない） |
+| U-criteria-edit-page-040 | 判断基準の編集: 指標の下限 | 負にならない指標（照度）の閾値が負のときは、保存せず、下限のエラーを表示する。温度は負の閾値を許す |
 
 ## `tests/unit/frontend/criteria-impact-preview.test.tsx`
 

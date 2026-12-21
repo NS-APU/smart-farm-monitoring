@@ -28,7 +28,7 @@ import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/regis
 import { aggregateWorstResults } from '../../domain/evaluation/worst-result.ts';
 import { canViewEquipment, type EquipmentScope } from '../access/facility-scope.ts';
 import type { Repositories } from '../ports/repositories.ts';
-import { indicatorViolations } from './criteria-admin-service.ts';
+import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 import type { CriteriaService } from './criteria-service.ts';
 import { memberEquipmentOf } from './scope.ts';
 
@@ -53,7 +53,7 @@ export function createCriteriaPreviewService(
 
   return {
     async preview(viewpointId, input, scope) {
-      const violations = indicatorViolations(viewpointId, input);
+      const violations = findIndicatorViolations(viewpointId, input);
       if (violations.length > 0) {
         throw validationError(violations);
       }

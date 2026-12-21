@@ -31,6 +31,12 @@ const BASE = {
       thresholds: { cautionFrom: 80, errorFrom: 90 },
     },
     {
+      indicator: 'illuminanceLux',
+      kind: 'RANGE',
+      label: '照度',
+      thresholds: { errorLower: 10000, normalLower: 20000, normalUpper: 40000, errorUpper: 50000 },
+    },
+    {
       indicator: 'co2Ppm',
       kind: 'LOWER',
       label: 'CO2濃度',
@@ -870,5 +876,33 @@ describe('判断基準の編集: 既定値の併記（SC-13-3）', () => {
     expect(metaTexts('humidityPercent')[0]).toBe(
       '目安の範囲: 0%〜100%現在値: 80%変更後: 80%（変更なし）',
     );
+  });
+});
+
+describe('判断基準の編集: 指標の下限', () => {
+  it('負にならない指標（照度）の閾値が負のときは、保存せず、下限のエラーを表示する。温度は負の閾値を許す', async () => {
+    renderApp(PATH, {
+      'GET /viewpoints/environmentalAdaptability/criteria': () => jsonResponse(BASE),
+    });
+    await screen.findByTestId('criteria-state');
+    fireEvent.change(
+      within(criterion('illuminanceLux')).getByLabelText('異常下限（未満で異常）（lx）', {
+        exact: false,
+      }),
+      { target: { value: '-5' } },
+    );
+    fireEvent.change(
+      within(criterion('temperatureCelsius')).getByLabelText('異常下限（未満で異常）（℃）', {
+        exact: false,
+      }),
+      { target: { value: '-5' } },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    expect((await screen.findByTestId('criterion-error-illuminanceLux')).textContent).toContain(
+      '0 以上',
+    );
+    expect(screen.queryByTestId('criterion-error-temperatureCelsius')).toBeNull();
   });
 });

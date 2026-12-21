@@ -232,7 +232,7 @@ describe('判断基準の検証', () => {
   const valid = {
     criteria: [
       {
-        indicator: 'a',
+        indicator: 'mttrHours',
         kind: 'UPPER',
         thresholds: { cautionFrom: 5, errorFrom: 10 },
         label: '条件',
@@ -280,7 +280,7 @@ describe('判断基準の検証', () => {
     ],
   ])('%s は保存できない', (_name, override) => {
     const errors = validateCriteriaInput({
-      criteria: [{ indicator: 'a', label: '条件', ...override }],
+      criteria: [{ indicator: 'mttrHours', label: '条件', ...override }],
     });
 
     expect(errors).toHaveLength(1);
@@ -309,7 +309,7 @@ describe('判断基準の検証', () => {
     const errors = validateCriteriaInput({
       criteria: [
         {
-          indicator: 'a',
+          indicator: 'mttrHours',
           kind: 'UPPER',
           thresholds: { cautionFrom: 'x', errorFrom: 10 },
           label: '条件',
@@ -326,7 +326,12 @@ describe('判断基準の検証', () => {
   it('条件名が空欄または200文字超なら保存できない', () => {
     const withLabel = (label: string) => ({
       criteria: [
-        { indicator: 'a', kind: 'UPPER', thresholds: { cautionFrom: 1, errorFrom: 2 }, label },
+        {
+          indicator: 'mttrHours',
+          kind: 'UPPER',
+          thresholds: { cautionFrom: 1, errorFrom: 2 },
+          label,
+        },
       ],
     });
 

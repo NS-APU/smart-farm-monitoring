@@ -143,7 +143,7 @@ describe('環境センサーのデータ定義: 文書のサンプル（合成�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T02:00:00Z',
+      observedAt: '2026-10-09T02:00:00.000Z',
       fields: { temperatureCelsius: 24.5, humidityPercent: 62, illuminanceLux: 48000, co2Ppm: 650 },
     });
     for (const itemKey of ITEM_KEYS) {

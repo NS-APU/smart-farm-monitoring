@@ -16,7 +16,7 @@ smart-farm-monitoring/
 │   │   ├── presentation/    # 提示層（Hono アプリ・ルート・領域ごとのハンドラ・認証認可・共通エラー）
 │   │   └── runtime/         # 実行形態（設定・組み立て・Node サーバー・Lambda ハンドラ・終了処理 shutdown.ts・バックアップのコマンドの入口。simulate-cli.ts・simulate-main.ts は `pnpm simulate`、dev-file-server*.ts は `pnpm dev:file-server`）
 │   ├── frontend/  # フロントエンド（React + Vite の SPA。pages/・components/・hooks/・api/・auth/・router/・push/・i18n/・styles/、public/＝サービスワーカー・マニフェスト・アプリのアイコン・テーマの初期適用スクリプト、third-party-licenses.json＝画面に表示するライセンス情報〔`pnpm licenses:generate` が出力。コミットする。ADR-0030〕）
-│   └── shared/    # 共通コード（constants/・schemas/ の定数・Zod スキーマ・型、errors.ts・time.ts・omit-undefined.ts・criteria-text.ts・observation-list-period.ts・date-range.ts などの補助）
+│   └── shared/    # 共通コード（constants/・schemas/ の定数・Zod スキーマ・型、errors.ts・time.ts・omit-undefined.ts・criteria-text.ts・criteria-indicators.ts・observation-list-period.ts・date-range.ts などの補助）
 ├── infra/         # IaC（AWS CDK。顧客評価環境のサーバーレス構成。bin/ のエントリ・lib/ のスタック（評価環境・証明書・GitHub の OIDC・データ（DynamoDB））・test/ のテスト。API の Lambda は、バックエンド本体 `src/backend/runtime/lambda.ts` を、esbuild でまとめて配る。ADR-0006・ADR-0007・ADR-0009）
 ├── scripts/       # 補助スクリプト（e2e-parallel.ts・e2e-parallel-args.ts: E2E の並列実行。generate-licenses.ts・license-notices.ts: 画面に表示するライセンス情報の出力。ADR-0030。generate-app-icons.ts: アプリのアイコンの出力。federation-subscriptions.ts・federation-subscriptions-lib.ts: 農業情報基盤への QuantumLeap の購読の作成。`pnpm federation:subscriptions`。ADR-0024）
 ├── tests/
