@@ -99,17 +99,28 @@ describe('入力項目の説明（findItemHelp）', () => {
     expect(help).toContain('緊急停止');
   });
 
-  it('D-20（コスト 4 項目の単位）・D-21（復旧時間）・D-22（操作性）の項目には、説明を付けない（別の Issue で行う）', () => {
+  it('故障回数の説明は、故障の定義（復旧の作業が必要になった出来事）と、軽微なエラーを数えないことを示す', () => {
+    const help = findItemHelp('failureCount')?.help ?? '';
+
+    expect(help).toContain('ロボットの機能が停止し、復旧の作業が必要になった出来事');
+    expect(help).toContain('軽微なエラーは、数えません');
+    expect(help).toContain('1つの出来事を1件とし');
+    expect(help).toContain('メンテナンス性の評価に使います');
+  });
+
+  it('D-20（コスト 4 項目の単位）・D-21（復旧に要した時間）・D-22（操作性）の項目には、説明を付けない（別の Issue で行う。故障回数は、故障の定義の説明がある）', () => {
     const excluded = [
       // D-20: コスト情報
       ...ITEM_CATALOG.filter((item) => item.category === 'COST').map((item) => item.itemKey),
-      // D-21: 故障情報（復旧に要した時間・故障回数）
-      ...ITEM_CATALOG.filter((item) => item.category === 'FAILURE').map((item) => item.itemKey),
+      // D-21: 故障情報のうち、復旧に要した時間（故障回数は、説明がある）
+      ...ITEM_CATALOG.filter(
+        (item) => item.category === 'FAILURE' && item.itemKey !== 'failureCount',
+      ).map((item) => item.itemKey),
       // D-22: 操作情報
       ...ITEM_CATALOG.filter((item) => item.category === 'OPERABILITY').map((item) => item.itemKey),
     ];
 
-    expect(excluded.length).toBeGreaterThan(5);
+    expect(excluded.length).toBeGreaterThan(4);
     for (const itemKey of excluded) {
       expect(findItemHelp(itemKey), itemKey).toBeUndefined();
     }
