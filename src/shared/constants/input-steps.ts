@@ -35,8 +35,8 @@ const STEPS = {
   nearMissCount: 1,
   robotCostYenPerHour: 100,
   laborCostYenPerHour: 1,
-  maintenanceCostYen: 1000,
-  electricityCostYen: 100,
+  maintenanceCostYen: 10,
+  electricityCostYen: 10,
   failureCount: 1,
   recoveryMinutes: 1,
   // 判断基準だけの指標（既定の閾値が整数の率〔%〕は 1。小数の閾値の指標は、既定の閾値の最小の桁）

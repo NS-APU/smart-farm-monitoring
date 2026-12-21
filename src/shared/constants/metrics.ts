@@ -97,13 +97,13 @@ const METRIC_META: Readonly<Record<string, MetricMeta>> = {
   },
   // 設計上の名称は EconomicProductivity（data-dictionary.md 6章）。画面には、日本語の表示名を使う
   economicProductivity: {
-    label: '経済生産性',
+    label: '経済生産性（参考）',
     unit: '',
     fractionDigits: 2,
     minValue: 0,
-    help: '運用コストに対する、収穫の成果の比です。',
+    help: '運用コスト（円/時間）に対する、収穫の成果の比です。参考の指標で、観点の判定には使いません。',
   },
-  operatingCostYen: { label: '運用コスト', unit: '円', fractionDigits: 0, minValue: 0 },
+  operatingCostYen: { label: '運用コスト', unit: '円/時間', fractionDigits: 0, minValue: 0 },
   emergencyStopPerHour: {
     label: '緊急停止頻度',
     unit: '回/100稼働時間',

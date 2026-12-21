@@ -267,8 +267,8 @@ export function generateManualObservations(options: {
     ['recoveryMinutes', 90],
     ['robotCostYenPerHour', 300],
     ['laborCostYenPerHour', 1200],
-    ['maintenanceCostYen', 500],
-    ['electricityCostYen', 400],
+    ['maintenanceCostYen', 150],
+    ['electricityCostYen', 100],
   ];
   return entries.map(([itemKey, value]) => ({
     ...observation(options.robotId, itemKey, options.at, value, 'MANUAL'),
