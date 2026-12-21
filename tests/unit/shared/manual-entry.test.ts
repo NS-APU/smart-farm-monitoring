@@ -186,9 +186,9 @@ describe('validateManualEntry（手動入力の検証）', () => {
     });
 
     it('収穫数など、他の項目とは比べない', () => {
-      expect(harvest({ harvestCount: 1, harvestSuccessCount: 50, harvestAttemptCount: 60 })).toEqual(
-        [],
-      );
+      expect(
+        harvest({ harvestCount: 1, harvestSuccessCount: 50, harvestAttemptCount: 60 }),
+      ).toEqual([]);
     });
 
     it('値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない', () => {

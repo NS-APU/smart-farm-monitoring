@@ -24,7 +24,10 @@ describe('手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行
   it('成功回数が試行回数より大きい入力は、400（items.harvestSuccessCount）で拒否し、保存しない', async () => {
     const context = await withEquipment();
 
-    const response = await post(context, body({ harvestAttemptCount: 10, harvestSuccessCount: 11 }));
+    const response = await post(
+      context,
+      body({ harvestAttemptCount: 10, harvestSuccessCount: 11 }),
+    );
 
     expect(response.status).toBe(400);
     const error = await errorOf(response);

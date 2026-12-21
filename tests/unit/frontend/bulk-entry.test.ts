@@ -4,14 +4,18 @@ import {
   mergeSaveResponses,
   validateBulkEntry,
 } from '../../../src/frontend/components/bulk-entry.ts';
-import { itemsOfCategory } from '../../../src/shared/constants/items.ts';
+import { itemsOfCategory, type Category } from '../../../src/shared/constants/items.ts';
 import { manualEntry } from '../../support/management-frontend.ts';
 
 const NOW = new Date('2026-10-09T05:00:00.000Z');
 const AT = '2026-10-09T02:00:00.000Z';
 const ROBOT = ['OPERABILITY', 'FAILURE'] as const;
 
-function validate(values: Record<string, string>, categories = ROBOT, note = '') {
+function validate(
+  values: Record<string, string>,
+  categories: readonly Category[] = ROBOT,
+  note = '',
+) {
   return validateBulkEntry({
     equipmentId: 'ROBOT-01',
     categories,

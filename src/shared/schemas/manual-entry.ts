@@ -154,11 +154,32 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
     : `${item.label}は${describeRange(item)}で指定してください。`;
 }
 
+const ATTEMPT_COUNT_KEY = 'harvestAttemptCount';
+const SUCCESS_COUNT_KEY = 'harvestSuccessCount';
+
+/** 項目の値が、項目ごとの検証を通る数値のときだけ、その値を返す（それ以外は undefined）。 */
+function validNumberOf(
+  items: Readonly<Record<string, unknown>>,
+  itemKey: string,
+): number | undefined {
+  const item = findItemDefinition(itemKey);
+  const value = items[itemKey];
+  if (
+    item === undefined ||
+    typeof value !== 'number' ||
+    findItemValueViolation(item, value) !== null
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
 /**
  * 手動入力の入力内容を検証し、項目ごとのエラーを返す（空配列なら有効）。
  * - 必須: 設備・カテゴリ・計測日時（FR-4.1.1）。1つ以上の項目の値
  * - 手動入力できるカテゴリ、カテゴリに属する項目のみ
  * - 値の型・範囲（FR-4.1.3）。計測日時は、未来（許容 5 分）を許さない
+ * - 項目間の制約: 収穫成功回数は、収穫試行回数以下（同じ入力に両方の値があるときだけ比べる）
  */
 export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldError[] {
   const errors: FieldError[] = [];
@@ -208,6 +229,16 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
     if (violation !== null) {
       errors.push({ name: `items.${itemKey}`, message: violation });
     }
+  }
+
+  // 項目間の制約: 同じ入力に両方の値があり、どちらも有効な数値のときだけ比べる（保存済みの値とは比べない）
+  const attempt = validNumberOf(draft.items, ATTEMPT_COUNT_KEY);
+  const success = validNumberOf(draft.items, SUCCESS_COUNT_KEY);
+  if (attempt !== undefined && success !== undefined && success > attempt) {
+    errors.push({
+      name: `items.${SUCCESS_COUNT_KEY}`,
+      message: '収穫成功回数は、収穫試行回数以下で入力してください。',
+    });
   }
 
   if (category === 'SATISFACTION') {
