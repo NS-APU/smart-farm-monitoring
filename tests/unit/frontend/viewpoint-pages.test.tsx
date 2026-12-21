@@ -1134,7 +1134,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
 });
 
 describe('観点の詳細: 推移（UC-03）', () => {
-  it('主要メトリクスはグラフを開いて表示し、それ以外は閉じておく。期間の平均値を併記する', async () => {
+  it('主要メトリクスはグラフを開いて表示し、それ以外は閉じておく。期間の値を併記する', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const trend = await screen.findByTestId('trend');
@@ -1143,9 +1143,9 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(temperature.getAttribute('open')).not.toBeNull();
     expect(
       within(temperature).getByTestId('trend-average-temperatureCelsius').textContent,
-    ).toContain('期間の平均値: 23.5℃');
+    ).toContain('期間の値: 23.5℃');
     expect(temperature.querySelector('svg.line-chart')).not.toBeNull();
-    // 帯・平均線を描く
+    // 帯・期間の値の線を描く
     expect(temperature.querySelectorAll('rect.chart-band').length).toBeGreaterThan(0);
     expect(temperature.querySelector('[data-testid="chart-average-line"]')).not.toBeNull();
     const co2 = within(trend).getByTestId('trend-co2Ppm');
@@ -1154,7 +1154,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(trend).getByText(/日ごと/)).toBeDefined();
   });
 
-  it('データのない指標は、グラフの代わりに、データがない旨と、平均値は「—」', async () => {
+  it('データのない指標は、グラフの代わりに、データがない旨と、期間の値は「—」', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const humidity = await screen.findByTestId('trend-humidityPercent');

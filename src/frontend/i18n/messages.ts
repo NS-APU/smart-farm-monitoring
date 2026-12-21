@@ -332,7 +332,7 @@ export const MESSAGES = {
     statusCodeSettings: 'ステータスコード',
     trend: '推移',
     trendPeriod: '推移の期間',
-    trendAverage: '期間の平均値',
+    trendAverage: '期間の値',
     trendNoData: 'この期間のデータがありません。',
     chartReadoutHint: '点を選ぶと、日時・値・状態を表示します（キーボードは、矢印キー）。',
     chartReadoutTime: '日時',
