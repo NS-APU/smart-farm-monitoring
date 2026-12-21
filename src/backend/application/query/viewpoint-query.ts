@@ -1,7 +1,8 @@
 /**
  * 参照（Query）: 観点の詳細（UC-02・UC-04・UC-21。SC-03・SC-04）と、メトリクス・評価の推移（UC-03）。
  * - 詳細: 保存済みの最新の評価結果を読むだけで、この呼び出しでは評価しない（NFR-3.4）
- * - 推移: 観測値から、評価と同じ集計・算出式で、区間ごとのメトリクスを求める。評価の推移は、
+ * - 推移: 観測値から、評価と同じ集計・算出式で、区間ごとのメトリクスを求める。ハウスを選んだとき、ロボットの観点・環境適応性は、
+ *   配下の設備ごとに求めて、区間ごとに最悪の設備の系列を採る（評価と同じ。D-19。`worst-series.ts`）。評価の推移は、
  *   評価の状態変化の履歴から返す（architecture.md 4.3。FR-6.10）
  */
 
@@ -28,11 +29,16 @@ import type {
 import { JST_OFFSET_MINUTES } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import type { ViewpointDefinition } from '../../domain/evaluation/definition.ts';
-import { computeMetricSeries, planBuckets } from '../../domain/evaluation/series.ts';
+import {
+  computeMetricSeries,
+  planBuckets,
+  type SeriesInput,
+} from '../../domain/evaluation/series.ts';
+import { aggregateWorstSeries } from '../../domain/evaluation/worst-series.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { requireActiveEquipment } from '../equipment/require-active-equipment.ts';
 import type { CriteriaService } from '../evaluation/criteria-service.ts';
-import { resolveEvaluationScope } from '../evaluation/scope.ts';
+import { memberEquipmentOf, resolveEvaluationScope } from '../evaluation/scope.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
@@ -174,28 +180,71 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
       const requestedPeriodDays = params.periodDays ?? defaultPeriodDays(meta.id);
       const periodDays = horizonUsed === 'SHORT' ? null : requestedPeriodDays;
       const now = clock.now();
-      const scope = resolveEvaluationScope(equipment, allEquipment);
+      // ハウスのロボットの観点・環境適応性は、配下の設備ごとに求める（評価と同じ。配下に、その観点を評価する設備がなければ、ハウス全体で 1 つ）
+      const members = memberEquipmentOf(equipment, allEquipment).filter((member) =>
+        viewpointsForEquipmentType(member.equipmentType).some((item) => item.id === meta.id),
+      );
+      const scopes =
+        members.length === 0
+          ? [resolveEvaluationScope(equipment, allEquipment)]
+          : members.map((member) => resolveEvaluationScope(member, allEquipment));
+      const equipmentIds = scopes.flatMap((scope) => scope.equipmentIds);
 
       const plan = planBuckets(now, horizonUsed, periodDays, JST_OFFSET_MINUTES);
       const from = plan.starts[0] ?? now;
       // 累積の項目の、最初の区間の基準（期間の直前の値）も読む（設備 × 項目の数の、少量の読み取り。D-26）
       const [observations, priorObservations] = await Promise.all([
-        repositories.observations.findForEvaluation(scope.equipmentIds, from, now),
-        repositories.observations.findLatestBefore(scope.equipmentIds, CUMULATIVE_ITEM_KEYS, from),
+        repositories.observations.findForEvaluation(equipmentIds, from, now),
+        repositories.observations.findLatestBefore(equipmentIds, CUMULATIVE_ITEM_KEYS, from),
       ]);
       const statusCodeList = await repositories.statusCodes.list({ includeDeleted: true });
-      const result = computeMetricSeries({
+      const baseInput = {
         definition,
-        observations,
-        priorObservations,
         now,
         horizon: horizonUsed,
         periodDays,
         statusCodes: new Map(statusCodeList.map((code) => [code.code, code])),
-        expectedStreams: scope.expectedStreams,
         coverageSlotMinutes: settings.defaultIngestionIntervalMinutes,
         timeZoneOffsetMinutes: JST_OFFSET_MINUTES,
+      } satisfies Omit<
+        SeriesInput,
+        'observations' | 'priorObservations' | 'expectedStreams' | 'criteria'
+      >;
+      // 最悪の設備は、評価と同じ判定後のステータスで選ぶ（設備が 2 つ以上のときだけ、判断基準を読む）
+      const effectiveCriteria =
+        scopes.length > 1 ? await criteria.getEffective(meta.id) : undefined;
+      const memberSeries = scopes.map((scope) => {
+        const ids = new Set(scope.equipmentIds);
+        return {
+          equipmentId: scope.equipment.equipmentId,
+          equipmentName: scope.equipment.name,
+          result: computeMetricSeries({
+            ...baseInput,
+            observations:
+              scopes.length === 1
+                ? observations
+                : observations.filter((item) => ids.has(item.equipmentId)),
+            priorObservations:
+              scopes.length === 1
+                ? priorObservations
+                : priorObservations.filter((item) => ids.has(item.equipmentId)),
+            expectedStreams: scope.expectedStreams,
+            ...(effectiveCriteria === undefined ? {} : { criteria: effectiveCriteria }),
+          }),
+        };
       });
+      const firstSeries = memberSeries[0];
+      if (firstSeries === undefined) {
+        throw new Error('推移の対象の設備がありません。');
+      }
+      const result = {
+        bucket: firstSeries.result.bucket,
+        from: firstSeries.result.from,
+        metrics:
+          memberSeries.length === 1
+            ? firstSeries.result.metrics
+            : aggregateWorstSeries(memberSeries),
+      };
 
       const history = await repositories.evaluations.listStatusChanges(params.equipmentId, meta.id);
       const fromIso = result.from.toISOString();

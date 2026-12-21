@@ -6,14 +6,19 @@
  * - 期間の値は、診断と同じ集計・算出式を、推移の期間の全体（最初の区間の開始から評価時刻まで）に当てた値（D-25。区間の値の平均ではない）
  * - 累積の項目（収穫数・稼働時間など）の区間の値は、区間内の増分の合計。基準は、前の区間までの最後の値（なければ、期間の前の値。D-26）
  * - 累積の項目の取得元（自動を優先。D-26）は、区間ごとではなく、推移の期間の全体で、設備・項目ごとに決める（区間ごとに取得元が変わらない）
+ * - 判断基準を渡すと、区間ごと・期間の全体の、観点のステータス（評価と同じ判定。`evaluateHorizon`）も返す。
+ *   ハウスの推移が、配下の設備のうち最も悪いものを採る（`worst-series.ts`）ための材料
  */
 
 import type { Horizon, PeriodDays } from '@smart-farm/shared/constants/status';
+import type { EvaluationStatus } from '@smart-farm/shared/constants/status';
+import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { SeriesMetric } from '@smart-farm/shared/schemas/evaluation';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from '@smart-farm/shared/time';
-import type { ViewpointDefinition } from './definition.ts';
+import type { Measures, ViewpointDefinition } from './definition.ts';
+import { evaluateHorizon } from './engine.ts';
 import {
   aggregateMeasures,
   autoCumulativeKeysIn,
@@ -75,6 +80,8 @@ export interface SeriesInput {
   readonly expectedStreams: ExpectedStreams;
   readonly coverageSlotMinutes: number;
   readonly timeZoneOffsetMinutes: number;
+  /** 判定に使う判断基準。省略すると、ステータス（`bucketStatuses`・`periodStatus`）は求めず、すべて「不明」。 */
+  readonly criteria?: ViewpointCriteria;
 }
 
 export interface SeriesResult {
@@ -82,6 +89,22 @@ export interface SeriesResult {
   /** 推移の期間の開始（最初の区間の開始）。終了は評価時刻。 */
   readonly from: Date;
   readonly metrics: SeriesMetric[];
+  /** 区間ごとの観点のステータス（`metrics` の点と同じ順。評価と同じ判定。判断基準を渡さなければ、すべて「不明」）。 */
+  readonly bucketStatuses: readonly EvaluationStatus[];
+  /** 期間の全体のステータス（`metrics` の期間の値の判定）。 */
+  readonly periodStatus: EvaluationStatus;
+}
+
+/** 集計から、観点のステータスを求める（評価と同じ判定。判断基準がなければ「不明」）。 */
+function statusOf(input: SeriesInput, measures: Measures): EvaluationStatus {
+  return input.criteria === undefined
+    ? 'UNKNOWN'
+    : evaluateHorizon({
+        definition: input.definition,
+        measures,
+        criteria: input.criteria,
+        horizon: input.horizon,
+      }).status;
 }
 
 export function computeMetricSeries(input: SeriesInput): SeriesResult {
@@ -102,6 +125,7 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
 
   // 累積の項目の基準: 区間ごとに、前の区間までの最後の値を引き継ぐ（区間ごとに、過去の全件を走査しない）
   let baselines: readonly Observation[] = input.priorObservations ?? [];
+  const bucketStatuses: EvaluationStatus[] = [];
   const metricValues = plan.starts.map((start, index) => {
     const isLast = index === plan.starts.length - 1;
     const to = isLast ? now : new Date(start.getTime() + unitMs - 1);
@@ -124,6 +148,7 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
       start.getTime() + unitMs,
       now.getTime(),
     );
+    bucketStatuses.push(statusOf(input, measures));
     return definition.computeMetrics(measures.values);
   });
 
@@ -152,7 +177,14 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
         value: values[index] ?? null,
       })),
       average: periodValues[metricId] ?? null,
+      equipmentSeries: [],
     };
   });
-  return { bucket: plan.bucket, from: new Date(firstStartMs), metrics };
+  return {
+    bucket: plan.bucket,
+    from: new Date(firstStartMs),
+    metrics,
+    bucketStatuses,
+    periodStatus: statusOf(input, periodMeasures),
+  };
 }
