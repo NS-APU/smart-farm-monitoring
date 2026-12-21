@@ -9,6 +9,7 @@ import {
   type IngestionLog,
   type IngestionLogListResponse,
 } from '@smart-farm/shared/schemas/ingestion';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { listIngestionLogs, getIngestionSettings } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
@@ -19,7 +20,7 @@ import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { isoToJstDateTimeInput, jstDateToIso } from '../components/jst.ts';
 import { ListTableFrame } from '../components/sortable-header.tsx';
-import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { ErrorView, LoadingView, PeriodOrderNotice } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -225,19 +226,24 @@ function IngestionLogsContent(): ReactNode {
     logFrom !== '',
     logTo !== '',
   ]);
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない
+  const logPeriodReversed =
+    checkDateRange({ from: logFromIso ?? undefined, to: logToIso ?? undefined }) !== null;
   const fetchLogs = useCallback(
     () =>
-      listIngestionLogs(api, {
-        ...(logEquipment === '' ? {} : { equipmentId: logEquipment }),
-        ...(logResultFilter === 'SUCCESS' || logResultFilter === 'FAILURE'
-          ? { result: logResultFilter }
-          : {}),
-        ...(logFromIso === null ? {} : { from: logFromIso }),
-        ...(logToIso === null ? {} : { to: logToIso }),
-        limit: LOG_PAGE_SIZE,
-        ...omitUndefined({ cursor: logCursor }),
-      }),
-    [api, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
+      logPeriodReversed
+        ? Promise.resolve({ items: [], nextCursor: null })
+        : listIngestionLogs(api, {
+            ...(logEquipment === '' ? {} : { equipmentId: logEquipment }),
+            ...(logResultFilter === 'SUCCESS' || logResultFilter === 'FAILURE'
+              ? { result: logResultFilter }
+              : {}),
+            ...(logFromIso === null ? {} : { from: logFromIso }),
+            ...(logToIso === null ? {} : { to: logToIso }),
+            limit: LOG_PAGE_SIZE,
+            ...omitUndefined({ cursor: logCursor }),
+          }),
+    [api, logPeriodReversed, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
   );
   const logs = usePolling(fetchLogs);
 
@@ -329,7 +335,9 @@ function IngestionLogsContent(): ReactNode {
           </FilterPanel>
         </section>
         <section className="panel" aria-label={TEXT.logsTitle}>
-          {logs.error !== undefined ? (
+          {logPeriodReversed ? (
+            <PeriodOrderNotice />
+          ) : logs.error !== undefined ? (
             <ErrorView error={logs.error} onRetry={logs.reload} />
           ) : logs.data === undefined ? (
             <LoadingView />

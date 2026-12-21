@@ -16,6 +16,7 @@ import {
   type ManualEntrySortKey,
   type SortDirection,
 } from '@smart-farm/shared/constants/sorting';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { formatThreshold } from '@smart-farm/shared/criteria-text';
 import type { ManualEntry, ManualEntrySaveResponse } from '@smart-farm/shared/schemas/manual-entry';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
@@ -38,7 +39,12 @@ import {
   SelectFilter,
 } from '../components/filter-controls.tsx';
 import { equipmentOptionLabel } from '../components/equipment-options.ts';
-import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import {
+  EmptyState,
+  ErrorView,
+  LoadingView,
+  PeriodOrderNotice,
+} from '../components/state-views.tsx';
 import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { userLabel } from '../lib/user-label.ts';
@@ -138,20 +144,25 @@ export function EntryListPage(): ReactNode {
   const { cursor } = paging;
   const fromIso = jstDateToIso(from, 'start');
   const toIso = jstDateToIso(to, 'end');
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない
+  const periodReversed =
+    checkDateRange({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   const fetchPage = useCallback(
     () =>
-      listManualEntries(api, {
-        ...(keyword === '' ? {} : { q: keyword }),
-        ...(category === '' ? {} : { category }),
-        ...(equipmentId === '' ? {} : { equipmentId }),
-        ...(fromIso === null ? {} : { from: fromIso }),
-        ...(toIso === null ? {} : { to: toIso }),
-        sort,
-        direction,
-        limit: PAGE_SIZE,
-        ...omitUndefined({ cursor }),
-      }),
-    [api, keyword, category, equipmentId, fromIso, toIso, sort, direction, cursor],
+      periodReversed
+        ? Promise.resolve({ items: [], nextCursor: null })
+        : listManualEntries(api, {
+            ...(keyword === '' ? {} : { q: keyword }),
+            ...(category === '' ? {} : { category }),
+            ...(equipmentId === '' ? {} : { equipmentId }),
+            ...(fromIso === null ? {} : { from: fromIso }),
+            ...(toIso === null ? {} : { to: toIso }),
+            sort,
+            direction,
+            limit: PAGE_SIZE,
+            ...omitUndefined({ cursor }),
+          }),
+    [api, periodReversed, keyword, category, equipmentId, fromIso, toIso, sort, direction, cursor],
   );
   const { data, error, reload } = usePolling(fetchPage);
 
@@ -185,7 +196,9 @@ export function EntryListPage(): ReactNode {
     );
 
   let body: ReactNode;
-  if (error !== undefined) {
+  if (periodReversed) {
+    body = <PeriodOrderNotice />;
+  } else if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
   } else if (data === undefined) {
     body = <LoadingView />;

@@ -31,6 +31,7 @@ import type {
 } from '@smart-farm/shared/schemas/observation';
 import { OBSERVATION_SOURCES } from '@smart-farm/shared/constants/status';
 import { formatThreshold } from '@smart-farm/shared/criteria-text';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import {
   checkListPeriod,
@@ -54,7 +55,12 @@ import {
   SelectFilter,
 } from '../components/filter-controls.tsx';
 import { QualityLegend } from '../components/legend.tsx';
-import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import {
+  EmptyState,
+  ErrorView,
+  LoadingView,
+  PeriodOrderNotice,
+} from '../components/state-views.tsx';
 import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -229,13 +235,17 @@ export function ObservationsPage(): ReactNode {
   // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。
   // 足りないときは、案内を示し、API を呼ばない。この 3 つは、読んだ後に絞るため、自動では更新せず、手動の「更新」にする
   const manualRefresh = requiresListPeriod({ sort, keyword, problemOnly });
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない（期間が足りない案内とは、分ける）
+  const periodReversed =
+    checkDateRange({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   const periodMissing =
     manualRefresh &&
+    !periodReversed &&
     checkListPeriod({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   // 日時順は、1 回の計測ごとの一覧。カテゴリ・値の順は、項目ごとの一覧
   const measurementMode = sort === 'observedAt';
   const fetchPage = useCallback(async (): Promise<ListResult> => {
-    if (periodMissing) {
+    if (periodMissing || periodReversed) {
       return EMPTY_RESULT;
     }
     const conditions = {
@@ -259,6 +269,7 @@ export function ObservationsPage(): ReactNode {
   }, [
     api,
     periodMissing,
+    periodReversed,
     measurementMode,
     keyword,
     category,
@@ -311,7 +322,9 @@ export function ObservationsPage(): ReactNode {
     );
 
   let body: ReactNode;
-  if (periodMissing) {
+  if (periodReversed) {
+    body = <PeriodOrderNotice />;
+  } else if (periodMissing) {
     body = (
       <p className="state-view" role="status" data-testid="observations-period-guidance">
         {listPeriodGuidance({ problemOnly })}
