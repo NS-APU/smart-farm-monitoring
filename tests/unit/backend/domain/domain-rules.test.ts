@@ -257,6 +257,32 @@ describe('通知の規則', () => {
     );
   });
 
+  it('判断基準の変更による変化の通知は、評価の種類のあとに「判断基準の変更による」を示す。通常の変化には示さない', () => {
+    const base = {
+      viewpointName: '収穫速度',
+      equipmentName: '収穫ロボット1',
+      status: 'CAUTION',
+      diagnosticMessage: '収穫速度: 注意。',
+    } as const;
+
+    expect(buildStatusChangeMessage({ ...base, horizon: 'SHORT', criteriaChange: true })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在］（判断基準の変更による）: 収穫速度: 注意。',
+    );
+    expect(
+      buildStatusChangeMessage({
+        ...base,
+        horizon: 'SHORT',
+        basisStale: true,
+        criteriaChange: true,
+      }),
+    ).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在・古いデータ］（判断基準の変更による）: 収穫速度: 注意。',
+    );
+    expect(buildStatusChangeMessage({ ...base, horizon: 'LONG', criteriaChange: false })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［期間の評価］: 収穫速度: 注意。',
+    );
+  });
+
   describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
     it('「現在」だけが、通知するステータスなら、「現在」', () => {
       expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');

@@ -387,6 +387,29 @@ describe('異常検知と通知（UC-10）', () => {
     ]);
   });
 
+  it('判断基準の変更の再評価で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない', async () => {
+    const changed = await setup();
+    await changed.container.repositories.observations.saveMany([
+      temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+    ]);
+    const normal = await setup();
+    await normal.container.repositories.observations.saveMany([
+      temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
+    ]);
+
+    await changed.container.evaluationService.evaluateAll('CRITERIA_CHANGE');
+    await normal.container.evaluationService.evaluateAll('DEV');
+
+    const byCriteria = (await notificationsOf(changed)).find(
+      (item) => item.equipmentId === SENSOR_ID,
+    );
+    const byData = (await notificationsOf(normal)).find((item) => item.equipmentId === SENSOR_ID);
+    expect(byCriteria?.message).toContain(
+      '【注意】環境適応性（テストセンサー）［現在］（判断基準の変更による）: ',
+    );
+    expect(byData?.message).not.toContain('判断基準の変更による');
+  });
+
   it('同じ状態が続く間は、通知を繰り返さない', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
