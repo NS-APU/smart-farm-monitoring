@@ -137,7 +137,7 @@
 6. B が `/satisfaction` を開く（UC-21）。期待: `overall-score` が「3.9」。`.overall .status-badge` に「正常」
 7. B が `/viewpoints/environmentalAdaptability?equipmentId=SENSOR-01` を開き、折りたたみの欄「推移」（`trend`）を開く（`expandPanel`。UC-03）。期待: `status-history` の `.status-segment` の文字列が、順に「注意」「正常」
 8. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、温度の「正常上限（未満で正常）」を `20`、「異常上限（以上で異常）」を `26` にして保存する（温度 27℃ は異常になる）。期待: `criteria-notice` が表示される。`criteria-state` に「変更済み」が含まれる
-9. B が `/notifications` を開く（UC-10・UC-22・UC-05）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」「環境センサー1」「【異常】」を含む通知の行の `data-read-state` が `UNREAD`。その行に「カスタムの判断基準による判定です」が含まれる。shot `scenario-criteria-b-notification`
+9. B が `/notifications` を開く（UC-10・UC-22・UC-05）。期待: 未読件数が `unreadBefore` より大きくなる（`expect.poll`）。「環境適応性」「環境センサー1」「【異常】」を含む通知の行の `data-read-state` が `UNREAD`。その行に「判断基準の変更による」「カスタムの判断基準による判定です」が含まれる。shot `scenario-criteria-b-notification`
 10. B がその通知の「詳細を確認」リンクを押す。期待: 名前が「環境適応性の詳細」のダイアログが表示される。`recommended-action` に「対応が必要な状態です」。`diagnosis-period` の `.diagnosis-block-head .status-badge` に「異常」
 11. サーバーの時計を 1 分進める。A が環境適応性の判断基準の編集を開き、「既定値へ戻す」ボタンを押し、確認ダイアログの「既定値へ戻す」を選ぶ（UC-19）。期待: `criteria-notice` が「既定値へ戻しました。」。`criteria-state` に「既定値」が含まれる。温度の 3 つ目の `threshold-default` が「既定: 25℃」（「変更済み」の強調がない）
 12. B が `/` を開く（UC-01・UC-02・UC-03）。期待: 環境適応性のバッジに「注意」。カードに「カスタムの判断基準」が含まれない。満足度のバッジに「正常」。満足度のカードに「カスタムの判断基準」が含まれる

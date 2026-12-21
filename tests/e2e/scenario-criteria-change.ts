@@ -159,6 +159,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
       .filter({ hasText: '環境センサー1' })
       .filter({ hasText: '【異常】' });
     await expect(alert).toHaveAttribute('data-read-state', 'UNREAD');
+    await expect(alert).toContainText('判断基準の変更による');
     await expect(alert).toContainText('カスタムの判断基準による判定です');
     await shot(b.page, testInfo, 'scenario-criteria-b-notification');
     await alert.getByRole('link', { name: '詳細を確認' }).click();

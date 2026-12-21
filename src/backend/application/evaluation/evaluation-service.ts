@@ -450,6 +450,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
     equipment: Equipment,
     results: readonly EvaluationResult[],
     now: Date,
+    trigger: EvaluationTrigger,
   ): Promise<{ changes: number; notified: number }> {
     let changes = 0;
     let notified = 0;
@@ -512,6 +513,8 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
             // 古いデータで判定した「現在」の通知は、本文に「古いデータ」を添える
             basisStale: notificationHorizon === 'SHORT' && notificationBasis.basisStale === true,
             diagnosticMessage: notificationBasis.diagnosticMessage,
+            // 判断基準の変更の再評価で出た変化は、本文にその旨を示す（D-24）
+            criteriaChange: trigger === 'CRITERIA_CHANGE',
           });
           notified += 1;
         }
@@ -578,7 +581,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           sharedReads,
         );
         evaluatedInRun.set(equipment.equipmentId, results);
-        const outcome = await recordStatusChanges(equipment, results, now);
+        const outcome = await recordStatusChanges(equipment, results, now, trigger);
         resultsSaved += results.length;
         statusChanges += outcome.changes;
         notificationsCreated += outcome.notified;
