@@ -1,6 +1,7 @@
 /** ハンドラで共通に使う、リクエストの読み取りの補助（操作者・パスのパラメータ・対象の設備）。 */
 
 import type { Context } from 'hono';
+import { VIEWPOINT_IDS, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import { AppError } from '@smart-farm/shared/errors';
 import type { EquipmentId, UserId } from '@smart-farm/shared/schemas/common';
 import {
@@ -27,6 +28,18 @@ export function pathParam(
     throw new AppError('NOT_FOUND', notFoundMessage);
   }
   return value;
+}
+
+/**
+ * パスの観点 ID。未知の観点は NOT_FOUND（404。観点が見つかりません。）。
+ * 観点 ID を受け取るハンドラで共通に使い、検証の挙動をそろえる。
+ */
+export function viewpointIdOf(c: Context<AppEnv>): ViewpointId {
+  const viewpointId = VIEWPOINT_IDS.find((id) => id === c.req.param('viewpointId'));
+  if (viewpointId === undefined) {
+    throw new AppError('NOT_FOUND', '観点が見つかりません。');
+  }
+  return viewpointId;
 }
 
 /** 操作者（ログイン中の利用者）の閲覧範囲。管理者は全設備、一般は割り当てたハウスと配下の設備。 */
