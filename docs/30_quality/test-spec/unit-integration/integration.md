@@ -1840,6 +1840,30 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-ingestion-058 | UC-24 取り込み失敗の通知（再試行・単独稼働） | 別の取り込み元の失敗は、別々に数える（片方が続いていても、もう片方の最初の失敗は通知する） |
 | I-ingestion-059 | 取り込みの実行の制御・設定 | 接続テスト（設備ごと）: 成功と失敗を、内部情報を含まないメッセージで返す |
 
+## `tests/integration/input-validation.test.ts`
+
+### 対象のコード
+
+- `src/shared/date-range.ts`・`src/shared/schemas/api.ts`（`DateRangeShape`・`refineDateRange`）
+- `src/backend/presentation/viewpoint-handlers.ts`・`manual-entry-handlers.ts`・`ingestion-handlers.ts`（期間つきのクエリ）、`request-helpers.ts`（`viewpointIdOf`）、`status-code-handlers.ts`（`code`）
+
+### 概要
+
+入力検証の統一（期間の前後関係・観点 ID・ステータスのコード値）の結合テスト。Hono アプリ（`context.request`）から呼ぶ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-input-validation-001 | 期間の前後関係（from ≦ to） | %s: 開始が終了より後なら 400。from・to のパスつきで、日本語のメッセージ（観測値の一覧・計測ごとの一覧・手動入力の一覧・変更履歴・取り込みのログ） |
+| I-input-validation-002 | 期間の前後関係（from ≦ to） | %s: 開始 ＝ 終了、片方だけの指定は、受け付ける（同上の 5 つ） |
+| I-input-validation-003 | 期間の前後関係（from ≦ to） | 期間が必須の操作（並べ替え）で、開始が終了より後なら、期間の上限（31 日）より先に、前後関係を 1 回だけ指摘する |
+| I-input-validation-004 | 観点 ID（観点の詳細・推移） | %s: 未知の観点は、設備の指定より先に、404（観点が見つかりません。） |
+| I-input-validation-005 | ステータスのコード値（パスのパラメータ） | PUT・DELETE /status-codes/:code: 形式が違う（%s）なら 400。fields の name は code（小文字・数字で始まる・101 文字） |
+| I-input-validation-006 | ステータスのコード値（パスのパラメータ） | 形式が正しい未登録のコード値は、これまでどおり 404 |
+
 ## `tests/integration/job-lambda.test.ts`
 
 ### 概要

@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useState, type ReactNode } from 'react';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { findItemDefinition } from '@smart-farm/shared/constants/items';
 import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import {
@@ -26,7 +27,12 @@ import { Pager, PermissionNotice } from '../components/form-controls.tsx';
 import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
 import { jstDateToIso } from '../components/jst.ts';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
-import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import {
+  EmptyState,
+  ErrorView,
+  LoadingView,
+  PeriodOrderNotice,
+} from '../components/state-views.tsx';
 import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { recordOf } from '../lib/audit-diff.ts';
@@ -151,8 +157,11 @@ export function EntryHistoryPage(): ReactNode {
   const { cursor } = paging;
   const fromIso = jstDateToIso(from, 'start');
   const toIso = jstDateToIso(to, 'end');
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない
+  const periodReversed =
+    checkDateRange({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   const fetchPage = useCallback(async () => {
-    if (!canRead) {
+    if (!canRead || periodReversed) {
       return undefined;
     }
     return listAuditLogs(api, {
@@ -169,6 +178,7 @@ export function EntryHistoryPage(): ReactNode {
   }, [
     api,
     canRead,
+    periodReversed,
     operation,
     targetType,
     targetId,
@@ -239,6 +249,8 @@ export function EntryHistoryPage(): ReactNode {
   let body: ReactNode;
   if (!canRead) {
     body = <PermissionNotice message={TEXT.noPermission} />;
+  } else if (periodReversed) {
+    body = <PeriodOrderNotice />;
   } else if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
   } else if (data === undefined) {

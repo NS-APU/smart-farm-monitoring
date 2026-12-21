@@ -3,24 +3,12 @@
  * 薄く保つ: 入力の検証 → ユースケースの呼び出し → 応答。
  */
 
-import type { Context } from 'hono';
-import { VIEWPOINT_IDS, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
-import { AppError } from '@smart-farm/shared/errors';
 import { CriteriaUpdateRequestSchema } from '@smart-farm/shared/schemas/criteria';
-import type { ApiDeps, AppEnv } from './api-deps.ts';
+import type { ApiDeps } from './api-deps.ts';
 import { assertIfMatch, jsonWithEtag } from './etag.ts';
-import { actorOf } from './request-helpers.ts';
+import { actorOf, scopeOfRequest, viewpointIdOf } from './request-helpers.ts';
 import { parseJsonBody } from './request-parsing.ts';
-import { scopeOfRequest } from './request-helpers.ts';
 import type { RouteHandler } from './route-types.ts';
-
-function viewpointIdOf(c: Context<AppEnv>): ViewpointId {
-  const viewpointId = VIEWPOINT_IDS.find((id) => id === c.req.param('viewpointId'));
-  if (viewpointId === undefined) {
-    throw new AppError('NOT_FOUND', '観点が見つかりません。');
-  }
-  return viewpointId;
-}
 
 export function createCriteriaHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {

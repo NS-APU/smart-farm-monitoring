@@ -441,11 +441,22 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
 
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
     await expect.poll(() => measurementValues(page)).toEqual([['3個'], ['2個']]);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない（空の表示ではない）
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toHaveText(
+      '開始日は、終了日以前にしてください。',
+    );
+    await expect(measurementRows(page)).toHaveCount(0);
+    await expect(page.getByTestId('observations-empty')).toHaveCount(0);
+    // 開始日を直すと、案内は消え、一覧が戻る
+    await page.getByLabel('期間（開始日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toHaveCount(0);
+    await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
+    // データのない期間（開始日 ≦ 終了日）は、空の表示
+    await page.getByLabel('期間（開始日）').fill('2026-10-07');
+    await page.getByLabel('期間（終了日）').fill('2026-10-07');
     await expect(measurementRows(page)).toHaveCount(0);
     await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
-    await page.getByLabel('期間（開始日）').fill('2026-10-08');
-    await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(measurementRows(page)).toHaveCount(3);
     await page.getByLabel('期間（開始日）').fill('');

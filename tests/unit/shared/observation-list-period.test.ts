@@ -72,6 +72,13 @@ describe('checkListPeriod（期間の判定）', () => {
     expect(checkListPeriod({ from: FROM, to: at(MS_PER_DAY) })).toBeNull();
   });
 
+  it('開始が終了より後なら、REVERSED（上限の判定より先）。不正な日時は、INVALID', () => {
+    expect(checkListPeriod({ from: at(MS_PER_DAY), to: FROM })).toBe('REVERSED');
+    expect(checkListPeriod({ from: at(40 * MS_PER_DAY), to: FROM })).toBe('REVERSED');
+    expect(checkListPeriod({ from: 'invalid', to: FROM })).toBe('INVALID');
+    expect(checkListPeriod({ from: FROM, to: 'invalid' })).toBe('INVALID');
+  });
+
   it('案内の文言に、31 日を含む', () => {
     expect(LIST_PERIOD_GUIDANCE).toBe('並べ替え・検索は、期間（31 日以内）を指定してください。');
   });

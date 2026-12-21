@@ -27,6 +27,8 @@ export const MANAGEMENT_MESSAGES = {
     filterOpen: '絞り込みを開く',
     filterClose: '絞り込みを閉じる',
     clearConditions: '条件のクリア',
+    /** 期間（開始日・終了日）の前後が逆のときの案内（一覧は取得しない）。 */
+    periodReversed: '開始日は、終了日以前にしてください。',
     activeConditions: (count: number) => `適用中の条件 ${String(count)} 件`,
     pagerRange: (first: number, last: number) => `${String(first)}〜${String(last)} 件目`,
     keyword: 'キーワード',

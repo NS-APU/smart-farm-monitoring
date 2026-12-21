@@ -99,6 +99,25 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-criteria-text-019 | criterionStatusAt | 値が入る区分のステータスを返す。境界は、下限を含み、上限を含まない（以上・未満） |
 | U-criteria-text-020 | criterionStatusAt | 区分がなければ（判断基準のない指標）、null |
 
+## `tests/unit/shared/date-range.test.ts`
+
+### 概要
+
+期間（開始・終了）の前後関係の判定（`checkDateRange`）と、API のクエリの検証（`DateRangeSchema`）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-date-range-001 | checkDateRange（期間の前後関係の判定） | 開始が終了以前なら、問題なし（同じ日時も有効） |
+| U-date-range-002 | checkDateRange（期間の前後関係の判定） | 開始が終了より後なら、REVERSED（1 ミリ秒でも後なら） |
+| U-date-range-003 | checkDateRange（期間の前後関係の判定） | 片方だけ、または、どちらもなければ、検証しない（問題なし） |
+| U-date-range-004 | checkDateRange（期間の前後関係の判定） | 不正な日時は、INVALID |
+| U-date-range-005 | DateRangeSchema（API のクエリの期間） | 開始 ≦ 終了、片方だけ、どちらもなしは、受け付ける |
+| U-date-range-006 | DateRangeSchema（API のクエリの期間） | 開始が終了より後なら、from・to のパスつきで、日本語のメッセージを返す |
+
 ## `tests/unit/shared/entry-ranges.test.ts`
 
 ### 詳細を持たないテスト
@@ -490,6 +509,7 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-observation-list-period-008 | checkListPeriod（期間の判定） | 境界: ちょうど 31 日は、有効（null）。1 ミリ秒でも超えたら、TOO_LONG |
 | U-observation-list-period-009 | checkListPeriod（期間の判定） | 短い期間・同じ日時は、有効 |
 | U-observation-list-period-010 | checkListPeriod（期間の判定） | 案内の文言に、31 日を含む |
+| U-observation-list-period-011 | checkListPeriod（期間の判定） | 開始が終了より後なら、REVERSED（上限の判定より先）。不正な日時は、INVALID |
 
 ## `tests/unit/shared/shared.test.ts`
 
