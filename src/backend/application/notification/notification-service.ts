@@ -77,6 +77,8 @@ export interface StatusChangeNotificationInput {
   /** 古いデータで判定した「現在」か（`horizon` が「現在」のとき、本文の評価の種類に「古いデータ」を添える）。 */
   readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
+  /** 判断基準の変更の再評価で出た変化か（本文に「判断基準の変更による」を示す）。省略は、通常の変化。 */
+  readonly criteriaChange?: boolean | undefined;
 }
 
 export interface DeliveryRunSummary {
@@ -442,6 +444,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           horizon: input.horizon,
           basisStale: input.basisStale,
           diagnosticMessage: input.diagnosticMessage,
+          criteriaChange: input.criteriaChange,
         }),
         dedupKey: buildStatusChangeDedupKey(
           input.viewpointId,

@@ -217,18 +217,25 @@ export interface StatusChangeMessageInput {
   /** 古いデータで判定した「現在」か（`horizon` が「現在」のときだけ使う。評価の種類の欄に「古いデータ」を添える）。省略は、古くない。 */
   readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
+  /** 判断基準の変更の再評価で出た変化か。本文に「判断基準の変更による」を示す。省略は、通常の変化。 */
+  readonly criteriaChange?: boolean | undefined;
 }
+
+/** 判断基準の変更による状態変化の通知に、評価の種類のあとへ添える語。 */
+const CRITERIA_CHANGE_LABEL = '判断基準の変更による';
 
 /**
  * 通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める（FR-7.1）。
  * 評価の種類は、Web Push の本文の切り詰め（先頭から）で消えないよう、設備名のあとに置く。
+ * 判断基準の変更による変化には、評価の種類のあとに「（判断基準の変更による）」を添える（D-24）。
  */
 export function buildStatusChangeMessage(input: StatusChangeMessageInput): string {
   const horizonLabel =
     input.horizon === 'SHORT' && input.basisStale === true
       ? `${STATUS_CHANGE_HORIZON_LABELS.SHORT}・${STALE_DATA_LABEL}`
       : STATUS_CHANGE_HORIZON_LABELS[input.horizon];
-  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${horizonLabel}］: ${input.diagnosticMessage}`;
+  const cause = input.criteriaChange === true ? `（${CRITERIA_CHANGE_LABEL}）` : '';
+  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${horizonLabel}］${cause}: ${input.diagnosticMessage}`;
 }
 
 /** 連携の期限切れの通知の重複抑制のキー（種類ごとに 1 つ。60 分に 1 件）。 */
