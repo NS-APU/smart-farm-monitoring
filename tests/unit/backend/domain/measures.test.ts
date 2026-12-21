@@ -660,141 +660,6 @@ describe('観測値の集計: データ活用度合いの入力', () => {
   });
 });
 
-describe('観測値の集計: データ活用度合いの入力（設備ごとのスロット）', () => {
-  const START = new Date(NOW.getTime() - 7 * DAY_MS);
-  const ROBOT_B = toEquipmentId('ROBOT-T2');
-  const robotItem = (equipmentId: ObservationOverrides['equipmentId'], observedAt: string) =>
-    observation({ equipmentId, itemKey: 'harvestCount', value: 1, observedAt });
-  const sensorItem = (observedAt: string) =>
-    observation({
-      equipmentId: SENSOR_ID,
-      itemKey: 'temperatureCelsius',
-      value: 20,
-      observedAt,
-    });
-
-  it('設備ごとの基準の長さで区切る（7 日: ロボット 3 分は 3,360 個、センサー 15 分は 672 個、手動入力は 7 個）', () => {
-    const measures = aggregateMeasures(
-      input({
-        from: START,
-        coverageEquipment: [
-          { equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 },
-          { equipmentId: SENSOR_ID, stream: 'sensor', slotMinutes: 15 },
-        ],
-        observations: [robotItem(ROBOT_ID, START.toISOString()), sensorItem(START.toISOString())],
-      }),
-    );
-
-    expect(measures.values).toMatchObject({
-      robotDataCount: 1,
-      sensorDataCount: 1,
-      totalDataCount: 3360 + 672 + 7,
-    });
-  });
-
-  it('取得間隔の違う複数台は、設備ごとに数えて、入口ごとに合算する', () => {
-    // 期間 3 時間。ロボット A は 3 分（60 個）、ロボット B は 15 分（12 個）。A は 3 つのスロット、B は 1 つのスロットに値がある
-    const measures = aggregateMeasures(
-      input({
-        from: FROM_3H,
-        coverageEquipment: [
-          { equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 },
-          { equipmentId: ROBOT_B, stream: 'robot', slotMinutes: 15 },
-        ],
-        observations: [
-          robotItem(ROBOT_ID, '2026-10-09T00:00:00Z'),
-          robotItem(ROBOT_ID, '2026-10-09T00:01:00Z'),
-          robotItem(ROBOT_ID, '2026-10-09T00:03:00Z'),
-          robotItem(ROBOT_ID, '2026-10-09T01:00:00Z'),
-          robotItem(ROBOT_B, '2026-10-09T00:00:00Z'),
-          robotItem(ROBOT_B, '2026-10-09T00:10:00Z'),
-        ],
-      }),
-    );
-
-    expect(measures.values).toMatchObject({
-      robotDataCount: 3 + 1,
-      sensorDataCount: 0,
-      totalDataCount: 60 + 12 + 1,
-    });
-  });
-
-  it('設備が 1 台のときは、その設備の基準だけで数える', () => {
-    const measures = aggregateMeasures(
-      input({
-        from: FROM_3H,
-        coverageEquipment: [{ equipmentId: SENSOR_ID, stream: 'sensor', slotMinutes: 15 }],
-        observations: [sensorItem('2026-10-09T00:00:00Z'), sensorItem('2026-10-09T00:20:00Z')],
-      }),
-    );
-
-    expect(measures.values).toMatchObject({
-      robotDataCount: 0,
-      sensorDataCount: 2,
-      totalDataCount: 12 + 1,
-    });
-  });
-
-  it('数える設備に並んでいない設備の自動取り込みの値は、数えない', () => {
-    const measures = aggregateMeasures(
-      input({
-        from: FROM_3H,
-        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 15 }],
-        observations: [
-          robotItem(ROBOT_ID, '2026-10-09T00:00:00Z'),
-          robotItem(ROBOT_B, '2026-10-09T00:20:00Z'),
-        ],
-      }),
-    );
-
-    expect(measures.values).toMatchObject({ robotDataCount: 1, totalDataCount: 12 + 1 });
-  });
-
-  it('手動入力は、設備の基準によらず 1 日のスロットのまま', () => {
-    const measures = aggregateMeasures(
-      input({
-        from: START,
-        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 }],
-        observations: [
-          observation({
-            equipmentId: ROBOT_ID,
-            itemKey: 'failureCount',
-            value: 0,
-            source: 'MANUAL',
-            observedAt: START.toISOString(),
-          }),
-          observation({
-            equipmentId: ROBOT_ID,
-            itemKey: 'failureCount',
-            value: 0,
-            source: 'MANUAL',
-            observedAt: new Date(START.getTime() + 3 * 60_000).toISOString(),
-          }),
-        ],
-      }),
-    );
-
-    expect(measures.values).toMatchObject({
-      robotDataCount: 0,
-      manualDataCount: 1,
-      totalDataCount: 3360 + 7,
-    });
-  });
-
-  it('期間の開始は、最初の観測値の日時にする（設備ごとの基準でも変わらない）', () => {
-    const measures = aggregateMeasures(
-      input({
-        from: new Date(NOW.getTime() - 90 * DAY_MS),
-        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 }],
-        observations: [robotItem(ROBOT_ID, '2026-10-09T02:00:00Z')],
-      }),
-    );
-
-    // 02:00〜03:00 の 1 時間 = 3 分のスロット 20 個
-    expect(measures.values.totalDataCount).toBe(20 + 1);
-  });
-});
-
 describe('観測値の集計: 大量のステータスコード', () => {
   // ロボットが 1 分間隔で、24 時間連続のデータが 90 日分（129,600 件）。引数の展開の上限（Node で約 12.4 万件）を超える
   const MINUTE_MS = 60_000;
@@ -1327,5 +1192,140 @@ describe('cumulativeIncrement: 累積の値の増分（計測日時の順の値�
     ['値がなければ、0', [], 5, 0],
   ])('%s', (_name, values, baseline, expected) => {
     expect(cumulativeIncrement(values, baseline)).toBe(expected);
+  });
+});
+
+describe('観測値の集計: データ活用度合いの入力（設備ごとのスロット）', () => {
+  const START = new Date(NOW.getTime() - 7 * DAY_MS);
+  const ROBOT_B = toEquipmentId('ROBOT-T2');
+  const robotItem = (equipmentId: typeof ROBOT_ID, observedAt: string) =>
+    observation({ equipmentId, itemKey: 'harvestCount', value: 1, observedAt });
+  const sensorItem = (observedAt: string) =>
+    observation({
+      equipmentId: SENSOR_ID,
+      itemKey: 'temperatureCelsius',
+      value: 20,
+      observedAt,
+    });
+
+  it('設備ごとの基準の長さで区切る（7 日: ロボット 3 分は 3,360 個、センサー 15 分は 672 個、手動入力は 7 個）', () => {
+    const measures = aggregateMeasures(
+      input({
+        from: START,
+        coverageEquipment: [
+          { equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 },
+          { equipmentId: SENSOR_ID, stream: 'sensor', slotMinutes: 15 },
+        ],
+        observations: [robotItem(ROBOT_ID, START.toISOString()), sensorItem(START.toISOString())],
+      }),
+    );
+
+    expect(measures.values).toMatchObject({
+      robotDataCount: 1,
+      sensorDataCount: 1,
+      totalDataCount: 3360 + 672 + 7,
+    });
+  });
+
+  it('取得間隔の違う複数台は、設備ごとに数えて、入口ごとに合算する', () => {
+    // 期間 3 時間。ロボット A は 3 分（60 個）、ロボット B は 15 分（12 個）。A は 3 つのスロット、B は 1 つのスロットに値がある
+    const measures = aggregateMeasures(
+      input({
+        from: FROM_3H,
+        coverageEquipment: [
+          { equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 },
+          { equipmentId: ROBOT_B, stream: 'robot', slotMinutes: 15 },
+        ],
+        observations: [
+          robotItem(ROBOT_ID, '2026-10-09T00:00:00Z'),
+          robotItem(ROBOT_ID, '2026-10-09T00:01:00Z'),
+          robotItem(ROBOT_ID, '2026-10-09T00:03:00Z'),
+          robotItem(ROBOT_ID, '2026-10-09T01:00:00Z'),
+          robotItem(ROBOT_B, '2026-10-09T00:00:00Z'),
+          robotItem(ROBOT_B, '2026-10-09T00:10:00Z'),
+        ],
+      }),
+    );
+
+    expect(measures.values).toMatchObject({
+      robotDataCount: 3 + 1,
+      sensorDataCount: 0,
+      totalDataCount: 60 + 12 + 1,
+    });
+  });
+
+  it('設備が 1 台のときは、その設備の基準だけで数える', () => {
+    const measures = aggregateMeasures(
+      input({
+        from: FROM_3H,
+        coverageEquipment: [{ equipmentId: SENSOR_ID, stream: 'sensor', slotMinutes: 15 }],
+        observations: [sensorItem('2026-10-09T00:00:00Z'), sensorItem('2026-10-09T00:20:00Z')],
+      }),
+    );
+
+    expect(measures.values).toMatchObject({
+      robotDataCount: 0,
+      sensorDataCount: 2,
+      totalDataCount: 12 + 1,
+    });
+  });
+
+  it('数える設備に並んでいない設備の自動取り込みの値は、数えない', () => {
+    const measures = aggregateMeasures(
+      input({
+        from: FROM_3H,
+        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 15 }],
+        observations: [
+          robotItem(ROBOT_ID, '2026-10-09T00:00:00Z'),
+          robotItem(ROBOT_B, '2026-10-09T00:20:00Z'),
+        ],
+      }),
+    );
+
+    expect(measures.values).toMatchObject({ robotDataCount: 1, totalDataCount: 12 + 1 });
+  });
+
+  it('手動入力は、設備の基準によらず 1 日のスロットのまま', () => {
+    const measures = aggregateMeasures(
+      input({
+        from: START,
+        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 }],
+        observations: [
+          observation({
+            equipmentId: ROBOT_ID,
+            itemKey: 'failureCount',
+            value: 0,
+            source: 'MANUAL',
+            observedAt: START.toISOString(),
+          }),
+          observation({
+            equipmentId: ROBOT_ID,
+            itemKey: 'failureCount',
+            value: 0,
+            source: 'MANUAL',
+            observedAt: new Date(START.getTime() + 3 * 60_000).toISOString(),
+          }),
+        ],
+      }),
+    );
+
+    expect(measures.values).toMatchObject({
+      robotDataCount: 0,
+      manualDataCount: 1,
+      totalDataCount: 3360 + 7,
+    });
+  });
+
+  it('期間の開始は、最初の観測値の日時にする（設備ごとの基準でも変わらない）', () => {
+    const measures = aggregateMeasures(
+      input({
+        from: new Date(NOW.getTime() - 90 * DAY_MS),
+        coverageEquipment: [{ equipmentId: ROBOT_ID, stream: 'robot', slotMinutes: 3 }],
+        observations: [robotItem(ROBOT_ID, '2026-10-09T02:00:00Z')],
+      }),
+    );
+
+    // 02:00〜03:00 の 1 時間 = 3 分のスロット 20 個
+    expect(measures.values.totalDataCount).toBe(20 + 1);
   });
 });
