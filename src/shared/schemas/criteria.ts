@@ -10,7 +10,7 @@
 
 import { z } from 'zod';
 import type { FieldError } from '../errors.ts';
-import { getMetricMeta } from '../constants/metrics.ts';
+import { getMetricMeta, isKnownMetric } from '../constants/metrics.ts';
 import {
   EquipmentIdSchema,
   EquipmentTypeSchema,
@@ -121,6 +121,20 @@ export function findThresholdRangeViolation(criterion: Criterion): string | null
     : `この指標（%）の閾値は、${String(PERCENT_MIN)}〜${String(PERCENT_MAX)} の範囲で指定してください。`;
 }
 
+/**
+ * 閾値が、指標の下限（`MetricMeta.minValue`）を下回る場合の理由を返す。下限がない指標、下限以上なら null。
+ * 時間・金額・頻度・件数などの、負にならない指標の、意味のない閾値を保存できないようにする。
+ */
+export function findThresholdMinViolation(criterion: Criterion): string | null {
+  const { minValue } = getMetricMeta(criterion.indicator);
+  if (minValue === undefined) {
+    return null;
+  }
+  return thresholdValues(criterion).every((value) => value >= minValue)
+    ? null
+    : `この指標の閾値は、${String(minValue)} 以上で指定してください。`;
+}
+
 export const CriterionSchema = BaseCriterionSchema.superRefine((criterion, context) => {
   const violation =
     findThresholdOrderViolation(criterion) ?? findThresholdRangeViolation(criterion);
@@ -129,8 +143,30 @@ export const CriterionSchema = BaseCriterionSchema.superRefine((criterion, conte
   }
 });
 
+/**
+ * 保存の入力の条件。`CriterionSchema` の検証に加えて、未知の指標と、指標の下限を検証する。
+ * 保存済みの判断基準の読み出し（`ViewpointCriteriaSchema`）には掛けない（既存のデータを読めなくしないため）。
+ */
+export const CriterionInputSchema = BaseCriterionSchema.superRefine((criterion, context) => {
+  if (!isKnownMetric(criterion.indicator)) {
+    context.addIssue({
+      code: 'custom',
+      message: '指標が不明です。',
+      path: ['indicator'],
+    });
+    return;
+  }
+  const violation =
+    findThresholdOrderViolation(criterion) ??
+    findThresholdRangeViolation(criterion) ??
+    findThresholdMinViolation(criterion);
+  if (violation !== null) {
+    context.addIssue({ code: 'custom', message: violation, path: ['thresholds'] });
+  }
+});
+
 export const CriteriaListSchema = z
-  .array(CriterionSchema)
+  .array(CriterionInputSchema)
   .min(1, '条件は1件以上必要です。')
   .max(MAX_CRITERIA_COUNT, `条件は${MAX_CRITERIA_COUNT}件以内で指定してください。`);
 

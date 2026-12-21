@@ -446,3 +446,41 @@ describe('影響のプレビュー: 検証・権限・閲覧範囲', () => {
     );
   });
 });
+
+describe('影響のプレビュー: 保存と同じ検証（指標の下限・未知の指標）', () => {
+  it('負にならない指標の閾値が負・未知の指標は、保存と同じく 400。温度の負の閾値は、400 にならない', async () => {
+    const context = await withTwoSensors();
+    const { criteria } = environmentCriteria();
+    const withThresholds = (indicator: string, thresholds: Record<string, number>) => ({
+      criteria: criteria.map((criterion) =>
+        criterion.indicator === indicator ? { ...criterion, thresholds } : criterion,
+      ),
+    });
+    const negativeIlluminance = withThresholds('illuminanceLux', {
+      errorLower: -10,
+      normalLower: 20000,
+      normalUpper: 40000,
+      errorUpper: 50000,
+    });
+    const first = criteria[0];
+    if (first === undefined) {
+      throw new Error('テストの前提: 判断基準がある');
+    }
+    const unknownIndicator = {
+      criteria: [{ ...first, indicator: 'unknownIndicator' }, ...criteria.slice(1)],
+    };
+    const negativeTemperature = withThresholds('temperatureCelsius', {
+      errorLower: -5,
+      normalLower: 10,
+      normalUpper: 25,
+      errorUpper: 35,
+    });
+
+    for (const body of [negativeIlluminance, unknownIndicator]) {
+      const response = await preview(context, body);
+      expect(response.status).toBe(400);
+      expect((await errorOf(response)).code).toBe('VALIDATION_ERROR');
+    }
+    expect((await preview(context, negativeTemperature)).status).toBe(200);
+  });
+});
