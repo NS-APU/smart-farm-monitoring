@@ -1182,7 +1182,13 @@ describe('観点の詳細: 推移（UC-03）', () => {
             periodDays: null,
             bucket: 'HOUR',
             metrics: [
-              { metricId: 'harvestOperatingHours', isPrimary: false, points: hourly, average: 50 },
+              {
+                metricId: 'harvestOperatingHours',
+                isPrimary: false,
+                points: hourly,
+                average: 50,
+                equipmentSeries: [],
+              },
             ],
           }),
         ),
