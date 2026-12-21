@@ -23,6 +23,24 @@ function validate(values: Record<string, string>, categories = ROBOT, note = '')
 }
 
 describe('一括入力（すべて）の検証と整理', () => {
+  it('収穫情報の成功回数が試行回数より大きければ、収穫成功回数の欄のエラーを返す（項目間の制約）', () => {
+    const over = validate({ harvestAttemptCount: '10', harvestSuccessCount: '11' }, [
+      'OPERABILITY',
+      'HARVEST',
+    ]);
+    expect(over.errors).toEqual([
+      {
+        name: 'items.harvestSuccessCount',
+        message: '収穫成功回数は、収穫試行回数以下で入力してください。',
+      },
+    ]);
+    const same = validate({ harvestAttemptCount: '10', harvestSuccessCount: '10' }, [
+      'OPERABILITY',
+      'HARVEST',
+    ]);
+    expect(same.errors).toEqual([]);
+  });
+
   it('入力のあるカテゴリだけを、表示順に、保存の対象にする（入力のないカテゴリは含めない）', () => {
     const { errors, drafts } = validate({ failureCount: '2', operationMinutes: '30' });
     expect(errors).toEqual([]);

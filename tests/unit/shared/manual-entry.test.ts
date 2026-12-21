@@ -163,6 +163,45 @@ describe('findItemValueViolation', () => {
 });
 
 describe('validateManualEntry（手動入力の検証）', () => {
+  describe('項目間の制約: 収穫成功回数は、収穫試行回数以下', () => {
+    const MESSAGE = '収穫成功回数は、収穫試行回数以下で入力してください。';
+    const harvest = (items: Record<string, unknown>) =>
+      validateManualEntry(draft({ category: 'HARVEST', items }), NOW);
+
+    it('成功回数が試行回数以下なら、エラーなし（同じ値も可）', () => {
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 95 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 100 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 0, harvestSuccessCount: 0 })).toEqual([]);
+    });
+
+    it('成功回数が試行回数より大きければ、収穫成功回数の欄にエラーを返す', () => {
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 101 })).toEqual([
+        { name: 'items.harvestSuccessCount', message: MESSAGE },
+      ]);
+    });
+
+    it('片方だけの入力は、比べない', () => {
+      expect(harvest({ harvestSuccessCount: 500 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 0 })).toEqual([]);
+    });
+
+    it('収穫数など、他の項目とは比べない', () => {
+      expect(harvest({ harvestCount: 1, harvestSuccessCount: 50, harvestAttemptCount: 60 })).toEqual(
+        [],
+      );
+    });
+
+    it('値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない', () => {
+      const outOfRange = harvest({ harvestAttemptCount: 1, harvestSuccessCount: 2.5 });
+      expect(outOfRange.map((error) => error.name)).toEqual(['items.harvestSuccessCount']);
+      expect(outOfRange[0]?.message).not.toBe(MESSAGE);
+      const notNumber = harvest({ harvestAttemptCount: 'abc', harvestSuccessCount: 5 });
+      expect(notNumber.map((error) => error.name)).toEqual(['items.harvestAttemptCount']);
+      const negative = harvest({ harvestAttemptCount: -1, harvestSuccessCount: 5 });
+      expect(negative.map((error) => error.name)).toEqual(['items.harvestAttemptCount']);
+    });
+  });
+
   it('正しい入力は、エラーなし', () => {
     expect(validateManualEntry(draft(), NOW)).toEqual([]);
   });
