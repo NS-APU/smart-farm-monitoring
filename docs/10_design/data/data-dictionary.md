@@ -148,8 +148,8 @@
 | 稼働率 | `availabilityPercent` | % | 耐久性、コスト効率 |
 | 経済生産性（EconomicProductivity） | `economicProductivity` | 比（無次元） | コスト効率 |
 | 運用コスト | `operatingCostYen` | 円（(ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代） | コスト効率 |
-| 緊急停止頻度 | `emergencyStopPerHour` | 回/時間 | 安全性 |
-| ヒヤリハット頻度 | `nearMissPerHour` | 回/時間 | 安全性 |
+| 緊急停止頻度 | `emergencyStopPerHour` | 回/100稼働時間 | 安全性 |
+| ヒヤリハット頻度 | `nearMissPerHour` | 回/100稼働時間 | 安全性 |
 | データ連携率 | `dataCoveragePercent` | % | データ活用度合い |
 | 総合満足度 | `overallSatisfaction` | 1.0〜5.0（小数第1位） | 満足度 |
 

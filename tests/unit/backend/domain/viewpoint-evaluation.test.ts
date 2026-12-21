@@ -372,25 +372,25 @@ const CASES: readonly Case[] = [
     expected: 'NORMAL',
   },
   {
-    name: '安全性: 緊急停止頻度が0.01回/時間ちょうどなら注意',
+    name: '安全性: 緊急停止頻度が1回/100稼働時間ちょうどなら注意',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, emergencyStopCount: 1 },
     expected: 'CAUTION',
   },
   {
-    name: '安全性: 緊急停止頻度が0.05回/時間以上なら異常',
+    name: '安全性: 緊急停止頻度が5回/100稼働時間以上なら異常',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, emergencyStopCount: 5 },
     expected: 'ERROR',
   },
   {
-    name: '安全性: ヒヤリハット頻度が0.05回/時間ちょうどなら注意',
+    name: '安全性: ヒヤリハット頻度が5回/100稼働時間ちょうどなら注意',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, nearMissCount: 5 },
     expected: 'CAUTION',
   },
   {
-    name: '安全性: ヒヤリハット頻度が0.20回/時間以上なら異常',
+    name: '安全性: ヒヤリハット頻度が20回/100稼働時間以上なら異常',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, nearMissCount: 20 },
     expected: 'ERROR',
@@ -671,7 +671,7 @@ describe('診断メッセージと推奨アクション', () => {
     const result = evaluate('safety', SAFETY_BASE);
 
     expect(result.diagnosticMessage).toContain('安全性: 正常');
-    expect(result.diagnosticMessage).toContain('緊急停止頻度 0.000回/時間（正常）');
+    expect(result.diagnosticMessage).toContain('緊急停止頻度 0.0回/100稼働時間（正常）');
     expect(result.recommendedAction).toContain('維持');
   });
 
@@ -736,7 +736,7 @@ describe('診断メッセージと推奨アクション', () => {
       isDefault: false,
       criteria: base.criteria.map((criterion) =>
         criterion.indicator === 'emergencyStopPerHour' && criterion.kind === 'UPPER'
-          ? { ...criterion, thresholds: { cautionFrom: 0.001, errorFrom: 0.002 } }
+          ? { ...criterion, thresholds: { cautionFrom: 0.1, errorFrom: 0.2 } }
           : criterion,
       ),
     };
