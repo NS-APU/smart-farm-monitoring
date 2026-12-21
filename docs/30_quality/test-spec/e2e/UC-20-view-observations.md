@@ -32,7 +32,7 @@
 | 5.5 時間前 | SENSOR-01 | illuminanceLux（照度）                  | 30000                  | 手動入力     | 環境情報   |
 | 5 時間前   | ROBOT-01  | operationMinutes（操作時間）            | 8                      | 手動入力     | 操作情報   |
 | 4 時間前   | ROBOT-01  | emergencyStopCount（緊急停止回数）      | 1                      | 手動入力     | 安全情報   |
-| 3 時間前   | ROBOT-01  | maintenanceCostYen（メンテナンス費）    | 1500                   | 手動入力     | コスト情報 |
+| 3 時間前   | ROBOT-01  | maintenanceCostYen（メンテナンス費）    | 150                    | 手動入力     | コスト情報 |
 | 2 時間前   | ROBOT-01  | failureCount（故障回数）                | 2                      | 手動入力     | 故障情報   |
 | 1 時間前   | HOUSE-01  | satisfaction.safety（満足度（安全性）） | 4                      | 手動入力     | 満足度情報 |
 

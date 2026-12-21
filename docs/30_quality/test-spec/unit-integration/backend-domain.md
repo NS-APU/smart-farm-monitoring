@@ -10,7 +10,7 @@
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-criteria-ranges-001 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 既定の判断基準の指標は、観点をまたいで、重複を除いて 1 つ以上ある（確認の前提） |
+| U-criteria-ranges-001 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 既定の判断基準の指標は、観点をまたいで、重複を除いて 18 以上ある（確認の前提） |
 | U-criteria-ranges-002 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 〈…〉 の 〈…〉: 範囲があり、既定の閾値が、範囲に収まる |
 | U-criteria-ranges-003 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 範囲の目安がない指標は、undefined を返す |
 | U-criteria-ranges-004 | スライダーの範囲の目安は、すべての既定の判断基準を覆う | 範囲（最小・最大・目盛り）が、確認の記入で確定した値である（緊急停止頻度 0〜20・刻み0.1、ヒヤリハット頻度 0〜100・刻み1〔回/100稼働時間〕は仮の値） |
@@ -123,7 +123,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-003 | environmentalAdaptability: すべての条件が、閾値の大小関係の検証を通る | 観点 `environmentalAdaptability` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（温度・湿度・照度・CO2（ともに RANGE））を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                   |
 | U-domain-rules-004 | operability: すべての条件が、閾値の大小関係の検証を通る               | 観点 `operability` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（操作ステップ数・操作時間・操作エラー率（UPPER 5/10・10/30・10/30））を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）    |
 | U-domain-rules-005 | maintainability: すべての条件が、閾値の大小関係の検証を通る           | 観点 `maintainability` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（MTTR（UPPER 4/8））を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                                                 |
-| U-domain-rules-006 | costEfficiency: すべての条件が、閾値の大小関係の検証を通る            | 観点 `costEfficiency` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（可販果率・平均処理時間・稼働率・経済生産性の4条件）を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                  |
+| U-domain-rules-006 | costEfficiency: すべての条件が、閾値の大小関係の検証を通る            | 観点 `costEfficiency` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（可販果率・平均処理時間・稼働率の3条件。経済生産性の条件は含まない）を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                  |
 | U-domain-rules-007 | safety: すべての条件が、閾値の大小関係の検証を通る                    | 観点 `safety` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（緊急停止頻度（UPPER 1/5）・ヒヤリハット頻度（UPPER 5/20）の2条件）を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限） |
 | U-domain-rules-008 | dataUtilization: すべての条件が、閾値の大小関係の検証を通る           | 観点 `dataUtilization` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（データ連携率（LOWER 70/90）の1条件）を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                                |
 | U-domain-rules-009 | durability: すべての条件が、閾値の大小関係の検証を通る                | 観点 `durability` の `getDefaultCriteria` を呼ぶ。`isDefault` が true、`version` が `DEFAULT_CRITERIA_VERSION`（`DEFAULT`）。`criteria` の各条件（MTBF（LOWER 100/500）・稼働率（LOWER 90/95）の2条件）を `CriterionSchema.safeParse` に通すと、すべて success が true（UPPER は 注意開始値 < 異常開始値、LOWER は 異常下限 < 注意下限、RANGE は 異常下限 < 正常下限 < 正常上限 < 異常上限）                    |
@@ -866,7 +866,7 @@ UC-01〜UC-04・UC-19・UC-21（観点の定義は、評価・ダッシュボー
 | ID | テスト名 | 検証内容 |
 | -- | -------- | -------- |
 | U-viewpoint-definitions-001 | 観点は、表示順に10観点ある | `VIEWPOINT_DEFINITIONS` の `id` の並びが、定義の一覧と一致する |
-| U-viewpoint-definitions-022 | 画面に表示するメトリクス（判定の指標・ダッシュボード・詳細）の表示名は、すべて日本語を含む（英語の識別子名のまま表示しない） | 全観点の `judgedIndicators`・`dashboardMetrics`・`detailMetrics` の識別子を集め、`getMetricMeta(id).label` が、ひらがな・カタカナ・漢字のいずれも含まないものの一覧が、空である。`economicProductivity` の表示名は「経済生産性」 |
+| U-viewpoint-definitions-022 | 画面に表示するメトリクス（判定の指標・ダッシュボード・詳細）の表示名は、すべて日本語を含む（英語の識別子名のまま表示しない） | 全観点の `judgedIndicators`・`dashboardMetrics`・`detailMetrics` の識別子を集め、`getMetricMeta(id).label` が、ひらがな・カタカナ・漢字のいずれも含まないものの一覧が、空である。`economicProductivity` の表示名は「経済生産性（参考）」 |
 | U-viewpoint-definitions-025 | 収穫速度だけが使い、「現在」（短期の評価）を持つ。メンテナンス性・耐久性は、使わない | グループ「ステータスコードのカテゴリを判定に使う観点（ADR-0029）」。`VIEWPOINT_DEFINITIONS` のうち `usesStatusIndicator` が真の定義の `id` が `['harvestSpeed']` に等しい。その定義は、すべて `hasShortHorizon` が真 |
 | U-viewpoint-definitions-026 | ステータスコードを必須の入力に持つのは、ステータスを使う観点だけ | グループ「ステータスコードのカテゴリを判定に使う観点（ADR-0029）」。`requiredInputs` に `statusCode` を含む定義の `id` が `['harvestSpeed']` に等しい |
 
@@ -894,7 +894,7 @@ UC-01〜UC-04・UC-19・UC-21（観点の定義は、評価・ダッシュボー
 - 共通の準備: ヘルパー `evaluate(viewpointId, values, status, horizon)` が `evaluateHorizon({ definition: getViewpointDefinition(viewpointId), measures: { values, status }, criteria: getDefaultCriteria(viewpointId), horizon })` を呼ぶ（`horizon` を省略すると、長期〔「期間の評価」〕。ステータスコードは、短期〔「現在」〕の評価だけで判定に使う。ADR-0029）。ステータスコードの入力には、定数 `NORMAL_STATUS`（HARVESTING・収穫中・NORMAL）、`CAUTION_STATUS`（STOPPED・停止中・CAUTION）、`ERROR_STATUS`（FALLEN・転倒（姿勢異常）・ERROR）を使う。
 - 「観点ごとの評価」の 001〜068 は、`CASES` の配列（名称・観点・入力値・ステータス・期間〔省略は長期〕・期待するステータス）を `it.each` で展開したもの。各ケースは、入力値のうち `undefined` のものをキーごと取り除いて（未取得を表す）`evaluate` を呼び、`result.status` が期待値に一致することだけを検証する。ステータスコードを使うケース（収穫速度）は、短期（「現在」）を指定する。収穫速度の長期（「期間の評価」）・メンテナンス性・耐久性は、ステータスが異常・注意でも、ステータスが未取得でも、ほかの値だけで判定する（ステータスの値は、判定に影響しない）。
 - 入力値の基準（定数）: 収穫精度 `ACCURACY_BASE`（収穫数100・果実損傷5・誤収穫5・取り残し5）、収穫速度 `SPEED_BASE`（収穫稼働時間1・走行停止時間0.04・収穫数100）、操作性 `OPERABILITY_BASE`（操作時間9分・操作ステップ数4・操作エラー数0）、メンテナンス性 `MAINTAINABILITY_BASE`（故障回数2・復旧時間0分）、コスト効率 `COST_BASE`（収穫数120・収穫稼働時間1・稼働時間2・故障0・復旧0分・損傷0・誤収穫0・ロボットコスト25円/時間・人件費25円/時間・メンテナンス費0・電気代0）、安全性 `SAFETY_BASE`（緊急停止0・ヒヤリハット0・稼働時間100）、耐久性 `DURABILITY_BASE`（稼働時間1000・故障1・復旧60分）、満足度 `SATISFACTION_BASE`（9観点のスコアがすべて4）。
-- 判断基準の既定値（`default-criteria.ts`）: 収穫精度は可販果率・認識精度とも注意が90%未満・異常が80%未満。収穫速度は走行停止率が5%以上で注意・10%以上で異常、平均処理時間が60秒以上で注意・120秒以上で異常。環境適応性は温度（異常下限0・正常10〜25・異常上限35）、湿度（30・40〜80・90）、照度（10000・20000〜40000・50000）、CO2（200・800〜1000・3000）。操作性は操作ステップ数5・10、操作時間10分・30分、操作エラー率10%・30%（以上で注意・異常）。メンテナンス性は MTTR が4時間以上で注意・8時間以上で異常。コスト効率は EconomicProductivity が1.2未満で注意・1.0未満で異常ほか。安全性は緊急停止頻度1・5、ヒヤリハット頻度5・20（回/100稼働時間。以上で注意・異常）。データ活用度合いは連携率90%未満で注意・70%未満で異常。耐久性は MTBF 500時間未満で注意・100時間未満で異常、稼働率95%・90%。満足度は総合満足度4.0未満で注意・3.0未満で異常。
+- 判断基準の既定値（`default-criteria.ts`）: 収穫精度は可販果率・認識精度とも注意が90%未満・異常が80%未満。収穫速度は走行停止率が5%以上で注意・10%以上で異常、平均処理時間が60秒以上で注意・120秒以上で異常。環境適応性は温度（異常下限0・正常10〜25・異常上限35）、湿度（30・40〜80・90）、照度（10000・20000〜40000・50000）、CO2（200・800〜1000・3000）。操作性は操作ステップ数5・10、操作時間10分・30分、操作エラー率10%・30%（以上で注意・異常）。メンテナンス性は MTTR が4時間以上で注意・8時間以上で異常。コスト効率は可販果率・平均処理時間・稼働率（経済生産性は判断基準に含まない）。安全性は緊急停止頻度1・5、ヒヤリハット頻度5・20（回/100稼働時間。以上で注意・異常）。データ活用度合いは連携率90%未満で注意・70%未満で異常。耐久性は MTBF 500時間未満で注意・100時間未満で異常、稼働率95%・90%。満足度は総合満足度4.0未満で注意・3.0未満で異常。
 - 「メトリクスの算出」「診断メッセージと推奨アクション」は、個別に入力を作り、`result.metrics`・`result.statusDetail`・`result.diagnosticMessage`・`result.recommendedAction` を確認する。
 
 ### 関連する UC
@@ -921,7 +921,11 @@ UC-02, UC-04, UC-10, UC-19, UC-21（根拠: UC-02 は診断結果と根拠のメ
 | U-viewpoint-evaluation-072 | ステータスコードを判定に使わない観点は、ステータスを結果に含めない | 収穫精度に、ステータス NORMAL_STATUS を渡して、(a) 入力 `ACCURACY_BASE`、(b) 入力が空（不明になる）の2回評価する。どちらも `statusDetail` が null                                                        |
 | U-viewpoint-evaluation-073 | 収穫速度の平均処理時間と走行停止率を算出する。ステータスは、「現在」の結果だけに含める | 収穫稼働時間2・走行停止時間0.1・収穫数120、ステータス NORMAL_STATUS を、短期（「現在」）と長期（「期間の評価」）で評価する。どちらも、メトリクスが平均処理時間60（秒/果実）・走行停止率5（%）を含む。短期の `statusDetail` が NORMAL_STATUS に等しい。長期の `statusDetail` が null で、`indicatorStatuses` に `status` のキーがない |
 | U-viewpoint-evaluation-074 | メンテナンス性・耐久性は、ステータスを結果に含めない（ADR-0029） | メンテナンス性（`MAINTAINABILITY_BASE`）・耐久性（`DURABILITY_BASE`）に、ステータス ERROR_STATUS を渡して、長期で評価する。どちらも `statusDetail` が null で、`indicatorStatuses` に `status` のキーがない |
-| U-viewpoint-evaluation-075 | コスト効率のMTBF・MTTR・稼働率・運用コストを算出する               | `COST_BASE` に、故障2・復旧240分・稼働10時間・メンテナンス費100・電気代50を与える。メトリクスが、MTBF5時間・MTTR2時間・稼働率71.428571・運用コスト650円（(25+25)×10+100+50）・1時間あたり収穫数120を含む |
+| U-viewpoint-evaluation-075 | コスト効率のMTBF・MTTR・稼働率・運用コスト（円/時間の合計）を算出する               | `COST_BASE` に、故障2・復旧240分・稼働10時間・メンテナンス費100・電気代50を与える。メトリクスが、MTBF5時間・MTTR2時間・稼働率71.428571・運用コスト200円/時間（25+25+100+50）・1時間あたり収穫数120を含む |
+| U-viewpoint-evaluation-095 | 運用コストは、4つの費用（円/時間）の合計で、稼働時間を掛けない | `COST_BASE` の稼働時間を2と20にした2つの結果の運用コストが、どちらも50 |
+| U-viewpoint-evaluation-096 | 経済生産性は、（可販果率 × 収穫速度 × 稼働率）÷ 運用コスト（円/時間）で、参考として算出する | `COST_BASE` に、損傷12・メンテナンス費30・電気代20を与える（可販果率90%・収穫速度120個/時間・稼働率100%・運用コスト100円/時間）。経済生産性が1.08 |
+| U-viewpoint-evaluation-097 | 経済生産性は、判定の指標に含まれず、結果の指標ごとの判定にも出ない | `COST_BASE` の経済生産性が2.4。`indicatorStatuses` に `economicProductivity` がない |
+| U-viewpoint-evaluation-098 | 判断基準に経済生産性が残っていても（以前に保存した値）、無視して判定する | 既定の判断基準に、経済生産性の条件（LOWER 100/90。値 2.4 なら異常になる値）を足して評価する。最終ステータスが正常で、`indicatorStatuses` に `economicProductivity` がない |
 | U-viewpoint-evaluation-076 | 満足度の総合は、9観点の平均を小数第1位に丸める                     | `SATISFACTION_BASE`（全4）のうち、安全性を5、耐久性を3にする。`metrics.overallSatisfaction` が4（平均4.0）、安全性のスコアのメトリクスが5                                                                |
 | U-viewpoint-evaluation-077 | 未取得の項目から作るメトリクスは、0 ではなく null にする           | 安全性に、緊急停止1のみ（稼働時間なし）を与える。`emergencyStopPerHour` が null、`emergencyStopCount` が1                                                                                                |
 
