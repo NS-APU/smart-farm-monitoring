@@ -647,4 +647,70 @@ describe('データ連携率のスロットは、設備ごとの基準', () => {
       expected,
     );
   });
+
+  it('自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する）', async () => {
+    const context = await createTestContext();
+    const [facility, robot, sensor] = equipmentSet();
+    if (facility === undefined || robot === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const robotB: Equipment = {
+      ...robot,
+      equipmentId: ROBOT_B_ID,
+      name: ROBOT_B_NAME,
+      autoIngestEnabled: false,
+    };
+    for (const equipment of [facility, robot, sensor, robotB]) {
+      await context.container.repositories.equipment.save(equipment);
+    }
+    await context.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'harvestCount',
+        value: 1,
+        observedAt: minutesBefore(60),
+      }),
+      temperature(SENSOR_ID, 22, 60),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    // 期間 60 分: 有効なロボット（3 分）20 個 + センサー（15 分）4 個 + 手動 1 個。無効のロボット B は、数えない
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.metrics).toMatchObject({ totalDataCount: 20 + 4 + 1 });
+  });
+
+  it('配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ', async () => {
+    const context = await createTestContext();
+    const [facility, robot, sensor] = equipmentSet();
+    if (facility === undefined || robot === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    for (const equipment of [
+      facility,
+      { ...robot, autoIngestEnabled: false },
+      { ...sensor, autoIngestEnabled: false },
+    ]) {
+      await context.container.repositories.equipment.save(equipment);
+    }
+    await context.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'failureCount',
+        value: 0,
+        source: 'MANUAL',
+        observedAt: minutesBefore(60),
+      }),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.metrics).toMatchObject({
+      robotDataCount: 0,
+      sensorDataCount: 0,
+      manualDataCount: 1,
+      totalDataCount: 1,
+    });
+  });
 });
