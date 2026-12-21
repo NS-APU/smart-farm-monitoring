@@ -1219,6 +1219,71 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(readout.textContent).toContain('22.0℃');
   });
 
+  it('設備ごとの線は、5 台までは線の種類と点の形がすべて異なる。6 台以上で繰り返しても、凡例と読み出しの設備名で区別できる', async () => {
+    const days = ['02', '03', '04', '05', '06', '07', '08'];
+    const names = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const equipmentSeries = names.map((name, index) => ({
+      equipmentId: toEquipmentId(`S-${name}`),
+      equipmentName: `センサー${name}`,
+      points: days.map((day) => ({
+        at: `2026-10-${day}T15:00:00.000Z`,
+        value: 20 + index,
+        isWorst: index === 5,
+      })),
+      average: 20 + index,
+      isWorstOfPeriod: index === 5,
+    }));
+    renderPath('/viewpoints/environmentalAdaptability', {
+      series: () =>
+        jsonResponse(
+          series({
+            metrics: [
+              {
+                metricId: 'temperatureCelsius',
+                isPrimary: true,
+                points: days.map((day) => ({ at: `2026-10-${day}T15:00:00.000Z`, value: 25 })),
+                average: 25,
+                equipmentSeries,
+              },
+            ],
+          }),
+        ),
+    });
+
+    const trend = await screen.findByTestId('trend');
+    const temperature = within(trend).getByTestId('trend-temperatureCelsius');
+
+    // 線の種類と点の形（図形の種類と頂点の数）の組
+    const signatureOf = (name: string): string => {
+      const group = within(temperature).getByTestId(`chart-equipment-S-${name}`);
+      const dash = group
+        .querySelector('path.chart-equipment-line')
+        ?.getAttribute('stroke-dasharray');
+      const marker = group.querySelector('.chart-equipment-marker');
+      const vertices = marker?.getAttribute('points')?.split(' ').length ?? 0;
+      return `${dash ?? 'solid'}|${marker?.tagName ?? ''}|${String(vertices)}|${marker?.getAttribute('class') ?? ''}`;
+    };
+    const signatures = names.map(signatureOf);
+    expect(new Set(signatures.slice(0, 5)).size).toBe(5);
+    // 6 台目は、1 台目と同じ線の種類・点の形に戻る
+    expect(signatures[5]).toBe(signatures[0]);
+    // 同じ見た目でも、凡例と読み出しに、設備名が別々に出る
+    const legend = within(temperature).getByTestId('chart-equipment-legend');
+    names.forEach((name) => {
+      expect(legend.textContent).toContain(`センサー${name}`);
+    });
+    fireEvent.click(temperature.querySelectorAll('g.chart-point').item(0));
+    const readout = within(temperature).getByTestId('chart-readout-equipment');
+    expect(Array.from(readout.querySelectorAll('li')).map((item) => item.textContent)).toEqual([
+      'センサーA 20.0℃',
+      'センサーB 21.0℃',
+      'センサーC 22.0℃',
+      'センサーD 23.0℃',
+      'センサーE 24.0℃',
+      'センサーF 25.0℃（最悪）',
+    ]);
+  });
+
   it('設備ごとの系列がないとき（設備を選んだ・設備が 1 つ）は、設備ごとの線・凡例・説明を示さない', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
