@@ -971,6 +971,26 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
     expect(window.location.search).toContain('sort=category');
   });
 
+  it('キーワードを続けて入力しても、入力が止まってから、最後の値で 1 回だけ、API を呼ぶ', async () => {
+    const { calls } = renderApp('/data-entry/list', listRoutes());
+    await screen.findAllByTestId('entry-row');
+    const before = callsOf(calls, 'GET', '/manual-entries').length;
+    const keyword = screen.getByLabelText('キーワード');
+
+    for (const value of ['k', 'ke', 'kei', 'keib']) {
+      fireEvent.change(keyword, { target: { value } });
+    }
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'GET', '/manual-entries').at(-1)?.query.get('q')).toBe('keib');
+    });
+    const withQuery = callsOf(calls, 'GET', '/manual-entries')
+      .slice(before)
+      .filter((call) => call.query.get('q') !== null);
+    expect(withQuery).toHaveLength(1);
+    expect(window.location.search).toContain('q=keib');
+  });
+
   it('不正なクエリの値（カテゴリ・並べ替え・日付）は、無視する', async () => {
     const { calls } = renderApp(
       '/data-entry/list?category=UNKNOWN&sort=bad&from=xxxx&direction=up',

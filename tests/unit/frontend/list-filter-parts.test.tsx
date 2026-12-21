@@ -1,15 +1,16 @@
 /**
  * 一覧の共通部品の単体テスト。
  * - 絞り込みの枠（FilterPanel）: 適用中の条件の数・条件のクリア・狭い幅での折りたたみ
+ * - 入力欄（InputFilter）: 文字の入力は、入力が止まってから反映する（デバウンス）。日本語の変換中は反映しない。日付は即時に反映する
  * - ページ送り（Pager）の表示範囲（「21〜40 件目」。総件数・総ページは出さない）
  * - 設備の選択肢の表示（ハウスの下にロボット・センサーを字下げし、種別を付ける。SC-06-8・SC-07-8）
  * 各画面への適用は、list-filter-pages.test.tsx。
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { equipmentOptionLabel } from '../../../src/frontend/components/equipment-options.ts';
-import { FilterPanel } from '../../../src/frontend/components/filter-controls.tsx';
+import { FilterPanel, InputFilter } from '../../../src/frontend/components/filter-controls.tsx';
 import { Pager } from '../../../src/frontend/components/form-controls.tsx';
 import { renderApp } from '../../support/management-frontend.ts';
 
@@ -27,6 +28,120 @@ function pagerProps(overrides: Partial<Parameters<typeof Pager>[0]> = {}) {
     ...overrides,
   };
 }
+
+describe('入力欄（InputFilter）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function input(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>('キーワード');
+  }
+
+  it('文字の入力を続けている間は反映せず、入力が止まってから、最後の値で 1 回だけ onChange を呼ぶ', () => {
+    const onChange = vi.fn();
+    render(<InputFilter label="キーワード" type="search" value="" onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: 'a' } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    fireEvent.change(input(), { target: { value: 'ab' } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    fireEvent.change(input(), { target: { value: 'abc' } });
+
+    expect(input().value).toBe('abc');
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('abc');
+  });
+
+  it('日本語の変換中（未確定）は反映せず、確定したら、反映する', () => {
+    const onChange = vi.fn();
+    render(<InputFilter label="キーワード" value="" onChange={onChange} />);
+
+    fireEvent.compositionStart(input());
+    fireEvent.change(input(), { target: { value: 'お' } });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(input(), { target: { value: '温度' } });
+    fireEvent.compositionEnd(input(), { target: { value: '温度' } });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('温度');
+  });
+
+  it('入力欄を離れても（ほかの操作の途中で一覧を読み込み直さないよう）、待ってから反映する', () => {
+    const onChange = vi.fn();
+    render(<InputFilter label="キーワード" value="" onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: 'abc' } });
+    fireEvent.blur(input());
+
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('abc');
+  });
+
+  it('外から value が変わったとき（条件のクリア・戻る操作）は、入力欄に反映し、入力中の反映は取り消す', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<InputFilter label="キーワード" value="abc" onChange={onChange} />);
+    expect(input().value).toBe('abc');
+
+    fireEvent.change(input(), { target: { value: 'abcd' } });
+    rerender(<InputFilter label="キーワード" value="" onChange={onChange} />);
+
+    expect(input().value).toBe('');
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('反映した値が、value として戻ってきても、入力の続きを巻き戻さない', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<InputFilter label="キーワード" value="" onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: 'ab' } });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    fireEvent.change(input(), { target: { value: 'abc' } });
+    rerender(<InputFilter label="キーワード" value="ab" onChange={onChange} />);
+
+    expect(input().value).toBe('abc');
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onChange).toHaveBeenLastCalledWith('abc');
+  });
+
+  it('日付は、待たずに、すぐ反映する', () => {
+    const onChange = vi.fn();
+    render(<InputFilter label="キーワード" type="date" value="" onChange={onChange} />);
+
+    fireEvent.change(input(), { target: { value: '2026-10-01' } });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('2026-10-01');
+  });
+});
 
 describe('絞り込みの枠（FilterPanel）', () => {
   it('適用中の条件がなければ、条件の数を示さず、条件のクリアは選べない', () => {
