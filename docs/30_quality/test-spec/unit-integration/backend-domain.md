@@ -954,6 +954,25 @@ UC-02, UC-04, UC-10, UC-19, UC-21（根拠: UC-02 は診断結果と根拠のメ
 | U-viewpoint-evaluation-093 | 「不明」の理由の種類（ADR-0028 の D-1） > 分母が 0 で算出できないとき | 長期、または視点を指定しないときは、データ不足（これまでの診断メッセージのまま） |
 | U-viewpoint-evaluation-094 | 「不明」の理由の種類（ADR-0028 の D-1） | 「不明」以外の結果は、理由を持たない（null） |
 
+## `tests/unit/backend/domain/worst-series.test.ts`
+
+ハウスの推移（設備ごとの集計。D-19）。区間ごと・期間の値ごとに、判定後のステータスで最悪の設備を選ぶ規則は、ハウスの結果（worst-result.test.ts）と同じ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-worst-series-001 | 最悪の位置の選び方（pickWorstIndex） | 「不明」を除いて、最も悪い位置。同じ悪さは先頭 |
+| U-worst-series-002 | 最悪の位置の選び方（pickWorstIndex） | すべて「不明」なら、先頭 |
+| U-worst-series-003 | 配下の設備の推移から、ハウスの推移を求める（aggregateWorstSeries） | 区間ごとに、最悪の設備の値を採る。期間の値も、期間のステータスで最悪の設備の値 |
+| U-worst-series-004 | 配下の設備の推移から、ハウスの推移を求める（aggregateWorstSeries） | 「不明」の設備は、ほかの設備が判定できる区間では選ばない。すべて「不明」の区間は、先頭の設備の値 |
+| U-worst-series-005 | 配下の設備の推移から、ハウスの推移を求める（aggregateWorstSeries） | 設備が 1 つだけなら、その設備の系列と同じで、設備ごとの系列は空 |
+| U-worst-series-006 | 配下の設備の推移から、ハウスの推移を求める（aggregateWorstSeries） | 設備がなければ、空 |
+| U-worst-series-007 | 推移の区間ごとのステータス（computeMetricSeries の criteria） | 判断基準を渡すと、評価と同じ判定で、区間ごと（データのない区間は不明）と期間のステータスを返す |
+| U-worst-series-008 | 推移の区間ごとのステータス（computeMetricSeries の criteria） | 判断基準を渡さなければ、すべて「不明」 |
+
 ## `tests/unit/backend/domain/worst-result.test.ts`
 
 ### 詳細を持たないテスト
