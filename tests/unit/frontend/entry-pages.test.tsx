@@ -1176,6 +1176,46 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
       await screen.findByTestId('entries-notice');
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+
+    it('開いたまま別の行の「修正」に切り替わると、フォームは、切り替え先の行の値になる（前の行の入力を残さない）', async () => {
+      renderApp(
+        '/data-entry/list',
+        listRoutes([
+          manualEntry(),
+          manualEntry({ entryId: 'e-2', items: { failureCount: 7, recoveryMinutes: 30 } }),
+        ]),
+      );
+      const buttons = await screen.findAllByRole('button', { name: '修正' });
+      fireEvent.click(at(buttons, 0));
+      const first = await screen.findByTestId('entry-edit');
+      fireEvent.change(within(first).getByLabelText('故障回数（回）'), { target: { value: '9' } });
+
+      fireEvent.click(at(buttons, 1));
+
+      const edit = await screen.findByTestId('entry-edit');
+      expect(within(edit).getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('7');
+      expect(within(edit).getByLabelText<HTMLInputElement>('復旧に要した時間（分）').value).toBe(
+        '30',
+      );
+    });
+
+    it('同じ行を修正している間は、一覧が読み直されても、入力途中の値を消さない', async () => {
+      const { calls } = renderApp('/data-entry/list', listRoutes());
+      fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+      const edit = await screen.findByTestId('entry-edit');
+      fireEvent.change(within(edit).getByLabelText('故障回数（回）'), { target: { value: '9' } });
+      const before = callsOf(calls, 'GET', '/manual-entries').length;
+
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      await waitFor(() => {
+        expect(callsOf(calls, 'GET', '/manual-entries').length).toBeGreaterThan(before);
+      });
+      expect(
+        within(screen.getByTestId('entry-edit')).getByLabelText<HTMLInputElement>('故障回数（回）')
+          .value,
+      ).toBe('9');
+    });
   });
 
   describe('修正・削除の後は、評価の更新を示す（D-27）', () => {
