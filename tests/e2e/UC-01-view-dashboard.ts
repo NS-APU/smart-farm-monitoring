@@ -38,7 +38,6 @@ import {
   daysAgo,
   environmentData,
   harvestAccuracyData,
-  harvestSpeedData,
   hoursAgo,
   merge,
   mixedScenario,
@@ -2340,25 +2339,31 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
   const actionText = (page: Page, viewpointId: string) =>
     page.getByTestId(`action-${viewpointId}`).locator('.action-item-text');
 
-  test('異常・注意の重点観点だけが、異常 → 注意の順に項目になる。「データの情報」の下・「収穫の情報」「現在」の上。項目は、選んだ評価（現在・期間）の推奨アクションと、状態・ラベルを持つ。「対応の結果を記録する」は、ない', async ({
+  test('異常・注意の観点だけが（重点観点でなくても）、異常 → 注意 → 表示順に項目になる。「データの情報」の下・「収穫の情報」「現在」の上。項目は、選んだ評価（現在・期間）の推奨アクションと、状態・ラベルを持つ。「対応の結果を記録する」は、ない', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    // 収穫精度＝正常、収穫速度＝注意、環境適応性＝異常（現在・期間とも）
+    // 収穫精度＝正常、収穫速度＝注意、環境適応性＝異常（現在・期間とも）、安全性＝注意、データ活用度合い＝異常、耐久性＝異常（そのほかは、正常または不明）
     await seed(request, mixedScenario());
     await openDashboard(page);
 
     const band = page.getByTestId('band-actions');
     await expect(band.getByRole('heading', { level: 2, name: '推奨アクション' })).toBeVisible();
     await expect(band).toHaveAttribute('open', '');
-    await expect(band.getByRole('listitem')).toHaveCount(2);
-    // 並び順: 異常（環境適応性）→ 注意（収穫速度）。正常の収穫精度は、項目にならない
+    await expect(band.getByRole('listitem')).toHaveCount(5);
+    // 並び順: 異常（環境適応性・データ活用度合い・耐久性。表示順）→ 注意（収穫速度・安全性。表示順）。正常の収穫精度・メンテナンス性は、項目にならない
     expect(
       await band
         .getByRole('listitem')
         .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid'))),
-    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
+    ).toEqual([
+      'action-environmentalAdaptability',
+      'action-dataUtilization',
+      'action-durability',
+      'action-harvestSpeed',
+      'action-safety',
+    ]);
     await expect(page.getByTestId('action-harvestAccuracy')).toHaveCount(0);
     await expect(page.getByTestId('actions-empty')).toHaveCount(0);
 
@@ -2532,7 +2537,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(item.getByRole('link', { name: '環境適応性' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
-      page.getByTestId('action-harvestSpeed').getByRole('link', { name: '収穫速度' }),
+      page.getByTestId('action-dataUtilization').getByRole('link', { name: 'データ活用度合い' }),
     ).toBeFocused();
     // 帯の中に、データ入力へのリンク（「対応の結果を記録する」）はない
     await expect(
@@ -2567,38 +2572,37 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(page.getByTestId('band-actions')).toHaveAttribute('open', '');
   });
 
-  test('異常・注意の重点観点がないとき（0 件）は、帯を残し、「対応が必要な重点観点はありません」を 1 行で示す。判定できていない観点がなければ、添え書きはない', async ({
+  test('異常・注意の観点がないとき（0 件）は、帯を残し、「対応が必要な観点はありません」で始まる 1 行を示す（項目はない）', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    await seed(
-      request,
-      merge(harvestAccuracyData('NORMAL'), harvestSpeedData('NORMAL'), environmentData()),
-    );
+    // データがなく、全観点が不明（異常・注意の観点がない）。0 件で、不明の観点がない状態は、単体テストで確かめる
+    await seed(request, {});
     await openDashboard(page);
 
     const empty = page.getByTestId('actions-empty');
     await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
       '推奨アクション',
     );
-    await expect(empty).toHaveText('対応が必要な重点観点はありません。');
+    await expect(empty).toHaveText(/^対応が必要な観点はありません/);
+    await expect(empty).toContainText('判定できていない観点');
     await expect(empty.locator('svg')).toBeVisible();
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty');
   });
 
-  test('0 件で、判定できていない重点観点（不明）があるときは、同じ行の末尾に観点名を添える。不明の観点は、項目にしない', async ({
+  test('0 件で、判定できていない観点（不明）があるときは、同じ行の末尾に、全観点のうちの不明の観点名を、表示順に添える。不明の観点は、項目にしない', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    // 収穫精度（期間の評価だけ）は正常。重点 2 観点の収穫速度・環境適応性は、データがなく不明（収穫精度は、重点観点ではないので、添えない）
-    await seed(request, harvestAccuracyData('NORMAL'));
+    // データがなく、10 観点すべてが不明
+    await seed(request, {});
     await openDashboard(page);
 
     await expect(page.getByTestId('actions-empty')).toHaveText(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
+      '対応が必要な観点はありません（判定できていない観点: 収穫精度・収穫速度・環境適応性・操作性・メンテナンス性・コスト効率・安全性・データ活用度合い・耐久性・満足度）。',
     );
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty-unknown');

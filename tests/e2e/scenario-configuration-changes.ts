@@ -85,7 +85,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       '注意',
     );
     await expect(speedCard(b.page)).toContainText('充電待ち');
-    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（全観点の異常・注意）に示す
     await expect(speedCard(b.page)).not.toContainText('推奨アクション');
     await expect(
       b.page.getByTestId('action-harvestSpeed').locator('.action-item-text'),
