@@ -6,11 +6,10 @@
  */
 
 import { z } from 'zod';
+import { parseHttpUrl } from './http-host.ts';
 
 /** テナント名の既定（NGSI-LD の `NGSILD-Tenant`）。 */
 export const DEFAULT_FEDERATION_TENANT = 'smart_farm_monitoring';
-
-const MAX_URL_LENGTH = 2048;
 
 export interface FederationEndpoint {
   readonly protocol: 'HTTP' | 'HTTPS';
@@ -18,41 +17,6 @@ export interface FederationEndpoint {
   readonly port?: number;
   /** 基準のパス（例: `/api/orion/ngsi-ld/v1`）。末尾の `/` は、ない。なければ、空。 */
   readonly basePath: string;
-}
-
-/**
- * http・https の URL を、認証情報・クエリ・フラグメント・空白を含まない形で読む。正しくなければ undefined。
- * （共有のコードは、フロントエンドとバックエンドの両方で使うため、`URL` クラスに頼らず、形を直接に検査する。）
- */
-const HTTP_URL =
-  /^(https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?(\/[^\s?#]*)?$/i;
-
-function parseHttpUrl(value: string):
-  | {
-      readonly protocol: 'HTTP' | 'HTTPS';
-      readonly host: string;
-      readonly port?: number;
-      readonly path: string;
-    }
-  | undefined {
-  if (value === '' || value.length > MAX_URL_LENGTH) {
-    return undefined;
-  }
-  const match = HTTP_URL.exec(value);
-  if (match === null) {
-    return undefined;
-  }
-  const [, scheme = '', host = '', portText, path = ''] = match;
-  const port = portText === undefined ? undefined : Number(portText);
-  if (port !== undefined && (port < 1 || port > 65_535)) {
-    return undefined;
-  }
-  return {
-    protocol: scheme.toLowerCase() === 'https' ? 'HTTPS' : 'HTTP',
-    host: host.toLowerCase(),
-    ...(port === undefined ? {} : { port }),
-    path,
-  };
 }
 
 /** 接続先の URL を、プロトコル・ホスト・ポート・基準のパスに分ける。正しくなければ undefined。 */

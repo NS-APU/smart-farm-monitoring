@@ -8,6 +8,7 @@ import {
   type FederationStatus,
 } from '../constants/status.ts';
 import { EquipmentIdSchema, IsoDateTimeSchema } from './common.ts';
+import { isValidHost } from './http-host.ts';
 
 export const INGESTION_SOURCE_KINDS = ['ROBOT', 'SENSOR'] as const;
 
@@ -51,35 +52,6 @@ export function defaultHttpPort(protocol: FileServerProtocol): number {
 }
 
 const PORT_MESSAGE = 'ポート番号は、1〜65535 の数字で指定してください。';
-
-const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-
-function isIpv4Text(text: string): boolean {
-  const parts = text.split('.');
-  return (
-    parts.length === 4 && parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) <= 255)
-  );
-}
-
-/** ホスト: ドメイン名（FQDN・短い名前）・IPv4・[IPv6]。スキーム・ポート・パス・認証情報は含められない。 */
-function isValidHost(host: string): boolean {
-  if (host.startsWith('[')) {
-    return (
-      host.endsWith(']') &&
-      /^[0-9a-f:.]{2,45}$/.test(host.slice(1, -1)) &&
-      host.split(':').length >= 3
-    );
-  }
-  if (host.length === 0 || host.length > 253) {
-    return false;
-  }
-  const labels = host.split('.');
-  if (!labels.every((label) => DNS_LABEL.test(label))) {
-    return false;
-  }
-  // 数字だけの名前は、IPv4 として正しいものだけ（256.1.1.1・2130706433 などを避ける）
-  return labels.every((label) => /^[0-9]+$/.test(label)) ? isIpv4Text(host) : true;
-}
 
 const HostSchema = z
   .string()

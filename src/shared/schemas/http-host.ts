@@ -1,0 +1,75 @@
+/**
+ * http・https の接続先（ホスト・URL）の構文の検査（共有）。
+ * ファイルサーバー・農業情報基盤の連携先・Web Push の宛先が、同じ判定を使う。
+ * ここは、構文だけを検査する。内部のアドレス（プライベート・リンクローカルなど）の拒否は、バックエンドの
+ * address-guard が、保存のときと、接続の直前（名前の解決の結果）に行う（ALLOW_PRIVATE の設定とも関わるため）。
+ * 共有のコードは、フロントエンドとバックエンドの両方で使うため、`node:net`・`URL` クラスに頼らない。
+ */
+
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function isIpv4Text(text: string): boolean {
+  const parts = text.split('.');
+  return (
+    parts.length === 4 && parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) <= 255)
+  );
+}
+
+/** ホスト: ドメイン名（FQDN・短い名前）・IPv4・[IPv6]。スキーム・ポート・パス・認証情報は含められない。 */
+export function isValidHost(host: string): boolean {
+  if (host.startsWith('[')) {
+    return (
+      host.endsWith(']') &&
+      /^[0-9a-f:.]{2,45}$/.test(host.slice(1, -1)) &&
+      host.split(':').length >= 3
+    );
+  }
+  if (host.length === 0 || host.length > 253) {
+    return false;
+  }
+  const labels = host.split('.');
+  if (!labels.every((label) => DNS_LABEL.test(label))) {
+    return false;
+  }
+  // 数字だけの名前は、IPv4 として正しいものだけ（256.1.1.1・2130706433 などを避ける）
+  return labels.every((label) => /^[0-9]+$/.test(label)) ? isIpv4Text(host) : true;
+}
+
+const MAX_URL_LENGTH = 2048;
+
+const HTTP_URL =
+  /^(https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?(\/[^\s?#]*)?$/i;
+
+export interface ParsedHttpUrl {
+  readonly protocol: 'HTTP' | 'HTTPS';
+  /** 小文字にしたホスト。 */
+  readonly host: string;
+  readonly port?: number;
+  readonly path: string;
+}
+
+/**
+ * http・https の URL を、認証情報・クエリ・フラグメント・空白を含まない形で読む。正しくなければ undefined。
+ * （`URL` クラスに頼らず、形を直接に検査する。）
+ */
+export function parseHttpUrl(value: string): ParsedHttpUrl | undefined {
+  if (value === '' || value.length > MAX_URL_LENGTH) {
+    return undefined;
+  }
+  const match = HTTP_URL.exec(value);
+  if (match === null) {
+    return undefined;
+  }
+  const [, scheme = '', host = '', portText, path = ''] = match;
+  const lowerHost = host.toLowerCase();
+  const port = portText === undefined ? undefined : Number(portText);
+  if (port !== undefined && (port < 1 || port > 65_535)) {
+    return undefined;
+  }
+  return {
+    protocol: scheme.toLowerCase() === 'https' ? 'HTTPS' : 'HTTP',
+    host: lowerHost,
+    ...(port === undefined ? {} : { port }),
+    path,
+  };
+}
