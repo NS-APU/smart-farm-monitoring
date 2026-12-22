@@ -3,6 +3,8 @@
  * （FR-6.7、coding-standards.md「フロントエンド」）。タブが非表示から表示に戻ったときは、次の間隔を待たず、すぐに取得し直す。
  * 間隔に null を指定すると、自動の再取得（定期・タブへ戻ったとき）をしない。最初の取得と、reload（手動の更新）だけで取得する
  * （読み取りの量が大きい画面で、読み取りを増やさないため。変更履歴の、対象を絞った表示）。
+ * 応答を待っている要求があるあいだは、定期・タブへ戻ったときの取得を行わない（要求を重ねない）。
+ * 要求ごとの連番で、最新でない要求の応答は捨てる（応答の順序が入れ替わっても、古い値に戻らない）。
  * 取得関数（fetcher）が変わったら、読み込み中の状態に戻して、取得し直す。
  * 取得済みのデータがあるときの、更新の一時的な失敗（モバイル回線の切断など）では、データを保持し、
  * 失敗は refreshError で伝える（画面の表示を消さない）。連続して失敗が続いたら、データを破棄してエラーにする。
@@ -68,16 +70,29 @@ export function usePolling<Data>(
 
   useEffect(() => {
     let cancelled = false;
+    /** 発行した要求の連番。最新より古い要求の応答は捨てる。 */
+    let issued = 0;
+    /** 応答を待っている要求があるか。あれば、定期・タブへ戻ったときの取得は、重ねて発行しない。 */
+    let inFlight = false;
     const load = (): void => {
+      if (inFlight) {
+        return;
+      }
+      inFlight = true;
+      issued += 1;
+      const sequence = issued;
+      const isCurrent = (): boolean => !cancelled && sequence === issued;
       fetcher().then(
         (data) => {
-          if (!cancelled) {
+          inFlight = false;
+          if (isCurrent()) {
             setResult({ fetcher, data, failures: 0 });
             setVersion((count) => count + 1);
           }
         },
         (error: unknown) => {
-          if (!cancelled) {
+          inFlight = false;
+          if (isCurrent()) {
             setResult((previous) => afterFailure(previous, fetcher, toError(error)));
             setVersion((count) => count + 1);
           }

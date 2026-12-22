@@ -214,6 +214,109 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
   });
 });
 
+describe('定期的な取得: 要求の重なり・応答の順序', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** 呼ばれるたびに、応答を手動で返せる取得関数を作る。 */
+  function createDeferredFetcher() {
+    const resolvers: Array<(value: string) => void> = [];
+    const fetcher = vi.fn<() => Promise<string>>(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    return { fetcher, resolvers };
+  }
+
+  it('前の要求が未完了のあいだは、次の周期になっても、重ねて取得しない', async () => {
+    const { fetcher } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+
+    await advance(POLLING_INTERVAL_MS * 3);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('前の要求が未完了のあいだは、タブが表示に戻っても、重ねて取得しない', async () => {
+    const { fetcher } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(0);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('応答が返ったあとは、次の周期で、再び取得する', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+    await advance(POLLING_INTERVAL_MS);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolvers[0]?.('v0');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await advance(POLLING_INTERVAL_MS);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('応答の順序が入れ替わっても、古い要求の応答で、新しい値を上書きしない', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(POLLING_INTERVAL_MS * 2);
+
+    // 新しく発行された要求ほど先に、応答を返す
+    await act(async () => {
+      for (let index = resolvers.length - 1; index >= 0; index -= 1) {
+        resolvers[index]?.(`v${index}`);
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.data).toBe(`v${resolvers.length - 1}`);
+  });
+
+  it('手動の更新（reload）の前の要求の応答は、捨てる', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+
+    act(() => {
+      result.current.reload();
+    });
+    await advance(0);
+    expect(resolvers).toHaveLength(2);
+    await act(async () => {
+      resolvers[1]?.('NEW');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      resolvers[0]?.('OLD');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.data).toBe('NEW');
+  });
+});
+
 describe('ルーター・エラーバウンダリ（V-063）', () => {
   beforeEach(() => {
     window.history.pushState(null, '', '/');
