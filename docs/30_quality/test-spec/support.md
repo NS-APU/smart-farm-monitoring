@@ -193,6 +193,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `logRows(page)` | `ingestion-log-row`（取り込みのログの行。新しい順） |
 | `federationRows(page)` | `federation-log-row`（連携の結果の行。新しい順） |
 | `runNow(page, sourceId)` | カードの「即時取得」ボタンを押し、`result-<sourceId>` が表示されるまで待って、その要素を返す |
+| `runIngestionJob(request, sourceId)` | 取り込みを、ジョブの経路（JB-01。通信の上限 30 秒・試行 3 回）で実行する。他方の取り込み元の設備は、自動取り込みを無効にして、対象から外す。この取り込み元の実行の概要（`result`・`filesProcessed`・`recordCount`・`attempts`）を返す |
 | `equipmentRow(page, equipmentId)` | 設備ごとの表の行（`equipment-run-<設備 ID>`） |
 | `testEquipmentConnection(page, equipmentId)` | 設備ごとの表の接続テストのボタン（`equipment-test-<設備 ID>`）を押し、`equipment-test-result-<設備 ID>` が表示されるまで待って、その要素を返す（結果は設備ごとに残り、再び実行すると置き換わる） |
 
