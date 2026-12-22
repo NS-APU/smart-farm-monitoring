@@ -31,7 +31,7 @@ import {
   unreadBadge,
 } from './support/app.ts';
 import { placeFile, placeFixture, setFileServerMode } from './support/http-files.ts';
-import { logRows, runNow } from './support/ingestion.ts';
+import { logRows, runIngestionJob, runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 import {
   openIngestion,
@@ -600,9 +600,8 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await placeFile(request, 'environment-sensor', 'a.json', sensorJson(row(22)));
     await setFileServerMode(request, 'DOWN');
 
-    // 再試行（最大3回）しても失敗 → 結果として FAILURE を返す
-    const response = await api(request, 'POST', '/ingestion/environment-sensor/run');
-    expect(await response.json()).toMatchObject({
+    // 定期の取り込み（ジョブ）は、再試行（最大3回）しても失敗 → 結果として FAILURE になる
+    expect(await runIngestionJob(request, 'environment-sensor')).toMatchObject({
       result: 'FAILURE',
       filesProcessed: 0,
       recordCount: 0,

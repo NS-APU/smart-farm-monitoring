@@ -92,6 +92,8 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       return c.json(
         await deps.ingestionService.runSource(pathParam(c, 'sourceId'), {
           ...(input.equipmentId === undefined ? {} : { equipmentId: input.equipmentId }),
+          // API の Lambda の上限（29 秒）に収まるよう、短い通信の上限・再試行なしの設定で実行する
+          route: 'manual',
         }),
         202,
       );
