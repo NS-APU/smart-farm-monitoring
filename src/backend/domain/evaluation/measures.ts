@@ -400,17 +400,15 @@ function aggregateNumericItem(
   return normalizeMetric(aggregation === 'TOTAL' ? total : total / numeric.length);
 }
 
-/** 期間内の入力の値の合計（AVERAGE の項目の `sumKey`）。数値の入力がなければ undefined。 */
-function sumOfNumericPoints(points: readonly Point[]): number | undefined {
+/** 期間内の入力の値の合計（AVERAGE の項目の `sumKey`）。数値でない値は数えない（平均と同じ点だけを足す）。 */
+function sumOfNumericPoints(points: readonly Point[]): number {
   let total = 0;
-  let count = 0;
   for (const { observation } of points) {
     if (typeof observation.value === 'number') {
       total += observation.value;
-      count += 1;
     }
   }
-  return count === 0 ? undefined : normalizeMetric(total);
+  return normalizeMetric(total);
 }
 
 /**
@@ -713,10 +711,7 @@ export function aggregateMeasures(input: AggregationInput): Measures {
     if (aggregated !== undefined) {
       values[itemKey] = aggregated;
       if (definition.aggregation === 'AVERAGE' && definition.sumKey !== undefined) {
-        const sum = sumOfNumericPoints(points);
-        if (sum !== undefined) {
-          values[definition.sumKey] = sum;
-        }
+        values[definition.sumKey] = sumOfNumericPoints(points);
       }
       if (input.latest !== undefined && definition.aggregation === 'LEVEL') {
         latestObservedMs[itemKey] = points.reduce(
