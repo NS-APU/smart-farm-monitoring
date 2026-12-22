@@ -697,6 +697,26 @@ function periodScenario() {
 }
 
 test.describe('代替フロー: データがまだ取り込まれていない・古い場合は、その旨を表示する', () => {
+  test('設備の登録から基準の長さが経ったあと、データが1件もないとき、データ活用度合いは 0% の「異常」（登録直後は不明）', async ({
+    page,
+    request,
+  }) => {
+    // 登録は 1 時間前（ロボット 3 分・センサー 15 分の基準を、どちらも超えている）。観測値はない
+    await prepare(request, { equipmentRegisteredAt: new Date(NOW.getTime() - 60 * 60_000) });
+    // 観測値がないと、保存・取り込みによる評価が走らないため、定期の評価（JB-02）で評価する
+    await runEvaluation(request);
+
+    await openDashboard(page);
+
+    await expect(dashboardPeriod(page, 'dataUtilization').locator('.status-badge')).toContainText(
+      '異常',
+    );
+    // 取得できたデータがないのは、データ活用度合いだけ。ほかの観点は、データがなく「不明」
+    await expect(dashboardPeriod(page, 'harvestSpeed').locator('.status-badge')).toContainText(
+      '不明',
+    );
+  });
+
   test('データが1件もない（未取得）とき、その旨と、データ入力・取り込み設定への導線を表示し、観点は評価前の「不明」', async ({
     page,
     request,

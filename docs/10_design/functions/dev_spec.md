@@ -100,8 +100,8 @@ flowchart LR
 
 | API | 内容 |
 |-----|------|
-| `POST /dev/reset` | データを消し、初期データ（と、`{ "seed": "DEMO" }` ならデモの設備・合成データ、`{ "seed": "EQUIPMENT" }` ならデモの設備のみ）を入れ直す。モックの状態と時計も戻す。初期ユーザーは作り直す（時計が実時間に戻るため、ログインし直す） |
-| `POST /dev/observations`（`{ observations[], series[], evaluate? }`） | 観測値を直接投入する（E2E の前提のデータ用）。`series` は、期間・間隔・値から展開する（上限あり）。`evaluate`（既定 true）なら、保存後に評価を更新する |
+| `POST /dev/reset` | データを消し、初期データ（と、`{ "seed": "DEMO" }` ならデモの設備・合成データ、`{ "seed": "EQUIPMENT" }` ならデモの設備のみ。`equipmentCreatedAt`（ISO 日時、省略可）で、`EQUIPMENT` の設備の登録日時を指定する。省略は、時計の現在時刻。`DEMO` の設備の登録日時は、合成データの期間の開始）を入れ直す。モックの状態と時計も戻す。初期ユーザーは作り直す（時計が実時間に戻るため、ログインし直す） |
+| `POST /dev/observations`（`{ observations[], series[], evaluate?, alignEquipmentRegistration? }`） | 観測値を直接投入する（E2E の前提のデータ用）。`series` は、期間・間隔・値から展開する（上限あり）。`evaluate`（既定 true）なら、保存後に評価を更新する。`alignEquipmentRegistration`（既定 false）が true なら、設備の登録日時を、投入する観測値の最も早い計測日時まで早める（データ活用度合いは、登録日時から数える） |
 | `GET /dev/clock`・`PUT /dev/clock`（`{ at?, mode?: FREEZE／RUNNING }`）・`POST /dev/clock/advance`（`{ minutes }`） | 時計の確認・設定・固定・解除・進行 |
 | `POST /dev/scheduler/tick` | 間隔が来たジョブを実行 |
 | `POST /dev/jobs/{JB-01〜JB-05}/run` | ジョブを1つ実行（JB-01 は、取得間隔が来た設備） |

@@ -57,6 +57,15 @@ export interface SeedBody {
 }
 
 /** 本文を合わせる。 */
+/** 本文の観測値・系列のうち、最も早い計測日時（なければ undefined）。 */
+function earliestOf(body: SeedBody): number | undefined {
+  const times = [
+    ...(body.observations ?? []).map((item) => Date.parse(item.observedAt)),
+    ...(body.series ?? []).map((item) => Date.parse(item.from)),
+  ];
+  return times.length === 0 ? undefined : Math.min(...times);
+}
+
 export function merge(...bodies: readonly SeedBody[]): SeedBody {
   return {
     observations: bodies.flatMap((body) => body.observations ?? []),
@@ -93,6 +102,12 @@ export interface PrepareOptions {
   readonly equipment?: boolean;
   /** 固定する現在時刻（既定は NOW）。 */
   readonly now?: Date;
+  /**
+   * デモの設備の登録日時（既定は、固定する現在時刻＝登録直後）。データ活用度合いは、登録日時から数える。
+   * 登録直後（基準の長さが経つまで）は、観測値がなければ不明。経ったあとは、観測値がなければ 0% の異常。
+   * `seed` は、投入するデータの最も早い計測日時まで、登録日時を早める。
+   */
+  readonly equipmentRegisteredAt?: Date;
 }
 
 /** データを初期化し、時計を固定する（テストごとに最初に呼ぶ）。 */
@@ -105,10 +120,13 @@ export async function prepare(
   options: PrepareOptions = {},
 ): Promise<void> {
   prepareCount += 1;
+  const now = options.now ?? NOW;
+  // 設備の登録は、既定では固定する現在時刻（登録直後。データがなければ、データ活用度合いは不明）
   await call(request, 'POST', '/dev/reset', {
     seed: options.equipment === false ? 'NONE' : 'EQUIPMENT',
+    equipmentCreatedAt: (options.equipmentRegisteredAt ?? now).toISOString(),
   });
-  await setClock(request, options.now ?? NOW);
+  await setClock(request, now);
 }
 
 export async function setClock(request: APIRequestContext, at: Date): Promise<void> {
@@ -117,7 +135,12 @@ export async function setClock(request: APIRequestContext, at: Date): Promise<vo
 
 /** 観測値を投入し、評価を更新する（取り込み・手動入力の保存後と同じ）。 */
 export async function seed(request: APIRequestContext, body: SeedBody): Promise<void> {
-  await call(request, 'POST', '/dev/observations', { evaluate: true, ...body });
+  // 設備の登録日時は、投入するデータの最も早い計測日時まで早める（データ活用度合いは、登録日時から数えるため、登録前のデータは数えられない）
+  await call(request, 'POST', '/dev/observations', {
+    evaluate: true,
+    alignEquipmentRegistration: earliestOf(body) !== undefined,
+    ...body,
+  });
 }
 
 /** 評価の定期実行（JB-02）を起動する。 */
@@ -336,7 +359,7 @@ export function costEfficiencyData(): SeedBody {
 /**
  * データ活用度合い。ロボット・センサー・手動入力の取得の割合。
  * 間隔は、設備ごとの「古い」の基準（取得間隔の既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）。手動入力は 1 日。
- * 期間は 23 時間: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
+ * 期間は 23 時間（`seed` が、設備の登録日時を、最初の計測日時〔23 時間前〕まで早める）: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
  * 取得できた間隔: 正常 約 96%（ロボット 3 分ごと・センサー 15 分ごと）、注意 約 76%（ロボット 4 分ごと）、異常 約 48%（ロボット 5 分ごと・センサーなし）。
  */
 export function dataUtilizationData(level: Level): SeedBody {
