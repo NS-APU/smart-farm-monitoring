@@ -287,7 +287,7 @@ sequenceDiagram
     LP-->>U: エラーを表示<br>UNAUTHENTICATED は同じ文言
   else 成功
     AP->>AP: 接続元の失敗の記録を削除
-    AP->>UR: save(lastLoginAt を更新)
+    AP->>UR: recordLogin(lastLoginAt だけを部分更新。ユーザーがなければ作らない)
     AP->>AP: セッションを作る<br>ローカルは乱数トークン 2 つを作り SHA-256 のみメモリに保持<br>Cognito は Cognito のトークンを使う
     AP-->>AS: AuthSession
     AS->>AS: toLoginResponse で permissionsOf(role) と<br>mustChangePassword を付ける<br>情報ログ auth.login.succeeded
@@ -1512,7 +1512,7 @@ sequenceDiagram
   participant IS as IngestionSettings
   participant REP as Repositories
 
-  PG->>UP: fetchDashboard を 10 秒ごと<br>タブが表示中のみ<br>表示に戻ったときと 手動の更新でもすぐ
+  PG->>UP: fetchDashboard を 10 秒ごと<br>失敗が続くと 20・40・60 秒に延ばす 成功で戻る<br>前の要求が未完了なら重ねない<br>タブが表示中のみ<br>表示に戻ったときと 手動の更新でもすぐ
   UP->>API: request GET /dashboard に<br>equipmentId と horizon と<br>periodDays 期間を選んだときだけ
   API->>APP: Bearer と If-None-Match に前回の ETag<br>同じトークンのとき
   APP->>APP: 認証 LOGIN<br>パスワードの変更が済むまでは拒否

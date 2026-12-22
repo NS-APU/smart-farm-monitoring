@@ -322,14 +322,16 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 | I-auth-contract-014 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを再設定すると、古いパスワードは使えず、新しいパスワードで、ログインできる。古いセッションは、失効する |
 | I-auth-contract-015 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを変えない更新は、ログインできる状態を保つ（ロール・名前だけの変更） |
 | I-auth-contract-016 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 削除したユーザーは、ログインできず、セッションも使えない。同じ ID で作り直しても、古いトークンは使えない |
-| I-auth-contract-017 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
-| I-auth-contract-018 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
-| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
-| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
-| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
-| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
-| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
-| I-auth-contract-024 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
+| I-auth-contract-017 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にロールが変更されても、ロールは戻らない（最終ログインの日時だけを記録する） |
+| I-auth-contract-018 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にユーザーが削除されても、ユーザーは復活しない |
+| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
+| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
+| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
+| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
+| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
+| I-auth-contract-024 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
+| I-auth-contract-025 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
+| I-auth-contract-026 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
 
 ## `tests/integration/cognito-wiring.test.ts`
 
@@ -2999,21 +3001,23 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-146 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
 | I-repository-contract-147 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
 | I-repository-contract-148 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
-| I-repository-contract-149 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
-| I-repository-contract-150 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
-| I-repository-contract-151 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
-| I-repository-contract-152 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
-| I-repository-contract-153 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
-| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
-| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
-| I-repository-contract-156 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
-| I-repository-contract-157 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-158 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
-| I-repository-contract-159 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
-| I-repository-contract-160 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
-| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
-| I-repository-contract-162 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-163 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-149 | Repository の契約（$name） | ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない |
+| I-repository-contract-150 | Repository の契約（$name） | ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない） |
+| I-repository-contract-151 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-152 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-158 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-159 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-160 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-162 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-163 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-164 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-165 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
 
 ## `tests/integration/role-access.test.ts`
 

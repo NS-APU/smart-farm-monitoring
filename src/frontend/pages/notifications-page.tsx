@@ -175,13 +175,17 @@ export function NotificationsPage(): ReactNode {
 
   const { cursor } = paging;
   const fetchPage = useCallback(
-    () =>
-      listNotifications(api, {
-        ...(kind === '' ? {} : { kind }),
-        ...(readState === '' ? {} : { readState }),
-        limit: PAGE_SIZE,
-        ...omitUndefined({ cursor }),
-      }),
+    (signal: AbortSignal) =>
+      listNotifications(
+        api,
+        {
+          ...(kind === '' ? {} : { kind }),
+          ...(readState === '' ? {} : { readState }),
+          limit: PAGE_SIZE,
+          ...omitUndefined({ cursor }),
+        },
+        signal,
+      ),
     [api, kind, readState, cursor],
   );
   const polling = usePolling(fetchPage);

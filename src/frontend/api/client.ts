@@ -72,6 +72,8 @@ export interface RequestOptions {
   readonly ifMatch?: string;
   /** この要求の待ち時間の上限（ミリ秒。応答の本文を読み終えるまで）。省略すると、クライアント全体の設定（既定 20 秒）。 */
   readonly timeoutMs?: number;
+  /** 呼び出し側から通信を中止するための signal（画面を離れたときなど）。内部の待ち時間の上限の中止と、どちらでも中止される。 */
+  readonly signal?: AbortSignal;
 }
 
 /** 応答の本文と、その版（ETag。応答になければ undefined）。 */
@@ -159,11 +161,22 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       },
       requestOptions.timeoutMs ?? options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
     );
+    // 呼び出し側の signal の中止を、内部のコントローラーへ連結する
+    if (requestOptions.signal?.aborted === true) {
+      controller.abort();
+    } else {
+      requestOptions.signal?.addEventListener('abort', () => controller.abort(), { once: true });
+    }
     const aborted = new Promise<never>((_resolve, reject) => {
       controller.signal.addEventListener(
         'abort',
         () => {
-          reject(new ApiError(0, 'TIMEOUT', MESSAGES.common.timeoutError));
+          // 呼び出し側が中止したときは、時間切れではなく、通信の失敗として扱う
+          reject(
+            requestOptions.signal?.aborted === true
+              ? new ApiError(0, 'NETWORK_ERROR', MESSAGES.common.networkError)
+              : new ApiError(0, 'TIMEOUT', MESSAGES.common.timeoutError),
+          );
         },
         { once: true },
       );
