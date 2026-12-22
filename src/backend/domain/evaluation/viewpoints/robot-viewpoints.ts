@@ -135,12 +135,11 @@ function perHundredHoursOrNull(count: number, operatingHours: number): number | 
   return normalizeMetric((count / operatingHours) * 100);
 }
 
-/** 運用コスト（円）。暫定: (ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代。 */
+/** 運用コスト（円/時間）。ロボットコスト・人件費・メンテナンス費・電気代（すべて円/時間）の合計。稼働時間は掛けない。 */
 function operatingCostYen(values: Readonly<Record<string, number>>): number | null {
   const picked = pickAll(values, [
     'robotCostYenPerHour',
     'laborCostYenPerHour',
-    'operatingHours',
     'maintenanceCostYen',
     'electricityCostYen',
   ]);
@@ -148,7 +147,8 @@ function operatingCostYen(values: Readonly<Record<string, number>>): number | nu
     return null;
   }
   return normalizeMetric(
-    (picked.robotCostYenPerHour + picked.laborCostYenPerHour) * picked.operatingHours +
+    picked.robotCostYenPerHour +
+      picked.laborCostYenPerHour +
       picked.maintenanceCostYen +
       picked.electricityCostYen,
   );
@@ -156,13 +156,9 @@ function operatingCostYen(values: Readonly<Record<string, number>>): number | nu
 
 export const costEfficiency = defineViewpoint({
   id: 'costEfficiency',
-  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない
-  judgedIndicators: [
-    'marketableFruitRatePercent',
-    'averageSecondsPerFruit',
-    'availabilityPercent',
-    'economicProductivity',
-  ],
+  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない。
+  // 経済生産性は、定義・判断基準の根拠が確認できるまで、判定に使わない参考の指標（詳細には算出して示す）
+  judgedIndicators: ['marketableFruitRatePercent', 'averageSecondsPerFruit', 'availabilityPercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
   requiredInputs: [

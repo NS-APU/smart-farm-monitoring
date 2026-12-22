@@ -15,7 +15,17 @@ export interface CriteriaService {
 
 export function createCriteriaService(deps: { criteria: CriteriaRepository }): CriteriaService {
   async function getEffective(viewpointId: ViewpointId): Promise<ViewpointCriteria> {
-    return (await deps.criteria.get(viewpointId)) ?? getDefaultCriteria(viewpointId);
+    const defaults = getDefaultCriteria(viewpointId);
+    const saved = await deps.criteria.get(viewpointId);
+    if (saved === undefined) {
+      return defaults;
+    }
+    // 判定の対象でなくなった指標（以前に保存した判断基準に残るもの。例: 経済生産性）は、返さない
+    const judged = new Set(defaults.criteria.map((criterion) => criterion.indicator));
+    return {
+      ...saved,
+      criteria: saved.criteria.filter((criterion) => judged.has(criterion.indicator)),
+    };
   }
 
   return {

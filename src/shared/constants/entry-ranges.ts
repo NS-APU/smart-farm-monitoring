@@ -39,8 +39,8 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   // コスト情報
   robotCostYenPerHour: range('robotCostYenPerHour', 0, 10000),
   laborCostYenPerHour: range('laborCostYenPerHour', 0, 5000),
-  maintenanceCostYen: range('maintenanceCostYen', 0, 10000000),
-  electricityCostYen: range('electricityCostYen', 0, 10000000),
+  maintenanceCostYen: range('maintenanceCostYen', 0, 10000),
+  electricityCostYen: range('electricityCostYen', 0, 10000),
   // 故障情報
   failureCount: range('failureCount', 0, 1000),
   recoveryMinutes: range('recoveryMinutes', 0, 1440),

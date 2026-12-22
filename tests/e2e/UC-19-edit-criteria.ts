@@ -1184,7 +1184,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       ['environmentalAdaptability', 'co2Ppm'],
       ['operability', 'operationMinutes'],
       ['maintainability', 'mttrHours'],
-      ['costEfficiency', 'economicProductivity'],
+      ['costEfficiency', 'availabilityPercent'],
       ['safety', 'emergencyStopPerHour'],
       ['dataUtilization', 'dataCoveragePercent'],
       ['durability', 'mtbfHours'],

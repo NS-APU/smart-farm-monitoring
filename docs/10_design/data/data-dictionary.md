@@ -111,8 +111,8 @@
 | 安全情報 | ヒヤリハット件数 | `nearMissCount` | 整数（0以上） | 件 | 安全性 | 確定 |
 | コスト情報 | ロボットコスト | `robotCostYenPerHour` | 数値（0以上） | 円/時間 | コスト効率 | 確定 |
 | コスト情報 | 人件費 | `laborCostYenPerHour` | 数値（0以上） | 円/時間 | コスト効率 | 確定 |
-| コスト情報 | メンテナンス費 | `maintenanceCostYen` | 数値（0以上） | 円 | コスト効率 | 確定 |
-| コスト情報 | 電気代 | `electricityCostYen` | 数値（0以上） | 円 | コスト効率 | 確定 |
+| コスト情報 | メンテナンス費 | `maintenanceCostYen` | 数値（0以上） | 円/時間 | コスト効率 | 確定 |
+| コスト情報 | 電気代 | `electricityCostYen` | 数値（0以上） | 円/時間 | コスト効率 | 確定 |
 | 故障情報 | 故障回数 | `failureCount` | 整数（0以上） | 回 | メンテナンス性、耐久性、コスト効率 | 確定 |
 | 故障情報 | 復旧に要した時間 | `recoveryMinutes` | 数値（0以上） | 分（MTTR は、時間〔÷60〕で判定する。決定。ADR-0017） | メンテナンス性、耐久性、コスト効率 | 確定 |
 | 環境情報 | 温度・湿度・照度・CO2濃度 | 5.1 と同じ識別子 | 5.1 と同じ | 5.1 と同じ | 環境適応性 | 確定 |
@@ -128,7 +128,7 @@
 | ロボット（`ROBOT`） | 操作情報、収穫情報、稼働情報、ステータス、安全情報、コスト情報、故障情報 |
 | 環境センサー（`SENSOR`） | 環境情報 |
 
-- コスト情報は、単位が項目で違う（ロボットコスト・人件費は円/時間。メンテナンス費・電気代は円）。運用コスト（円）= (ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代（[robot-health.md](../viewpoint/robot-health.md) コスト効率）
+- コスト情報は、4 項目とも単位が円/時間（項目 ID `maintenanceCostYen`・`electricityCostYen` は、単位の変更前と同じ。保存済みの入力は、移行せず、新しい単位の値として扱う）。運用コスト（円/時間）= 4 項目の合計（稼働時間は掛けない。[robot-health.md](../viewpoint/robot-health.md) コスト効率）
 
 ## 6. メトリクス（算出値）
 
@@ -146,8 +146,8 @@
 | 平均修復時間（MTTR） | `mttrHours` | 時間 | メンテナンス性、耐久性、コスト効率 |
 | 平均故障間隔（MTBF） | `mtbfHours` | 時間 | 耐久性、コスト効率 |
 | 稼働率 | `availabilityPercent` | % | 耐久性、コスト効率 |
-| 経済生産性（EconomicProductivity） | `economicProductivity` | 比（無次元） | コスト効率 |
-| 運用コスト | `operatingCostYen` | 円（(ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代） | コスト効率 |
+| 経済生産性（EconomicProductivity） | `economicProductivity` | 比（無次元。判定に使わない参考の指標。画面の表示名は「経済生産性（参考）」） | コスト効率 |
+| 運用コスト | `operatingCostYen` | 円/時間（ロボットコスト + 人件費 + メンテナンス費 + 電気代） | コスト効率 |
 | 緊急停止頻度 | `emergencyStopPerHour` | 回/100稼働時間 | 安全性 |
 | ヒヤリハット頻度 | `nearMissPerHour` | 回/100稼働時間 | 安全性 |
 | データ連携率 | `dataCoveragePercent` | % | データ活用度合い |
