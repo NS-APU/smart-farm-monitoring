@@ -3028,8 +3028,12 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
 | I-repository-contract-170 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
 | I-repository-contract-171 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
-| I-repository-contract-172 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-173 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-172 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-173 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-174 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-175 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-176 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-177 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
 
 ## `tests/integration/role-access.test.ts`
 

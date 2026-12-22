@@ -992,6 +992,90 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       return repositories;
     }
 
+    describe('重複抑制つきの追加（addUnlessSuppressed）', () => {
+      const KEY = 'STATUS_CHANGE#dedupe-target';
+      const at = (hour: number): string => `2026-10-09T0${hour}:00:00.000Z`;
+
+      it('同じキーの最新が、抑制の開始時刻より新しければ、追加しない', async () => {
+        const { repositories } = create();
+        await repositories.notifications.add(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+        );
+
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-2', { dedupKey: KEY, createdAt: at(2) }),
+          new Date('2026-10-09T00:30:00.000Z'),
+        );
+
+        expect(added).toBe(false);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-1',
+        );
+        expect(
+          await repositories.notifications.get(NotificationIdSchema.parse('n-2')),
+        ).toBeUndefined();
+        expect(await repositories.notifications.unreadCount(USER)).toBe(1);
+      });
+
+      it('最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる', async () => {
+        const { repositories } = create();
+        await repositories.notifications.add(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+        );
+
+        // 開始時刻と同じ時刻の通知は、抑制の窓の外（境界は、窓に含めない）
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-2', { dedupKey: KEY, createdAt: at(2) }),
+          new Date(at(1)),
+        );
+
+        expect(added).toBe(true);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-2',
+        );
+        expect(await repositories.notifications.unreadCount(USER)).toBe(2);
+      });
+
+      it('同じキーが、まだない場合は、追加する', async () => {
+        const { repositories } = create();
+
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+          new Date(at(0)),
+        );
+
+        expect(added).toBe(true);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-1',
+        );
+      });
+
+      it('同じキーを同時に追加しても、通知は 1 件だけ作られる', async () => {
+        const { repositories } = create();
+        const ids = ['n-1', 'n-2', 'n-3', 'n-4', 'n-5', 'n-6'];
+
+        const results = await Promise.all(
+          ids.map((id, index) =>
+            repositories.notifications.addUnlessSuppressed(
+              notification(id, { dedupKey: KEY, createdAt: at(index + 1) }),
+              new Date(at(0)),
+            ),
+          ),
+        );
+
+        expect(results.filter(Boolean)).toHaveLength(1);
+        expect(await repositories.notifications.unreadCount(USER)).toBe(1);
+        const latest = await repositories.notifications.findLatestByDedupKey(KEY);
+        const stored = await Promise.all(
+          ids.map((id) => repositories.notifications.get(NotificationIdSchema.parse(id))),
+        );
+        expect(stored.filter((item) => item !== undefined)).toHaveLength(1);
+        expect(stored.find((item) => item !== undefined)?.notificationId).toBe(
+          latest?.notificationId,
+        );
+      });
+    });
+
     it('取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除）', async () => {
       const { repositories } = create();
       const key = 'INGESTION_FAILURE#robot';

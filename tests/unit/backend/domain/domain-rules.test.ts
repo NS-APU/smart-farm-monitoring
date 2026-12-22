@@ -23,6 +23,7 @@ import {
   buildStatusChangeMessage,
   isStatusChangeNotificationUnit,
   isWithinSuppression,
+  suppressionWindowStart,
   selectStatusChangeHorizon,
 } from '../../../../src/backend/domain/notification-rules.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
@@ -205,6 +206,15 @@ describe('通知の規則', () => {
     expect(isWithinSuppression(null, now, DEFAULT_SUPPRESSION_MINUTES)).toBe(false);
     expect(isWithinSuppression(new Date('2026-10-09T02:01:00Z'), now, 60)).toBe(true);
     expect(isWithinSuppression(new Date('2026-10-09T02:00:00Z'), now, 60)).toBe(false);
+  });
+
+  it('抑制の期間の開始時刻は、いまから期間を引いた時刻で、ちょうど同じ時刻の通知は期間の外になる', () => {
+    const now = new Date('2026-10-09T03:00:00Z');
+    const start = suppressionWindowStart(now, 60);
+
+    expect(start.toISOString()).toBe('2026-10-09T02:00:00.000Z');
+    expect(isWithinSuppression(start, now, 60)).toBe(false);
+    expect(isWithinSuppression(new Date(start.getTime() + 1), now, 60)).toBe(true);
   });
 
   it('通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める。評価の種類は、設備名のあと（本文の先頭近く）に置く', () => {

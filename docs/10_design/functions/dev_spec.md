@@ -1183,12 +1183,10 @@ sequenceDiagram
   ING->>NS: clearRecoveredIngestionFailures<br>調べた範囲で失敗していない項目を記録から消す
   NS->>NR: setIngestionFailureKeys 変わるときだけ
   FED->>NS: notifyFederationExpired
-  NS->>NR: findLatestByDedupKey(dedupKey)
-  NS->>NS: isWithinSuppression(最新の<br>createdAt, now, 60 分)
-  alt 60 分未満
+  NS->>NR: addUnlessSuppressed(通知, now - 60 分)<br>判定と作成を、キーごとに原子的に行う<br>配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
+  alt 最新の createdAt が now - 60 分より新しい
     NS-->>FED: null 作らない
   else 60 分以上 または 初回
-    NS->>NR: add 配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
     NS-->>FED: Notification
   end
 ```

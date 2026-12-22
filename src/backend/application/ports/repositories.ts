@@ -254,6 +254,12 @@ export interface FacilityIndexRebuildResult {
 export interface NotificationRepository {
   add(notification: Notification): Promise<void>;
   /**
+   * 同じ重複抑制のキー（`dedupKey`）の最新の通知が、`suppressedSince` より新しいとき（抑制の期間内）は、追加せず false を返す。
+   * そうでなければ追加して true を返す。判定と追加は、キーごとに原子的（同時に呼んでも、期間内に作られるのは 1 件だけ）。
+   * 最新の通知の作成日時が `suppressedSince` と同じか古いときは、期間の外とみなす。作成日時の記録がない旧データも、期間の外とみなす。
+   */
+  addUnlessSuppressed(notification: Notification, suppressedSince: Date): Promise<boolean>;
+  /**
    * 保守（移行コマンドだけが使う）: ハウス（`facilityId`）のない通知に、`facilityOf` で求めたハウスを補い、ハウスごとのカウンター
    * （通知の総数・`userIds` の利用者ごとの既読数）を、通知・既読の記録から再集計する（絶対値で書くため、何度実行しても同じ）。
    * `dryRun` なら、書き込まず、件数だけを返す。
