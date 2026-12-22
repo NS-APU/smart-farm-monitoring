@@ -139,6 +139,7 @@ describe('可販果率が範囲外のときの評価と再判定', () => {
         horizon: 'LONG',
         status: evaluated.status,
         metrics: evaluated.metrics,
+        indicatorStatuses: evaluated.indicatorStatuses,
         statusDetail: null,
         criteria: getDefaultCriteria(viewpointId),
       });
@@ -154,6 +155,10 @@ describe('可販果率が範囲外のときの評価と再判定', () => {
       horizon: 'LONG',
       status: 'ERROR',
       metrics: { marketableFruitRatePercent: -70, recognitionAccuracyPercent: 95 },
+      indicatorStatuses: {
+        marketableFruitRatePercent: 'ERROR',
+        recognitionAccuracyPercent: 'NORMAL',
+      },
       statusDetail: null,
       criteria: getDefaultCriteria('harvestAccuracy'),
     });
