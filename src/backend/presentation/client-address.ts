@@ -27,52 +27,25 @@ const LambdaEnvSchema = z.object({
   }),
 });
 
-/** IPv6 の 1 区画（16 進 1〜4 桁）の値。正しくなければ undefined。 */
-function hextetOf(text: string): number | undefined {
-  return /^[0-9a-f]{1,4}$/i.test(text) ? Number.parseInt(text, 16) : undefined;
-}
-
-/** IPv6 の文字列を、8 つの区画（各 16 ビット）にする。末尾の IPv4 の表記（ドット区切り）も展開する。正しくなければ undefined。 */
-function ipv6GroupsOf(address: string): number[] | undefined {
-  const [headText = '', tailText, ...rest] = address.split('::');
-  if (rest.length > 0) {
-    return undefined;
-  }
-  const expand = (text: string): number[] | undefined => {
-    if (text === '') {
-      return [];
-    }
-    const groups: number[] = [];
-    const items = text.split(':');
-    for (const [index, item] of items.entries()) {
-      if (item.includes('.')) {
-        // IPv4 の表記は、末尾だけに置ける
-        if (index !== items.length - 1 || isIP(item) !== 4) {
-          return undefined;
-        }
-        const [a = 0, b = 0, c = 0, d = 0] = item.split('.').map(Number);
-        groups.push((a << 8) | b, (c << 8) | d);
-        continue;
-      }
-      const group = hextetOf(item);
-      if (group === undefined) {
-        return undefined;
-      }
-      groups.push(group);
-    }
-    return groups;
-  };
+/**
+ * 正しい IPv6 の文字列（`isIP` が検証済み）を、8 つの区画（各 16 ビット）にする。`::` を 0 の区画に展開し、
+ * 末尾の IPv4 の表記（ドット区切り）も 2 つの区画に展開する。
+ */
+function ipv6GroupsOf(address: string): number[] {
+  const [headText = '', tailText] = address.split('::');
+  const expand = (text: string): number[] =>
+    text === ''
+      ? []
+      : text.split(':').flatMap((item) => {
+          if (!item.includes('.')) {
+            return [Number.parseInt(item, 16)];
+          }
+          const [a = 0, b = 0, c = 0, d = 0] = item.split('.').map(Number);
+          return [(a << 8) | b, (c << 8) | d];
+        });
   const head = expand(headText);
   const tail = tailText === undefined ? [] : expand(tailText);
-  if (head === undefined || tail === undefined) {
-    return undefined;
-  }
-  if (tailText === undefined) {
-    return head.length === 8 ? head : undefined;
-  }
-  const missing = 8 - head.length - tail.length;
-  // `::` は、1 つ以上の 0 の区画を表す
-  return missing >= 1 ? [...head, ...new Array<number>(missing).fill(0), ...tail] : undefined;
+  return [...head, ...new Array<number>(8 - head.length - tail.length).fill(0), ...tail];
 }
 
 /** 区画の並びを、IPv6 の正規の形（小文字・ゼロの先頭を省略・最長のゼロの連続を `::` に）にする。 */
@@ -90,10 +63,8 @@ function formatIpv6(groups: readonly number[]): string {
     }
   }
   const text = (items: readonly number[]) => items.map((group) => group.toString(16)).join(':');
-  // ゼロが 1 区画だけの場合は、RFC 5952 に従い、`::` にしない
-  return bestLength < 2
-    ? text(groups)
-    : `${text(groups.slice(0, bestStart))}::${text(groups.slice(bestStart + bestLength))}`;
+  // 呼び出し側が、末尾に 4 つのゼロの区画（/64 の下位）を付けるため、ゼロの連続は、必ず 2 区画以上ある（RFC 5952 の、1 区画では `::` にしない規則に当たらない）
+  return `${text(groups.slice(0, bestStart))}::${text(groups.slice(bestStart + bestLength))}`;
 }
 
 /**
@@ -114,9 +85,6 @@ export function normalizeClientAddress(address: string): string | undefined {
     return address;
   }
   const groups = ipv6GroupsOf(address.replace(/%.*$/, ''));
-  if (groups === undefined) {
-    return undefined;
-  }
   if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
     const [high = 0, low = 0] = groups.slice(6);
     return `${String(high >> 8)}.${String(high & 0xff)}.${String(low >> 8)}.${String(low & 0xff)}`;

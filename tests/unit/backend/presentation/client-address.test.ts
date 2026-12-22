@@ -107,3 +107,40 @@ describe('接続元の決定（ヘッダー）', () => {
     expect(await addressFor({ 'x-sfm-viewer-ip': 'not-an-ip' })).toBeUndefined();
   });
 });
+
+describe('接続元の決定（Lambda のイベント・転送ヘッダー）', () => {
+  async function addressFor(options: {
+    readonly trustedProxyHops: number;
+    readonly headers?: Record<string, string>;
+    readonly env?: unknown;
+  }): Promise<string | undefined> {
+    const app = new Hono<AppEnv>();
+    let address: string | undefined;
+    app.get('/x', (c) => {
+      address = clientAddressOf(c, options.trustedProxyHops, 'x-sfm-viewer-ip');
+      return c.text('ok');
+    });
+    await app.request('/x', { headers: options.headers ?? {} }, options.env);
+    return address;
+  }
+
+  it('Lambda のイベントの接続元（REST API の形）も、正規化して使う', async () => {
+    const env = { event: { requestContext: { identity: { sourceIp: '2001:db8:1:2::9' } } } };
+    expect(await addressFor({ trustedProxyHops: 0, env })).toBe('2001:db8:1:2::/64');
+  });
+
+  it('Lambda のイベントの接続元（HTTP API の形）も、正規化して使う', async () => {
+    const env = { event: { requestContext: { http: { sourceIp: '::ffff:192.0.2.7' } } } };
+    expect(await addressFor({ trustedProxyHops: 0, env })).toBe('192.0.2.7');
+  });
+
+  it('信頼するプロキシの段数を指定しても、転送ヘッダーがなければ、ほかの取得元を使う', async () => {
+    const env = { event: { requestContext: { http: { sourceIp: '192.0.2.8' } } } };
+    expect(await addressFor({ trustedProxyHops: 1, env })).toBe('192.0.2.8');
+  });
+
+  it('信頼するプロキシの段数の分だけ、末尾から数えた転送ヘッダーの値を、正規化して使う', async () => {
+    const headers = { 'x-forwarded-for': '198.51.100.1, 2001:db8:3:4::5' };
+    expect(await addressFor({ trustedProxyHops: 1, headers })).toBe('2001:db8:3:4::/64');
+  });
+});
