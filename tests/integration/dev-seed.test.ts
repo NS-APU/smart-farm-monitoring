@@ -40,6 +40,17 @@ describe('POST /dev/reset（seed: EQUIPMENT）', () => {
     ]);
     expect(observations.items).toHaveLength(0);
   });
+
+  it('equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻）', async () => {
+    const context = await createTestContext();
+    const createdAt = HOUR_ISO(23);
+
+    await post(context, '/dev/reset', { seed: 'EQUIPMENT', equipmentCreatedAt: createdAt });
+    const equipment = await context.container.repositories.equipment.list({});
+
+    expect(equipment).toHaveLength(3);
+    expect(equipment.every((item) => item.createdAt === createdAt)).toBe(true);
+  });
 });
 
 describe('POST /dev/reset（スケジューラの状態）', () => {

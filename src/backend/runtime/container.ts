@@ -746,10 +746,11 @@ async function seedDemoData(
     return;
   }
   const now = clock.now();
-  for (const equipment of buildDemoEquipment(now)) {
+  const from = new Date(now.getTime() - days * MS_PER_DAY);
+  // 設備の登録は、合成データの期間の開始（データ活用度合いは、登録日時から数える）
+  for (const equipment of buildDemoEquipment(from)) {
     await repositories.equipment.save(equipment);
   }
-  const from = new Date(now.getTime() - days * MS_PER_DAY);
   await repositories.observations.saveMany([
     ...generateAutoObservations({
       robotId: DEMO_ROBOT_ID,
@@ -782,7 +783,7 @@ function buildDevControls(
     clock,
     faults,
     mocks,
-    async reset(seedMode) {
+    async reset(seedMode, equipmentCreatedAt) {
       store?.clear();
       scheduler.reset();
       mocks.federation.reset();
@@ -795,7 +796,7 @@ function buildDevControls(
       clock.set(new Date());
       await initialize(seedMode === 'EQUIPMENT' ? 'NONE' : seedMode);
       if (seedMode === 'EQUIPMENT') {
-        for (const equipment of buildDemoEquipment(clock.now())) {
+        for (const equipment of buildDemoEquipment(equipmentCreatedAt ?? clock.now())) {
           await repositories.equipment.save(equipment);
         }
       }

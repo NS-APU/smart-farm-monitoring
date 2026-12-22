@@ -105,10 +105,14 @@ export async function prepare(
   options: PrepareOptions = {},
 ): Promise<void> {
   prepareCount += 1;
+  const now = options.now ?? NOW;
+  // 設備の登録は、固定する現在時刻の 23 時間前（系列の開始と同じ）。データ活用度合いは、登録日時から数えるため、
+  // 登録が「今」だと、登録前のデータは数えられず、登録直後（基準の長さの前）は不明になる
   await call(request, 'POST', '/dev/reset', {
     seed: options.equipment === false ? 'NONE' : 'EQUIPMENT',
+    equipmentCreatedAt: new Date(now.getTime() - 23 * 3_600_000).toISOString(),
   });
-  await setClock(request, options.now ?? NOW);
+  await setClock(request, now);
 }
 
 export async function setClock(request: APIRequestContext, at: Date): Promise<void> {
@@ -336,7 +340,7 @@ export function costEfficiencyData(): SeedBody {
 /**
  * データ活用度合い。ロボット・センサー・手動入力の取得の割合。
  * 間隔は、設備ごとの「古い」の基準（取得間隔の既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）。手動入力は 1 日。
- * 期間は 23 時間: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
+ * 期間は 23 時間（設備の登録が 23 時間前。`prepare`）: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
  * 取得できた間隔: 正常 約 96%（ロボット 3 分ごと・センサー 15 分ごと）、注意 約 76%（ロボット 4 分ごと）、異常 約 48%（ロボット 5 分ごと・センサーなし）。
  */
 export function dataUtilizationData(level: Level): SeedBody {
