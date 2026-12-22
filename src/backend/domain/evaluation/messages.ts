@@ -33,6 +33,8 @@ export interface DiagnosticMessageInput {
    * 「原因」として先頭に示す（D-17）。省略（または `details` と件数が違う）は、`details` を並べるだけ。
    */
   readonly detailStatuses?: readonly JudgedStatus[];
+  /** 判定できなかった指標（部分判定で、ほかの指標の「注意」「異常」を採ったときに、診断メッセージに添える）。省略は、なし。 */
+  readonly undetermined?: readonly string[];
   readonly isCustomCriteria: boolean;
 }
 
@@ -48,10 +50,14 @@ export function buildDiagnosticMessage(input: DiagnosticMessageInput): string {
   }
   const label = STATUS_LABELS[input.status];
   const causes = causeFirst(input);
+  const undetermined =
+    input.undetermined === undefined || input.undetermined.length === 0
+      ? []
+      : [`判定できなかった指標: ${input.undetermined.join('、')}`];
   if (causes === null) {
-    return `${name}: ${label}。${input.details.join('、')}${note}`;
+    return `${name}: ${label}。${[...input.details, ...undetermined].join('、')}${note}`;
   }
-  const rest = causes.rest.join('、');
+  const rest = [...causes.rest, ...undetermined].join('、');
   return `${name}: ${label}。原因: ${causes.causes.join('、')}。${rest}${note}`;
 }
 

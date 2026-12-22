@@ -355,18 +355,19 @@ describe('ローカルの認証（AuthPort）', () => {
     ).resolves.toBeDefined();
   });
 
-  it('ログインに成功すると、失敗の回数をリセットする', async () => {
+  it('ログインに成功しても、失敗の回数は、リセットされない', async () => {
     const { auth } = await setup();
     for (let attempt = 0; attempt < LOGIN_FAILURE_LIMIT - 1; attempt += 1) {
       await auth.login({ userId: 'user-a', password: 'bad' }, 'client-1').catch(() => undefined);
     }
     await auth.login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1');
 
-    for (let attempt = 0; attempt < LOGIN_FAILURE_LIMIT - 1; attempt += 1) {
-      await expect(
-        auth.login({ userId: 'user-a', password: 'bad' }, 'client-1'),
-      ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
-    }
+    await expect(
+      auth.login({ userId: 'user-a', password: 'bad' }, 'client-1'),
+    ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(
+      auth.login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1'),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
   });
 
   it('アクセストークンの有効期限が切れたら無効にする。不明なトークンも無効', async () => {

@@ -217,7 +217,7 @@ describe.each(FACTORIES)('認証・資格情報の契約（$name）', ({ create 
     expect(other.principal.userId).toBe(ADMIN.userId);
   });
 
-  it('制限の時間が過ぎたら、再びログインできる。成功すると、失敗の回数をリセットする', async () => {
+  it('制限の時間が過ぎたら、再びログインできる', async () => {
     const { auth, clock } = await seeded(create);
     for (let count = 0; count < LOGIN_FAILURE_LIMIT; count += 1) {
       await rejection(
@@ -226,18 +226,32 @@ describe.each(FACTORIES)('認証・資格情報の契約（$name）', ({ create 
     }
     clock.advance(LOGIN_FAILURE_WINDOW_MINUTES * MS_PER_MINUTE + 1);
 
-    await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
+    const session = await auth.login(
+      { userId: ADMIN.userId, password: ADMIN.password },
+      'client-a',
+    );
+
+    expect(session.principal.userId).toBe(ADMIN.userId);
+  });
+
+  it('ログインに成功しても、失敗の回数は、リセットされない（成功をはさんで、制限の時間内に、失敗が上限に達したら、拒否する）', async () => {
+    const { auth } = await seeded(create);
     for (let count = 0; count < LOGIN_FAILURE_LIMIT - 1; count += 1) {
       await rejection(
         auth.login({ userId: ADMIN.userId, password: 'Wrong-Passw0rd-1' }, 'client-a'),
       );
     }
+    await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
 
-    // 成功でリセットされているため、あと 1 回の失敗では、まだ、拒否されない
-    expect(
-      (await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a')).principal
-        .userId,
-    ).toBe(ADMIN.userId);
+    const fifth = await rejection(
+      auth.login({ userId: ADMIN.userId, password: 'Wrong-Passw0rd-1' }, 'client-a'),
+    );
+    const locked = await rejection(
+      auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a'),
+    );
+
+    expect(fifth.code).toBe('UNAUTHENTICATED');
+    expect(locked.code).toBe('RATE_LIMITED');
   });
 
   it('アクセストークンを検証できる。知らないトークンと、期限切れのトークンは、null', async () => {

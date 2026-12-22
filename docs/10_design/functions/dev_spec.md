@@ -26,7 +26,7 @@
 | `SecretPort` | 秘密情報の読み取り・書き込み・状態（非同期） | `ssm/ssm-secret.ts`: パラメータストア（SecureString。5 分のキャッシュ。`get` の `refresh` で取り直す）。`local/env-secret.ts`: メモリ・環境変数 `SECRET_<参照名>`（ローカル・テスト） | Secrets Manager（自動のローテーションが要るとき） |
 | `PasswordHasherPort` | パスワードのハッシュ化（ローカルの資格情報が使う） | `password-hasher.ts`: scrypt（ソルトつき） | Cognito では、使わない（ユーザーのパスワードを持たない） |
 | `CredentialPort` | 資格情報（パスワード）の管理（作成・再設定・削除）。ユーザー管理（UC-14）・最初のユーザーが使う | `local-credentials.ts`: ハッシュを、ユーザーの記録に持つ | `cognito/cognito-identity.ts`: Cognito（`AdminCreateUser`・`AdminSetUserPassword`・`AdminDeleteUser`） |
-| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（ローカルの認証は、`local-auth.ts` が自前で持つ） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。TTL で自動削除） |
+| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（ローカルの認証は、`local-auth.ts` が自前で持つ） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。接続元は、オリジンの秘密から導いた鍵の HMAC-SHA256 でキーにする。失敗は、UpdateItem で原子的に数える。TTL で自動削除） |
 | `IdGeneratorPort` | 識別子の生成 | `ids.ts`: UUID、連番（テスト用） | （同じ） |
 | `Logger` | 構造化ログ（JSON） | `logging/json-logger.ts`: 標準出力、秘密情報らしい名前の項目をマスク | Powertools の Logger 等への差し替え可 |
 
@@ -118,7 +118,7 @@ flowchart LR
 |-----|------|------------------|----------|------------|------|
 | 1 | 認証・ロール | [ADR-0013](../adr/0013-environments-and-access-control.md) 3 章、[functional-specification.md](./functional-specification.md) 4 章（権限） | - | `shared/constants/permissions.ts`、`application/auth/access-policy.ts`、`ROLE_DEFINITIONS_JSON`、`presentation/route-table.ts` | - |
 | 2 | 最初のユーザーの作成 | [ADR-0008](../adr/0008-cognito-authentication.md)（最初のユーザー）、[ADR-0013](../adr/0013-environments-and-access-control.md) 3 章、[commands.md](../../00_project/commands.md)（`pnpm initial-user`） | - | `infrastructure/local/initial-user.ts`、`runtime/initial-user-cli.ts`、`runtime/config.ts` | - |
-| 3 | ログイン試行の制限・セッション | [ADR-0020](../adr/0020-authentication-rules.md) D-44、[ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)、[ADR-0008](../adr/0008-cognito-authentication.md)、[security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md) | - | `infrastructure/local/local-auth.ts`、`shared/schemas/auth.ts` | 失敗だけを数える（成功も数えると、E2E・複数ユーザーの利用で、制限に達するため）。成功でリセットする |
+| 3 | ログイン試行の制限・セッション | [ADR-0020](../adr/0020-authentication-rules.md) D-44、[ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)、[ADR-0008](../adr/0008-cognito-authentication.md)、[security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md) | - | `infrastructure/local/local-auth.ts`、`shared/schemas/auth.ts` | 失敗だけを数える（成功も数えると、E2E・複数ユーザーの利用で、制限に達するため）。成功でも、失敗の回数を消さない（時間の経過だけで消える。成功で消すと、失敗と成功の繰り返しで、制限を回避できるため） |
 | 4 | 取得間隔の既定値 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-11 | Q-001 | `shared/constants/status.ts`（`EQUIPMENT_INTERVAL_MINUTES_OPTIONS`・`DEFAULT_INTERVAL_MINUTES_BY_TYPE`）、`shared/schemas/equipment.ts` | - |
 | 5 | 「データが古い」の基準 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12、[ADR-0028](../adr/0028-dashboard-improvement.md) D-1、[evaluation.md](../viewpoint/evaluation.md) 5 章 | - | `application/query/dashboard-query.ts`、`shared/schemas/equipment.ts`（`staleThresholdMinutesOf`）、`STALE_AFTER_INTERVALS`、`MIN_STALE_THRESHOLD_MINUTES` | - |
 | 6 | 通知の既読の単位 | [ADR-0019](../adr/0019-notification-rules.md) D-39 | Q-018、Q-011 | `application/ports/repositories.ts`（`NotificationRepository`）、`infrastructure/local/repositories/notification-repository.ts` | - |
@@ -1019,11 +1019,11 @@ sequenceDiagram
             IS->>OBS: findByKey(設備, 項目,<br>計測日時, 取得元)
             OBS-->>IS: 値と品質が同じなら 変わらない
           end
+          opt 変わった観測値がある
+            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照<br>失敗したら何も保存・記録せず 次回 全体を再び取り込む
+          end
           IS->>OBS: saveMany 変わった観測値だけ<br>取得元 AUTO_IMPORT と FormatProfile の版つき
           IS->>R: recordFile SUCCESS ファイルごとに最新の 1 件<br>recordCount は変わった記録のうち<br>VALID と LATE の数
-          opt 変わった観測値がある
-            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照
-          end
         end
       end
     end
