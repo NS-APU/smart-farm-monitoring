@@ -39,7 +39,7 @@ import {
   placeFixture,
   setFileServerMode,
 } from './support/http-files.ts';
-import { logRows, openSource, runNow } from './support/ingestion.ts';
+import { logRows, openSource, runIngestionJob, runNow } from './support/ingestion.ts';
 import { listNotifications } from './support/notifications.ts';
 import { deliveredPushes } from './support/push.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
@@ -64,9 +64,11 @@ test.describe('基本フロー: 取り込みを再試行し、再試行しても
     await openIngestion(page);
     await expect(unreadBadge(page)).toHaveText('0');
 
-    // 1. 取り込みを再試行する（接続の確認・一覧の取得を、最大3回） → 2. 再試行しても失敗した場合は、通知する
-    const result = await runNow(page, 'robot');
-    await expect(result).toContainText('取得しました（失敗）');
+    // 1. 定期の取り込み（ジョブ）が、取り込みを再試行する（接続の確認・一覧の取得を、最大3回） → 2. 再試行しても失敗した場合は、通知する
+    await runIngestionJob(request, 'robot');
+    await openIngestion(page);
+    await showIngestionLogs(page);
+    await expect(logRows(page).first()).toContainText('失敗');
     // 再試行（最大3回）して、失敗した
     const logs = await apiOk<{ items: { attempts: number }[] }>(request, 'GET', '/ingestion/logs');
     expect(logs.items[0]?.attempts).toBe(3);
@@ -91,7 +93,7 @@ test.describe('基本フロー: 取り込みを再試行し、再試行しても
     await setFileServerMode(request, 'DOWN');
     const before = await apiOk<{ now: string }>(request, 'GET', '/dev/clock');
 
-    await apiOk(request, 'POST', '/ingestion/robot/run');
+    await runIngestionJob(request, 'robot');
 
     const logs = await apiOk<{
       items: { attempts: number; result: string; errorMessage: string }[];

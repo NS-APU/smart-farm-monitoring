@@ -76,8 +76,8 @@
 
 - 検証内容: 再試行（3 回）後の失敗の応答、取り込み失敗の通知とヘッダーの未読件数、ログ、復旧後の取り込み。
 - 前提: `prepareApp`。`a.json`（温度 22℃の 1 件）を置いたあと、ファイルサーバーを DOWN にする。
-- 操作: `POST /ingestion/environment-sensor/run` を呼ぶ。`/` を開き、`/notifications` を開く。ファイルサーバーを UP にして `/settings/ingestion` で「即時取得」を実行する。
-- 期待結果: 応答の本文が `result: FAILURE`、`filesProcessed: 0`、`recordCount: 0`、`attempts: 3` を含む。ヘッダーの未読の件数（`unread-count`）が「1」。通知の一覧に「データ取得失敗」の行が 1 件で、「環境センサーデータ」「ファイルサーバーに接続できませんでした」を含む。復旧後の即時取得は「取り込み 4 件」。環境センサーデータのログ行が 2 件で、最新が `data-result="SUCCESS"`、その前が `FAILURE`。
+- 操作: 定期の取り込み（JB-01。環境センサーの取り込み元だけが対象。`runIngestionJob`）を実行する。`/` を開き、`/notifications` を開く。ファイルサーバーを UP にして `/settings/ingestion` で「即時取得」を実行する。
+- 期待結果: 実行の結果が `result: FAILURE`、`filesProcessed: 0`、`recordCount: 0`、`attempts: 3` を含む。ヘッダーの未読の件数（`unread-count`）が「1」。通知の一覧に「データ取得失敗」の行が 1 件で、「環境センサーデータ」「ファイルサーバーに接続できませんでした」を含む。復旧後の即時取得は「取り込み 4 件」。環境センサーデータのログ行が 2 件で、最新が `data-result="SUCCESS"`、その前が `FAILURE`。
 - 観点: 接続の失敗（再試行の上限 3 回）
 - データ: a.json 温度 22℃（1 件）
 
