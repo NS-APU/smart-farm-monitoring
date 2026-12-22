@@ -12,6 +12,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
 import { FileSourceFailure } from '../../application/ports/file-source-port.ts';
+import { abortedError } from '../../application/with-timeout.ts';
 import { isBlockedConnectionHost } from './address-guard.ts';
 import { classifyNetworkError, createGuardedLookup, type HostResolver } from './http-client.ts';
 
@@ -50,6 +51,8 @@ export interface NgsiLdRequest {
   /** POST の本文。GET は、持たない。 */
   readonly body?: string;
   readonly timeoutMs?: number;
+  /** 中止の信号。中止されたら、進行中の要求を破棄し、OperationTimeoutError で失敗する。 */
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface NgsiLdResponse {
@@ -95,6 +98,10 @@ export function createHttpNgsiLdTransport(
       allowPrivate || isIP(hostname) !== 0
         ? undefined
         : createGuardedLookup(options.resolver ?? dnsLookup);
+    const { signal } = request;
+    if (signal?.aborted === true) {
+      return Promise.reject(abortedError('農業情報基盤への要求'));
+    }
     const timeoutMs = request.timeoutMs ?? DEFAULT_NGSI_LD_TIMEOUT_MS;
     const method = request.method ?? 'POST';
     const payload = Buffer.from(request.body ?? '', 'utf8');
@@ -102,10 +109,17 @@ export function createHttpNgsiLdTransport(
     return new Promise<NgsiLdResponse>((resolve, reject) => {
       const transport = request.protocol === 'HTTPS' ? https : http;
       let settled = false;
+      const onAbort = (): void => {
+        finish(() => {
+          reject(abortedError('農業情報基盤への要求'));
+        });
+        outgoing.destroy();
+      };
       const finish = (action: () => void): void => {
         if (!settled) {
           settled = true;
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           action();
         }
       };
@@ -164,6 +178,7 @@ export function createHttpNgsiLdTransport(
       outgoing.on('error', (error) => {
         fail(reasonOf(error));
       });
+      signal?.addEventListener('abort', onAbort, { once: true });
       if (method === 'POST') {
         outgoing.end(payload);
       } else {

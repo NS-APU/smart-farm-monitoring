@@ -38,7 +38,7 @@ import {
 import { countUnregisteredStatusCodes } from '../../domain/unregistered-status-code.ts';
 import type { EvaluationService } from '../evaluation/evaluation-service.ts';
 import type { FederationService } from '../federation/federation-service.ts';
-import { isDeadlineReached, type Deadline } from '../jobs/deadline.ts';
+import { isDeadlineReached, remainingMs, type Deadline } from '../jobs/deadline.ts';
 import type { NotificationService } from '../notification/notification-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import {
@@ -389,12 +389,31 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     return source;
   }
 
-  /** 接続・一覧の取得を、間隔を広げながら再試行する（NFR-4.4）。 */
+  /**
+   * 接続・一覧の取得を、間隔を広げながら再試行する（NFR-4.4）。
+   * 全体に上限を設ける: 1 回の試行は、通信の上限（`ioTimeoutMs`）・全体の上限（通信の上限 × 試行回数。再試行の待ちを含む）・
+   * ジョブの期限までの残りの、いちばん短い時間で打ち切る（打ち切ると、ポートに中止を伝え、進行中の通信を破棄させる）。
+   * 上限・期限を使い切ったら、再試行しない。
+   */
   async function listFilesWithRetry(
     sourceId: string,
     paths: readonly string[] | undefined,
     io: IoPolicy,
+    deadline?: Deadline,
   ): Promise<Listing> {
+    const startedAtMs = clock.now().getTime();
+    const totalBudgetMs = io.ioTimeoutMs > 0 ? io.ioTimeoutMs * io.maxAttempts : undefined;
+    /** 次の試行に使える時間（ミリ秒）。上限がなければ undefined（無制限）。使い切っていれば 0。 */
+    const budgetMs = (): number | undefined => {
+      const nowMs = clock.now().getTime();
+      const candidates = [
+        io.ioTimeoutMs > 0 ? io.ioTimeoutMs : undefined,
+        totalBudgetMs === undefined ? undefined : totalBudgetMs - (nowMs - startedAtMs),
+        remainingMs(deadline, nowMs),
+      ].filter((value): value is number => value !== undefined);
+      return candidates.length === 0 ? undefined : Math.max(0, Math.min(...candidates));
+    };
+    let attemptsMade = 0;
     let lastError: unknown;
     // 設備ごとの失敗は、失敗したファイルのパスだけを再試行する（取得できたファイルは、結果に保つ）
     let files: FileMeta[] = [];
@@ -402,17 +421,29 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     let failures = new Map<string, FileSourceUnavailableError>();
     let listedOnce = false;
     for (let attempt = 1; attempt <= io.maxAttempts; attempt += 1) {
+      const attemptBudgetMs = budgetMs();
+      if (attemptBudgetMs === 0) {
+        // 全体の上限・期限を使い切った: これ以上、試行しない
+        lastError ??= new FileSourceUnavailableError('ファイルサーバーが応答しません');
+        logger.warn('時間の上限に達したため、ファイルの一覧の取得を打ち切りました', {
+          sourceId,
+          attempt,
+        });
+        break;
+      }
+      attemptsMade = attempt;
       const collected = new Map<string, FileSourceUnavailableError>();
       try {
         const listed = await withTimeout(
-          () =>
+          (signal) =>
             fileSource.listFiles(sourceId, {
               ...(pending === undefined ? {} : { paths: pending }),
               onFailure: ({ path, error }) => {
                 collected.set(path, error);
               },
+              signal,
             }),
-          io.ioTimeoutMs,
+          attemptBudgetMs ?? 0,
           'ファイルの一覧の取得',
         );
         // 再試行したパスの結果は、前回の結果を置き換える
@@ -455,13 +486,13 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       }
     }
     if (!listedOnce) {
-      return { ok: false, error: lastError, attempts: io.maxAttempts };
+      return { ok: false, error: lastError, attempts: attemptsMade };
     }
     return {
       ok: true,
       files,
       failures: [...failures].map(([path, error]) => ({ path, error })),
-      attempts: io.maxAttempts,
+      attempts: attemptsMade,
     };
   }
 
@@ -652,7 +683,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     let content: string;
     try {
       content = await withTimeout(
-        () => fileSource.readFile(source.sourceId, file.fileId),
+        (signal) => fileSource.readFile(source.sourceId, file.fileId, { signal }),
         io.ioTimeoutMs,
         'ファイルの読み取り',
       );
@@ -1325,7 +1356,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? fetched.flatMap((member) => member.sourceFilePath ?? [])
         : undefined;
 
-    const found = await listFilesWithRetry(source.sourceId, paths, io);
+    const found = await listFilesWithRetry(source.sourceId, paths, io, deadline);
     // 取得の対象のファイルが、すべて、設備ごとの失敗（接続の停止・認証の失敗・未設定）のときは、取り込み元全体の失敗として扱う
     // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする
     const failedPaths = new Set(found.ok ? found.failures.map((failure) => failure.path) : []);

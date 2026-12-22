@@ -23,6 +23,7 @@ import {
 } from '../../../../src/backend/application/ports/file-source-port.ts';
 import type { SecretPort } from '../../../../src/backend/application/ports/secret-port.ts';
 import { fileServerEquipmentSecretReference } from '../../../../src/backend/application/ingestion/file-server-credentials.ts';
+import { OperationTimeoutError } from '../../../../src/backend/application/with-timeout.ts';
 import { createMemorySecretPort } from '../../../../src/backend/infrastructure/local/env-secret.ts';
 
 function source(sourceId: string): IngestionSource {
@@ -77,6 +78,7 @@ function build(options: {
   probe?: HttpFileClient['probe'];
   stat?: HttpFileClient['stat'];
   read?: HttpFileClient['read'];
+  secretTimeoutMs?: number;
 }): Harness {
   const probes: { headers: Record<string, string>; path: string }[] = [];
   const probe = options.probe ?? (() => Promise.resolve());
@@ -93,6 +95,7 @@ function build(options: {
     equipmentConnections: { list: () => Promise.resolve(equipmentConnections) },
     equipment: { list: () => Promise.resolve(equipment) },
     maxFileBytes: 1000,
+    ...(options.secretTimeoutMs === undefined ? {} : { secretTimeoutMs: options.secretTimeoutMs }),
     http: {
       probe: (input) => {
         probes.push({ headers: { ...input.headers }, path: input.path });
@@ -971,5 +974,99 @@ describe('設備ごとの接続（ADR-0026）', () => {
 
       expect((await failureOf(port.testEquipment('SENSOR-01'))).reason).toBe('AUTH_FAILED');
     });
+  });
+});
+
+describe('中止の信号と、認証情報の取得の時間制限', () => {
+  const NEVER = new Promise<never>(() => undefined);
+  const REFERENCE = fileServerEquipmentSecretReference('ROBOT-01');
+
+  it('一覧の取得に渡した中止の信号を、設備への要求に引き継ぐ', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { port } = build({
+      sources: [source('robot')],
+      connection: HTTP_CONNECTION,
+      secrets: createMemorySecretPort({ [REFERENCE]: 'dummy-token' }),
+      stat: (input) => {
+        signals.push(input.signal);
+        return Promise.resolve({});
+      },
+    });
+    const controller = new AbortController();
+
+    await port.listFiles('robot', { signal: controller.signal });
+
+    expect(signals).toEqual([controller.signal]);
+  });
+
+  it('一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する', async () => {
+    const controller = new AbortController();
+    const requested: string[] = [];
+    const { port } = build({
+      sources: [source('robot')],
+      equipment: [
+        robot('ROBOT-01', '/data/robot-01.json'),
+        robot('ROBOT-02', '/data/robot-02.json'),
+      ],
+      connection: { ...HTTP_CONNECTION, authMethod: 'NONE' },
+      stat: (input) => {
+        requested.push(input.path);
+        controller.abort();
+        return Promise.resolve({});
+      },
+    });
+
+    await expect(port.listFiles('robot', { signal: controller.signal })).rejects.toBeInstanceOf(
+      OperationTimeoutError,
+    );
+    expect(requested).toEqual(['/data/robot-01.json']);
+  });
+
+  it('認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない', async () => {
+    let signalOfSecret: AbortSignal | undefined;
+    const secrets: SecretPort = {
+      get: (_reference, options) => {
+        signalOfSecret = options?.signal;
+        return NEVER;
+      },
+      set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+      status: () => Promise.resolve({ configured: true }),
+    };
+    let requested = 0;
+    const { port } = build({
+      sources: [source('robot')],
+      connection: HTTP_CONNECTION,
+      secrets,
+      secretTimeoutMs: 20,
+      probe: () => {
+        requested += 1;
+        return Promise.resolve();
+      },
+    });
+
+    const failure = await failureOf(port.testEquipment('ROBOT-01'));
+
+    expect(failure.reason).toBe('CREDENTIALS_UNAVAILABLE');
+    expect(signalOfSecret?.aborted).toBe(true);
+    expect(requested).toBe(0);
+  });
+
+  it('呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する', async () => {
+    const controller = new AbortController();
+    const secrets: SecretPort = {
+      get: () => {
+        controller.abort();
+        return NEVER;
+      },
+      set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+      status: () => Promise.resolve({ configured: true }),
+    };
+    const { port } = build({ sources: [source('robot')], connection: HTTP_CONNECTION, secrets });
+
+    await expect(
+      port.testEquipment('ROBOT-01', { signal: controller.signal }),
+    ).rejects.toBeInstanceOf(OperationTimeoutError);
   });
 });

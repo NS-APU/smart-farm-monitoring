@@ -22,7 +22,14 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
   const files = new Map<string, { content: string; modifiedAt: Date }>();
   const equipment: Equipment[] = [];
   const connections = new Map<string, HttpFileServerConnection>();
+  let isHanging = false;
+  let requests = 0;
+  let openConnections = 0;
   const server = createServer((request, response) => {
+    requests += 1;
+    if (isHanging) {
+      return;
+    }
     const file = files.get(request.url ?? '');
     if (file === undefined) {
       response.writeHead(404);
@@ -40,6 +47,12 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
   const port = new Promise<number>((resolve) => {
     server.once('listening', () => {
       resolve((server.address() as AddressInfo).port);
+    });
+  });
+  server.on('connection', (socket) => {
+    openConnections += 1;
+    socket.on('close', () => {
+      openConnections -= 1;
     });
   });
   server.listen(0, '127.0.0.1');
@@ -126,5 +139,10 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
     setDown() {
       isDown = true;
     },
+    setHang() {
+      isHanging = true;
+    },
+    openConnections: () => openConnections,
+    requestCount: () => requests,
   };
 });

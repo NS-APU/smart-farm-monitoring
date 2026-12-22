@@ -3,15 +3,18 @@
  * アダプタごとに、ファイルの用意・停止の再現を行う `ContractSubject` を渡す。
  * 契約: 一覧は更新日時の古い順（同時刻は名前の順）／ファイルの内容は UTF-8 のテキスト／大きさ（バイト）を返す／
  * 存在しないファイル・不正な識別子・停止中は FileSourceUnavailableError。接続テストは、設備ごと（`testEquipment`。ADR-0026）。
+ * 応答しない接続先への呼び出し（接続テスト・一覧・読み取り）は、中止の信号（`signal`）で中止でき、OperationTimeoutError で失敗する
+ * （進行中の通信は破棄され、接続が残らない）。すでに中止された信号では、接続先に要求しない。
  * アダプタによって、ファイルの識別子の形が違う（HTTP はファイルパス）ため、`fileIdOf` で、名前から識別子を求める。
  * まだ決まっていない契約（取り込み元の場所がない場合の一覧・接続の暗号化と認証・タイムアウト）は、Q-002 の確定後に追加する。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FileSourceUnavailableError,
   type FileSourcePort,
 } from '../../src/backend/application/ports/file-source-port.ts';
+import { OperationTimeoutError } from '../../src/backend/application/with-timeout.ts';
 
 export interface ContractSubject {
   readonly source: FileSourcePort;
@@ -21,6 +24,12 @@ export interface ContractSubject {
   readonly setDown: () => void;
   /** 名前から、一覧に出るファイルの識別子を求める。省略は、名前そのもの。 */
   readonly fileIdOf?: (name: string) => string;
+  /** 接続先が、要求を受けても応答しない状態にする。 */
+  readonly setHang: () => void;
+  /** 接続先との間に、開いたままの接続の数。 */
+  readonly openConnections: () => number;
+  /** 接続先が、これまでに受けた要求の数。 */
+  readonly requestCount: () => number;
   /** 名前のファイルを持つ設備の ID（設備ごとの接続テストの対象）。 */
   readonly equipmentIdOf: (name: string) => string;
 }
@@ -88,6 +97,61 @@ export function describeFileSourceContract(name: string, create: () => ContractS
       putFile('robot', 'a.json', '{}', OLD);
 
       await expect(source.testEquipment(equipmentIdOf('a.json'))).resolves.toBeUndefined();
+    });
+
+    describe('中止の信号', () => {
+      const calls: readonly [
+        string,
+        (subject: ContractSubject, signal: AbortSignal) => Promise<unknown>,
+      ][] = [
+        [
+          '接続テスト',
+          ({ source, equipmentIdOf }, signal) =>
+            source.testEquipment(equipmentIdOf('a.json'), { signal }),
+        ],
+        ['一覧', ({ source }, signal) => source.listFiles('robot', { signal })],
+        [
+          '読み取り',
+          ({ source, fileIdOf = nameAsFileId }, signal) =>
+            source.readFile('robot', fileIdOf('a.json'), { signal }),
+        ],
+      ];
+
+      it.each(calls)(
+        '応答しない接続先への%sは、中止の信号で中止でき、OperationTimeoutError で失敗する（接続が残らない）',
+        async (_name, call) => {
+          const subject = create();
+          subject.putFile('robot', 'a.json', '{}', OLD);
+          subject.setHang();
+          const controller = new AbortController();
+          setTimeout(() => {
+            controller.abort();
+          }, 100);
+
+          await expect(call(subject, controller.signal)).rejects.toBeInstanceOf(
+            OperationTimeoutError,
+          );
+
+          await vi.waitFor(() => {
+            expect(subject.openConnections()).toBe(0);
+          });
+        },
+      );
+
+      it.each(calls)(
+        'すでに中止された信号では、%sは、接続先に要求せず、OperationTimeoutError で失敗する',
+        async (_name, call) => {
+          const subject = create();
+          subject.putFile('robot', 'a.json', '{}', OLD);
+          const before = subject.requestCount();
+
+          await expect(call(subject, AbortSignal.abort())).rejects.toBeInstanceOf(
+            OperationTimeoutError,
+          );
+
+          expect(subject.requestCount()).toBe(before);
+        },
+      );
     });
   });
 }

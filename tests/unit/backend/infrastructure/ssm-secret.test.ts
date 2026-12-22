@@ -350,3 +350,21 @@ describe('パラメータストアの SecretPort: 削除（設備の削除。D-2
     expect(fake.commands).toHaveLength(sent);
   });
 });
+
+describe('中止の信号', () => {
+  it('読み取りに渡した中止の信号を、パラメータストアへの要求（abortSignal）に引き継ぐ', async () => {
+    const received: (AbortSignal | undefined)[] = [];
+    const client = {
+      send(_command: unknown, options?: { readonly abortSignal?: AbortSignal }): Promise<unknown> {
+        received.push(options?.abortSignal);
+        return Promise.resolve({ Parameter: { Value: DUMMY_VALUE } });
+      },
+    };
+    const port = createSsmSecretPort({ client, pathPrefix: PREFIX });
+    const controller = new AbortController();
+
+    await port.get('file-server/robot', { signal: controller.signal });
+
+    expect(received).toEqual([controller.signal]);
+  });
+});

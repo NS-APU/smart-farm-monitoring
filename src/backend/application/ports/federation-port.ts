@@ -29,11 +29,19 @@ export interface FederationSendResult {
   readonly failedItems: ReadonlyMap<string, FederationItemFailure>;
 }
 
+/** 送信の、任意の指定。`signal` が中止されたら、実装は、進行中の通信を破棄し、`OperationTimeoutError` で失敗する。 */
+export interface FederationSendOptions {
+  readonly signal?: AbortSignal | undefined;
+}
+
 export interface FederationPort {
   /**
    * 連携キューの項目を送り、項目ごとの結果を返す（一部の項目だけが受け付けられなかった場合は、その項目だけを failedItems に入れる）。
    * バッチ全体の失敗（接続できない・応答がない）は、例外で示す。
    * 停止中は FederationUnavailableError（全体を保留）、全体の拒否は FederationRejectedError（全体を失敗）。
    */
-  send(items: readonly FederationItem[]): Promise<FederationSendResult>;
+  send(
+    items: readonly FederationItem[],
+    options?: FederationSendOptions,
+  ): Promise<FederationSendResult>;
 }

@@ -223,7 +223,7 @@ export function createFederationService(deps: FederationServiceDeps): Federation
       const outcomes = new Map<string, Outcome>();
       try {
         const sendResult = await withTimeout(
-          () => port.send(due),
+          (signal) => port.send(due, { signal }),
           settings.ioTimeoutMs,
           '農業情報基盤への送信',
         );
