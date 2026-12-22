@@ -10,17 +10,18 @@ import {
 import type { ApiDeps } from './api-deps.ts';
 import { EndpointOnlySchema } from './query-schemas.ts';
 import { actorOf } from './request-helpers.ts';
-import { parseJsonBody, parseOptionalJsonBody, parseQuery } from './request-parsing.ts';
+import { parseJsonBody, parseOptionalJsonBody } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 
 export function createPushSubscriptionHandlers(
   deps: ApiDeps,
 ): Readonly<Record<string, RouteHandler>> {
   return {
-    // 端末（endpoint）を指定すると、その端末の購読が有効かを返す
-    async 'GET /push-subscription'(c) {
-      const query = parseQuery(c, EndpointOnlySchema);
-      return c.json(await deps.pushSubscriptionService.status(actorOf(c), query.endpoint));
+    // 端末（endpoint）を指定すると、その端末の購読が有効かを返す。
+    // 宛先は、URL（クエリ）に載せると、アクセスログに残りうるため、本文で受ける（本文は空でもよい）
+    async 'POST /push-subscription/status'(c) {
+      const input = await parseOptionalJsonBody(c, EndpointOnlySchema);
+      return c.json(await deps.pushSubscriptionService.status(actorOf(c), input.endpoint));
     },
     async 'PUT /push-subscription'(c) {
       const input = await parseJsonBody(c, PushSubscriptionRequestSchema);

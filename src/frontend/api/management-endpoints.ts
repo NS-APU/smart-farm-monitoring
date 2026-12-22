@@ -137,10 +137,14 @@ export function markAllNotificationsRead(api: ApiClient, request: ReadAllRequest
 }
 
 // Web Push（SC-15）
-/** 購読の状態。端末の購読の宛先（endpoint）を指定すれば、その端末が有効かを返す。 */
+/**
+ * 購読の状態。端末の購読の宛先（endpoint）を指定すれば、その端末が有効かを返す。
+ * 宛先は、URL（クエリ）に載せず、本文で送る（アクセスログに残さないため）。宛先がなければ、本文なし。
+ */
 export function getPushStatus(api: ApiClient, endpoint?: string) {
-  return api.request('/push-subscription', {
-    query: { endpoint },
+  return api.request('/push-subscription/status', {
+    method: 'POST',
+    ...(endpoint === undefined ? {} : { body: { endpoint } }),
     schema: PushStatusResponseSchema,
   });
 }

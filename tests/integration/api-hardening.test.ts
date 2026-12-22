@@ -65,7 +65,10 @@ describe('Web Push の購読の宛先（V-016）', () => {
       method: 'PUT',
       body: { endpoint: 'https://fcm.example.invalid/send/abc' },
     });
-    const badStatus = await context.request('/push-subscription?endpoint=http://169.254.169.254/');
+    const badStatus = await context.request('/push-subscription/status', {
+      method: 'POST',
+      body: { endpoint: 'http://169.254.169.254/' },
+    });
     const badDelete = await context.request('/push-subscription', {
       method: 'DELETE',
       body: { endpoint: 'file:///x' },
