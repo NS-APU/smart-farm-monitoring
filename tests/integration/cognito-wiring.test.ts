@@ -98,6 +98,40 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(await throttle.isLocked('203.0.113.10')).toBe(false);
   });
 
+  it('同じ接続元から、並列に失敗を記録しても、すべて数える（上限の 1 回前まで並列で記録しても、制限にかからず、あと 1 回で制限する）', async () => {
+    const { throttle } = await throttleWithClock();
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT - 1 }, () => throttle.recordFailure('203.0.113.10')),
+    );
+    expect(await throttle.isLocked('203.0.113.10')).toBe(false);
+    await throttle.recordFailure('203.0.113.10');
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
+  it('並列の失敗が、上限を超えても、制限する', async () => {
+    const { throttle } = await throttleWithClock();
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT * 2 }, () => throttle.recordFailure('203.0.113.10')),
+    );
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
+  it('制限の時間が過ぎた直後に、並列に失敗を記録しても、新しい時間の分を、すべて数える', async () => {
+    const { throttle, clock } = await throttleWithClock();
+    await throttle.recordFailure('203.0.113.10');
+    clock.advance(LOGIN_FAILURE_WINDOW_MINUTES * MS_PER_MINUTE + 1);
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT }, () => throttle.recordFailure('203.0.113.10')),
+    );
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
   it('制限を超えたあとに、失敗を記録し続けても、記録は、制限の回数までしか持たない（回数が、増え続けない）', async () => {
     const { throttle, clock } = await throttleWithClock();
     for (let count = 0; count < LOGIN_FAILURE_LIMIT + 5; count += 1) {
