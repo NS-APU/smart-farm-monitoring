@@ -2268,3 +2268,163 @@ describe('データ入力: 1 回の作業あたりの項目（操作情報）', 
     expect(within(items).getByText('0以上の整数')).toBeDefined();
   });
 });
+
+describe('データ入力: 古い計測日時（90 日より前）の確認つき保存', () => {
+  const OLD_ERROR_MESSAGE = '計測日時が 90 日より前です。確認のうえ、もう一度保存してください。';
+  const DIALOG_BODY =
+    '計測日時（2026-10-09 11:00）は、90 日より前です。評価の期間（最大 90 日）に入らないため、ダッシュボードや観点の詳細には反映されません。このまま保存しますか。';
+
+  function oldError(): Response {
+    return errorBody(428, 'OLD_OBSERVED_AT_UNCONFIRMED', OLD_ERROR_MESSAGE);
+  }
+
+  function bodyOf(call: { readonly body?: unknown } | undefined): Record<string, unknown> {
+    return (call?.body ?? {}) as Record<string, unknown>;
+  }
+
+  async function fillFailure(routes: Routes): Promise<ReturnType<typeof renderApp>> {
+    const rendered = renderApp('/data-entry', routes);
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('カテゴリ'), { target: { value: 'FAILURE' } });
+    fireEvent.change(field('計測日時'), { target: { value: '2026-10-09T11:00' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    return rendered;
+  }
+
+  it('API が古い日時の確認を求めたら、確認のダイアログを示す（見出し・本文・2 つのボタン）。エラー表示は出さない', async () => {
+    const { calls } = await fillFailure({ 'POST /manual-entries': () => oldError() });
+
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByRole('heading').textContent).toBe('計測日時が古い日時です');
+    expect(within(dialog).getByText(DIALOG_BODY)).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: '保存する' })).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: '入力に戻る' })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    // 最初の送信には、確認済みの指定を付けない
+    expect(bodyOf(callsOf(calls, 'POST', '/manual-entries')[0])).not.toHaveProperty(
+      'confirmOldObservedAt',
+    );
+  });
+
+  it('「保存する」で、確認済みの指定（confirmOldObservedAt: true）を付けて再送する。保存できたら、結果を示し、ダイアログを閉じる', async () => {
+    let attempt = 0;
+    const { calls } = await fillFailure({
+      'POST /manual-entries': () => {
+        attempt += 1;
+        return attempt === 1 ? oldError() : jsonResponse(SAVED, 201);
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    const dialog = await screen.findByTestId('confirm-dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
+
+    await screen.findByTestId('entry-result');
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    const posts = callsOf(calls, 'POST', '/manual-entries');
+    expect(posts).toHaveLength(2);
+    expect(bodyOf(posts[1])).toMatchObject({
+      equipmentId: 'ROBOT-01',
+      category: 'FAILURE',
+      observedAt: '2026-10-09T02:00:00.000Z',
+      items: { failureCount: 2 },
+      confirmOldObservedAt: true,
+    });
+  });
+
+  it('「入力に戻る」で、入力した内容を残したまま、フォームに戻る（再送しない）', async () => {
+    const { calls } = await fillFailure({ 'POST /manual-entries': () => oldError() });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    const dialog = await screen.findByTestId('confirm-dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '入力に戻る' }));
+
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('故障回数（回）').value).toBe('2');
+    expect((field('計測日時') as HTMLInputElement).value).toBe('2026-10-09T11:00');
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(1);
+    // 入力に戻ったあと、もう一度保存すると、また確認する（確認済みの指定は、持ち越さない）
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByTestId('confirm-dialog');
+    expect(bodyOf(callsOf(calls, 'POST', '/manual-entries')[1])).not.toHaveProperty(
+      'confirmOldObservedAt',
+    );
+  });
+
+  it('一括入力（すべて）: 最初の送信で確認を求められたら、ダイアログを示し、残りは送らない。「保存する」で、すべてのカテゴリに指定を付けて送る', async () => {
+    let confirmed = false;
+    const { calls } = renderApp('/data-entry', {
+      'POST /manual-entries': (request) => {
+        const body = bodyOf(request);
+        if (body.confirmOldObservedAt !== true) {
+          return oldError();
+        }
+        confirmed = true;
+        return jsonResponse(
+          { ...SAVED, entry: manualEntry({ category: body.category as 'FAILURE' }) },
+          201,
+        );
+      },
+    });
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('計測日時'), { target: { value: '2026-10-09T11:00' } });
+    fireEvent.change(screen.getByLabelText('操作時間（分）'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('故障回数（回）'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+
+    const dialog = await screen.findByTestId('confirm-dialog');
+    // 確認の前に、2 つ目以降のカテゴリを送らない。失敗の結果（カテゴリごと）も出さない
+    expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(1);
+    expect(screen.queryByTestId('bulk-result')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }));
+
+    await waitFor(() => {
+      expect(confirmed).toBe(true);
+      expect(callsOf(calls, 'POST', '/manual-entries')).toHaveLength(3);
+    });
+    const sent = callsOf(calls, 'POST', '/manual-entries').slice(1);
+    expect(sent.map((call) => bodyOf(call).category)).toEqual(['OPERABILITY', 'FAILURE']);
+    expect(sent.every((call) => bodyOf(call).confirmOldObservedAt === true)).toBe(true);
+    await screen.findByTestId('entry-result');
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+  });
+
+  it('修正（PUT）でも、確認のダイアログを示し、「保存する」で、確認済みの指定を付けて再送する', async () => {
+    const { calls } = renderApp('/data-entry/list', {
+      'GET /manual-entries': () => jsonResponse({ items: [manualEntry()], nextCursor: null }),
+      'PUT /manual-entries/e-1': (request) =>
+        bodyOf(request).confirmOldObservedAt === true ? jsonResponse(SAVED) : oldError(),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+    const edit = await screen.findByTestId('entry-edit');
+    fireEvent.change(within(edit).getByLabelText('計測日時', { exact: false }), {
+      target: { value: '2026-10-09T11:00' },
+    });
+    fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(within(dialog).getByRole('heading').textContent).toBe('計測日時が古い日時です');
+    // 入力に戻ると、修正のダイアログは開いたまま
+    fireEvent.click(within(dialog).getByRole('button', { name: '入力に戻る' }));
+    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    expect(screen.getByTestId('entry-edit')).toBeDefined();
+    expect(callsOf(calls, 'PUT', '/manual-entries/e-1')).toHaveLength(1);
+
+    fireEvent.click(within(screen.getByTestId('entry-edit')).getByRole('button', { name: '保存' }));
+    fireEvent.click(
+      within(await screen.findByTestId('confirm-dialog')).getByRole('button', { name: '保存する' }),
+    );
+
+    await screen.findByTestId('entries-notice');
+    expect(resultTitle()).toBe('修正しました');
+    const puts = callsOf(calls, 'PUT', '/manual-entries/e-1');
+    expect(puts).toHaveLength(3);
+    expect(bodyOf(puts[2]).confirmOldObservedAt).toBe(true);
+  });
+});

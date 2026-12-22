@@ -573,6 +573,48 @@ describe('計測日時の解釈（V-020）', () => {
 });
 
 describe('外部通信のタイムアウト（V-042）', () => {
+  it('手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す', async () => {
+    const { service, repositories } = await build(stubSource({ listFiles: () => NEVER }), {
+      // ジョブの経路は、再試行する設定のまま。API の経路だけ、短い上限・再試行なし
+      settings: {
+        ioTimeoutMs: 5_000,
+        maxAttempts: 3,
+        manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+      },
+    });
+    const startedAt = Date.now();
+
+    const summary = await service.runSource('robot', { route: 'manual' });
+
+    expect(summary).toMatchObject({ result: 'FAILURE', attempts: 1 });
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    const logs = await repositories.ingestion.listLogs({}, { limit: 5 });
+    expect(logs.items[0]?.errorMessage).toBe('ファイルサーバーに接続できませんでした');
+  });
+
+  it('手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る', async () => {
+    let listCalls = 0;
+    const { service } = await build(
+      stubSource({
+        listFiles: () => {
+          listCalls += 1;
+          return NEVER;
+        },
+      }),
+      {
+        settings: {
+          manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+        },
+      },
+    );
+    const startedAt = Date.now();
+
+    await service.runSource('robot', { route: 'manual' });
+
+    expect(listCalls).toBe(1);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+  });
+
   it('ファイル一覧の取得が応答しない場合も、タイムアウトして失敗として記録・通知する（再試行のあと）', async () => {
     const { service, notifyIngestionFailure, repositories } = await build(
       stubSource({ listFiles: () => NEVER }),

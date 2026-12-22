@@ -17,9 +17,13 @@ import {
   type Category,
   type ItemDefinition,
 } from '../constants/items.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_NOTE_LENGTH,
+  OLD_OBSERVED_AT_DAYS,
+} from '../constants/limits.ts';
 import { EVALUATION_STATUSES } from '../constants/status.ts';
-import { MS_PER_MINUTE } from '../time.ts';
+import { MS_PER_DAY, MS_PER_MINUTE } from '../time.ts';
 import {
   CategorySchema,
   EVALUATION_WRITE_STATES,
@@ -54,6 +58,35 @@ export const ManualEntryInputSchema = z.object({
   note: z.string().max(MAX_NOTE_LENGTH).optional(),
 });
 export type ManualEntryInput = z.infer<typeof ManualEntryInputSchema>;
+
+/**
+ * POST・PUT /manual-entries のリクエスト本文。入力に、古い計測日時（90 日より前）の確認済みの指定を加えたもの。
+ * 確認済みの指定は、保存しない（保存する入力・変更履歴・連携のデータには含めない）。
+ */
+export const ManualEntryRequestSchema = ManualEntryInputSchema.extend({
+  confirmOldObservedAt: z.boolean('確認済みの指定は、真偽値で指定してください。').optional(),
+});
+export type ManualEntryRequest = z.infer<typeof ManualEntryRequestSchema>;
+
+/** 保存・修正の、確認済みの指定（ユースケースへ、入力とは別に渡す）。 */
+export interface ManualEntrySaveOptions {
+  /** 古い計測日時（90 日より前）の保存を、確認済みか。 */
+  readonly confirmOldObservedAt?: boolean | undefined;
+}
+
+/** 古い計測日時の確認が要る旨のメッセージ（API のエラー）。 */
+export const OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE = `計測日時が ${String(OLD_OBSERVED_AT_DAYS)} 日より前です。確認のうえ、もう一度保存してください。`;
+
+/**
+ * 計測日時が、現在から 90 日（`OLD_OBSERVED_AT_DAYS`）より前か（ちょうど 90 日前は、古くない）。
+ * 日時として読めない値は、false（形式の誤りは、`validateManualEntry` が扱う）。
+ */
+export function isOldObservedAt(observedAt: string, now: Date): boolean {
+  const observedMs = Date.parse(observedAt);
+  return (
+    !Number.isNaN(observedMs) && observedMs < now.getTime() - OLD_OBSERVED_AT_DAYS * MS_PER_DAY
+  );
+}
 
 /** 保持している手動入力（1回の入力）。 */
 export const ManualEntrySchema = ManualEntryInputSchema.extend({
@@ -156,6 +189,9 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
 
 const ATTEMPT_COUNT_KEY = 'harvestAttemptCount';
 const SUCCESS_COUNT_KEY = 'harvestSuccessCount';
+const HARVEST_COUNT_KEY = 'harvestCount';
+const DAMAGED_COUNT_KEY = 'damagedFruitCount';
+const WRONG_HARVEST_COUNT_KEY = 'wrongHarvestCount';
 
 /** 項目の値が、項目ごとの検証を通る数値のときだけ、その値を返す（それ以外は undefined）。 */
 function validNumberOf(
@@ -179,7 +215,8 @@ function validNumberOf(
  * - 必須: 設備・カテゴリ・計測日時（FR-4.1.1）。1つ以上の項目の値
  * - 手動入力できるカテゴリ、カテゴリに属する項目のみ
  * - 値の型・範囲（FR-4.1.3）。計測日時は、未来（許容 5 分）を許さない
- * - 項目間の制約: 収穫成功回数は、収穫試行回数以下（同じ入力に両方の値があるときだけ比べる）
+ * - 項目間の制約: 収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下
+ *   （同じ入力に、比べる値がすべてあるときだけ比べる）
  */
 export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldError[] {
   const errors: FieldError[] = [];
@@ -238,6 +275,20 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
     errors.push({
       name: `items.${SUCCESS_COUNT_KEY}`,
       message: '収穫成功回数は、収穫試行回数以下で入力してください。',
+    });
+  }
+  const harvested = validNumberOf(draft.items, HARVEST_COUNT_KEY);
+  const damaged = validNumberOf(draft.items, DAMAGED_COUNT_KEY);
+  const wrong = validNumberOf(draft.items, WRONG_HARVEST_COUNT_KEY);
+  if (
+    harvested !== undefined &&
+    damaged !== undefined &&
+    wrong !== undefined &&
+    damaged + wrong > harvested
+  ) {
+    errors.push({
+      name: `items.${DAMAGED_COUNT_KEY}`,
+      message: '果実損傷数と誤収穫数の合計は、収穫数以下で入力してください。',
     });
   }
 

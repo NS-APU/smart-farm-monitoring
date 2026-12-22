@@ -132,7 +132,7 @@ describe.each([
   it('基盤が動いていれば、送信でき、基盤が受け取る', async () => {
     const harness = await setup();
 
-    await expect(harness.port.send([item()])).resolves.toBeUndefined();
+    await expect(harness.port.send([item()])).resolves.toEqual({ failedItems: new Map() });
     expect(harness.receivedAny()).toBe(true);
   });
 
@@ -158,6 +158,6 @@ describe.each([
 
     harness.setMode('UP');
 
-    await expect(harness.port.send([item()])).resolves.toBeUndefined();
+    await expect(harness.port.send([item()])).resolves.toEqual({ failedItems: new Map() });
   });
 });

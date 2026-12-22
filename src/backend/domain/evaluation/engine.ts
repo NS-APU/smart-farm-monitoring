@@ -222,6 +222,27 @@ function decideOutcome(
     : { worst, undetermined: [] };
 }
 
+/**
+ * 範囲外のため算出できない指標があるとき、「不明」の理由を、その旨に置き換える
+ * （「収穫数や稼働時間が 0 などのため」とは、原因が違うため。入力の確認を促す）。範囲外の指標がなければ、そのまま。
+ */
+function reasonWithNotes(
+  definition: ViewpointDefinition,
+  measures: Measures,
+  judgement: MetricJudgement,
+  reason: string,
+): string {
+  const notes = definition.uncomputableNotes?.(measures.values) ?? [];
+  if (
+    notes.length === 0 ||
+    judgement.unconfigured.length > 0 ||
+    judgement.uncomputable.length === 0
+  ) {
+    return reason;
+  }
+  return `算出できない指標: ${judgement.uncomputable.join('、')}。${notes.join('')}`;
+}
+
 /** 1つの視点（短期または長期）の評価。 */
 export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluation {
   const { definition, measures, criteria, horizon } = input;
@@ -252,7 +273,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       measures,
       metrics,
       judgement.indicatorStatuses,
-      outcome.reason,
+      reasonWithNotes(definition, measures, judgement, outcome.reason),
       outcome.unknownReason,
       isCustomCriteria,
     );

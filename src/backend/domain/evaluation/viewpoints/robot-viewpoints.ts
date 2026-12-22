@@ -10,6 +10,7 @@ import { divideOrNull, normalizeMetric, percentOrNull } from '../numbers.ts';
 import {
   availabilityPercent,
   averageSecondsPerFruit,
+  marketableFruitRateNotes,
   marketableFruitRatePercent,
   mtbfHours,
   mttrHours,
@@ -33,6 +34,7 @@ export const harvestAccuracy = defineViewpoint({
     'damagedFruitRatePercent',
   ],
   attentionAction: '傷つけや取り残しの原因を現場で確認し、収穫の条件を調整してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const missed = pickAll(values, ['harvestCount', 'missedFruitCount']);
     const damaged = pickAll(values, ['harvestCount', 'damagedFruitCount']);
@@ -187,6 +189,7 @@ export const costEfficiency = defineViewpoint({
     'operatingCostYen',
   ],
   attentionAction: '稼働状況と費用を見直してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const operatingHours = values.operatingHours;
     // 稼働時間が 0 の場合は「不明」（robot-health.md 5章）

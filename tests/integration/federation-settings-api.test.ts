@@ -207,6 +207,19 @@ describe('POST /federation/test', () => {
     expect(requests.map((request) => request.method)).toEqual(['GET']);
   });
 
+  it('確認の通信のタイムアウトは、画面の上限（20 秒）より短い', async () => {
+    const { context, requests } = await ngsiLdContext(200);
+    await send(context, 'PUT', '/federation/settings', {
+      settings: { ...SETTINGS, enabled: false },
+      endpoint: ENDPOINT,
+    });
+
+    await send(context, 'POST', '/federation/test');
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.timeoutMs).toBeLessThan(20_000);
+  });
+
   it('基盤が成功を返さなければ、失敗（状態コードだけ）を返す', async () => {
     const { context } = await ngsiLdContext(503);
     await send(context, 'PUT', '/federation/settings', {
