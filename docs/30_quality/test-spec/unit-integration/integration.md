@@ -1672,6 +1672,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-025 | 想定外の例外 | ファイルの保存で想定外の例外が起きたら、原因のログと、失敗の取り込みログ・通知を残してから、呼び出し元へ伝える |
 | I-ingestion-reliability-026 | ファイルの大きさの上限 | 上限を超えるファイルは、読まずに失敗として扱い、通知する。上限以下のファイルは取り込む |
 | I-ingestion-reliability-027 | 複数の取り込み元の失敗 | 複数の取り込み元で想定外のエラーが起きたら、すべてをまとめて（AggregateError）呼び出し元へ伝える |
+| I-ingestion-reliability-028 | 複数の取り込み元の失敗 | 設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる |
 
 ## `tests/integration/ingestion-source-file.test.ts`
 

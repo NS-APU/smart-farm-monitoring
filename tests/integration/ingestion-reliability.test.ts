@@ -637,4 +637,31 @@ describe('複数の取り込み元の失敗（V-058）', () => {
       errors: [expect.any(RangeError), expect.any(RangeError)],
     });
   });
+
+  it('設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる', async () => {
+    const failing = await build(stubSource());
+    failing.repositories.equipment.list = () => Promise.reject(new RangeError('設備の取得に失敗'));
+    failing.repositories.ingestion.listEquipmentRuns = () =>
+      Promise.reject(new RangeError('取り込み状態の取得に失敗'));
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await expect(failing.service.runDueSources()).rejects.toMatchObject({
+        name: 'AggregateError',
+        errors: [expect.any(RangeError), expect.any(RangeError)],
+      });
+      // 未処理の拒否は、マイクロタスクが空になった後に通知されるため、少し待ってから数える
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(unhandled).toEqual([]);
+    expect(failing.logs.filter((entry) => entry.message === '取り込みに失敗しました')).toHaveLength(
+      2,
+    );
+  });
 });
