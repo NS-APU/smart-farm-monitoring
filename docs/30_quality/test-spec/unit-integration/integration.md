@@ -322,14 +322,16 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 | I-auth-contract-014 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを再設定すると、古いパスワードは使えず、新しいパスワードで、ログインできる。古いセッションは、失効する |
 | I-auth-contract-015 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを変えない更新は、ログインできる状態を保つ（ロール・名前だけの変更） |
 | I-auth-contract-016 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 削除したユーザーは、ログインできず、セッションも使えない。同じ ID で作り直しても、古いトークンは使えない |
-| I-auth-contract-017 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
-| I-auth-contract-018 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
-| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
-| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
-| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
-| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
-| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
-| I-auth-contract-024 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
+| I-auth-contract-017 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にロールが変更されても、ロールは戻らない（最終ログインの日時だけを記録する） |
+| I-auth-contract-018 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にユーザーが削除されても、ユーザーは復活しない |
+| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
+| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
+| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
+| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
+| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
+| I-auth-contract-024 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
+| I-auth-contract-025 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
+| I-auth-contract-026 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
 
 ## `tests/integration/cognito-wiring.test.ts`
 
@@ -3003,29 +3005,31 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-146 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
 | I-repository-contract-147 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
 | I-repository-contract-148 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
-| I-repository-contract-149 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
-| I-repository-contract-150 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
-| I-repository-contract-151 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
-| I-repository-contract-152 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
-| I-repository-contract-153 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
-| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
-| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
-| I-repository-contract-156 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
-| I-repository-contract-157 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-158 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
-| I-repository-contract-159 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
-| I-repository-contract-160 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
-| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
-| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
-| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
-| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
-| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
-| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
-| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
-| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
-| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
-| I-repository-contract-170 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-171 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-149 | Repository の契約（$name） | ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない |
+| I-repository-contract-150 | Repository の契約（$name） | ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない） |
+| I-repository-contract-151 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-152 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-158 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-159 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-160 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-170 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-171 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
+| I-repository-contract-172 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-173 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
 
 ## `tests/integration/role-access.test.ts`
 
