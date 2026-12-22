@@ -256,6 +256,23 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
     expect(otherClient.status).toBe(200);
   });
 
+  it('接続元が IPv6 のとき、同じ /64 の別のアドレスや表記を使っても、制限を回避できない。別の /64 は、影響を受けない', async () => {
+    const context = await createTestContext({ env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip' } });
+
+    await failLogins(context, TEST_USER.userId, (index) => ({
+      'x-sfm-viewer-ip': `2001:db8:1:2::${(index + 1).toString(16)}`,
+    }));
+
+    const sameSubnet = await login(context, TEST_USER.userId, TEST_USER.password, {
+      'x-sfm-viewer-ip': '2001:DB8:1:2:abcd:0:0:1',
+    });
+    const otherSubnet = await login(context, TEST_USER.userId, TEST_USER.password, {
+      'x-sfm-viewer-ip': '2001:db8:1:3::1',
+    });
+    expect(sameSubnet.status).toBe(429);
+    expect(otherSubnet.status).toBe(200);
+  });
+
   it('接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない）', async () => {
     const context = await createTestContext({ env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip' } });
 
