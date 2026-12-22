@@ -193,6 +193,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `logRows(page)` | `ingestion-log-row`（取り込みのログの行。新しい順） |
 | `federationRows(page)` | `federation-log-row`（連携の結果の行。新しい順） |
 | `runNow(page, sourceId)` | カードの「即時取得」ボタンを押し、`result-<sourceId>` が表示されるまで待って、その要素を返す |
+| `runIngestionJob(request, sourceId)` | 取り込みを、ジョブの経路（JB-01。通信の上限 30 秒・試行 3 回）で実行する。他方の取り込み元の設備は、自動取り込みを無効にして、対象から外す。この取り込み元の実行の概要（`result`・`filesProcessed`・`recordCount`・`attempts`）を返す |
 | `equipmentRow(page, equipmentId)` | 設備ごとの表の行（`equipment-run-<設備 ID>`） |
 | `testEquipmentConnection(page, equipmentId)` | 設備ごとの表の接続テストのボタン（`equipment-test-<設備 ID>`）を押し、`equipment-test-result-<設備 ID>` が表示されるまで待って、その要素を返す（結果は設備ごとに残り、再び実行すると置き換わる） |
 
@@ -220,7 +221,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `stubPush(page, options = {})` | `page.addInitScript` で、`navigatorOverride` があれば、`navigator` の `userAgent`・`platform`・`maxTouchPoints`（・`standalone`）を、getter の値に差し替える。続けて、`window.Notification` を `permission` の getter と `requestPermission`（`answer` を返す）を持つスタブへ差し替える。`supported` なら、`PushManager.prototype.subscribe`（localStorage の `e2e-push-endpoint` に endpoint を保存して、購読オブジェクトを返す）と `getSubscription`（保存があれば購読オブジェクト、なければ null）を差し替える。購読オブジェクトの `unsubscribe` は、保存を消して true を返す。`page.goto` の前に呼ぶ |
 | `deliveredPushes(request)` | `GET /dev/mocks/web-push/delivered` の `items`（`notificationId`・`subscriptionId`）。Web Push のダミーが配信した内容 |
 | `deliveredTestPushes(request)` | `GET /dev/mocks/web-push/test-delivered` の `items`（`subscriptionId`）。Web Push のダミーが、テスト通知として送った内容（通知の配信の記録には、含まれない） |
-| `pushStatus(request)` | `GET /push-subscription`（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
+| `pushStatus(request)` | `POST /push-subscription/status`（本文なし）（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
 
 ### viewpoint-scenarios.ts（観点の画面 UC-01〜04・21 の補助）
 

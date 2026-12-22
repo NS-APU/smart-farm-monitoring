@@ -95,6 +95,10 @@ export interface ConfirmDialogProps {
    */
   readonly typedConfirmation?: { readonly label: string; readonly expected: string };
   readonly confirmLabel: string;
+  /** 取り消しのボタンの文言（既定は「キャンセル」）。 */
+  readonly cancelLabel?: string;
+  /** 確認のボタンの見た目。既定は `danger`（削除など、取り消しにくい操作）。`default` は、通常のボタン（保存の確認など）。 */
+  readonly confirmTone?: 'danger' | 'default';
   readonly busy?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -226,11 +230,11 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
               autoFocus
               onClick={props.onCancel}
             >
-              {MESSAGES.form.cancel}
+              {props.cancelLabel ?? MESSAGES.form.cancel}
             </button>
             <button
               type="button"
-              className="button-danger"
+              className={props.confirmTone === 'default' ? undefined : 'button-danger'}
               disabled={props.busy === true || !confirmable}
               onClick={props.onConfirm}
             >

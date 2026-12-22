@@ -160,6 +160,97 @@ describe('ロガー（V-069）', () => {
     });
   });
 
+  it('Web Push の購読の鍵・宛先・秘密鍵・JWT・セッションは、キー名の大文字小文字・区切りによらず、値をマスクする', () => {
+    const { lines, logger } = capture();
+
+    logger.info('x', {
+      subscription: {
+        endpoint: 'dummy-endpoint',
+        keys: { auth: 'dummy-auth', p256dh: 'dummy-p256dh' },
+      },
+      Endpoint: 'dummy-endpoint',
+      p256dh: 'dummy-p256dh',
+      auth: 'dummy-auth',
+      privateKey: 'dummy-private-key',
+      vapid_private_key: 'dummy-vapid',
+      jwt: 'dummy-jwt',
+      sessionId: 'dummy-session',
+      'x-api-key': 'dummy-api-key',
+      nested: { keys: { anything: 'dummy-value' }, userId: 'u-1' },
+    });
+
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({
+      subscription: '[MASKED]',
+      Endpoint: '[MASKED]',
+      p256dh: '[MASKED]',
+      auth: '[MASKED]',
+      privateKey: '[MASKED]',
+      vapid_private_key: '[MASKED]',
+      jwt: '[MASKED]',
+      sessionId: '[MASKED]',
+      'x-api-key': '[MASKED]',
+      nested: { keys: '[MASKED]', userId: 'u-1' },
+    });
+    expect(lines[0]).not.toContain('dummy-');
+  });
+
+  it('monkey・author・clientKey など、秘密でないキー名は、誤ってマスクしない', () => {
+    const { lines, logger } = capture();
+
+    logger.info('x', { monkey: 'm', author: 'a', clientKey: 'c', keyCount: 2, endpointCount: 3 });
+
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({
+      monkey: 'm',
+      author: 'a',
+      clientKey: 'c',
+      keyCount: 2,
+      endpointCount: 3,
+    });
+  });
+
+  it('フィールドが time・level・message を上書きしても、ログの値が保たれ、フィールドは fields に退避する', () => {
+    const { lines, logger } = capture();
+
+    logger.info('本物', { time: '偽の時刻', level: 'debug', message: '偽', fields: 'f', ok: 1 });
+
+    const parsed = JSON.parse(lines[0] ?? '') as Record<string, unknown>;
+    expect(parsed.level).toBe('info');
+    expect(parsed.message).toBe('本物');
+    expect(parsed.time).not.toBe('偽の時刻');
+    expect(parsed.ok).toBe(1);
+    expect(parsed.fields).toEqual({ time: '偽の時刻', level: 'debug', message: '偽', fields: 'f' });
+  });
+
+  it('子ロガーの固定の項目が予約キーと衝突しても、上書きしない', () => {
+    const { lines, logger } = capture();
+
+    logger.child({ level: 'x' }).warn('w');
+
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({
+      level: 'warn',
+      message: 'w',
+      fields: { level: 'x' },
+    });
+  });
+
+  it('Buffer・Uint8Array・ArrayBuffer は、中身を展開せず、バイト数だけを出力する', () => {
+    const { lines, logger } = capture();
+
+    logger.info('x', {
+      buffer: Buffer.from('dummy-binary'),
+      bytes: new Uint8Array(3),
+      raw: new ArrayBuffer(5),
+      nested: { data: Buffer.alloc(2) },
+    });
+
+    expect(JSON.parse(lines[0] ?? '')).toMatchObject({
+      buffer: '[binary 12 bytes]',
+      bytes: '[binary 3 bytes]',
+      raw: '[binary 5 bytes]',
+      nested: { data: '[binary 2 bytes]' },
+    });
+  });
+
   it('循環参照・BigInt・Error・Date・関数を含む値でも、例外を投げずに出力する', () => {
     const { lines, logger } = capture();
     const circular: Record<string, unknown> = { name: 'a' };

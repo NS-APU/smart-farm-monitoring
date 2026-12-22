@@ -10,6 +10,7 @@ import { divideOrNull, normalizeMetric, percentOrNull } from '../numbers.ts';
 import {
   availabilityPercent,
   averageSecondsPerFruit,
+  marketableFruitRateNotes,
   marketableFruitRatePercent,
   mtbfHours,
   mttrHours,
@@ -33,6 +34,7 @@ export const harvestAccuracy = defineViewpoint({
     'damagedFruitRatePercent',
   ],
   attentionAction: '傷つけや取り残しの原因を現場で確認し、収穫の条件を調整してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const missed = pickAll(values, ['harvestCount', 'missedFruitCount']);
     const damaged = pickAll(values, ['harvestCount', 'damagedFruitCount']);
@@ -187,6 +189,7 @@ export const costEfficiency = defineViewpoint({
     'operatingCostYen',
   ],
   attentionAction: '稼働状況と費用を見直してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const operatingHours = values.operatingHours;
     // 稼働時間が 0 の場合は「不明」（robot-health.md 5章）
@@ -283,7 +286,10 @@ export const durability = defineViewpoint({
   ],
   attentionAction: '故障の傾向を確認し、保守を判断してください',
   computeMetrics(values) {
-    const mtbf = mtbfHours(values);
+    // 稼働時間が 0 で、故障も 0 回の場合は、MTBF を算出できない（「不明」。コスト効率と同じ。robot-health.md 7章）。止まっているだけのロボットを、異常にしない。
+    // 稼働時間が 0 でも、故障が 1 回以上あれば、MTBF は 0 時間（異常）のまま（記録された故障を、見逃さない）
+    const mtbf =
+      values.operatingHours === 0 && values.failureCount === 0 ? null : mtbfHours(values);
     const mttr = mttrHours(values);
     return {
       mtbfHours: mtbf,

@@ -49,7 +49,7 @@ function serviceWith(federation: Parameters<typeof createFederationService>[0]['
     port: {
       send: (items) => {
         sent.push(...items);
-        return Promise.resolve();
+        return Promise.resolve({ failedItems: new Map() });
       },
     },
     clock: createControllableClock(TEST_NOW),

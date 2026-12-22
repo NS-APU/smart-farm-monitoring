@@ -16,8 +16,22 @@ const LEVEL_ORDER: Readonly<Record<LogLevel, number>> = {
   error: 40,
 };
 const MASKED_VALUE = '[MASKED]';
-const SENSITIVE_FIELD_PATTERN =
-  /password|secret|token|authorization|credential|cookie|apikey|api_key/i;
+/**
+ * 秘密情報らしいキー名。判定は、大文字小文字・区切り（`_`・`-`・`.`・空白）を除いた形に対して行う（`api_key`・`x-api-key`・`apiKey` を同じに扱う）。
+ * `key` 単独の部分一致は、`monkey` などを誤ってマスクするため使わず、`apikey`・`privatekey` のように、秘密を表す語と組にする。
+ * `auth`・`keys`・`subscription` は、語の全体が一致したときだけマスクする（`author`・`subscriptionCount` などを誤ってマスクしないため）。親のキーがマスク対象なら、子の値も出さない。
+ */
+const SENSITIVE_SUBSTRING_PATTERN =
+  /password|secret|token|authorization|credential|cookie|apikey|privatekey|secretkey|accesskey|signingkey|vapid|p256dh|jwt|session|endpoint$/;
+const SENSITIVE_EXACT_PATTERN = /^(auth|keys|endpoint|subscription|pushsubscription)$/;
+
+function isSensitiveKey(key: string): boolean {
+  const compact = key.toLowerCase().replace(/[\s_.-]/g, '');
+  return SENSITIVE_SUBSTRING_PATTERN.test(compact) || SENSITIVE_EXACT_PATTERN.test(compact);
+}
+
+/** 構造化ログの予約キー。呼び出し側のフィールドが、同じ名前でも上書きしない（`fields` に退避する）。 */
+const RESERVED_KEYS: ReadonlySet<string> = new Set(['time', 'level', 'message', 'fields']);
 
 export interface LogSink {
   write(line: string): void;
@@ -42,6 +56,10 @@ function sanitize(value: unknown, ancestors: readonly object[], depth: number): 
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
   }
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    // バイナリは、全バイトを展開すると、ログが肥大する。バイト数だけを出す
+    return `[binary ${value.byteLength} bytes]`;
+  }
   if (value instanceof Error) {
     return { name: value.name, message: value.message };
   }
@@ -60,9 +78,7 @@ function sanitize(value: unknown, ancestors: readonly object[], depth: number): 
   }
   const result: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    result[key] = SENSITIVE_FIELD_PATTERN.test(key)
-      ? MASKED_VALUE
-      : sanitize(child, path, depth + 1);
+    result[key] = isSensitiveKey(key) ? MASKED_VALUE : sanitize(child, path, depth + 1);
   }
   return result;
 }
@@ -70,7 +86,7 @@ function sanitize(value: unknown, ancestors: readonly object[], depth: number): 
 export function maskSensitiveFields(fields: LogFields): LogFields {
   const masked: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) {
-    masked[key] = SENSITIVE_FIELD_PATTERN.test(key) ? MASKED_VALUE : sanitize(value, [fields], 1);
+    masked[key] = isSensitiveKey(key) ? MASKED_VALUE : sanitize(value, [fields], 1);
   }
   return masked;
 }
@@ -92,11 +108,18 @@ export function createJsonLogger(options: {
     const time = now().toISOString();
     let line: string;
     try {
+      const masked = maskSensitiveFields({ ...bindings, ...fields });
+      const normal: Record<string, unknown> = {};
+      const reserved: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(masked)) {
+        (RESERVED_KEYS.has(key) ? reserved : normal)[key] = value;
+      }
       line = JSON.stringify({
         time,
         level,
         message,
-        ...maskSensitiveFields({ ...bindings, ...fields }),
+        ...normal,
+        ...(Object.keys(reserved).length > 0 ? { fields: reserved } : {}),
       });
     } catch {
       // 値の取得で例外を投げるプロパティ（getter）などは、JSON にできない。ロガーの失敗で、呼び出し元の処理を止めない

@@ -55,7 +55,7 @@ export interface ViewpointDefinition {
    * 「期間の評価」では使わない（収穫速度の「現在」だけ。ADR-0029）。
    */
   readonly usesStatusIndicator: boolean;
-  /** 一部の指標だけ取得できていれば、取得できた指標だけで判定するか（環境適応性）。 */
+  /** 一部の指標が取得できなくても、判定できた指標がすべて正常なら「正常」とするか（環境適応性）。ほかの観点は、判定できた指標に異常・注意があればそれを採り、すべて正常なら「不明」（evaluation.md 4 章）。 */
   readonly allowsPartialJudgement: boolean;
   /** 未取得ならば「不明」とする入力項目（項目の識別子。ステータスコードは statusCode）。 */
   readonly requiredInputs: readonly string[];
@@ -70,8 +70,13 @@ export interface ViewpointDefinition {
    * （評価と、保存済みの結果の再判定で、同じ判定にするため）。例外に当たれば、算出できない指標があっても、この判定にする。省略は、例外なし。
    */
   exceptionalJudgement?(metrics: MetricValueMap): ExceptionalJudgement | null;
-  /** メトリクスを算出する純粋関数。算出できない（分母が 0 など）メトリクスは null。 */
+  /** メトリクスを算出する純粋関数。算出できない（分母が 0・範囲外など）メトリクスは null。 */
   computeMetrics(values: MeasureValues): MetricValueMap;
+  /**
+   * 算出できない指標の補足（範囲外のため算出できない理由など）。「不明」の診断メッセージの理由に、続けて示す。
+   * 範囲外の指標があるときだけ、文を返す。省略は、補足なし。
+   */
+  uncomputableNotes?(values: MeasureValues): readonly string[];
 }
 
 /** 観点の定義の記述。主要メトリクスを省略すると、判定する指標と同じになる（多くの観点で同じ）。 */

@@ -33,6 +33,16 @@ export interface AppSettings {
     readonly futureToleranceMinutes: number;
     /** ファイルサーバーへの1回の通信（一覧・読み取り・接続テスト）のタイムアウト（ミリ秒）。 */
     readonly ioTimeoutMs: number;
+    /**
+     * 手動の取り込み実行（API の経路）の通信の設定。上の定期の取り込み（ジョブの経路）の値とは別に持つ。
+     * API の Lambda の上限（29 秒）と、画面の待ち時間の上限（20 秒）より短く収まるよう、
+     * 「ioTimeoutMs × maxAttempts + 再試行の待ち」を、20 秒未満にする（api-route-time-limit.test.ts で検査する）。
+     */
+    readonly manualRun: {
+      readonly ioTimeoutMs: number;
+      readonly maxAttempts: number;
+      readonly retryBaseDelayMs: number;
+    };
     /** 読み込むファイルの大きさの上限（バイト）。超えたファイルは、読まずに失敗として扱う。 */
     readonly maxFileBytes: number;
     /**
@@ -67,6 +77,8 @@ export interface AppSettings {
     readonly retryMaxDelayMinutes: number;
     /** 農業情報基盤への1回の送信のタイムアウト（ミリ秒）。 */
     readonly ioTimeoutMs: number;
+    /** 連携の接続テスト（API の経路）の通信のタイムアウト（ミリ秒）。画面の待ち時間の上限（20 秒）より短くする。 */
+    readonly testTimeoutMs: number;
     /** 破棄の期限（日）。連携キューに積んでから、この日数を過ぎても送れていない項目は、破棄する（ADR-0016 の D-06）。 */
     readonly expiryDays: number;
   };
@@ -82,6 +94,8 @@ export const MAX_FUTURE_TOLERANCE_MINUTES = 60;
 
 /** 外部との通信のタイムアウトの既定（ミリ秒）。Lambda の実行時間・ゲートウェイの時間制限より、十分に短くする。 */
 const DEFAULT_IO_TIMEOUT_MS = 30_000;
+/** API の経路（手動の取り込み実行・連携の接続テスト）の通信のタイムアウトの既定（ミリ秒）。1 回だけ試す（再試行しない）。 */
+const DEFAULT_API_ROUTE_IO_TIMEOUT_MS = 10_000;
 /** 読み込むファイルの大きさの上限の既定（10 MiB）。 */
 const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -94,6 +108,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     lateAfterMinutes: DEFAULT_LATE_AFTER_MINUTES,
     futureToleranceMinutes: DEFAULT_FUTURE_TOLERANCE_MINUTES,
     ioTimeoutMs: DEFAULT_IO_TIMEOUT_MS,
+    manualRun: {
+      ioTimeoutMs: DEFAULT_API_ROUTE_IO_TIMEOUT_MS,
+      maxAttempts: 1,
+      retryBaseDelayMs: 0,
+    },
     maxFileBytes: DEFAULT_MAX_FILE_BYTES,
     notifyFileFailures: true,
     stopNotificationEnabled: true,
@@ -113,6 +132,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     // 農業情報基盤は、ふだん停止していて、起動が不定期のため、上限は 60 分（起動後、最大 60 分で再開する。ADR-0024）
     retryMaxDelayMinutes: 60,
     ioTimeoutMs: DEFAULT_IO_TIMEOUT_MS,
+    testTimeoutMs: DEFAULT_API_ROUTE_IO_TIMEOUT_MS,
     expiryDays: DEFAULT_FEDERATION_EXPIRY_DAYS,
   },
 };
