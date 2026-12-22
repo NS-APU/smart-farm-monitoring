@@ -18,7 +18,7 @@
 
 接続先が未設定のあいだ、連携は「保留」のまま溜まる（破棄の期限は、既定 30 日）。
 
-## 2. 基盤側の確認（4 点）
+## 2. 基盤側の確認（5 点）
 
 テナント名は、画面の設定と同じにする。`Link` ヘッダーの context は、画面の context URL と同じにする。
 
@@ -100,9 +100,19 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 
 - 期待: 事前にテナントを作らなくても、`201` または `204` になる。
 
+### 2.5 一部の項目が不正なとき、207 の `errors` の識別子の形式
+
+本システムは、207 の `errors`（BatchOperationResult）の `entityId` で、失敗した項目だけを失敗にする。基盤が、`entityId` にどの形式の識別子を返すかを確かめる（形式が違うと、バッチ全体が失敗として扱われる）。
+
+1. 確認用に、受け付けられない要求を作る。正常な 1 件（`id` を `urn:ngsi-ld:EquipmentObserved:CHECK-GOOD`、`type` を `EquipmentObserved`）と、不正な 1 件（`id` を `urn:ngsi-ld:EquipmentObserved:CHECK-BAD` にし、`type` を持たせない、または属性の形を壊す）を、1 つの配列にする。
+2. 2.1 と同じヘッダーで、`POST <接続先>/entityOperations/upsert?options=update` に送る。
+3. 期待: 状態コードが `207` で、本文の `errors` に、不正な項目の識別子（`entityId`）が **`urn:ngsi-ld:EquipmentObserved:CHECK-BAD` と同じ文字列**で入り、`success` に正常な項目が入る。
+4. 結果（状態コードと、`errors` の形。識別子は、確認用のものだけ）を、確認を行う Issue に記録する。`400` などで、全体が失敗する場合や、識別子の形が違う場合も、その形を記録する（本システムの対応づけの見直しにつなげる）。
+5. 確認用のエンティティ（`CHECK-GOOD`）は、削除する（3 章）。
+
 ## 3. 結果の記録
 
-- 4 点の結果（成功・失敗）と、基盤の版（Orion-LD・QuantumLeap）を、確認を行う Issue に記録する（ホスト名・認証情報は書かない）。
+- 2 章の確認の結果（成功・失敗）と、基盤の版（Orion-LD・QuantumLeap）を、確認を行う Issue に記録する（ホスト名・認証情報は書かない）。
 - 失敗した点は、データモデル・要求の形の見直しにつなげる（ADR-0024）。
 - 確認用のエンティティ（`CHECK-01` など）は、削除する。Orion-LD は、`DELETE <接続先>/entities/<ID>`（`NGSILD-Tenant` 付き。`204`）。QuantumLeap の時系列の行は、Orion-LD のエンティティを消しても、残る可能性がある。消す場合は、基盤の運用の手順に従う。
 
