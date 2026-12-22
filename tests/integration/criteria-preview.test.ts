@@ -484,3 +484,26 @@ describe('影響のプレビュー: 保存と同じ検証（指標の下限・�
     expect((await preview(context, negativeTemperature)).status).toBe(200);
   });
 });
+
+describe('評価（操作性）: 同じ期間の複数の入力は、1 回の作業あたりの平均で判定する', () => {
+  it('操作ステップ数 4・6・8 回の 3 件は、平均 6 回（注意）。合計 18 回（異常）では判定しない', async () => {
+    const context = await withEquipment();
+    const at = (minutesBefore: number): string =>
+      new Date(TEST_NOW.getTime() - minutesBefore * 60_000).toISOString();
+    await context.container.repositories.observations.saveMany([
+      observation({ itemKey: 'operationStepCount', value: 4, observedAt: at(180) }),
+      observation({ itemKey: 'operationStepCount', value: 6, observedAt: at(120) }),
+      observation({ itemKey: 'operationStepCount', value: 8, observedAt: at(60) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(180) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(120) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(60) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(180) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(120) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(60) }),
+    ]);
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    // 平均 6 回は注意（5 以上）。操作時間の平均は 5 分（正常）、操作エラー率は 0%（正常）
+    expect(await savedStatusOf(context, ROBOT_ID, 'operability')).toBe('CAUTION');
+  });
+});

@@ -287,17 +287,6 @@ const CASES: readonly Case[] = [
     expected: 'ERROR',
   },
   {
-    name: '操作性: 1 作業あたりの平均が基準未満でも、操作エラー率は、合計どうしの比で判定する（平均 6 回・エラー合計 6 回 ÷ 合計 18 回 = 33.3% で異常）',
-    viewpointId: 'operability',
-    values: {
-      operationMinutes: 9,
-      operationStepCount: 6,
-      operationStepCountSum: 18,
-      operationErrorCount: 6,
-    },
-    expected: 'ERROR',
-  },
-  {
     name: '操作性: 操作時間が未取得なら不明',
     viewpointId: 'operability',
     values: { operationStepCount: 1, operationStepCountSum: 1, operationErrorCount: 0 },

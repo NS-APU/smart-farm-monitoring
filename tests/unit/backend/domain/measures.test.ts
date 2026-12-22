@@ -263,136 +263,6 @@ describe('観測値の集計: 集計の種類', () => {
   });
 });
 
-describe('観測値の集計: 操作情報（1 回の作業あたりの平均。操作エラー数は合計。D-22）', () => {
-  const AT = ['2026-10-08T01:00:00Z', '2026-10-08T05:00:00Z', '2026-10-08T09:00:00Z'] as const;
-  function manual(itemKey: string, value: number, observedAt: string) {
-    return observation({ equipmentId: ROBOT_ID, itemKey, value, observedAt, source: 'MANUAL' });
-  }
-
-  it('操作ステップ数・操作時間は、期間内の入力の件数で割った平均にする（4・6・8 回 → 6 回）', () => {
-    const measures = aggregateMeasures(
-      input({
-        observations: [
-          manual('operationStepCount', 4, AT[0]),
-          manual('operationStepCount', 6, AT[1]),
-          manual('operationStepCount', 8, AT[2]),
-          manual('operationMinutes', 6, AT[0]),
-          manual('operationMinutes', 9, AT[1]),
-        ],
-      }),
-    );
-
-    expect(measures.values.operationStepCount).toBe(6);
-    expect(measures.values.operationMinutes).toBe(7.5);
-  });
-
-  it('操作ステップ数の合計も持つ（操作エラー率を、合計どうしの比にするため）。操作エラー数は、合計のまま', () => {
-    const measures = aggregateMeasures(
-      input({
-        observations: [
-          manual('operationStepCount', 4, AT[0]),
-          manual('operationStepCount', 6, AT[1]),
-          manual('operationStepCount', 8, AT[2]),
-          manual('operationErrorCount', 1, AT[0]),
-          manual('operationErrorCount', 2, AT[1]),
-          manual('operationErrorCount', 3, AT[2]),
-        ],
-      }),
-    );
-
-    expect(measures.values.operationStepCountSum).toBe(18);
-    expect(measures.values.operationErrorCount).toBe(6);
-  });
-
-  it('入力が 1 件だけなら、平均も合計も、その値（従来と同じ）', () => {
-    const measures = aggregateMeasures(
-      input({ observations: [manual('operationStepCount', 5, AT[0])] }),
-    );
-
-    expect(measures.values.operationStepCount).toBe(5);
-    expect(measures.values.operationStepCountSum).toBe(5);
-  });
-
-  it('入力が 0 件なら、平均も合計も、含めない（不明。0 で代用しない）', () => {
-    const measures = aggregateMeasures(input({ observations: [] }));
-
-    expect(measures.values).not.toHaveProperty('operationStepCount');
-    expect(measures.values).not.toHaveProperty('operationStepCountSum');
-    expect(measures.values).not.toHaveProperty('operationMinutes');
-  });
-
-  it('同じ設備・項目・計測日時に、自動取り込みと手動入力があれば、手動入力の 1 件として数える', () => {
-    const measures = aggregateMeasures(
-      input({
-        observations: [
-          observation({
-            equipmentId: ROBOT_ID,
-            itemKey: 'operationStepCount',
-            value: 100,
-            observedAt: AT[0],
-            source: 'AUTO_IMPORT',
-          }),
-          manual('operationStepCount', 4, AT[0]),
-          manual('operationStepCount', 8, AT[1]),
-        ],
-      }),
-    );
-
-    expect(measures.values.operationStepCount).toBe(6);
-    expect(measures.values.operationStepCountSum).toBe(12);
-  });
-
-  it('集計から求めた操作エラー率は、合計どうしの比（エラー 1・2・3 回、ステップ 4・6・8 回 → 6 ÷ 18 = 33.3%）。平均どうしにしない', () => {
-    const measures = aggregateMeasures(
-      input({
-        observations: [
-          manual('operationStepCount', 4, AT[0]),
-          manual('operationStepCount', 6, AT[1]),
-          manual('operationStepCount', 8, AT[2]),
-          manual('operationErrorCount', 1, AT[0]),
-          manual('operationErrorCount', 2, AT[1]),
-          manual('operationErrorCount', 3, AT[2]),
-        ],
-      }),
-    );
-
-    const metrics = operability.computeMetrics(measures.values);
-
-    expect(metrics.operationStepCount).toBe(6);
-    expect(metrics.operationErrorRatePercent).toBeCloseTo(33.3, 1);
-    expect(metrics.operationErrorCount).toBe(6);
-  });
-
-  it('操作ステップ数が 0 回の入力だけなら、操作エラー率は 0%（例外）', () => {
-    const measures = aggregateMeasures(
-      input({
-        observations: [
-          manual('operationStepCount', 0, AT[0]),
-          manual('operationStepCount', 0, AT[1]),
-          manual('operationErrorCount', 0, AT[0]),
-        ],
-      }),
-    );
-
-    expect(operability.computeMetrics(measures.values).operationErrorRatePercent).toBe(0);
-  });
-
-  it('短期も、同じ平均（最新の 1 件ではない）', () => {
-    const measures = aggregateMeasures(
-      input({
-        horizon: 'SHORT',
-        from: FROM_3H,
-        observations: [
-          manual('operationStepCount', 2, '2026-10-09T00:30:00Z'),
-          manual('operationStepCount', 4, '2026-10-09T01:30:00Z'),
-        ],
-      }),
-    );
-
-    expect(measures.values.operationStepCount).toBe(3);
-  });
-});
-
 describe('観測値の集計: 満足度（入力者ごとの最新の平均。1 人 1 票。D-18）', () => {
   const KEY = 'satisfaction.safety';
   const A = toUserId('worker-a');
@@ -1573,5 +1443,135 @@ describe('観測値の集計: データ活用度合いの入力（設備ごと�
 
     expect(measures.values.totalDataCount).toBe(4 + 1);
     expect(earlier.values.totalDataCount).toBe(12 + 1);
+  });
+});
+
+describe('観測値の集計: 操作情報（1 回の作業あたりの平均。操作エラー数は合計。D-22）', () => {
+  const AT = ['2026-10-08T01:00:00Z', '2026-10-08T05:00:00Z', '2026-10-08T09:00:00Z'] as const;
+  function manual(itemKey: string, value: number, observedAt: string) {
+    return observation({ equipmentId: ROBOT_ID, itemKey, value, observedAt, source: 'MANUAL' });
+  }
+
+  it('操作ステップ数・操作時間は、期間内の入力の件数で割った平均にする（4・6・8 回 → 6 回）', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 6, AT[1]),
+          manual('operationStepCount', 8, AT[2]),
+          manual('operationMinutes', 6, AT[0]),
+          manual('operationMinutes', 9, AT[1]),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCount).toBe(6);
+    expect(measures.values.operationMinutes).toBe(7.5);
+  });
+
+  it('操作ステップ数の合計も持つ（操作エラー率を、合計どうしの比にするため）。操作エラー数は、合計のまま', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 6, AT[1]),
+          manual('operationStepCount', 8, AT[2]),
+          manual('operationErrorCount', 1, AT[0]),
+          manual('operationErrorCount', 2, AT[1]),
+          manual('operationErrorCount', 3, AT[2]),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCountSum).toBe(18);
+    expect(measures.values.operationErrorCount).toBe(6);
+  });
+
+  it('入力が 1 件だけなら、平均も合計も、その値（従来と同じ）', () => {
+    const measures = aggregateMeasures(
+      input({ observations: [manual('operationStepCount', 5, AT[0])] }),
+    );
+
+    expect(measures.values.operationStepCount).toBe(5);
+    expect(measures.values.operationStepCountSum).toBe(5);
+  });
+
+  it('入力が 0 件なら、平均も合計も、含めない（不明。0 で代用しない）', () => {
+    const measures = aggregateMeasures(input({ observations: [] }));
+
+    expect(measures.values).not.toHaveProperty('operationStepCount');
+    expect(measures.values).not.toHaveProperty('operationStepCountSum');
+    expect(measures.values).not.toHaveProperty('operationMinutes');
+  });
+
+  it('同じ設備・項目・計測日時に、自動取り込みと手動入力があれば、手動入力の 1 件として数える', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          observation({
+            equipmentId: ROBOT_ID,
+            itemKey: 'operationStepCount',
+            value: 100,
+            observedAt: AT[0],
+            source: 'AUTO_IMPORT',
+          }),
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 8, AT[1]),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCount).toBe(6);
+    expect(measures.values.operationStepCountSum).toBe(12);
+  });
+
+  it('集計から求めた操作エラー率は、合計どうしの比（エラー 1・2・3 回、ステップ 4・6・8 回 → 6 ÷ 18 = 33.3%）。平均どうしにしない', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 6, AT[1]),
+          manual('operationStepCount', 8, AT[2]),
+          manual('operationErrorCount', 1, AT[0]),
+          manual('operationErrorCount', 2, AT[1]),
+          manual('operationErrorCount', 3, AT[2]),
+        ],
+      }),
+    );
+
+    const metrics = operability.computeMetrics(measures.values);
+
+    expect(metrics.operationStepCount).toBe(6);
+    expect(metrics.operationErrorRatePercent).toBeCloseTo(33.3, 1);
+    expect(metrics.operationErrorCount).toBe(6);
+  });
+
+  it('操作ステップ数が 0 回の入力だけなら、操作エラー率は 0%（例外）', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 0, AT[0]),
+          manual('operationStepCount', 0, AT[1]),
+          manual('operationErrorCount', 0, AT[0]),
+        ],
+      }),
+    );
+
+    expect(operability.computeMetrics(measures.values).operationErrorRatePercent).toBe(0);
+  });
+
+  it('短期も、同じ平均（最新の 1 件ではない）', () => {
+    const measures = aggregateMeasures(
+      input({
+        horizon: 'SHORT',
+        from: FROM_3H,
+        observations: [
+          manual('operationStepCount', 2, '2026-10-09T00:30:00Z'),
+          manual('operationStepCount', 4, '2026-10-09T01:30:00Z'),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCount).toBe(3);
   });
 });
