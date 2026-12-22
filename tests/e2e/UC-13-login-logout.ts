@@ -378,7 +378,7 @@ test.describe('代替フロー: 試行回数が制限（失敗5回 / 15分 / 接
     await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
   });
 
-  test('成功すると、失敗の回数はリセットされる（4回失敗 → 成功 → ログアウト → 4回失敗でも、制限されない）', async ({
+  test('成功しても、失敗の回数はリセットされない（4回失敗 → 成功 → ログアウト → 1回失敗で、制限される）', async ({
     page,
   }) => {
     await useClient(page, '203.0.113.43');
@@ -387,11 +387,12 @@ test.describe('代替フロー: 試行回数が制限（失敗5回 / 15分 / 接
     await submitLogin(page, E2E_USER.userId, E2E_USER.password);
     await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
     await logout(page);
-    await failTimes(page, 4);
+    await failTimes(page, 1);
 
     await submitLogin(page, E2E_USER.userId, E2E_USER.password);
 
-    await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(LOCKED_MESSAGE);
+    await expect(page.getByRole('banner')).toHaveCount(0);
   });
 
   test('制限は、接続元ごと（ある接続元が制限されても、別の接続元は、ログインできる）', async ({

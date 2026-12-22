@@ -86,18 +86,6 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(await throttle.isLocked('203.0.113.10')).toBe(false);
   });
 
-  it('リセットすると、失敗の回数が 0 に戻る。記録のない接続元の、リセットは、エラーにしない', async () => {
-    const { throttle } = await throttleWithClock();
-    for (let count = 0; count < LOGIN_FAILURE_LIMIT; count += 1) {
-      await throttle.recordFailure('203.0.113.10');
-    }
-
-    await throttle.reset('203.0.113.10');
-    await throttle.reset('203.0.113.99');
-
-    expect(await throttle.isLocked('203.0.113.10')).toBe(false);
-  });
-
   it('同じ接続元から、並列に失敗を記録しても、すべて数える（上限の 1 回前まで並列で記録しても、制限にかからず、あと 1 回で制限する）', async () => {
     const { throttle } = await throttleWithClock();
 

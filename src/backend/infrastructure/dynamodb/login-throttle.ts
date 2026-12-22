@@ -5,6 +5,7 @@
  * 項目: `LOGINFAIL` / `{接続元のハッシュ}`、`count` = 時間内の失敗の回数、`windowEndsAt` = 時間の終わり（エポックミリ秒。
  * 時間は、時間内の最初の失敗から、制限の時間）、`ttl` = 記録が不要になる時刻（エポック秒。TTL の設定で、自動で消える。
  * 読み取りでも、時間を過ぎたものは、数えない）。
+ * 失敗の記録は、時間の経過だけで消える（ログインの成功で、消さない）。
  * 失敗の記録は、UpdateItem（ADD と条件式）で、原子的に数える。同じ接続元から、同時に失敗が重なっても、数え漏れない。
  */
 
@@ -13,7 +14,7 @@ import { MS_PER_MINUTE } from '@smart-farm/shared/time';
 import type { ClockPort } from '../../application/ports/clock-port.ts';
 import type { LoginThrottlePort } from '../../application/ports/login-throttle-port.ts';
 import { DEFAULT_LOGIN_FAILURE_POLICY, type LoginFailurePolicy } from '../common/auth-policy.ts';
-import { deleteItem, getItem, putItemIf, updateItemIf, type Database } from './operations.ts';
+import { getItem, putItemIf, updateItemIf, type Database } from './operations.ts';
 
 const PARTITION = 'LOGINFAIL';
 /** 時間の切り替えと同時に、別の要求が新しい時間を作った場合に、数え直す回数の上限。 */
@@ -81,6 +82,5 @@ export function createLoginThrottle(
       }
       throw new Error('ログインの失敗を記録できませんでした（同時の更新が続きました）');
     },
-    reset: (clientKey) => deleteItem(db, table, { pk: PARTITION, sk: sortKeyOf(clientKey) }),
   };
 }
