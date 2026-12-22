@@ -24,6 +24,14 @@ export function createUserRepository(store: LocalStore): UserRepository {
         users.values().sort((left, right) => left.userId.localeCompare(right.userId)),
       ),
     save: saverOf(users),
+    recordLogin(userId, lastLoginAt) {
+      // await を挟まない、同期の 1 ブロック（読んでから書くまでに、ほかの更新が入らない）
+      const current = users.get(userId);
+      if (current !== undefined) {
+        users.put({ ...current, lastLoginAt });
+      }
+      return Promise.resolve();
+    },
     delete: deleterOf(users),
     // 確認から書き込みまでは、await を挟まない、同期の 1 ブロック（ほかの更新が入らない。DynamoDB のトランザクションと同じ契約）
     update: (user, expectedVersion, witness) =>

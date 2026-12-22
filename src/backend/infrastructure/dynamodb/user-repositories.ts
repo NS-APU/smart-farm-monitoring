@@ -38,6 +38,16 @@ export function createUserRepository(db: Database): UserRepository {
       );
     },
     save: (user) => users.put(USER, user.userId, user),
+    async recordLogin(userId, lastLoginAt) {
+      // lastLoginAt だけを更新する。ユーザーがなければ、何もしない（条件つきの更新。なくても作らない）
+      await updateItemIf(db, db.tables.main, {
+        key: { pk: USER, sk: userId },
+        update: 'SET #d.#a = :at',
+        condition: 'attribute_exists(pk)',
+        names: { '#d': 'data', '#a': 'lastLoginAt' },
+        values: { ':at': lastLoginAt },
+      });
+    },
     delete: (userId) => users.remove(USER, userId),
     async update(user, expectedVersion, witness) {
       const saved = { ...user, version: expectedVersion + 1 };

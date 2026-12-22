@@ -2281,6 +2281,55 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
+  it('ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない', async () => {
+    const { repositories } = create();
+    const base = {
+      userId: toUserId('login-user'),
+      userName: 'u',
+      role: 'worker',
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+      mustChangePassword: true,
+    } as const;
+    await repositories.users.save(base);
+
+    await repositories.users.recordLogin(base.userId, '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(base.userId)).toEqual({
+      ...base,
+      lastLoginAt: '2026-10-10T01:02:03.000Z',
+    });
+  });
+
+  it('ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない）', async () => {
+    const { repositories } = create();
+
+    await repositories.users.recordLogin(toUserId('missing-user'), '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(toUserId('missing-user'))).toBeUndefined();
+    expect(await repositories.users.list()).toEqual([]);
+  });
+
+  it('ユーザー: recordLogin は、版（version）を変えない。直後の版つきの更新は、読んだ版のまま成功する', async () => {
+    const { repositories } = create();
+    const base = {
+      userId: toUserId('login-version-user'),
+      userName: 'u',
+      role: 'worker',
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+    } as const;
+    await repositories.users.save(base);
+    const updated = await repositories.users.update({ ...base, userName: 'v1' }, 0);
+    expect(updated.version).toBe(1);
+
+    await repositories.users.recordLogin(base.userId, '2026-10-10T01:02:03.000Z');
+
+    expect((await repositories.users.get(base.userId))?.version).toBe(1);
+    const next = await repositories.users.update({ ...updated, userName: 'v2' }, 1);
+    expect(next.version).toBe(2);
+  });
+
   it('閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す', async () => {
     const { repositories } = create();
     const record = (facilityId: string, userIds: string[]) => ({

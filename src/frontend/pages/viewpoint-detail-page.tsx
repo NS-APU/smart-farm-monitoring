@@ -63,30 +63,34 @@ export function ViewpointDetailView(props: {
     defaultPeriodDays(viewpointId),
   );
 
-  const fetchDetail = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointDetail(api, {
-      viewpointId,
-      equipmentId: selectedEquipmentId,
-      horizon: DETAIL_HORIZON,
-      periodDays,
-    });
-  }, [api, viewpointId, selectedEquipmentId, periodDays]);
+  const fetchDetail = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointDetail(
+        api,
+        { viewpointId, equipmentId: selectedEquipmentId, horizon: DETAIL_HORIZON, periodDays },
+        signal,
+      );
+    },
+    [api, viewpointId, selectedEquipmentId, periodDays],
+  );
   const detail = usePolling(fetchDetail);
 
-  const fetchSeries = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointSeries(api, {
-      viewpointId,
-      equipmentId: selectedEquipmentId,
-      horizon: DETAIL_HORIZON,
-      periodDays,
-    });
-  }, [api, viewpointId, selectedEquipmentId, periodDays]);
+  const fetchSeries = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointSeries(
+        api,
+        { viewpointId, equipmentId: selectedEquipmentId, horizon: DETAIL_HORIZON, periodDays },
+        signal,
+      );
+    },
+    [api, viewpointId, selectedEquipmentId, periodDays],
+  );
   const series = usePolling(fetchSeries);
 
   // ダッシュボードへ戻るときは、期間だけを引き継ぐ（視点は、ダッシュボードにない）。期間を選んでいなければ、選んだことにしない
