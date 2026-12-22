@@ -324,11 +324,11 @@ export function costEfficiencyData(): SeedBody {
       manual(ROBOT, 'damagedFruitCount', 2),
       manual(ROBOT, 'wrongHarvestCount', 1),
       manual(ROBOT, 'failureCount', 1),
-      manual(ROBOT, 'recoveryMinutes', 60),
+      manual(ROBOT, 'recoveryMinutes', 180),
       manual(ROBOT, 'robotCostYenPerHour', 300),
       manual(ROBOT, 'laborCostYenPerHour', 1200),
-      manual(ROBOT, 'maintenanceCostYen', 500),
-      manual(ROBOT, 'electricityCostYen', 400),
+      manual(ROBOT, 'maintenanceCostYen', 150),
+      manual(ROBOT, 'electricityCostYen', 100),
     ],
   };
 }

@@ -323,22 +323,16 @@ const CASES: readonly Case[] = [
   },
   // コスト効率
   {
-    name: 'コスト効率: EconomicProductivityが1.2ちょうどなら正常',
+    name: 'コスト効率: 経済生産性が低くても、判定の指標が正常なら正常（経済生産性は判定に使わない）',
     viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 25, laborCostYenPerHour: 25 },
+    values: {
+      ...COST_BASE,
+      robotCostYenPerHour: 10000,
+      laborCostYenPerHour: 5000,
+      maintenanceCostYen: 5000,
+      electricityCostYen: 5000,
+    },
     expected: 'NORMAL',
-  },
-  {
-    name: 'コスト効率: EconomicProductivityが1.0ちょうどなら注意',
-    viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 30, laborCostYenPerHour: 30 },
-    expected: 'CAUTION',
-  },
-  {
-    name: 'コスト効率: EconomicProductivityが1.0未満なら異常',
-    viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 31, laborCostYenPerHour: 30 },
-    expected: 'ERROR',
   },
   {
     name: 'コスト効率: 稼働率が低ければ異常',
@@ -353,10 +347,10 @@ const CASES: readonly Case[] = [
     expected: 'UNKNOWN',
   },
   {
-    name: 'コスト効率: 運用コストの合計が0なら不明',
+    name: 'コスト効率: 運用コストの合計が0でも、判定できる（経済生産性は算出できないが、判定に使わない）',
     viewpointId: 'costEfficiency',
     values: { ...COST_BASE, robotCostYenPerHour: 0, laborCostYenPerHour: 0 },
-    expected: 'UNKNOWN',
+    expected: 'NORMAL',
   },
   {
     name: 'コスト効率: 入力が1つでも未取得なら不明',
@@ -610,7 +604,7 @@ describe('メトリクスの算出', () => {
     expect(durability.indicatorStatuses).not.toHaveProperty('status');
   });
 
-  it('コスト効率のMTBF・MTTR・稼働率・運用コストを算出する', () => {
+  it('コスト効率のMTBF・MTTR・稼働率・運用コスト（円/時間の合計）を算出する', () => {
     const result = evaluate('costEfficiency', {
       ...COST_BASE,
       failureCount: 2,
@@ -624,9 +618,61 @@ describe('メトリクスの算出', () => {
       mtbfHours: 5,
       mttrHours: 2,
       availabilityPercent: 71.428571,
-      operatingCostYen: 650,
+      operatingCostYen: 200,
       harvestRatePerHour: 120,
     });
+  });
+
+  it('運用コストは、4つの費用（円/時間）の合計で、稼働時間を掛けない', () => {
+    const shortHours = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 2 });
+    const longHours = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 20 });
+
+    expect(shortHours.metrics.operatingCostYen).toBe(50);
+    expect(longHours.metrics.operatingCostYen).toBe(50);
+  });
+
+  it('経済生産性は、（可販果率 × 収穫速度 × 稼働率）÷ 運用コスト（円/時間）で、参考として算出する', () => {
+    const result = evaluate('costEfficiency', {
+      ...COST_BASE,
+      damagedFruitCount: 12,
+      maintenanceCostYen: 30,
+      electricityCostYen: 20,
+    });
+
+    // 可販果率 90%・収穫速度 120 個/時間・稼働率 100%・運用コスト 100 円/時間
+    expect(result.metrics.economicProductivity).toBe(1.08);
+  });
+
+  it('経済生産性は、判定の指標に含まれず、結果の指標ごとの判定にも出ない', () => {
+    const result = evaluate('costEfficiency', COST_BASE);
+
+    expect(result.metrics.economicProductivity).toBe(2.4);
+    expect(result.indicatorStatuses).not.toHaveProperty('economicProductivity');
+  });
+
+  it('判断基準に経済生産性が残っていても（以前に保存した値）、無視して判定する', () => {
+    const defaults = getDefaultCriteria('costEfficiency');
+    const withStale = {
+      ...defaults,
+      criteria: [
+        ...defaults.criteria,
+        {
+          indicator: 'economicProductivity',
+          kind: 'LOWER' as const,
+          label: '経済生産性',
+          thresholds: { cautionBelow: 100, errorBelow: 90 },
+        },
+      ],
+    };
+
+    const result = evaluateHorizon({
+      definition: getViewpointDefinition('costEfficiency'),
+      measures: { values: COST_BASE, status: null },
+      criteria: withStale,
+    });
+
+    expect(result.status).toBe('NORMAL');
+    expect(result.indicatorStatuses).not.toHaveProperty('economicProductivity');
   });
 
   it('満足度の総合は、9観点の平均を小数第1位に丸める', () => {

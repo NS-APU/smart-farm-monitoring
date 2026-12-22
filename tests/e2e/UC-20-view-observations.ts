@@ -127,7 +127,7 @@ const NINE_CATEGORIES: readonly SeededObservation[] = [
   {
     equipmentId: ROBOT_ID,
     itemKey: 'maintenanceCostYen',
-    value: 1500,
+    value: 150,
     observedAt: hoursAgo(3),
     source: 'MANUAL',
   },
@@ -207,7 +207,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
       .toEqual([
         ['4スター'],
         ['2回'],
-        ['1,500円'],
+        ['150円/時間'],
         ['1回'],
         ['8分'],
         ['30,000lx'],

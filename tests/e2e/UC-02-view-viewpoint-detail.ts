@@ -629,9 +629,9 @@ const VIEWPOINT_CASES: readonly {
         metrics: [
           ['marketableFruitRatePercent', '98.7%', '正常'],
           ['averageSecondsPerFruit', '36.0秒/果実', '正常'],
-          ['availabilityPercent', '95.8%', '正常'],
-          ['economicProductivity', '0.00', '異常'],
-          ['operatingCostYen', '35400円', '—'],
+          ['availabilityPercent', '88.5%', '異常'],
+          ['economicProductivity', '0.05', '—'],
+          ['operatingCostYen', '1750円/時間', '—'],
         ],
       },
     ],

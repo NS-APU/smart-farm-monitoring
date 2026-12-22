@@ -71,7 +71,6 @@ const CRITERIA_BY_VIEWPOINT: Readonly<Record<ViewpointId, readonly Criterion[]>>
     lower('marketableFruitRatePercent', 90, 80),
     upper('averageSecondsPerFruit', 60, 120),
     lower('availabilityPercent', 95, 90),
-    lower('economicProductivity', 1.2, 1.0),
   ],
   safety: [upper('emergencyStopPerHour', 1, 5), upper('nearMissPerHour', 5, 20)],
   dataUtilization: [lower('dataCoveragePercent', 90, 70)],

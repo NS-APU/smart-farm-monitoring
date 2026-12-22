@@ -80,18 +80,8 @@ const EXPECTED = [
   },
   {
     id: 'costEfficiency',
-    judged: [
-      'marketableFruitRatePercent',
-      'averageSecondsPerFruit',
-      'availabilityPercent',
-      'economicProductivity',
-    ],
-    dashboard: [
-      'marketableFruitRatePercent',
-      'averageSecondsPerFruit',
-      'availabilityPercent',
-      'economicProductivity',
-    ],
+    judged: ['marketableFruitRatePercent', 'averageSecondsPerFruit', 'availabilityPercent'],
+    dashboard: ['marketableFruitRatePercent', 'averageSecondsPerFruit', 'availabilityPercent'],
     detail: [
       'marketableFruitRatePercent',
       'averageSecondsPerFruit',

@@ -22,7 +22,7 @@
 | 故障 | - | ロボットの機能が停止し、復旧の作業が必要になった出来事。復旧の作業が要らない軽微なエラーは、故障に数えない。手動入力の故障回数は、1つの出来事を1件として数える | [functional-specification.md](../10_design/functions/functional-specification.md) SC-06 |
 | 平均故障間隔 | MTBF | 故障から次の故障までの平均時間。ロボット運用の信頼性を示す指標 | [project-overview.md](./project-overview.md) |
 | 平均修復時間 | MTTR | 故障から復旧までにかかる平均時間。復旧のしやすさを示す指標 | [project-overview.md](./project-overview.md) |
-| 経済生産性 | EconomicProductivity | 運用コストに対する収穫の成果の比（無次元）。（収穫成功率 × 収穫速度 × 可用率）÷ 運用コスト。コスト効率の観点の判定に使う | [robot-health.md](../10_design/viewpoint/robot-health.md) |
+| 経済生産性 | EconomicProductivity | 運用コストに対する収穫の成果の比（無次元）。（収穫成功率 × 収穫速度 × 可用率）÷ 運用コスト。参考の指標で、コスト効率の観点の判定には使わない（運用コストは円/時間） | [robot-health.md](../10_design/viewpoint/robot-health.md) |
 | カラーユニバーサルデザイン | CUD | 色の見え方が異なる人（色覚の違い）にも、情報が正しく伝わるようにする設計。本システムでは、状態を、色・形・塗り方・文字で示す | [ui-design-guidelines.md](../10_design/functions/ui-design-guidelines.md) |
 | 形式定義 | FormatProfile | ファイル（ロボット・環境センサーのデータ）を共通形式の観測値に読み替える設定。版と状態（仮決め／確定）を持ち、取り込んだ観測値に、解釈に使った版を残す。画面では「解釈に使っている仕様」と呼ぶ | [architecture.md](../10_design/architecture/architecture.md) 5.2 |
 | 設計判断の記録 | ADR | 重要な技術選定・設計判断と、その理由を残した記録 | [documentation-guidelines.md](./documentation-guidelines.md) |
