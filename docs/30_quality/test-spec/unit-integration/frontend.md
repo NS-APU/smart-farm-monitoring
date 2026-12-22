@@ -110,6 +110,10 @@
 | U-api-client-026 | API クライアント > 版つき更新（SC-13-1。ETag と If-Match） | 304 でも、現在の版（ETag）を返す（応答の ETag がなければ、条件つきで送った前回の ETag） |
 | U-api-client-027 | API クライアント > 版つき更新（SC-13-1。ETag と If-Match） | ifMatch を指定すると、If-Match ヘッダーに付ける。指定しなければ付けない |
 | U-api-client-028 | API クライアント > 版つき更新（SC-13-1。ETag と If-Match） | 409 は、ApiError（CONFLICT）にする |
+| U-api-client-029 | API クライアント | エラー応答のコードが、画面の知らない値でも、INTERNAL_ERROR として扱う（メッセージは保つ） |
+| U-api-client-030 | API クライアント > セッションの更新（401） | 更新の応答に、画面の知らない権限が含まれていても、更新でき、既知の権限だけを保つ（ログアウトにならない） |
+| U-api-client-031 | セッションの保持（sessionStorage） | 保存済みのセッションに、画面の知らない権限が含まれていても、読み込め、既知の権限だけを保つ |
+| U-api-client-032 | エンドポイントの呼び出し | ログインの応答に、画面の知らない権限が含まれていても、ログインでき、既知の権限だけを保つ |
 
 ## `tests/unit/frontend/app-icons.test.ts`
 
