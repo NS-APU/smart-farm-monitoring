@@ -55,6 +55,7 @@ import {
   ManualEntryListResponseSchema,
   ManualEntrySaveResponseSchema,
   type ManualEntryInput,
+  type ManualEntrySaveOptions,
 } from '@smart-farm/shared/schemas/manual-entry';
 import {
   NotificationListResponseSchema,
@@ -175,18 +176,31 @@ export interface ManualEntryListParams {
   readonly cursor?: string;
 }
 
-export function createManualEntry(api: ApiClient, input: ManualEntryInput) {
+function manualEntryBody(input: ManualEntryInput, options: ManualEntrySaveOptions) {
+  return options.confirmOldObservedAt === true ? { ...input, confirmOldObservedAt: true } : input;
+}
+
+export function createManualEntry(
+  api: ApiClient,
+  input: ManualEntryInput,
+  options: ManualEntrySaveOptions = {},
+) {
   return api.request('/manual-entries', {
     method: 'POST',
-    body: input,
+    body: manualEntryBody(input, options),
     schema: ManualEntrySaveResponseSchema,
   });
 }
 
-export function updateManualEntry(api: ApiClient, entryId: string, input: ManualEntryInput) {
+export function updateManualEntry(
+  api: ApiClient,
+  entryId: string,
+  input: ManualEntryInput,
+  options: ManualEntrySaveOptions = {},
+) {
   return api.request(API_PATHS.manualEntry(entryId), {
     method: 'PUT',
-    body: input,
+    body: manualEntryBody(input, options),
     schema: ManualEntrySaveResponseSchema,
   });
 }

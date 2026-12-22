@@ -4,7 +4,7 @@
  * 画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅する。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
 import { UserListResponseSchema } from '@smart-farm/shared/schemas/auth';
 import { toUserId } from '@smart-farm/shared/schemas/common';
@@ -2055,6 +2055,15 @@ describe('取り込み（UC-15、UC-16）', () => {
       JSON.stringify({ timestamp: '2026-10-09T01:00:00Z', temperature }),
     );
   }
+
+  it('即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する', async () => {
+    const context = await withHttpFiles();
+    const runSource = vi.spyOn(context.container.ingestionService, 'runSource');
+
+    await send(context, 'POST', '/ingestion/robot/run');
+
+    expect(runSource).toHaveBeenCalledWith('robot', expect.objectContaining({ route: 'manual' }));
+  });
 
   it('即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400', async () => {
     const context = await withHttpFiles();

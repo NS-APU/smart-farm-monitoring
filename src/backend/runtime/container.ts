@@ -6,6 +6,7 @@
  * モック、Web Push のダミー、アプリ内の認証、操作できる時計を使う（AWS なしで E2E・負荷テストを動かす）。
  */
 
+import { randomBytes } from 'node:crypto';
 import { createAccessPolicy, type AccessPolicy } from '../application/auth/access-policy.ts';
 import { createAuthService, type AuthService } from '../application/auth/auth-service.ts';
 import { createNotificationRecipients } from '../application/access/notification-recipients.ts';
@@ -104,6 +105,7 @@ import { createDocumentClient } from '../infrastructure/dynamodb/client.ts';
 import { createDynamoRepositories } from '../infrastructure/dynamodb/dynamodb-repositories.ts';
 import { createJobLock } from '../infrastructure/dynamodb/job-lock.ts';
 import type { LoginFailurePolicy } from '../infrastructure/common/auth-policy.ts';
+import { deriveKey } from '../infrastructure/common/derive-key.ts';
 import { createLoginThrottle } from '../infrastructure/dynamodb/login-throttle.ts';
 import { createTables } from '../infrastructure/dynamodb/table-admin.ts';
 import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
@@ -300,17 +302,38 @@ export function dynamoClientOptions(dynamodb: DynamoDbConfig) {
   };
 }
 
+/** ログインの試行回数の制限の、接続元のハッシュの鍵に使う、用途のラベル（鍵の導出。ADR-0008）。 */
+const LOGIN_THROTTLE_KEY_LABEL = 'smart-farm/login-throttle/client-hash/v1';
+
+/**
+ * 接続元のハッシュの鍵。オリジンの秘密（API の Lambda が、Secrets Manager から読む。lambda.ts）から、用途のラベルで導く
+ * （複数の Lambda の実行環境で、同じ鍵になり、制限を共有する）。
+ * 秘密がないとき（ローカル・テスト）は、プロセスごとのランダムな鍵（メモリだけ）にする。この鍵は、複数のプロセスで食い違う
+ * ため、AWS の API の Lambda では、使わない（秘密の読み込みは、本番で必須。IaC は、非本番でも、設定する）。
+ */
+function loginThrottleHashKey(originVerifySecret: string | undefined): Buffer {
+  return originVerifySecret === undefined
+    ? randomBytes(32)
+    : deriveKey(originVerifySecret, LOGIN_THROTTLE_KEY_LABEL);
+}
+
 function buildDynamoStorage(
   dynamodb: DynamoDbConfig,
   clock: ClockPort,
   loginFailurePolicy: LoginFailurePolicy,
+  originVerifySecret: string | undefined,
 ): Storage {
   const options = dynamoClientOptions(dynamodb);
   const tables = { observations: dynamodb.observationsTable, main: dynamodb.mainTable };
   const client = createDocumentClient(options);
   return {
     repositories: createDynamoRepositories({ client, tables }),
-    loginThrottle: createLoginThrottle({ client, tables }, clock, loginFailurePolicy),
+    loginThrottle: createLoginThrottle(
+      { client, tables },
+      clock,
+      loginThrottleHashKey(originVerifySecret),
+      loginFailurePolicy,
+    ),
     jobLock: createJobLock({ client, tables }, clock),
     store: undefined,
     // AWS のテーブルは、IaC で作る。ローカルの接続先のときだけ、作る（すでにあれば、そのまま使う）
@@ -382,7 +405,12 @@ function buildAdapters(
   const storage =
     config.dynamodb === undefined
       ? buildLocalStorage(config, logger, clock)
-      : buildDynamoStorage(config.dynamodb, clock, config.loginFailurePolicy);
+      : buildDynamoStorage(
+          config.dynamodb,
+          clock,
+          config.loginFailurePolicy,
+          config.originVerifySecret,
+        );
   const { repositories, store, prepare } = storage;
 
   const faults = {
@@ -658,7 +686,7 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     audit: auditService,
     mode: config.federationMode,
     probe: (connection) =>
-      probeNgsiLd(connection, adapters.federationTransport, settings.federation.ioTimeoutMs),
+      probeNgsiLd(connection, adapters.federationTransport, settings.federation.testTimeoutMs),
   });
   const pushSubscriptionService = createPushSubscriptionService({
     subscriptions: repositories.pushSubscriptions,
