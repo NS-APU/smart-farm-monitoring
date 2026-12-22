@@ -714,10 +714,12 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
 | I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
 | I-dynamodb-adapter-034 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
-| I-dynamodb-adapter-035 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
-| I-dynamodb-adapter-036 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
-| I-dynamodb-adapter-037 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
-| I-dynamodb-adapter-038 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-035 | 取り込み（DynamoDB） | 取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合） |
+| I-dynamodb-adapter-036 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
+| I-dynamodb-adapter-037 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える |
+| I-dynamodb-adapter-038 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
+| I-dynamodb-adapter-039 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
+| I-dynamodb-adapter-040 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
