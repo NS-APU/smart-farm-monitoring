@@ -2585,7 +2585,8 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
       '推奨アクション',
     );
-    await expect(empty).toContainText('対応が必要な観点はありません');
+    await expect(empty).toHaveText(/^対応が必要な観点はありません/);
+    await expect(empty).toContainText('判定できていない観点');
     await expect(empty.locator('svg')).toBeVisible();
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty');
