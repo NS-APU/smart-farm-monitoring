@@ -17,6 +17,26 @@ describe('日本時間の日付・日時の変換', () => {
     expect(jstDateToIso('2026-13-45', 'start')).toBeNull();
   });
 
+  it('月に存在しない日付（2 月 31 日・4 月 31 日）は、次の月に繰り上げず、null', () => {
+    expect(jstDateToIso('2026-02-31', 'start')).toBeNull();
+    expect(jstDateToIso('2026-02-31', 'end')).toBeNull();
+    expect(jstDateToIso('2026-04-31', 'start')).toBeNull();
+    expect(jstDateToIso('2026-00-10', 'start')).toBeNull();
+    expect(jstDateToIso('2026-10-00', 'end')).toBeNull();
+  });
+
+  it('うるう日は、うるう年だけ有効（2026-02-29 は null・2028-02-29 は有効）', () => {
+    expect(jstDateToIso('2026-02-29', 'start')).toBeNull();
+    expect(jstDateToIso('2028-02-29', 'start')).toBe('2028-02-28T15:00:00.000Z');
+    expect(jstDateToIso('2028-02-29', 'end')).toBe('2028-02-29T14:59:59.999Z');
+  });
+
+  it('月末・年末の境目（終了は 23:59:59.999）は、そのまま UTC にする', () => {
+    expect(jstDateToIso('2026-10-31', 'end')).toBe('2026-10-31T14:59:59.999Z');
+    expect(jstDateToIso('2026-12-31', 'end')).toBe('2026-12-31T14:59:59.999Z');
+    expect(jstDateToIso('2026-01-01', 'start')).toBe('2025-12-31T15:00:00.000Z');
+  });
+
   it('日本時間の日時の入力を、UTC の日時にする。形式が不正・存在しない日時は null', () => {
     expect(jstDateTimeToIso('2026-10-09T12:34')).toBe('2026-10-09T03:34:00.000Z');
     expect(jstDateTimeToIso('2026-10-09 12:34')).toBeNull();
