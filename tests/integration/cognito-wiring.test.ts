@@ -128,7 +128,7 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(unkeyed).toBeUndefined();
   });
 
-  it('並列の失敗が、上限を超えても、制限する', async () => {
+  it('並列に失敗を記録しても、数え漏れず、記録のあとは制限する', async () => {
     const { throttle } = await throttleWithClock();
 
     await Promise.all(
