@@ -9,9 +9,9 @@
  * - 207 で、本文の errors（entityId）から、失敗した項目を特定できる → その項目だけを失敗（failedItems）にし、ほかは成功
  *   （特定できない・送っていない識別子のときは、要求の全体を失敗にする）
  * - 要求を分けて送る場合、途中の要求の全体が失敗したら、送信済みの要求の項目は成功のままにし、残りの項目だけを失敗（保留）にする
- * - 接続できない・時間切れ・408・429・5xx → FederationUnavailableError（保留。あとで再試行する）
+ * - 接続できない・時間切れ・証明書・暗号化（TLS）の失敗（運用で直る一時的な状態）・408・429・5xx → FederationUnavailableError（保留。あとで再試行する）
  * - 連携先が未設定・無効 → FederationUnavailableError（積んだ項目は、期限の判定のため、保留として扱う）
- * - そのほかの状態コード・207 の特定できないエラー・内部のアドレス・証明書・暗号化の失敗 → FederationRejectedError（失敗）
+ * - そのほかの状態コード・207 の特定できないエラー・内部のアドレス・大きすぎる応答 → FederationRejectedError（失敗）
  * 失敗のメッセージに、接続先・応答の本文・データを含めない。
  */
 
@@ -197,7 +197,10 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
         } catch (error) {
           if (
             error instanceof NgsiLdTransportError &&
-            (error.reason === 'UNREACHABLE' || error.reason === 'TIMEOUT')
+            (error.reason === 'UNREACHABLE' ||
+              error.reason === 'TIMEOUT' ||
+              error.reason === 'TLS' ||
+              error.reason === 'CERTIFICATE')
           ) {
             return { error: new FederationUnavailableError(error.message) };
           }

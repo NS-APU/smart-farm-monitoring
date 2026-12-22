@@ -338,15 +338,39 @@ describe('NGSI-LD のアダプタ（FederationPort）', () => {
     ['UNREACHABLE', FederationUnavailableError],
     ['TIMEOUT', FederationUnavailableError],
     ['ADDRESS_BLOCKED', FederationRejectedError],
-    ['TLS', FederationRejectedError],
-    ['CERTIFICATE', FederationRejectedError],
+    ['TLS', FederationUnavailableError],
+    ['CERTIFICATE', FederationUnavailableError],
     ['TOO_LARGE', FederationRejectedError],
-  ] as const)('送信の失敗 %s の扱い', async (reason, expected) => {
+  ] as const)('送信の失敗 %s の扱い（証明書・TLS の失敗は、保留）', async (reason, expected) => {
     const { port } = build(() => {
       throw new NgsiLdTransportError(reason);
     });
 
     await expect(port.send([item(SENSOR_OBSERVATIONS)])).rejects.toBeInstanceOf(expected);
+  });
+
+  it('途中の要求で、証明書・TLS の失敗が起きたら、送信済みの項目は成功のまま、残りの項目だけを保留にする', async () => {
+    let count = 0;
+    const { port } = build(() => {
+      count += 1;
+      if (count === 2) {
+        throw new NgsiLdTransportError('CERTIFICATE');
+      }
+      return { status: 204, body: '' };
+    });
+    const at = (minutes: number) =>
+      observation({
+        equipmentId: SENSOR_ID,
+        itemKey: 'temperatureCelsius',
+        value: 20,
+        observedAt: `2026-10-09T02:0${String(minutes)}:00.000Z`,
+      });
+
+    const result = await port.send([item([at(0)], 'item-1'), item([at(5)], 'item-2')]);
+
+    expect([...result.failedItems.entries()].map(([id, failure]) => [id, failure.outcome])).toEqual(
+      [['item-2', 'HELD']],
+    );
   });
 
   it('失敗の文言に、接続先・応答の本文・データを含めない', async () => {
