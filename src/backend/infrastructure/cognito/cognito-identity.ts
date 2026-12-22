@@ -256,7 +256,6 @@ export function createCognitoIdentity(deps: CognitoIdentityDeps): CognitoIdentit
         await throttle.recordFailure(clientKey);
         throw new AppError('UNAUTHENTICATED', LOGIN_FAILED_MESSAGE);
       }
-      await throttle.reset(clientKey);
       await users.save({ ...user, lastLoginAt: clock.now().toISOString() });
       return sessionOf(
         {
