@@ -87,6 +87,8 @@ export const PublicUserSchema = z.object({
   userName: z.string(),
   role: z.string(),
   lastLoginAt: IsoDateTimeSchema.optional(),
+  /** 更新の版。更新（`PUT /users/{userId}`）で、読み出したときの値を送り返す（同時の更新との競合の検出）。 */
+  version: z.number().int().min(0).optional(),
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 
@@ -111,6 +113,8 @@ export const UserUpdateRequestSchema = z.object({
   userName: UserNameSchema,
   password: PasswordSchema.optional(),
   role: RoleIdSchema,
+  /** 読み出したときの版（`PublicUser.version`）。記録の版と違えば、409。省略すると、サーバーが読んだ版で、更新する。 */
+  version: z.number().int().min(0).optional(),
 });
 export type UserUpdateRequest = z.infer<typeof UserUpdateRequestSchema>;
 
