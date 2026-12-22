@@ -2360,7 +2360,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 ### 概要
 
-手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`）で拒否し、何も保存しない。同じ入力に両方の項目があるときだけ比べる。
+手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`・`items.damagedFruitCount`）で拒否し、何も保存しない。同じ入力に、比べる値がすべてあるときだけ比べる。
 
 ### 詳細を持たないテスト
 
@@ -2372,6 +2372,9 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-cross-field-002 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 成功回数が試行回数と同じ・以下なら、保存できる（201） |
 | I-manual-entry-cross-field-003 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 片方だけの入力は、比べない（保存済みの値とも比べない） |
 | I-manual-entry-cross-field-004 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 修正でも、同じ制約で拒否する（400） |
+| I-manual-entry-cross-field-005 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数より大きい入力は、400（items.damagedFruitCount）で拒否し、保存しない |
+| I-manual-entry-cross-field-006 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数以下なら保存できる（201）。3 つがそろわない入力は、比べない |
+| I-manual-entry-cross-field-007 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 修正でも、同じ制約で拒否する（400） |
 
 ## `tests/integration/manual-entry-deferred-evaluation.test.ts`
 
@@ -2412,6 +2415,30 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-list-facility-002 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ロボット・センサーを指定すると、その設備の入力だけ |
 | I-manual-entry-list-facility-003 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ハウスの指定は、カテゴリ・キーワードの絞り込みと、あわせて使える |
 | I-manual-entry-list-facility-004 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | 設備の指定がなければ、全設備の入力 |
+
+## `tests/integration/manual-entry-old-observed-at.test.ts`
+
+### 概要
+
+古い計測日時（現在から 90 日より前）の、確認つき保存の結合テスト（POST・PUT /manual-entries）。確認済みの指定（`confirmOldObservedAt: true`）がなければ、428（`OLD_OBSERVED_AT_UNCONFIRMED`）で拒否し、何も保存しない。指定は、保存・監査のデータに残さない。修正で、計測日時を変えなければ、再確認を求めない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-old-observed-at-001 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定がなければ、428（OLD_OBSERVED_AT_UNCONFIRMED）で拒否し、保存しない |
+| I-manual-entry-old-observed-at-002 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が false でも、拒否する（428） |
+| I-manual-entry-old-observed-at-003 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定（confirmOldObservedAt: true）があれば、保存できる（201）。指定は、保存した入力・監査に残さない |
+| I-manual-entry-old-observed-at-004 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 境界: ちょうど 90 日前は、確認なしで保存できる。90 日より 1 ミリ秒でも前は、拒否する |
+| I-manual-entry-old-observed-at-005 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 90 日以内の日時は、確認なしで保存できる（201） |
+| I-manual-entry-old-observed-at-006 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が、真偽値でなければ、400 |
+| I-manual-entry-old-observed-at-007 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 入力の誤り（400）は、古い日時の確認より先に返す。確認済みの指定があっても、誤りは保存しない |
+| I-manual-entry-old-observed-at-008 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を古い日時に変える修正は、確認済みの指定がなければ、428 で拒否し、元の入力のまま |
+| I-manual-entry-old-observed-at-009 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 確認済みの指定があれば、古い日時に変える修正を保存できる（200） |
+| I-manual-entry-old-observed-at-010 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を変えない修正は、すでに古い入力でも、再確認を求めない（200） |
+| I-manual-entry-old-observed-at-011 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 同じ時刻の別の表記（ミリ秒なし）は、計測日時を変えていないものとして扱う |
 
 ## `tests/integration/manual-entry-usage.test.ts`
 

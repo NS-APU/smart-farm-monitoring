@@ -250,6 +250,8 @@ describe.each(['sync', 'deferred'] as const)(
       const saved = await context.container.manualEntryService.create(
         harvestInput(new Date(TEST_NOW.getTime() - 100 * DAY_MS).toISOString()),
         ACTOR,
+        undefined,
+        { confirmOldObservedAt: true },
       );
 
       expect(saved.usage).toEqual([
