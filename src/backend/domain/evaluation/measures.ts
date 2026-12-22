@@ -10,6 +10,8 @@
  *   手動入力は使わない（別のカウンターがつながり、増分が壊れるため）。自動がなければ、手動だけを使う（手動のみの運用）。両方とも保持する（削除しない）。
  *   取得元は、評価の期間（短期 24 時間・長期の各期間）ごと、設備・項目ごとに決める（期間によって、取得元が変わりうる。例: 24 時間は自動なし→手動、
  *   7 日は自動あり→自動）。期間の直前の値（基準）も、選んだ取得元の値だけから選ぶ
+ * - 平均（AVERAGE。操作ステップ数・操作時間。1 回の作業あたり。D-22）: 期間内に、その項目が入力された件数での平均（短期・長期とも）。
+ *   `sumKey` のある項目は、期間内の合計も、別の値として持つ（操作エラー率は、合計どうしの比にするため）
  * - 状態値（LEVEL）: 短期は最新値、長期は平均。ステータス: 短期は最新、長期は最も悪いカテゴリ
  * - 最新の値で評価する短期（収穫速度・環境適応性。`latest`）: 累積の項目は、増分ではなく、同じ記録（同じ設備・同じ計測日時）の最新の累積値
  *   （ADR-0028 の D-1）
@@ -377,7 +379,7 @@ function averageOfLatestPerEntrant(points: readonly Point[]): number | undefined
 }
 
 function aggregateNumericItem(
-  aggregation: 'TOTAL' | 'LEVEL' | 'RATING',
+  aggregation: 'TOTAL' | 'LEVEL' | 'AVERAGE' | 'RATING',
   horizon: Horizon,
   points: readonly Point[],
 ): number | undefined {
@@ -396,6 +398,17 @@ function aggregateNumericItem(
   }
   const total = numeric.reduce((sum, point) => sum + point.value, 0);
   return normalizeMetric(aggregation === 'TOTAL' ? total : total / numeric.length);
+}
+
+/** 期間内の入力の値の合計（AVERAGE の項目の `sumKey`）。数値でない値は数えない（平均と同じ点だけを足す）。 */
+function sumOfNumericPoints(points: readonly Point[]): number {
+  let total = 0;
+  for (const { observation } of points) {
+    if (typeof observation.value === 'number') {
+      total += observation.value;
+    }
+  }
+  return normalizeMetric(total);
 }
 
 /**
@@ -697,6 +710,9 @@ export function aggregateMeasures(input: AggregationInput): Measures {
         : aggregateNumericItem(definition.aggregation, input.horizon, points);
     if (aggregated !== undefined) {
       values[itemKey] = aggregated;
+      if (definition.aggregation === 'AVERAGE' && definition.sumKey !== undefined) {
+        values[definition.sumKey] = sumOfNumericPoints(points);
+      }
       if (input.latest !== undefined && definition.aggregation === 'LEVEL') {
         latestObservedMs[itemKey] = points.reduce(
           (newest, { observedMs }) => Math.max(newest, observedMs),

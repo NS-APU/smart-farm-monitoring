@@ -2251,3 +2251,20 @@ describe('データ入力: カテゴリ「すべて」（一括入力）', () =>
     expect(sections()).toHaveLength(7);
   });
 });
+
+describe('データ入力: 1 回の作業あたりの項目（操作情報）', () => {
+  it('操作情報の操作ステップ数・操作時間は、1 回の作業あたりの値を入力することを、入力欄の説明に示す（操作エラー数・ほかの項目には示さない）', async () => {
+    renderApp('/data-entry');
+    await screen.findByRole('button', { name: '保存する' });
+    fireEvent.change(field('対象の設備'), { target: { value: 'ROBOT-01' } });
+    fireEvent.change(field('カテゴリ'), { target: { value: 'OPERABILITY' } });
+
+    const items = screen.getByTestId('entry-items');
+    const note = '1 回の作業（収穫の開始から終了まで）あたりの値を入力';
+    expect(within(items).getByText(`0以上の数値。${note}`)).toBeDefined();
+    expect(within(items).getByText(`0以上の整数。${note}`)).toBeDefined();
+    // 操作エラー数は、期間の合計。説明に添えない
+    expect(within(items).getAllByText(/あたりの値を入力/)).toHaveLength(2);
+    expect(within(items).getByText('0以上の整数')).toBeDefined();
+  });
+});

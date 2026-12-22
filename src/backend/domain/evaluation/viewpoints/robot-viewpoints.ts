@@ -4,6 +4,7 @@
  * 閾値は、昨年度の評価部隊が調査し、一般論から推定した値。式は、構想時の定義を採用した暫定の定義（Q-007）。
  */
 
+import { OPERATION_STEP_SUM_KEY } from '@smart-farm/shared/constants/items';
 import { defineViewpoint } from '../definition.ts';
 import { divideOrNull, normalizeMetric, percentOrNull } from '../numbers.ts';
 import {
@@ -94,14 +95,15 @@ export const operability = defineViewpoint({
   ],
   attentionAction: '操作の手順や設定を見直し、ミスしやすい操作がないか確認してください',
   computeMetrics(values) {
-    const operation = pickAll(values, ['operationStepCount', 'operationErrorCount']);
+    // 操作ステップ数・操作時間は、1 回の作業あたりの平均。操作エラー率は、期間内の合計どうしの比（操作エラー数の合計 ÷ 操作ステップ数の合計）
+    const operation = pickAll(values, [OPERATION_STEP_SUM_KEY, 'operationErrorCount']);
     let errorRate: number | null = null;
     if (operation !== null) {
-      // 操作ステップ数が 0 の場合のみ、操作エラー率は 0%（evaluation.md 4章の例外）
+      // 操作ステップ数の合計が 0 の場合のみ、操作エラー率は 0%（evaluation.md 4章の例外）
       errorRate =
-        operation.operationStepCount === 0
+        operation[OPERATION_STEP_SUM_KEY] === 0
           ? 0
-          : percentOrNull(operation.operationErrorCount, operation.operationStepCount);
+          : percentOrNull(operation.operationErrorCount, operation[OPERATION_STEP_SUM_KEY]);
     }
     return {
       ...passThrough(values, ['operationStepCount', 'operationMinutes']),

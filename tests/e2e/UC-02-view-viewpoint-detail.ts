@@ -583,8 +583,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'NORMAL',
         status: '正常',
         metrics: [
-          ['operationStepCount', '4回', '正常'],
-          ['operationMinutes', '8.0分', '正常'],
+          ['operationStepCount', '4.0回/作業', '正常'],
+          ['operationMinutes', '8.0分/作業', '正常'],
           ['operationErrorRatePercent', '0.0%', '正常'],
         ],
       },
@@ -592,8 +592,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'CAUTION',
         status: '注意',
         metrics: [
-          ['operationStepCount', '7回', '注意'],
-          ['operationMinutes', '15.0分', '注意'],
+          ['operationStepCount', '7.0回/作業', '注意'],
+          ['operationMinutes', '15.0分/作業', '注意'],
           ['operationErrorRatePercent', '14.3%', '注意'],
         ],
       },
@@ -601,8 +601,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'ERROR',
         status: '異常',
         metrics: [
-          ['operationStepCount', '12回', '異常'],
-          ['operationMinutes', '35.0分', '異常'],
+          ['operationStepCount', '12.0回/作業', '異常'],
+          ['operationMinutes', '35.0分/作業', '異常'],
           ['operationErrorRatePercent', '41.7%', '異常'],
         ],
       },
