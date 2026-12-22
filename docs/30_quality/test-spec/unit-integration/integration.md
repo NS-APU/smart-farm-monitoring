@@ -1464,6 +1464,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | I-federation-settings-api-010 | POST /federation/test | 接続先が未設定なら、その旨を返す |
 | I-federation-settings-api-011 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
 | I-federation-settings-api-012 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
+| I-federation-settings-api-013 | POST /federation/test | 確認の通信のタイムアウトは、画面の上限（20 秒）より短い |
 
 ## `tests/integration/hosted-file-server.test.ts`
 
@@ -1678,6 +1679,8 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-026 | ファイルの大きさの上限 | 上限を超えるファイルは、読まずに失敗として扱い、通知する。上限以下のファイルは取り込む |
 | I-ingestion-reliability-027 | 複数の取り込み元の失敗 | 複数の取り込み元で想定外のエラーが起きたら、すべてをまとめて（AggregateError）呼び出し元へ伝える |
 | I-ingestion-reliability-028 | 複数の取り込み元の失敗 | 設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる |
+| I-ingestion-reliability-029 | 外部通信のタイムアウト | 手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す |
+| I-ingestion-reliability-030 | 外部通信のタイムアウト | 手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る |
 
 ## `tests/integration/ingestion-source-file.test.ts`
 
@@ -2228,6 +2231,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-192 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
 | I-management-api-193 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
 | I-management-api-194 | 取り込み（UC-15、UC-16） | 即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400 |
+| I-management-api-195 | 取り込み（UC-15、UC-16） | 即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する |
 
 | ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
