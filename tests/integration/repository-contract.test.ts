@@ -2134,6 +2134,35 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect((await repositories.users.get(toUserId('legacy')))?.mustChangePassword).toBeUndefined();
   });
 
+  it('ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない', async () => {
+    const { repositories } = create();
+    const base = {
+      userId: toUserId('login-user'),
+      userName: 'u',
+      role: 'worker',
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+      mustChangePassword: true,
+    } as const;
+    await repositories.users.save(base);
+
+    await repositories.users.recordLogin(base.userId, '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(base.userId)).toEqual({
+      ...base,
+      lastLoginAt: '2026-10-10T01:02:03.000Z',
+    });
+  });
+
+  it('ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない）', async () => {
+    const { repositories } = create();
+
+    await repositories.users.recordLogin(toUserId('missing-user'), '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(toUserId('missing-user'))).toBeUndefined();
+    expect(await repositories.users.list()).toEqual([]);
+  });
+
   it('閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す', async () => {
     const { repositories } = create();
     const record = (facilityId: string, userIds: string[]) => ({

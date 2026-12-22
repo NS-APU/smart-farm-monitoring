@@ -448,6 +448,11 @@ export interface UserRepository {
   get(userId: UserId): Promise<UserRecord | undefined>;
   list(): Promise<UserRecord[]>;
   save(user: UserRecord): Promise<void>;
+  /**
+   * ログインの成功を記録する（lastLoginAt だけを更新する部分更新）。ほかの項目は変えない（同時に変更されたロールなどを
+   * 古い値に戻さない）。ユーザーが存在しないときは、何も作らない（削除済みのユーザーを復活させない）。
+   */
+  recordLogin(userId: UserId, lastLoginAt: string): Promise<void>;
   delete(userId: UserId): Promise<void>;
 }
 
