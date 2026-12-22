@@ -283,7 +283,10 @@ export const durability = defineViewpoint({
   ],
   attentionAction: '故障の傾向を確認し、保守を判断してください',
   computeMetrics(values) {
-    const mtbf = mtbfHours(values);
+    // 稼働時間が 0 で、故障も 0 回の場合は、MTBF を算出できない（「不明」。コスト効率と同じ。robot-health.md 7章）。止まっているだけのロボットを、異常にしない。
+    // 稼働時間が 0 でも、故障が 1 回以上あれば、MTBF は 0 時間（異常）のまま（記録された故障を、見逃さない）
+    const mtbf =
+      values.operatingHours === 0 && values.failureCount === 0 ? null : mtbfHours(values);
     const mttr = mttrHours(values);
     return {
       mtbfHours: mtbf,
