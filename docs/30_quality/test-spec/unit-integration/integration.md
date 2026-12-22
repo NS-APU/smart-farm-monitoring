@@ -1010,7 +1010,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 3。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。                                                          |
 | I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない                                               | 前提: センサーの温度 30。1回目の評価で通知 3件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 3件のまま。                                                                                                                                                                                               |
 | I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る                                   | 前提: 温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 2。`status: 'ERROR'` かつ環境適応性の通知が 2件（ハウス・センサー）。                                                                                                                                                                                                     |
-| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）                   | 前提: 観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。                                                                                                                                                                                                                                                                                    |
+| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする | 前提: 設備を、評価時刻に登録し直後とする。観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。 |
 | I-evaluation-notification-012 | 状態の変化を記録し、評価結果（派生データ）を連携キューに積む                         | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価後に、`evaluations.getLastStatusChange(センサー, 'environmentalAdaptability')` と、`federation.listDue(TEST_NOW + 1秒, 1000)` を取得。期待: 状態の変化が `status: 'CAUTION'`・`changedAt` が TEST_NOW。キューの全項目が `targetType: 'EVALUATION'`。件数が 18。`targetRef` が `SENSOR-T1#environmentalAdaptability` の項目の `payload` が `status: 'CAUTION'` を含む。 |
 
 #### 通知の一覧・既読（UC-05, UC-22）
@@ -1123,6 +1123,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-085 | 通知の経過・回復日時（ADR-0019 の D-42） | 注意 → 異常 の通知: 注意の通知の経過に、異常への変化が入る。どちらも、未回復 |
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
 | I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
+| I-evaluation-notification-088 | 登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する | 前提: 設備は、評価時刻より前に登録済み（作成日時は 10/01）。観測値を保存しない。操作: 評価。期待: `notificationsCreated` が 1。通知は、ハウスのデータ活用度合い（ステータス ERROR）だけ。 |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
@@ -1160,6 +1161,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-per-equipment-022 | データ連携率のスロットは、設備ごとの基準 | データ連携率のスロットは、設備ごとの「古い」の基準。評価・詳細・推移の全データ数が一致する |
 | I-evaluation-per-equipment-023 | データ連携率のスロットは、設備ごとの基準 | 自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する） |
 | I-evaluation-per-equipment-024 | データ連携率のスロットは、設備ごとの基準 | 配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ |
+| I-evaluation-per-equipment-027 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 観測値が 1 件もなくても、登録から基準の長さが経っていれば、取得数 0 で算出する。評価・詳細・推移の全データ数が一致する（登録は 60 分前: ロボット 20 個 + センサー 4 個 + 手動 1 個。ステータスは異常） |
+| I-evaluation-per-equipment-028 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 登録から基準の長さが経っていなければ、観測値がなくても、不明のまま（登録直後の誤通知を避ける。登録は 2 分前） |
 | I-evaluation-per-equipment-025 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 前提: センサー 2 つ（ID は A が先・作成日時は Z が先。作成日時の遅い A を先に登録）、A=31℃・Z=30℃（ともに注意）。期待: ハウスの環境適応性は、Z の値（30℃）で、診断メッセージと設備名（worstEquipmentName）も Z |
 | I-evaluation-per-equipment-026 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 作成日時が同じなら、ID の昇順で先頭のセンサー（登録は、ID の遅い方が先） |
 

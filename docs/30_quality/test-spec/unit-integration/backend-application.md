@@ -63,7 +63,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 
 ### 概要
 
-データ連携率を数える設備と、スロットの長さ（`coverageEquipmentOf`）の単体テスト。
+データ連携率を数える設備と、スロットの長さ・登録日時（`coverageEquipmentOf`）、手動入力を数え始める下限（`coverageManualSinceOf`）の単体テスト。
 
 ### 詳細を持たないテスト
 
@@ -78,6 +78,10 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-coverage-equipment-005 | coverageEquipmentOf | 配下の設備がすべて無効のハウスは、空 |
 | U-coverage-equipment-006 | coverageEquipmentOf | 設備を直接選んだときは、その設備だけ。無効なら空 |
 | U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは、空 |
+| U-coverage-equipment-008 | coverageEquipmentOf: 設備の登録日時 | 設備の作成日時を、登録日時として持たせる（設備ごとに別の日時） |
+| U-coverage-equipment-009 | coverageManualSinceOf: 手動入力を数え始める下限 | ハウスは、ハウス自身と配下の設備のうち、最も早い登録日時 |
+| U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
+| U-coverage-equipment-011 | coverageManualSinceOf: 手動入力を数え始める下限 | 設備を直接選んだときは、その設備の登録日時 |
 
 ## `tests/unit/backend/application/equipment-deletion-service.test.ts`
 
