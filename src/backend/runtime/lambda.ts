@@ -47,7 +47,8 @@ export function createLambdaHandler(
       config.originVerifyArn === undefined
         ? undefined
         : await readOriginSecret(config.originVerifyArn);
-    const container = build(config);
+    // 秘密は、ログインの回数の制限の、接続元のハッシュの鍵（秘密から導く）にも使う（container.ts）
+    const container = build({ ...config, originVerifySecret });
     await container.initialize();
     return handle(createApp({ ...container, originVerifySecret }));
   }
