@@ -7,6 +7,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { AuthenticatedUser } from '@smart-farm/shared/schemas/auth';
 import { createApiClient, type ApiClient, type SessionAccess } from '../api/client.ts';
+import { clearBrowserResubscribeMarker } from '../push/push-resubscribe.ts';
 import {
   changePassword as changePasswordRequest,
   login as loginRequest,
@@ -89,6 +90,8 @@ export function AuthProvider(props: AuthProviderProps): ReactNode {
         } catch {
           // サーバーへ届かなくても、この端末のセッションは破棄する
         }
+        // 再購読が必要な印は、端末で 1 つで、利用者に紐づかない。別の利用者へ引き継がない
+        await clearBrowserResubscribeMarker();
         session.clear();
         setSessionExpired(false);
         setUser(null);
