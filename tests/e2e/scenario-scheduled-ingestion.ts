@@ -30,6 +30,7 @@ import {
   sensorJson,
   setEquipmentInterval,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
 import { federationRows, logRows, sourceCard } from './support/ingestion.ts';
@@ -126,7 +127,7 @@ test.describe('シナリオ: 取り込みの設定にもとづく定期の取り
     // UC-09・UC-10: 新しいセンサーのデータ（異常な温度）が置かれ、センサーの取得間隔（5分）が来ると、取り込まれる。
     // 計測日時は、固定した時刻（ファイルの日時の基準）の 50 分後。取り込み（置いてから 6 分後。時計は 52 分）では、すでに過去で、
     // 最後の画面の確認（時計は 62 分）でも、「現在」の最新の値の古さの上限（15 分）の内
-    const unreadBefore = Number(await unreadBadge(b.page).textContent());
+    const unreadBefore = await unreadBadgeCount(b.page);
     const robotLogsBefore = await logCount(request, 'robot');
     await placeFile(
       request,

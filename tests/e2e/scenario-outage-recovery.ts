@@ -37,6 +37,7 @@ import {
   sensorJson,
   setMock,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { placeFile, setFileServerMode } from './support/http-files.ts';
 import { federationRows, logRows, runNow, testEquipmentConnection } from './support/ingestion.ts';
@@ -46,8 +47,7 @@ import { shot } from './support/viewpoint-scenarios.ts';
 
 const queueCount = (page: Page, status: string) =>
   page.getByTestId(`queue-${status}`).locator('strong');
-const unreadOf = async (page: Page): Promise<number> =>
-  Number(await unreadBadge(page).textContent());
+const unreadOf = async (page: Page): Promise<number> => unreadBadgeCount(page);
 
 test.describe('シナリオ: ファイルサーバー・農業情報基盤の停止と復旧（UC-23 → UC-09・10 → UC-11 → UC-24 → UC-22・05 → UC-16 → UC-01 → UC-15・08 → UC-11・16 → UC-22）', () => {
   test('Aだけが Web Push を有効にし、センサーの異常と取り込みの失敗が、Aの端末にだけ配信される。Bが状況を確認して復旧させ、連携の保留がすべて送られる。既読は、利用者ごと', async ({
