@@ -700,23 +700,24 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-018 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、同じカウンターへの同時のトランザクションの競合でも、エラーにならず、すべて既読にする。件数・カウンターが合う |
 | I-dynamodb-adapter-019 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、通知ごとではなく、まとめて書く（トランザクションの数が、通知の件数より、ずっと少ない） |
 | I-dynamodb-adapter-020 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一時的な競合は、再試行して、既読にする（1 件の既読・一括既読）。競合が続くときは、エラーにする |
-| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
-| I-dynamodb-adapter-022 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
-| I-dynamodb-adapter-023 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
-| I-dynamodb-adapter-024 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
-| I-dynamodb-adapter-025 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
-| I-dynamodb-adapter-026 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
-| I-dynamodb-adapter-027 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
-| I-dynamodb-adapter-028 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
-| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
-| I-dynamodb-adapter-030 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
-| I-dynamodb-adapter-031 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
-| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
-| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
-| I-dynamodb-adapter-034 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
-| I-dynamodb-adapter-035 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
-| I-dynamodb-adapter-036 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
-| I-dynamodb-adapter-037 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 通知の追加は、一時的な競合を再試行して追加する（カウンターは 1 件分だけ）。競合が続くときは、エラーにして、何も書かない |
+| I-dynamodb-adapter-022 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
+| I-dynamodb-adapter-023 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
+| I-dynamodb-adapter-024 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
+| I-dynamodb-adapter-025 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
+| I-dynamodb-adapter-026 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
+| I-dynamodb-adapter-027 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
+| I-dynamodb-adapter-028 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
+| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
+| I-dynamodb-adapter-030 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
+| I-dynamodb-adapter-031 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
+| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
+| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
+| I-dynamodb-adapter-034 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
+| I-dynamodb-adapter-035 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
+| I-dynamodb-adapter-036 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
+| I-dynamodb-adapter-037 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
+| I-dynamodb-adapter-038 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
