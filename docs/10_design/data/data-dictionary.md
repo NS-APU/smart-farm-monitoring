@@ -144,6 +144,8 @@
 | 果実損傷率 | `damagedFruitRatePercent` | % | 収穫精度 |
 | 平均処理時間 | `averageSecondsPerFruit` | 秒/果実 | 収穫速度、コスト効率 |
 | 走行停止率 | `travelStoppedRatePercent` | % | 収穫速度 |
+| 操作ステップ数 | `operationStepCount` | 回/作業（小数第 1 位。評価の期間の値は 1 回の作業あたりの平均。入力の単位は 5.2 のとおり、回） | 操作性 |
+| 操作時間 | `operationMinutes` | 分/作業（小数第 1 位。評価の期間の値は 1 回の作業あたりの平均。入力の単位は 5.2 のとおり、分） | 操作性 |
 | 操作エラー率 | `operationErrorRatePercent` | % | 操作性 |
 | 平均修復時間（MTTR） | `mttrHours` | 時間 | メンテナンス性、耐久性、コスト効率 |
 | 平均故障間隔（MTBF） | `mtbfHours` | 時間 | 耐久性、コスト効率 |
