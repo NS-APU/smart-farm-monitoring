@@ -45,7 +45,12 @@ const BASE_VALUES: Readonly<Record<ViewpointId, Readonly<Record<string, number>>
     illuminanceLux: 30000,
     co2Ppm: 900,
   },
-  operability: { operationMinutes: 9, operationStepCount: 4, operationErrorCount: 1 },
+  operability: {
+    operationMinutes: 9,
+    operationStepCount: 4,
+    operationStepCountSum: 4,
+    operationErrorCount: 1,
+  },
   maintainability: { failureCount: 2, recoveryMinutes: 300 },
   costEfficiency: {
     harvestCount: 120,

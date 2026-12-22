@@ -54,7 +54,13 @@ const ACCURACY_BASE = {
   missedFruitCount: 5,
 };
 const SPEED_BASE = { harvestOperatingHours: 1, travelStoppedHours: 0.04, harvestCount: 100 };
-const OPERABILITY_BASE = { operationMinutes: 9, operationStepCount: 4, operationErrorCount: 0 };
+// 操作ステップ数は 1 作業あたりの平均、操作ステップ数の合計は、期間内の合計（1 件の入力なら、同じ値）
+const OPERABILITY_BASE = {
+  operationMinutes: 9,
+  operationStepCount: 4,
+  operationStepCountSum: 4,
+  operationErrorCount: 0,
+};
 const MAINTAINABILITY_BASE = { failureCount: 2, recoveryMinutes: 0 };
 const COST_BASE = {
   harvestCount: 120,
@@ -249,13 +255,18 @@ const CASES: readonly Case[] = [
   {
     name: '操作性: 操作ステップ数が0のとき、操作エラー率は0%で正常',
     viewpointId: 'operability',
-    values: { operationMinutes: 0, operationStepCount: 0, operationErrorCount: 0 },
+    values: {
+      operationMinutes: 0,
+      operationStepCount: 0,
+      operationStepCountSum: 0,
+      operationErrorCount: 0,
+    },
     expected: 'NORMAL',
   },
   {
     name: '操作性: 操作ステップ数が5回ちょうどなら注意',
     viewpointId: 'operability',
-    values: { ...OPERABILITY_BASE, operationStepCount: 5 },
+    values: { ...OPERABILITY_BASE, operationStepCount: 5, operationStepCountSum: 5 },
     expected: 'CAUTION',
   },
   {
@@ -267,13 +278,29 @@ const CASES: readonly Case[] = [
   {
     name: '操作性: 操作エラー率が30%以上なら異常',
     viewpointId: 'operability',
-    values: { operationMinutes: 1, operationStepCount: 9, operationErrorCount: 3 },
+    values: {
+      operationMinutes: 1,
+      operationStepCount: 9,
+      operationStepCountSum: 9,
+      operationErrorCount: 3,
+    },
+    expected: 'ERROR',
+  },
+  {
+    name: '操作性: 1 作業あたりの平均が基準未満でも、操作エラー率は、合計どうしの比で判定する（平均 6 回・エラー合計 6 回 ÷ 合計 18 回 = 33.3% で異常）',
+    viewpointId: 'operability',
+    values: {
+      operationMinutes: 9,
+      operationStepCount: 6,
+      operationStepCountSum: 18,
+      operationErrorCount: 6,
+    },
     expected: 'ERROR',
   },
   {
     name: '操作性: 操作時間が未取得なら不明',
     viewpointId: 'operability',
-    values: { operationStepCount: 1, operationErrorCount: 0 },
+    values: { operationStepCount: 1, operationStepCountSum: 1, operationErrorCount: 0 },
     expected: 'UNKNOWN',
   },
   // メンテナンス性（MTTR は分から時間へ換算）
