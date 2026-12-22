@@ -36,6 +36,7 @@ export function createMockFederation(options: {
         throw new FederationRejectedError('農業情報基盤がデータを受け付けませんでした');
       }
       received.push(...items);
+      return { failedItems: new Map() };
     },
     received: () => received,
     reset() {

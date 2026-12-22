@@ -21,7 +21,7 @@ import {
 } from '../../../../src/backend/infrastructure/http/ngsi-ld-federation.ts';
 import type { FederationItem } from '../../../../src/shared/schemas/ingestion.ts';
 import type { Observation } from '../../../../src/shared/schemas/observation.ts';
-import { equipmentSet, observation, SENSOR_ID } from '../../../support/builders.ts';
+import { equipmentSet, observation, ROBOT_ID, SENSOR_ID } from '../../../support/builders.ts';
 
 const CONNECTION: FederationConnection = {
   endpoint: { protocol: 'HTTPS', host: 'platform.example.test', basePath: '/api/orion/ngsi-ld/v1' },
@@ -175,7 +175,9 @@ describe('NGSI-LD のアダプタ（FederationPort）', () => {
   it.each([200, 201, 204])('状態コード %s は、成功', async (status) => {
     const { port } = build(() => ({ status, body: '' }));
 
-    await expect(port.send([item(SENSOR_OBSERVATIONS)])).resolves.toBeUndefined();
+    await expect(port.send([item(SENSOR_OBSERVATIONS)])).resolves.toEqual({
+      failedItems: new Map(),
+    });
   });
 
   it('207 で、エラーがなければ成功。エラーがあれば、失敗（受け付けなかった）にする', async () => {
@@ -185,9 +187,128 @@ describe('NGSI-LD のアダプタ（FederationPort）', () => {
       body: '{"success":[],"errors":[{"entityId":"a","error":{"title":"Bad"}}]}',
     }));
 
-    await expect(ok.port.send([item(SENSOR_OBSERVATIONS)])).resolves.toBeUndefined();
+    await expect(ok.port.send([item(SENSOR_OBSERVATIONS)])).resolves.toEqual({
+      failedItems: new Map(),
+    });
     await expect(failed.port.send([item(SENSOR_OBSERVATIONS)])).rejects.toBeInstanceOf(
       FederationRejectedError,
+    );
+  });
+
+  describe('207 で、一部のエンティティだけが失敗したとき', () => {
+    const SENSOR_ENTITY = `urn:ngsi-ld:IndoorEnvironmentObserved:${SENSOR_ID}`;
+    const robotItem = () =>
+      item(
+        [observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 10 })],
+        'item-robot',
+      );
+    const sensorItem = () => item(SENSOR_OBSERVATIONS, 'item-sensor');
+    const partial = (entityId: unknown) => () => ({
+      status: 207,
+      body: JSON.stringify({ success: [], errors: [{ entityId, error: { title: 'Bad' } }] }),
+    });
+
+    it('失敗した識別子の項目だけを失敗にし、ほかの項目は成功にする', async () => {
+      const { port } = build(partial(SENSOR_ENTITY));
+
+      const result = await port.send([sensorItem(), robotItem()]);
+
+      expect([...result.failedItems.keys()]).toEqual(['item-sensor']);
+      expect(result.failedItems.get('item-sensor')?.outcome).toBe('FAILED');
+    });
+
+    it('失敗の文言に、識別子・応答の本文を含めない', async () => {
+      const { port } = build(partial(SENSOR_ENTITY));
+
+      const result = await port.send([sensorItem(), robotItem()]);
+
+      const message = result.failedItems.get('item-sensor')?.message ?? '';
+      expect(message).toContain('207');
+      expect(message).not.toContain(SENSOR_ID);
+      expect(message).not.toContain('Bad');
+    });
+
+    it('1 つの項目の複数のエンティティの一部が失敗しても、その項目を失敗にする', async () => {
+      const { port } = build(partial(SENSOR_ENTITY));
+      const both = item(
+        [
+          ...SENSOR_OBSERVATIONS,
+          observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 10 }),
+        ],
+        'item-both',
+      );
+
+      const result = await port.send([both]);
+
+      expect([...result.failedItems.keys()]).toEqual(['item-both']);
+    });
+
+    it.each([
+      ['識別子が文字列でない', partial(42)],
+      ['識別子がない', () => ({ status: 207, body: '{"errors":[{"error":{"title":"Bad"}}]}' })],
+      ['送っていない識別子', partial('urn:ngsi-ld:Other:unknown')],
+    ])(
+      '%s ときは、安全側で、全体を失敗（FederationRejectedError）にする',
+      async (_name, respond) => {
+        const { port } = build(respond);
+
+        await expect(port.send([sensorItem(), robotItem()])).rejects.toBeInstanceOf(
+          FederationRejectedError,
+        );
+      },
+    );
+
+    it('要求を分けて送るとき、成功した要求の項目は成功のまま、207 で失敗した要求の項目だけを失敗にする', async () => {
+      const first = observation({
+        equipmentId: SENSOR_ID,
+        itemKey: 'temperatureCelsius',
+        value: 20,
+        observedAt: '2026-10-09T02:00:00.000Z',
+      });
+      const second = observation({
+        equipmentId: SENSOR_ID,
+        itemKey: 'temperatureCelsius',
+        value: 21,
+        observedAt: '2026-10-09T02:05:00.000Z',
+      });
+      let count = 0;
+      const { port, requests } = build(() => {
+        count += 1;
+        return count === 2 ? partial(SENSOR_ENTITY)() : { status: 204, body: '' };
+      });
+
+      const result = await port.send([item([first], 'item-1'), item([second], 'item-2')]);
+
+      expect(requests).toHaveLength(2);
+      expect([...result.failedItems.keys()]).toEqual(['item-2']);
+    });
+  });
+
+  it('途中の要求の全体が失敗したら、送信済みの要求の項目は成功のまま、残りの項目だけを保留にする', async () => {
+    let count = 0;
+    const { port } = build(() => {
+      count += 1;
+      return { status: count === 2 ? 503 : 204, body: '' };
+    });
+    const at = (minutes: number, value: number) =>
+      observation({
+        equipmentId: SENSOR_ID,
+        itemKey: 'temperatureCelsius',
+        value,
+        observedAt: `2026-10-09T02:0${String(minutes)}:00.000Z`,
+      });
+
+    const result = await port.send([
+      item([at(0, 20)], 'item-1'),
+      item([at(5, 21)], 'item-2'),
+      item([at(9, 22)], 'item-3'),
+    ]);
+
+    expect([...result.failedItems.entries()].map(([id, failure]) => [id, failure.outcome])).toEqual(
+      [
+        ['item-2', 'HELD'],
+        ['item-3', 'HELD'],
+      ],
     );
   });
 
@@ -242,7 +363,7 @@ describe('NGSI-LD のアダプタ（FederationPort）', () => {
     }
   });
 
-  it('途中の要求が失敗したら、そこで止めて、失敗にする（前の要求は、送信済み。再送は、冪等）', async () => {
+  it('途中の要求が失敗したら、そこで止めて、その項目を保留にする（前の要求は、送信済み。再送は、冪等）', async () => {
     let count = 0;
     const { port, requests } = build(() => {
       count += 1;
@@ -267,9 +388,9 @@ describe('NGSI-LD のアダプタ（FederationPort）', () => {
       observedAt: '2026-10-09T02:10:00.000Z',
     });
 
-    await expect(port.send([item([first, second, third])])).rejects.toBeInstanceOf(
-      FederationUnavailableError,
-    );
+    const result = await port.send([item([first, second, third], 'item-1')]);
+
+    expect(result.failedItems.get('item-1')?.outcome).toBe('HELD');
     expect(requests).toHaveLength(2);
   });
 });
