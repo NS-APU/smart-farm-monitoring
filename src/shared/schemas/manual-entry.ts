@@ -17,9 +17,13 @@ import {
   type Category,
   type ItemDefinition,
 } from '../constants/items.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_NOTE_LENGTH,
+  OLD_OBSERVED_AT_DAYS,
+} from '../constants/limits.ts';
 import { EVALUATION_STATUSES } from '../constants/status.ts';
-import { MS_PER_MINUTE } from '../time.ts';
+import { MS_PER_DAY, MS_PER_MINUTE } from '../time.ts';
 import {
   CategorySchema,
   EVALUATION_WRITE_STATES,
@@ -54,6 +58,35 @@ export const ManualEntryInputSchema = z.object({
   note: z.string().max(MAX_NOTE_LENGTH).optional(),
 });
 export type ManualEntryInput = z.infer<typeof ManualEntryInputSchema>;
+
+/**
+ * POST・PUT /manual-entries のリクエスト本文。入力に、古い計測日時（90 日より前）の確認済みの指定を加えたもの。
+ * 確認済みの指定は、保存しない（保存する入力・変更履歴・連携のデータには含めない）。
+ */
+export const ManualEntryRequestSchema = ManualEntryInputSchema.extend({
+  confirmOldObservedAt: z.boolean('確認済みの指定は、真偽値で指定してください。').optional(),
+});
+export type ManualEntryRequest = z.infer<typeof ManualEntryRequestSchema>;
+
+/** 保存・修正の、確認済みの指定（ユースケースへ、入力とは別に渡す）。 */
+export interface ManualEntrySaveOptions {
+  /** 古い計測日時（90 日より前）の保存を、確認済みか。 */
+  readonly confirmOldObservedAt?: boolean | undefined;
+}
+
+/** 古い計測日時の確認が要る旨のメッセージ（API のエラー）。 */
+export const OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE = `計測日時が ${String(OLD_OBSERVED_AT_DAYS)} 日より前です。確認のうえ、もう一度保存してください。`;
+
+/**
+ * 計測日時が、現在から 90 日（`OLD_OBSERVED_AT_DAYS`）より前か（ちょうど 90 日前は、古くない）。
+ * 日時として読めない値は、false（形式の誤りは、`validateManualEntry` が扱う）。
+ */
+export function isOldObservedAt(observedAt: string, now: Date): boolean {
+  const observedMs = Date.parse(observedAt);
+  return (
+    !Number.isNaN(observedMs) && observedMs < now.getTime() - OLD_OBSERVED_AT_DAYS * MS_PER_DAY
+  );
+}
 
 /** 保持している手動入力（1回の入力）。 */
 export const ManualEntrySchema = ManualEntryInputSchema.extend({

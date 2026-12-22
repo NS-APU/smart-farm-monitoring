@@ -6,11 +6,17 @@ import {
   manualCategoriesOfEquipmentType,
   type ItemDefinition,
 } from '../../../src/shared/constants/items.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../../../src/shared/constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_NOTE_LENGTH,
+  OLD_OBSERVED_AT_DAYS,
+} from '../../../src/shared/constants/limits.ts';
+import { PERIOD_DAYS_OPTIONS } from '../../../src/shared/constants/status.ts';
 import {
   ManualEntryInputSchema,
   describeRange,
   findItemValueViolation,
+  isOldObservedAt,
   manualItemsOfCategory,
   validateManualEntry,
   type ManualEntryDraft,
@@ -458,5 +464,33 @@ describe('validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫�
         }),
       ),
     ).toEqual(['items.harvestSuccessCount', 'items.damagedFruitCount']);
+  });
+});
+
+describe('古い計測日時（90 日より前）の判定', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const at = (days: number, extraMs = 0) =>
+    new Date(NOW.getTime() - days * DAY_MS + extraMs).toISOString();
+
+  it('基準の日数は、評価の期間の選択肢の最大値と同じ（90 日）', () => {
+    expect(OLD_OBSERVED_AT_DAYS).toBe(Math.max(...PERIOD_DAYS_OPTIONS));
+    expect(OLD_OBSERVED_AT_DAYS).toBe(90);
+  });
+
+  it('90 日より前（1 ミリ秒でも）は古い。ちょうど 90 日・それより新しい日時は、古くない', () => {
+    expect(isOldObservedAt(at(90, -1), NOW)).toBe(true);
+    expect(isOldObservedAt(at(91), NOW)).toBe(true);
+    expect(isOldObservedAt(at(90), NOW)).toBe(false);
+    expect(isOldObservedAt(at(30), NOW)).toBe(false);
+    expect(isOldObservedAt(NOW.toISOString(), NOW)).toBe(false);
+  });
+
+  it('日時として読めない値は、古いとは判定しない（形式の検証が別に扱う）', () => {
+    expect(isOldObservedAt('invalid', NOW)).toBe(false);
+    expect(isOldObservedAt('', NOW)).toBe(false);
+  });
+
+  it('入力の検証（validateManualEntry）は、古い日時を、エラーにしない（確認のうえで保存できる）', () => {
+    expect(validateManualEntry(draft({ observedAt: at(400) }), NOW)).toEqual([]);
   });
 });
