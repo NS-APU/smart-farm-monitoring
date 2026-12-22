@@ -90,6 +90,8 @@ export const MESSAGES = {
     collapseSidebar: 'サイドバーを閉じる',
     equipment: '対象の設備',
     unreadNotifications: '未読の通知',
+    unreadUnknown: '取得できません',
+    unreadUnknownBadge: '—',
     lastReceived: '最終のデータ取得',
     notReceived: '未取得',
     /** 手動のみの運用（自動取り込みが有効でない）のヘッダー。最終の手動入力の日時。 */

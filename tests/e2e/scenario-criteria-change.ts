@@ -23,6 +23,7 @@ import {
   openAs,
   prepareApp,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import {
   environmentData,
@@ -85,7 +86,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
       '注意',
     );
     const cautionBefore = await cautionCount(b.page);
-    const unreadBefore = Number(await unreadBadge(b.page).textContent());
+    const unreadBefore = await unreadBadgeCount(b.page);
     await shot(b.page, testInfo, 'scenario-criteria-b-before');
 
     // UC-19: Aが、環境適応性（温度の正常上限 25℃ → 30℃）と満足度（注意下限 4.0 → 3.5）の判断基準を緩める

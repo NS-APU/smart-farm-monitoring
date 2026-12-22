@@ -24,6 +24,7 @@ import {
   prepareApp,
   robotJson,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
 import { itemListQuery, dashboardCurrent, dashboardPeriod } from './support/pages.ts';
@@ -113,7 +114,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました。');
 
     // UC-01・UC-10・UC-22: Bの画面は、異常になり、異常の通知が届く
-    const unreadBefore = Number(await unreadBadge(b.page).textContent());
+    const unreadBefore = await unreadBadgeCount(b.page);
     await b.page.goto('/');
     await expect(dashboardCurrent(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
       '異常',
