@@ -63,6 +63,10 @@ UC-13（ログイン・ログアウト。ログインの試行回数の制限）
 | U-client-address-011 | 接続元の決定（ヘッダー） | 接続元のヘッダーの IPv6 は、/64 にまとめる |
 | U-client-address-012 | 接続元の決定（ヘッダー） | 接続元のヘッダーの IPv4 射影アドレスは、IPv4 に戻す |
 | U-client-address-013 | 接続元の決定（ヘッダー） | 接続元のヘッダーが IP でなければ、使わない |
+| U-client-address-014 | 接続元の決定（Lambda のイベント・転送ヘッダー） | Lambda のイベントの接続元（REST API の形）も、正規化して使う |
+| U-client-address-015 | 接続元の決定（Lambda のイベント・転送ヘッダー） | Lambda のイベントの接続元（HTTP API の形）も、正規化して使う |
+| U-client-address-016 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数を指定しても、転送ヘッダーがなければ、ほかの取得元を使う |
+| U-client-address-017 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数の分だけ、末尾から数えた転送ヘッダーの値を、正規化して使う |
 
 ## `tests/unit/backend/runtime/config.test.ts`
 
