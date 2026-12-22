@@ -1319,6 +1319,42 @@ sequenceDiagram
 - ブラウザに購読がないときの解除は、宛先なしで送り、その利用者のすべての端末の購読を解除する
 - 配信（JB-04）で購読が無効と返されると、購読を無効にする（記録は残り、もう一度有効にすると有効に戻る）。通知の配信は 9.10
 
+#### 購読の更新・失効のあとの再購読
+
+ブラウザが購読を更新・失効させたとき（`pushsubscriptionchange`）は、サービスワーカーが再購読を試み、次に画面を開いたとき、画面が、サーバーの登録を置き換える。サービスワーカーは、ログインのトークン（画面のタブの sessionStorage）を持てないため、認証つきの API（`PUT /push-subscription`）は、画面が呼ぶ。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BR as ブラウザ
+  participant SW as Service Worker sw.js
+  participant CS as Cache Storage
+  participant APP as push-public-key-handlers と push-subscription-handlers
+  participant RS as PushResubscriber
+
+  BR->>SW: pushsubscriptionchange<br>古い購読 oldSubscription
+  opt ブラウザが新しい購読を渡していない
+    SW->>APP: GET /api/v1/push-public-key PUBLIC
+    APP-->>SW: publicKey 未設定は null
+    SW->>BR: pushManager.subscribe<br>失敗しても印は残す
+  end
+  SW->>CS: 再購読が必要な印<br>古い宛先 oldEndpoint を書く
+  Note over RS: 次にログイン後の画面を開いたとき
+  RS->>CS: 印を読む なければ終了
+  RS->>APP: GET /api/v1/push-public-key
+  RS->>BR: subscribe(publicKey)<br>すでに購読があればその購読が返る
+  RS->>APP: PUT /api/v1/push-subscription<br>新しい endpoint と keys
+  RS->>APP: DELETE /api/v1/push-subscription<br>古い endpoint 失敗しても続ける
+  RS->>CS: 印を消す
+```
+
+- 公開鍵の取得（`GET /push-public-key`）は、認証なし。公開してよい値（VAPID の公開鍵）だけを返す。未設定は `{ "publicKey": null }`
+- 印は、Cache Storage のキャッシュ `sfm-push-resubscribe` の `/push-resubscribe-pending`（本文は JSON。古い宛先がわかるときだけ `oldEndpoint`）。名前・形式は、`sw.js` と `src/frontend/push/push-resubscribe.ts` で同じ
+- 登録の API の挙動は、変えない（同じ利用者・端末は上書き。宛先が変わると、別の購読として保存する）。古い宛先は、画面が `DELETE` で解除する。解除できなかった（ブラウザが古い宛先を渡さなかった場合を含む）古い購読は、配信が失敗（HTTP 404・410）したときに、自動で無効になる
+- 通知の許可がなくなっていれば、再購読せず、印を消す。公開鍵がない・購読や登録に失敗したときは、印を残し、次に画面を開いたときに、やり直す。ただし、既存の購読の公開鍵が違い、購読が `InvalidStateError` で失敗したときは、印を消す（繰り返しても失敗する。鍵を変えたときは、運用手順 8.6 のとおり、各端末で、解除してから有効にする）
+- 印を消すのは、読んだ印と、消す直前の印が同じときだけ（処理中に、サービスワーカーが書いた新しい印を失わない）。利用者が、「通知の設定」で、有効にした・解除したときも、印を消す（解除したあとに、黙って再購読しない）
+- 印は、端末・オリジンで 1 つで、利用者に紐づかない。共有端末では、ログアウトで印を消す（ブラウザの購読は端末単位で、別の利用者への引き継ぎは、完全には防げない）
+
 ### 9.12 ユーザー管理と取り込み設定（UC-14・UC-15）
 
 #### 9.12.1 ユーザーの登録・修正・削除

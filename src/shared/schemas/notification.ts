@@ -227,6 +227,13 @@ export const PushStatusResponseSchema = z.object({
 export type PushStatusResponse = z.infer<typeof PushStatusResponseSchema>;
 
 /**
+ * GET /push-public-key の応答（認証なし）。購読に使う公開鍵（VAPID。公開してよい値）。未設定は null。
+ * サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う。
+ */
+export const PushPublicKeyResponseSchema = z.object({ publicKey: z.string().nullable() });
+export type PushPublicKeyResponse = z.infer<typeof PushPublicKeyResponseSchema>;
+
+/**
  * Web Push の本文（サーバーが送り、サービスワーカー（frontend/public/sw.js）が読む）の契約。
  * 機密を含めず、通知の見出し・本文・識別子のみ。キーを変えるときは、サーバーの送信と sw.js の双方を更新する（V-127）。
  */

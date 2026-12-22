@@ -8,6 +8,7 @@ import type { ApiDeps } from './api-deps.ts';
 import { createCriteriaHandlers } from './criteria-handlers.ts';
 import { createEquipmentHandlers } from './equipment-handlers.ts';
 import { createIngestionHandlers } from './ingestion-handlers.ts';
+import { createPushPublicKeyHandlers } from './push-public-key-handlers.ts';
 import { createPushSubscriptionHandlers } from './push-subscription-handlers.ts';
 import type { RouteHandler } from './route-types.ts';
 import { createStatusCodeHandlers } from './status-code-handlers.ts';
@@ -23,5 +24,6 @@ export function createAdminHandlers(deps: ApiDeps): Readonly<Record<string, Rout
     ...createFacilityAccessHandlers(deps),
     ...createIngestionHandlers(deps),
     ...createPushSubscriptionHandlers(deps),
+    ...createPushPublicKeyHandlers(deps),
   };
 }
