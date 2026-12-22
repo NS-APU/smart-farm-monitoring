@@ -2119,6 +2119,7 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 
 - `src/frontend/push/push-resubscribe.ts`（印の読み書き `readResubscribeMarker`・`clearResubscribeMarker`、再購読 `completePendingResubscribe`）
 - `src/frontend/push/push-resubscriber.tsx`（ログイン後の画面を開いたときに、再購読を 1 回行う）、`src/frontend/app.tsx`
+- `src/frontend/components/push-settings-dialog.tsx`・`src/frontend/auth/auth-context.tsx`（有効化・解除・ログアウトでの印の削除）
 - `src/frontend/public/sw.js`（印の形式の一致の確認に、実際の sw.js を実行する）
 
 ### 概要
@@ -2138,12 +2139,18 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | U-push-resubscribe-005 | 画面側の再購読（completePendingResubscribe） | 通知の許可がなくなっていれば、再購読せず、印を消す |
 | U-push-resubscribe-006 | 画面側の再購読（completePendingResubscribe） | サーバーに公開鍵がなければ、再購読せず、印を残す（次に開いたときに、やり直す） |
 | U-push-resubscribe-007 | 画面側の再購読（completePendingResubscribe） | 登録に失敗したら、例外を返し、印を残す（次に開いたときに、やり直す） |
-| U-push-resubscribe-008 | 画面側の再購読（completePendingResubscribe） | 印の本文が壊れていても（〈…〉）、古い宛先なしの印として読む |
-| U-push-resubscribe-009 | 画面側の再購読（completePendingResubscribe） | 印の保存先がない（未対応の環境）なら、印はなく、消す操作も何もしない |
-| U-push-resubscribe-010 | 画面側の再購読（completePendingResubscribe） | サービスワーカー（sw.js）が残す印を、読める（名前・URL・形式が一致する） |
-| U-push-resubscribe-011 | 画面を開いたときの再購読（ログイン後の画面） | 印があれば、自動で、新しい購読をサーバーへ登録し、古い宛先を解除する |
-| U-push-resubscribe-012 | 画面を開いたときの再購読（ログイン後の画面） | 印がなければ、購読の API を呼ばない |
-| U-push-resubscribe-013 | 画面を開いたときの再購読（ログイン後の画面） | 再購読に失敗しても、画面は壊れず、印は残る |
+| U-push-resubscribe-008 | 画面側の再購読（completePendingResubscribe） | 処理中に、サービスワーカーが新しい印を書いたときは、その印を消さない |
+| U-push-resubscribe-009 | 画面側の再購読（completePendingResubscribe） | 既存の購読の鍵が違い、購読が InvalidStateError で失敗したときは、登録せず、印を消す（開くたびに失敗を繰り返さない） |
+| U-push-resubscribe-010 | 画面側の再購読（completePendingResubscribe） | 購読が InvalidStateError 以外で失敗したときは、例外を返し、印を残す |
+| U-push-resubscribe-011 | 画面側の再購読（completePendingResubscribe） | 印の本文が壊れていても（〈…〉）、古い宛先なしの印として読む |
+| U-push-resubscribe-012 | 画面側の再購読（completePendingResubscribe） | 印の保存先がない（未対応の環境）なら、印はなく、消す操作も何もしない |
+| U-push-resubscribe-013 | 画面側の再購読（completePendingResubscribe） | サービスワーカー（sw.js）が残す印を、読める（名前・URL・形式が一致する） |
+| U-push-resubscribe-014 | 画面を開いたときの再購読（ログイン後の画面） | 印があれば、自動で、新しい購読をサーバーへ登録し、古い宛先を解除する |
+| U-push-resubscribe-015 | 画面を開いたときの再購読（ログイン後の画面） | 印がなければ、購読の API を呼ばない |
+| U-push-resubscribe-016 | 画面を開いたときの再購読（ログイン後の画面） | 再購読に失敗しても、画面は壊れず、印は残る |
+| U-push-resubscribe-017 | 通知の設定・ログアウトでの印の扱い | 「通知の設定」で解除すると、再購読が必要な印を消す（次に開いたときに、黙って再購読しない） |
+| U-push-resubscribe-018 | 通知の設定・ログアウトでの印の扱い | 「通知の設定」で有効にすると、再購読が必要な印を消す |
+| U-push-resubscribe-019 | 通知の設定・ログアウトでの印の扱い | ログアウトすると、再購読が必要な印を消す（別の利用者へ引き継がない） |
 
 ## `tests/unit/frontend/push.test.tsx`
 
