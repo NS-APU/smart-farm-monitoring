@@ -73,3 +73,23 @@ export function parseHttpUrl(value: string): ParsedHttpUrl | undefined {
     path,
   };
 }
+
+/** 内部の名前として拒否するホスト名（完全一致）。 */
+export const INTERNAL_HOST_NAMES: ReadonlySet<string> = new Set([
+  'localhost',
+  'broadcasthost',
+  'ip6-localhost',
+  'ip6-loopback',
+  'ip6-allnodes',
+  'ip6-allrouters',
+]);
+
+/** 内部の名前として拒否するホスト名の、末尾（ドメイン）。 */
+export const INTERNAL_HOST_SUFFIXES: readonly string[] = [
+  '.localhost',
+  '.internal',
+  '.local',
+  '.lan',
+  '.home.arpa',
+  '.intranet',
+];
