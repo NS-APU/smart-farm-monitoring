@@ -1,9 +1,9 @@
 /**
  * 保存・削除などの操作（API の呼び出し）の実行と、その状態（実行中・エラー・項目ごとのエラー）。
- * 二重実行を防ぐため、実行中は busy を返す。エラーは、利用者向けのメッセージ（内部情報を含めない）で保持する。
+ * 二重実行を防ぐため、実行中は busy を返し、実行中の run の再呼び出しは、操作を実行せず、失敗（ok: false。エラーは設定しない）を返す。エラーは、利用者向けのメッセージ（内部情報を含めない）で保持する。
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/client.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 
@@ -26,7 +26,14 @@ export function useSubmit(): SubmitState {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
 
+  // 再描画を待たずに判定するため、state ではなく ref で、実行中かを持つ
+  const runningRef = useRef(false);
+
   const run = useCallback(async <Value>(action: () => Promise<Value>) => {
+    if (runningRef.current) {
+      return { ok: false } as const;
+    }
+    runningRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -36,6 +43,7 @@ export function useSubmit(): SubmitState {
       setError(caught);
       return { ok: false } as const;
     } finally {
+      runningRef.current = false;
       setBusy(false);
     }
   }, []);
