@@ -177,6 +177,14 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     }
   }
 
+  /**
+   * 計測日時を、ミリ秒つきの標準の形（`toISOString()`）にそろえる。保存・評価・一覧は、計測日時の文字列の一致と順で扱うため、
+   * 同じ瞬間が別の文字列（`…:00Z` と `…:00.000Z`）にならないよう、保存の前に 1 回だけ行う。検証（`assertValid`）の後に呼ぶ。
+   */
+  function withNormalizedObservedAt(input: ManualEntryInput): ManualEntryInput {
+    return { ...input, observedAt: new Date(input.observedAt).toISOString() };
+  }
+
   async function assertValid(input: ManualEntryInput): Promise<void> {
     const fields = validateManualEntry({ ...input, note: input.note ?? '' }, clock.now());
     // ステータスコードは、登録済み（削除していない）のコードだけ。値の形の誤りは、上で検出済み
@@ -364,8 +372,9 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
   }
 
   return {
-    async create(input, actor, scope = ALL_EQUIPMENT, options = {}) {
-      await assertValid(input);
+    async create(rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       assertCategoryFitsEquipment(await findActiveEquipment(input.equipmentId), input.category);
       const entryId = ids.next();
@@ -395,9 +404,10 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       return await savedResponse(entry, await reevaluate([entry.equipmentId]));
     },
 
-    async update(entryId, input, actor, scope = ALL_EQUIPMENT, options = {}) {
+    async update(entryId, rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
       const before = await findEntry(entryId, scope);
-      await assertValid(input);
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       const equipment = await findActiveEquipment(input.equipmentId);
       // 対象・カテゴリを変えないなら、既存の組み合わせは、そのまま修正できる
