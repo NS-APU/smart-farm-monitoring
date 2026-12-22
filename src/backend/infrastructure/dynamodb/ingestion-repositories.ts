@@ -50,7 +50,9 @@ import {
   getItem,
   putItem,
   queryAll,
+  isTransactionConditionFailed,
   queryItems,
+  retryOnTransactionConflict,
   transactWrite,
   updateItemIf,
   type Database,
@@ -333,22 +335,40 @@ export function createFederationRepository(db: Database): FederationRepository {
    * 項目を保存し、状態が変わったら、同じトランザクションで、状態ごとの件数を更新する。
    * 送信していない項目は、次の試行の日時の順に並ぶインデックスに載せる（同じ日時は、積んだ順）。
    * 期限が来た項目・先の項目を、範囲で読めて、溜まった件数に比例して読まない（ADR-0016 の D-06）。
+   *
+   * 件数は、読んだ状態を基準に増減するため、保存には「読んだ状態のまま」の条件を付ける（なければ、まだ無いこと）。
+   * 同時の更新で状態が変わっていたら、条件が満たされず、読み直して、やり直す（旧状態の件数を、二重に減らさない）。
    */
   async function save(item: FederationItem): Promise<void> {
-    const existing = await items.get(FEDERATION_ITEM, item.federationItemId);
     const extra = itemAttributes(item);
-    if (existing?.status === item.status) {
-      await items.put(FEDERATION_ITEM, item.federationItemId, item, extra);
-      return;
+    for (;;) {
+      const existing = await items.get(FEDERATION_ITEM, item.federationItemId);
+      const condition =
+        existing === undefined
+          ? { expression: 'attribute_not_exists(pk)' }
+          : {
+              expression: '#d.#s = :s',
+              names: { '#d': 'data', '#s': 'status' },
+              values: { ':s': existing.status },
+            };
+      const operations: TransactItem[] = [
+        items.putOperation(FEDERATION_ITEM, item.federationItemId, item, extra, condition),
+      ];
+      if (existing?.status !== item.status) {
+        operations.push(counterAdd(db, federationCounter(item.status), 1));
+        if (existing !== undefined) {
+          operations.push(counterAdd(db, federationCounter(existing.status), -1));
+        }
+      }
+      try {
+        await retryOnTransactionConflict(() => transactWrite(db, operations));
+        return;
+      } catch (error) {
+        if (!isTransactionConditionFailed(error)) {
+          throw error;
+        }
+      }
     }
-    const operations: TransactItem[] = [
-      items.putOperation(FEDERATION_ITEM, item.federationItemId, item, extra),
-      counterAdd(db, federationCounter(item.status), 1),
-    ];
-    if (existing !== undefined) {
-      operations.push(counterAdd(db, federationCounter(existing.status), -1));
-    }
-    await transactWrite(db, operations);
   }
 
   /**
@@ -467,13 +487,43 @@ export function createFederationRepository(db: Database): FederationRepository {
           targets.push(item);
         }
       }
-      for (const item of targets) {
-        await transactWrite(db, [
-          { Delete: { TableName: table, Key: { pk: FEDERATION_ITEM, sk: item.federationItemId } } },
-          counterAdd(db, federationCounter(item.status), -1),
-        ]);
+      let discarded = 0;
+      for (const target of targets) {
+        // 件数は、読んだ状態を基準に減らすため、削除には「読んだ状態のまま」の条件を付ける。
+        // 同時の更新で状態が変わっていたら、読み直す（消えていたら、数えない。送信済みなどになっていたら、消さない）
+        let status: FederationItem['status'] | undefined = target.status;
+        while (status !== undefined) {
+          const expected: FederationItem['status'] = status;
+          try {
+            await retryOnTransactionConflict(() =>
+              transactWrite(db, [
+                {
+                  Delete: {
+                    TableName: table,
+                    Key: { pk: FEDERATION_ITEM, sk: target.federationItemId },
+                    ConditionExpression: '#d.#s = :s',
+                    ExpressionAttributeNames: { '#d': 'data', '#s': 'status' },
+                    ExpressionAttributeValues: { ':s': expected },
+                  },
+                },
+                counterAdd(db, federationCounter(expected), -1),
+              ]),
+            );
+            discarded += 1;
+            break;
+          } catch (error) {
+            if (!isTransactionConditionFailed(error)) {
+              throw error;
+            }
+            const current = await items.get(FEDERATION_ITEM, target.federationItemId);
+            status =
+              current === undefined || current.status === 'SENT' || current.status === 'EXPIRED'
+                ? undefined
+                : current.status;
+          }
+        }
       }
-      return targets.length;
+      return discarded;
     },
     async countByStatus() {
       const counts = await readCounters(db, FEDERATION_STATUSES.map(federationCounter));

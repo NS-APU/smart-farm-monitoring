@@ -843,6 +843,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-equipment-data-purge-contract-008 | 設備のデータの削除用の Repository（$name） | 取り込み: 設備ごとの最終の実行と、設備のファイルの取り込み済みの記録を削除する。取り込みログ（設備ごと）は残り、一覧から見える |
 | I-equipment-data-purge-contract-009 | 設備のデータの削除用の Repository（$name） | 連携: 設備の送信していない項目（待機・失敗・保留。評価・観測値・設備の内容）を破棄し、状態ごとの件数を減らす。送信済み・ほかの設備は、残る |
 | I-equipment-data-purge-contract-010 | 設備のデータの削除用の Repository（$name） | 設備の削除の要求: 保存・取得・一覧（設備 ID の順）・削除。同じ設備は上書きする |
+| I-equipment-data-purge-contract-011 | 設備のデータの削除用の Repository（$name） | 連携: 破棄と、同じ項目の状態の更新が、同時に起きても、状態ごとの件数の合計が、残った項目数と一致する |
 
 ## `tests/integration/equipment-deletion-api.test.ts`
 
@@ -3007,6 +3008,8 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
 | I-repository-contract-156 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
 | I-repository-contract-157 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-158 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-159 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
 
 ## `tests/integration/role-access.test.ts`
 
