@@ -71,6 +71,16 @@ describe('ジョブの排他の実行', () => {
     expect(runner.run).toHaveBeenCalledTimes(2);
   });
 
+  it('時間の予算（期限）を渡すと、ジョブに渡す。渡さなければ、ジョブにも、期限を渡さない', async () => {
+    const { runner, lock, logger } = setup();
+    const deadline = { atMs: 1_000 };
+
+    await runJobExclusively('JB-01', { runner, lock, logger, leaseMs: LEASE_MS, deadline });
+    await runJobExclusively('JB-01', { runner, lock, logger, leaseMs: LEASE_MS });
+
+    expect(runner.run.mock.calls.map((call) => call[1])).toEqual([{ deadline }, undefined]);
+  });
+
   it('ジョブが失敗しても、エラーを呼び出し元へ伝え、ロックは解放する（次の実行を、期限まで待たせない）', async () => {
     const { runner, lock, logger } = setup(() => Promise.reject(new Error('一時的な失敗')));
     const deps = { runner, lock, logger, leaseMs: LEASE_MS };
