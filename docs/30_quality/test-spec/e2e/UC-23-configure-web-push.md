@@ -40,7 +40,7 @@
 - 操作: 初期状態を確認し（shot）、「有効にする」を押す。続けて `page.reload`。
 - 期待結果:
   - 初期: `push-state` が「無効」を含む。`push-limitation` が 0 個。レイアウトの検査あり（shot。スクリーンショット名 `uc23-disabled`）。
-  - 押下後: `push-done` が「Web Push 通知を有効にしました。」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`GET /push-subscription`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
+  - 押下後: `push-done` が「Web Push 通知を有効にしました。」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`POST /push-subscription/status`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
   - 再読み込み後: `push-state` が「有効」を含む。
 - 観点: 通常ケース（基本フロー 1。許可が未確認で許可される）。
 - データ: 購読の宛先 `https://push.example.invalid/e2e/device-1`（スタブ）。
