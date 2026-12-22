@@ -28,6 +28,46 @@ API のエラー処理（共通のエラー応答）の単体テスト。
 | U-errors-002 | サーバー起因の HTTP エラー（5xx）は、想定外のエラーとして扱い、内部情報を返さない | 前提: GET /x が `HTTPException(503, {message:'internal detail'})` を投げるアプリ。操作: `app.request('/x')`。期待結果: ステータスは 500。応答本文の JSON 文字列に 'internal detail' を含まない。                                                                                                   |
 | U-errors-003 | 項目ごとのエラーは、1件もなければ fields を含めない                               | 前提: なし（関数の直接呼び出し）。操作: `buildErrorBody('NOT_FOUND','なし')` と、`buildErrorBody('VALIDATION_ERROR','x',[{name:'a',message:'b'}])`。期待結果: 1つ目は {error:{code:'NOT_FOUND', message:'なし'}} と等しい（fields キーなし）。2つ目の `error.fields` は [{name:'a',message:'b'}]。 |
 
+## `tests/unit/backend/presentation/client-address.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/client-address.ts`（接続元の識別。`normalizeClientAddress`、`clientAddressOf`）
+
+### 概要
+
+接続元の識別（ログインの試行回数の制限のキー）の正規化の単体テスト。
+
+- 正規化の関数は、直接呼び出して確認する。接続元のヘッダーからの決定は、`Hono` アプリの GET /x で `clientAddressOf` を呼び、結果を確認する。
+
+### 関連する UC
+
+UC-13（ログイン・ログアウト。ログインの試行回数の制限）
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-client-address-001 | 接続元の正規化 | IPv4 は、変えない |
+| U-client-address-002 | 接続元の正規化 | 同じ /64 の別のアドレスは、同じ結果になる |
+| U-client-address-003 | 接続元の正規化 | 異なる /64 は、別の結果になる |
+| U-client-address-004 | 接続元の正規化 | 表記ゆれ（%s）は、同じ結果になる |
+| U-client-address-005 | 接続元の正規化 | /64 の結果は、IPv6 の正規の形（ゼロの連続を `::` に）の /64 で表す |
+| U-client-address-006 | 接続元の正規化 | IPv4 射影アドレス（%s）は、IPv4 に戻す |
+| U-client-address-007 | 接続元の正規化 | IPv4 射影アドレスは、IPv4 の同じアドレスと、同じ結果になる |
+| U-client-address-008 | 接続元の正規化 | IPv4 を埋め込んだ IPv6（射影以外）は、/64 でまとめる |
+| U-client-address-009 | 接続元の正規化 | ゾーン ID は、外して正規化する |
+| U-client-address-010 | 接続元の正規化 | IP として正しくない値（%s）は、使わない |
+| U-client-address-011 | 接続元の決定（ヘッダー） | 接続元のヘッダーの IPv6 は、/64 にまとめる |
+| U-client-address-012 | 接続元の決定（ヘッダー） | 接続元のヘッダーの IPv4 射影アドレスは、IPv4 に戻す |
+| U-client-address-013 | 接続元の決定（ヘッダー） | 接続元のヘッダーが IP でなければ、使わない |
+| U-client-address-014 | 接続元の決定（Lambda のイベント・転送ヘッダー） | Lambda のイベントの接続元（REST API の形）も、正規化して使う |
+| U-client-address-015 | 接続元の決定（Lambda のイベント・転送ヘッダー） | Lambda のイベントの接続元（HTTP API の形）も、正規化して使う |
+| U-client-address-016 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数を指定しても、転送ヘッダーがなければ、ほかの取得元を使う |
+| U-client-address-017 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数の分だけ、末尾から数えた転送ヘッダーの値を、正規化して使う |
+
 ## `tests/unit/backend/runtime/config.test.ts`
 
 ### 対象のコード

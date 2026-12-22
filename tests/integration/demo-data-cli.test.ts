@@ -316,9 +316,15 @@ describe('pnpm demo-data reset', () => {
       client: context.database.client,
       tables: context.database.tables,
     };
-    await createLoginThrottle(db, clock).recordFailure('203.0.113.10');
+    await createLoginThrottle(db, clock, 'dummy-hash-key-for-tests-0123456789').recordFailure(
+      '203.0.113.10',
+    );
     await createJobLock(db, clock).tryAcquire('job:JB-04', 600_000);
-    return { ...context, throttle: createLoginThrottle(db, clock), lock: createJobLock(db, clock) };
+    return {
+      ...context,
+      throttle: createLoginThrottle(db, clock, 'dummy-hash-key-for-tests-0123456789'),
+      lock: createJobLock(db, clock),
+    };
   }
 
   it('--yes がなければ、何も消さず、消す対象の件数と、実行の方法を示す', async () => {
