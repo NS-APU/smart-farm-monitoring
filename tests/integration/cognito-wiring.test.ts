@@ -150,7 +150,7 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(await throttle.isLocked('203.0.113.10')).toBe(true);
   });
 
-  it('制限を超えたあとに、失敗を記録し続けても、記録は、制限の回数までしか持たない（回数が、増え続けない）', async () => {
+  it('制限を超えたあとも、失敗を記録し続けても、窓は延びず、時間が過ぎれば解ける', async () => {
     const { throttle, clock } = await throttleWithClock();
     for (let count = 0; count < LOGIN_FAILURE_LIMIT + 5; count += 1) {
       await throttle.recordFailure('203.0.113.10');
