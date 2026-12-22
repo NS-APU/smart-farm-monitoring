@@ -23,7 +23,7 @@ export const MAX_CONSECUTIVE_REFRESH_FAILURES = 3;
 /** 失敗が続いたときの、間隔の上限（ミリ秒）。通常の間隔がこれより長ければ、通常の間隔のまま。 */
 export const MAX_BACKOFF_INTERVAL_MS = 60_000;
 
-/** 次の取得までの間隔。連続失敗の回数ごとに倍にし（10 → 20 → 40 → 60 秒）、上限で止める。成功（0 回）で通常の間隔に戻る。 */
+/** 取得の間隔。連続失敗の回数ごとに倍にし（10 → 20 → 40 → 60 秒）、上限で止める。成功（0 回）で通常の間隔に戻る。 */
 function nextDelayMs(intervalMs: number, failureStreak: number): number {
   return Math.min(intervalMs * 2 ** failureStreak, Math.max(intervalMs, MAX_BACKOFF_INTERVAL_MS));
 }
@@ -90,19 +90,18 @@ export function usePolling<Data>(
     let failureStreak = 0;
     /** 進行中の要求を中止するためのコントローラー。画面を離れたとき（取得関数の変更・手動の更新を含む）に中止する。 */
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleNext = (): void => {
-      if (intervalMs === null || cancelled) {
-        return;
-      }
-      clearTimeout(timer);
-      timer = setTimeout(onTimer, nextDelayMs(intervalMs, failureStreak));
+    /** 定期の取得を、あと何回飛ばすか（失敗が続いたときに、間隔を延ばす分）。 */
+    let ticksToSkip = 0;
+    const updateSkip = (): void => {
+      ticksToSkip =
+        intervalMs === null
+          ? 0
+          : Math.max(0, Math.round(nextDelayMs(intervalMs, failureStreak) / intervalMs) - 1);
     };
     const load = (): void => {
       if (inFlight) {
         return;
       }
-      clearTimeout(timer);
       inFlight = true;
       issued += 1;
       const sequence = issued;
@@ -114,7 +113,7 @@ export function usePolling<Data>(
             failureStreak = 0;
             setResult({ fetcher, data, failures: 0 });
             setVersion((count) => count + 1);
-            scheduleNext();
+            updateSkip();
           }
         },
         (error: unknown) => {
@@ -123,19 +122,11 @@ export function usePolling<Data>(
             failureStreak += 1;
             setResult((previous) => afterFailure(previous, fetcher, toError(error)));
             setVersion((count) => count + 1);
-            scheduleNext();
+            updateSkip();
           }
         },
       );
     };
-    // 取得が終わってから、次の間隔を数え始める。タブが非表示のときは、取得せず、次の間隔を待つ
-    function onTimer(): void {
-      if (document.visibilityState === 'visible') {
-        load();
-      } else {
-        scheduleNext();
-      }
-    }
     load();
     if (intervalMs === null) {
       return () => {
@@ -143,6 +134,16 @@ export function usePolling<Data>(
         controller.abort();
       };
     }
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+      if (ticksToSkip > 0) {
+        ticksToSkip -= 1;
+        return;
+      }
+      load();
+    }, intervalMs);
     // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す（延びた間隔も待たない）
     const onVisibilityChange = (): void => {
       if (document.visibilityState === 'visible') {
@@ -153,7 +154,7 @@ export function usePolling<Data>(
     return () => {
       cancelled = true;
       controller.abort();
-      clearTimeout(timer);
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [fetcher, intervalMs, reloadCount]);

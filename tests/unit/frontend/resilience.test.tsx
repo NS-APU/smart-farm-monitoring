@@ -192,7 +192,7 @@ describe('API クライアント: 呼び出し側の中止（signal）', () => {
     const params = {
       viewpointId: 'availability',
       equipmentId: toEquipmentId('house-1'),
-      horizon: 'H1' as const,
+      horizon: 'SHORT' as const,
       periodDays: 7 as const,
     };
     const requests = [
@@ -211,9 +211,9 @@ describe('API クライアント: 呼び出し側の中止（signal）', () => {
     const outcomes = await Promise.all(requests);
 
     expect(signals).toHaveLength(5);
-    expect(outcomes).toEqual(
-      Array.from({ length: 5 }, () => expect.objectContaining({ code: 'NETWORK_ERROR' })),
-    );
+    for (const outcome of outcomes) {
+      expect(outcome).toMatchObject({ code: 'NETWORK_ERROR' });
+    }
   });
 });
 
@@ -337,7 +337,7 @@ describe('定期的な取得: 要求の重なり・応答の順序・中止', ()
 
   /** 呼ばれるたびに、応答を手動で返せる取得関数を作る。 */
   function createDeferredFetcher() {
-    const resolvers: Array<(value: string) => void> = [];
+    const resolvers: ((value: string) => void)[] = [];
     const fetcher = vi.fn<() => Promise<string>>(
       () =>
         new Promise<string>((resolve) => {
