@@ -2537,7 +2537,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(item.getByRole('link', { name: '環境適応性' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
-      page.getByTestId('action-harvestSpeed').getByRole('link', { name: '収穫速度' }),
+      page.getByTestId('action-dataUtilization').getByRole('link', { name: 'データ活用度合い' }),
     ).toBeFocused();
     // 帯の中に、データ入力へのリンク（「対応の結果を記録する」）はない
     await expect(
