@@ -324,7 +324,7 @@ SC-11 は、**3 つの画面**（サイドメニューの「設定」の 3 つ�
 | 状態 | 有効／無効を表示する。ブラウザが未対応・許可されていない場合は、その旨を表示し、画面内の通知のみとなることを示す。**iPhone・iPad の Safari のタブで開いているとき**（Web Push に未対応で、ホーム画面に追加したアプリとして開いていない）は、「ホーム画面に追加して、アイコンから開き直してください」と案内する（それ以外の未対応は、通常の文言。判定は、User-Agent と、iPadOS のためのタッチの点数）。**購読が、配信の結果で無効にされたとき**（購読の解除・期限切れ）は、設定画面を開くと、「無効になりました。もう一度有効にしてください。」と示す（自動の再購読は、扱わない） |
 | 前提 | HTTPS が必要。配信で無効と返った購読は、破棄せず、無効の印を付けて残す（再登録するまで、配信の対象にしない）。解除（利用者の操作）は、購読の記録を削除する。有効にするとき、ブラウザの購読の暗号鍵（p256dh・auth）も、サーバーへ登録する（本文つきで配信するため。鍵のない以前の購読は、本文なしで配信される） |
 | 備考 | 通知手段は、画面内と Web Push（メールは見送り）。購読は、利用者 × 端末で、この端末の有効化・解除だけ。受け取る種類は、選べない。宛先は、その設備を閲覧できる利用者（設備の割り当てに従う）（決定。[ADR-0019](../adr/0019-notification-rules.md)）。通知手段・現場の端末は、Q-011。Web Push は、iOS・iPadOS では 16.4 以降で、ホーム画面に追加したウェブアプリのときだけ使える（Safari のタブのままでは使えない。利用者が、対応する環境を使う前提とする） |
-| 関連API | `GET /api/v1/push-subscription`（状態の確認。端末の宛先を指定すると、その端末の購読の有無と、無効にされたか）、`PUT /api/v1/push-subscription`（`{ endpoint, keys? }`）、`DELETE /api/v1/push-subscription`、`POST /api/v1/push-subscription/test`（この端末へのテスト通知。`{ endpoint }`） |
+| 関連API | `POST /api/v1/push-subscription/status`（状態の確認。`{ endpoint? }`。端末の宛先を本文で指定すると、その端末の購読の有無と、無効にされたか。宛先は、アクセスログに残りうる URL に載せない）、`PUT /api/v1/push-subscription`（`{ endpoint, keys? }`）、`DELETE /api/v1/push-subscription`、`POST /api/v1/push-subscription/test`（この端末へのテスト通知。`{ endpoint }`） |
 
 ## 4. API仕様
 
@@ -363,7 +363,7 @@ SC-11 は、**3 つの画面**（サイドメニューの「設定」の 3 つ�
 | | `GET /notifications/unread-count` | 未読の件数（`kind`・`until` を指定すると、その範囲の件数。一括既読の確認の件数） | 要ログイン | FR-7.6 |
 | | `GET /notifications/{id}/memos`、`POST /notifications/{id}/memos` | 通知のメモの一覧（入力の古い順）・追記（共有・追記のみ。編集・削除はない。応答のメモに、入力者の表示名 `enteredByName`〔現在のユーザー名。削除済みの利用者は、項目なし〕を付ける） | 一覧は要ログイン。追記は、手動入力と同じ権限（`manual-entry:write`） | FR-7.6 |
 | | `POST /notifications/{id}/read`、`POST /notifications/read-all` | 既読にする（個別・一括。一括は、読み込んだ時点 `until` までの未読だけ。件数を返す） | 要ログイン | FR-7.6 |
-| | `GET /push-subscription`、`PUT /push-subscription`、`DELETE /push-subscription` | Web Push の購読の状態・購読・解除 | 要ログイン | FR-7.2 |
+| | `POST /push-subscription/status`、`PUT /push-subscription`、`DELETE /push-subscription` | Web Push の購読の状態（宛先を本文で渡す）・購読・解除 | 要ログイン | FR-7.2 |
 | | `POST /push-subscription/test` | この端末（自分の購読）へのテスト通知（1 分に 1 回まで。通知の記録は作らない） | 要ログイン | FR-7.2 |
 | 取り込み | `GET /ingestion/settings` | 取り込み設定と状況（取り込み元ごとの設備に、ファイルのパス・取得間隔・自動取り込みの有効／無効・接続〔未設定なら省略〕・認証情報の状態・停止の基準〔分〕を含む） | 管理者のみ（参照 `ingestion:read`） | FR-1.4、1.5 |
 | 取り込み | `PUT /ingestion/equipment/{equipmentId}/settings` | 設備ごとの取り込みの設定（`{ sourceFilePath?, intervalMinutes?, autoIngestEnabled }` をまとめて置き換える。ハウスは 400、同じファイルパスは 409。[ADR-0031](../adr/0031-per-equipment-auto-ingestion.md)） | 管理者のみ（`ingestion:configure`） | FR-1.4 |

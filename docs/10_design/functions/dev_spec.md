@@ -1266,7 +1266,7 @@ sequenceDiagram
   participant NP as NotifierPort
 
   PG->>PB: currentEndpoint<br>/sw.js を登録して ready を待ち<br>この端末の購読の宛先を返す
-  PG->>APP: GET /api/v1/push-subscription に<br>endpoint を付ける LOGIN
+  PG->>APP: POST /api/v1/push-subscription/status に<br>endpoint を本文で送る LOGIN<br>宛先を URL に載せない
   APP->>PS: status(userId, endpoint)
   PS->>PR: listByUser(userId)
   PS-->>PG: isAvailable と publicKey と<br>isSubscribed と isInvalidated
