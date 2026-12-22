@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../src/frontend/api/client.ts';
 import type { PushBrowser, PushPermission } from '../../../src/frontend/push/browser-push.ts';
@@ -187,6 +187,44 @@ describe('画面側の再購読（completePendingResubscribe）', () => {
     expect(storage.size()).toBe(1);
   });
 
+  it('処理中に、サービスワーカーが新しい印を書いたときは、その印を消さない', async () => {
+    const storage = memoryStorage({ oldEndpoint: OLD_ENDPOINT });
+    const { api } = fakeApi();
+    const { push, subscribe } = fakePushBrowser();
+    subscribe.mockImplementationOnce(() => {
+      storage.set(JSON.stringify({ oldEndpoint: NEW_ENDPOINT }));
+      return Promise.resolve({ endpoint: NEW_ENDPOINT, keys: KEYS });
+    });
+
+    await completePendingResubscribe({ api, push, storage });
+
+    expect(await readResubscribeMarker(storage)).toEqual({ oldEndpoint: NEW_ENDPOINT });
+  });
+
+  it('既存の購読の鍵が違い、購読が InvalidStateError で失敗したときは、登録せず、印を消す（開くたびに失敗を繰り返さない）', async () => {
+    const storage = memoryStorage({ oldEndpoint: OLD_ENDPOINT });
+    const { api, command } = fakeApi();
+    const { push, subscribe } = fakePushBrowser();
+    subscribe.mockRejectedValueOnce(new DOMException('different key', 'InvalidStateError'));
+
+    const result = await completePendingResubscribe({ api, push, storage });
+
+    expect(result).toBe(false);
+    expect(command).not.toHaveBeenCalled();
+    expect(storage.size()).toBe(0);
+  });
+
+  it('購読が InvalidStateError 以外で失敗したときは、例外を返し、印を残す', async () => {
+    const storage = memoryStorage({ oldEndpoint: OLD_ENDPOINT });
+    const { api } = fakeApi();
+    const { push, subscribe } = fakePushBrowser();
+    subscribe.mockRejectedValueOnce(new Error('network'));
+
+    await expect(completePendingResubscribe({ api, push, storage })).rejects.toThrow('network');
+
+    expect(storage.size()).toBe(1);
+  });
+
   it.each([
     ['JSON でない', 'not json'],
     ['オブジェクトでない', '[]'],
@@ -310,5 +348,75 @@ describe('画面を開いたときの再購読（ログイン後の画面）', (
       expect(callsOf(calls, 'PUT', '/push-subscription')).toHaveLength(1);
     });
     expect(storage.size()).toBe(1);
+  });
+});
+
+describe('通知の設定・ログアウトでの印の扱い', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const STATUS = {
+    isAvailable: true,
+    publicKey: PUBLIC_KEY,
+    isSubscribed: true,
+    isInvalidated: false,
+  };
+
+  async function openPushSettings(routes: Parameters<typeof renderApp>[1]) {
+    const rendered = renderApp('/', routes, { pushBrowser: fakePushBrowser().push });
+    fireEvent.click(await screen.findByRole('button', { name: /^ログイン中のユーザー/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '通知の設定' }));
+    await screen.findByRole('dialog', { name: '通知の設定' });
+    return rendered;
+  }
+
+  it('「通知の設定」で解除すると、再購読が必要な印を消す（次に開いたときに、黙って再購読しない）', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('caches', storage);
+    await openPushSettings({
+      'GET /push-subscription': () => jsonResponse(STATUS),
+      'DELETE /push-subscription': () => noContent(),
+    });
+    storage.set(JSON.stringify({ oldEndpoint: OLD_ENDPOINT }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '解除する' }));
+
+    await screen.findByTestId('push-done');
+    expect(storage.size()).toBe(0);
+  });
+
+  it('「通知の設定」で有効にすると、再購読が必要な印を消す', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('caches', storage);
+    await openPushSettings({
+      'GET /push-subscription': () => jsonResponse({ ...STATUS, isSubscribed: false }),
+      'PUT /push-subscription': () => noContent(),
+    });
+    storage.set(JSON.stringify({ oldEndpoint: OLD_ENDPOINT }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '有効にする' }));
+
+    await screen.findByTestId('push-done');
+    expect(storage.size()).toBe(0);
+  });
+
+  it('ログアウトすると、再購読が必要な印を消す（別の利用者へ引き継がない）', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('caches', storage);
+    const { calls } = renderApp(
+      '/',
+      { 'POST /auth/logout': () => noContent() },
+      { pushBrowser: fakePushBrowser().push },
+    );
+    await screen.findByText('農作業者A');
+    storage.set(JSON.stringify({ oldEndpoint: OLD_ENDPOINT }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^ログイン中のユーザー/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'ログアウト' }));
+
+    await screen.findByRole('heading', { name: 'ログイン', level: 2 });
+    expect(calls.some((call) => call.path === '/auth/logout')).toBe(true);
+    expect(storage.size()).toBe(0);
   });
 });

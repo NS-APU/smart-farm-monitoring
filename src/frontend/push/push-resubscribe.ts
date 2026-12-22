@@ -49,11 +49,41 @@ export async function readResubscribeMarker(
     : {};
 }
 
-export async function clearResubscribeMarker(storage: MarkerStorage | undefined): Promise<void> {
+/**
+ * 印を消す。`expected`（先に読んだ印）を渡したときは、消す直前の印が同じときだけ消す
+ * （処理中に、サービスワーカーが新しい印を書いたときに、失わないため）。
+ */
+export async function clearResubscribeMarker(
+  storage: MarkerStorage | undefined,
+  expected?: ResubscribeMarker,
+): Promise<void> {
   if (storage === undefined) {
     return;
   }
+  if (expected !== undefined) {
+    const current = await readResubscribeMarker(storage);
+    if (current?.oldEndpoint !== expected.oldEndpoint) {
+      return;
+    }
+  }
   await (await storage.open(CACHE_NAME)).delete(MARKER_URL);
+}
+
+/** ブラウザの Cache Storage（使えない環境・保存が禁止されている環境では undefined）。 */
+export function browserMarkerStorage(): MarkerStorage | undefined {
+  try {
+    return typeof window.caches === 'object' ? window.caches : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * この端末の印を消す。利用者が、「通知の設定」で、有効にした・解除したとき、ログアウトしたときに使う
+ * （印は、端末で 1 つで、利用者に紐づかない。消さないと、次に画面を開いたとき、意図に反して再購読される）。失敗は、無視する。
+ */
+export async function clearBrowserResubscribeMarker(): Promise<void> {
+  await clearResubscribeMarker(browserMarkerStorage()).catch(() => undefined);
 }
 
 export interface ResubscribeDeps {
@@ -66,6 +96,8 @@ export interface ResubscribeDeps {
  * 印があれば、再購読して、サーバーの登録を置き換える。再購読を完了したとき true。
  * 印がない・通知の許可がない・サーバーに公開鍵がない場合は false（許可がないときは印を消す。公開鍵がないときは、印を残す）。
  * 購読・登録の失敗は、例外にして、印を残す（次に画面を開いたときに、やり直す）。
+ * ただし、購読が InvalidStateError（既存の購読の公開鍵が違う）で失敗したときは、印を消して false（繰り返しても失敗する。
+ * 鍵を変えたときは、運用手順のとおり、各端末で、解除してから有効にする）。
  */
 export async function completePendingResubscribe(deps: ResubscribeDeps): Promise<boolean> {
   const { api, push, storage } = deps;
@@ -74,7 +106,7 @@ export async function completePendingResubscribe(deps: ResubscribeDeps): Promise
     return false;
   }
   if (push.permission() !== 'granted') {
-    await clearResubscribeMarker(storage);
+    await clearResubscribeMarker(storage, marker);
     return false;
   }
   const { publicKey } = await api.request('/push-public-key', {
@@ -84,12 +116,21 @@ export async function completePendingResubscribe(deps: ResubscribeDeps): Promise
   if (publicKey === null) {
     return false;
   }
-  const subscription = await push.subscribe(publicKey);
+  let subscription: Awaited<ReturnType<PushBrowser['subscribe']>>;
+  try {
+    subscription = await push.subscribe(publicKey);
+  } catch (error) {
+    if ((error as { readonly name?: unknown } | null)?.name === 'InvalidStateError') {
+      await clearResubscribeMarker(storage, marker);
+      return false;
+    }
+    throw error;
+  }
   await subscribePush(api, subscription);
   if (marker.oldEndpoint !== undefined && marker.oldEndpoint !== subscription.endpoint) {
     // 古い宛先が残っても、配信の失敗（410 など）で、自動的に無効になるため、解除の失敗は、再購読の失敗にしない
     await unsubscribePush(api, marker.oldEndpoint).catch(() => undefined);
   }
-  await clearResubscribeMarker(storage);
+  await clearResubscribeMarker(storage, marker);
   return true;
 }

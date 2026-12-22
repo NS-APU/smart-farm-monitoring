@@ -21,6 +21,7 @@ import { usePolling } from '../hooks/use-polling.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { usePushBrowser } from '../push/push-context.tsx';
+import { clearBrowserResubscribeMarker } from '../push/push-resubscribe.ts';
 import type { PushPermission } from '../push/browser-push.ts';
 import { Icon } from './icon.tsx';
 import { ResultNotice } from './result-notice.tsx';
@@ -55,6 +56,7 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
         throw new ApiError(0, 'INTERNAL_ERROR', TEXT.failed);
       });
       await subscribePush(api, subscription);
+      await clearBrowserResubscribeMarker();
       return true;
     });
     if (result.ok && result.value) {
@@ -67,6 +69,7 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
     setDone(undefined);
     const result = await submit.run(async () => {
       await unsubscribePush(api, await push.unsubscribe());
+      await clearBrowserResubscribeMarker();
     });
     if (result.ok) {
       setDone(TEXT.disabledDone);
