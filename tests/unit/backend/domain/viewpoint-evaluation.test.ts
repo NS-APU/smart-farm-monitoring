@@ -1038,7 +1038,18 @@ describe('一部の指標が判定できないときの判定（全観点の部�
     expect(result.status).toBe('UNKNOWN');
   });
 
-  it('耐久性: 稼働時間が 0 のとき、MTBF は 0 ではなく算出できない（null）。稼働時間が 0 でなければ、故障回数 0 の MTBF は稼働時間', () => {
+  it('耐久性: 稼働時間が 0 でも、故障が 1 回以上なら、MTBF は 0 時間で異常（記録された故障を見逃さない）', () => {
+    const result = evaluate('durability', {
+      operatingHours: 0,
+      failureCount: 2,
+      recoveryMinutes: 60,
+    });
+
+    expect(result.metrics.mtbfHours).toBe(0);
+    expect(result.status).toBe('ERROR');
+  });
+
+  it('耐久性: 稼働時間が 0 で故障も 0 回のとき、MTBF は 0 ではなく算出できない（null）。稼働時間が 0 でなければ、故障回数 0 の MTBF は稼働時間', () => {
     const idle = evaluate('durability', { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 });
     const running = evaluate('durability', {
       operatingHours: 1000,
