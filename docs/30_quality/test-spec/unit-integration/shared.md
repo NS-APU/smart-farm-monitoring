@@ -221,6 +221,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | --- | --- | --- |
 | U-federation-connection-001 | parseFederationEndpoint（接続先の URL） | https の URL を、プロトコル・ホスト・ポート・基準のパスに分ける（末尾の / は取り除く） |
 | U-federation-connection-002 | parseFederationEndpoint（接続先の URL） | http・ポートの指定・パスなしも、受け付ける |
+| U-federation-connection-012 | parseFederationEndpoint（接続先の URL） | ホストが 〈…〉 でも、受け付ける |
 | U-federation-connection-003 | parseFederationEndpoint（接続先の URL） | 不正な URL（〈…〉）は、undefined |
 | U-federation-connection-004 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 既定のテナント名は smart_farm_monitoring |
 | U-federation-connection-005 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 正しい設定を受け付ける |
@@ -314,6 +315,27 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-help-dictionary-010 | 入力項目の説明（findItemHelp） | D-26 の合計の項目（自動取り込みの 5 項目）は、値の意味（今日これまでの累計）と、自動取り込みの値がある期間の扱いを説明する |
 | U-help-dictionary-011 | 入力項目の説明（findItemHelp） | 満足度の項目・未定義の項目には、説明がない |
 | U-help-dictionary-012 | カテゴリの説明（CATEGORY_HELP。data-dictionary.md 4 章） | すべてのカテゴリに、説明がある |
+
+## `tests/unit/shared/http-host.test.ts`
+
+### 概要
+
+http・https の接続先（ホスト・URL）の構文の検査の単体テスト。 ファイルサーバー・農業情報基盤の連携先・Web Push の宛先が、同じ判定を使う。内部のアドレスの拒否は、バックエンドの address-guard が担う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-http-host-001 | isValidHost（ホスト） | 〈…〉（〈…〉）は、有効 |
+| U-http-host-002 | isValidHost（ホスト） | 〈…〉（〈…〉）は、無効 |
+| U-http-host-003 | parseHttpUrl（http・https の URL） | プロトコル・ホスト（小文字）・ポート・パスに分ける |
+| U-http-host-004 | parseHttpUrl（http・https の URL） | ポート・パスなしも、受け付ける |
+| U-http-host-005 | parseHttpUrl（http・https の URL） | ホストが 〈…〉 でも、受け付ける |
+| U-http-host-006 | parseHttpUrl（http・https の URL） | 不正な URL（〈…〉）は、undefined |
+| U-http-host-007 | isPublicFqdn（公開の FQDN の形） | 〈…〉（〈…〉）は、公開の FQDN |
+| U-http-host-008 | isPublicFqdn（公開の FQDN の形） | 〈…〉（〈…〉）は、公開の FQDN ではない |
 
 ## `tests/unit/shared/ingestion-credentials-input.test.ts`
 
@@ -516,6 +538,21 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-observation-list-period-009 | checkListPeriod（期間の判定） | 短い期間・同じ日時は、有効 |
 | U-observation-list-period-010 | checkListPeriod（期間の判定） | 案内の文言に、31 日を含む |
 | U-observation-list-period-011 | checkListPeriod（期間の判定） | 開始が終了より後なら、REVERSED（上限の判定より先）。不正な日時は、INVALID |
+
+## `tests/unit/shared/push-endpoint.test.ts`
+
+### 概要
+
+Web Push の購読の宛先（PushEndpointSchema）の単体テスト。 宛先は https のみで、ホストは公開の FQDN の形に限る（接続時の防御はないため、構文の検査が防御）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-endpoint-001 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、受け付ける |
+| U-push-endpoint-002 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、拒否する |
 
 ## `tests/unit/shared/shared.test.ts`
 
