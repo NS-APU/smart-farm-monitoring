@@ -8,7 +8,10 @@ import {
 } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
-import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engine.ts';
+import {
+  evaluateHorizon,
+  rejudgeStatus,
+} from '../../../../src/backend/domain/evaluation/engine.ts';
 import {
   CUSTOM_CRITERIA_NOTE,
   UNKNOWN_ACTION,
@@ -120,9 +123,15 @@ const CASES: readonly Case[] = [
     expected: 'UNKNOWN',
   },
   {
-    name: '収穫精度: 収穫数が0なら不明',
+    name: '収穫精度: 収穫数が0でも、取り残しがあれば、認識精度（0%）は判定でき、異常（可販果率は判定できない）',
     viewpointId: 'harvestAccuracy',
     values: { ...ACCURACY_BASE, harvestCount: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '収穫精度: 収穫数も取り残し数も0なら、2 指標とも算出できず不明',
+    viewpointId: 'harvestAccuracy',
+    values: { ...ACCURACY_BASE, harvestCount: 0, missedFruitCount: 0 },
     expected: 'UNKNOWN',
   },
   // 収穫速度（走行停止率・平均処理時間・ステータスのうち最も悪いもの）
@@ -512,10 +521,10 @@ const CASES: readonly Case[] = [
     expected: 'NORMAL',
   },
   {
-    name: '耐久性: 稼働時間も故障回数も0なら稼働率を算出できず不明',
+    name: '耐久性: 稼働時間も故障回数も0なら、稼働率は算出できないが、MTBF（0 時間）が異常なので異常',
     viewpointId: 'durability',
     values: { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 },
-    expected: 'UNKNOWN',
+    expected: 'ERROR',
   },
   // 満足度（総合満足度は小数第1位に丸める）
   {
@@ -920,5 +929,137 @@ describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
 
   it('「不明」以外の結果は、理由を持たない（null）', () => {
     expect(evaluate('safety', SAFETY_BASE).unknownReason).toBeNull();
+  });
+});
+
+describe('一部の指標が判定できないときの判定（全観点の部分判定）', () => {
+  // 収穫数 0 で平均処理時間が算出できない。走行停止率は算出できる
+  const speedValues = (travelStoppedHours: number) => ({
+    harvestOperatingHours: 1,
+    travelStoppedHours,
+    harvestCount: 0,
+  });
+
+  it('判定できた指標が異常なら、判定できない指標があっても異常とし、判定できなかった指標を診断メッセージに添える', () => {
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      const result = evaluate('harvestSpeed', speedValues(0.9), NORMAL_STATUS, horizon);
+
+      expect(result.status).toBe('ERROR');
+      expect(result.unknownReason).toBeNull();
+      expect(result.indicatorStatuses.travelStoppedRatePercent).toBe('ERROR');
+      expect(result.indicatorStatuses.averageSecondsPerFruit).toBe('UNKNOWN');
+      expect(result.diagnosticMessage).toContain('収穫速度: 異常');
+      expect(result.diagnosticMessage).toContain('原因: 走行停止率');
+      expect(result.diagnosticMessage).toContain('判定できなかった指標: 平均処理時間');
+      expect(result.recommendedAction).toContain('対応が必要');
+    }
+  });
+
+  it('判定できた指標が注意なら、注意とする', () => {
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      const result = evaluate('harvestSpeed', speedValues(0.07), NORMAL_STATUS, horizon);
+
+      expect(result.status).toBe('CAUTION');
+      expect(result.diagnosticMessage).toContain('判定できなかった指標: 平均処理時間');
+    }
+  });
+
+  it('判定できた指標がすべて正常で、判定できない指標が残るときは、不明のまま（理由の種類は、短期は待てば解消・長期はデータ不足）', () => {
+    const shortResult = evaluate('harvestSpeed', speedValues(0.04), NORMAL_STATUS, 'SHORT');
+    const longResult = evaluate('harvestSpeed', speedValues(0.04), NORMAL_STATUS, 'LONG');
+
+    expect(shortResult.status).toBe('UNKNOWN');
+    expect(shortResult.unknownReason).toBe('BELOW_MIN_COUNT');
+    expect(shortResult.diagnosticMessage).toContain('算出できない指標: 平均処理時間');
+    expect(longResult.status).toBe('UNKNOWN');
+    expect(longResult.unknownReason).toBe('DATA_SHORTAGE');
+  });
+
+  it('判定できた指標が 1 つもないときは、不明', () => {
+    const result = evaluate(
+      'harvestSpeed',
+      { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 },
+      null,
+      'LONG',
+    );
+
+    expect(result.status).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('算出できない指標: 走行停止率、平均処理時間');
+  });
+
+  it('ステータスコードが異常なら、累積がすべて 0 で指標が算出できなくても、異常とする（「現在」だけ）', () => {
+    const zero = { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 };
+
+    const shortResult = evaluate('harvestSpeed', zero, ERROR_STATUS, 'SHORT');
+    const longResult = evaluate('harvestSpeed', zero, ERROR_STATUS, 'LONG');
+
+    expect(shortResult.status).toBe('ERROR');
+    expect(shortResult.diagnosticMessage).toContain('ステータス 転倒（姿勢異常）（異常）');
+    expect(longResult.status).toBe('UNKNOWN');
+  });
+
+  it('ステータスコードが正常で、指標がすべて算出できないときは、不明', () => {
+    const zero = { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 };
+
+    expect(evaluate('harvestSpeed', zero, NORMAL_STATUS, 'SHORT').status).toBe('UNKNOWN');
+  });
+
+  it('判断基準が未設定の指標があるときは、ほかの指標が異常でも、不明のまま', () => {
+    const defaults = getDefaultCriteria('harvestSpeed');
+    const result = evaluateHorizon({
+      definition: getViewpointDefinition('harvestSpeed'),
+      measures: { values: { ...SPEED_BASE, travelStoppedHours: 0.9 }, status: NORMAL_STATUS },
+      criteria: {
+        ...defaults,
+        criteria: defaults.criteria.filter((c) => c.indicator !== 'averageSecondsPerFruit'),
+      },
+      horizon: 'SHORT',
+    });
+
+    expect(result.status).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('判断基準が未設定の指標: 平均処理時間');
+  });
+
+  it('コスト効率: 稼働率が算出できなくても、可販果率が異常なら、異常とする', () => {
+    const result = evaluate('costEfficiency', {
+      ...COST_BASE,
+      operatingHours: 0,
+      damagedFruitCount: 30,
+    });
+
+    expect(result.status).toBe('ERROR');
+    expect(result.indicatorStatuses.availabilityPercent).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('判定できなかった指標: 稼働率');
+  });
+
+  it('コスト効率: 稼働率が算出できず、ほかの指標が正常なら、不明', () => {
+    const result = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 0 });
+
+    expect(result.status).toBe('UNKNOWN');
+  });
+
+  it('環境適応性は、取得できた指標だけで判定する（すべて正常なら正常。診断メッセージに、判定できなかった指標は添えない）', () => {
+    const result = evaluate('environmentalAdaptability', { temperatureCelsius: 20 });
+
+    expect(result.status).toBe('NORMAL');
+    expect(result.diagnosticMessage).not.toContain('判定できなかった指標');
+  });
+
+  it('判定できない指標があっても、異常の判定を、保存済みの結果の再判定（rejudgeStatus）と同じにする', () => {
+    const definition = getViewpointDefinition('harvestSpeed');
+    const criteria = getDefaultCriteria('harvestSpeed');
+    const evaluated = evaluate('harvestSpeed', speedValues(0.9), NORMAL_STATUS, 'SHORT');
+
+    expect(
+      rejudgeStatus({
+        definition,
+        horizon: 'SHORT',
+        status: evaluated.status,
+        metrics: evaluated.metrics,
+        statusDetail: evaluated.statusDetail,
+        indicatorStatuses: evaluated.indicatorStatuses,
+        criteria,
+      }),
+    ).toBe('ERROR');
   });
 });
