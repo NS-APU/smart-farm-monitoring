@@ -795,3 +795,179 @@ describe('取り込みの順序（連携キューへの投入 → 観測値の�
     expect(await isIngested(repositories)).toBe(true);
   });
 });
+
+describe('ジョブの時間の予算（期限）', () => {
+  const CARRY_OVER_MESSAGE = '時間の予算の都合で、次回へ持ち越しました';
+  const BUDGET_MS = 100_000;
+
+  /** ロボット（robot.json・ok.json の 2 台）とセンサー（sensor.json）を、ファイルの取得の呼び出し順を記録して組み立てる。 */
+  async function buildBudget(
+    options: {
+      /** ロボットの一覧の取得で、進める時間（ミリ秒）。 */
+      listAdvanceMs?: number;
+      /** 一覧の先頭のファイル（ok.json）の読み取りで、進める時間（ミリ秒）。 */
+      readAdvanceMs?: number;
+      /** 一覧の末尾のファイル（robot.json）の読み取りで、進める時間（ミリ秒）。ロボットの処理を終えたあとに、期限を使い切る。 */
+      lastReadAdvanceMs?: number;
+    } = {},
+  ) {
+    const calls: string[] = [];
+    const holder: { clock?: { advance(ms: number): void } } = {};
+    const fileSource: FileSource = {
+      testEquipment: () => Promise.resolve(),
+      listFiles: (sourceId, listOptions) => {
+        calls.push(`list:${sourceId}`);
+        if (sourceId === 'robot') {
+          holder.clock?.advance(options.listAdvanceMs ?? 0);
+          return Promise.resolve(
+            (listOptions?.paths ?? ['robot.json', 'ok.json']).map((path) => metaOf(path)),
+          );
+        }
+        return Promise.resolve([metaOf('sensor.json')]);
+      },
+      readFile: (_sourceId, fileId) => {
+        calls.push(`read:${fileId}`);
+        if (fileId === 'ok.json') {
+          holder.clock?.advance(options.readAdvanceMs ?? 0);
+        }
+        if (fileId === 'robot.json') {
+          holder.clock?.advance(options.lastReadAdvanceMs ?? 0);
+        }
+        return Promise.resolve(ROBOT_FILE);
+      },
+    };
+    const built = await build(fileSource);
+    holder.clock = built.clock;
+    const sensor = equipmentSet().find((equipment) => equipment.equipmentId === SENSOR_ID);
+    if (sensor === undefined) {
+      throw new Error('テストの前提');
+    }
+    await built.repositories.equipment.save({ ...sensor, sourceFilePath: 'sensor.json' });
+    const deadline = { atMs: built.clock.now().getTime() + BUDGET_MS };
+    return { ...built, calls, deadline };
+  }
+
+  async function logsOf(repositories: Awaited<ReturnType<typeof buildBudget>>['repositories']) {
+    return (await repositories.ingestion.listLogs({}, { limit: 20 })).items;
+  }
+
+  it('期限がなければ、これまでどおり、すべての取り込み元を処理する（先の取り込み元が時間を使っても、持ち越さない）', async () => {
+    const { service, calls, repositories } = await buildBudget({ listAdvanceMs: 10 * BUDGET_MS });
+
+    const summaries = await service.runDueSources();
+
+    expect(summaries.map((summary) => summary.sourceId).sort()).toEqual([
+      'environment-sensor',
+      'robot',
+    ]);
+    expect(calls).toContain('list:environment-sensor');
+    expect(
+      (await logsOf(repositories)).some((log) => log.errorMessage === CARRY_OVER_MESSAGE),
+    ).toBe(false);
+  });
+
+  it('先の取り込み元が期限を使い切ったら、後の取り込み元には進まず、取り込みログに「持ち越し」を残す。設備の最終の実行は記録しない', async () => {
+    const { service, calls, repositories, deadline } = await buildBudget({
+      listAdvanceMs: 2 * BUDGET_MS,
+    });
+
+    const summaries = await service.runDueSources({ deadline });
+
+    expect(calls).not.toContain('list:environment-sensor');
+    expect(summaries.find((summary) => summary.sourceId === 'environment-sensor')).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      recordCount: 0,
+    });
+    const carried = (await logsOf(repositories)).filter(
+      (log) => log.sourceId === 'environment-sensor',
+    );
+    expect(carried).toHaveLength(1);
+    expect(carried[0]).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      errorMessage: CARRY_OVER_MESSAGE,
+    });
+    // 次回も、間隔を待たずに、処理の対象になる（持ち越した設備は、実行したことにしない）
+    expect((await repositories.ingestion.listEquipmentRuns()).has(SENSOR_ID)).toBe(false);
+  });
+
+  it('持ち越した取り込み元は、次の実行（期限に余裕がある）で、最初に処理される', async () => {
+    const { service, calls, deadline } = await buildBudget({ lastReadAdvanceMs: 2 * BUDGET_MS });
+    await service.runDueSources({ deadline });
+    calls.length = 0;
+
+    const summaries = await service.runDueSources();
+
+    expect(summaries.map((summary) => summary.sourceId)).toContain('environment-sensor');
+    expect(calls[0]).toBe('list:environment-sensor');
+  });
+
+  it('1 つの取り込み元の途中で期限に達したら、残りのファイルは処理せず、持ち越しとして記録する。処理したファイルの設備だけ、最終の実行を記録する', async () => {
+    const { service, calls, repositories, deadline } = await buildBudget({
+      readAdvanceMs: 2 * BUDGET_MS,
+    });
+
+    const summaries = await service.runDueSources({ deadline });
+
+    // 'ok.json' を読んだあとに期限に達し、'robot.json' は読まない
+    expect(calls.filter((call) => call.startsWith('read:'))).toEqual(['read:ok.json']);
+    expect(summaries.find((summary) => summary.sourceId === 'robot')).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 1,
+    });
+    const robotLogs = (await logsOf(repositories)).filter(
+      (log) => log.sourceId === 'robot' && log.errorMessage === CARRY_OVER_MESSAGE,
+    );
+    expect(robotLogs).toHaveLength(1);
+    const runs = await repositories.ingestion.listEquipmentRuns();
+    expect(runs.has(toEquipmentId('ROBOT-OK'))).toBe(true);
+    expect(runs.has(ROBOT_ID)).toBe(false);
+  });
+
+  it('取り込み元は、最後に取り込みを始めた日時が古い順に処理する（一度も取り込んでいない取り込み元が最優先）', async () => {
+    const { service, calls, repositories, clock } = await buildBudget();
+    const now = clock.now();
+    // ロボット（2 台）は、新しく取り込み済み。センサーは、一度も取り込んでいない
+    await repositories.ingestion.recordEquipmentRuns(
+      [ROBOT_ID, toEquipmentId('ROBOT-OK')].map((equipmentId) => ({
+        equipmentId,
+        startedAt: new Date(now.getTime() - 5 * 60_000),
+        finishedAt: new Date(now.getTime() - 5 * 60_000),
+        result: 'SUCCESS' as const,
+        dataIngested: true,
+      })),
+    );
+
+    await service.runDueSources();
+
+    expect(calls.filter((call) => call.startsWith('list:'))).toEqual([
+      'list:environment-sensor',
+      'list:robot',
+    ]);
+  });
+
+  it('取り込み元の順序は、最後の開始が古い取り込み元が先（既定の順序のロボットより、センサーの開始が古ければ、センサーが先）', async () => {
+    const { service, calls, repositories, clock } = await buildBudget();
+    const now = clock.now();
+    const runAt = (equipmentId: EquipmentId, minutesAgo: number) => ({
+      equipmentId,
+      startedAt: new Date(now.getTime() - minutesAgo * 60_000),
+      finishedAt: new Date(now.getTime() - minutesAgo * 60_000),
+      result: 'SUCCESS' as const,
+      dataIngested: true,
+    });
+    await repositories.ingestion.recordEquipmentRuns([
+      runAt(ROBOT_ID, 30),
+      runAt(toEquipmentId('ROBOT-OK'), 30),
+      runAt(SENSOR_ID, 60),
+    ]);
+
+    await service.runDueSources();
+
+    expect(calls.filter((call) => call.startsWith('list:'))).toEqual([
+      'list:environment-sensor',
+      'list:robot',
+    ]);
+  });
+});

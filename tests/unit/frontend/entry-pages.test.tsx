@@ -1164,9 +1164,7 @@ describe('入力済みデータ一覧（UC-18。SC-07）', () => {
 
       fireEvent.click(within(edit).getByRole('button', { name: '保存' }));
 
-      expect((await within(edit).findByRole('alert')).textContent).toBe(
-        'エラーが発生しました。しばらくしてからやり直してください。',
-      );
+      expect((await within(edit).findByRole('alert')).textContent).toBe('保存に失敗しました');
       expect(screen.getByRole('dialog')).toBe(edit);
       expect(screen.queryByTestId('entries-notice')).toBeNull();
 

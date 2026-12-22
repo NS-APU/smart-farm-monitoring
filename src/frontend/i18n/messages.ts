@@ -18,6 +18,8 @@ export const MESSAGES = {
     retry: '再読み込み',
     notImplemented: 'この画面は、次の手順で実装します。',
     networkError: 'サーバーに接続できませんでした。通信の状態を確認してください。',
+    timeoutError:
+      'サーバーからの応答が時間内に届きませんでした。通信の状態を確認して、しばらくしてからやり直してください。',
     unexpectedError: 'エラーが発生しました。しばらくしてからやり直してください。',
     missingValue: '—',
     staleData:

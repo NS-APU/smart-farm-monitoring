@@ -53,6 +53,12 @@ const wait = (milliseconds: number): Promise<void> =>
   });
 
 /** パスワードの変更の入力（本人。現在のパスワードと、新しいパスワード）。 */
+/** パスワードの再設定は済み、セッションの失効に失敗したことを、変更履歴に残す印。 */
+const PASSWORD_CHANGED_REVOCATION_FAILED = {
+  passwordChanged: true,
+  sessionRevocationFailed: true,
+} as const;
+
 export interface ChangeOwnPasswordInput {
   readonly currentPassword: string;
   readonly newPassword: string;
@@ -186,6 +192,27 @@ export function createUserService(deps: UserServiceDeps): UserService {
     );
   }
 
+  /**
+   * パスワードの再設定のあとの、セッションの失効。再設定は済んでいるため、失効に失敗しても、再設定は戻さない（順序は、再設定 → 失効）。
+   * 失敗したら、利用者に返すエラー（パスワードは変更済み・もう一度行う旨）を返す。呼び出し側が、途中の失敗を変更履歴に残してから、投げる。
+   * 同じ操作を、もう一度行えば、再設定も失効も、やり直せる。
+   */
+  async function revokeSessionsAfterPasswordReset(
+    userId: UserId,
+    options: Parameters<typeof sessions.revokeSessionsOf>[1] = {},
+  ): Promise<AppError | undefined> {
+    try {
+      await sessions.revokeSessionsOf(userId, options);
+      return undefined;
+    } catch (error) {
+      return new AppError(
+        'SERVICE_UNAVAILABLE',
+        'パスワードは変更済みですが、ほかの端末のログインを終了できませんでした。同じ操作を、もう一度行ってください。',
+        { cause: error },
+      );
+    }
+  }
+
   async function findUser(userId: UserId): Promise<UserRecord> {
     const found = await users.get(userId);
     if (found === undefined) {
@@ -256,22 +283,29 @@ export function createUserService(deps: UserServiceDeps): UserService {
         ...(input.password !== undefined && userId !== actor ? { mustChangePassword: true } : {}),
       };
       const saved = await users.update(updated, versionOf(before), witness);
-      if (input.password !== undefined) {
-        await sessions.revokeSessionsOf(
-          userId,
-          userId === actor && options.currentAccessToken !== undefined
-            ? { keepAccessToken: options.currentAccessToken }
-            : {},
-        );
-      }
+      const revocationFailure =
+        input.password === undefined
+          ? undefined
+          : await revokeSessionsAfterPasswordReset(
+              userId,
+              userId === actor && options.currentAccessToken !== undefined
+                ? { keepAccessToken: options.currentAccessToken }
+                : {},
+            );
       await audit.record({
         operation: 'UPDATE',
         targetType: USER_TARGET_TYPE,
         targetId: userId,
         actor,
         before: toPublicUser(before),
-        after: toPublicUser(saved),
+        after:
+          revocationFailure === undefined
+            ? toPublicUser(saved)
+            : { ...toPublicUser(saved), ...PASSWORD_CHANGED_REVOCATION_FAILED },
       });
+      if (revocationFailure !== undefined) {
+        throw revocationFailure;
+      }
       return toResponseUser(saved);
     },
 
@@ -317,8 +351,10 @@ export function createUserService(deps: UserServiceDeps): UserService {
       await users.save(updated);
       // 確認に使ったセッションを含め、すべてのセッションを失効し、新しいパスワードで、新しいセッションを作る
       // （Cognito は、端末ごとにセッションを選べないため、実装によらず、同じ動きにする）
-      await sessions.revokeSessionsOf(userId);
-      const session = await issueSession(userId, input.newPassword, clientKey);
+      const revocationFailure = await revokeSessionsAfterPasswordReset(userId);
+      // 失効に失敗したときは、新しいセッションを作らず、途中の失敗を残して、パスワードは変更済みの旨を返す
+      const session =
+        revocationFailure ?? (await issueSession(userId, input.newPassword, clientKey));
       await audit.record({
         operation: 'UPDATE',
         targetType: USER_TARGET_TYPE,
@@ -326,8 +362,15 @@ export function createUserService(deps: UserServiceDeps): UserService {
         actor: userId,
         before: toPublicUser(before),
         // パスワード・ハッシュは、残さない。変更したことだけを示す
-        after: { ...toPublicUser(updated), passwordChanged: true },
+        after: {
+          ...toPublicUser(updated),
+          passwordChanged: true,
+          ...(revocationFailure === undefined ? {} : PASSWORD_CHANGED_REVOCATION_FAILED),
+        },
       });
+      if (session instanceof AppError) {
+        throw session;
+      }
       return session;
     },
 

@@ -477,6 +477,75 @@ describe('判断基準の編集: 版つき更新（SC-13-1。同時編集の検�
   });
 });
 
+describe('判断基準の編集: 編集中に、別の管理者が保存したとき', () => {
+  const OTHER = {
+    ...CHANGED,
+    version: 'v3',
+    updatedBy: 'worker-2',
+    criteria: BASE.criteria.map((item) =>
+      item.indicator === 'humidityPercent'
+        ? { ...item, thresholds: { cautionFrom: 70, errorFrom: 90 } }
+        : item,
+    ),
+  };
+  const cautionFromOf = (): HTMLInputElement =>
+    within(criterion('humidityPercent')).getByLabelText<HTMLInputElement>(
+      '注意開始値（以上で注意）（%）',
+      { exact: false },
+    );
+
+  /** タブへ戻ったときの再取得を起こす。 */
+  function visibleAgain(): void {
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  it('タブへ戻って再取得した版が変わっていても、編集中の入力は消えない。「最新の内容を読み込む」を選ぶと、最新の内容と版に入れ替わる', async () => {
+    let latest: 'mine' | 'other' = 'mine';
+    const { calls } = renderApp(PATH, {
+      'GET /viewpoints/environmentalAdaptability/criteria': () =>
+        latest === 'mine' ? versioned(BASE, '"etag-1"') : versioned(OTHER, '"etag-3"'),
+      'PUT /viewpoints/environmentalAdaptability/criteria': () => jsonResponse(OTHER),
+    });
+    await screen.findByTestId('criteria-state');
+    fireEvent.change(cautionFromOf(), { target: { value: '75' } });
+
+    latest = 'other';
+    visibleAgain();
+
+    const notice = await screen.findByTestId('criteria-stale');
+    expect(notice.textContent).toContain('別の管理者が判断基準を変更しました');
+    expect(cautionFromOf().value).toBe('75');
+
+    fireEvent.click(within(notice).getByRole('button', { name: '最新の内容を読み込む' }));
+
+    await waitFor(() => {
+      expect(cautionFromOf().value).toBe('70');
+    });
+    expect(screen.queryByTestId('criteria-stale')).toBeNull();
+    expect(screen.getByTestId('criteria-state').textContent).toContain('変更者: worker-2');
+    fireEvent.click(screen.getByRole('button', { name: '保存する' }));
+    await screen.findByTestId('criteria-notice');
+    expect(callsOf(calls, 'PUT', PATH).map((call) => call.ifMatch)).toEqual(['"etag-3"']);
+  });
+
+  it('編集していなければ、通知なしで、最新の内容に入れ替わる', async () => {
+    let latest: 'mine' | 'other' = 'mine';
+    renderApp(PATH, {
+      'GET /viewpoints/environmentalAdaptability/criteria': () =>
+        latest === 'mine' ? versioned(BASE, '"etag-1"') : versioned(OTHER, '"etag-3"'),
+    });
+    await screen.findByTestId('criteria-state');
+
+    latest = 'other';
+    visibleAgain();
+
+    await waitFor(() => {
+      expect(cautionFromOf().value).toBe('70');
+    });
+    expect(screen.queryByTestId('criteria-stale')).toBeNull();
+  });
+});
+
 describe('判断基準の編集: スライダー・帯・現在値と変更後の値', () => {
   const ROUTE = { 'GET /viewpoints/environmentalAdaptability/criteria': () => jsonResponse(BASE) };
 
