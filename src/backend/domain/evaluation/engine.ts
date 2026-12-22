@@ -118,6 +118,26 @@ interface MetricJudgement {
   readonly unconfigured: string[];
 }
 
+/** 観点の例外（算出できない指標があっても判定できる場合）に当たれば、算出できない指標を、その判定に置き換える。 */
+function applyExceptionalJudgement(
+  definition: ViewpointDefinition,
+  metrics: MetricValueMap,
+  judgement: MetricJudgement,
+): void {
+  const exception = definition.exceptionalJudgement?.(metrics) ?? null;
+  if (exception === null || judgement.uncomputable.length === 0) {
+    return;
+  }
+  for (const indicator of definition.judgedIndicators) {
+    if ((metrics[indicator] ?? null) === null) {
+      judgement.indicatorStatuses[indicator] = exception.status;
+    }
+  }
+  judgement.uncomputable.length = 0;
+  judgement.judgements.push(exception.status);
+  judgement.details.push(`${exception.detail}（${STATUS_LABELS[exception.status]}）`);
+}
+
 /**
  * メトリクス・ステータスコードのカテゴリ・判断基準から、指標ごとの判定を求める。評価（`evaluateHorizon`）と、
  * 保存済みの結果の再判定（`rejudgeStatus`。判断基準の影響のプレビュー）が、同じ判定になるように、ここに 1 か所だけ置く。
@@ -156,6 +176,8 @@ function judgeMetrics(
       );
     }
   }
+
+  applyExceptionalJudgement(definition, metrics, judgement);
 
   if (usesStatusIndicator(definition, horizon) && status !== null) {
     judgement.indicatorStatuses[STATUS_INDICATOR_ID] = status.category;

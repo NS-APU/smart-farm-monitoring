@@ -231,6 +231,25 @@ export const safety = defineViewpoint({
   requiredInputs: ['emergencyStopCount', 'nearMissCount', 'operatingHours'],
   detailMetrics: ['emergencyStopPerHour', 'nearMissPerHour', 'emergencyStopCount', 'nearMissCount'],
   attentionAction: '現場で安全を確認し、緊急停止・ヒヤリハットの原因を確認してください',
+  exceptionalJudgement(metrics) {
+    // 稼働時間が 0 で、2 つの頻度が算出できないとき（回数が取得できていれば、頻度が null になるのは、稼働時間が 0 の場合だけ）、
+    // 回数が 1 以上なら、異常（頻度は算出できないまま。robot-health.md 6章）。回数が 0 なら、例外にせず、不明のまま
+    const emergency = metrics.emergencyStopCount ?? null;
+    const nearMiss = metrics.nearMissCount ?? null;
+    if (
+      emergency === null ||
+      nearMiss === null ||
+      emergency + nearMiss < 1 ||
+      (metrics.emergencyStopPerHour ?? null) !== null ||
+      (metrics.nearMissPerHour ?? null) !== null
+    ) {
+      return null;
+    }
+    return {
+      status: 'ERROR',
+      detail: `稼働時間が 0 のため頻度は算出できません。緊急停止 ${emergency} 回・ヒヤリハット ${nearMiss} 回が記録されています`,
+    };
+  },
   computeMetrics(values) {
     const emergency = pickAll(values, ['emergencyStopCount', 'operatingHours']);
     const nearMiss = pickAll(values, ['nearMissCount', 'operatingHours']);

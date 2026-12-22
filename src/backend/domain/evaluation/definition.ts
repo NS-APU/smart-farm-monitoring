@@ -4,6 +4,7 @@
  * （NFR-2.7, NFR-8.2、architecture.md 7章）。
  */
 
+import type { JudgedStatus } from '@smart-farm/shared/constants/status';
 import type { ShortWindowKind, ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 
@@ -34,6 +35,13 @@ export interface ShortWindow {
   readonly kind: ShortWindowKind;
 }
 
+/** 指標が算出できなくても、メトリクスから判定できる場合の例外の判定（`ViewpointDefinition.exceptionalJudgement`）。 */
+export interface ExceptionalJudgement {
+  readonly status: JudgedStatus;
+  /** 診断メッセージに示す根拠（判定の文言は、エンジンが付ける）。 */
+  readonly detail: string;
+}
+
 export interface ViewpointDefinition {
   readonly id: ViewpointId;
   /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1）。 */
@@ -57,6 +65,11 @@ export interface ViewpointDefinition {
   readonly detailMetrics: readonly string[];
   /** 注意・異常のときの推奨アクション（文言は暫定。Q-010）。 */
   readonly attentionAction: string;
+  /**
+   * 分母が 0 などで指標が算出できないときの、観点ごとの例外（evaluation.md 4 章）。メトリクスだけから判定する
+   * （評価と、保存済みの結果の再判定で、同じ判定にするため）。例外に当たれば、算出できない指標があっても、この判定にする。省略は、例外なし。
+   */
+  exceptionalJudgement?(metrics: MetricValueMap): ExceptionalJudgement | null;
   /** メトリクスを算出する純粋関数。算出できない（分母が 0 など）メトリクスは null。 */
   computeMetrics(values: MeasureValues): MetricValueMap;
 }
