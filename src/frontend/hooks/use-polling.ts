@@ -7,6 +7,8 @@
  * エラーにする規則（連続 3 回の失敗）は、間隔によらない。
  * 応答を待っている要求があるあいだは、定期・タブへ戻ったときの取得を行わない（要求を重ねない）。
  * 要求ごとの連番で、最新でない要求の応答は捨てる（応答の順序が入れ替わっても、古い値に戻らない）。
+ * 取得関数には AbortSignal を渡す（使わない取得関数は、引数なしでよい）。取得関数が変わったとき・手動の更新（reload）で取得し直すとき・
+ * 画面を離れたとき（アンマウント）に、進行中の要求を中止する。中止された要求の失敗は、画面に出さない。
  * 取得関数（fetcher）が変わったら、読み込み中の状態に戻して、取得し直す。
  * 取得済みのデータがあるときの、更新の一時的な失敗（モバイル回線の切断など）では、データを保持し、
  * 失敗は refreshError で伝える（画面の表示を消さない）。連続して失敗が続いたら、データを破棄してエラーにする。
@@ -71,7 +73,7 @@ function afterFailure<Data>(
 }
 
 export function usePolling<Data>(
-  fetcher: () => Promise<Data>,
+  fetcher: (signal: AbortSignal) => Promise<Data>,
   intervalMs: number | null = POLLING_INTERVAL_MS,
 ): PollingState<Data> {
   const [result, setResult] = useState<Result<Data> | undefined>(undefined);
@@ -86,6 +88,8 @@ export function usePolling<Data>(
     let inFlight = false;
     /** 連続して失敗した回数（間隔を延ばすため。データを破棄する判断の failures とは別）。成功で 0 に戻る。 */
     let failureStreak = 0;
+    /** 進行中の要求を中止するためのコントローラー。画面を離れたとき（取得関数の変更・手動の更新を含む）に中止する。 */
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const scheduleNext = (): void => {
       if (intervalMs === null || cancelled) {
@@ -103,7 +107,7 @@ export function usePolling<Data>(
       issued += 1;
       const sequence = issued;
       const isCurrent = (): boolean => !cancelled && sequence === issued;
-      fetcher().then(
+      fetcher(controller.signal).then(
         (data) => {
           inFlight = false;
           if (isCurrent()) {
@@ -136,6 +140,7 @@ export function usePolling<Data>(
     if (intervalMs === null) {
       return () => {
         cancelled = true;
+        controller.abort();
       };
     }
     // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す（延びた間隔も待たない）
@@ -147,6 +152,7 @@ export function usePolling<Data>(
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };

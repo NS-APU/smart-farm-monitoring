@@ -67,6 +67,8 @@ export interface RequestOptions {
   readonly anonymous?: boolean;
   /** 更新の条件（読み込んだ時点の版〔ETag〕）。現在の版と一致しなければ、サーバーは 409 を返す。 */
   readonly ifMatch?: string;
+  /** 呼び出し側から通信を中止するための signal（画面を離れたときなど）。内部の待ち時間の上限の中止と、どちらでも中止される。 */
+  readonly signal?: AbortSignal;
 }
 
 /** 応答の本文と、その版（ETag。応答になければ undefined）。 */
@@ -150,6 +152,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const timer = setTimeout(() => {
       controller.abort();
     }, options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    // 呼び出し側の signal の中止を、内部のコントローラーへ連結する
+    if (requestOptions.signal?.aborted === true) {
+      controller.abort();
+    } else {
+      requestOptions.signal?.addEventListener('abort', () => controller.abort(), { once: true });
+    }
     try {
       return await options.fetchFn(buildUrl(path, requestOptions.query), {
         method: requestOptions.method ?? 'GET',
