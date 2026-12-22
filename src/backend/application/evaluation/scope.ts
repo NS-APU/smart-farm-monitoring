@@ -11,6 +11,7 @@ import {
   staleThresholdMinutesOf,
   type Equipment,
 } from '@smart-farm/shared/schemas/equipment';
+import { byCreation } from '../../domain/equipment-order.ts';
 import type { CoverageEquipment, ExpectedStreams } from '../../domain/evaluation/measures.ts';
 
 export interface EvaluationScope {
@@ -19,16 +20,18 @@ export interface EvaluationScope {
   readonly expectedStreams: ExpectedStreams;
 }
 
-/** ハウスの配下の設備（削除されていないロボット・センサー。登録の順）。ハウス以外は、空。 */
+/** ハウスの配下の設備（削除されていないロボット・センサー）。登録順（作成日時順。同じなら ID の昇順）。ハウス以外は、空。 */
 export function memberEquipmentOf(
   equipment: Equipment,
   allEquipment: readonly Equipment[],
 ): Equipment[] {
   return equipment.equipmentType !== 'FACILITY'
     ? []
-    : allEquipment.filter(
-        (candidate) => !candidate.isDeleted && candidate.facilityId === equipment.equipmentId,
-      );
+    : allEquipment
+        .filter(
+          (candidate) => !candidate.isDeleted && candidate.facilityId === equipment.equipmentId,
+        )
+        .sort(byCreation);
 }
 
 export function resolveEvaluationScope(
