@@ -82,6 +82,12 @@ describe('parseHttpUrl（http・https の URL）', () => {
     ['空白を含む', 'https://files.example.test/v 1'],
     ['ポートが 0', 'https://files.example.test:0/v1'],
     ['ポートが 65536', 'https://files.example.test:65536/v1'],
+    ['空のラベル', 'https://a..b/'],
+    ['先頭がハイフン', 'https://-a.example/'],
+    ['256 以上を含む IPv4', 'https://256.1.1.1/'],
+    ['10 進の整数の IP', 'https://2130706433/'],
+    ['IPv6 でない角括弧', 'https://[abc]/'],
+    ['末尾のドット', 'https://files.example.test./v1'],
     ['2048 文字を超える', `https://files.example.test/${'a'.repeat(2100)}`],
   ])('不正な URL（%s）は、undefined', (_name, value) => {
     expect(parseHttpUrl(value)).toBeUndefined();

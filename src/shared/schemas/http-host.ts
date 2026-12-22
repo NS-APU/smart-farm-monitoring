@@ -37,8 +37,8 @@ export function isValidHost(host: string): boolean {
 
 const MAX_URL_LENGTH = 2048;
 
-const HTTP_URL =
-  /^(https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?(\/[^\s?#]*)?$/i;
+/** ホストは、候補として切り出すだけにする（正しさは isValidHost が判定する。`@` などを含む認証情報つきの URL は、候補にならない）。 */
+const HTTP_URL = /^(https?):\/\/(\[[0-9A-Fa-f:.]+\]|[^\s/?#:@[\]]+)(?::(\d{1,5}))?(\/[^\s?#]*)?$/i;
 
 export interface ParsedHttpUrl {
   readonly protocol: 'HTTP' | 'HTTPS';
@@ -62,6 +62,9 @@ export function parseHttpUrl(value: string): ParsedHttpUrl | undefined {
   }
   const [, scheme = '', host = '', portText, path = ''] = match;
   const lowerHost = host.toLowerCase();
+  if (!isValidHost(lowerHost)) {
+    return undefined;
+  }
   const port = portText === undefined ? undefined : Number(portText);
   if (port !== undefined && (port < 1 || port > 65_535)) {
     return undefined;
