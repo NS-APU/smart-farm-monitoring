@@ -55,12 +55,12 @@ export function matchesObservation(
 /** 文字列の照合（`localeCompare` と同じ順序）。比較のたびに照合の設定を作り直さないよう、1つを使い回す（V-086）。 */
 export const COLLATOR = new Intl.Collator();
 
-/** 日時（ISO 8601）の文字列の比較。同じ長さなら、単純な比較で足りる（照合より大幅に速い）。違う長さ（ミリ秒の有無）は照合の順序。 */
+/**
+ * 日時（ISO 8601）の比較。同じ長さなら、単純な文字列の比較で足りる（大幅に速い）。
+ * 違う長さ（ミリ秒の有無。`…:00Z` と `…:00.000Z`）は、文字列のままでは時刻の順とずれるため、日時として比べる。
+ */
 export function compareIso(left: string, right: string): number {
-  if (left.length === right.length) {
-    return left < right ? -1 : left > right ? 1 : 0;
-  }
-  return COLLATOR.compare(left, right);
+  return compareIsoInstants(left, right);
 }
 
 /** 一意キーを決める 4 つの値（設備・項目・計測日時・取得元）。計測日時の順は、これだけで決まる。 */

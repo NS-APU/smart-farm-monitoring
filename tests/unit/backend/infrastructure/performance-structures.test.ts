@@ -14,6 +14,7 @@ import {
 import { paginatedSorted } from '../../../../src/backend/infrastructure/local/repositories/collection-helpers.ts';
 import { createLocalRepositories } from '../../../../src/backend/infrastructure/local/local-repositories.ts';
 import { createRandom } from '../../../../src/backend/infrastructure/local/synthetic-data.ts';
+import { compareIso } from '../../../../src/backend/infrastructure/common/observation-rules.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../../../support/builders.ts';
 
 describe('paginatedSorted（上位の件数だけを選ぶページ分割。V-075）', () => {
@@ -242,5 +243,43 @@ describe('日時の文字列の比較（V-088）', () => {
 
     expect(queried.items).toHaveLength(1);
     expect(forEvaluation).toHaveLength(1);
+  });
+});
+
+describe('計測日時の順の比較（表記の長さが混在するとき）', () => {
+  it('compareIso: 表記の長さが違っても（ミリ秒の有無）、時刻の順で比べる', () => {
+    expect(compareIso('2026-10-09T03:00:00Z', '2026-10-09T03:00:00.000Z')).toBe(0);
+    expect(compareIso('2026-10-09T03:00:00Z', '2026-10-09T03:00:00.500Z')).toBeLessThan(0);
+    expect(compareIso('2026-10-09T03:00:01Z', '2026-10-09T03:00:00.999Z')).toBeGreaterThan(0);
+    expect(compareIso('2026-10-09T03:00:00.000Z', '2026-10-09T03:00:00.001Z')).toBeLessThan(0);
+  });
+
+  it('観測値の一覧: ミリ秒の有無が混在していても、昇順・降順とも、時刻の順に並ぶ', async () => {
+    const { repositories } = createLocalRepositories();
+    const times = [
+      '2026-10-09T03:00:00Z',
+      '2026-10-09T03:00:00.500Z',
+      '2026-10-09T03:00:01.000Z',
+      '2026-10-09T03:00:02Z',
+    ];
+    await repositories.observations.saveMany(
+      times.map((observedAt) =>
+        observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 1, observedAt }),
+      ),
+    );
+
+    const ascending = await repositories.observations.query(
+      { equipmentIds: [ROBOT_ID] },
+      { limit: 10 },
+      { key: 'observedAt', direction: 'asc' },
+    );
+    const descending = await repositories.observations.query(
+      { equipmentIds: [ROBOT_ID] },
+      { limit: 10 },
+      { key: 'observedAt', direction: 'desc' },
+    );
+
+    expect(ascending.items.map((item) => item.observedAt)).toEqual(times);
+    expect(descending.items.map((item) => item.observedAt)).toEqual([...times].reverse());
   });
 });

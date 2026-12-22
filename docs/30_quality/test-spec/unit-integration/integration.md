@@ -2448,6 +2448,22 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-list-facility-003 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ハウスの指定は、カテゴリ・キーワードの絞り込みと、あわせて使える |
 | I-manual-entry-list-facility-004 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | 設備の指定がなければ、全設備の入力 |
 
+## `tests/integration/manual-entry-observed-at-normalize.test.ts`
+
+### 概要
+
+手動入力の計測日時（observedAt）の正規化の結合テスト。API に、小数秒のない日時（`…:00Z`）を渡しても、保存の入口でミリ秒つきの標準の形（`…:00.000Z`）にそろえ、同じ瞬間の自動取り込みの値との手動優先・一覧の並びが、表記の違いに左右されないことを確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-observed-at-normalize-001 | 手動入力 API: 計測日時の表記の正規化 | 小数秒のない計測日時は、ミリ秒つきの標準の形で保存する（応答の入力・観測値） |
+| I-manual-entry-observed-at-normalize-002 | 手動入力 API: 計測日時の表記の正規化 | 修正でも、小数秒のない計測日時は、標準の形で保存する |
+| I-manual-entry-observed-at-normalize-003 | 手動入力 API: 計測日時の表記の正規化 | 自動取り込みの同じ瞬間の値と、手動入力の観測値の計測日時が、同じ文字列になる（手動優先の判定の前提） |
+
 ## `tests/integration/manual-entry-old-observed-at.test.ts`
 
 ### 概要
