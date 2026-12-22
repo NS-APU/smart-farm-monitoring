@@ -587,6 +587,8 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-performance-structures-006 | キーワード検索 | キーワード「〈…〉」: 従来の判定（observationMatchesKeyword）と、すべての観測値で同じ結果になる |
 | U-performance-structures-007 | 日時の文字列の比較 | 表記の長さが違っても（ミリ秒の有無）、同じ時刻は 0、前後は正しく返す |
 | U-performance-structures-008 | 日時の文字列の比較 | ミリ秒のない計測日時の観測値が、期間の境界（同じ時刻）で、除かれない |
+| U-performance-structures-009 | 計測日時の順の比較（表記の長さが混在するとき） | compareIso: 表記の長さが違っても（ミリ秒の有無）、時刻の順で比べる |
+| U-performance-structures-010 | 計測日時の順の比較（表記の長さが混在するとき） | 観測値の一覧: ミリ秒の有無が混在していても、昇順・降順とも、時刻の順に並ぶ |
 
 ## `tests/unit/backend/infrastructure/robot-data-definition.test.ts`
 
