@@ -539,6 +539,12 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 | U-measures-069 | 数える設備に並んでいない設備の自動取り込みの値は、数えない                                                    | 前提: ロボット 1 台のみを並べ、別のロボットの値も入れる。期待: 並べた設備の値だけを数える（`robotDataCount` 1、`totalDataCount` が 12 + 1）                                                                                     |
 | U-measures-070 | 手動入力は、設備の基準によらず 1 日のスロットのまま                                                           | 前提: 期間 7 日、ロボット（3 分）、手動入力 2 件（同じ日）。期待: `manualDataCount` 1、`totalDataCount` が 3360 + 7                                                                                                              |
 | U-measures-071 | 期間の開始は、最初の観測値の日時にする（設備ごとの基準でも変わらない）                                        | 前提: 期間の開始は 90 日前、ロボット（3 分）、観測値は 1 時間前の 1 件。期待: `totalDataCount` が 20 + 1（取得が始まる前は数えない）                                                                                              |
+| U-measures-072 | カテゴリと設備の種別が食い違う観測値は、設備の種別（宣言した入口）を正として数える | 前提: ロボットの設備に、カテゴリが環境の観測値 1 件。期待: `robotDataCount` 1、`sensorDataCount` 0 |
+| U-measures-073 | 観測値がスロット幅ちょうど離れていれば、別のスロットに数える | 前提: 15 分のスロット、観測値 00:00Z・00:15Z。期待: `robotDataCount` 2 |
+| U-measures-074 | 期間の終端（評価時刻）ちょうどの観測値は、最後のスロットに数える | 前提: 15 分のスロット、観測値 00:00Z・03:00Z（終端）。期待: `robotDataCount` 2、`totalDataCount` が 12 + 1 |
+| U-measures-075 | 期間がスロット幅より短くても、スロットは 1 個として数える | 前提: 45 分のスロット、期間 30 分。期待: `robotDataCount` 1、`totalDataCount` が 1 + 1 |
+| U-measures-076 | 数える設備がない（空の一覧）ときは、全データ数が手動入力だけになる | 前提: `coverageEquipment` が空。期待: ロボット・センサーの取得数 0、`manualDataCount` 1、`totalDataCount` 1 |
+| U-measures-077 | 期間の開始は、数えない観測値（一覧にない設備）も含めた全点の最初の日時にする | 前提: 一覧にない設備の観測値が 00:00Z。期待: 一覧の設備の全データ数が 12 + 1（その観測値がなければ 4 + 1） |
 
 ## `tests/unit/backend/domain/ngsi-ld-mapping.test.ts`
 

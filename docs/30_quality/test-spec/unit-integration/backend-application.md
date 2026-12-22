@@ -59,6 +59,26 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-auto-target-005 | 自動取り込みの対象 | 設備にファイルパスがなければ、有効でも、対象でない（取得されない） |
 | U-auto-target-006 | 自動取り込みの対象 | ハウスは、対象でない |
 
+## `tests/unit/backend/application/coverage-equipment.test.ts`
+
+### 概要
+
+データ連携率を数える設備と、スロットの長さ（`coverageEquipmentOf`）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-coverage-equipment-001 | coverageEquipmentOf | ハウスは、配下のロボット・センサーを、設備ごとの基準（既定: 3 分・15 分）で並べる。ハウス自身は含めない |
+| U-coverage-equipment-002 | coverageEquipmentOf | 取得間隔を指定した設備は、その間隔 × 倍数（最低 3 分）にする |
+| U-coverage-equipment-003 | coverageEquipmentOf | 削除済みの配下の設備は、並べない |
+| U-coverage-equipment-004 | coverageEquipmentOf | 自動取り込みを無効にした設備は、並べない |
+| U-coverage-equipment-005 | coverageEquipmentOf | 配下の設備がすべて無効のハウスは、空 |
+| U-coverage-equipment-006 | coverageEquipmentOf | 設備を直接選んだときは、その設備だけ。無効なら空 |
+| U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは、空 |
+
 ## `tests/unit/backend/application/equipment-deletion-service.test.ts`
 
 ### 概要

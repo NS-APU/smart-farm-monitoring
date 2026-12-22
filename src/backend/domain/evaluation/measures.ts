@@ -81,12 +81,13 @@ export interface AggregationInput {
   readonly expectedStreams: ExpectedStreams;
   /**
    * データ活用度合いの「期待される取得数」を数える間隔（分）。`coverageEquipment` がないときの、全設備共通の間隔（取り込み間隔の既定値）。
-   * 実際の評価・推移は、設備ごとの間隔（`coverageEquipment`）を渡し、この値は使わない。
+   * 設備の一覧を持たない呼び出しと、テスト専用の経路。評価・推移（本番の経路）は、必ず設備ごとの間隔（`coverageEquipment`）を渡し、この値は使わない。
    */
   readonly coverageSlotMinutes: number;
   /**
    * データ活用度合いを、設備ごとの間隔で数える設備（ロボット・環境センサー）。取得数・全データ数を、設備ごとに求めて、入口ごとに合算する。
    * 指定すると、`expectedStreams`・`coverageSlotMinutes` は、データ連携率に使わない（ここに並ぶ設備が、数える範囲）。
+   * 観測値の入口は、観測値のカテゴリではなく、設備の種別（宣言した `stream`）を正とする。一覧にない設備の観測値は、数えない（期間の開始には使う）。
    */
   readonly coverageEquipment?: readonly CoverageEquipment[];
   /**

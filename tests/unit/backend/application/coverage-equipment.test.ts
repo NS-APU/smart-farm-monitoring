@@ -26,8 +26,8 @@ describe('coverageEquipmentOf: データ連携率を数える設備と、スロ�
 
   it('取得間隔を指定した設備は、その間隔 × 倍数（最低 3 分）にする', () => {
     const { facility, robot, sensor } = setOf();
-    const slow = { ...robot, equipmentId: ROBOT_B, intervalMinutes: 15 };
-    const fast = { ...sensor, intervalMinutes: 1 };
+    const slow: Equipment = { ...robot, equipmentId: ROBOT_B, intervalMinutes: 15 };
+    const fast: Equipment = { ...sensor, intervalMinutes: 1 };
 
     expect(coverageEquipmentOf(facility, [facility, slow, fast], 3)).toEqual([
       { equipmentId: ROBOT_B, stream: 'robot', slotMinutes: 45 },
