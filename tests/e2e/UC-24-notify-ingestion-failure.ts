@@ -310,6 +310,8 @@ test.describe('シナリオ: 取り込みの失敗の通知を、別の利用者
     await expect(unreadBadge(b.page)).toHaveText('0');
 
     // 復旧（システム外）→ 利用者B: 設定を確認し、即時取得で、取り込む
+    // 手動の取り込みは、再試行の待ちがなく、固定した時計が進まない。ログの並び（開始の日時の新しい順）を決まったものにするため、失敗のあとに時計を進める
+    await advanceMinutes(request, 1);
     await setFileServerMode(request, 'UP');
     await placeFile(
       request,
