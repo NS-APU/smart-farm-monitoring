@@ -1574,4 +1574,72 @@ describe('観測値の集計: 操作情報（1 回の作業あたりの平均。
 
     expect(measures.values.operationStepCount).toBe(3);
   });
+
+  it('平均が割り切れないときは、小数のまま持ち（4・5・8 → 5.666667）、合計は整数のまま', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 5, AT[1]),
+          manual('operationStepCount', 8, AT[2]),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCount).toBeCloseTo(5.666667, 6);
+    expect(measures.values.operationStepCountSum).toBe(17);
+  });
+
+  it('平均がちょうど 5.0 回（4・6）になる境界では、平均が 5 で、判断基準の注意の開始値（5 回以上）に達する', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          manual('operationStepCount', 6, AT[1]),
+        ],
+      }),
+    );
+
+    expect(operability.computeMetrics(measures.values).operationStepCount).toBe(5);
+  });
+
+  it('数値でない値の入力は、平均にも合計にも含めない（数値の入力だけで、件数・合計を求める）', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          manual('operationStepCount', 4, AT[0]),
+          observation({
+            equipmentId: ROBOT_ID,
+            itemKey: 'operationStepCount',
+            value: 'abc',
+            observedAt: AT[1],
+            source: 'MANUAL',
+          }),
+          manual('operationStepCount', 8, AT[2]),
+        ],
+      }),
+    );
+
+    expect(measures.values.operationStepCount).toBe(6);
+    expect(measures.values.operationStepCountSum).toBe(12);
+  });
+
+  it('数値の入力が 1 件もない（文字列だけ）なら、平均も合計も含めない', () => {
+    const measures = aggregateMeasures(
+      input({
+        observations: [
+          observation({
+            equipmentId: ROBOT_ID,
+            itemKey: 'operationStepCount',
+            value: 'abc',
+            observedAt: AT[0],
+            source: 'MANUAL',
+          }),
+        ],
+      }),
+    );
+
+    expect(measures.values).not.toHaveProperty('operationStepCount');
+    expect(measures.values).not.toHaveProperty('operationStepCountSum');
+  });
 });
