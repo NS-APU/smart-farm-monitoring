@@ -11,7 +11,8 @@ import { IsoDateTimeSchema } from './common.ts';
 
 export const ErrorResponseSchema = z.object({
   error: z.object({
-    code: z.enum(ERROR_CODES),
+    /** 画面が知らないコード（版ずれ）は、INTERNAL_ERROR として扱う。 */
+    code: z.enum(ERROR_CODES).catch('INTERNAL_ERROR'),
     message: z.string(),
     fields: z.array(z.object({ name: z.string(), message: z.string() })).optional(),
   }),
