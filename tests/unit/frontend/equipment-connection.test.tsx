@@ -1519,6 +1519,42 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/settings')).toHaveLength(0);
   });
 
+  it('認証情報を保存している間に、もう一度 Enter を押しても、保存は二重に送らない。保存中の表示は、1 件目が終わるまで戻らない', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const { calls } = renderApp(
+      '/settings/equipment',
+      routes({
+        'PUT /ingestion/equipment/ROBOT-01/credentials': () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      }),
+    );
+    const { section } = await openConnection();
+    const user = within(section).getByLabelText('ユーザー名', { exact: false });
+    const password = within(section).getByLabelText('パスワード', { exact: false });
+    fireEvent.change(user, { target: { value: 'dummy-user' } });
+    fireEvent.change(password, { target: { value: DUMMY_PASSWORD } });
+
+    fireEvent.keyDown(password, { key: 'Enter' });
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
+    });
+    fireEvent.keyDown(password, { key: 'Enter' });
+    fireEvent.keyDown(user, { key: 'Enter' });
+
+    expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
+    expect(
+      within(section).getByRole<HTMLButtonElement>('button', { name: '認証情報を保存' }).disabled,
+    ).toBe(true);
+
+    finish(jsonResponse({ state: 'CONFIGURED', updatedAt: UPDATED_AT }));
+    expect((await within(section).findByTestId('equipment-connection-result')).textContent).toBe(
+      '認証情報を保存しました。',
+    );
+    expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
+  });
+
   it.each([
     ['ユーザー名が空', { ユーザー名: '', パスワード: 'p' }, 'ユーザー名を入力してください。'],
     ['パスワードが空', { ユーザー名: 'u', パスワード: '' }, 'パスワードを入力してください。'],

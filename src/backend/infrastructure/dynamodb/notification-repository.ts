@@ -310,39 +310,42 @@ export function createNotificationRepository(db: Database): NotificationReposito
         await repository.update(notification);
         return;
       }
-      const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
-      const pointer = { nsk: sortKey };
-      // 重複抑制のキーの最新は、新しいほうを残す
-      const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
-      const operations: TransactItem[] = [
-        notifications.putOperation(
-          NOTIFICATION,
-          sortKey,
-          notification,
-          indexKeys(notification, sortKey),
-        ),
-        {
-          Put: {
-            TableName: table,
-            Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
+      // 同時の追加がカウンターに競合したときは、読み取りからやり直して、再試行する
+      await retryOnTransactionConflict(async () => {
+        const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
+        const pointer = { nsk: sortKey };
+        // 重複抑制のキーの最新は、新しいほうを残す（再試行のたびに、読み直す）
+        const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
+        const operations: TransactItem[] = [
+          notifications.putOperation(
+            NOTIFICATION,
+            sortKey,
+            notification,
+            indexKeys(notification, sortKey),
+          ),
+          {
+            Put: {
+              TableName: table,
+              Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
+            },
           },
-        },
-        counterAdd(db, TOTAL_COUNTER, 1),
-        ...(notification.facilityId === undefined
-          ? []
-          : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
-        ...(latestDedup === undefined || latestDedup <= sortKey
-          ? [
-              {
-                Put: {
-                  TableName: table,
-                  Item: { pk: dedupPartition(notification.dedupKey), sk: 'P', ...pointer },
+          counterAdd(db, TOTAL_COUNTER, 1),
+          ...(notification.facilityId === undefined
+            ? []
+            : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
+          ...(latestDedup === undefined || latestDedup <= sortKey
+            ? [
+                {
+                  Put: {
+                    TableName: table,
+                    Item: { pk: dedupPartition(notification.dedupKey), sk: 'P', ...pointer },
+                  },
                 },
-              },
-            ]
-          : []),
-      ];
-      await transactWrite(db, operations);
+              ]
+            : []),
+        ];
+        await transactWrite(db, operations);
+      });
     },
     get: (notificationId) => getByPartition(idPartition(notificationId)),
     findLatestByDedupKey: (dedupKey) => getByPartition(dedupPartition(dedupKey)),

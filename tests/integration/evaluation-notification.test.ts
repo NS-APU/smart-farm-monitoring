@@ -758,14 +758,28 @@ describe('異常検知と通知（UC-10）', () => {
     });
   });
 
-  it('正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）', async () => {
-    const context = await setup();
+  it('正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする', async () => {
+    const context = await createTestContext();
+    for (const equipment of equipmentSet(TEST_NOW.toISOString())) {
+      await context.container.repositories.equipment.save(equipment);
+    }
 
     const summary = await context.container.evaluationService.evaluateAll('DEV');
 
     expect(summary.statusChanges).toBeGreaterThan(0);
     expect(summary.notificationsCreated).toBe(0);
     expect(await notificationsOf(context)).toEqual([]);
+  });
+
+  it('登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する', async () => {
+    const context = await setup();
+
+    const summary = await context.container.evaluationService.evaluateAll('DEV');
+
+    expect(summary.notificationsCreated).toBe(1);
+    expect(await notificationsOf(context)).toMatchObject([
+      { equipmentId: FACILITY_ID, viewpointId: 'dataUtilization', status: 'ERROR' },
+    ]);
   });
 
   it('状態の変化を記録し、評価結果（派生データ）を連携キューに積む', async () => {

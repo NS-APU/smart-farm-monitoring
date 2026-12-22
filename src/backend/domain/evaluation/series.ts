@@ -83,6 +83,8 @@ export interface SeriesInput {
   readonly coverageSlotMinutes: number;
   /** データ活用度合いを、設備ごとの間隔で数える設備（`AggregationInput.coverageEquipment`）。 */
   readonly coverageEquipment?: readonly CoverageEquipment[];
+  /** 手動入力のスロットを数え始める下限（`AggregationInput.coverageManualSince`）。 */
+  readonly coverageManualSince?: Date;
   readonly timeZoneOffsetMinutes: number;
   /** 判定に使う判断基準。省略すると、ステータス（`bucketStatuses`・`periodStatus`）は求めず、すべて「不明」。 */
   readonly criteria?: ViewpointCriteria;
@@ -146,7 +148,10 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
       statusCodes: input.statusCodes,
       expectedStreams: input.expectedStreams,
       coverageSlotMinutes: input.coverageSlotMinutes,
-      ...omitUndefined({ coverageEquipment: input.coverageEquipment }),
+      ...omitUndefined({
+        coverageEquipment: input.coverageEquipment,
+        coverageManualSince: input.coverageManualSince,
+      }),
     });
     baselines = latestBaselineObservations(
       [...baselines, ...bucketObservations],
@@ -169,7 +174,10 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
     statusCodes: input.statusCodes,
     expectedStreams: input.expectedStreams,
     coverageSlotMinutes: input.coverageSlotMinutes,
-    ...omitUndefined({ coverageEquipment: input.coverageEquipment }),
+    ...omitUndefined({
+      coverageEquipment: input.coverageEquipment,
+      coverageManualSince: input.coverageManualSince,
+    }),
   });
   const periodValues = definition.computeMetrics(periodMeasures.values);
 

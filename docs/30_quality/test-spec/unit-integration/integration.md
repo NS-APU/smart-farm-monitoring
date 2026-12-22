@@ -665,6 +665,8 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-dev-seed-010 | 複数の系列を合わせて上限を超える場合は 400 | 操作: `POST /dev/observations` に、同じ内容の系列 3 本（ROBOT-01・harvestCount・from=TEST_NOW の 100,000 分前・to=TEST_NOW・intervalMinutes=1・value=1。1 本あたり約 100,001 点で、単独では上限 200,000 以内、3 本の合計は約 300,003 点で上限を超える）を指定。期待結果: 400。（`error.code` の確認はない） |
 | I-dev-seed-011 | 認証なしでは使えない                       | 操作: トークンなしで `POST /api/v1/dev/observations`（content-type: application/json・本文 '{}'）。期待結果: 401。                                                                                                                                                                                          |
+| I-dev-seed-012 | equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻） | 前提: `createTestContext`。操作: `POST /dev/reset`（{seed:'EQUIPMENT', equipmentCreatedAt: TEST_NOW の 23 時間前}）。期待結果: 設備 3 件のすべての `createdAt` が、指定した日時。 |
+| I-dev-seed-013 | alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま） | 前提: `POST /dev/reset`（EQUIPMENT）・時計を TEST_NOW に固定。操作: `POST /dev/observations`（alignEquipmentRegistration=true。計測日時 5 時間前・1 時間前）、続けて、2 時間前の 1 件。期待結果: 設備 3 件の `createdAt` が、5 時間前のまま（遅い方には動かさない）。 |
 
 ## `tests/integration/dynamodb-adapter.test.ts`
 
@@ -698,25 +700,26 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-018 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、同じカウンターへの同時のトランザクションの競合でも、エラーにならず、すべて既読にする。件数・カウンターが合う |
 | I-dynamodb-adapter-019 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、通知ごとではなく、まとめて書く（トランザクションの数が、通知の件数より、ずっと少ない） |
 | I-dynamodb-adapter-020 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一時的な競合は、再試行して、既読にする（1 件の既読・一括既読）。競合が続くときは、エラーにする |
-| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
-| I-dynamodb-adapter-022 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
-| I-dynamodb-adapter-023 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
-| I-dynamodb-adapter-024 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
-| I-dynamodb-adapter-025 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
-| I-dynamodb-adapter-026 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
-| I-dynamodb-adapter-027 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
-| I-dynamodb-adapter-028 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
-| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
-| I-dynamodb-adapter-030 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
-| I-dynamodb-adapter-031 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
-| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
-| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
-| I-dynamodb-adapter-034 | 取り込み（DynamoDB） | 取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合） |
-| I-dynamodb-adapter-035 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
-| I-dynamodb-adapter-036 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える |
-| I-dynamodb-adapter-037 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
-| I-dynamodb-adapter-038 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
-| I-dynamodb-adapter-039 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 通知の追加は、一時的な競合を再試行して追加する（カウンターは 1 件分だけ）。競合が続くときは、エラーにして、何も書かない |
+| I-dynamodb-adapter-022 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
+| I-dynamodb-adapter-023 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
+| I-dynamodb-adapter-024 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
+| I-dynamodb-adapter-025 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
+| I-dynamodb-adapter-026 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
+| I-dynamodb-adapter-027 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
+| I-dynamodb-adapter-028 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
+| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
+| I-dynamodb-adapter-030 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
+| I-dynamodb-adapter-031 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
+| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
+| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
+| I-dynamodb-adapter-034 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
+| I-dynamodb-adapter-035 | 取り込み（DynamoDB） | 取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合） |
+| I-dynamodb-adapter-036 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
+| I-dynamodb-adapter-037 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える |
+| I-dynamodb-adapter-038 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
+| I-dynamodb-adapter-039 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
+| I-dynamodb-adapter-040 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
@@ -1012,7 +1015,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 3。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。                                                          |
 | I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない                                               | 前提: センサーの温度 30。1回目の評価で通知 3件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 3件のまま。                                                                                                                                                                                               |
 | I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る                                   | 前提: 温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 2。`status: 'ERROR'` かつ環境適応性の通知が 2件（ハウス・センサー）。                                                                                                                                                                                                     |
-| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）                   | 前提: 観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。                                                                                                                                                                                                                                                                                    |
+| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする | 前提: 設備を、評価時刻に登録し直後とする。観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。 |
 | I-evaluation-notification-012 | 状態の変化を記録し、評価結果（派生データ）を連携キューに積む                         | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価後に、`evaluations.getLastStatusChange(センサー, 'environmentalAdaptability')` と、`federation.listDue(TEST_NOW + 1秒, 1000)` を取得。期待: 状態の変化が `status: 'CAUTION'`・`changedAt` が TEST_NOW。キューの全項目が `targetType: 'EVALUATION'`。件数が 18。`targetRef` が `SENSOR-T1#environmentalAdaptability` の項目の `payload` が `status: 'CAUTION'` を含む。 |
 
 #### 通知の一覧・既読（UC-05, UC-22）
@@ -1125,6 +1128,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-085 | 通知の経過・回復日時（ADR-0019 の D-42） | 注意 → 異常 の通知: 注意の通知の経過に、異常への変化が入る。どちらも、未回復 |
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
 | I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
+| I-evaluation-notification-088 | 登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する | 前提: 設備は、評価時刻より前に登録済み（作成日時は 10/01）。観測値を保存しない。操作: 評価。期待: `notificationsCreated` が 1。通知は、ハウスのデータ活用度合い（ステータス ERROR）だけ。 |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
@@ -1162,6 +1166,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-per-equipment-022 | データ連携率のスロットは、設備ごとの基準 | データ連携率のスロットは、設備ごとの「古い」の基準。評価・詳細・推移の全データ数が一致する |
 | I-evaluation-per-equipment-023 | データ連携率のスロットは、設備ごとの基準 | 自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する） |
 | I-evaluation-per-equipment-024 | データ連携率のスロットは、設備ごとの基準 | 配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ |
+| I-evaluation-per-equipment-027 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 観測値が 1 件もなくても、登録から基準の長さが経っていれば、取得数 0 で算出する。評価・詳細・推移の全データ数が一致する（登録は 60 分前: ロボット 20 個 + センサー 4 個 + 手動 1 個。ステータスは異常） |
+| I-evaluation-per-equipment-028 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 登録から基準の長さが経っていなければ、観測値がなくても、不明のまま（登録直後の誤通知を避ける。登録は 2 分前） |
 | I-evaluation-per-equipment-025 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 前提: センサー 2 つ（ID は A が先・作成日時は Z が先。作成日時の遅い A を先に登録）、A=31℃・Z=30℃（ともに注意）。期待: ハウスの環境適応性は、Z の値（30℃）で、診断メッセージと設備名（worstEquipmentName）も Z |
 | I-evaluation-per-equipment-026 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 作成日時が同じなら、ID の昇順で先頭のセンサー（登録は、ID の遅い方が先） |
 

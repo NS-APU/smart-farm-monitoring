@@ -635,6 +635,27 @@ describe('通知（DynamoDB）', () => {
       });
     });
 
+    it('通知の追加は、一時的な競合を再試行して追加する（カウンターは 1 件分だけ）。競合が続くときは、エラーにして、何も書かない', async () => {
+      const house = toEquipmentId('HOUSE-1');
+      const retried = await conflictingSetup();
+      retried.failNext(2);
+
+      await retried.notifications.add(notification('n-1', { facilityId: house }));
+
+      expect(await retried.notifications.get(NotificationIdSchema.parse('n-1'))).toBeDefined();
+      expect(await retried.notifications.unreadCount(USER)).toBe(1);
+      expect(await retried.notifications.unreadCount(USER, [house])).toBe(1);
+
+      const stuck = await conflictingSetup();
+      stuck.failNext(1000);
+      await expect(
+        stuck.notifications.add(notification('n-1', { facilityId: house })),
+      ).rejects.toMatchObject({ name: 'TransactionCanceledException' });
+      stuck.failNext(0);
+      expect(await stuck.notifications.get(NotificationIdSchema.parse('n-1'))).toBeUndefined();
+      expect(await stuck.notifications.unreadCount(USER)).toBe(0);
+    });
+
     it('一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない', async () => {
       const { notifications } = await conflictingSetup();
       for (let index = 1; index <= 30; index += 1) {
