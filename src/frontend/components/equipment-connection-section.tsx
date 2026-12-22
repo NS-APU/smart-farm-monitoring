@@ -107,7 +107,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
   function handleCredentialEnter(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!credentialsBlocked) {
+      if (!credentialsBlocked && !locked) {
         void handleSaveCredentials();
       }
     }
