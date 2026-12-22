@@ -1261,6 +1261,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-facility-access-009 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 管理者以外は、変更できない（403） |
 | I-facility-access-010 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 変更履歴に、変更前後のユーザーを、操作者つきで残す |
 | I-facility-access-011 | ユーザーの削除と、割り当て | ユーザーを削除すると、そのユーザーの割り当てを、すべてのハウスから外す（ほかのユーザーは、そのまま） |
+| I-facility-access-012 | 閲覧の割り当ての同時の変更 | 同じハウスを同時に変更すると、片方だけが成功し（200）、もう片方は 409（他の管理者が変更しました）。更新が黙って消えない |
+| I-facility-access-013 | 閲覧の割り当ての同時の変更 | 続けて変更すれば、どちらも成功する（版が進むだけ） |
 
 ## `tests/integration/facility-log-api.test.ts`
 
@@ -2351,6 +2353,8 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-191 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
 | I-management-api-192 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
 | I-management-api-193 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
+| I-management-api-194 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
+| I-management-api-195 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
 
 ## `tests/integration/management-deferred-evaluation.test.ts`
 
@@ -2991,6 +2995,18 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
 | I-repository-contract-156 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
 | I-repository-contract-157 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-158 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-159 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-160 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
 
 ## `tests/integration/role-access.test.ts`
 

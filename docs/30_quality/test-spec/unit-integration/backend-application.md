@@ -99,6 +99,23 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
 | U-coverage-equipment-011 | coverageManualSinceOf: 手動入力を数え始める下限 | 設備を直接選んだときは、その設備の登録日時 |
 
+## `tests/unit/backend/application/criteria-admin-service-version.test.ts`
+
+### 概要
+
+判断基準の更新・既定値へ戻す操作の、版の条件（同時の更新の検出）。 画面が読んだ版（expectedVersion）と、いまの版が違えば、保存せず 409。保存時には、読んだ版を条件にする（読んだあと、保存の前に入った更新を、上書きしない）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-criteria-admin-service-version-001 | 判断基準の更新の版の条件 | 読んだ版（既定値の版）のままなら更新でき、版が CUSTOM-1 になる |
+| U-criteria-admin-service-version-002 | 判断基準の更新の版の条件 | 読んだ版と、いまの版が違えば、競合（409）。保存も、変更履歴の記録も、しない |
+| U-criteria-admin-service-version-003 | 判断基準の更新の版の条件 | 既定値へ戻す: 読んだ版と違えば、競合（409）で、残す。一致すれば、戻る |
+| U-criteria-admin-service-version-004 | 判断基準の更新の版の条件 | 読んだ版の指定がなくても、保存時に、読んだ版を条件にする（読んだあとの更新を、上書きしない） |
+
 ## `tests/unit/backend/application/equipment-deletion-service.test.ts`
 
 ### 概要

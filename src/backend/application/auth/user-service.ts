@@ -316,6 +316,8 @@ export function createUserService(deps: UserServiceDeps): UserService {
           await facilityAccess.save({
             ...record,
             userIds: record.userIds.filter((assigned) => assigned !== userId),
+            // 版を進める（読んだ版で変更中の、閲覧割り当ての更新が、この変更を黙って消さないように）
+            version: (record.version ?? 0) + 1,
           });
         }
       }
