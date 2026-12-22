@@ -3014,15 +3014,19 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-158 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
 | I-repository-contract-159 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
 | I-repository-contract-160 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-161 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-162 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
-| I-repository-contract-163 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
-| I-repository-contract-164 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
-| I-repository-contract-165 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
-| I-repository-contract-166 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
-| I-repository-contract-167 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
-| I-repository-contract-168 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
-| I-repository-contract-169 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
+| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-162 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-163 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-164 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-165 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-166 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-167 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
+| I-repository-contract-168 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
+| I-repository-contract-169 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
+| I-repository-contract-170 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
+| I-repository-contract-171 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
+| I-repository-contract-172 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
+| I-repository-contract-173 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
 
 ## `tests/integration/role-access.test.ts`
 

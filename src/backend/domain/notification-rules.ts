@@ -175,6 +175,11 @@ export function remainingIngestionFailureKeys(
   return known.filter((key) => active.has(key) || !covers(key));
 }
 
+/** 抑制の期間の開始時刻。この時刻より新しい通知があれば、期間内（`isWithinSuppression` と同じ境界。ちょうど同じ時刻は、期間の外）。 */
+export function suppressionWindowStart(now: Date, suppressionMinutes: number): Date {
+  return new Date(now.getTime() - suppressionMinutes * MS_PER_MINUTE);
+}
+
 /** 抑制の期間内か（直近の同じキーの通知の日時から、抑制の期間が過ぎていなければ true）。 */
 export function isWithinSuppression(
   lastCreatedAt: Date | null,
