@@ -6,7 +6,7 @@
  * - セッション: 不透明なランダムトークン（アクセス30分、リフレッシュ7日。FR-9.3）。サーバー側にはハッシュのみ保持する。
  *   セッションはメモリのみで保持する（再起動で再ログインが必要）
  * - ログインの試行回数の制限: 同じ接続元（clientKey）から、15分あたりの失敗が5回に達したら、一時的に拒否する。
- *   成功すると失敗の回数をリセットする（FR-9.2。構想時の値）
+ *   成功しても、失敗の回数は、リセットしない（時間の経過だけで消える。成功で消すと、失敗と成功を繰り返して、制限を回避できる。FR-9.2。構想時の値）
  * - 失敗の理由は、利用者に特定させない（ユーザーIDの存在を推測させない）
  * - ユーザーの削除・パスワードの再設定では、そのユーザーのセッションを失効する（revokeSessionsOf）。さらに、セッションは
  *   ユーザーの作成日時（世代）を持ち、同じ ID で再登録されたユーザーには、削除前のトークンが使えない
@@ -173,7 +173,6 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
         recordFailure(clientKey);
         throw new AppError('UNAUTHENTICATED', LOGIN_FAILED_MESSAGE);
       }
-      failures.delete(clientKey);
       await users.save({ ...user, lastLoginAt: clock.now().toISOString() });
       return createSession(user);
     },

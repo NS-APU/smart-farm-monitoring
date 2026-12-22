@@ -55,7 +55,7 @@ export interface ViewpointDefinition {
    * 「期間の評価」では使わない（収穫速度の「現在」だけ。ADR-0029）。
    */
   readonly usesStatusIndicator: boolean;
-  /** 一部の指標だけ取得できていれば、取得できた指標だけで判定するか（環境適応性）。 */
+  /** 一部の指標が取得できなくても、判定できた指標がすべて正常なら「正常」とするか（環境適応性）。ほかの観点は、判定できた指標に異常・注意があればそれを採り、すべて正常なら「不明」（evaluation.md 4 章）。 */
   readonly allowsPartialJudgement: boolean;
   /** 未取得ならば「不明」とする入力項目（項目の識別子。ステータスコードは statusCode）。 */
   readonly requiredInputs: readonly string[];
