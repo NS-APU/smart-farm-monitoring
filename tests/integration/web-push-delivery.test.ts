@@ -219,9 +219,10 @@ describe('購読の登録: 暗号鍵（keys）の保存', () => {
 
     const [record] = await context.container.repositories.pushSubscriptions.listByUser(USER);
     expect(record?.keys).toEqual(KEYS);
-    const status = await context.request(
-      `/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`,
-    );
+    const status = await context.request('/push-subscription/status', {
+      method: 'POST',
+      body: { endpoint: ENDPOINT },
+    });
     const body: unknown = await status.json();
     expect(PushStatusResponseSchema.parse(body).isSubscribed).toBe(true);
     expect(JSON.stringify(body)).not.toContain(KEYS.auth);

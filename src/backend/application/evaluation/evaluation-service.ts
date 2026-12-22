@@ -52,7 +52,12 @@ import type { AppSettings } from '../settings.ts';
 import type { FederationService } from '../federation/federation-service.ts';
 import type { NotificationService } from '../notification/notification-service.ts';
 import type { CriteriaService } from './criteria-service.ts';
-import { coverageEquipmentOf, memberEquipmentOf, resolveEvaluationScope } from './scope.ts';
+import {
+  coverageEquipmentOf,
+  coverageManualSinceOf,
+  memberEquipmentOf,
+  resolveEvaluationScope,
+} from './scope.ts';
 
 /**
  * 評価は、CPU を使う処理のため、設備ごとの区切りで、イベントループへ制御を戻す。受信した通信（ほかの利用者の参照・保存）を
@@ -418,6 +423,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       expectedStreams: scope.expectedStreams,
       coverageSlotMinutes: settings.defaultIngestionIntervalMinutes,
       coverageEquipment: coverageEquipmentOf(equipment, allEquipment, settings.staleAfterIntervals),
+      coverageManualSince: coverageManualSinceOf(equipment, allEquipment),
       horizons: mode.horizons,
       shortBasis: shortBasisOf(equipment),
     });

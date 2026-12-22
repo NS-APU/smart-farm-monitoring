@@ -3,6 +3,7 @@
  * 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限。
  */
 
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { toEquipmentId, toUserId, type EquipmentId } from '@smart-farm/shared/schemas/common';
 import { createIngestionService } from '../../src/backend/application/ingestion/ingestion-service.ts';
@@ -40,6 +41,10 @@ async function build(
   options: {
     settings?: Partial<typeof DEFAULT_APP_SETTINGS.ingestion>;
     saveManyFails?: boolean;
+    /** 連携キューへの投入が、1 回目だけ失敗する。 */
+    enqueueFailsOnce?: boolean;
+    /** 取り込み済みの記録が、1 回目だけ失敗する。 */
+    recordFileFailsOnce?: boolean;
   } = {},
 ) {
   const { repositories } = createLocalRepositories();
@@ -63,6 +68,22 @@ async function build(
   if (options.saveManyFails === true) {
     repositories.observations.saveMany = () => Promise.reject(new TypeError('保存に失敗'));
   }
+  if (options.recordFileFailsOnce === true) {
+    const original = repositories.ingestion.recordFile.bind(repositories.ingestion);
+    let failed = false;
+    repositories.ingestion.recordFile = (record) => {
+      if (!failed) {
+        failed = true;
+        return Promise.reject(new TypeError('記録に失敗'));
+      }
+      return original(record);
+    };
+  }
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+  if (options.enqueueFailsOnce === true) {
+    enqueue.mockRejectedValueOnce(new TypeError('投入に失敗'));
+  }
+  const evaluateAffected = vi.fn().mockResolvedValue({});
   const notifyIngestionFailure = vi.fn().mockResolvedValue(null);
   const logs: { message: string; fields: unknown }[] = [];
   const logger = {
@@ -77,7 +98,7 @@ async function build(
     profiles: createDefaultFormatProfileRegistry(),
     evaluation: {
       evaluateAll: vi.fn().mockResolvedValue({}),
-      evaluateAffected: vi.fn().mockResolvedValue({}),
+      evaluateAffected,
       evaluateCurrent: vi.fn().mockResolvedValue({}),
     },
     notifications: {
@@ -94,7 +115,7 @@ async function build(
       deliverPending: vi.fn(),
     },
     federation: {
-      enqueue: vi.fn().mockResolvedValue(undefined),
+      enqueue,
       runPending: vi.fn(),
       enqueueAllEquipment: vi.fn(),
     },
@@ -103,7 +124,7 @@ async function build(
     settings: { ...DEFAULT_APP_SETTINGS.ingestion, retryBaseDelayMs: 0, ...options.settings },
     logger,
   });
-  return { service, repositories, notifyIngestionFailure, logs, clock };
+  return { service, repositories, notifyIngestionFailure, logs, clock, enqueue, evaluateAffected };
 }
 
 function stubSource(overrides: Partial<FileSource> = {}): FileSource {
@@ -552,6 +573,48 @@ describe('計測日時の解釈（V-020）', () => {
 });
 
 describe('外部通信のタイムアウト（V-042）', () => {
+  it('手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す', async () => {
+    const { service, repositories } = await build(stubSource({ listFiles: () => NEVER }), {
+      // ジョブの経路は、再試行する設定のまま。API の経路だけ、短い上限・再試行なし
+      settings: {
+        ioTimeoutMs: 5_000,
+        maxAttempts: 3,
+        manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+      },
+    });
+    const startedAt = Date.now();
+
+    const summary = await service.runSource('robot', { route: 'manual' });
+
+    expect(summary).toMatchObject({ result: 'FAILURE', attempts: 1 });
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    const logs = await repositories.ingestion.listLogs({}, { limit: 5 });
+    expect(logs.items[0]?.errorMessage).toBe('ファイルサーバーに接続できませんでした');
+  });
+
+  it('手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る', async () => {
+    let listCalls = 0;
+    const { service } = await build(
+      stubSource({
+        listFiles: () => {
+          listCalls += 1;
+          return NEVER;
+        },
+      }),
+      {
+        settings: {
+          manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+        },
+      },
+    );
+    const startedAt = Date.now();
+
+    await service.runSource('robot', { route: 'manual' });
+
+    expect(listCalls).toBe(1);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+  });
+
   it('ファイル一覧の取得が応答しない場合も、タイムアウトして失敗として記録・通知する（再試行のあと）', async () => {
     const { service, notifyIngestionFailure, repositories } = await build(
       stubSource({ listFiles: () => NEVER }),
@@ -663,5 +726,72 @@ describe('複数の取り込み元の失敗（V-058）', () => {
     expect(failing.logs.filter((entry) => entry.message === '取り込みに失敗しました')).toHaveLength(
       2,
     );
+  });
+});
+
+describe('取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録）', () => {
+  type Repositories = Awaited<ReturnType<typeof build>>['repositories'];
+
+  async function isIngested(repositories: Repositories): Promise<boolean> {
+    const hash = createHash('sha256').update(ROBOT_FILE).digest('hex');
+    return (
+      (await repositories.ingestion.findIngestedFile('robot', 'robot.json', hash)) !== undefined
+    );
+  }
+
+  async function savedCount(repositories: Repositories): Promise<number> {
+    const observations = await repositories.observations.findForEvaluation(
+      [ROBOT_ID],
+      new Date('2026-01-01T00:00:00Z'),
+      new Date('2027-01-01T00:00:00Z'),
+    );
+    return observations.length;
+  }
+
+  it('連携キューへの投入が失敗したら、観測値も取り込み済みの記録も残さない。次回、再び取り込み、投入・取り込み済みの記録・評価まで進む', async () => {
+    const { service, repositories, notifyIngestionFailure, enqueue, evaluateAffected } =
+      await build(stubSource(), { enqueueFailsOnce: true });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(notifyIngestionFailure).toHaveBeenCalledTimes(1);
+    expect(await savedCount(repositories)).toBe(0);
+    expect(await isIngested(repositories)).toBe(false);
+    expect(evaluateAffected).not.toHaveBeenCalled();
+
+    const second = await service.runSource('robot');
+
+    expect(second.result).toBe('SUCCESS');
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(await savedCount(repositories)).toBeGreaterThan(0);
+    expect(await isIngested(repositories)).toBe(true);
+    expect(evaluateAffected).toHaveBeenCalledTimes(1);
+  });
+
+  it('観測値の保存が失敗したら、投入は済み、取り込み済みの記録は残さない（次回、再び投入する。重複は受け手が吸収する）', async () => {
+    const { service, repositories, enqueue } = await build(stubSource(), { saveManyFails: true });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await isIngested(repositories)).toBe(false);
+  });
+
+  it('取り込み済みの記録が失敗したら、投入・保存は済んでいる。次回、観測値は変更なしで、投入は積まれない', async () => {
+    const { service, repositories, enqueue } = await build(stubSource(), {
+      recordFileFailsOnce: true,
+    });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await savedCount(repositories)).toBeGreaterThan(0);
+    expect(await isIngested(repositories)).toBe(false);
+
+    const second = await service.runSource('robot');
+
+    expect(second.result).toBe('SUCCESS');
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await isIngested(repositories)).toBe(true);
   });
 });

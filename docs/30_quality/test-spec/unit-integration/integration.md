@@ -30,7 +30,7 @@ API の堅牢化の結合テスト。
 | --- | --- | --- |
 | I-api-hardening-001 | セキュリティヘッダー | API・ヘルスチェックの応答に、CSP・フレーム禁止・参照元なし・HSTS・nosniff を付ける |
 | I-api-hardening-002 | Web Push の購読の宛先 | 〈…〉 の宛先は、400 で拒否する |
-| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ・解除の endpoint も、同じ検証をする |
+| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ（POST /push-subscription/status の本文）・解除の endpoint も、同じ検証をする |
 | I-api-hardening-004 | 対象の種類の検証 | 変更履歴の対象の種類は、定義にあるものだけ指定できる |
 | I-api-hardening-005 | 対象の種類の検証 | 変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する |
 | I-api-hardening-006 | ユーザー管理の権限を持つ最後の利用者 | ユーザー管理の権限を持つ唯一の利用者を、権限のないロールへ変更することは、409 で拒否する |
@@ -134,7 +134,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-037 | GET /notifications/unread-count: 未認証・無効なトークンは 401              | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/notifications/unread-count に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
 | I-api-038 | POST /notifications/read-all: 未認証・無効なトークンは 401                 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/notifications/read-all に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED    |
 | I-api-039 | POST /notifications/:notificationId/read: 未認証・無効なトークンは 401     | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/notifications/x/read に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED      |
-| I-api-040 | GET /push-subscription: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
+| I-api-040 | POST /push-subscription/status: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/push-subscription/status に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
 | I-api-041 | PUT /push-subscription: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
 | I-api-042 | DELETE /push-subscription: 未認証・無効なトークンは 401                    | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で DELETE /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED       |
 | I-api-043 | GET /ingestion/settings: 未認証・無効なトークンは 401                      | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/ingestion/settings に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED         |
@@ -178,7 +178,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-075 | GET /notifications/unread-count: 権限がないロールは 403、権限があるロールは認可を通る              | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/notifications/unread-count を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                            |
 | I-api-076 | POST /notifications/read-all: 権限がないロールは 403、権限があるロールは認可を通る                 | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/notifications/read-all を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                               |
 | I-api-077 | POST /notifications/:notificationId/read: 権限がないロールは 403、権限があるロールは認可を通る     | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/notifications/x/read を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                 |
-| I-api-078 | GET /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
+| I-api-078 | POST /push-subscription/status: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/push-subscription/status を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
 | I-api-079 | PUT /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
 | I-api-080 | DELETE /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                    | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、DELETE /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                  |
 | I-api-081 | GET /ingestion/settings: 権限がないロールは 403、権限があるロールは認可を通る                      | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/ingestion/settings を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                    |
@@ -259,7 +259,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | --- | --- | --- |
 | I-api-125 | 認証（UC-13） | ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（SC-01-3） |
 | I-api-126 | 認証（UC-13） | ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
-| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
+| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
 
@@ -665,6 +665,8 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-dev-seed-010 | 複数の系列を合わせて上限を超える場合は 400 | 操作: `POST /dev/observations` に、同じ内容の系列 3 本（ROBOT-01・harvestCount・from=TEST_NOW の 100,000 分前・to=TEST_NOW・intervalMinutes=1・value=1。1 本あたり約 100,001 点で、単独では上限 200,000 以内、3 本の合計は約 300,003 点で上限を超える）を指定。期待結果: 400。（`error.code` の確認はない） |
 | I-dev-seed-011 | 認証なしでは使えない                       | 操作: トークンなしで `POST /api/v1/dev/observations`（content-type: application/json・本文 '{}'）。期待結果: 401。                                                                                                                                                                                          |
+| I-dev-seed-012 | equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻） | 前提: `createTestContext`。操作: `POST /dev/reset`（{seed:'EQUIPMENT', equipmentCreatedAt: TEST_NOW の 23 時間前}）。期待結果: 設備 3 件のすべての `createdAt` が、指定した日時。 |
+| I-dev-seed-013 | alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま） | 前提: `POST /dev/reset`（EQUIPMENT）・時計を TEST_NOW に固定。操作: `POST /dev/observations`（alignEquipmentRegistration=true。計測日時 5 時間前・1 時間前）、続けて、2 時間前の 1 件。期待結果: 設備 3 件の `createdAt` が、5 時間前のまま（遅い方には動かさない）。 |
 
 ## `tests/integration/dynamodb-adapter.test.ts`
 
@@ -1010,7 +1012,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 3。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。                                                          |
 | I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない                                               | 前提: センサーの温度 30。1回目の評価で通知 3件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 3件のまま。                                                                                                                                                                                               |
 | I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る                                   | 前提: 温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 2。`status: 'ERROR'` かつ環境適応性の通知が 2件（ハウス・センサー）。                                                                                                                                                                                                     |
-| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）                   | 前提: 観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。                                                                                                                                                                                                                                                                                    |
+| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする | 前提: 設備を、評価時刻に登録し直後とする。観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。 |
 | I-evaluation-notification-012 | 状態の変化を記録し、評価結果（派生データ）を連携キューに積む                         | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価後に、`evaluations.getLastStatusChange(センサー, 'environmentalAdaptability')` と、`federation.listDue(TEST_NOW + 1秒, 1000)` を取得。期待: 状態の変化が `status: 'CAUTION'`・`changedAt` が TEST_NOW。キューの全項目が `targetType: 'EVALUATION'`。件数が 18。`targetRef` が `SENSOR-T1#environmentalAdaptability` の項目の `payload` が `status: 'CAUTION'` を含む。 |
 
 #### 通知の一覧・既読（UC-05, UC-22）
@@ -1123,6 +1125,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-085 | 通知の経過・回復日時（ADR-0019 の D-42） | 注意 → 異常 の通知: 注意の通知の経過に、異常への変化が入る。どちらも、未回復 |
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
 | I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
+| I-evaluation-notification-088 | 登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する | 前提: 設備は、評価時刻より前に登録済み（作成日時は 10/01）。観測値を保存しない。操作: 評価。期待: `notificationsCreated` が 1。通知は、ハウスのデータ活用度合い（ステータス ERROR）だけ。 |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
@@ -1160,6 +1163,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-per-equipment-022 | データ連携率のスロットは、設備ごとの基準 | データ連携率のスロットは、設備ごとの「古い」の基準。評価・詳細・推移の全データ数が一致する |
 | I-evaluation-per-equipment-023 | データ連携率のスロットは、設備ごとの基準 | 自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する） |
 | I-evaluation-per-equipment-024 | データ連携率のスロットは、設備ごとの基準 | 配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ |
+| I-evaluation-per-equipment-027 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 観測値が 1 件もなくても、登録から基準の長さが経っていれば、取得数 0 で算出する。評価・詳細・推移の全データ数が一致する（登録は 60 分前: ロボット 20 個 + センサー 4 個 + 手動 1 個。ステータスは異常） |
+| I-evaluation-per-equipment-028 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 登録から基準の長さが経っていなければ、観測値がなくても、不明のまま（登録直後の誤通知を避ける。登録は 2 分前） |
 | I-evaluation-per-equipment-025 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 前提: センサー 2 つ（ID は A が先・作成日時は Z が先。作成日時の遅い A を先に登録）、A=31℃・Z=30℃（ともに注意）。期待: ハウスの環境適応性は、Z の値（30℃）で、診断メッセージと設備名（worstEquipmentName）も Z |
 | I-evaluation-per-equipment-026 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 作成日時が同じなら、ID の昇順で先頭のセンサー（登録は、ID の遅い方が先） |
 
@@ -1392,6 +1397,24 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-federation-ngsi-ld-wiring-003 | FEDERATION_MODE=ngsi-ld の組み立て | 手動入力の入力者・備考・ユーザーの情報は、送らない |
 | I-federation-ngsi-ld-wiring-004 | FEDERATION_MODE=ngsi-ld の組み立て | FEDERATION_MODE を指定しなければ、モック（受け取りを記録する） |
 
+## `tests/integration/federation-per-item.test.ts`
+
+### 概要
+
+連携の送信の、項目ごとの結果（ADR-0016 の D-06・ADR-0024）の結合テスト。 一部の項目だけが受け付けられなかったとき、その項目だけを失敗（または保留）にし、ほかの項目は送信済みにする。 連携のログは結果ごとに残し、失敗した項目は、再試行の間隔を保ち、期限で破棄する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-federation-per-item-001 | 項目ごとの結果 | 一部の項目だけが受け付けられなかったとき、その項目だけを失敗にし、ほかは送信済みにする |
+| I-federation-per-item-002 | 項目ごとの結果 | 連携のログに、結果ごとの項目数を残す（全件成功のときは、成功の 1 件だけ） |
+| I-federation-per-item-003 | 項目ごとの結果 | 保留の項目は、保留のまま、試行の回数を増やす |
+| I-federation-per-item-004 | 項目ごとの結果 | 送信に成功した実行で、今回失敗した項目の次の試行を、今に戻さない（間隔を保つ） |
+| I-federation-per-item-005 | 項目ごとの結果 | 不正な項目が続いても、あとから積んだ正常な項目は送られ、不正な項目だけが期限で破棄される |
+
 ## `tests/integration/federation-port-contract.test.ts`
 
 ### 概要
@@ -1464,6 +1487,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | I-federation-settings-api-010 | POST /federation/test | 接続先が未設定なら、その旨を返す |
 | I-federation-settings-api-011 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
 | I-federation-settings-api-012 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
+| I-federation-settings-api-013 | POST /federation/test | 確認の通信のタイムアウトは、画面の上限（20 秒）より短い |
 
 ## `tests/integration/hosted-file-server.test.ts`
 
@@ -1642,7 +1666,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 
 ### 概要
 
-取り込みの信頼性の結合テスト。 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限。
+取り込みの信頼性の結合テスト。 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限、取り込みの順序（失敗した段階ごとの、次回の挙動）。
 
 ### 詳細を持たないテスト
 
@@ -1678,6 +1702,11 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-026 | ファイルの大きさの上限 | 上限を超えるファイルは、読まずに失敗として扱い、通知する。上限以下のファイルは取り込む |
 | I-ingestion-reliability-027 | 複数の取り込み元の失敗 | 複数の取り込み元で想定外のエラーが起きたら、すべてをまとめて（AggregateError）呼び出し元へ伝える |
 | I-ingestion-reliability-028 | 複数の取り込み元の失敗 | 設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる |
+| I-ingestion-reliability-029 | 外部通信のタイムアウト | 手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す |
+| I-ingestion-reliability-030 | 外部通信のタイムアウト | 手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る |
+| I-ingestion-reliability-031 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 連携キューへの投入が失敗したら、観測値も取り込み済みの記録も残さない。次回、再び取り込み、投入・取り込み済みの記録・評価まで進む |
+| I-ingestion-reliability-032 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 観測値の保存が失敗したら、投入は済み、取り込み済みの記録は残さない（次回、再び投入する。重複は受け手が吸収する） |
+| I-ingestion-reliability-033 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 取り込み済みの記録が失敗したら、投入・保存は済んでいる。次回、観測値は変更なしで、投入は積まれない |
 
 ## `tests/integration/ingestion-source-file.test.ts`
 
@@ -2228,6 +2257,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-192 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
 | I-management-api-193 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
 | I-management-api-194 | 取り込み（UC-15、UC-16） | 即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400 |
+| I-management-api-195 | 取り込み（UC-15、UC-16） | 即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する |
 
 | ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2252,16 +2282,18 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-146 | ログの一覧のクエリが不正（/federation/logs?limit=101）なら 400     | `/federation/logs?limit=101`                      | 400・VALIDATION_ERROR |
 | I-management-api-147 | ログの一覧のクエリが不正（/federation/logs?cursor=%21%21）なら 400 | `/federation/logs?cursor=%21%21`                  | 400・VALIDATION_ERROR |
 
-#### Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）
+#### Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription）
 
 共通の前提: ENDPOINT='https://push.example.invalid/endpoint-1'。公開鍵ありの環境は、環境変数 WEB_PUSH_PUBLIC_KEY='dummy-web-push-public-key' を渡した `withEquipment`。
 
 | ID                   | テスト名                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-148 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `GET /push-subscription`（購読前）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`GET`、`DELETE /push-subscription`（本文なし）、`GET`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
-| I-management-api-149 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `GET /push-subscription?endpoint=...` で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
+| I-management-api-148 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `POST /push-subscription/status`（購読前。本文なし）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`POST /push-subscription/status`、`DELETE /push-subscription`（本文なし）、`POST /push-subscription/status`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
+| I-management-api-149 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `POST /push-subscription/status`（本文 `{ endpoint }`）で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
+| I-management-api-195 | 旧 GET /push-subscription（宛先をクエリに載せる形）は廃止した。ルートがないものとして、404 を返す | 前提: 公開鍵ありの `withEquipment`。`PUT /push-subscription`（endpoint=ENDPOINT）で購読。操作: `GET /push-subscription?endpoint=...`。期待結果: 404。 |
+| I-management-api-196 | POST /push-subscription/status は、宛先を本文で受けて、その端末の購読の有無を返す。宛先が不正なら 400 | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT を購読。操作: `POST /push-subscription/status`（本文 endpoint=ENDPOINT、`ENDPOINT-other`、`not a url`）。期待結果: ENDPOINT は 200 で isSubscribed=true、`ENDPOINT-other` は isSubscribed=false、`not a url` は 400。 |
 | I-management-api-150 | 購読すると、通知の配信（JB-04）の対象になり、解除すると、配信されない             | 前提: 公開鍵ありの `withEquipment`。ENDPOINT を購読。操作: 注意・異常になる入力（items={operationStepCount:12, operationMinutes:35, operationErrorCount:2}）を `POST /manual-entries` し、ジョブ JB-04 を実行、`GET /notifications`。期待結果: 通知が 1 件以上。Web Push のモックの配信数（`webPush.delivered`）が、通知の件数と同じ。（解除した後に配信されないことの確認はコードにない）                                          |
-| I-management-api-151 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `GET /push-subscription`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: `GET` の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
+| I-management-api-151 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `POST /push-subscription/status`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: 状態の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
 
 不正な購読（it.each。公開鍵ありの `withEquipment` で `PUT /push-subscription`。期待結果は、すべて 400）:
 
@@ -2310,7 +2342,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-185 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 結果で絞り込める（成功／失敗）。期間（日時。両端を含む）でも、絞り込める。組み合わせられる |
 | I-management-api-186 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 登録のない設備は、空の一覧（設備に結びつかないログも含めない）。条件が不正なら、400 |
 | I-management-api-187 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 取り込みに、設備ごとの最終の実行（開始・結果・最後の成功・最後にデータが取れた日時）を含める。一度も実行していない設備は、なし |
-| I-management-api-188 | Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
+| I-management-api-188 | Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
 | I-management-api-189 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末（購読）へだけ送り、204 を返す。通知の記録は作らず、通知の配信の記録にも含めない |
 | I-management-api-190 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は 429（RATE_LIMITED。あと何秒かを示す）。1 分たてば、また送れる |
 | I-management-api-191 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
@@ -2357,7 +2389,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 ### 概要
 
-手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`）で拒否し、何も保存しない。同じ入力に両方の項目があるときだけ比べる。
+手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`・`items.damagedFruitCount`）で拒否し、何も保存しない。同じ入力に、比べる値がすべてあるときだけ比べる。
 
 ### 詳細を持たないテスト
 
@@ -2369,6 +2401,9 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-cross-field-002 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 成功回数が試行回数と同じ・以下なら、保存できる（201） |
 | I-manual-entry-cross-field-003 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 片方だけの入力は、比べない（保存済みの値とも比べない） |
 | I-manual-entry-cross-field-004 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 修正でも、同じ制約で拒否する（400） |
+| I-manual-entry-cross-field-005 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数より大きい入力は、400（items.damagedFruitCount）で拒否し、保存しない |
+| I-manual-entry-cross-field-006 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数以下なら保存できる（201）。3 つがそろわない入力は、比べない |
+| I-manual-entry-cross-field-007 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 修正でも、同じ制約で拒否する（400） |
 
 ## `tests/integration/manual-entry-deferred-evaluation.test.ts`
 
@@ -2409,6 +2444,30 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-list-facility-002 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ロボット・センサーを指定すると、その設備の入力だけ |
 | I-manual-entry-list-facility-003 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ハウスの指定は、カテゴリ・キーワードの絞り込みと、あわせて使える |
 | I-manual-entry-list-facility-004 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | 設備の指定がなければ、全設備の入力 |
+
+## `tests/integration/manual-entry-old-observed-at.test.ts`
+
+### 概要
+
+古い計測日時（現在から 90 日より前）の、確認つき保存の結合テスト（POST・PUT /manual-entries）。確認済みの指定（`confirmOldObservedAt: true`）がなければ、428（`OLD_OBSERVED_AT_UNCONFIRMED`）で拒否し、何も保存しない。指定は、保存・監査のデータに残さない。修正で、計測日時を変えなければ、再確認を求めない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-old-observed-at-001 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定がなければ、428（OLD_OBSERVED_AT_UNCONFIRMED）で拒否し、保存しない |
+| I-manual-entry-old-observed-at-002 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が false でも、拒否する（428） |
+| I-manual-entry-old-observed-at-003 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定（confirmOldObservedAt: true）があれば、保存できる（201）。指定は、保存した入力・監査に残さない |
+| I-manual-entry-old-observed-at-004 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 境界: ちょうど 90 日前は、確認なしで保存できる。90 日より 1 ミリ秒でも前は、拒否する |
+| I-manual-entry-old-observed-at-005 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 90 日以内の日時は、確認なしで保存できる（201） |
+| I-manual-entry-old-observed-at-006 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が、真偽値でなければ、400 |
+| I-manual-entry-old-observed-at-007 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 入力の誤り（400）は、古い日時の確認より先に返す。確認済みの指定があっても、誤りは保存しない |
+| I-manual-entry-old-observed-at-008 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を古い日時に変える修正は、確認済みの指定がなければ、428 で拒否し、元の入力のまま |
+| I-manual-entry-old-observed-at-009 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 確認済みの指定があれば、古い日時に変える修正を保存できる（200） |
+| I-manual-entry-old-observed-at-010 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を変えない修正は、すでに古い入力でも、再確認を求めない（200） |
+| I-manual-entry-old-observed-at-011 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 同じ時刻の別の表記（ミリ秒なし）は、計測日時を変えていないものとして扱う |
 
 ## `tests/integration/manual-entry-usage.test.ts`
 
@@ -2691,6 +2750,21 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-password-change-014 | 本人によるパスワードの変更（POST /auth/password。FR-9.7） | 認証がなければ 401。本文が不正（項目の欠け）なら 400 |
 | I-password-change-015 | 本人によるパスワードの変更（POST /auth/password。FR-9.7） | 現在のパスワードの誤りは、ログインの失敗と同じく、接続元ごとの制限に数える。上限（既定 5 回）で 429 |
 | I-password-change-016 | 本人によるパスワードの変更（POST /auth/password。FR-9.7） | 変更は、変更履歴に残る（操作者は本人。パスワード・ハッシュは残さない） |
+
+## `tests/integration/push-public-key.test.ts`
+
+### 概要
+
+Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結合テスト。サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う。返すのは、公開してよい値（VAPID の公開鍵）だけ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-push-public-key-001 | Web Push の公開鍵の取得（GET /push-public-key） | 認証なしで、設定の公開鍵を返す |
+| I-push-public-key-002 | Web Push の公開鍵の取得（GET /push-public-key） | 公開鍵が設定されていなければ、null を返す |
 
 ## `tests/integration/repository-contract.test.ts`
 

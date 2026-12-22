@@ -1039,6 +1039,11 @@ UC-06, UC-18（根拠: describe 名が「データ入力（UC-06。SC-06）」�
 | U-entry-pages-113 | データ入力 > カテゴリの既定は、いつも「すべて」（新規の入力） | 1 つのカテゴリを保存したあとに、開き直しても、カテゴリは「すべて」（設備だけを引き継ぐ） |
 | U-entry-pages-114 | 入力済みデータ一覧（UC-18。SC-07） | キーワードを続けて入力しても、入力が止まってから、最後の値で 1 回だけ、API を呼ぶ |
 | U-entry-pages-115 | データ入力: 1 回の作業あたりの項目（操作情報） | 操作ステップ数・操作時間の入力欄の説明に「1 回の作業（収穫の開始から終了まで）あたりの値を入力」を添える。操作エラー数には添えない |
+| U-entry-pages-116 | データ入力: 古い計測日時（90 日より前）の確認つき保存 | API が古い日時の確認を求めたら、確認のダイアログを示す（見出し・本文・2 つのボタン）。エラー表示は出さない |
+| U-entry-pages-117 | データ入力: 古い計測日時（90 日より前）の確認つき保存 | 「保存する」で、確認済みの指定（confirmOldObservedAt: true）を付けて再送する。保存できたら、結果を示し、ダイアログを閉じる |
+| U-entry-pages-118 | データ入力: 古い計測日時（90 日より前）の確認つき保存 | 「入力に戻る」で、入力した内容を残したまま、フォームに戻る（再送しない） |
+| U-entry-pages-119 | データ入力: 古い計測日時（90 日より前）の確認つき保存 | 一括入力（すべて）: 最初の送信で確認を求められたら、ダイアログを示し、残りは送らない。「保存する」で、すべてのカテゴリに指定を付けて送る |
+| U-entry-pages-120 | データ入力: 古い計測日時（90 日より前）の確認つき保存 | 修正（PUT）でも、確認のダイアログを示し、「保存する」で、確認済みの指定を付けて再送する |
 
 ## `tests/unit/frontend/entry-value-input.test.tsx`
 
@@ -2114,6 +2119,45 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | U-profile-dialog-007 | 自身のユーザー名の変更のダイアログ（FR-9.7） | サーバーの検証エラーは、入力欄に示す。ユーザー名は、もとのまま |
 | U-profile-dialog-008 | 自身のユーザー名の変更のダイアログ（FR-9.7） | 保存に失敗したら、失敗した旨を示す（変更した旨は示さない） |
 
+## `tests/unit/frontend/push-resubscribe.test.tsx`
+
+### 対象のコード
+
+- `src/frontend/push/push-resubscribe.ts`（印の読み書き `readResubscribeMarker`・`clearResubscribeMarker`、再購読 `completePendingResubscribe`）
+- `src/frontend/push/push-resubscriber.tsx`（ログイン後の画面を開いたときに、再購読を 1 回行う）、`src/frontend/app.tsx`
+- `src/frontend/components/push-settings-dialog.tsx`・`src/frontend/auth/auth-context.tsx`（有効化・解除・ログアウトでの印の削除）
+- `src/frontend/public/sw.js`（印の形式の一致の確認に、実際の sw.js を実行する）
+
+### 概要
+
+購読の更新・失効のあとの再購読（画面側）の単体テスト。サービスワーカーが残した「再購読が必要」の印を、画面を開いたときに読み、再購読・サーバーへの登録・古い宛先の置き換えを行う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-resubscribe-001 | 画面側の再購読（completePendingResubscribe） | 印がなければ、何もしない |
+| U-push-resubscribe-002 | 画面側の再購読（completePendingResubscribe） | 印があれば、公開鍵で購読して登録し、古い宛先を解除して、印を消す |
+| U-push-resubscribe-003 | 画面側の再購読（completePendingResubscribe） | 〈…〉: 解除せず、登録だけを行う |
+| U-push-resubscribe-004 | 画面側の再購読（completePendingResubscribe） | 古い宛先の解除に失敗しても、再購読は成功として、印を消す（古い宛先は、配信の失敗で、自動的に無効になる） |
+| U-push-resubscribe-005 | 画面側の再購読（completePendingResubscribe） | 通知の許可がなくなっていれば、再購読せず、印を消す |
+| U-push-resubscribe-006 | 画面側の再購読（completePendingResubscribe） | サーバーに公開鍵がなければ、再購読せず、印を残す（次に開いたときに、やり直す） |
+| U-push-resubscribe-007 | 画面側の再購読（completePendingResubscribe） | 登録に失敗したら、例外を返し、印を残す（次に開いたときに、やり直す） |
+| U-push-resubscribe-008 | 画面側の再購読（completePendingResubscribe） | 処理中に、サービスワーカーが新しい印を書いたときは、その印を消さない |
+| U-push-resubscribe-009 | 画面側の再購読（completePendingResubscribe） | 既存の購読の鍵が違い、購読が InvalidStateError で失敗したときは、登録せず、印を消す（開くたびに失敗を繰り返さない） |
+| U-push-resubscribe-010 | 画面側の再購読（completePendingResubscribe） | 購読が InvalidStateError 以外で失敗したときは、例外を返し、印を残す |
+| U-push-resubscribe-011 | 画面側の再購読（completePendingResubscribe） | 印の本文が壊れていても（〈…〉）、古い宛先なしの印として読む |
+| U-push-resubscribe-012 | 画面側の再購読（completePendingResubscribe） | 印の保存先がない（未対応の環境）なら、印はなく、消す操作も何もしない |
+| U-push-resubscribe-013 | 画面側の再購読（completePendingResubscribe） | サービスワーカー（sw.js）が残す印を、読める（名前・URL・形式が一致する） |
+| U-push-resubscribe-014 | 画面を開いたときの再購読（ログイン後の画面） | 印があれば、自動で、新しい購読をサーバーへ登録し、古い宛先を解除する |
+| U-push-resubscribe-015 | 画面を開いたときの再購読（ログイン後の画面） | 印がなければ、購読の API を呼ばない |
+| U-push-resubscribe-016 | 画面を開いたときの再購読（ログイン後の画面） | 再購読に失敗しても、画面は壊れず、印は残る |
+| U-push-resubscribe-017 | 通知の設定・ログアウトでの印の扱い | 「通知の設定」で解除すると、再購読が必要な印を消す（次に開いたときに、黙って再購読しない） |
+| U-push-resubscribe-018 | 通知の設定・ログアウトでの印の扱い | 「通知の設定」で有効にすると、再購読が必要な印を消す |
+| U-push-resubscribe-019 | 通知の設定・ログアウトでの印の扱い | ログアウトすると、再購読が必要な印を消す（別の利用者へ引き継がない） |
+
 ## `tests/unit/frontend/push.test.tsx`
 
 ### 対象のコード
@@ -2121,14 +2165,14 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 - `src/frontend/push/browser-push.ts`（ブラウザの Web Push の窓口 `createBrowserPush`、公開鍵の変換 `decodePublicKey`、`PushBrowser` の型）
 - `src/frontend/push/push-context.tsx`（`PushBrowserProvider`・`usePushBrowser`）
 - `src/frontend/components/push-settings-dialog.tsx`（通知の設定のダイアログ SC-15。状態の表示、有効にする・解除する）
-- `src/frontend/api/management-endpoints.ts`（`GET`・`PUT`・`DELETE /push-subscription`）、`src/frontend/app.tsx`
+- `src/frontend/api/management-endpoints.ts`（`POST /push-subscription/status`・`PUT`・`DELETE /push-subscription`）、`src/frontend/app.tsx`
 - 補助: `tests/support/management-frontend.ts`（`renderApp` の `pushBrowser` オプション、`callsOf`・`errorBody`・`noContent`）、`tests/support/frontend.ts`
 
 ### 概要
 
 - 3 つの部分から成る。(1) `decodePublicKey` と `createBrowserPush` を、ブラウザの環境（`BrowserEnvironment`）の偽物を渡して、単体で検証する。(2) `usePushBrowser` を、`renderHook` で、プロバイダの外で呼んだときのエラーを検証する。(3) 通知の設定画面（`/settings/push`）を、`PushBrowser` の偽物（`fakePush`）と API のスタブで、`App` として描画して検証する。
 - 共通の準備（窓口の部分）: `fakeEnvironment(options)` が、サービスワーカー（`register`・`ready.pushManager.subscribe`・`getSubscription`）・`Notification`（`permission`・`requestPermission`）・`PushManager` を持つ偽の環境を作る。`withWorker`・`withPushManager`・`withNotification` を false にすると、その機能が欠ける。購読の宛先は、合成の `https://push.example.invalid/dummy-1`。公開鍵は、ダミーの `PUBLIC_KEY = 'ZHVtbXktcHVibGljLWtleQ'`。
-- 共通の準備（画面の部分）: 各テストの前に `window.history.pushState(null, '', '/')`。`fakePush(options)` が、`isSupported`・`permission`・`requestPermission`・`currentEndpoint`（失敗させることもできる）・`subscribe`（呼ばれた公開鍵を `subscribeCalls` に記録。失敗させることもできる。成功時の宛先は `https://push.example.invalid/new`）・`unsubscribe` を持つ偽の `PushBrowser` を作る。`GET /push-subscription` の応答の基は `AVAILABLE = { isAvailable: true, publicKey: PUBLIC_KEY, isSubscribed: false }`。
+- 共通の準備（画面の部分）: 各テストの前に `window.history.pushState(null, '', '/')`。`fakePush(options)` が、`isSupported`・`permission`・`requestPermission`・`currentEndpoint`（失敗させることもできる）・`subscribe`（呼ばれた公開鍵を `subscribeCalls` に記録。失敗させることもできる。成功時の宛先は `https://push.example.invalid/new`）・`unsubscribe` を持つ偽の `PushBrowser` を作る。`POST /push-subscription/status` の応答の基は `AVAILABLE = { isAvailable: true, publicKey: PUBLIC_KEY, isSubscribed: false }`。
 
 ### 関連する UC
 
@@ -2165,19 +2209,19 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 
 | ID         | テスト名                                                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-push-012 | 無効のとき: 状態を「無効」と示し、有効にできる。有効にすると、許可を求めて購読し、サーバーへ登録する   | 前提: `fakePush`（未購読・許可 default・要求すると granted）。`GET /push-subscription` が `isSubscribed`（`PUT` 後に true）を返す。`PUT /push-subscription` が 204。期待: `push-state` に「無効」を含み、「有効にすると、ブラウザが通知の許可を求めます。」が表示される。操作: 「有効にする」を押す。期待: `push-done` が「Web Push 通知を有効にしました。」。`subscribeCalls` が `[PUBLIC_KEY]`。`PUT /push-subscription` の body が `{ endpoint: 'https://push.example.invalid/new' }`。`push-state` が「有効」を含むようになり、「解除する」ボタンが表示される。 |
-| U-push-013 | 宛先は、この端末のものでサーバーに問い合わせる。サーバーが有効でも、この端末が購読していなければ無効   | 前提: サーバーは `isSubscribed: true`。`fakePush({ endpoint: undefined })`（この端末は未購読）。期待: `push-state` に「無効」を含む。`GET /push-subscription` のクエリ `endpoint` が null。                                                                                                                                                                                                                                                                                                                                                                       |
-| U-push-014 | この端末が購読していれば、宛先を付けて問い合わせ、「有効」と示す。解除できる                           | 前提: この端末の宛先 `https://push.example.invalid/mine`。サーバーは `isSubscribed`（`DELETE` 後に false）。`DELETE /push-subscription` が 204。期待: `push-state` に「有効」を含む。「有効にすると、ブラウザが通知の許可を求めます。」の案内が表示されない。`GET /push-subscription` のクエリ `endpoint` が `https://push.example.invalid/mine`。操作: 「解除する」。期待: `push-done` が「Web Push 通知を解除しました。」。`DELETE /push-subscription` の body が `{ endpoint: 'https://push.example.invalid/mine' }`。`push-state` が「無効」を含むようになる。    |
+| U-push-012 | 無効のとき: 状態を「無効」と示し、有効にできる。有効にすると、許可を求めて購読し、サーバーへ登録する   | 前提: `fakePush`（未購読・許可 default・要求すると granted）。`POST /push-subscription/status` が `isSubscribed`（`PUT` 後に true）を返す。`PUT /push-subscription` が 204。期待: `push-state` に「無効」を含み、「有効にすると、ブラウザが通知の許可を求めます。」が表示される。操作: 「有効にする」を押す。期待: `push-done` が「Web Push 通知を有効にしました。」。`subscribeCalls` が `[PUBLIC_KEY]`。`PUT /push-subscription` の body が `{ endpoint: 'https://push.example.invalid/new' }`。`push-state` が「有効」を含むようになり、「解除する」ボタンが表示される。 |
+| U-push-013 | 宛先は、この端末のものでサーバーに問い合わせる。サーバーが有効でも、この端末が購読していなければ無効   | 前提: サーバーは `isSubscribed: true`。`fakePush({ endpoint: undefined })`（この端末は未購読）。期待: `push-state` に「無効」を含む。`POST /push-subscription/status` の body が undefined（宛先なしで、本文なしの問い合わせ）。                                                                                                                                                                                                                                                                                                                                                                       |
+| U-push-014 | この端末が購読していれば、宛先を本文に付けて問い合わせ（URL のクエリには載せない）、「有効」と示す。解除できる                           | 前提: この端末の宛先 `https://push.example.invalid/mine`。サーバーは `isSubscribed`（`DELETE` 後に false）。`DELETE /push-subscription` が 204。期待: `push-state` に「有効」を含む。「有効にすると、ブラウザが通知の許可を求めます。」の案内が表示されない。`POST /push-subscription/status` の body が `{ endpoint: 'https://push.example.invalid/mine' }`で、クエリ `endpoint` が null。旧 `GET /push-subscription` は 0 回。操作: 「解除する」。期待: `push-done` が「Web Push 通知を解除しました。」。`DELETE /push-subscription` の body が `{ endpoint: 'https://push.example.invalid/mine' }`。`push-state` が「無効」を含むようになる。    |
 | U-push-015 | 宛先を取得できなくても、状態の確認は続ける（無効として扱う）。解除に宛先がなければ、宛先なしで解除する | 前提: サーバーは `isSubscribed: true`。`fakePush({ currentEndpointFails: true })`（`currentEndpoint` が reject）。期待: `push-state` に「無効」を含む。（テスト名の後半「解除に宛先がなければ、宛先なしで解除する」の検証は、このテストには無い。U-push-016 が担う）                                                                                                                                                                                                                                                                                            |
 | U-push-016 | 解除の宛先がなければ（購読がなければ）、宛先なしで API を呼ぶ                                          | 前提: サーバーは `isSubscribed: true`。この端末の宛先は `https://push.example.invalid/mine` だが、`unsubscribe` が undefined を返すよう差し替える。`DELETE /push-subscription` が 204。操作: 「解除する」。期待: `push-done` が表示される。`DELETE /push-subscription` の body が undefined（body なし）。                                                                                                                                                                                                                                                      |
 | U-push-017 | 解除に失敗した場合は、エラーを表示する                                                                 | 前提: `DELETE /push-subscription` が 500（「解除できません」）。この端末は購読済み。操作: 「解除する」。期待: alert の文字列が「解除できません」。                                                                                                                                                                                                                                                                                                                                                                                                                |
 | U-push-018 | ブラウザで通知が拒否されたとき: 有効にならない。許可の状態を反映して、案内を表示する                   | 前提: `fakePush({ requested: 'denied' })`（許可を求めると denied）。操作: 「有効にする」を押す。期待: `push-limitation` に「通知が許可されていません」を含む。`push-done` が無い。`PUT /push-subscription` が 0 回。                                                                                                                                                                                                                                                                                                                                              |
 | U-push-019 | すでに拒否されている場合は、有効にするボタンを押せない                                                 | 前提: `fakePush({ permission: 'denied' })`。期待: `push-limitation` が表示され、「有効にする」ボタンが disabled。                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | U-push-020 | ブラウザが未対応の場合は、その旨を示し、有効にできない                                                 | 前提: `fakePush({ supported: false })`。期待: `push-limitation` に「対応していません」を含み、「有効にする」ボタンが disabled。                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| U-push-021 | サーバーで Web Push を使えない（公開鍵の設定がない）場合は、その旨を示し、有効にできない               | 前提: `GET /push-subscription` が `{ isAvailable: false, publicKey: null, isSubscribed: false }`。期待: `push-limitation` に「利用できません」を含み、「有効にする」ボタンが disabled。                                                                                                                                                                                                                                                                                                                                                                           |
+| U-push-021 | サーバーで Web Push を使えない（公開鍵の設定がない）場合は、その旨を示し、有効にできない               | 前提: `POST /push-subscription/status` が `{ isAvailable: false, publicKey: null, isSubscribed: false }`。期待: `push-limitation` に「利用できません」を含み、「有効にする」ボタンが disabled。                                                                                                                                                                                                                                                                                                                                                                           |
 | U-push-022 | 購読に失敗した場合は、内部の情報を含まない案内を表示する                                               | 前提: `fakePush({ subscribeFails: true })`（`subscribe` が「内部の詳細」というメッセージのエラーで reject）。操作: 「有効にする」。期待: alert の文字列に「Web Push 通知を設定できませんでした」を含み、「内部の詳細」を含まない。                                                                                                                                                                                                                                                                                                                                |
-| U-push-023 | 状態の取得に失敗した場合は、エラーを表示する                                                           | 前提: `GET /push-subscription` が 500（「取得できません」）。期待: alert の文字列に「取得できません」を含む。                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| U-push-024 | 実際のブラウザの機能を使う場合（jsdom は Web Push 未対応）は、未対応と示す                             | 前提: `pushBrowser` を渡さずに描画（既定の窓口を使う）。`GET /push-subscription` は `AVAILABLE`。期待: `push-limitation` に「対応していません」を含む。                                                                                                                                                                                                                                                                                                                                                                                                           |
+| U-push-023 | 状態の取得に失敗した場合は、エラーを表示する                                                           | 前提: `POST /push-subscription/status` が 500（「取得できません」）。期待: alert の文字列に「取得できません」を含む。                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| U-push-024 | 実際のブラウザの機能を使う場合（jsdom は Web Push 未対応）は、未対応と示す                             | 前提: `pushBrowser` を渡さずに描画（既定の窓口を使う）。`POST /push-subscription/status` は `AVAILABLE`。期待: `push-limitation` に「対応していません」を含む。                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### 詳細を持たないテスト
 
@@ -2377,6 +2421,11 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-service-worker-002 | サービスワーカー（push の受信） | 〈…〉: 例外にせず、既定の文言で通知を表示する（通知を失わない） |
 | U-service-worker-003 | サービスワーカー（push の受信） | 本文がない push も、既定の文言で表示する |
 | U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、通知を閉じて、通知の画面を開く |
+| U-service-worker-005 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 公開鍵を API から取り、再購読して、再購読が必要な印（古い宛先つき）を残す |
+| U-service-worker-006 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | ブラウザが新しい購読を渡したときは、再購読せず、印だけを残す |
+| U-service-worker-007 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 〈…〉: 再購読せず、例外にせず、印を残す（次に画面を開いたときに、画面が再購読する） |
+| U-service-worker-008 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 再購読（subscribe）が失敗しても、例外にせず、印を残す |
+| U-service-worker-009 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 印を書けなくても、例外にしない |
 
 ## `tests/unit/frontend/sortable-header.test.tsx`
 

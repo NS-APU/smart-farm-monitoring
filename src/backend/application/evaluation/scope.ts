@@ -88,7 +88,22 @@ export function coverageEquipmentOf(
         equipmentId: target.equipmentId,
         stream: target.equipmentType === 'ROBOT' ? ('robot' as const) : ('sensor' as const),
         slotMinutes,
+        registeredAt: new Date(target.createdAt),
       },
     ];
   });
+}
+
+/**
+ * 手動入力のスロットを数え始める下限。評価の範囲（`resolveEvaluationScope`）の設備（ハウスは、ハウス自身と配下の設備）のうち、最も早い登録日時。
+ * 自動取り込みを無効にした設備も含める（手動入力は、設備によらず入力できるため）。
+ */
+export function coverageManualSinceOf(
+  equipment: Equipment,
+  allEquipment: readonly Equipment[],
+): Date {
+  const times = [equipment, ...memberEquipmentOf(equipment, allEquipment)].map((item) =>
+    new Date(item.createdAt).getTime(),
+  );
+  return new Date(Math.min(...times));
 }

@@ -686,7 +686,7 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     audit: auditService,
     mode: config.federationMode,
     probe: (connection) =>
-      probeNgsiLd(connection, adapters.federationTransport, settings.federation.ioTimeoutMs),
+      probeNgsiLd(connection, adapters.federationTransport, settings.federation.testTimeoutMs),
   });
   const pushSubscriptionService = createPushSubscriptionService({
     subscriptions: repositories.pushSubscriptions,
@@ -746,10 +746,11 @@ async function seedDemoData(
     return;
   }
   const now = clock.now();
-  for (const equipment of buildDemoEquipment(now)) {
+  const from = new Date(now.getTime() - days * MS_PER_DAY);
+  // 設備の登録は、合成データの期間の開始（データ活用度合いは、登録日時から数える）
+  for (const equipment of buildDemoEquipment(from)) {
     await repositories.equipment.save(equipment);
   }
-  const from = new Date(now.getTime() - days * MS_PER_DAY);
   await repositories.observations.saveMany([
     ...generateAutoObservations({
       robotId: DEMO_ROBOT_ID,
@@ -782,7 +783,7 @@ function buildDevControls(
     clock,
     faults,
     mocks,
-    async reset(seedMode) {
+    async reset(seedMode, equipmentCreatedAt) {
       store?.clear();
       scheduler.reset();
       mocks.federation.reset();
@@ -795,13 +796,24 @@ function buildDevControls(
       clock.set(new Date());
       await initialize(seedMode === 'EQUIPMENT' ? 'NONE' : seedMode);
       if (seedMode === 'EQUIPMENT') {
-        for (const equipment of buildDemoEquipment(clock.now())) {
+        for (const equipment of buildDemoEquipment(equipmentCreatedAt ?? clock.now())) {
           await repositories.equipment.save(equipment);
         }
       }
     },
-    async seedObservations(observations, evaluate) {
+    async seedObservations(observations, evaluate, registerFrom) {
       await repositories.observations.saveMany(observations);
+      if (registerFrom !== undefined) {
+        // 設備の登録日時を、指定の日時まで早める（すでに早ければ、そのまま）
+        for (const equipment of await repositories.equipment.list({ includeDeleted: true })) {
+          if (new Date(equipment.createdAt).getTime() > registerFrom.getTime()) {
+            await repositories.equipment.save({
+              ...equipment,
+              createdAt: registerFrom.toISOString(),
+            });
+          }
+        }
+      }
       if (evaluate) {
         await evaluationService.evaluateAll('DEV');
       }

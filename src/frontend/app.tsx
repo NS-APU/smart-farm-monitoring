@@ -18,6 +18,7 @@ import { ObservationsPage } from './pages/observations-page.tsx';
 import { SatisfactionPage } from './pages/satisfaction-page.tsx';
 import { ViewpointDetailPage } from './pages/viewpoint-detail-page.tsx';
 import { PushBrowserProvider } from './push/push-context.tsx';
+import { PushResubscriber } from './push/push-resubscriber.tsx';
 import type { PushBrowser } from './push/browser-push.ts';
 import { PATHS, ROUTE_PATTERNS } from './router/paths.ts';
 import { Redirect } from './router/redirect.tsx';
@@ -106,6 +107,7 @@ function AppRoutes(): ReactNode {
   }
   return (
     <AppLayout>
+      <PushResubscriber />
       <ErrorBoundary>
         <Suspense fallback={<LoadingView />}>
           <Routes routes={SCREEN_ROUTES} fallback={<NotFoundPage />} />
