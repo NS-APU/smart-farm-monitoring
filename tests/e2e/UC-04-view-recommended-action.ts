@@ -42,7 +42,7 @@ const UNKNOWN_ACTION = 'データの取得・入力を確認してください�
 const CAUTION_PREFIX = '確認が望ましい状態です。';
 const ERROR_PREFIX = '対応が必要な状態です。';
 
-/** 推奨アクションの帯の項目の、推奨アクションの文（重点 2 観点の異常・注意だけ。項目がなければ、件数 0）。 */
+/** 推奨アクションの帯の項目の、推奨アクションの文（全観点の異常・注意だけ。項目がなければ、件数 0）。 */
 const bandAction = (page: Page, viewpointId: string): Locator =>
   page.getByTestId(`action-${viewpointId}`).locator('.action-item-text');
 
@@ -184,11 +184,11 @@ test.describe('ステータスの同値分割: 推奨アクションは診断結
     await seed(request, merge(safetyData('CAUTION'), operabilityData('ERROR')));
 
     await openDashboard(page);
-    // 安全性・操作性は、重点観点ではない。ダッシュボードのカードにも、推奨アクションの帯にも、推奨アクションは出ない（観点の詳細で読む）
+    // ダッシュボードのカードには、推奨アクションは出ない。推奨アクションの帯には、重点観点でなくても、異常・注意の観点が項目として出る
     await expect(dashboardPeriod(page, 'safety').locator('.action')).toHaveCount(0);
     await expect(dashboardPeriod(page, 'operability').locator('.action')).toHaveCount(0);
-    await expect(page.getByTestId('action-safety')).toHaveCount(0);
-    await expect(page.getByTestId('action-operability')).toHaveCount(0);
+    await expect(bandAction(page, 'safety')).toContainText(CAUTION_PREFIX);
+    await expect(bandAction(page, 'operability')).toContainText(ERROR_PREFIX);
 
     await page.goto('/viewpoints/safety');
     await expect(page.getByTestId('recommended-action')).toContainText(CAUTION_PREFIX);
@@ -276,10 +276,7 @@ test.describe('評価が行われていない（評価前）の観点', () => {
   });
 });
 
-test.describe('観点ごとの推奨アクション（異常のとき。観点の文言を、観点の詳細（満足度の詳細は、推奨アクションを表示しないため除く）で確認する。重点 2 観点は、ダッシュボードの推奨アクションの帯でも確認する）', () => {
-  /** 推奨アクションの帯に項目が出る観点（重点 2 観点）。 */
-  const KEY_VIEWPOINT_IDS = ['harvestSpeed', 'environmentalAdaptability'];
-
+test.describe('観点ごとの推奨アクション（異常のとき。観点の文言を、観点の詳細（満足度の詳細は、推奨アクションを表示しないため除く）で確認する。全観点は、ダッシュボードの推奨アクションの帯でも確認する）', () => {
   const viewpoints: readonly { id: string; name: string; data: SeedBody; action: string }[] = [
     {
       id: 'harvestAccuracy',
@@ -350,15 +347,9 @@ test.describe('観点ごとの推奨アクション（異常のとき。観点�
       await expect(dashboardPeriod(page, viewpoint.id).locator('.status-badge')).toContainText(
         '異常',
       );
-      // カードに、推奨アクションは出さない。重点 2 観点だけ、推奨アクションの帯に項目が出る
+      // カードに、推奨アクションは出さない。全観点の異常が、推奨アクションの帯に項目として出る
       await expect(dashboardPeriod(page, viewpoint.id).locator('.action')).toHaveCount(0);
-      if (KEY_VIEWPOINT_IDS.includes(viewpoint.id)) {
-        await expect(bandAction(page, viewpoint.id)).toHaveText(
-          `${ERROR_PREFIX}${viewpoint.action}`,
-        );
-      } else {
-        await expect(page.getByTestId(`action-${viewpoint.id}`)).toHaveCount(0);
-      }
+      await expect(bandAction(page, viewpoint.id)).toHaveText(`${ERROR_PREFIX}${viewpoint.action}`);
 
       // カードから観点の詳細（右からのドロワー）を開き、同じ推奨アクションを確認する（満足度は、満足度の詳細がドロワーに開く）
       await card(page, viewpoint.id).locator('h3').getByRole('link').click();
