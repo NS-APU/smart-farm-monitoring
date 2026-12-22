@@ -703,6 +703,8 @@ test.describe('代替フロー: データがまだ取り込まれていない・
   }) => {
     // 登録は 1 時間前（ロボット 3 分・センサー 15 分の基準を、どちらも超えている）。観測値はない
     await prepare(request, { equipmentRegisteredAt: new Date(NOW.getTime() - 60 * 60_000) });
+    // 観測値がないと、保存・取り込みによる評価が走らないため、定期の評価（JB-02）で評価する
+    await runEvaluation(request);
 
     await openDashboard(page);
 
