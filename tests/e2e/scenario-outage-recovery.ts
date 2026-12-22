@@ -134,7 +134,9 @@ test.describe('シナリオ: ファイルサーバー・農業情報基盤の停
       b.page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
     ).toContainText('異常');
 
-    // 復旧（システム外）→ UC-15・UC-08: Bが、接続テストで復旧を確認し、即時取得で、ロボットのデータを取り込む
+    // 復旧（システム外）→ UC-15・UC-08: Bが、接続テストで復旧を確認し、即時取得で、ロボットのデータを取り込む。
+    // 手動の取り込みは再試行しないため、固定時計が進まない。失敗と成功のログが同時刻にならないよう、時計を進める（同時刻は、ログの識別子の順で並ぶ）
+    await advanceMinutes(request, 1);
     await setFileServerMode(request, 'UP');
     await placeFile(
       request,

@@ -3,6 +3,8 @@
  * コードに直書きせず、ここにまとめる（coding-standards.md「フロントエンド」）。
  */
 
+import { OLD_OBSERVED_AT_DAYS } from '@smart-farm/shared/constants/limits';
+
 /** ステータスコードを使う観点（機能仕様書 3.11）。ステータスコードの変更・削除の影響の説明に使う。 */
 const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度（「現在」の評価）';
 
@@ -145,6 +147,12 @@ export const MANAGEMENT_MESSAGES = {
     itemsHintAll:
       '入力する項目だけ、値を入力してください（1つ以上）。入力のないカテゴリは、保存しません。満足度情報は、入力するときは、9観点すべてを選んでください。',
     noteHintAll: '入力のあるすべてのカテゴリの記録に、同じ備考を付けて保存します。',
+    /** 古い計測日時（90 日より前）の確認のダイアログ。 */
+    oldObservedAtTitle: '計測日時が古い日時です',
+    oldObservedAtMessage: (observedAt: string) =>
+      `計測日時（${observedAt}）は、${String(OLD_OBSERVED_AT_DAYS)} 日より前です。評価の期間（最大 ${String(OLD_OBSERVED_AT_DAYS)} 日）に入らないため、ダッシュボードや観点の詳細には反映されません。このまま保存しますか。`,
+    oldObservedAtConfirm: '保存する',
+    oldObservedAtBack: '入力に戻る',
     bulkResultTitle: '保存の結果（カテゴリごと）',
     bulkSaved: '保存しました。',
     bulkFailed: (reason: string) => `保存できませんでした。理由: ${reason}`,

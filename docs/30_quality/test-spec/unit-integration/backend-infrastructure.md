@@ -514,14 +514,21 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-federation-005 | NGSI-LD のアダプタ（FederationPort） | 連携先が未設定・無効のときは、送らずに、利用できない（保留）として扱う |
 | U-ngsi-ld-federation-006 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、成功 |
 | U-ngsi-ld-federation-007 | NGSI-LD のアダプタ（FederationPort） | 207 で、エラーがなければ成功。エラーがあれば、失敗（受け付けなかった）にする |
-| U-ngsi-ld-federation-008 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、失敗（受け付けなかった） |
-| U-ngsi-ld-federation-009 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、利用できない（保留。あとで再試行する） |
-| U-ngsi-ld-federation-010 | NGSI-LD のアダプタ（FederationPort） | 送信の失敗 〈…〉 の扱い |
-| U-ngsi-ld-federation-011 | NGSI-LD のアダプタ（FederationPort） | 失敗の文言に、接続先・応答の本文・データを含めない |
-| U-ngsi-ld-federation-012 | NGSI-LD のアダプタ（FederationPort） | 途中の要求が失敗したら、そこで止めて、失敗にする（前の要求は、送信済み。再送は、冪等） |
-| U-ngsi-ld-federation-013 | NGSI-LD の接続の確認（probeNgsiLd） | テナント・context つきで、読み取り（GET /entities?type=Greenhouse&limit=1）だけを送る（書き込みは、しない） |
-| U-ngsi-ld-federation-014 | NGSI-LD の接続の確認（probeNgsiLd） | 状態コード 〈…〉 は、成功ではない（理由だけを示し、本文・接続先を含めない） |
-| U-ngsi-ld-federation-015 | NGSI-LD の接続の確認（probeNgsiLd） | 送信の失敗 〈…〉 は、固定の文言で示す（接続先を含めない） |
+| U-ngsi-ld-federation-008 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 失敗した識別子の項目だけを失敗にし、ほかの項目は成功にする |
+| U-ngsi-ld-federation-009 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 失敗の文言に、識別子・応答の本文を含めない |
+| U-ngsi-ld-federation-010 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 1 つの項目の複数のエンティティの一部が失敗しても、その項目を失敗にする |
+| U-ngsi-ld-federation-011 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 〈…〉 ときは、安全側で、全体を失敗（FederationRejectedError）にする（識別子が文字列でない・識別子がない・送っていない識別子） |
+| U-ngsi-ld-federation-012 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 要求を分けて送るとき、成功した要求の項目は成功のまま、207 で失敗した要求の項目だけを失敗にする |
+| U-ngsi-ld-federation-013 | NGSI-LD のアダプタ（FederationPort） | 途中の要求の全体が失敗したら、送信済みの要求の項目は成功のまま、残りの項目だけを保留にする |
+| U-ngsi-ld-federation-014 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、失敗（受け付けなかった） |
+| U-ngsi-ld-federation-015 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、利用できない（保留。あとで再試行する） |
+| U-ngsi-ld-federation-016 | NGSI-LD のアダプタ（FederationPort） | 送信の失敗 〈…〉 の扱い（証明書・TLS の失敗は、保留） |
+| U-ngsi-ld-federation-017 | NGSI-LD のアダプタ（FederationPort） | 途中の要求で、証明書・TLS の失敗が起きたら、送信済みの項目は成功のまま、残りの項目だけを保留にする |
+| U-ngsi-ld-federation-018 | NGSI-LD のアダプタ（FederationPort） | 失敗の文言に、接続先・応答の本文・データを含めない |
+| U-ngsi-ld-federation-019 | NGSI-LD のアダプタ（FederationPort） | 途中の要求が失敗したら、そこで止めて、その項目を保留にする（前の要求は、送信済み。再送は、冪等） |
+| U-ngsi-ld-federation-020 | NGSI-LD の接続の確認（probeNgsiLd） | テナント・context つきで、読み取り（GET /entities?type=Greenhouse&limit=1）だけを送る（書き込みは、しない） |
+| U-ngsi-ld-federation-021 | NGSI-LD の接続の確認（probeNgsiLd） | 状態コード 〈…〉 は、成功ではない（理由だけを示し、本文・接続先を含めない） |
+| U-ngsi-ld-federation-022 | NGSI-LD の接続の確認（probeNgsiLd） | 送信の失敗 〈…〉 は、固定の文言で示す（接続先を含めない） |
 
 ## `tests/unit/backend/infrastructure/ngsi-ld-http-transport.test.ts`
 

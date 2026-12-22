@@ -36,7 +36,9 @@ async function setup() {
     notifications: { notifyFederationExpired: () => Promise.resolve(null) },
     port: {
       send: () =>
-        down ? Promise.reject(new FederationUnavailableError('停止中')) : Promise.resolve(),
+        down
+          ? Promise.reject(new FederationUnavailableError('停止中'))
+          : Promise.resolve({ failedItems: new Map() }),
     },
     clock,
     ids: createSequentialIdGenerator(),
