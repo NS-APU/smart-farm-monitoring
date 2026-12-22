@@ -154,6 +154,8 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
   { method: 'PUT', path: '/push-subscription', access: 'LOGIN', useCases: ['UC-23'] },
   { method: 'DELETE', path: '/push-subscription', access: 'LOGIN', useCases: ['UC-23'] },
   { method: 'POST', path: '/push-subscription/test', access: 'LOGIN', useCases: ['UC-23'] },
+  // 購読に使う公開鍵（公開してよい値）。サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う
+  { method: 'GET', path: '/push-public-key', access: 'PUBLIC', useCases: ['UC-23'] },
   // 取り込み・連携（SC-11）
   { method: 'GET', path: '/ingestion/settings', access: 'ingestion:read', useCases: ['UC-15'] },
   // 設備ごとの取り込みの設定（ADR-0031）
