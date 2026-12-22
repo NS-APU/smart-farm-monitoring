@@ -2113,6 +2113,38 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | U-profile-dialog-007 | 自身のユーザー名の変更のダイアログ（FR-9.7） | サーバーの検証エラーは、入力欄に示す。ユーザー名は、もとのまま |
 | U-profile-dialog-008 | 自身のユーザー名の変更のダイアログ（FR-9.7） | 保存に失敗したら、失敗した旨を示す（変更した旨は示さない） |
 
+## `tests/unit/frontend/push-resubscribe.test.tsx`
+
+### 対象のコード
+
+- `src/frontend/push/push-resubscribe.ts`（印の読み書き `readResubscribeMarker`・`clearResubscribeMarker`、再購読 `completePendingResubscribe`）
+- `src/frontend/push/push-resubscriber.tsx`（ログイン後の画面を開いたときに、再購読を 1 回行う）、`src/frontend/app.tsx`
+- `src/frontend/public/sw.js`（印の形式の一致の確認に、実際の sw.js を実行する）
+
+### 概要
+
+購読の更新・失効のあとの再購読（画面側）の単体テスト。サービスワーカーが残した「再購読が必要」の印を、画面を開いたときに読み、再購読・サーバーへの登録・古い宛先の置き換えを行う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-resubscribe-001 | 画面側の再購読（completePendingResubscribe） | 印がなければ、何もしない |
+| U-push-resubscribe-002 | 画面側の再購読（completePendingResubscribe） | 印があれば、公開鍵で購読して登録し、古い宛先を解除して、印を消す |
+| U-push-resubscribe-003 | 画面側の再購読（completePendingResubscribe） | 〈…〉: 解除せず、登録だけを行う |
+| U-push-resubscribe-004 | 画面側の再購読（completePendingResubscribe） | 古い宛先の解除に失敗しても、再購読は成功として、印を消す（古い宛先は、配信の失敗で、自動的に無効になる） |
+| U-push-resubscribe-005 | 画面側の再購読（completePendingResubscribe） | 通知の許可がなくなっていれば、再購読せず、印を消す |
+| U-push-resubscribe-006 | 画面側の再購読（completePendingResubscribe） | サーバーに公開鍵がなければ、再購読せず、印を残す（次に開いたときに、やり直す） |
+| U-push-resubscribe-007 | 画面側の再購読（completePendingResubscribe） | 登録に失敗したら、例外を返し、印を残す（次に開いたときに、やり直す） |
+| U-push-resubscribe-008 | 画面側の再購読（completePendingResubscribe） | 印の本文が壊れていても（〈…〉）、古い宛先なしの印として読む |
+| U-push-resubscribe-009 | 画面側の再購読（completePendingResubscribe） | 印の保存先がない（未対応の環境）なら、印はなく、消す操作も何もしない |
+| U-push-resubscribe-010 | 画面側の再購読（completePendingResubscribe） | サービスワーカー（sw.js）が残す印を、読める（名前・URL・形式が一致する） |
+| U-push-resubscribe-011 | 画面を開いたときの再購読（ログイン後の画面） | 印があれば、自動で、新しい購読をサーバーへ登録し、古い宛先を解除する |
+| U-push-resubscribe-012 | 画面を開いたときの再購読（ログイン後の画面） | 印がなければ、購読の API を呼ばない |
+| U-push-resubscribe-013 | 画面を開いたときの再購読（ログイン後の画面） | 再購読に失敗しても、画面は壊れず、印は残る |
+
 ## `tests/unit/frontend/push.test.tsx`
 
 ### 対象のコード
@@ -2376,6 +2408,11 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-service-worker-002 | サービスワーカー（push の受信） | 〈…〉: 例外にせず、既定の文言で通知を表示する（通知を失わない） |
 | U-service-worker-003 | サービスワーカー（push の受信） | 本文がない push も、既定の文言で表示する |
 | U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、通知を閉じて、通知の画面を開く |
+| U-service-worker-005 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 公開鍵を API から取り、再購読して、再購読が必要な印（古い宛先つき）を残す |
+| U-service-worker-006 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | ブラウザが新しい購読を渡したときは、再購読せず、印だけを残す |
+| U-service-worker-007 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 〈…〉: 再購読せず、例外にせず、印を残す（次に画面を開いたときに、画面が再購読する） |
+| U-service-worker-008 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 再購読（subscribe）が失敗しても、例外にせず、印を残す |
+| U-service-worker-009 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 印を書けなくても、例外にしない |
 
 ## `tests/unit/frontend/sortable-header.test.tsx`
 
