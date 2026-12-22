@@ -21,6 +21,16 @@ export function jstDateToIso(date: string, edge: 'start' | 'end'): string | null
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return null;
   }
+  // 存在しない日付（2 月 31 日など）は、Date が次の月に繰り上げるため、年月日の往復で検出する
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendar.getUTCFullYear() !== year ||
+    calendar.getUTCMonth() !== month - 1 ||
+    calendar.getUTCDate() !== day
+  ) {
+    return null;
+  }
   const time = edge === 'start' ? '00:00:00.000' : '23:59:59.999';
   const value = new Date(`${date}T${time}${JST_OFFSET_ISO}`);
   return Number.isNaN(value.getTime()) ? null : value.toISOString();
