@@ -409,3 +409,54 @@ describe('対象の設備の種別ごとの、手動入力のカテゴリ', () =
     }
   });
 });
+
+describe('validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下）', () => {
+  const MESSAGE = '果実損傷数と誤収穫数の合計は、収穫数以下で入力してください。';
+  const harvest = (items: Record<string, unknown>) =>
+    validateManualEntry(draft({ category: 'HARVEST', items }), NOW);
+
+  it('合計が収穫数以下なら、エラーなし（同じ値も可）', () => {
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 3, wrongHarvestCount: 2 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 6, wrongHarvestCount: 4 })).toEqual([]);
+    expect(harvest({ harvestCount: 0, damagedFruitCount: 0, wrongHarvestCount: 0 })).toEqual([]);
+  });
+
+  it('合計が収穫数より大きければ、果実損傷数の欄にエラーを返す', () => {
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 8, wrongHarvestCount: 9 })).toEqual([
+      { name: 'items.damagedFruitCount', message: MESSAGE },
+    ]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 6, wrongHarvestCount: 5 })).toEqual([
+      { name: 'items.damagedFruitCount', message: MESSAGE },
+    ]);
+  });
+
+  it('3 つの値がそろわない入力は、比べない', () => {
+    expect(harvest({ damagedFruitCount: 8, wrongHarvestCount: 9 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 80 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, wrongHarvestCount: 80 })).toEqual([]);
+  });
+
+  it('値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない', () => {
+    const notInteger = harvest({ harvestCount: 10, damagedFruitCount: 2.5, wrongHarvestCount: 9 });
+    expect(names(notInteger)).toEqual(['items.damagedFruitCount']);
+    expect(notInteger[0]?.message).not.toBe(MESSAGE);
+    const notNumber = harvest({ harvestCount: 'abc', damagedFruitCount: 8, wrongHarvestCount: 9 });
+    expect(names(notNumber)).toEqual(['items.harvestCount']);
+    const negative = harvest({ harvestCount: 10, damagedFruitCount: 20, wrongHarvestCount: -1 });
+    expect(names(negative)).toEqual(['items.wrongHarvestCount']);
+  });
+
+  it('成功回数と試行回数の制約にも同時に違反すれば、両方を返す', () => {
+    expect(
+      names(
+        harvest({
+          harvestAttemptCount: 5,
+          harvestSuccessCount: 50,
+          harvestCount: 10,
+          damagedFruitCount: 8,
+          wrongHarvestCount: 9,
+        }),
+      ),
+    ).toEqual(['items.harvestSuccessCount', 'items.damagedFruitCount']);
+  });
+});

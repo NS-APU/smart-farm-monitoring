@@ -455,6 +455,11 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-manual-entry-036 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 片方だけの入力は、比べない |
 | U-manual-entry-037 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 収穫数など、他の項目とは比べない |
 | U-manual-entry-038 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない |
+| U-manual-entry-039 | validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下） | 合計が収穫数以下なら、エラーなし（同じ値も可） |
+| U-manual-entry-040 | validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下） | 合計が収穫数より大きければ、果実損傷数の欄にエラーを返す |
+| U-manual-entry-041 | validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下） | 3 つの値がそろわない入力は、比べない |
+| U-manual-entry-042 | validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下） | 値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない |
+| U-manual-entry-043 | validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下） | 成功回数と試行回数の制約にも同時に違反すれば、両方を返す |
 
 ## `tests/unit/shared/manual-input-items-definition.test.ts`
 

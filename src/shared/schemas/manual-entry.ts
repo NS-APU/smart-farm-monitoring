@@ -156,6 +156,9 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
 
 const ATTEMPT_COUNT_KEY = 'harvestAttemptCount';
 const SUCCESS_COUNT_KEY = 'harvestSuccessCount';
+const HARVEST_COUNT_KEY = 'harvestCount';
+const DAMAGED_COUNT_KEY = 'damagedFruitCount';
+const WRONG_HARVEST_COUNT_KEY = 'wrongHarvestCount';
 
 /** 項目の値が、項目ごとの検証を通る数値のときだけ、その値を返す（それ以外は undefined）。 */
 function validNumberOf(
@@ -179,7 +182,8 @@ function validNumberOf(
  * - 必須: 設備・カテゴリ・計測日時（FR-4.1.1）。1つ以上の項目の値
  * - 手動入力できるカテゴリ、カテゴリに属する項目のみ
  * - 値の型・範囲（FR-4.1.3）。計測日時は、未来（許容 5 分）を許さない
- * - 項目間の制約: 収穫成功回数は、収穫試行回数以下（同じ入力に両方の値があるときだけ比べる）
+ * - 項目間の制約: 収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下
+ *   （同じ入力に、比べる値がすべてあるときだけ比べる）
  */
 export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldError[] {
   const errors: FieldError[] = [];
@@ -238,6 +242,20 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
     errors.push({
       name: `items.${SUCCESS_COUNT_KEY}`,
       message: '収穫成功回数は、収穫試行回数以下で入力してください。',
+    });
+  }
+  const harvested = validNumberOf(draft.items, HARVEST_COUNT_KEY);
+  const damaged = validNumberOf(draft.items, DAMAGED_COUNT_KEY);
+  const wrong = validNumberOf(draft.items, WRONG_HARVEST_COUNT_KEY);
+  if (
+    harvested !== undefined &&
+    damaged !== undefined &&
+    wrong !== undefined &&
+    damaged + wrong > harvested
+  ) {
+    errors.push({
+      name: `items.${DAMAGED_COUNT_KEY}`,
+      message: '果実損傷数と誤収穫数の合計は、収穫数以下で入力してください。',
     });
   }
 
