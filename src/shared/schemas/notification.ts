@@ -12,6 +12,7 @@ import {
   UserIdSchema,
   ViewpointIdSchema,
 } from './common.ts';
+import { PUBLIC_FQDN_HOSTNAME } from './http-host.ts';
 
 export const DELIVERY_CHANNELS = ['IN_APP', 'WEB_PUSH'] as const;
 export const DELIVERY_RESULTS = ['PENDING', 'SUCCESS', 'FAILURE'] as const;
@@ -177,13 +178,14 @@ export type ReadAllRequest = z.infer<typeof ReadAllRequestSchema>;
 export const ReadAllResponseSchema = z.object({ markedCount: z.number().int().nonnegative() });
 export type ReadAllResponse = z.infer<typeof ReadAllResponseSchema>;
 
-/** PUT /push-subscription の入力（端末ごとの購読。FR-7.2）。 */
-/** Web Push の購読の宛先。https のみ（サーバーが宛先へ送信する実装では、内部のアドレスへの接続の経路になるため、制限する。V-016）。 */
+/**
+ * Web Push の購読の宛先（PUT /push-subscription の入力。端末ごとの購読。FR-7.2）。https のみ。ホストは、公開の FQDN の形に限る（IP アドレス・数字だけ・16 進の表記・短い名前・内部の名前は不可。プッシュサービスは、ドメイン名で提供される）。
+ * サーバーが宛先へ送信するため、内部のアドレスへの接続の経路にならないよう、制限する。宛先には、接続の直前の検査（名前の解決の結果の検査）がないため、この構文の検査が防御になる。
+ */
 export const PushEndpointSchema = z
   .url({
     protocol: /^https$/,
-    // 内部の名前・IP アドレスの直接指定は不可（プッシュサービスは、ドメイン名で提供される）
-    hostname: /^(?!localhost$)(?!\d+(?:\.\d+){3}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i,
+    hostname: PUBLIC_FQDN_HOSTNAME,
     error: '購読の宛先（endpoint）が正しくありません。',
   })
   .max(2000);

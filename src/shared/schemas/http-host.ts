@@ -96,3 +96,26 @@ export const INTERNAL_HOST_SUFFIXES: readonly string[] = [
   '.home.arpa',
   '.intranet',
 ];
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * 公開の FQDN の形（URL の hostname。小文字・punycode 化されている前提。zod の `z.url({ hostname })` に渡す）。
+ * 253 文字以内・2 ラベル以上・各ラベルが DNS ラベル・最上位ラベル（TLD）が英字の 2〜63 文字または punycode（xn--）で、
+ * 内部の名前でないこと。IPv4・数字だけ・16 進の表記（0x7f.0.0.1）・短い名前は、公開の FQDN ではない
+ * （数字を含む TLD は、IP アドレスの表記と紛らわしいため、不可）。
+ */
+export const PUBLIC_FQDN_HOSTNAME = new RegExp(
+  [
+    '^(?=.{1,253}$)',
+    `(?!(?:${[...INTERNAL_HOST_NAMES].map(escapeRegExp).join('|')})$)`,
+    `(?!.*(?:${INTERNAL_HOST_SUFFIXES.map(escapeRegExp).join('|')})$)`,
+    '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+',
+    '(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$',
+  ].join(''),
+);
+
+/** 公開の FQDN の形か（PUBLIC_FQDN_HOSTNAME と同じ判定）。 */
+export function isPublicFqdn(hostname: string): boolean {
+  return PUBLIC_FQDN_HOSTNAME.test(hostname);
+}

@@ -4,7 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isValidHost, parseHttpUrl } from '../../../src/shared/schemas/http-host.ts';
+import {
+  isPublicFqdn,
+  isValidHost,
+  parseHttpUrl,
+  PUBLIC_FQDN_HOSTNAME,
+} from '../../../src/shared/schemas/http-host.ts';
 
 describe('isValidHost（ホスト）', () => {
   it.each([
@@ -91,5 +96,51 @@ describe('parseHttpUrl（http・https の URL）', () => {
     ['2048 文字を超える', `https://files.example.test/${'a'.repeat(2100)}`],
   ])('不正な URL（%s）は、undefined', (_name, value) => {
     expect(parseHttpUrl(value)).toBeUndefined();
+  });
+});
+
+describe('isPublicFqdn（公開の FQDN の形）', () => {
+  it.each([
+    ['FQDN', 'fcm.example.test'],
+    ['サブドメインが深い', 'a.b.c.example.test'],
+    ['ハイフンを含むラベル', 'a-b.example.test'],
+    ['数字を含むラベル', 'push2.example.test'],
+    ['punycode のラベル', 'xn--r8jz45g.example.test'],
+    ['punycode の最上位ラベル', 'xn--r8jz45g.xn--zckzah'],
+  ])('%s（%s）は、公開の FQDN', (_name, hostname) => {
+    expect(isPublicFqdn(hostname)).toBe(true);
+    expect(PUBLIC_FQDN_HOSTNAME.test(hostname)).toBe(true);
+  });
+
+  it.each([
+    ['空', ''],
+    ['短い名前（ドットなし）', 'fileserver'],
+    ['localhost', 'localhost'],
+    ['*.localhost', 'x.localhost'],
+    ['*.internal', 'x.internal'],
+    ['*.local', 'x.local'],
+    ['*.lan', 'x.lan'],
+    ['*.home.arpa', 'x.home.arpa'],
+    ['*.intranet', 'x.intranet'],
+    ['IPv4', '192.0.2.10'],
+    ['ループバックの IPv4', '127.0.0.1'],
+    ['数字だけ', '2130706433'],
+    ['16 進の表記', '0x7f.0.0.1'],
+    ['最上位ラベルが数字', 'example.123'],
+    ['最上位ラベルに数字を含む', 'example.t3st'],
+    ['最上位ラベルが 1 文字', 'example.a'],
+    ['空のラベル', 'a..example.test'],
+    ['先頭がハイフン', '-a.example.test'],
+    ['末尾のドット', 'fcm.example.test.'],
+    ['アンダースコア', 'a_b.example.test'],
+    ['ラベルが 64 文字', `${'a'.repeat(64)}.example.test`],
+    [
+      '253 文字を超える',
+      `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.example.test`,
+    ],
+    ['IPv6', '[2001:db8::1]'],
+  ])('%s（%s）は、公開の FQDN ではない', (_name, hostname) => {
+    expect(isPublicFqdn(hostname)).toBe(false);
+    expect(PUBLIC_FQDN_HOSTNAME.test(hostname)).toBe(false);
   });
 });
