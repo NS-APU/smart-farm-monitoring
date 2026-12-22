@@ -79,8 +79,8 @@ import { StaleDataTag } from '../components/stale-data-tag.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { StatusBreakdown } from '../components/status-breakdown.tsx';
 import { groupNamesByStatus } from '../components/status-breakdown-model.ts';
+import { NoFacilityNotice } from '../components/no-facility-notice.tsx';
 import { ViewpointDrawer } from '../components/viewpoint-drawer.tsx';
-import { usePermission } from '../hooks/use-permission.ts';
 import { usePeriodSelection } from '../hooks/use-horizon-selection.ts';
 import { POLLING_INTERVAL_MS, usePolling } from '../hooks/use-polling.ts';
 import { MESSAGES } from '../i18n/messages.ts';
@@ -616,8 +616,6 @@ export function DashboardPage(): ReactNode {
     equipmentTree,
     equipmentError,
   } = useAppState();
-  // 全設備を閲覧できない利用者（一般）には、設備の登録ではなく、割り当ての案内を示す
-  const canViewAll = usePermission('equipment:view-all');
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection();
   // 帯の開閉の状態（ユーザーが開閉したものだけ。ほかは既定）。読み込み中は、区画が作り直されるため、区画の外（ここ）で持つ。
   // ブラウザには記憶しない（再読み込みで、既定に戻る）
@@ -695,19 +693,7 @@ export function DashboardPage(): ReactNode {
     return (
       <section>
         <h1>{MESSAGES.dashboard.title}</h1>
-        <div role="status" className="notice notice-info">
-          <Icon name="info" size={18} />
-          {canViewAll ? (
-            <>
-              <p>{MESSAGES.dashboard.noEquipment}</p>
-              <p className="notice-links">
-                <Link to={PATHS.settingsEquipment}>{MESSAGES.nav.equipment}</Link>
-              </p>
-            </>
-          ) : (
-            <p>{MESSAGES.dashboard.noViewableFacility}</p>
-          )}
-        </div>
+        <NoFacilityNotice />
       </section>
     );
   }
