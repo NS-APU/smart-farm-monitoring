@@ -70,8 +70,13 @@ export interface ViewpointDefinition {
    * （評価と、保存済みの結果の再判定で、同じ判定にするため）。例外に当たれば、算出できない指標があっても、この判定にする。省略は、例外なし。
    */
   exceptionalJudgement?(metrics: MetricValueMap): ExceptionalJudgement | null;
-  /** メトリクスを算出する純粋関数。算出できない（分母が 0 など）メトリクスは null。 */
+  /** メトリクスを算出する純粋関数。算出できない（分母が 0・範囲外など）メトリクスは null。 */
   computeMetrics(values: MeasureValues): MetricValueMap;
+  /**
+   * 算出できない指標の補足（範囲外のため算出できない理由など）。「不明」の診断メッセージの理由に、続けて示す。
+   * 範囲外の指標があるときだけ、文を返す。省略は、補足なし。
+   */
+  uncomputableNotes?(values: MeasureValues): readonly string[];
 }
 
 /** 観点の定義の記述。主要メトリクスを省略すると、判定する指標と同じになる（多くの観点で同じ）。 */
