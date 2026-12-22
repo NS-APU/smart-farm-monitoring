@@ -81,7 +81,11 @@ function UserForm(props: UserFormProps): ReactNode {
       }
       return;
     }
-    const parsed = UserUpdateRequestSchema.safeParse({ userName, role });
+    const parsed = UserUpdateRequestSchema.safeParse({
+      userName,
+      role,
+      ...(user.version === undefined ? {} : { version: user.version }),
+    });
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;
