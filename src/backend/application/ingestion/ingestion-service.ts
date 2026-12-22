@@ -151,10 +151,12 @@ export interface IngestionService {
    * 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止。設備を指定しても、取り込み元単位）。
    * `equipmentId` を指定すると、その設備のファイルだけを取り込む（設備がなければ NOT_FOUND、
    * 取り込み元の種別の設備でない・ファイルのパスがなければ VALIDATION_ERROR）。
+   * `route: 'manual'`（API の手動実行）は、API の Lambda の上限に収まるよう、短い通信の上限・再試行なしの設定（`manualRun`）で実行する
+   * （省略は、定期の取り込み（ジョブ）の設定）。
    */
   runSource(
     sourceId: string,
-    options?: { readonly equipmentId?: string },
+    options?: { readonly equipmentId?: string; readonly route?: 'job' | 'manual' },
   ): Promise<IngestionRunSummary>;
   /** 取得間隔が来ている取り込み元を実行する（スケジューラ。JB-01）。 */
   runDueSources(): Promise<IngestionRunSummary[]>;
@@ -193,6 +195,13 @@ export interface IngestionServiceDeps {
   readonly ids: IdGeneratorPort;
   readonly settings: AppSettings['ingestion'];
   readonly logger: Logger;
+}
+
+/** 外部への通信の時間制限・再試行の設定（定期の取り込みと、手動の実行で、別の値を使う）。 */
+interface IoPolicy {
+  readonly ioTimeoutMs: number;
+  readonly maxAttempts: number;
+  readonly retryBaseDelayMs: number;
 }
 
 /**
@@ -376,6 +385,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
   async function listFilesWithRetry(
     sourceId: string,
     paths: readonly string[] | undefined,
+    io: IoPolicy,
   ): Promise<Listing> {
     let lastError: unknown;
     // 設備ごとの失敗は、失敗したファイルのパスだけを再試行する（取得できたファイルは、結果に保つ）
@@ -383,7 +393,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     let pending: readonly string[] | undefined = paths;
     let failures = new Map<string, FileSourceUnavailableError>();
     let listedOnce = false;
-    for (let attempt = 1; attempt <= settings.maxAttempts; attempt += 1) {
+    for (let attempt = 1; attempt <= io.maxAttempts; attempt += 1) {
       const collected = new Map<string, FileSourceUnavailableError>();
       try {
         const listed = await withTimeout(
@@ -394,7 +404,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
                 collected.set(path, error);
               },
             }),
-          settings.ioTimeoutMs,
+          io.ioTimeoutMs,
           'ファイルの一覧の取得',
         );
         // 再試行したパスの結果は、前回の結果を置き換える
@@ -432,18 +442,18 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         }
         logger.warn('ファイルの一覧の取得に失敗しました', { sourceId, attempt });
       }
-      if (attempt < settings.maxAttempts) {
-        await clock.sleep(settings.retryBaseDelayMs * 2 ** (attempt - 1));
+      if (attempt < io.maxAttempts) {
+        await clock.sleep(io.retryBaseDelayMs * 2 ** (attempt - 1));
       }
     }
     if (!listedOnce) {
-      return { ok: false, error: lastError, attempts: settings.maxAttempts };
+      return { ok: false, error: lastError, attempts: io.maxAttempts };
     }
     return {
       ok: true,
       files,
       failures: [...failures].map(([path, error]) => ({ path, error })),
-      attempts: settings.maxAttempts,
+      attempts: io.maxAttempts,
     };
   }
 
@@ -607,6 +617,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     file: FileMeta,
     equipmentIndex: EquipmentIndex,
     statusCodes: StatusCodeMap,
+    io: IoPolicy,
   ): Promise<FileOutcome | null> {
     // ファイルの設備は、ファイルのパスで決める（設備ごとに 1 ファイル）
     const fileEquipmentId = equipmentIndex.equipmentByFile.get(file.fileId);
@@ -634,7 +645,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     try {
       content = await withTimeout(
         () => fileSource.readFile(source.sourceId, file.fileId),
-        settings.ioTimeoutMs,
+        io.ioTimeoutMs,
         'ファイルの読み取り',
       );
     } catch {
@@ -661,6 +672,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       const { rejectedCount } = parsed;
       const observations = await selectChanged(parsed.observations);
+      // 順序: 連携キューへの投入 → 観測値の保存 → 取り込み済みの記録。どの段階で失敗しても、次回、再び取り込める
+      // （投入の失敗は、何も残さない。保存の失敗は、再投入になるが、重複は連携の受け手が吸収する。ADR-0016）
+      if (observations.length > 0) {
+        await deps.federation.enqueue({
+          targetType: 'OBSERVATION',
+          targetRef: `${source.sourceId}#${file.fileId}`,
+          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
+        });
+      }
       await repositories.observations.saveMany(observations);
       const savedCount = observations.filter((observation) =>
         isUsableQuality(observation.quality),
@@ -688,13 +708,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         result: 'SUCCESS',
         recordCount: savedCount,
       });
-      if (observations.length > 0) {
-        await deps.federation.enqueue({
-          targetType: 'OBSERVATION',
-          targetRef: `${source.sourceId}#${file.fileId}`,
-          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
-        });
-      }
       const savedByEquipment = new Map<EquipmentId, number>();
       for (const observation of observations) {
         savedByEquipment.set(
@@ -1257,7 +1270,8 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
    */
   async function runSourceUnlocked(
     source: IngestionSource,
-    dueEquipmentIds?: ReadonlySet<EquipmentId>,
+    dueEquipmentIds: ReadonlySet<EquipmentId> | undefined,
+    io: IoPolicy,
   ): Promise<IngestionRunSummary> {
     const startedAt = clock.now();
     const profile = profiles.get(source.profileId);
@@ -1281,7 +1295,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? fetched.flatMap((member) => member.sourceFilePath ?? [])
         : undefined;
 
-    const found = await listFilesWithRetry(source.sourceId, paths);
+    const found = await listFilesWithRetry(source.sourceId, paths, io);
     // 取得の対象のファイルが、すべて、設備ごとの失敗（接続の停止・認証の失敗・未設定）のときは、取り込み元全体の失敗として扱う
     // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする
     const failedPaths = new Set(found.ok ? found.failures.map((failure) => failure.path) : []);
@@ -1312,7 +1326,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     const outcomes: (FileOutcome | null)[] = [];
     try {
       for (const file of listing.files) {
-        outcomes.push(await processFile(source, profile, file, equipmentIndex, statusCodes));
+        outcomes.push(await processFile(source, profile, file, equipmentIndex, statusCodes, io));
       }
     } catch (error) {
       // 想定外の例外でも、取り込みログ（失敗）と通知を残してから、呼び出し元へ伝える（V-046）
@@ -1433,6 +1447,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     sourceId: string,
     dueEquipmentIds?: ReadonlySet<EquipmentId>,
     resolveScope?: (source: IngestionSource) => Promise<ReadonlySet<EquipmentId>>,
+    route: 'job' | 'manual' = 'job',
   ): Promise<IngestionRunSummary> {
     const source = await findSource(sourceId);
     // 設備の指定の検査は、実行中の判定より先に行う（誤った指定は、実行中でも、検証エラー・見つからない）
@@ -1442,7 +1457,11 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     }
     running.add(sourceId);
     try {
-      return await runSourceUnlocked(source, scope);
+      return await runSourceUnlocked(
+        source,
+        scope,
+        route === 'manual' ? settings.manualRun : settings,
+      );
     } finally {
       running.delete(sourceId);
     }
@@ -1472,13 +1491,19 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
   async function runSource(
     sourceId: string,
-    options?: { readonly equipmentId?: string },
+    options?: { readonly equipmentId?: string; readonly route?: 'job' | 'manual' },
   ): Promise<IngestionRunSummary> {
+    const route = options?.route ?? 'job';
     if (options?.equipmentId === undefined) {
-      return runLocked(sourceId);
+      return runLocked(sourceId, undefined, undefined, route);
     }
     const equipmentId = options.equipmentId;
-    return runLocked(sourceId, undefined, (source) => singleEquipmentScope(source, equipmentId));
+    return runLocked(
+      sourceId,
+      undefined,
+      (source) => singleEquipmentScope(source, equipmentId),
+      route,
+    );
   }
 
   /**

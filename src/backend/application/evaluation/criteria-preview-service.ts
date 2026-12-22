@@ -99,6 +99,7 @@ export function createCriteriaPreviewService(
             status: result.status,
             metrics: result.metrics,
             statusDetail: result.statusDetail,
+            indicatorStatuses: result.indicatorStatuses,
             criteria,
           }),
         }));

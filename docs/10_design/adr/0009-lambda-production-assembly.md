@@ -4,6 +4,7 @@
 - 日付: 2026-10-16
 - 更新（2026-11-05。#206）: **`SecretPort` と、パラメータストア（SecureString。標準）の実装を、行った**（下の「秘密情報を扱う口」は、実装済み）。`SecretPort` は、非同期の `get`（`refresh` で、すぐ取り直す）・`set`・`status`。値は、5 分、プロセスの中でキャッシュする。環境変数は、`CREDENTIAL_STORE=ssm` と、環境ごとのパスの接頭辞 `CREDENTIAL_PATH_PREFIX`（`/sfm/<環境>/`）で、秘密ではない（値の名前に、SECRET・KEY を含めない）。API の Lambda は、そのパスの下の `ssm:GetParameter`・`ssm:PutParameter`、ジョブの Lambda は、`ssm:GetParameter` だけ。暗号化の鍵（AWS の管理の鍵）は、パラメータストア経由（`kms:ViaService`）の利用に限る（security.md・operations.md 10 章）。
 - 更新（2026-10-24。#143）: 「3. 秘密情報」の `SecretPort` の設計（値は、コールドスタートで 1 度だけ取得してキャッシュ）は、[ADR-0016](./0016-ingestion-federation-rules.md)（D-55）で、**5 分の期限つきのキャッシュ（認証に失敗したら、すぐ取り直す）**と、**読み取りと書き込みの権限を分ける**形に更新した。`SecretPort` は、非同期の読み取り・書き込み・状態の確認を持つ。
+- 更新（2026-12-22。#821）: API の Lambda の 29 秒に収まるよう、**API の経路（手動の取り込み実行・連携の接続テスト）の通信の上限は、定期の取り込み（ジョブ）の 30 秒とは別に、1 回 10 秒・再試行なしにした**（`manualRun`・`federation.testTimeoutMs`。「上限 × 試行回数 + 再試行の待ち」が、画面の上限 20 秒未満になることをテストで検査する）。手動の取り込みを、ジョブの Lambda の非同期起動にする案（IAM・IaC の変更を伴う）は、この更新では行わない。
 - 関連: [ADR-0002](./0002-deployment-serverless.md)、[ADR-0006](./0006-iac-cdk-and-same-origin-delivery.md)、[ADR-0007](./0007-dynamodb-table-design.md)、[ADR-0008](./0008-cognito-authentication.md)、[architecture.md](../architecture/architecture.md) 11 章・13 章、[security.md](../../20_development/security.md)
 
 目的: API の Lambda を、仮の実装からバックエンド本体に置き換えるときの、設定・権限・配信経路・秘密情報の扱いの決定を残す。

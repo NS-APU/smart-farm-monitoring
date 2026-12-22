@@ -686,7 +686,7 @@ function buildServices({ config, settings, adapters, logger, clock, ids }: Servi
     audit: auditService,
     mode: config.federationMode,
     probe: (connection) =>
-      probeNgsiLd(connection, adapters.federationTransport, settings.federation.ioTimeoutMs),
+      probeNgsiLd(connection, adapters.federationTransport, settings.federation.testTimeoutMs),
   });
   const pushSubscriptionService = createPushSubscriptionService({
     subscriptions: repositories.pushSubscriptions,

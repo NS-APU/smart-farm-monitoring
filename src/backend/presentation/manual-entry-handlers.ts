@@ -9,7 +9,7 @@ import { MANUAL_ENTRY_SORT_KEYS } from '@smart-farm/shared/constants/sorting';
 import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
 import { AUDIT_OPERATIONS, AUDIT_TARGET_TYPES } from '@smart-farm/shared/schemas/audit';
 import { CategorySchema, EquipmentIdSchema, UserIdSchema } from '@smart-farm/shared/schemas/common';
-import { ManualEntryInputSchema } from '@smart-farm/shared/schemas/manual-entry';
+import { ManualEntryRequestSchema } from '@smart-farm/shared/schemas/manual-entry';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
 import { SortDirectionSchema, toOptionalDate } from './query-schemas.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
@@ -42,9 +42,11 @@ const entryIdOf = (c: Context<AppEnv>): string =>
 export function createManualEntryHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {
     async 'POST /manual-entries'(c) {
-      const input = await parseJsonBody(c, ManualEntryInputSchema);
+      const { confirmOldObservedAt, ...input } = await parseJsonBody(c, ManualEntryRequestSchema);
       return c.json(
-        await deps.manualEntryService.create(input, actorOf(c), await scopeOfRequest(c, deps)),
+        await deps.manualEntryService.create(input, actorOf(c), await scopeOfRequest(c, deps), {
+          confirmOldObservedAt,
+        }),
         201,
       );
     },
@@ -68,13 +70,14 @@ export function createManualEntryHandlers(deps: ApiDeps): Readonly<Record<string
     },
 
     async 'PUT /manual-entries/:entryId'(c) {
-      const input = await parseJsonBody(c, ManualEntryInputSchema);
+      const { confirmOldObservedAt, ...input } = await parseJsonBody(c, ManualEntryRequestSchema);
       return c.json(
         await deps.manualEntryService.update(
           entryIdOf(c),
           input,
           actorOf(c),
           await scopeOfRequest(c, deps),
+          { confirmOldObservedAt },
         ),
       );
     },

@@ -152,7 +152,7 @@ flowchart LR
 | 34 | データ取得の停止の通知 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12、[ADR-0019](../adr/0019-notification-rules.md) D-38、[.env.example](../../../.env.example) | Q-010、Q-011 | `application/ingestion/ingestion-service.ts`（`notifyStoppedSources`） | - |
 | 35 | ファイル単位の失敗の通知 | [ADR-0019](../adr/0019-notification-rules.md) D-37、[.env.example](../../../.env.example) | - | `application/ingestion/ingestion-service.ts`、`application/settings.ts` | - |
 | 36 | 計測日時の解釈 | [robot-data-definition.md](../data/robot-data-definition.md)、[environment-sensor-data-definition.md](../data/environment-sensor-data-definition.md)、[ADR-0003](../adr/0003-ingestion-adapter-and-provisional-spec.md) | Q-001 | `infrastructure/format-profiles/declarative-profile.ts`、`*.profile.json` | - |
-| 37 | 外部通信のタイムアウト・ジョブの最大実行時間 | [ADR-0023](../adr/0023-http-file-source-per-equipment-file.md)、[ADR-0009](../adr/0009-lambda-production-assembly.md)、[architecture.md](../architecture/architecture.md) 10 章 | Q-002 | `application/with-timeout.ts`、`application/jobs/scheduler.ts` | HTTP のファイルサーバーは、1 回のリクエストの待ち時間を 10 秒とし、一覧は設備ごとの HEAD を順に送るため、設備が多く応答が遅いと、全体で 30 秒（`ioTimeoutMs`）を超えて、その周期の取り込みが失敗として扱われる（ロボット・センサー 1 台ずつの想定では問題ない。設備が増えるときは、見直す）。タイムアウトには、実際のタイマーを使う（`ClockPort` の sleep は、テストで待たずに進むため） |
+| 37 | 外部通信のタイムアウト・ジョブの最大実行時間 | [ADR-0023](../adr/0023-http-file-source-per-equipment-file.md)、[ADR-0009](../adr/0009-lambda-production-assembly.md)、[architecture.md](../architecture/architecture.md) 10 章 | Q-002 | `application/with-timeout.ts`、`application/jobs/scheduler.ts` | HTTP のファイルサーバーは、1 回のリクエストの待ち時間を 10 秒とし、一覧は設備ごとの HEAD を順に送るため、設備が多く応答が遅いと、全体で 30 秒（`ioTimeoutMs`）を超えて、その周期の取り込みが失敗として扱われる（ロボット・センサー 1 台ずつの想定では問題ない。設備が増えるときは、見直す）。**API の経路（手動の取り込み実行 `POST /ingestion/{sourceId}/run`・連携の接続テスト `POST /federation/test`）は、API の Lambda の上限（29 秒）と画面の待ち時間の上限（20 秒）に収まるよう、別の設定を使う**: 手動の取り込み実行は、通信 10 秒・試行 1 回・待ちなし（`manualRun`）、連携の接続テストは、通信 10 秒（`federation.testTimeoutMs`）。定期の取り込み（ジョブ）は、30 秒・3 回のまま。タイムアウトには、実際のタイマーを使う（`ClockPort` の sleep は、テストで待たずに進むため） |
 | 38 | ユーザー管理の保護 | [security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md)、[ADR-0013](../adr/0013-environments-and-access-control.md)、[ADR-0020](../adr/0020-authentication-rules.md)、[functional-specification.md](./functional-specification.md) 3.13（SC-14） | - | `application/auth/user-service.ts` | - |
 | 39 | 判断基準の閾値の範囲 | [ADR-0017](../adr/0017-evaluation-rules.md) D-16、[functional-specification.md](./functional-specification.md) 3.12（SC-13） | Q-001、Q-007 | `shared/schemas/criteria.ts` | - |
 | 40 | データの新しさの判定 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12 | - | `application/query/dashboard-query.ts`、`application/ingestion/auto-target.ts` | - |
@@ -435,17 +435,18 @@ sequenceDiagram
   participant EV as EvaluationService
 
   FORM->>FORM: validateManualEntry と<br>ManualEntryInputSchema で検証<br>jstDateTimeToIso で UTC に変換
-  FORM->>API: createManualEntry(api, input)
+  FORM->>API: createManualEntry(api, input, options)<br>古い計測日時の確認の後は<br>confirmOldObservedAt true を付ける
   API->>APP: POST /api/v1/manual-entries
   APP->>APP: authenticateRequest と<br>requirePermission<br>manual-entry:write
   APP->>MH: handler
-  MH->>MH: parseJsonBody(ManualEntryInputSchema)<br>scopeOfRequest で閲覧範囲を決める
-  MH->>MS: create(input, userId, scope)
+  MH->>MH: parseJsonBody(ManualEntryRequestSchema)<br>confirmOldObservedAt を入力から分ける<br>scopeOfRequest で閲覧範囲を決める
+  MH->>MS: create(input, userId, scope, options)
   MS->>REP: statusCodes.get<br>ステータスコードの項目があるときだけ
   MS->>MS: assertValid 不備は VALIDATION_ERROR<br>400 と fields<br>未登録・削除済みのステータスコードも不備
   MS->>MS: assertInScope<br>範囲外の設備は NOT_FOUND 404
   MS->>REP: equipment.get 無い・削除済み・削除中は<br>NOT_FOUND 404<br>種別に入力できないカテゴリは VALIDATION_ERROR 400
   MS->>REP: observations.findByKey 項目ごと<br>計測日時の 2 つの表記で<br>同じ設備・項目・計測日時の MANUAL が<br>他の入力にあれば CONFLICT 409
+  MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で<br>確認済みの指定がなければ<br>OLD_OBSERVED_AT_UNCONFIRMED 428
   MS->>REP: manualEntries.save(entry)
   MS->>REP: observations.saveMany 項目ごと<br>source MANUAL quality VALID
   MS->>FS: enqueue OBSERVATION 対象<br>manual-entry と entryId
@@ -467,6 +468,7 @@ sequenceDiagram
 ```
 
 - 同じ設備・項目・計測日時の手動入力は 1 つだけ（取得元が同じ観測値の一意キー）。重なると、入力済みデータの修正を促す（409）
+- 計測日時が現在から 90 日（`OLD_OBSERVED_AT_DAYS`。評価の期間の最大）より前のときは、リクエスト本文の `confirmOldObservedAt: true` がなければ、保存せず、`OLD_OBSERVED_AT_UNCONFIRMED`（428）を返す。確認は、検証・閲覧範囲・設備・重複の確認の後、保存の直前に行う。確認済みの指定は、保存する入力・変更履歴・連携のデータに含めない。一括入力（すべて）は、カテゴリごとにこの API を呼ぶため、同じ規則（最初のカテゴリで 428 を受けたら、残りを送らずに確認する）
 - 閲覧範囲外の設備は、存在しないものとして扱う（設備の有無を漏らさない。ADR-0013）。削除中の設備も、存在しないものとして扱う（ADR-0018）
 - 評価は、保存の後に、影響する設備とそれを含むハウスだけを更新する。`sync` は応答の前に全期間を評価し、評価の状態は `DONE`。`deferred`（AWS）は、応答の前に「現在」だけを評価し（`CURRENT`。失敗は `DEFERRED`）、「期間の評価」と状態の変化の処理（通知・連携）は、定期の評価（JB-02）が行う。全期間の評価は、データが増えると応答が遅くなるため（ADR-0014）
 - 「現在」の評価では、ロボットの直近の日ごとの収穫数も更新する（ADR-0028）
@@ -615,11 +617,12 @@ sequenceDiagram
 
   Note over UI: 修正は、一覧から開くダイアログの<br>ManualEntryForm 登録と同じ検証
   UI->>API: updateManualEntry(api, entryId, input)
-  API->>MH: PUT /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler<br>parseJsonBody(ManualEntryInputSchema) と scopeOfRequest
-  MH->>MS: update(entryId, input, userId, scope)
+  API->>MH: PUT /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler<br>parseJsonBody(ManualEntryRequestSchema) と scopeOfRequest
+  MH->>MS: update(entryId, input, userId, scope, options)
   MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
   MS->>MS: assertValid と assertInScope<br>と findActiveEquipment<br>設備かカテゴリを変えたときだけ<br>カテゴリの適合を確認
   MS->>REP: observations.findByKey<br>assertNoConflict 自分の入力は除く CONFLICT 409
+  MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で 修正前から変えたときだけ<br>確認済みの指定がなければ 428
   MS->>REP: observations.saveMany<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存<br>同じキーは後者が残る
   MS->>REP: manualEntries.save enteredBy と<br>createdAt は維持し updatedAt<br>を更新
   MS->>FS: enqueue OBSERVATION<br>修正前の削除と修正後
@@ -1019,11 +1022,11 @@ sequenceDiagram
             IS->>OBS: findByKey(設備, 項目,<br>計測日時, 取得元)
             OBS-->>IS: 値と品質が同じなら 変わらない
           end
+          opt 変わった観測値がある
+            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照<br>失敗したら何も保存・記録せず 次回 全体を再び取り込む
+          end
           IS->>OBS: saveMany 変わった観測値だけ<br>取得元 AUTO_IMPORT と FormatProfile の版つき
           IS->>R: recordFile SUCCESS ファイルごとに最新の 1 件<br>recordCount は変わった記録のうち<br>VALID と LATE の数
-          opt 変わった観測値がある
-            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照
-          end
         end
       end
     end
@@ -1266,7 +1269,7 @@ sequenceDiagram
   participant NP as NotifierPort
 
   PG->>PB: currentEndpoint<br>/sw.js を登録して ready を待ち<br>この端末の購読の宛先を返す
-  PG->>APP: GET /api/v1/push-subscription に<br>endpoint を付ける LOGIN
+  PG->>APP: POST /api/v1/push-subscription/status に<br>endpoint を本文で送る LOGIN<br>宛先を URL に載せない
   APP->>PS: status(userId, endpoint)
   PS->>PR: listByUser(userId)
   PS-->>PG: isAvailable と publicKey と<br>isSubscribed と isInvalidated
@@ -1315,6 +1318,42 @@ sequenceDiagram
 - テスト通知は、自分のこの端末だけへ、1 分に 1 回まで送る。制限の記録は、送る前に購読へ書き（失敗も数える。複数の実行環境でも守る）、購読し直しても引き継ぐ（解除・再登録で避けられないように）
 - ブラウザに購読がないときの解除は、宛先なしで送り、その利用者のすべての端末の購読を解除する
 - 配信（JB-04）で購読が無効と返されると、購読を無効にする（記録は残り、もう一度有効にすると有効に戻る）。通知の配信は 9.10
+
+#### 購読の更新・失効のあとの再購読
+
+ブラウザが購読を更新・失効させたとき（`pushsubscriptionchange`）は、サービスワーカーが再購読を試み、次に画面を開いたとき、画面が、サーバーの登録を置き換える。サービスワーカーは、ログインのトークン（画面のタブの sessionStorage）を持てないため、認証つきの API（`PUT /push-subscription`）は、画面が呼ぶ。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BR as ブラウザ
+  participant SW as Service Worker sw.js
+  participant CS as Cache Storage
+  participant APP as push-public-key-handlers と push-subscription-handlers
+  participant RS as PushResubscriber
+
+  BR->>SW: pushsubscriptionchange<br>古い購読 oldSubscription
+  opt ブラウザが新しい購読を渡していない
+    SW->>APP: GET /api/v1/push-public-key PUBLIC
+    APP-->>SW: publicKey 未設定は null
+    SW->>BR: pushManager.subscribe<br>失敗しても印は残す
+  end
+  SW->>CS: 再購読が必要な印<br>古い宛先 oldEndpoint を書く
+  Note over RS: 次にログイン後の画面を開いたとき
+  RS->>CS: 印を読む なければ終了
+  RS->>APP: GET /api/v1/push-public-key
+  RS->>BR: subscribe(publicKey)<br>すでに購読があればその購読が返る
+  RS->>APP: PUT /api/v1/push-subscription<br>新しい endpoint と keys
+  RS->>APP: DELETE /api/v1/push-subscription<br>古い endpoint 失敗しても続ける
+  RS->>CS: 印を消す
+```
+
+- 公開鍵の取得（`GET /push-public-key`）は、認証なし。公開してよい値（VAPID の公開鍵）だけを返す。未設定は `{ "publicKey": null }`
+- 印は、Cache Storage のキャッシュ `sfm-push-resubscribe` の `/push-resubscribe-pending`（本文は JSON。古い宛先がわかるときだけ `oldEndpoint`）。名前・形式は、`sw.js` と `src/frontend/push/push-resubscribe.ts` で同じ
+- 登録の API の挙動は、変えない（同じ利用者・端末は上書き。宛先が変わると、別の購読として保存する）。古い宛先は、画面が `DELETE` で解除する。解除できなかった（ブラウザが古い宛先を渡さなかった場合を含む）古い購読は、配信が失敗（HTTP 404・410）したときに、自動で無効になる
+- 通知の許可がなくなっていれば、再購読せず、印を消す。公開鍵がない・購読や登録に失敗したときは、印を残し、次に画面を開いたときに、やり直す。ただし、既存の購読の公開鍵が違い、購読が `InvalidStateError` で失敗したときは、印を消す（繰り返しても失敗する。鍵を変えたときは、運用手順 8.6 のとおり、各端末で、解除してから有効にする）
+- 印を消すのは、読んだ印と、消す直前の印が同じときだけ（処理中に、サービスワーカーが書いた新しい印を失わない）。利用者が、「通知の設定」で、有効にした・解除したときも、印を消す（解除したあとに、黙って再購読しない）
+- 印は、端末・オリジンで 1 つで、利用者に紐づかない。共有端末では、ログアウトで印を消す（ブラウザの購読は端末単位で、別の利用者への引き継ぎは、完全には防げない）
 
 ### 9.12 ユーザー管理と取り込み設定（UC-14・UC-15）
 

@@ -145,5 +145,5 @@ export async function pushStatus(request: APIRequestContext): Promise<{
   isSubscribed: boolean;
   isInvalidated: boolean;
 }> {
-  return apiOk(request, 'GET', '/push-subscription');
+  return apiOk(request, 'POST', '/push-subscription/status');
 }

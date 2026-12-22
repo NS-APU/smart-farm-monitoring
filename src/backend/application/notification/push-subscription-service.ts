@@ -40,6 +40,8 @@ export interface PushSubscriptionService {
    * 1 分以内の再送は RATE_LIMITED、配信の失敗は SERVICE_UNAVAILABLE。制限は、送る前に、購読の記録へ書く（失敗も数える。複数の実行環境でも守る）。
    */
   sendTest(userId: UserId, endpoint: string): Promise<void>;
+  /** 購読に使う公開鍵（VAPID。公開してよい値）。未設定は null。 */
+  getPublicKey(): string | null;
 }
 
 export interface PushSubscriptionServiceDeps {
@@ -63,6 +65,10 @@ export function createPushSubscriptionService(
   const { subscriptions, clock, publicKey, webPush, ioTimeoutMs } = deps;
 
   return {
+    getPublicKey() {
+      return publicKey ?? null;
+    },
+
     async status(userId, endpoint) {
       const own = await subscriptions.listByUser(userId);
       const targets = own.filter(

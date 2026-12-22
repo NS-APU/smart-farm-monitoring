@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   'CONFLICT',
   /** 版の確認（If-Match）が必要な更新に、その指定がない（428。判断基準の更新など）。 */
   'PRECONDITION_REQUIRED',
+  /** 手動入力の計測日時が古い（90 日より前）のに、確認済みの指定がない（428。確認のうえ、指定して、もう一度保存する）。 */
+  'OLD_OBSERVED_AT_UNCONFIRMED',
   'RATE_LIMITED',
   'NOT_IMPLEMENTED',
   'INTERNAL_ERROR',
