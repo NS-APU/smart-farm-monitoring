@@ -545,6 +545,14 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 | U-measures-075 | 期間がスロット幅より短くても、スロットは 1 個として数える | 前提: 45 分のスロット、期間 30 分。期待: `robotDataCount` 1、`totalDataCount` が 1 + 1 |
 | U-measures-076 | 数える設備がない（空の一覧）ときは、全データ数が手動入力だけになる | 前提: `coverageEquipment` が空。期待: ロボット・センサーの取得数 0、`manualDataCount` 1、`totalDataCount` 1 |
 | U-measures-077 | 期間の開始は、数えない観測値（一覧にない設備）も含めた全点の最初の日時にする | 前提: 一覧にない設備の観測値が 00:00Z。期待: 一覧の設備の全データ数が 12 + 1（その観測値がなければ 4 + 1） |
+| U-measures-078 | 操作ステップ数・操作時間は、期間内の入力の件数で割った平均にする（1 回の作業あたり） | 前提: 手動入力の操作ステップ数 4・6・8、操作時間 6・9。期待: `operationStepCount` 6、`operationMinutes` 7.5 |
+| U-measures-079 | 操作ステップ数の合計も持つ（操作エラー率を合計どうしの比にするため）。操作エラー数は合計のまま | 前提: 操作ステップ数 4・6・8、操作エラー数 1・2・3。期待: `operationStepCountSum` 18、`operationErrorCount` 6 |
+| U-measures-080 | 入力が 1 件だけなら、平均も合計も、その値（従来と同じ） | 前提: 操作ステップ数 5 の 1 件。期待: `operationStepCount` 5、`operationStepCountSum` 5 |
+| U-measures-081 | 入力が 0 件なら、平均も合計も含めない（不明。0 で代用しない） | 前提: 観測値なし。期待: `operationStepCount`・`operationStepCountSum`・`operationMinutes` を持たない |
+| U-measures-082 | 同じ設備・項目・計測日時に自動取り込みと手動入力があれば、手動入力の 1 件として数える | 前提: 同じ計測日時に自動 100・手動 4、別の日時に手動 8。期待: `operationStepCount` 6、`operationStepCountSum` 12 |
+| U-measures-083 | 集計から求めた操作エラー率は、合計どうしの比（平均どうしにしない） | 前提: エラー数 1・2・3、ステップ数 4・6・8。期待: `operationStepCount` 6、`operationErrorRatePercent` 約 33.3、`operationErrorCount` 6 |
+| U-measures-084 | 操作ステップ数が 0 回の入力だけなら、操作エラー率は 0%（例外） | 前提: ステップ数 0・0、エラー数 0。期待: `operationErrorRatePercent` 0 |
+| U-measures-085 | 短期も、同じ平均（最新の 1 件ではない） | 前提: 短期、ステップ数 2・4。期待: `operationStepCount` 3 |
 
 ## `tests/unit/backend/domain/ngsi-ld-mapping.test.ts`
 
