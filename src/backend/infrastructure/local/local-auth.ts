@@ -173,7 +173,7 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
         recordFailure(clientKey);
         throw new AppError('UNAUTHENTICATED', LOGIN_FAILED_MESSAGE);
       }
-      await users.save({ ...user, lastLoginAt: clock.now().toISOString() });
+      await users.recordLogin(user.userId, clock.now().toISOString());
       return createSession(user);
     },
 

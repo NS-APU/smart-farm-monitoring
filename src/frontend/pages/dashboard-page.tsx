@@ -636,17 +636,24 @@ export function DashboardPage(): ReactNode {
     navigate(query === '' ? pathname : `${pathname}?${query}`, { replace: true });
   }, [pathname]);
 
-  const fetchDashboard = useCallback(async () => {
-    if (selectedFacilityId === undefined) {
-      return undefined;
-    }
-    // 期間は、選んだときだけ送る（選んでいなければ、観点ごとの既定の期間。満足度は 30 日、ほかは 7 日）
-    return getDashboard(api, {
-      equipmentId: selectedFacilityId,
-      horizon: DASHBOARD_HORIZON,
-      periodDays: selectedPeriodDays,
-    });
-  }, [api, selectedFacilityId, selectedPeriodDays]);
+  const fetchDashboard = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedFacilityId === undefined) {
+        return undefined;
+      }
+      // 期間は、選んだときだけ送る（選んでいなければ、観点ごとの既定の期間。満足度は 30 日、ほかは 7 日）
+      return getDashboard(
+        api,
+        {
+          equipmentId: selectedFacilityId,
+          horizon: DASHBOARD_HORIZON,
+          periodDays: selectedPeriodDays,
+        },
+        signal,
+      );
+    },
+    [api, selectedFacilityId, selectedPeriodDays],
+  );
   const { data, error, refreshError, reload, version } = usePolling(fetchDashboard);
   const bandOpen: BandOpenState = { ...DEFAULT_BAND_OPEN, ...userBandOpen };
   const bandControl: BandControl = {
