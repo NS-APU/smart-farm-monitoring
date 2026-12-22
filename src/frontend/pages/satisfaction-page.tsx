@@ -30,6 +30,7 @@ import { DiagnosisSection } from '../components/diagnosis-section.tsx';
 import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { HorizonControls } from '../components/horizon-controls.tsx';
 import { Icon, ViewpointIcon } from '../components/icon.tsx';
+import { NoFacilityNotice } from '../components/no-facility-notice.tsx';
 import { NotApplicableNotice } from '../components/not-applicable-notice.tsx';
 import { RadarChart } from '../components/radar-chart.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
@@ -204,7 +205,7 @@ export function SatisfactionPage(): ReactNode {
 export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }): ReactNode {
   const Heading = props.variant === 'drawer' ? 'h2' : 'h1';
   const { api } = useAuth();
-  const { selectedEquipmentId, equipmentError } = useAppState();
+  const { selectedEquipmentId, equipmentError, equipmentTree } = useAppState();
   // 期間を選んでいなければ、満足度の既定の期間（30 日）。選べば、他の観点と同じ長期の期間
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection(
     SATISFACTION_DEFAULT_PERIOD_DAYS,
@@ -239,6 +240,9 @@ export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }
   let content: ReactNode;
   if (equipmentError !== undefined) {
     content = <ErrorView error={equipmentError} />;
+  } else if (equipmentTree !== undefined && selectedEquipmentId === undefined) {
+    // 閲覧できるハウスがない（取得は発生しない）。読み込み中のまま止めず、案内を示す
+    content = <NoFacilityNotice />;
   } else if (error instanceof ApiError && error.code === 'NOT_FOUND') {
     content = <NotApplicableNotice message={error.message} viewpointId="satisfaction" />;
   } else if (error !== undefined) {
