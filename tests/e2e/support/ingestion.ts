@@ -4,7 +4,8 @@
  * 接続・認証情報の入力と接続テストは、設備のダイアログ（SC-10。UC-15 の E2E）で行う。
  */
 
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { apiOk, setEquipmentAutoIngest } from './app.ts';
 import { openConnectionSettings } from './pages.ts';
 
 export type SourceId = 'robot' | 'environment-sensor';
@@ -75,4 +76,49 @@ export async function testEquipmentConnection(page: Page, equipmentId: string): 
   const result = page.getByTestId('equipment-connection-result');
   await expect(result).toBeVisible();
   return result;
+}
+
+/** 取り込みの実行の概要（ジョブの応答のうち、試験で見る項目）。 */
+export interface IngestionRunResult {
+  readonly result: string;
+  readonly filesProcessed: number;
+  readonly recordCount: number;
+  readonly attempts: number;
+}
+
+/** 取り込み元の種別に対応する設備の種別。 */
+const EQUIPMENT_TYPE_OF_SOURCE: Readonly<Record<SourceId, string>> = {
+  robot: 'ROBOT',
+  'environment-sensor': 'SENSOR',
+};
+
+/**
+ * 取り込みを、ジョブの経路（JB-01。通信の上限 30 秒・試行 3 回・待ち 1 秒の基準）で実行する。手動の実行（API の経路。通信の上限 10 秒・再試行なし）と違い、
+ * 再試行する。他方の取り込み元の設備は、自動取り込みを無効にして、実行の対象から外す（失敗の記録・通知を、この取り込み元だけにするため）。
+ * 返すのは、この取り込み元の実行の概要（取得間隔が来ていなければ、undefined）。
+ */
+export async function runIngestionJob(
+  request: APIRequestContext,
+  sourceId: SourceId,
+): Promise<IngestionRunResult | undefined> {
+  const tree = await apiOk<{
+    facilities: {
+      facility: { equipmentId: string; equipmentType: string };
+      children: { equipmentId: string; equipmentType: string }[];
+    }[];
+  }>(request, 'GET', '/equipment');
+  const others = tree.facilities
+    .flatMap((entry) => entry.children)
+    .filter((item) => ['ROBOT', 'SENSOR'].includes(item.equipmentType))
+    .filter((item) => item.equipmentType !== EQUIPMENT_TYPE_OF_SOURCE[sourceId]);
+  for (const item of others) {
+    await setEquipmentAutoIngest(request, item.equipmentId, false);
+  }
+  const response = await apiOk<{ jobId: string; summaries: IngestionRunResult[] }>(
+    request,
+    'POST',
+    '/dev/jobs/JB-01/run',
+    {},
+  );
+  return response.summaries[0];
 }

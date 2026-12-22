@@ -98,7 +98,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `addEntryAs(request, user, input)` | 関数 | `addEntry` と同じ `POST /manual-entries`（`input` は `equipmentId?`・`category`・`observedAt`・`items`）を、指定した利用者のトークン（`accessToken(request, user)`）で呼び、成功を確認する（入力者が複数の前提のデータの用意） |
 | `robotJson(record)` | 関数 | ロボットの JSON 文字列（その時点のスナップショット 1 つ。設備の識別子・記録の配列は持たない。設備は、設備のファイルのパスで決まる）。`record` は `{hoursAgo, fields}`。`timestamp` は `NOW` から `hoursAgo` 時間前の ISO 文字列で、`fields` の項目（harvestCount など）を展開する |
 | `sensorJson(row)` | 関数 | 環境センサーの JSON 文字列（その時点のスナップショット 1 つ。項目 `timestamp`・`temperature`・`humidity`・`illuminance`・`co2`）。`row` は `{hoursAgo, temperature, humidity, illuminance, co2}`（`NOW` から hoursAgo 時間前）。値の空の文字列は欠損（null）、数値の文字列は数値、数値でない文字列はそのまま |
-| `prepareApp(request, options = {})` | 関数 | `prepare(request, options)` を呼ぶ。`prepare` は、呼ぶたびに、`preparedEpoch()` の値を増やし、`POST /dev/reset`（`options.equipment === false` なら seed `NONE`、それ以外は `EQUIPMENT`＝デモの設備のみ）の後、`PUT /dev/clock`（`at` は `options.now` か `NOW`、mode `FREEZE`）で時計を固定する。HTTP のテスト用ファイルサーバーは、`placeFile` などが、必要になったときに、空にして接続する（`http-files.ts`）。テストの最初に呼ぶ |
+| `prepareApp(request, options = {})` | 関数 | `prepare(request, options)` を呼ぶ。`prepare` は、呼ぶたびに、`preparedEpoch()` の値を増やし、`POST /dev/reset`（`options.equipment === false` なら seed `NONE`、それ以外は `EQUIPMENT`＝デモの設備のみ。本文の `equipmentCreatedAt` に、`options.equipmentRegisteredAt`（既定は固定する現在時刻＝登録直後）を渡す。データ活用度合いは、登録日時から数える。登録直後は、観測値がなければ不明。基準の長さが経ったあとは、0% の異常。`seed` は、投入するデータの最も早い計測日時まで、設備の登録日時を早める）の後、`PUT /dev/clock`（`at` は `options.now` か `NOW`、mode `FREEZE`）で時計を固定する。HTTP のテスト用ファイルサーバーは、`placeFile` などが、必要になったときに、空にして接続する（`http-files.ts`）。テストの最初に呼ぶ |
 | `alignBrowserClock(page, at = NOW)` | 関数 | `page.clock.setFixedTime(at)`。ブラウザの時計を、サーバーの固定した時計に合わせる |
 | `newUserSession(browser, testInfo, label)` | 関数 | 新しいブラウザのコンテキスト（`recordVideo` は、`E2E_VIDEO=1` のときだけ、`testInfo.outputPath('video-<label>')`、size 1280x720。viewport 1280x720、locale `ja-JP`、timezone `Asia/Tokyo`）を作り、ページを開き、`alignBrowserClock` を呼ぶ。`{context, page}` を返す。複数の利用者のシナリオで、利用者 B のブラウザとして使う |
 | `openAs(page, path, user = E2E_USER)` | 関数 | `page.goto(path)`。ユーザー ID の入力欄（ラベル「ユーザーID」）かバナー（banner ロール）のどちらかが現れるまで待ち、入力欄が見えていれば `loginViaUi(page, user.password, user.userId)` でログインする。最後に、バナーが表示されることを確認する（すでにログイン済みならそのまま） |
@@ -193,6 +193,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `logRows(page)` | `ingestion-log-row`（取り込みのログの行。新しい順） |
 | `federationRows(page)` | `federation-log-row`（連携の結果の行。新しい順） |
 | `runNow(page, sourceId)` | カードの「即時取得」ボタンを押し、`result-<sourceId>` が表示されるまで待って、その要素を返す |
+| `runIngestionJob(request, sourceId)` | 取り込みを、ジョブの経路（JB-01。通信の上限 30 秒・試行 3 回）で実行する。他方の取り込み元の設備は、自動取り込みを無効にして、対象から外す。この取り込み元の実行の概要（`result`・`filesProcessed`・`recordCount`・`attempts`）を返す |
 | `equipmentRow(page, equipmentId)` | 設備ごとの表の行（`equipment-run-<設備 ID>`） |
 | `testEquipmentConnection(page, equipmentId)` | 設備ごとの表の接続テストのボタン（`equipment-test-<設備 ID>`）を押し、`equipment-test-result-<設備 ID>` が表示されるまで待って、その要素を返す（結果は設備ごとに残り、再び実行すると置き換わる） |
 
@@ -220,7 +221,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `stubPush(page, options = {})` | `page.addInitScript` で、`navigatorOverride` があれば、`navigator` の `userAgent`・`platform`・`maxTouchPoints`（・`standalone`）を、getter の値に差し替える。続けて、`window.Notification` を `permission` の getter と `requestPermission`（`answer` を返す）を持つスタブへ差し替える。`supported` なら、`PushManager.prototype.subscribe`（localStorage の `e2e-push-endpoint` に endpoint を保存して、購読オブジェクトを返す）と `getSubscription`（保存があれば購読オブジェクト、なければ null）を差し替える。購読オブジェクトの `unsubscribe` は、保存を消して true を返す。`page.goto` の前に呼ぶ |
 | `deliveredPushes(request)` | `GET /dev/mocks/web-push/delivered` の `items`（`notificationId`・`subscriptionId`）。Web Push のダミーが配信した内容 |
 | `deliveredTestPushes(request)` | `GET /dev/mocks/web-push/test-delivered` の `items`（`subscriptionId`）。Web Push のダミーが、テスト通知として送った内容（通知の配信の記録には、含まれない） |
-| `pushStatus(request)` | `GET /push-subscription`（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
+| `pushStatus(request)` | `POST /push-subscription/status`（本文なし）（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
 
 ### viewpoint-scenarios.ts（観点の画面 UC-01〜04・21 の補助）
 

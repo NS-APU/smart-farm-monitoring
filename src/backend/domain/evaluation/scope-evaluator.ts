@@ -107,6 +107,8 @@ export interface ScopeEvaluationInput {
   readonly coverageSlotMinutes: number;
   /** データ活用度合いを、設備ごとの間隔で数える設備（`AggregationInput.coverageEquipment`）。 */
   readonly coverageEquipment?: readonly CoverageEquipment[];
+  /** 手動入力のスロットを数え始める下限（`AggregationInput.coverageManualSince`）。 */
+  readonly coverageManualSince?: Date;
   /**
    * 評価する視点。省略すると、短期・長期のすべて。`['SHORT']` なら、短期だけ（短期を持つ観点だけ結果が出る）。
    * 手動入力の保存の直後に、「現在」（短期の評価）だけを、同期して評価するために使う。
@@ -214,7 +216,10 @@ export function evaluateScope(input: ScopeEvaluationInput): EvaluationDraft[] {
       statusCodes: input.statusCodes,
       expectedStreams: input.expectedStreams,
       coverageSlotMinutes: input.coverageSlotMinutes,
-      ...omitUndefined({ coverageEquipment: input.coverageEquipment }),
+      ...omitUndefined({
+        coverageEquipment: input.coverageEquipment,
+        coverageManualSince: input.coverageManualSince,
+      }),
     });
     measuresCache.set(cacheKey, measures);
     return measures;

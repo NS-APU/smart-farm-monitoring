@@ -333,15 +333,17 @@ describe('認証・認可（全ルート）', () => {
   const fill = (path: string) => path.replace(/:[A-Za-z]+/g, 'x');
   const protectedRoutes = ROUTE_TABLE.filter((spec) => spec.access !== 'PUBLIC');
 
-  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし）', () => {
+  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし）', () => {
     const keys = ROUTE_TABLE.map(routeKey);
 
     expect(new Set(keys).size).toBe(keys.length);
-    expect(ROUTE_TABLE).toHaveLength(61);
-    expect(keys).toContain('GET /push-subscription');
+    expect(ROUTE_TABLE).toHaveLength(62);
+    expect(keys).toContain('POST /push-subscription/status');
+    expect(keys).not.toContain('GET /push-subscription');
     expect(keys).toContain('GET /status-codes/unregistered');
     expect(keys).toContain('POST /viewpoints/:viewpointId/criteria/preview');
     expect(keys).toContain('POST /push-subscription/test');
+    expect(keys).toContain('GET /push-public-key');
     expect(keys).toContain('GET /observations/measurements');
     expect(keys).toContain('POST /auth/password');
     expect(keys).toContain('PUT /auth/profile');
@@ -369,6 +371,7 @@ describe('認証・認可（全ルート）', () => {
     expect(ROUTE_TABLE.filter((spec) => spec.access === 'PUBLIC').map(routeKey)).toEqual([
       'POST /auth/login',
       'POST /auth/refresh',
+      'GET /push-public-key',
     ]);
   });
 

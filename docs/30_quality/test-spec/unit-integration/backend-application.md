@@ -2,6 +2,22 @@
 
 目的: バックエンド: アプリケーション層の単体・結合テスト（Vitest）の、対象のコード・概要・関連する UC・テストの検証内容を示す。テスト名・グループは、テストのコードと一致させる。
 
+## `tests/unit/backend/application/api-route-time-limit.test.ts`
+
+### 概要
+
+API の経路（手動の取り込み実行・連携の接続テスト）の時間制限の単体テスト。 API の Lambda の上限（29 秒）と、画面の待ち時間の上限（20 秒）より短く収まるよう、「1 回の通信のタイムアウト × 試行回数 + 再試行の待ち」を検査する。 ジョブの経路の設定は、別に持つ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-api-route-time-limit-001 | API の経路の時間制限 | 手動の取り込み実行の一覧の取得は、最悪でも、画面の上限（20 秒）より短く、Lambda の上限（29 秒）に収まる |
+| U-api-route-time-limit-002 | API の経路の時間制限 | 連携の接続テストの通信のタイムアウトは、画面の上限（20 秒）より短い |
+| U-api-route-time-limit-003 | API の経路の時間制限 | ジョブの経路の設定（30 秒・3 回・待ち 1 秒の基準）は、API の経路と別に、変えずに持つ |
+
 ## `tests/unit/backend/application/auth.test.ts`
 
 ### 対象のコード
@@ -63,7 +79,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 
 ### 概要
 
-データ連携率を数える設備と、スロットの長さ（`coverageEquipmentOf`）の単体テスト。
+データ連携率を数える設備と、スロットの長さ・登録日時（`coverageEquipmentOf`）、手動入力を数え始める下限（`coverageManualSinceOf`）の単体テスト。
 
 ### 詳細を持たないテスト
 
@@ -78,6 +94,10 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-coverage-equipment-005 | coverageEquipmentOf | 配下の設備がすべて無効のハウスは、空 |
 | U-coverage-equipment-006 | coverageEquipmentOf | 設備を直接選んだときは、その設備だけ。無効なら空 |
 | U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは、空 |
+| U-coverage-equipment-008 | coverageEquipmentOf: 設備の登録日時 | 設備の作成日時を、登録日時として持たせる（設備ごとに別の日時） |
+| U-coverage-equipment-009 | coverageManualSinceOf: 手動入力を数え始める下限 | ハウスは、ハウス自身と配下の設備のうち、最も早い登録日時 |
+| U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
+| U-coverage-equipment-011 | coverageManualSinceOf: 手動入力を数え始める下限 | 設備を直接選んだときは、その設備の登録日時 |
 
 ## `tests/unit/backend/application/equipment-deletion-service.test.ts`
 

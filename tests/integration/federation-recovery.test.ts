@@ -30,7 +30,7 @@ function setup(overrides: { batchSize?: number } = {}) {
           return Promise.reject(new FederationUnavailableError('停止中'));
         }
         sent.push(...items.map((item) => item.targetRef));
-        return Promise.resolve();
+        return Promise.resolve({ failedItems: new Map() });
       },
     },
     clock,

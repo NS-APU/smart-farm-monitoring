@@ -40,6 +40,7 @@ import { requireActiveEquipment } from '../equipment/require-active-equipment.ts
 import type { CriteriaService } from '../evaluation/criteria-service.ts';
 import {
   coverageEquipmentOf,
+  coverageManualSinceOf,
   memberEquipmentOf,
   resolveEvaluationScope,
 } from '../evaluation/scope.ts';
@@ -212,7 +213,12 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
         timeZoneOffsetMinutes: JST_OFFSET_MINUTES,
       } satisfies Omit<
         SeriesInput,
-        'observations' | 'priorObservations' | 'expectedStreams' | 'coverageEquipment' | 'criteria'
+        | 'observations'
+        | 'priorObservations'
+        | 'expectedStreams'
+        | 'coverageEquipment'
+        | 'coverageManualSince'
+        | 'criteria'
       >;
       // 最悪の設備は、評価と同じ判定後のステータスで選ぶ（設備が 2 つ以上のときだけ、判断基準を読む）
       const effectiveCriteria =
@@ -238,6 +244,7 @@ export function createViewpointQuery(deps: ViewpointQueryDeps): ViewpointQuery {
               allEquipment,
               settings.staleAfterIntervals,
             ),
+            coverageManualSince: coverageManualSinceOf(scope.equipment, allEquipment),
             ...(effectiveCriteria === undefined ? {} : { criteria: effectiveCriteria }),
           }),
         };
