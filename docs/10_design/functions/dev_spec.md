@@ -1022,11 +1022,11 @@ sequenceDiagram
             IS->>OBS: findByKey(設備, 項目,<br>計測日時, 取得元)
             OBS-->>IS: 値と品質が同じなら 変わらない
           end
+          opt 変わった観測値がある
+            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照<br>失敗したら何も保存・記録せず 次回 全体を再び取り込む
+          end
           IS->>OBS: saveMany 変わった観測値だけ<br>取得元 AUTO_IMPORT と FormatProfile の版つき
           IS->>R: recordFile SUCCESS ファイルごとに最新の 1 件<br>recordCount は変わった記録のうち<br>VALID と LATE の数
-          opt 変わった観測値がある
-            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照
-          end
         end
       end
     end
