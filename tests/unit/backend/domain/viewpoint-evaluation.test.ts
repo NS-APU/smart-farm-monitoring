@@ -521,10 +521,10 @@ const CASES: readonly Case[] = [
     expected: 'NORMAL',
   },
   {
-    name: '耐久性: 稼働時間も故障回数も0なら、稼働率は算出できないが、MTBF（0 時間）が異常なので異常',
+    name: '耐久性: 稼働時間も故障回数も0なら稼働率を算出できず不明',
     viewpointId: 'durability',
     values: { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 },
-    expected: 'ERROR',
+    expected: 'UNKNOWN',
   },
   // 満足度（総合満足度は小数第1位に丸める）
   {
@@ -1036,6 +1036,20 @@ describe('一部の指標が判定できないときの判定（全観点の部�
     const result = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 0 });
 
     expect(result.status).toBe('UNKNOWN');
+  });
+
+  it('耐久性: 稼働時間が 0 のとき、MTBF は 0 ではなく算出できない（null）。稼働時間が 0 でなければ、故障回数 0 の MTBF は稼働時間', () => {
+    const idle = evaluate('durability', { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 });
+    const running = evaluate('durability', {
+      operatingHours: 1000,
+      failureCount: 0,
+      recoveryMinutes: 0,
+    });
+
+    expect(idle.metrics.mtbfHours).toBeNull();
+    expect(idle.metrics.availabilityPercent).toBeNull();
+    expect(idle.status).toBe('UNKNOWN');
+    expect(running.metrics.mtbfHours).toBe(1000);
   });
 
   it('環境適応性は、取得できた指標だけで判定する（すべて正常なら正常。診断メッセージに、判定できなかった指標は添えない）', () => {

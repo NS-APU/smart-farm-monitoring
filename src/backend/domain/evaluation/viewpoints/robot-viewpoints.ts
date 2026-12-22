@@ -283,7 +283,8 @@ export const durability = defineViewpoint({
   ],
   attentionAction: '故障の傾向を確認し、保守を判断してください',
   computeMetrics(values) {
-    const mtbf = mtbfHours(values);
+    // 稼働時間が 0 の場合は「不明」（コスト効率と同じ。robot-health.md 7章）。MTBF を 0 時間（異常）にしない
+    const mtbf = values.operatingHours === 0 ? null : mtbfHours(values);
     const mttr = mttrHours(values);
     return {
       mtbfHours: mtbf,
