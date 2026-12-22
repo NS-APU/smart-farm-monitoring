@@ -35,6 +35,7 @@ API の堅牢化の結合テスト。
 | I-api-hardening-005 | 対象の種類の検証 | 変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する |
 | I-api-hardening-006 | ユーザー管理の権限を持つ最後の利用者 | ユーザー管理の権限を持つ唯一の利用者を、権限のないロールへ変更することは、409 で拒否する |
 | I-api-hardening-007 | ユーザー管理の権限を持つ最後の利用者 | ほかにユーザー管理の権限を持つ利用者がいれば、変更できる。権限を保つロールへの変更は、常にできる |
+| I-api-hardening-012 | ユーザー管理の権限を持つ最後の利用者 | 更新は、読み出した版を送る。古い版の更新は、409（読み込み直す旨）で拒否し、記録を変えない |
 | I-api-hardening-008 | 認証の事象のログ | ログインの成功・失敗・制限、ログアウトを、イベント名つきで記録し、パスワード・トークンは記録しない |
 | I-api-hardening-009 | 認証の事象のログ | ログインに成功したら auth.login.succeeded、ログアウトしたら auth.logout を、操作者つきで記録する |
 | I-api-hardening-010 | データの新しさ | 手動入力だけがある場合は、データを受信していない（NONE）。自動取り込みの観測値があれば、新しさを判定する |
@@ -3003,21 +3004,29 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-148 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
 | I-repository-contract-149 | Repository の契約（$name） | ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない |
 | I-repository-contract-150 | Repository の契約（$name） | ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない） |
-| I-repository-contract-151 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
-| I-repository-contract-152 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
-| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
-| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
-| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
-| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
-| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
-| I-repository-contract-158 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
-| I-repository-contract-159 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-160 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
-| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
-| I-repository-contract-162 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
-| I-repository-contract-163 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
-| I-repository-contract-164 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-165 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-151 | Repository の契約（$name） | ユーザー: recordLogin は、版（version）を変えない。直後の版つきの更新は、読んだ版のまま成功する |
+| I-repository-contract-152 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-154 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-158 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-159 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-160 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-162 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-163 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-164 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-165 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-166 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-167 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
+| I-repository-contract-168 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
+| I-repository-contract-169 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
+| I-repository-contract-170 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
+| I-repository-contract-171 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
+| I-repository-contract-172 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
+| I-repository-contract-173 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
 
 ## `tests/integration/role-access.test.ts`
 
