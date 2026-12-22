@@ -801,8 +801,19 @@ function buildDevControls(
         }
       }
     },
-    async seedObservations(observations, evaluate) {
+    async seedObservations(observations, evaluate, registerFrom) {
       await repositories.observations.saveMany(observations);
+      if (registerFrom !== undefined) {
+        // 設備の登録日時を、指定の日時まで早める（すでに早ければ、そのまま）
+        for (const equipment of await repositories.equipment.list({ includeDeleted: true })) {
+          if (new Date(equipment.createdAt).getTime() > registerFrom.getTime()) {
+            await repositories.equipment.save({
+              ...equipment,
+              createdAt: registerFrom.toISOString(),
+            });
+          }
+        }
+      }
       if (evaluate) {
         await evaluationService.evaluateAll('DEV');
       }

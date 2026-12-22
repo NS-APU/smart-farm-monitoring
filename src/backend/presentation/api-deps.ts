@@ -48,7 +48,11 @@ export interface DevApiDeps {
   /** データを消し、初期データ（と、指定ならデモデータ）を入れ直す。`equipmentCreatedAt` は、`EQUIPMENT` のデモの設備の登録日時（省略は、時計の現在時刻）。 */
   reset(seedMode: DevSeedMode, equipmentCreatedAt?: Date): Promise<void>;
   /** 観測値を保存し、指定なら評価する（E2E で、状態ごとの値を用意する）。保存した件数を返す。 */
-  seedObservations(observations: readonly Observation[], evaluate: boolean): Promise<number>;
+  seedObservations(
+    observations: readonly Observation[],
+    evaluate: boolean,
+    registerFrom?: Date,
+  ): Promise<number>;
 }
 
 export interface ApiDeps {
