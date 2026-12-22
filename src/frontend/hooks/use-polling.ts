@@ -3,6 +3,8 @@
  * （FR-6.7、coding-standards.md「フロントエンド」）。タブが非表示から表示に戻ったときは、次の間隔を待たず、すぐに取得し直す。
  * 間隔に null を指定すると、自動の再取得（定期・タブへ戻ったとき）をしない。最初の取得と、reload（手動の更新）だけで取得する
  * （読み取りの量が大きい画面で、読み取りを増やさないため。変更履歴の、対象を絞った表示）。
+ * 取得が連続して失敗したら、次の取得までの間隔を延ばす（10 → 20 → 40 → 60 秒。上限 60 秒）。成功すれば、通常の間隔に戻る。
+ * エラーにする規則（連続 3 回の失敗）は、間隔によらない。
  * 応答を待っている要求があるあいだは、定期・タブへ戻ったときの取得を行わない（要求を重ねない）。
  * 要求ごとの連番で、最新でない要求の応答は捨てる（応答の順序が入れ替わっても、古い値に戻らない）。
  * 取得関数（fetcher）が変わったら、読み込み中の状態に戻して、取得し直す。
@@ -15,6 +17,14 @@ import { useCallback, useEffect, useState } from 'react';
 export const POLLING_INTERVAL_MS = 10_000;
 /** データを保持したまま、更新の失敗を許す連続の回数。これに達したら、エラーにする。 */
 export const MAX_CONSECUTIVE_REFRESH_FAILURES = 3;
+
+/** 失敗が続いたときの、間隔の上限（ミリ秒）。通常の間隔がこれより長ければ、通常の間隔のまま。 */
+export const MAX_BACKOFF_INTERVAL_MS = 60_000;
+
+/** 次の取得までの間隔。連続失敗の回数ごとに倍にし（10 → 20 → 40 → 60 秒）、上限で止める。成功（0 回）で通常の間隔に戻る。 */
+function nextDelayMs(intervalMs: number, failureStreak: number): number {
+  return Math.min(intervalMs * 2 ** failureStreak, Math.max(intervalMs, MAX_BACKOFF_INTERVAL_MS));
+}
 
 export interface PollingState<Data> {
   readonly data: Data | undefined;
@@ -74,10 +84,21 @@ export function usePolling<Data>(
     let issued = 0;
     /** 応答を待っている要求があるか。あれば、定期・タブへ戻ったときの取得は、重ねて発行しない。 */
     let inFlight = false;
+    /** 連続して失敗した回数（間隔を延ばすため。データを破棄する判断の failures とは別）。成功で 0 に戻る。 */
+    let failureStreak = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleNext = (): void => {
+      if (intervalMs === null || cancelled) {
+        return;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(onTimer, nextDelayMs(intervalMs, failureStreak));
+    };
     const load = (): void => {
       if (inFlight) {
         return;
       }
+      clearTimeout(timer);
       inFlight = true;
       issued += 1;
       const sequence = issued;
@@ -86,31 +107,38 @@ export function usePolling<Data>(
         (data) => {
           inFlight = false;
           if (isCurrent()) {
+            failureStreak = 0;
             setResult({ fetcher, data, failures: 0 });
             setVersion((count) => count + 1);
+            scheduleNext();
           }
         },
         (error: unknown) => {
           inFlight = false;
           if (isCurrent()) {
+            failureStreak += 1;
             setResult((previous) => afterFailure(previous, fetcher, toError(error)));
             setVersion((count) => count + 1);
+            scheduleNext();
           }
         },
       );
     };
+    // 取得が終わってから、次の間隔を数え始める。タブが非表示のときは、取得せず、次の間隔を待つ
+    function onTimer(): void {
+      if (document.visibilityState === 'visible') {
+        load();
+      } else {
+        scheduleNext();
+      }
+    }
     load();
     if (intervalMs === null) {
       return () => {
         cancelled = true;
       };
     }
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        load();
-      }
-    }, intervalMs);
-    // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す
+    // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す（延びた間隔も待たない）
     const onVisibilityChange = (): void => {
       if (document.visibilityState === 'visible') {
         load();
@@ -119,7 +147,7 @@ export function usePolling<Data>(
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [fetcher, intervalMs, reloadCount]);

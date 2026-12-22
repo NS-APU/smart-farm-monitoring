@@ -144,7 +144,8 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
     expect(result.current.error).toBeUndefined();
     expect(result.current.refreshError?.message).toBe('一時的な切断');
 
-    await advance(POLLING_INTERVAL_MS);
+    // 失敗のあとは、間隔が延びる（20 秒）
+    await advance(20_000);
 
     expect(result.current).toMatchObject({ data: '回復したデータ', refreshError: undefined });
   });
@@ -157,10 +158,11 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
     const { result } = renderHook(() => usePolling(fetcher));
     await advance(0);
 
+    // 失敗のたびに間隔が延びる（10 → 20 → 40 秒）が、3 回目の失敗でエラーにする規則は変わらない
     await advance(POLLING_INTERVAL_MS);
-    await advance(POLLING_INTERVAL_MS);
+    await advance(20_000);
     expect(result.current.data).toBe('データ');
-    await advance(POLLING_INTERVAL_MS);
+    await advance(40_000);
 
     expect(result.current.data).toBeUndefined();
     expect(result.current.error?.message).toBe('切断');
@@ -314,6 +316,92 @@ describe('定期的な取得: 要求の重なり・応答の順序', () => {
     });
 
     expect(result.current.data).toBe('NEW');
+  });
+});
+
+describe('定期的な取得: 連続失敗での間隔の延長', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  it('失敗が続くと、間隔を 10 → 20 → 40 → 60 秒と延ばし、60 秒を上限にする', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // 1 回目の失敗のあと: 20 秒後
+    await advance(19_999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    // 2 回目の失敗のあと: 40 秒後
+    await advance(39_999);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+
+    // 3 回目の失敗のあと: 60 秒後
+    await advance(59_999);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+
+    // 4 回目以降も、60 秒のまま
+    await advance(60_000);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it('成功すると、間隔を 10 秒に戻す', async () => {
+    const fetcher = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('切断'))
+      .mockRejectedValueOnce(new Error('切断'))
+      .mockResolvedValue('回復');
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+    await advance(20_000);
+    await advance(40_000);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(result.current.data).toBe('回復');
+
+    await advance(POLLING_INTERVAL_MS);
+
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it('タブが表示に戻ったときは、延びた間隔を待たず、すぐに取得し直す', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(0);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('間隔を null にしたときは、失敗が続いても、自動で取得し直さない', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher, null));
+
+    await advance(10 * 60_000);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 
