@@ -421,6 +421,7 @@ export function EntryListPage(): ReactNode {
           }}
         >
           <ManualEntryForm
+            key={editing.entryId}
             entry={editing}
             onSaved={(response) => {
               setEditing(undefined);
