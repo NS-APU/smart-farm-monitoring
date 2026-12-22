@@ -406,9 +406,33 @@ const CASES: readonly Case[] = [
     expected: 'ERROR',
   },
   {
-    name: '安全性: 稼働時間が0なら不明',
+    name: '安全性: 稼働時間が0で、緊急停止も、ヒヤリハットも0回なら不明',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, operatingHours: 0 },
+    expected: 'UNKNOWN',
+  },
+  {
+    name: '安全性: 稼働時間が0で、緊急停止が1回以上なら異常',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, emergencyStopCount: 1, operatingHours: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0で、ヒヤリハットが1回以上なら異常',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, nearMissCount: 1, operatingHours: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0でなければ、回数が1以上でも、頻度で判定する（10時間に1回は10回/100稼働時間で異常）',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, emergencyStopCount: 1, operatingHours: 10 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0でも、回数が未取得なら不明',
+    viewpointId: 'safety',
+    values: { emergencyStopCount: 1, operatingHours: 0 },
     expected: 'UNKNOWN',
   },
   // データ活用度合い
@@ -727,6 +751,32 @@ describe('診断メッセージと推奨アクション', () => {
 
     expect(result.diagnosticMessage).toContain('算出できない指標');
     expect(result.diagnosticMessage).toContain('緊急停止頻度');
+  });
+
+  it('稼働時間が0で回数が1以上のときは、異常とし、頻度は算出できないまま、回数と理由を診断メッセージに示す', () => {
+    const result = evaluate('safety', {
+      emergencyStopCount: 2,
+      nearMissCount: 1,
+      operatingHours: 0,
+    });
+
+    expect(result.status).toBe('ERROR');
+    expect(result.unknownReason).toBeNull();
+    expect(result.metrics.emergencyStopPerHour).toBeNull();
+    expect(result.metrics.nearMissPerHour).toBeNull();
+    expect(result.metrics.emergencyStopCount).toBe(2);
+    expect(result.metrics.nearMissCount).toBe(1);
+    expect(result.indicatorStatuses).toEqual({
+      emergencyStopPerHour: 'ERROR',
+      nearMissPerHour: 'ERROR',
+    });
+    expect(result.diagnosticMessage).toContain('安全性: 異常');
+    expect(result.diagnosticMessage).toContain('稼働時間が 0 のため頻度は算出できません');
+    expect(result.diagnosticMessage).toContain('緊急停止 2 回');
+    expect(result.diagnosticMessage).toContain('ヒヤリハット 1 回');
+    expect(result.diagnosticMessage).not.toContain('算出できない指標');
+    expect(result.recommendedAction).toContain('対応が必要');
+    expect(result.recommendedAction).toContain('現場で安全を確認');
   });
 
   it('正常のときも、診断メッセージと推奨アクションを付ける', () => {

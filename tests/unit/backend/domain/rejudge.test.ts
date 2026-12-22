@@ -335,6 +335,32 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
     }
   });
 
+  it('安全性の例外: 稼働時間が 0 で回数が 1 以上の「異常」は、閾値を変えても「異常」のまま（評価と一致する）', () => {
+    const definition = getViewpointDefinition('safety');
+    const defaults = getDefaultCriteria('safety');
+    const measures = {
+      values: { emergencyStopCount: 1, nearMissCount: 0, operatingHours: 0 },
+      status: null,
+    };
+    const evaluatedA = evaluateHorizon({ definition, measures, criteria: defaults });
+    expect(evaluatedA.status).toBe('ERROR');
+    const loose = criteriaOf(
+      'safety',
+      defaults.criteria.map((criterion) => scaled(criterion, 0.1)),
+    );
+
+    const rejudged = rejudgeStatus({
+      definition,
+      status: evaluatedA.status,
+      metrics: evaluatedA.metrics,
+      statusDetail: evaluatedA.statusDetail,
+      criteria: loose,
+    });
+
+    expect(rejudged).toBe('ERROR');
+    expect(evaluateHorizon({ definition, measures, criteria: loose }).status).toBe(rejudged);
+  });
+
   it('環境適応性の部分判定: 一部の指標だけ取得できているとき、取得できた指標だけで再判定する', () => {
     const definition = getViewpointDefinition('environmentalAdaptability');
     const defaults = getDefaultCriteria('environmentalAdaptability');
