@@ -350,6 +350,22 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     expect(await federation.discardUnsentByEquipment('ROBOT-T1')).toBe(0);
   });
 
+  it('連携: 破棄と、同じ項目の状態の更新が、同時に起きても、状態ごとの件数の合計が、残った項目数と一致する', async () => {
+    const { federation } = create();
+    await federation.enqueue(federationItem('g-1', 'HELD', 'ROBOT-T1'));
+    await federation.enqueue(federationItem('g-2', 'PENDING', 'ROBOT-T1'));
+
+    await Promise.all([
+      federation.discardUnsentByEquipment('ROBOT-T1'),
+      federation.update(federationItem('g-1', 'FAILED', 'ROBOT-T1')),
+      federation.update(federationItem('g-2', 'HELD', 'ROBOT-T1')),
+    ]);
+
+    const counts = await federation.countByStatus();
+    const remaining = await federation.listDue(new Date('2026-10-10T00:00:00.000Z'), 10);
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(remaining.length);
+  });
+
   it('設備の削除の要求: 保存・取得・一覧（設備 ID の順）・削除。同じ設備は上書きする', async () => {
     const { equipmentDeletions } = create();
     const deletion = (equipmentId: string, attempts = 0) => ({

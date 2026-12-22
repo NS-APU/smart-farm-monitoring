@@ -7,6 +7,7 @@
 import { errorLogFields } from '../error-fields.ts';
 import type { JobLockPort } from '../ports/job-lock-port.ts';
 import type { Logger } from '../ports/logger-port.ts';
+import type { Deadline } from './deadline.ts';
 import type { JobId, JobResult, JobRunner } from './job-runner.ts';
 
 export type ExclusiveJobOutcome =
@@ -18,6 +19,8 @@ export interface ExclusiveJobDeps {
   readonly logger: Logger;
   /** ロックの期限（ミリ秒）。ジョブの最大の実行時間より長くする。 */
   readonly leaseMs: number;
+  /** ジョブの時間の予算（期限）。省略は、期限なし（ローカル・テスト）。 */
+  readonly deadline?: Deadline;
 }
 
 export async function runJobExclusively(
@@ -30,7 +33,13 @@ export async function runJobExclusively(
     return { outcome: 'SKIPPED' };
   }
   try {
-    return { outcome: 'EXECUTED', result: await deps.runner.run(jobId) };
+    return {
+      outcome: 'EXECUTED',
+      result: await deps.runner.run(
+        jobId,
+        deps.deadline === undefined ? undefined : { deadline: deps.deadline },
+      ),
+    };
   } finally {
     try {
       await lease.release();

@@ -1937,6 +1937,53 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
+  it('連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない', async () => {
+    const { repositories } = create();
+    const base = {
+      targetType: 'EVALUATION' as const,
+      targetRef: 'c-1',
+      payload: {},
+      attempts: 0,
+      enqueuedAt: '2026-10-09T00:01:00.000Z',
+      updatedAt: '2026-10-09T00:01:00.000Z',
+      nextAttemptAt: '2026-10-09T09:00:00.000Z',
+      federationItemId: 'c-1',
+    };
+    await repositories.federation.enqueue({ ...base, status: 'HELD' });
+
+    await Promise.all([
+      repositories.federation.update({ ...base, status: 'SENT' }),
+      repositories.federation.update({ ...base, status: 'FAILED' }),
+    ]);
+
+    const counts = await repositories.federation.countByStatus();
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(counts.HELD).toBe(0);
+  });
+
+  it('連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える', async () => {
+    const { repositories } = create();
+    const item = {
+      federationItemId: 'c-2',
+      targetType: 'EVALUATION' as const,
+      targetRef: 'c-2',
+      payload: {},
+      status: 'PENDING' as const,
+      attempts: 0,
+      enqueuedAt: '2026-10-09T00:01:00.000Z',
+      updatedAt: '2026-10-09T00:01:00.000Z',
+      nextAttemptAt: '2026-10-09T09:00:00.000Z',
+    };
+
+    await Promise.all([
+      repositories.federation.enqueue(item),
+      repositories.federation.enqueue(item),
+      repositories.federation.enqueue(item),
+    ]);
+
+    expect((await repositories.federation.countByStatus()).PENDING).toBe(1);
+  });
+
   it('連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象）', async () => {
     const { repositories } = create();
     const item = (

@@ -15,13 +15,27 @@ import {
   type TransactItem,
 } from './operations.ts';
 
+/** Put の条件の式。属性の名前（`#n`）・値（`:v`）は、`names`・`values` で指定する。 */
+export interface PutCondition {
+  readonly expression: string;
+  readonly names?: Record<string, string>;
+  readonly values?: Item;
+}
+
 /** 集約 1 種類の、Main テーブルでの読み書き。pk・sk は、集約ごとに、呼び出し側が決める。 */
 export interface MainAggregate<Value> {
   get: (pk: string, sk: string) => Promise<Value | undefined>;
   /** パーティションの全件（ソートキーの昇順）。 */
   list: (pk: string) => Promise<Value[]>;
   put: (pk: string, sk: string, value: Value, extra?: Item) => Promise<void>;
-  putOperation: (pk: string, sk: string, value: Value, extra?: Item) => TransactItem;
+  /** トランザクションの Put。`condition` を渡すと、満たさないとき、トランザクション全体が取り消される。 */
+  putOperation: (
+    pk: string,
+    sk: string,
+    value: Value,
+    extra?: Item,
+    condition?: PutCondition,
+  ) => TransactItem;
   remove: (pk: string, sk: string) => Promise<void>;
   /** 読み取ったアイテムの `data` を、検証して返す。 */
   parse: (item: Item) => Value;
@@ -45,8 +59,22 @@ export function mainAggregate<Value>(db: Database, schema: z.ZodType<Value>): Ma
       return (await queryAll(db, table, pk)).map(parse);
     },
     put: (pk, sk, value, extra) => putItem(db, table, itemOf(pk, sk, value, extra)),
-    putOperation: (pk, sk, value, extra) => ({
-      Put: { TableName: table, Item: itemOf(pk, sk, value, extra) },
+    putOperation: (pk, sk, value, extra, condition) => ({
+      Put: {
+        TableName: table,
+        Item: itemOf(pk, sk, value, extra),
+        ...(condition === undefined
+          ? {}
+          : {
+              ConditionExpression: condition.expression,
+              ...(condition.names === undefined
+                ? {}
+                : { ExpressionAttributeNames: condition.names }),
+              ...(condition.values === undefined
+                ? {}
+                : { ExpressionAttributeValues: condition.values }),
+            }),
+      },
     }),
     remove: (pk, sk) => deleteItem(db, table, { pk, sk }),
     parse,

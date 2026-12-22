@@ -1,7 +1,7 @@
 /** 認証・ユーザーのスキーマ。FR-9、functional-specification.md 3.13・3.14。 */
 
 import { z } from 'zod';
-import { PERMISSIONS } from '../constants/permissions.ts';
+import { PERMISSIONS, type Permission } from '../constants/permissions.ts';
 import { IsoDateTimeSchema, UserIdSchema } from './common.ts';
 
 /** パスワードの条件: 8文字以上で、英大文字・英小文字・数字を含む（FR-9.2）。 */
@@ -58,12 +58,21 @@ export const ChangePasswordRequestSchema = z.object({
 });
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
 
+function isPermission(value: string): value is Permission {
+  return (PERMISSIONS as readonly string[]).includes(value);
+}
+
 /** 認証済みの利用者（権限はロールの設定から導出する）。 */
 export const AuthenticatedUserSchema = z.object({
   userId: UserIdSchema,
   userName: z.string(),
   role: z.string(),
-  permissions: z.array(z.enum(PERMISSIONS)),
+  /**
+   * 応答の読み取り用。画面が知らない権限（権限を追加したリリースの直後の、古い画面のタブ）を受け取っても、応答全体の
+   * 解析を失敗させず、既知の権限だけに絞る（知らない権限は、持っていないものとして扱う）。サーバーは、このスキーマで入力を
+   * 検証しない（型だけを使う）。
+   */
+  permissions: z.array(z.string()).transform((values) => values.filter(isPermission)),
   /**
    * 管理者が決めたパスワードを、本人が、まだ変更していない（D-45）。true の間は、パスワードの変更・ログアウト以外の
    * API は、拒否される（PASSWORD_CHANGE_REQUIRED）。画面は、パスワードの変更の画面へ誘導する。
