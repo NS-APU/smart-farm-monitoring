@@ -1542,7 +1542,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         // 取り込み元ごとに独立して実行する。想定外のエラーで1つが失敗しても、他の取り込み元は実行する
         try {
           equipmentRead ??= repositories.equipment.list();
-          statesRead ??= startedAtOf();
+          if (statesRead === undefined) {
+            statesRead = startedAtOf();
+            // 設備の読み出しが先に失敗すると、statesRead は待たれないまま残る。未処理の拒否にしないよう、
+            // ここで拒否を握る（失敗は、待った側で、これまでどおり取り込み元ごとの失敗として伝わる）
+            statesRead.catch(() => undefined);
+          }
           const members = (await equipmentRead).filter(
             (item) => item.equipmentType === source.kind,
           );
