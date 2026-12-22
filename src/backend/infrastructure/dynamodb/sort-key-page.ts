@@ -3,6 +3,7 @@
  * 複数のパーティション（取り込み元ごとのログなど）は、ソートキーの順に併合する。カーソルは、最後のソートキー。
  */
 
+import { invalidCursorError } from '../common/pagination.ts';
 import { decodeKeyCursor, encodeKeyCursor } from './key-cursor.ts';
 import { mergeStreams } from './merge.ts';
 import { queryItems, type Database, type Item } from './operations.ts';
@@ -36,6 +37,14 @@ export async function pageBySortKey(
   request: SortKeyPageRequest,
 ): Promise<{ items: Item[]; nextCursor: string | null }> {
   const after = decodeKeyCursor(request.cursor, 1)?.[0];
+  // Query の開始位置は、範囲の内側でなければ DynamoDB が ValidationException にするため、先に入力不正にする
+  if (
+    after !== undefined &&
+    ((request.lower !== undefined && after < request.lower) ||
+      (request.upper !== undefined && after > request.upper))
+  ) {
+    throw invalidCursorError();
+  }
   const streams = request.partitions.map((partition) =>
     accepted(
       queryItems(db, {

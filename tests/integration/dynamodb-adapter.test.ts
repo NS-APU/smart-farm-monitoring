@@ -20,6 +20,7 @@ import {
   deleteTables,
 } from '../../src/backend/infrastructure/dynamodb/table-admin.ts';
 import { queryAll } from '../../src/backend/infrastructure/dynamodb/operations.ts';
+import { encodeKeyCursor } from '../../src/backend/infrastructure/dynamodb/key-cursor.ts';
 import { createContainer } from '../../src/backend/runtime/container.ts';
 import { parseConfig } from '../../src/backend/runtime/config.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../support/builders.ts';
@@ -1027,6 +1028,33 @@ describe('取り込み（DynamoDB）', () => {
     expect(robotSecond.items.map((entry) => entry.logId)).toEqual(['l-1']);
     expect(robotSecond.nextCursor).toBeNull();
   });
+
+  it('取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合）', async () => {
+    const { ingestion } = await setup();
+    const equipmentId = toEquipmentId('ROBOT-T1');
+    for (const hour of [1, 2, 3, 4, 5]) {
+      await ingestion.addLog({
+        ...log(`l-${hour}`, 'robot', `2026-10-09T0${hour}:00:00.000Z`),
+        equipmentId,
+      });
+    }
+    const filter = {
+      equipment: { equipmentId, sourceId: 'robot' },
+      from: new Date('2026-10-09T02:00:00.000Z'),
+      to: new Date('2026-10-09T04:00:00.000Z'),
+    };
+
+    for (const outside of ['2026-10-09T05:00:00.000Z#l-5', '2026-10-09T01:00:00.000Z#l-1']) {
+      await expect(
+        ingestion.listLogs(filter, { limit: 2, cursor: encodeKeyCursor([outside]) }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    const inside = await ingestion.listLogs(filter, {
+      limit: 2,
+      cursor: encodeKeyCursor(['2026-10-09T03:00:00.000Z#l-3']),
+    });
+    expect(inside.items.map((entry) => entry.logId)).toEqual(['l-2']);
+  });
 });
 
 describe('変更履歴・手動入力（DynamoDB）', () => {
@@ -1082,6 +1110,36 @@ describe('変更履歴・手動入力（DynamoDB）', () => {
         )
       ).items,
     ).toEqual([]);
+  });
+
+  it('変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える', async () => {
+    const { auditLogs } = await setup();
+    for (const hour of [1, 2, 3, 4, 5]) {
+      await auditLogs.add({
+        auditId: `a-${hour}`,
+        operation: 'UPDATE',
+        actor: USER,
+        occurredAt: `2026-10-09T0${hour}:00:00.000Z`,
+        targetType: 'manual-entry',
+        targetId: 'e-1',
+      });
+    }
+    const filter = {
+      from: new Date('2026-10-09T02:00:00.000Z'),
+      to: new Date('2026-10-09T04:00:00.000Z'),
+      direction: 'desc' as const,
+    };
+
+    for (const outside of ['2026-10-09T05:00:00.000Z#a-5', '2026-10-09T01:00:00.000Z#a-1']) {
+      await expect(
+        auditLogs.list(filter, { limit: 2, cursor: encodeKeyCursor([outside]) }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    const inside = await auditLogs.list(filter, {
+      limit: 2,
+      cursor: encodeKeyCursor(['2026-10-09T03:00:00.000Z#a-3']),
+    });
+    expect(inside.items.map((entry) => entry.auditId)).toEqual(['a-2']);
   });
 
   it('手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない）', async () => {
