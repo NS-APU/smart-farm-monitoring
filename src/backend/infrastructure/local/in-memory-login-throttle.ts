@@ -25,9 +25,5 @@ export function createInMemoryLoginThrottle(
       failures.set(clientKey, [...recent(clientKey), clock.now().getTime()]);
       return Promise.resolve();
     },
-    reset(clientKey) {
-      failures.delete(clientKey);
-      return Promise.resolve();
-    },
   };
 }

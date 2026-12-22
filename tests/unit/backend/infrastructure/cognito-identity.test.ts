@@ -41,7 +41,6 @@ function setup(throttle?: LoginThrottlePort) {
         recorded.push(clientKey);
         return throttleOf.recordFailure(clientKey);
       },
-      reset: (clientKey) => throttleOf.reset(clientKey),
     },
   });
   return { fake, identity, users: repositories.users, clock, recorded };
@@ -116,7 +115,6 @@ describe('Cognito の実装（ログイン）', () => {
     const locked: LoginThrottlePort = {
       isLocked: () => Promise.resolve(true),
       recordFailure: () => Promise.resolve(),
-      reset: () => Promise.resolve(),
     };
     const { identity } = await seeded(locked);
 
@@ -146,7 +144,6 @@ describe('Cognito の実装（ログイン）', () => {
       throttle: {
         isLocked: () => Promise.resolve(true),
         recordFailure: () => Promise.resolve(),
-        reset: () => Promise.resolve(),
       },
       loginFailurePolicy: { limit: 3, windowMinutes: 45 },
     });
