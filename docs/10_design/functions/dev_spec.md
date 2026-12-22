@@ -286,7 +286,7 @@ sequenceDiagram
     LP-->>U: エラーを表示<br>UNAUTHENTICATED は同じ文言
   else 成功
     AP->>AP: 接続元の失敗の記録を削除
-    AP->>UR: save(lastLoginAt を更新)
+    AP->>UR: recordLogin(lastLoginAt だけを部分更新。ユーザーがなければ作らない)
     AP->>AP: セッションを作る<br>ローカルは乱数トークン 2 つを作り SHA-256 のみメモリに保持<br>Cognito は Cognito のトークンを使う
     AP-->>AS: AuthSession
     AS->>AS: toLoginResponse で permissionsOf(role) と<br>mustChangePassword を付ける<br>情報ログ auth.login.succeeded
