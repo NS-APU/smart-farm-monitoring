@@ -372,6 +372,11 @@ export function deleteUser(api: ApiClient, userId: string) {
   return api.command(API_PATHS.user(userId), { method: 'DELETE' });
 }
 
+/** 取り込みの即時実行の待ち時間の上限（ミリ秒）。ほかの要求（既定 20 秒）より長く待つ。 */
+const INGESTION_RUN_TIMEOUT_MS = 30_000;
+/** 連携の接続テストの待ち時間の上限（ミリ秒）。 */
+const FEDERATION_TEST_TIMEOUT_MS = 15_000;
+
 // 連携先の設定（SC-11。ADR-0024）
 export function getFederationSettings(api: ApiClient) {
   return api.request('/federation/settings', { schema: FederationSettingsResponseSchema });
@@ -389,6 +394,7 @@ export function testFederation(api: ApiClient) {
   return api.request('/federation/test', {
     method: 'POST',
     schema: FederationTestResponseSchema,
+    timeoutMs: FEDERATION_TEST_TIMEOUT_MS,
   });
 }
 
@@ -478,6 +484,7 @@ export function runIngestion(api: ApiClient, sourceId: string, equipmentId?: str
   return api.request(API_PATHS.ingestionRun(sourceId), {
     method: 'POST',
     schema: IngestionRunResponseSchema,
+    timeoutMs: INGESTION_RUN_TIMEOUT_MS,
     ...(equipmentId === undefined ? {} : { body: { equipmentId } }),
   });
 }

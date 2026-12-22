@@ -30,3 +30,10 @@ export const JOB_LAMBDA_TIMEOUT_SECONDS = 300;
  * 実行が異常終了して、ロックが解放されなくても、この時間が過ぎれば、次の実行が取れる。
  */
 export const JOB_LEASE_MS = (JOB_LAMBDA_TIMEOUT_SECONDS + 60) * 1000;
+
+/**
+ * ジョブの期限の余裕（ミリ秒）。Lambda の残り時間から、この時間を引いた時刻を、ジョブの期限にする（deadline.ts）。
+ * 期限のあとに、取り込みログ（持ち越しの記録を含む）・実行の記録・停止の通知の判定・ロックの解放を行う時間として、10 秒を確保する
+ * （仮定。これらは、DynamoDB への少数の書き込みで、通常は 1 秒に収まる。実測は未確認）。
+ */
+export const JOB_DEADLINE_MARGIN_MS = 10_000;

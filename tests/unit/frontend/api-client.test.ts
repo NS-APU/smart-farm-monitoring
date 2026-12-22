@@ -26,6 +26,14 @@ import {
 
 const ItemSchema = z.object({ value: z.number() });
 
+const UNKNOWN_PERMISSION_LOGIN = {
+  ...WORKER_LOGIN,
+  user: {
+    ...WORKER_LOGIN.user,
+    permissions: [...WORKER_LOGIN.user.permissions, 'future:new-permission'],
+  },
+};
+
 function setup(
   handler: Parameters<typeof createFakeFetch>[0],
   session = createMemorySession(WORKER_LOGIN),
@@ -127,6 +135,20 @@ describe('API クライアント', () => {
       message: '入力内容に誤りがあります。',
       fields: [{ name: 'a', message: 'b' }],
     });
+  });
+
+  it('エラー応答のコードが、画面の知らない値でも、INTERNAL_ERROR として扱う（メッセージは保つ）', async () => {
+    const { api, session, onSessionExpired } = setup(() =>
+      errorResponse(403, 'FUTURE_NEW_CODE', '新しい種類のエラーです。'),
+    );
+
+    await expect(api.request('/items', { schema: ItemSchema })).rejects.toMatchObject({
+      status: 403,
+      code: 'INTERNAL_ERROR',
+      message: '新しい種類のエラーです。',
+    });
+    expect(session.current).not.toBeNull();
+    expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
   it('エラー応答が共通形式でない・JSON でない場合は、汎用のメッセージにする', async () => {
@@ -373,6 +395,25 @@ describe('API クライアント', () => {
       expect(onSessionExpired).toHaveBeenCalledTimes(1);
     });
 
+    it('更新の応答に、画面の知らない権限が含まれていても、更新でき、既知の権限だけを保つ（ログアウトにならない）', async () => {
+      let attempt = 0;
+      const { api, session, onSessionExpired } = setup((request) => {
+        if (request.path === '/auth/refresh') {
+          return jsonResponse({ ...UNKNOWN_PERMISSION_LOGIN, accessToken: 'access-token-2' });
+        }
+        attempt += 1;
+        return attempt === 1
+          ? errorResponse(401, 'UNAUTHENTICATED', '期限切れ')
+          : jsonResponse({ value: 9 });
+      });
+
+      await expect(api.request('/items', { schema: ItemSchema })).resolves.toEqual({ value: 9 });
+
+      expect(session.current?.accessToken).toBe('access-token-2');
+      expect(session.current?.user.permissions).toEqual(WORKER_LOGIN.user.permissions);
+      expect(onSessionExpired).not.toHaveBeenCalled();
+    });
+
     it('更新の応答が不正な形式でも、更新できなかったものとして扱う', async () => {
       const { api, session } = setup((request) =>
         request.path === '/auth/refresh'
@@ -477,6 +518,14 @@ describe('API クライアント', () => {
 });
 
 describe('エンドポイントの呼び出し', () => {
+  it('ログインの応答に、画面の知らない権限が含まれていても、ログインでき、既知の権限だけを保つ', async () => {
+    const { api } = setup(() => jsonResponse(UNKNOWN_PERMISSION_LOGIN));
+
+    const result = await login(api, 'worker-1', 'pw');
+
+    expect(result.user.permissions).toEqual(WORKER_LOGIN.user.permissions);
+  });
+
   it('ログイン・ログアウト・設備・ダッシュボード・未読の件数を、仕様のパス・クエリで呼び出す', async () => {
     const { api, calls } = setup((request) => {
       switch (request.path) {
@@ -538,6 +587,14 @@ describe('セッションの保持（sessionStorage）', () => {
     access.clear();
     expect(storage.getItem(SESSION_STORAGE_KEY)).toBeNull();
     expect(access.get()).toBeNull();
+  });
+
+  it('保存済みのセッションに、画面の知らない権限が含まれていても、読み込め、既知の権限だけを保つ', () => {
+    const storage = window.sessionStorage;
+    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(UNKNOWN_PERMISSION_LOGIN));
+
+    expect(createSessionStorageAccess(storage).get()).toEqual(WORKER_LOGIN);
+    storage.clear();
   });
 
   it('保存内容が壊れている・形式が違う場合は、未ログインとして扱う', () => {
