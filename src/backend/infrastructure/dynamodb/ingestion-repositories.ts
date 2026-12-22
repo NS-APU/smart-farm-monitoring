@@ -113,6 +113,29 @@ function itemAttributes(item: FederationItem): Record<string, unknown> {
   }
 }
 
+/** 1 回のトランザクションに入れられる操作の数の上限（DynamoDB の TransactWriteItems）。 */
+const TRANSACTION_LIMIT = 100;
+
+/**
+ * ログ本体・登録（`required`）と、ハウス別の記録（`facilityOperations`）を、1 つのトランザクションで書く。
+ * 途中で失敗しても、ログ本体だけが残って、一覧やハウス別の記録から欠けることがないようにする。
+ *
+ * ハウス別の記録が、上限から `required` を引いた数を超える場合だけ、限界がある。先頭の分を、`required` と一緒に
+ * 1 回目のトランザクションで確定し、残りを、続けて、100 件ずつのトランザクションで書く。この場合は、原子的でなく、
+ * 続きの書き込みが失敗すると、残りのハウス別の記録が欠ける（登録は 1 回目に入れるため、一覧からは欠けない）。
+ */
+async function writeAtomically(
+  db: Database,
+  required: readonly TransactItem[],
+  facilityOperations: readonly TransactItem[],
+): Promise<void> {
+  const firstCount = TRANSACTION_LIMIT - required.length;
+  await transactWrite(db, [...required, ...facilityOperations.slice(0, firstCount)]);
+  for (let start = firstCount; start < facilityOperations.length; start += TRANSACTION_LIMIT) {
+    await transactWrite(db, facilityOperations.slice(start, start + TRANSACTION_LIMIT));
+  }
+}
+
 function toDate(value: unknown): Date | null {
   return typeof value === 'number' ? new Date(value) : null;
 }
@@ -151,7 +174,7 @@ export function createIngestionRepository(db: Database): IngestionRepository {
     },
     async addLog(log) {
       // 設備ごとのログは、設備のパーティションに、設備に結びつかないログは、取り込み元のパーティションに持つ
-      await logs.put(
+      const body = logs.putOperation(
         log.equipmentId === undefined
           ? logPartition(log.sourceId)
           : equipmentLogPartition(log.equipmentId),
@@ -159,9 +182,23 @@ export function createIngestionRepository(db: Database): IngestionRepository {
         log,
         retention(log.startedAt),
       );
-      // ハウスごとの内訳は、ハウス別の記録としても持つ（一般ユーザーが、全体のログを読まずに、自分のハウスの分だけを読めるように）
-      for (const entry of log.facilities ?? []) {
-        await facilityLogs.put(
+      // 設備なしの一覧は、登録から、読むパーティションを決める。登録がないと、ログ本体があっても、一覧に出ない。
+      // 登録は、条件なしの上書き（同じ内容。トランザクションの中の条件つきの書き込みは、条件の失敗が全体の失敗になる）
+      const registry: TransactItem = {
+        Put: {
+          TableName: table,
+          Item:
+            log.equipmentId === undefined
+              ? { pk: INGESTION_SOURCES, sk: log.sourceId }
+              : { pk: EQUIPMENT_LOG_REGISTRY, sk: log.equipmentId },
+        },
+      };
+      // ハウスごとの内訳は、ハウス別の記録としても持つ（一般ユーザーが、全体のログを読まずに、自分のハウスの分だけを読めるように）。
+      // 同じハウスが複数あれば、あとの内容に 1 件にまとめる（同じキーを、1 つのトランザクションに入れられない）
+      const facilityOperations = [
+        ...new Map((log.facilities ?? []).map((entry) => [entry.facilityId, entry])).values(),
+      ].map((entry) =>
+        facilityLogs.putOperation(
           facilityIngestionPartition(entry.facilityId),
           timedSortKey(log.startedAt, `${log.logId}#${entry.facilityId}`),
           {
@@ -173,13 +210,9 @@ export function createIngestionRepository(db: Database): IngestionRepository {
             recordCount: entry.recordCount,
           },
           retention(log.startedAt),
-        );
-      }
-      if (log.equipmentId === undefined) {
-        await putItem(db, table, { pk: INGESTION_SOURCES, sk: log.sourceId });
-      } else {
-        await putItem(db, table, { pk: EQUIPMENT_LOG_REGISTRY, sk: log.equipmentId });
-      }
+        ),
+      );
+      await writeAtomically(db, [body, registry], facilityOperations);
     },
     async listLogs(filter, page) {
       // 設備を指定すれば、その設備のパーティションと、取り込み元のパーティションだけを読む。指定がなければ、
@@ -372,14 +405,19 @@ export function createFederationRepository(db: Database): FederationRepository {
     },
     update: save,
     async addLog(entry) {
-      await logs.put(
+      const body = logs.putOperation(
         FEDERATION_LOG,
         timedSortKey(entry.occurredAt, entry.logId),
         entry,
         retention(entry.occurredAt),
       );
-      for (const facility of entry.facilities ?? []) {
-        await facilityLogs.put(
+      // 同じハウスが複数あれば、あとの内容に 1 件にまとめる（同じキーを、1 つのトランザクションに入れられない）
+      const facilityOperations = [
+        ...new Map(
+          (entry.facilities ?? []).map((facility) => [facility.facilityId, facility]),
+        ).values(),
+      ].map((facility) =>
+        facilityLogs.putOperation(
           facilityFederationPartition(facility.facilityId),
           timedSortKey(entry.occurredAt, `${entry.logId}#${facility.facilityId}`),
           {
@@ -390,8 +428,9 @@ export function createFederationRepository(db: Database): FederationRepository {
             itemCount: facility.itemCount,
           },
           retention(entry.occurredAt),
-        );
-      }
+        ),
+      );
+      await writeAtomically(db, [body], facilityOperations);
     },
     async listFacilityLogs(facilityIds, page) {
       const result = await pageBySortKey(db, {
