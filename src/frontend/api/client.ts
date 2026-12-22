@@ -17,7 +17,7 @@ import { createEtagCache } from './etag-cache.ts';
 /** サーバーのエラー応答、または通信の失敗。 */
 export class ApiError extends Error {
   readonly status: number;
-  readonly code: ErrorCode | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
+  readonly code: ErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'INVALID_RESPONSE';
   readonly fields: readonly FieldError[];
 
   constructor(
@@ -43,6 +43,9 @@ export interface SessionAccess {
 /** 1回の通信の待ち時間の上限（ミリ秒）の既定。応答がなければ、中止して、通信エラーにする。 */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 
+/** 本文を持たない状態（`Response` の本文に、文字列を渡せない）。 */
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([101, 204, 205, 304]);
+
 export interface ApiClientOptions {
   readonly fetchFn: typeof fetch;
   readonly session: SessionAccess;
@@ -67,6 +70,8 @@ export interface RequestOptions {
   readonly anonymous?: boolean;
   /** 更新の条件（読み込んだ時点の版〔ETag〕）。現在の版と一致しなければ、サーバーは 409 を返す。 */
   readonly ifMatch?: string;
+  /** この要求の待ち時間の上限（ミリ秒。応答の本文を読み終えるまで）。省略すると、クライアント全体の設定（既定 20 秒）。 */
+  readonly timeoutMs?: number;
   /** 呼び出し側から通信を中止するための signal（画面を離れたときなど）。内部の待ち時間の上限の中止と、どちらでも中止される。 */
   readonly signal?: AbortSignal;
 }
@@ -147,19 +152,37 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (requestOptions.ifMatch !== undefined) {
       headers.set('if-match', requestOptions.ifMatch);
     }
-    // 応答のないサーバーで、画面が読み込み中のまま止まらないよう、待ち時間に上限を設ける（V-060）
+    // 応答のないサーバーで、画面が読み込み中のまま止まらないよう、待ち時間に上限を設ける（V-060）。
+    // 上限は、送信から本文を読み終えるまで（ヘッダーのあとに本文が止まっても、時間切れにする）
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      controller.abort();
-    }, options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => {
+        controller.abort();
+      },
+      requestOptions.timeoutMs ?? options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    );
     // 呼び出し側の signal の中止を、内部のコントローラーへ連結する
     if (requestOptions.signal?.aborted === true) {
       controller.abort();
     } else {
       requestOptions.signal?.addEventListener('abort', () => controller.abort(), { once: true });
     }
-    try {
-      return await options.fetchFn(buildUrl(path, requestOptions.query), {
+    const aborted = new Promise<never>((_resolve, reject) => {
+      controller.signal.addEventListener(
+        'abort',
+        () => {
+          // 呼び出し側が中止したときは、時間切れではなく、通信の失敗として扱う
+          reject(
+            requestOptions.signal?.aborted === true
+              ? new ApiError(0, 'NETWORK_ERROR', MESSAGES.common.networkError)
+              : new ApiError(0, 'TIMEOUT', MESSAGES.common.timeoutError),
+          );
+        },
+        { once: true },
+      );
+    });
+    const exchange = async (): Promise<Response> => {
+      const response = await options.fetchFn(buildUrl(path, requestOptions.query), {
         method: requestOptions.method ?? 'GET',
         headers,
         signal: controller.signal,
@@ -169,8 +192,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             ? {}
             : { body: JSON.stringify(requestOptions.body) }),
       });
-    } catch {
-      throw new ApiError(0, 'NETWORK_ERROR', MESSAGES.common.networkError);
+      // 本文を、時間制限の中で、すべて読む（本文のない状態の応答は、そのまま返す）
+      if (NULL_BODY_STATUSES.has(response.status)) {
+        return response;
+      }
+      const text = await response.text();
+      return new Response(text, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+    try {
+      return await Promise.race([exchange(), aborted]);
+    } catch (error) {
+      throw error instanceof ApiError
+        ? error
+        : new ApiError(0, 'NETWORK_ERROR', MESSAGES.common.networkError);
     } finally {
       clearTimeout(timer);
     }
