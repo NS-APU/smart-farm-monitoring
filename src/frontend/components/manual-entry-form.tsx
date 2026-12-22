@@ -460,7 +460,11 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
                 label={item.unit === '' ? item.label : `${item.label}（${item.unit}）`}
                 name={`items.${item.itemKey}`}
                 error={errors[`items.${item.itemKey}`]}
-                hint={describeRange(item)}
+                hint={
+                  item.entryNote === undefined
+                    ? describeRange(item)
+                    : `${describeRange(item)}。${item.entryNote}`
+                }
                 help={findItemHelp(item.itemKey)}
               >
                 {(control) => (

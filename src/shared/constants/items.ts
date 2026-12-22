@@ -101,6 +101,8 @@ export interface ItemDefinition {
   readonly aggregation: ItemAggregation;
   /** AVERAGE の項目で、期間内の合計も集計するときの、合計の値の名前（評価の入力の値のキー。項目としては、入力・保存しない）。 */
   readonly sumKey?: string;
+  /** データ入力の画面で、入力欄の説明（値の範囲）に添える注意（省略は添えない。操作ステップ数・操作時間は、1 回の作業あたりの値）。 */
+  readonly entryNote?: string;
   readonly origins: readonly ObservationSource[];
 }
 
@@ -110,6 +112,8 @@ const BOTH: readonly ObservationSource[] = ['AUTO_IMPORT', 'MANUAL'];
 /** ステータスコードの項目キー（評価では、ステータスの判定の入力として特別に扱う）。 */
 export const STATUS_CODE_ITEM_KEY = 'statusCode';
 /** 操作ステップ数の、期間内の合計の値のキー（操作エラー率 = 操作エラー数の合計 ÷ 操作ステップ数の合計。ステップ数は平均で評価するため、合計を別に持つ）。 */
+/** 1 回の作業あたりで入力する項目の、入力欄の注意（1 件の入力 = ロボットの 1 回の作業〔収穫の開始から終了まで〕のために行った操作）。 */
+export const PER_WORK_ENTRY_NOTE = '1 回の作業（収穫の開始から終了まで）あたりの値を入力';
 export const OPERATION_STEP_SUM_KEY = 'operationStepCountSum';
 /** 満足度の項目の、スターの上限（1〜この値）。 */
 export const SATISFACTION_MAX_STARS = 5;
@@ -265,6 +269,7 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     valueType: 'number',
     min: 0,
     aggregation: 'AVERAGE',
+    entryNote: PER_WORK_ENTRY_NOTE,
     origins: MANUAL,
   },
   {
@@ -276,6 +281,7 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     min: 0,
     aggregation: 'AVERAGE',
     sumKey: OPERATION_STEP_SUM_KEY,
+    entryNote: PER_WORK_ENTRY_NOTE,
     origins: MANUAL,
   },
   {

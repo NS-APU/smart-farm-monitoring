@@ -62,6 +62,9 @@ const METRIC_META: Readonly<Record<string, MetricMeta>> = {
     fractionDigits: 1,
     help: '収穫稼働時間のうち、走行が止まっていた時間の割合です。',
   },
+  // 操作ステップ数・操作時間は、期間内の入力の平均（1 回の作業あたり）。平均は小数になるため、操作ステップ数も小数第 1 位まで示す
+  operationStepCount: { label: '操作ステップ数', unit: '回/作業', fractionDigits: 1, minValue: 0 },
+  operationMinutes: { label: '操作時間', unit: '分/作業', fractionDigits: 1, minValue: 0 },
   operationErrorRatePercent: {
     label: '操作エラー率',
     unit: '%',
