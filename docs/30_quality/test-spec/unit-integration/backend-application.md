@@ -354,6 +354,22 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-routing-file-source-039 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 設備がない・削除済みの設備は、「設備がありません」で利用できない（理由つきの失敗ではない） |
 | U-routing-file-source-040 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 認証に失敗し、取り直しても値が同じなら、AUTH_FAILED（センサーも、その設備の接続・認証情報を使う） |
 
+## `tests/unit/backend/application/scope-member-order.test.ts`
+
+### 概要
+
+ハウスの配下の設備の並び（`memberEquipmentOf`）の単体テスト。並びは、作成日時順（同じなら ID の昇順）。ハウスの結果・推移で、同じ悪さの設備のうち先頭を採る規則の土台。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-scope-member-order-001 | memberEquipmentOf | 一覧の順や ID の昇順ではなく、作成日時の早い順に並べる |
+| U-scope-member-order-002 | memberEquipmentOf | 作成日時が同じときは、ID の昇順 |
+| U-scope-member-order-003 | memberEquipmentOf | 渡した一覧の順は、変えない |
+
 ## `tests/unit/backend/application/secret-reference.test.ts`
 
 ### 概要
