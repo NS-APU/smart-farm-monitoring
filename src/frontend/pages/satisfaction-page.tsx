@@ -211,30 +211,44 @@ export function SatisfactionView(props: { readonly variant?: 'page' | 'drawer' }
     SATISFACTION_DEFAULT_PERIOD_DAYS,
   );
 
-  const fetchDetail = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointDetail(api, {
-      viewpointId: 'satisfaction',
-      equipmentId: selectedEquipmentId,
-      horizon: 'LONG',
-      periodDays,
-    });
-  }, [api, selectedEquipmentId, periodDays]);
+  const fetchDetail = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointDetail(
+        api,
+        {
+          viewpointId: 'satisfaction',
+          equipmentId: selectedEquipmentId,
+          horizon: 'LONG',
+          periodDays,
+        },
+        signal,
+      );
+    },
+    [api, selectedEquipmentId, periodDays],
+  );
   const { data, error, reload } = usePolling(fetchDetail);
 
-  const fetchSeries = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointSeries(api, {
-      viewpointId: 'satisfaction',
-      equipmentId: selectedEquipmentId,
-      horizon: 'LONG',
-      periodDays,
-    });
-  }, [api, selectedEquipmentId, periodDays]);
+  const fetchSeries = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointSeries(
+        api,
+        {
+          viewpointId: 'satisfaction',
+          equipmentId: selectedEquipmentId,
+          horizon: 'LONG',
+          periodDays,
+        },
+        signal,
+      );
+    },
+    [api, selectedEquipmentId, periodDays],
+  );
   const series = usePolling(fetchSeries);
 
   let content: ReactNode;

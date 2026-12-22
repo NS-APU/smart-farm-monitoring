@@ -82,7 +82,7 @@ const UNREAD_BADGE_MAX = 99;
 function NotificationLink(): ReactNode {
   const { api } = useAuth();
   const { pathname } = useLocation();
-  const fetchUnread = useCallback(() => getUnreadCount(api), [api]);
+  const fetchUnread = useCallback((signal: AbortSignal) => getUnreadCount(api, signal), [api]);
   const { data, reload } = usePolling(fetchUnread);
   // 通知を既読にした直後は、約10秒の更新を待たずに、件数を読み直す
   useEffect(() => subscribeUnreadChanged(reload), [reload]);

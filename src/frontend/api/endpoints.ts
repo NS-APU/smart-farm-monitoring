@@ -1,5 +1,6 @@
 /** API のエンドポイントごとの呼び出し（型つき）。パス・クエリ・応答のスキーマを1か所にまとめる。 */
 
+import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { ObservationSortKey, SortDirection } from '@smart-farm/shared/constants/sorting';
 import type { Horizon, PeriodDays } from '@smart-farm/shared/constants/status';
 import { LoginResponseSchema, PublicUserSchema } from '@smart-farm/shared/schemas/auth';
@@ -57,12 +58,20 @@ export function getEquipmentTree(api: ApiClient) {
 export function getDashboard(
   api: ApiClient,
   params: { equipmentId: EquipmentId; horizon: Horizon; periodDays?: PeriodDays | undefined },
+  signal?: AbortSignal,
 ) {
-  return api.request('/dashboard', { query: params, schema: DashboardResponseSchema });
+  return api.request('/dashboard', {
+    query: params,
+    schema: DashboardResponseSchema,
+    ...omitUndefined({ signal }),
+  });
 }
 
-export function getUnreadCount(api: ApiClient) {
-  return api.request('/notifications/unread-count', { schema: UnreadCountResponseSchema });
+export function getUnreadCount(api: ApiClient, signal?: AbortSignal) {
+  return api.request('/notifications/unread-count', {
+    schema: UnreadCountResponseSchema,
+    ...omitUndefined({ signal }),
+  });
 }
 
 export interface ViewpointParams {
@@ -72,19 +81,21 @@ export interface ViewpointParams {
   readonly periodDays: PeriodDays;
 }
 
-export function getViewpointDetail(api: ApiClient, params: ViewpointParams) {
+export function getViewpointDetail(api: ApiClient, params: ViewpointParams, signal?: AbortSignal) {
   const { viewpointId, ...query } = params;
   return api.request(API_PATHS.viewpoint(viewpointId), {
     query,
     schema: ViewpointDetailResponseSchema,
+    ...omitUndefined({ signal }),
   });
 }
 
-export function getViewpointSeries(api: ApiClient, params: ViewpointParams) {
+export function getViewpointSeries(api: ApiClient, params: ViewpointParams, signal?: AbortSignal) {
   const { viewpointId, ...query } = params;
   return api.request(API_PATHS.viewpointSeries(viewpointId), {
     query,
     schema: SeriesResponseSchema,
+    ...omitUndefined({ signal }),
   });
 }
 

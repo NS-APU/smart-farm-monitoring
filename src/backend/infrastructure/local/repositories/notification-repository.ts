@@ -77,6 +77,23 @@ export function createNotificationRepository(store: LocalStore): NotificationRep
 
   return {
     add: saverOf(notifications),
+    addUnlessSuppressed(notification, suppressedSince) {
+      // await を挟まない同期の 1 ブロックで、判定と追加を行う（同時の呼び出しの間に、別の呼び出しが入らない）
+      let latest: Notification | undefined;
+      for (const item of notifications.values()) {
+        if (
+          item.dedupKey === notification.dedupKey &&
+          (latest === undefined || newestFirst(item, latest) < 0)
+        ) {
+          latest = item;
+        }
+      }
+      if (latest !== undefined && Date.parse(latest.createdAt) > suppressedSince.getTime()) {
+        return Promise.resolve(false);
+      }
+      notifications.put(notification);
+      return Promise.resolve(true);
+    },
     rebuildFacilityIndex({ facilityOf, userIds, dryRun }) {
       // ローカルの実装は、ハウスごとのカウンターを持たない（件数は、通知から数える）。ハウスだけを補う
       let assigned = 0;
