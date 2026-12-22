@@ -147,8 +147,9 @@ function hourly(
   };
 }
 
-/** 15分ごとの系列（データ活用度合いの「取得できた間隔」を満たす）。 */
-function quarterHourly(
+/** 一定の間隔ごとの系列（データ活用度合いの「取得できた間隔」を数えるときの、設備ごとの間隔に合わせる）。 */
+function every(
+  intervalMinutes: number,
   equipmentId: string,
   itemKey: string,
   value: number | string,
@@ -159,7 +160,7 @@ function quarterHourly(
     itemKey,
     from: hoursAgo(options.from ?? 23),
     to: hoursAgo(options.to ?? 1),
-    intervalMinutes: 15,
+    intervalMinutes,
     value,
   };
 }
@@ -332,16 +333,20 @@ export function costEfficiencyData(): SeedBody {
   };
 }
 
-/** データ活用度合い。ロボット・センサー・手動入力の取得の割合。 */
+/**
+ * データ活用度合い。ロボット・センサー・手動入力の取得の割合。
+ * 間隔は、設備ごとの「古い」の基準（取得間隔の既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）。手動入力は 1 日。
+ * 期間は 23 時間: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
+ * 取得できた間隔: 正常 約 96%（ロボット 3 分ごと・センサー 15 分ごと）、注意 約 76%（ロボット 4 分ごと）、異常 約 48%（ロボット 5 分ごと・センサーなし）。
+ */
 export function dataUtilizationData(level: Level): SeedBody {
-  // 15分ごとの間隔に対する、取得できた間隔の割合。ロボットは全期間、センサーは期間の一部（正常: 全期間、注意: 約半分、異常: なし）
-  const sensor = {
-    NORMAL: [quarterHourly(SENSOR, 'temperatureCelsius', 20)],
-    CAUTION: [quarterHourly(SENSOR, 'temperatureCelsius', 20, { from: 13 })],
-    ERROR: [],
+  const series = {
+    NORMAL: [every(3, ROBOT, 'harvestCount', 10), every(15, SENSOR, 'temperatureCelsius', 20)],
+    CAUTION: [every(4, ROBOT, 'harvestCount', 10), every(15, SENSOR, 'temperatureCelsius', 20)],
+    ERROR: [every(5, ROBOT, 'harvestCount', 10)],
   }[level];
   return {
-    series: [quarterHourly(ROBOT, 'harvestCount', 10), ...sensor],
+    series,
     observations: [manual(ROBOT, 'failureCount', 1)],
   };
 }

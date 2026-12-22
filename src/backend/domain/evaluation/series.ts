@@ -10,6 +10,7 @@
  *   ハウスの推移が、配下の設備のうち最も悪いものを採る（`worst-series.ts`）ための材料
  */
 
+import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { Horizon, PeriodDays } from '@smart-farm/shared/constants/status';
 import type { EvaluationStatus } from '@smart-farm/shared/constants/status';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
@@ -23,6 +24,7 @@ import {
   aggregateMeasures,
   autoCumulativeKeysIn,
   latestBaselineObservations,
+  type CoverageEquipment,
   type ExpectedStreams,
 } from './measures.ts';
 
@@ -79,6 +81,8 @@ export interface SeriesInput {
   readonly statusCodes: ReadonlyMap<string, StatusCodeDefinition>;
   readonly expectedStreams: ExpectedStreams;
   readonly coverageSlotMinutes: number;
+  /** データ活用度合いを、設備ごとの間隔で数える設備（`AggregationInput.coverageEquipment`）。 */
+  readonly coverageEquipment?: readonly CoverageEquipment[];
   readonly timeZoneOffsetMinutes: number;
   /** 判定に使う判断基準。省略すると、ステータス（`bucketStatuses`・`periodStatus`）は求めず、すべて「不明」。 */
   readonly criteria?: ViewpointCriteria;
@@ -142,6 +146,7 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
       statusCodes: input.statusCodes,
       expectedStreams: input.expectedStreams,
       coverageSlotMinutes: input.coverageSlotMinutes,
+      ...omitUndefined({ coverageEquipment: input.coverageEquipment }),
     });
     baselines = latestBaselineObservations(
       [...baselines, ...bucketObservations],
@@ -164,6 +169,7 @@ export function computeMetricSeries(input: SeriesInput): SeriesResult {
     statusCodes: input.statusCodes,
     expectedStreams: input.expectedStreams,
     coverageSlotMinutes: input.coverageSlotMinutes,
+    ...omitUndefined({ coverageEquipment: input.coverageEquipment }),
   });
   const periodValues = definition.computeMetrics(periodMeasures.values);
 
