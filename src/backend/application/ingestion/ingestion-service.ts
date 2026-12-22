@@ -672,6 +672,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       const { rejectedCount } = parsed;
       const observations = await selectChanged(parsed.observations);
+      // 順序: 連携キューへの投入 → 観測値の保存 → 取り込み済みの記録。どの段階で失敗しても、次回、再び取り込める
+      // （投入の失敗は、何も残さない。保存の失敗は、再投入になるが、重複は連携の受け手が吸収する。ADR-0016）
+      if (observations.length > 0) {
+        await deps.federation.enqueue({
+          targetType: 'OBSERVATION',
+          targetRef: `${source.sourceId}#${file.fileId}`,
+          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
+        });
+      }
       await repositories.observations.saveMany(observations);
       const savedCount = observations.filter((observation) =>
         isUsableQuality(observation.quality),
@@ -699,13 +708,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         result: 'SUCCESS',
         recordCount: savedCount,
       });
-      if (observations.length > 0) {
-        await deps.federation.enqueue({
-          targetType: 'OBSERVATION',
-          targetRef: `${source.sourceId}#${file.fileId}`,
-          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
-        });
-      }
       const savedByEquipment = new Map<EquipmentId, number>();
       for (const observation of observations) {
         savedByEquipment.set(
