@@ -3,6 +3,7 @@
  * パス・クエリ・応答のスキーマを1か所にまとめる。
  */
 
+import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { Category } from '@smart-farm/shared/constants/items';
 import type { ManualEntrySortKey, SortDirection } from '@smart-farm/shared/constants/sorting';
 import type { NotificationKind, ReadState } from '@smart-farm/shared/constants/status';
@@ -84,10 +85,15 @@ export interface NotificationListParams {
   readonly cursor?: string;
 }
 
-export function listNotifications(api: ApiClient, params: NotificationListParams) {
+export function listNotifications(
+  api: ApiClient,
+  params: NotificationListParams,
+  signal?: AbortSignal,
+) {
   return api.request('/notifications', {
     query: { ...params },
     schema: NotificationListResponseSchema,
+    ...omitUndefined({ signal }),
   });
 }
 
