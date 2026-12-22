@@ -285,6 +285,7 @@ export const MANAGEMENT_MESSAGES = {
       role: 'ロール',
       lastLoginAt: '最終ログイン',
       passwordChanged: 'パスワードの変更',
+      sessionRevocationFailed: 'セッションの失効の失敗',
       userIds: '閲覧できるユーザー',
       isEnabled: '自動取り込み（有効・無効）',
       protocol: 'プロトコル',
