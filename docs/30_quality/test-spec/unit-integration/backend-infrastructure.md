@@ -746,6 +746,11 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-store-and-logging-hardening-006 | ロガー | ネストした秘密情報（ヘッダーの authorization など）も、値をマスクする |
 | U-store-and-logging-hardening-007 | ロガー | 循環参照・BigInt・Error・Date・関数を含む値でも、例外を投げずに出力する |
 | U-store-and-logging-hardening-008 | ロガー | 深すぎる値は切り詰める。値の取得で例外を投げるプロパティがあっても、出力の失敗で呼び出し元を止めない |
+| U-store-and-logging-hardening-010 | ロガー | Web Push の購読の鍵・宛先・秘密鍵・JWT・セッションは、キー名の大文字小文字・区切りによらず、値をマスクする |
+| U-store-and-logging-hardening-011 | ロガー | monkey・author・clientKey など、秘密でないキー名は、誤ってマスクしない |
+| U-store-and-logging-hardening-012 | ロガー | フィールドが time・level・message を上書きしても、ログの値が保たれ、フィールドは fields に退避する |
+| U-store-and-logging-hardening-013 | ロガー | 子ロガーの固定の項目が予約キーと衝突しても、上書きしない |
+| U-store-and-logging-hardening-014 | ロガー | Buffer・Uint8Array・ArrayBuffer は、中身を展開せず、バイト数だけを出力する |
 
 U-store-and-logging-hardening-009 は、ファイルの権限（モード）を確かめるため、Windows では実行しない（`it.skipIf(process.platform === 'win32')`）。
 
