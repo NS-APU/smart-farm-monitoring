@@ -210,7 +210,7 @@ export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequestSche
 export const PushTestRequestSchema = z.object({ endpoint: PushEndpointSchema });
 export type PushTestRequest = z.infer<typeof PushTestRequestSchema>;
 
-/** GET /push-subscription の応答。 */
+/** POST /push-subscription/status の応答。 */
 export const PushStatusResponseSchema = z.object({
   /** サーバーが Web Push の配信を使える（公開鍵の設定がある）か。 */
   isAvailable: z.boolean(),

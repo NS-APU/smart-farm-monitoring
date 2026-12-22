@@ -375,7 +375,7 @@ describe('通知の設定・ログアウトでの印の扱い', () => {
     const storage = memoryStorage();
     vi.stubGlobal('caches', storage);
     await openPushSettings({
-      'GET /push-subscription': () => jsonResponse(STATUS),
+      'POST /push-subscription/status': () => jsonResponse(STATUS),
       'DELETE /push-subscription': () => noContent(),
     });
     storage.set(JSON.stringify({ oldEndpoint: OLD_ENDPOINT }));
@@ -390,7 +390,7 @@ describe('通知の設定・ログアウトでの印の扱い', () => {
     const storage = memoryStorage();
     vi.stubGlobal('caches', storage);
     await openPushSettings({
-      'GET /push-subscription': () => jsonResponse({ ...STATUS, isSubscribed: false }),
+      'POST /push-subscription/status': () => jsonResponse({ ...STATUS, isSubscribed: false }),
       'PUT /push-subscription': () => noContent(),
     });
     storage.set(JSON.stringify({ oldEndpoint: OLD_ENDPOINT }));

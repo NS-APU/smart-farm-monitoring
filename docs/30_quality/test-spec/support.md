@@ -221,7 +221,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `stubPush(page, options = {})` | `page.addInitScript` で、`navigatorOverride` があれば、`navigator` の `userAgent`・`platform`・`maxTouchPoints`（・`standalone`）を、getter の値に差し替える。続けて、`window.Notification` を `permission` の getter と `requestPermission`（`answer` を返す）を持つスタブへ差し替える。`supported` なら、`PushManager.prototype.subscribe`（localStorage の `e2e-push-endpoint` に endpoint を保存して、購読オブジェクトを返す）と `getSubscription`（保存があれば購読オブジェクト、なければ null）を差し替える。購読オブジェクトの `unsubscribe` は、保存を消して true を返す。`page.goto` の前に呼ぶ |
 | `deliveredPushes(request)` | `GET /dev/mocks/web-push/delivered` の `items`（`notificationId`・`subscriptionId`）。Web Push のダミーが配信した内容 |
 | `deliveredTestPushes(request)` | `GET /dev/mocks/web-push/test-delivered` の `items`（`subscriptionId`）。Web Push のダミーが、テスト通知として送った内容（通知の配信の記録には、含まれない） |
-| `pushStatus(request)` | `GET /push-subscription`（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
+| `pushStatus(request)` | `POST /push-subscription/status`（本文なし）（`isAvailable`・`publicKey`・`isSubscribed`・`isInvalidated`）。ログイン中の利用者の購読の状態 |
 
 ### viewpoint-scenarios.ts（観点の画面 UC-01〜04・21 の補助）
 

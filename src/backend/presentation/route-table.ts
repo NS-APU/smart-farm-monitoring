@@ -150,7 +150,12 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
     access: 'LOGIN',
     useCases: ['UC-22'],
   },
-  { method: 'GET', path: '/push-subscription', access: 'LOGIN', useCases: ['UC-23'] },
+  {
+    method: 'POST',
+    path: '/push-subscription/status',
+    access: 'LOGIN',
+    useCases: ['UC-23'],
+  },
   { method: 'PUT', path: '/push-subscription', access: 'LOGIN', useCases: ['UC-23'] },
   { method: 'DELETE', path: '/push-subscription', access: 'LOGIN', useCases: ['UC-23'] },
   { method: 'POST', path: '/push-subscription/test', access: 'LOGIN', useCases: ['UC-23'] },
