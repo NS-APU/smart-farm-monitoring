@@ -10,7 +10,8 @@ import { z } from 'zod';
 import { toUserId } from '../../../src/shared/schemas/common.ts';
 import { App } from '../../../src/frontend/app.tsx';
 import { withBaseRoutes } from '../../support/management-frontend.ts';
-import { ApiError, createApiClient } from '../../../src/frontend/api/client.ts';
+import { ApiError, createApiClient, type ApiClient } from '../../../src/frontend/api/client.ts';
+import { runIngestion, testFederation } from '../../../src/frontend/api/management-endpoints.ts';
 import { AuthProvider, useAuth } from '../../../src/frontend/auth/auth-context.tsx';
 import { ErrorBoundary } from '../../../src/frontend/components/error-boundary.tsx';
 import { POLLING_INTERVAL_MS, usePolling } from '../../../src/frontend/hooks/use-polling.ts';
@@ -66,7 +67,7 @@ describe('API クライアント: タイムアウト（V-060）', () => {
     vi.useRealTimers();
   });
 
-  it('応答がなければ、指定の時間のあとに、リクエストを中止し、通信エラー（NETWORK_ERROR）にする', async () => {
+  it('応答がなければ、指定の時間のあとに、リクエストを中止し、時間切れ（TIMEOUT）にする', async () => {
     vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     const fetchFn = vi.fn(
@@ -89,11 +90,128 @@ describe('API クライアント: タイムアウト（V-060）', () => {
     });
 
     const request = api.request('/items', { schema: ItemSchema });
-    const expectation = expect(request).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    const expectation = expect(request).rejects.toMatchObject({ code: 'TIMEOUT' });
     await vi.advanceTimersByTimeAsync(5000);
 
     await expectation;
     expect(signals[0]?.aborted).toBe(true);
+  });
+
+  /** ヘッダーは届くが、本文が止まる応答（`signal` は見ない）。 */
+  function stalledBodyFetch() {
+    return vi.fn(() =>
+      Promise.resolve(
+        new Response(new ReadableStream({ start: () => undefined }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+  }
+
+  it('応答のヘッダーが届いても、本文が止まれば、指定の時間のあとに、時間切れ（TIMEOUT）にする', async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+
+    const request = api.request('/items', { schema: ItemSchema });
+    const expectation = expect(request).rejects.toMatchObject({ status: 0, code: 'TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expectation;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('エラー応答の本文が止まっても、時間切れ（TIMEOUT）にする', async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(
+        new Response(new ReadableStream({ start: () => undefined }), { status: 500 }),
+      ),
+    );
+    const api = createApiClient({
+      fetchFn,
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+
+    const expectation = expect(api.command('/items', { method: 'POST' })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expectation;
+  });
+
+  it('時間切れは、通信エラー（NETWORK_ERROR）と文言が異なる', async () => {
+    vi.useFakeTimers();
+    const timeoutApi = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 1000,
+    });
+    const networkApi = createApiClient({
+      fetchFn: vi.fn().mockRejectedValue(new TypeError('fetch failed')),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 1000,
+    });
+
+    const timeout = timeoutApi.request('/items', { schema: ItemSchema }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    const network = await networkApi
+      .request('/items', { schema: ItemSchema })
+      .catch((e: unknown) => e);
+
+    expect(await timeout).toMatchObject({ code: 'TIMEOUT' });
+    expect(network).toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(((await timeout) as ApiError).message).not.toBe((network as ApiError).message);
+  });
+
+  it('要求ごとの timeoutMs は、クライアント全体の設定より優先し、指定のない要求は、全体の設定のままにする', async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+    let longSettled = false;
+    const long = api
+      .request('/items', { schema: ItemSchema, timeoutMs: 30_000 })
+      .catch((e: unknown) => {
+        longSettled = true;
+        return e;
+      });
+    const short = api.request('/items', { schema: ItemSchema }).catch((e: unknown) => e);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await short).toMatchObject({ code: 'TIMEOUT' });
+    expect(longSettled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await long).toMatchObject({ code: 'TIMEOUT' });
+  });
+
+  it('即時取得は 30 秒、連携の接続テストは 15 秒を、要求の待ち時間の上限として指定する', () => {
+    const timeouts: (number | undefined)[] = [];
+    const api = {
+      request: vi.fn((_path: string, options: { readonly timeoutMs?: number }) => {
+        timeouts.push(options.timeoutMs);
+        return new Promise(() => undefined);
+      }),
+    } as unknown as ApiClient;
+
+    void runIngestion(api, 'source-1');
+    void testFederation(api);
+
+    expect(timeouts).toEqual([30_000, 15_000]);
   });
 
   it('時間内に応答があれば、タイマーを解除する（中止しない）', async () => {
