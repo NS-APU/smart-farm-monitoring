@@ -109,6 +109,7 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `goToNotifications(page)` | 関数 | ヘッダーの、名前が「未読の通知」で始まるリンクをクリックする（通知の一覧は、メニューでなく、ヘッダーの通知のアイコンから開く） |
 | `showAllNotifications(page)` | 関数 | 通知の一覧で、「既読状態」を「すべて」（`ALL`）にし、URL が `readState=ALL` を含むことを確認する（既読状態の既定は「未読」のため、既読の通知を確かめるときに使う） |
 | `unreadBadge(page)`                                                                                | 関数     | ヘッダーの未読件数（`data-testid="unread-count"`）                                                                                                                                                                                                                                                  |
+| `unreadBadgeCount(page)` | 関数 | ヘッダーの未読件数を数で返す。件数が分かる（バッジが「—」でなくなる）まで待つ |
 | `confirmDialog(page, confirmLabel)`                                                                | 関数     | 確認ダイアログ（`confirm-dialog`）が表示されることを確認し、名前が `confirmLabel` に完全一致するボタンを押し、ダイアログが消えることを確認する                                                                                                                                                      |
 | `jstInput(iso)`                                                                                    | 関数     | ISO 日時を、日本時間の `datetime-local` の入力値（`YYYY-MM-DDTHH:mm`）へ変換する                                                                                                                                                                                                                    |
 
