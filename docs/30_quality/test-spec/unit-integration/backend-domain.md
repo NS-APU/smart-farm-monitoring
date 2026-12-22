@@ -553,6 +553,10 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 | U-measures-083 | 集計から求めた操作エラー率は、合計どうしの比（平均どうしにしない） | 前提: エラー数 1・2・3、ステップ数 4・6・8。期待: `operationStepCount` 6、`operationErrorRatePercent` 約 33.3、`operationErrorCount` 6 |
 | U-measures-084 | 操作ステップ数が 0 回の入力だけなら、操作エラー率は 0%（例外） | 前提: ステップ数 0・0、エラー数 0。期待: `operationErrorRatePercent` 0 |
 | U-measures-085 | 短期も、同じ平均（最新の 1 件ではない） | 前提: 短期、ステップ数 2・4。期待: `operationStepCount` 3 |
+| U-measures-086 | 平均が割り切れないときは、小数のまま持ち、合計は整数のまま | 前提: 操作ステップ数 4・5・8。期待: `operationStepCount` 約 5.666667、`operationStepCountSum` 17 |
+| U-measures-087 | 平均がちょうど 5.0 回（4・6）になる境界では、平均が 5 で、注意の開始値に達する | 前提: 操作ステップ数 4・6。期待: `computeMetrics` の `operationStepCount` 5 |
+| U-measures-088 | 数値でない値の入力は、平均にも合計にも含めない | 前提: 操作ステップ数 4・'abc'・8。期待: `operationStepCount` 6、`operationStepCountSum` 12 |
+| U-measures-089 | 数値の入力が 1 件もない（文字列だけ）なら、平均も合計も含めない | 前提: 操作ステップ数 'abc' の 1 件。期待: `operationStepCount`・`operationStepCountSum` を持たない |
 
 ## `tests/unit/backend/domain/ngsi-ld-mapping.test.ts`
 
@@ -579,13 +583,14 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 | U-ngsi-ld-mapping-011 | 観測値 → エンティティ | 遅延（LATE）の観測値は、送る |
 | U-ngsi-ld-mapping-012 | 観測値 → エンティティ | 設備の種別が分からないときは、refEquipment・refDevice を付けない |
 | U-ngsi-ld-mapping-013 | 評価 → ViewpointEvaluation | 設備×観点のエンティティにし、ステータス・診断・推奨アクション・指標（数値の属性。欠損の指標は送らない）・refEquipment を持たせる |
-| U-ngsi-ld-mapping-014 | 評価 → ViewpointEvaluation | 内容が正しくない評価は、送らない（空の配列） |
-| U-ngsi-ld-mapping-015 | 設備 → 設備のエンティティ（D-35: 名前・ID） | ハウスは Greenhouse、ロボットは HarvestRobot、センサーは EnvironmentSensor にし、名前を持たせる。ロボット・センサーは、親のハウスへの関連（refGreenhouse）も持つ |
-| U-ngsi-ld-mapping-016 | 設備 → 設備のエンティティ（D-35: 名前・ID） | データ上の識別子・取得間隔・ファイルパスなど、名前・ID・親以外は、送らない |
-| U-ngsi-ld-mapping-017 | 設備 → 設備のエンティティ（D-35: 名前・ID） | 内容が正しくない設備（〈…〉）は、送らない |
-| U-ngsi-ld-mapping-018 | 要求の分け方（requestsOf） | 同じエンティティの複数の時刻は、古い順に、別の要求にする（同じ要求に、同じエンティティは 1 つだけ） |
-| U-ngsi-ld-mapping-019 | 要求の分け方（requestsOf） | 1 回の要求のエンティティは、上限（100）まで。超えたら、複数の要求に分ける |
-| U-ngsi-ld-mapping-020 | 要求の分け方（requestsOf） | 断片がなければ、要求もない |
+| U-ngsi-ld-mapping-014 | 評価 → ViewpointEvaluation | 操作性の 1 作業あたりの指標（操作ステップ数・操作時間）に、単位の unitCode（回/作業 = C62・分/作業 = MIN）を付ける。操作エラー率は P1 |
+| U-ngsi-ld-mapping-015 | 評価 → ViewpointEvaluation | 内容が正しくない評価は、送らない（空の配列） |
+| U-ngsi-ld-mapping-016 | 設備 → 設備のエンティティ（D-35: 名前・ID） | ハウスは Greenhouse、ロボットは HarvestRobot、センサーは EnvironmentSensor にし、名前を持たせる。ロボット・センサーは、親のハウスへの関連（refGreenhouse）も持つ |
+| U-ngsi-ld-mapping-017 | 設備 → 設備のエンティティ（D-35: 名前・ID） | データ上の識別子・取得間隔・ファイルパスなど、名前・ID・親以外は、送らない |
+| U-ngsi-ld-mapping-018 | 設備 → 設備のエンティティ（D-35: 名前・ID） | 内容が正しくない設備（〈…〉）は、送らない |
+| U-ngsi-ld-mapping-019 | 要求の分け方（requestsOf） | 同じエンティティの複数の時刻は、古い順に、別の要求にする（同じ要求に、同じエンティティは 1 つだけ） |
+| U-ngsi-ld-mapping-020 | 要求の分け方（requestsOf） | 1 回の要求のエンティティは、上限（100）まで。超えたら、複数の要求に分ける |
+| U-ngsi-ld-mapping-021 | 要求の分け方（requestsOf） | 断片がなければ、要求もない |
 
 ## `tests/unit/backend/domain/notification-delivery.test.ts`
 
@@ -920,7 +925,7 @@ UC-01〜UC-04・UC-19・UC-21（観点の定義は、評価・ダッシュボー
 - 評価エンジンの純粋関数（DB・時計・API を使わない）を、観点ごとの判断基準の既定値で検証する単体テスト。テストコンテキストやスタブは使わない。
 - 共通の準備: ヘルパー `evaluate(viewpointId, values, status, horizon)` が `evaluateHorizon({ definition: getViewpointDefinition(viewpointId), measures: { values, status }, criteria: getDefaultCriteria(viewpointId), horizon })` を呼ぶ（`horizon` を省略すると、長期〔「期間の評価」〕。ステータスコードは、短期〔「現在」〕の評価だけで判定に使う。ADR-0029）。ステータスコードの入力には、定数 `NORMAL_STATUS`（HARVESTING・収穫中・NORMAL）、`CAUTION_STATUS`（STOPPED・停止中・CAUTION）、`ERROR_STATUS`（FALLEN・転倒（姿勢異常）・ERROR）を使う。
 - 「観点ごとの評価」の 001〜068 は、`CASES` の配列（名称・観点・入力値・ステータス・期間〔省略は長期〕・期待するステータス）を `it.each` で展開したもの。各ケースは、入力値のうち `undefined` のものをキーごと取り除いて（未取得を表す）`evaluate` を呼び、`result.status` が期待値に一致することだけを検証する。ステータスコードを使うケース（収穫速度）は、短期（「現在」）を指定する。収穫速度の長期（「期間の評価」）・メンテナンス性・耐久性は、ステータスが異常・注意でも、ステータスが未取得でも、ほかの値だけで判定する（ステータスの値は、判定に影響しない）。
-- 入力値の基準（定数）: 収穫精度 `ACCURACY_BASE`（収穫数100・果実損傷5・誤収穫5・取り残し5）、収穫速度 `SPEED_BASE`（収穫稼働時間1・走行停止時間0.04・収穫数100）、操作性 `OPERABILITY_BASE`（操作時間9分・操作ステップ数4・操作エラー数0）、メンテナンス性 `MAINTAINABILITY_BASE`（故障回数2・復旧時間0分）、コスト効率 `COST_BASE`（収穫数120・収穫稼働時間1・稼働時間2・故障0・復旧0分・損傷0・誤収穫0・ロボットコスト25円/時間・人件費25円/時間・メンテナンス費0・電気代0）、安全性 `SAFETY_BASE`（緊急停止0・ヒヤリハット0・稼働時間100）、耐久性 `DURABILITY_BASE`（稼働時間1000・故障1・復旧60分）、満足度 `SATISFACTION_BASE`（9観点のスコアがすべて4）。
+- 入力値の基準（定数）: 収穫精度 `ACCURACY_BASE`（収穫数100・果実損傷5・誤収穫5・取り残し5）、収穫速度 `SPEED_BASE`（収穫稼働時間1・走行停止時間0.04・収穫数100）、操作性 `OPERABILITY_BASE`（操作時間9分・操作ステップ数4・操作ステップ数の合計 `operationStepCountSum` 4・操作エラー数0。ステップ数は 1 作業あたりの平均、合計は期間内の合計で、1 件の入力なら同じ値）、メンテナンス性 `MAINTAINABILITY_BASE`（故障回数2・復旧時間0分）、コスト効率 `COST_BASE`（収穫数120・収穫稼働時間1・稼働時間2・故障0・復旧0分・損傷0・誤収穫0・ロボットコスト25円/時間・人件費25円/時間・メンテナンス費0・電気代0）、安全性 `SAFETY_BASE`（緊急停止0・ヒヤリハット0・稼働時間100）、耐久性 `DURABILITY_BASE`（稼働時間1000・故障1・復旧60分）、満足度 `SATISFACTION_BASE`（9観点のスコアがすべて4）。
 - 判断基準の既定値（`default-criteria.ts`）: 収穫精度は可販果率・認識精度とも注意が90%未満・異常が80%未満。収穫速度は走行停止率が5%以上で注意・10%以上で異常、平均処理時間が60秒以上で注意・120秒以上で異常。環境適応性は温度（異常下限0・正常10〜25・異常上限35）、湿度（30・40〜80・90）、照度（10000・20000〜40000・50000）、CO2（200・800〜1000・3000）。操作性は操作ステップ数5・10、操作時間10分・30分、操作エラー率10%・30%（以上で注意・異常）。メンテナンス性は MTTR が4時間以上で注意・8時間以上で異常。コスト効率は可販果率・平均処理時間・稼働率（経済生産性は判断基準に含まない）。安全性は緊急停止頻度1・5、ヒヤリハット頻度5・20（回/100稼働時間。以上で注意・異常）。データ活用度合いは連携率90%未満で注意・70%未満で異常。耐久性は MTBF 500時間未満で注意・100時間未満で異常、稼働率95%・90%。満足度は総合満足度4.0未満で注意・3.0未満で異常。
 - 「メトリクスの算出」「診断メッセージと推奨アクション」は、個別に入力を作り、`result.metrics`・`result.statusDetail`・`result.diagnosticMessage`・`result.recommendedAction` を確認する。
 
