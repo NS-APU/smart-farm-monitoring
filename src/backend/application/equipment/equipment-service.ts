@@ -22,6 +22,7 @@ import type {
 } from '@smart-farm/shared/schemas/equipment';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
+import { byCreation } from '../../domain/equipment-order.ts';
 import { equipmentFederationPayload } from '../../domain/federation-payload.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import type { FederationService } from '../federation/federation-service.ts';
@@ -80,13 +81,6 @@ export interface EquipmentServiceDeps {
   readonly evaluationOnWrite: EvaluationOnWrite;
   readonly clock: ClockPort;
   readonly logger: Logger;
-}
-
-function byCreation(left: Equipment, right: Equipment): number {
-  return (
-    left.createdAt.localeCompare(right.createdAt) ||
-    left.equipmentId.localeCompare(right.equipmentId)
-  );
 }
 
 export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentService {

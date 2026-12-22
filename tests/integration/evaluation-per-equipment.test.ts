@@ -714,3 +714,75 @@ describe('データ連携率のスロットは、設備ごとの基準', () => {
     });
   });
 });
+
+describe('同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない）', () => {
+  const EARLY_ID = toEquipmentId('SENSOR-Z-EARLY');
+  const LATE_ID = toEquipmentId('SENSOR-A-LATE');
+  const EARLY_NAME = 'テストセンサー先に登録';
+  const LATE_NAME = 'テストセンサー後に登録';
+
+  /** ID の昇順（A が先）と、作成日時順（Z が先）を食い違わせる。登録も、作成日時の遅い設備が先。 */
+  async function setupTie() {
+    const context = await createTestContext();
+    const [facility, , sensor] = equipmentSet();
+    if (facility === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const repository = context.container.repositories.equipment;
+    await repository.save(facility);
+    await repository.save({
+      ...sensor,
+      equipmentId: LATE_ID,
+      name: LATE_NAME,
+      externalId: 'SENSOR-SAMPLE-LATE',
+      createdAt: '2026-09-02T00:00:00.000Z',
+    });
+    await repository.save({
+      ...sensor,
+      equipmentId: EARLY_ID,
+      name: EARLY_NAME,
+      externalId: 'SENSOR-SAMPLE-EARLY',
+      createdAt: '2026-09-01T00:00:00.000Z',
+    });
+    return context;
+  }
+
+  it('どちらも「注意」（30℃・31℃）のとき、ハウスの結果は、作成日時が早いセンサーの値と名前', async () => {
+    const context = await setupTie();
+    await context.container.repositories.observations.saveMany([
+      temperature(LATE_ID, 31, 60),
+      temperature(EARLY_ID, 30, 61),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'environmentalAdaptability');
+    expect(house).toMatchObject({
+      status: 'CAUTION',
+      metrics: { temperatureCelsius: 30 },
+      worstEquipmentName: EARLY_NAME,
+    });
+    expect(house?.diagnosticMessage).toContain(`（${EARLY_NAME}）`);
+  });
+
+  it('作成日時が同じなら、ID の昇順で先頭のセンサー', async () => {
+    const context = await createTestContext();
+    const [facility, , sensor] = equipmentSet();
+    if (facility === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const repository = context.container.repositories.equipment;
+    await repository.save(facility);
+    await repository.save({ ...sensor, equipmentId: EARLY_ID, name: EARLY_NAME });
+    await repository.save({ ...sensor, equipmentId: LATE_ID, name: LATE_NAME });
+    await context.container.repositories.observations.saveMany([
+      temperature(EARLY_ID, 30, 61),
+      temperature(LATE_ID, 31, 60),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'environmentalAdaptability');
+    expect(house?.worstEquipmentName).toBe(LATE_NAME);
+  });
+});

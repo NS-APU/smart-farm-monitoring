@@ -1212,6 +1212,36 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
       expect(worstOf(-1)).toEqual([true, false, false]);
     });
 
+    it('同じ悪さのときは、作成日時が早い設備の系列を採る（ID の昇順や、一覧の順ではない）', async () => {
+      const context = await setup();
+      const sensorOf = (id: string, name: string, createdAt: string) => ({
+        equipmentId: toEquipmentId(id),
+        equipmentType: 'SENSOR' as const,
+        name,
+        facilityId: FACILITY_ID,
+        externalId: `${id}-EXTERNAL`,
+        isDeleted: false,
+        createdAt,
+      });
+      const late = sensorOf('SENSOR-A-LATE', 'テストセンサー後', '2026-09-02T00:00:00.000Z');
+      const early = sensorOf('SENSOR-Z-EARLY', 'テストセンサー先', '2026-09-01T00:00:00.000Z');
+      // 作成日時の遅い設備を先に登録する（ID の昇順では A が先、作成日時順では Z が先）
+      await context.container.repositories.equipment.save(late);
+      await context.container.repositories.equipment.save(early);
+      await seed(context, [
+        ...environmentOf(late.equipmentId, 31),
+        ...environmentOf(early.equipmentId, 30),
+      ]);
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points.at(-1)?.value).toBe(30);
+      expect(temperature?.average).toBe(30);
+      const worst = temperature?.equipmentSeries.find((item) => item.isWorstOfPeriod);
+      expect(worst?.equipmentId).toBe(early.equipmentId);
+    });
+
     it('一方が「不明」（データなし）の区間は、判定できる設備の値を採る', async () => {
       const context = await setup();
       await addSecondSensor(context);
