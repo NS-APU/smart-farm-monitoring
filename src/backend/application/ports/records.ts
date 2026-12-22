@@ -40,6 +40,8 @@ export type UserRecord = z.infer<typeof UserRecordSchema>;
 export const FacilityAccessRecordSchema = z.object({
   facilityId: EquipmentIdSchema,
   userIds: z.array(UserIdSchema),
+  /** 更新の版（同時の更新の検出に使う）。ない記録は、版 0 として扱う。 */
+  version: z.number().int().nonnegative().optional(),
 });
 export type FacilityAccessRecord = z.infer<typeof FacilityAccessRecordSchema>;
 

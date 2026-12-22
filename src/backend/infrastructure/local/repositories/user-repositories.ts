@@ -1,5 +1,6 @@
 /** ユーザーと Web Push の購読の Repository（ローカル実装）。 */
 
+import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import {
   FacilityAccessRecordSchema,
   PushSubscriptionRecordSchema,
@@ -39,6 +40,14 @@ export function createFacilityAccessRepository(store: LocalStore): FacilityAcces
         access.values().sort((left, right) => left.facilityId.localeCompare(right.facilityId)),
       ),
     save: saverOf(access),
+    // 同期の 1 ブロック（await を挟まない）で、確認と書き込みを行う。同時の呼び出しでも、片方だけが成功する
+    saveIf(record, expectedVersion) {
+      if ((access.get(record.facilityId)?.version ?? 0) !== expectedVersion) {
+        return Promise.reject(new ConcurrencyConflictError());
+      }
+      access.put({ ...record, version: expectedVersion + 1 });
+      return Promise.resolve();
+    },
     delete: deleterOf(access),
   };
 }

@@ -96,8 +96,16 @@ export interface UnregisteredStatusCodeRepository {
 /** 判断基準の変更後の値（既定値はコードで持つため、変更がない観点は持たない）。 */
 export interface CriteriaRepository {
   get(viewpointId: ViewpointId): Promise<ViewpointCriteria | undefined>;
+  /** 同じ観点は上書きする（版を確かめない）。 */
   save(criteria: ViewpointCriteria): Promise<void>;
+  /**
+   * 保存済みの版（`version`）が `expectedVersion` のときだけ保存する。`undefined` は「保存済みの記録がない」ことを期待する。
+   * 条件に合わなければ、ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(criteria: ViewpointCriteria, expectedVersion: string | undefined): Promise<void>;
   delete(viewpointId: ViewpointId): Promise<void>;
+  /** 保存済みの版が `expectedVersion` のときだけ削除する（`undefined` は、記録がないことを期待し、何もしない）。合わなければ ConcurrencyConflictError。 */
+  deleteIf(viewpointId: ViewpointId, expectedVersion: string | undefined): Promise<void>;
 }
 
 export interface ObservationFilter {
@@ -455,8 +463,13 @@ export interface UserRepository {
 export interface FacilityAccessRepository {
   list(): Promise<FacilityAccessRecord[]>;
   get(facilityId: EquipmentId): Promise<FacilityAccessRecord | undefined>;
-  /** 同じハウスは上書きする。 */
+  /** 同じハウスは上書きする（版を確かめない）。 */
   save(record: FacilityAccessRecord): Promise<void>;
+  /**
+   * 保存済みの版（ない記録は 0。記録がないときも 0）が `expectedVersion` のときだけ保存し、版を `expectedVersion + 1` にする
+   * （`record.version` は無視する）。合わなければ ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(record: FacilityAccessRecord, expectedVersion: number): Promise<void>;
   delete(facilityId: EquipmentId): Promise<void>;
 }
 

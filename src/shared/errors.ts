@@ -59,6 +59,17 @@ export function validationError(fields: readonly FieldError[]): AppError {
   return new AppError('VALIDATION_ERROR', VALIDATION_ERROR_MESSAGE, { fields });
 }
 
+/** 他の管理者が先に変更したとき（版の条件に合わない）のメッセージ。画面にも、そのまま示す。 */
+export const CONCURRENCY_CONFLICT_MESSAGE = '他の管理者が変更しました。読み込み直してください。';
+
+/** 同時の更新の競合（409。CONFLICT）。読んだあとに、ほかの更新が入り、版の条件に合わなかった。 */
+export class ConcurrencyConflictError extends AppError {
+  constructor(options: AppErrorOptions = {}) {
+    super('CONFLICT', CONCURRENCY_CONFLICT_MESSAGE, options);
+    this.name = 'ConcurrencyConflictError';
+  }
+}
+
 /** 登録済みの値との重複（CONFLICT）。メッセージは、全体と項目の両方に同じ文を使う。 */
 export function conflictError(fieldName: string, message: string): AppError {
   return new AppError('CONFLICT', message, { fields: [{ name: fieldName, message }] });
