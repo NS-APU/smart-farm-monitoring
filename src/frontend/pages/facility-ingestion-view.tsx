@@ -16,7 +16,7 @@ import {
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { ReloadButton } from '../components/reload-button.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
@@ -35,30 +35,6 @@ const LOG_PAGE_SIZE = 10;
 function ResultLabel(props: { readonly result: string; readonly label: string }): ReactNode {
   return (
     <span className={`log-result log-result-${props.result.toLowerCase()}`}>{props.label}</span>
-  );
-}
-
-function PagerOf(props: {
-  readonly paging: CursorPaging;
-  readonly nextCursor: string | null;
-  /** このページの件数（表示範囲「21〜30 件目」に使う）。 */
-  readonly itemCount: number;
-}): ReactNode {
-  const { paging, nextCursor } = props;
-  return (
-    <Pager
-      pageNumber={paging.pageNumber}
-      hasPrevious={paging.hasPrevious}
-      hasNext={nextCursor !== null}
-      onPrevious={paging.goPrevious}
-      onNext={() => {
-        if (nextCursor !== null) {
-          paging.goNext(nextCursor);
-        }
-      }}
-      pageSize={LOG_PAGE_SIZE}
-      itemCount={props.itemCount}
-    />
   );
 }
 
@@ -113,7 +89,12 @@ function IngestionTable(props: {
           </tbody>
         </table>
       </ListTableFrame>
-      <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
+      <PagedFooter
+        paging={paging}
+        nextCursor={data.nextCursor}
+        pageSize={LOG_PAGE_SIZE}
+        itemCount={data.items.length}
+      />
     </>
   );
 }
@@ -170,7 +151,12 @@ function FederationTable(props: {
           </tbody>
         </table>
       </ListTableFrame>
-      <PagerOf paging={paging} nextCursor={data.nextCursor} itemCount={data.items.length} />
+      <PagedFooter
+        paging={paging}
+        nextCursor={data.nextCursor}
+        pageSize={LOG_PAGE_SIZE}
+        itemCount={data.items.length}
+      />
     </>
   );
 }

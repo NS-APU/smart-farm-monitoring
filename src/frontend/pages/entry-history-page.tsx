@@ -23,7 +23,8 @@ import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { AuditValue } from '../components/audit-value.tsx';
 import { Icon } from '../components/icon.tsx';
-import { Pager, PermissionNotice } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
+import { PermissionNotice } from '../components/form-controls.tsx';
 import { formatDateTimeJst, formatDateTimeMinutesJst } from '../components/format.ts';
 import { jstDateToIso } from '../components/jst.ts';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
@@ -291,16 +292,9 @@ export function EntryHistoryPage(): ReactNode {
             <tbody>{data.items.map(row)}</tbody>
           </table>
         </ListTableFrame>
-        <Pager
-          pageNumber={paging.pageNumber}
-          hasPrevious={paging.hasPrevious}
-          hasNext={data.nextCursor !== null}
-          onPrevious={paging.goPrevious}
-          onNext={() => {
-            if (data.nextCursor !== null) {
-              paging.goNext(data.nextCursor);
-            }
-          }}
+        <PagedFooter
+          paging={paging}
+          nextCursor={data.nextCursor}
           pageSize={PAGE_SIZE}
           itemCount={data.items.length}
         />

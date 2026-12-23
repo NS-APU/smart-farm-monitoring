@@ -14,7 +14,7 @@ import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { listIngestionLogs, getIngestionSettings } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { ReloadButton } from '../components/reload-button.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
@@ -165,16 +165,9 @@ function LogTable(props: {
           </tbody>
         </table>
       </ListTableFrame>
-      <Pager
-        pageNumber={paging.pageNumber}
-        hasPrevious={paging.hasPrevious}
-        hasNext={data.nextCursor !== null}
-        onPrevious={paging.goPrevious}
-        onNext={() => {
-          if (data.nextCursor !== null) {
-            paging.goNext(data.nextCursor);
-          }
-        }}
+      <PagedFooter
+        paging={paging}
+        nextCursor={data.nextCursor}
         pageSize={LOG_PAGE_SIZE}
         itemCount={data.items.length}
       />
