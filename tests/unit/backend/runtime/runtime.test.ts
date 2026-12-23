@@ -3,13 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { toUserId } from '@smart-farm/shared/schemas/common';
+import { createFederationConnectionStore } from '../../../../src/backend/application/federation/federation-connection-store.ts';
 import { NULL_LOGGER } from '../../../../src/backend/application/ports/logger-port.ts';
+import { DEFAULT_APP_SETTINGS } from '../../../../src/backend/application/settings.ts';
+import type { NgsiLdRequest } from '../../../../src/backend/infrastructure/http/ngsi-ld-http-transport.ts';
 import { createControllableClock } from '../../../../src/backend/infrastructure/local/clocks.ts';
 import { createSequentialIdGenerator } from '../../../../src/backend/infrastructure/local/ids.ts';
 import { ConfigError, parseConfig } from '../../../../src/backend/runtime/config.ts';
 import { createContainer } from '../../../../src/backend/runtime/container.ts';
 import { createLambdaHandler } from '../../../../src/backend/runtime/lambda.ts';
 import { startNodeServer } from '../../../../src/backend/runtime/node-server.ts';
+import { equipmentSet } from '../../../support/builders.ts';
 import { TEST_NOW, TEST_USER } from '../../../support/test-constants.ts';
 
 const ENV = {
@@ -200,6 +204,38 @@ describe('組み立て（コンポジションルート）', () => {
 
     expect(container.config.mode).toBe('test');
     expect(container.scheduler).toBeDefined();
+  });
+
+  it('農業情報基盤への送信のタイムアウトは、上書きした動作設定（federation.ioTimeoutMs）に従う', async () => {
+    const requests: NgsiLdRequest[] = [];
+    const container = createContainer(parseConfig({ ...ENV, FEDERATION_MODE: 'ngsi-ld' }), {
+      logger: NULL_LOGGER,
+      federationTransport: (request) => {
+        requests.push(request);
+        return Promise.resolve({ status: 204, body: '' });
+      },
+      settings: { federation: { ...DEFAULT_APP_SETTINGS.federation, ioTimeoutMs: 1_234 } },
+    });
+    await container.initialize();
+    for (const equipment of equipmentSet()) {
+      await container.repositories.equipment.save(equipment);
+    }
+    const store = createFederationConnectionStore({
+      settings: container.repositories.settings,
+      secrets: container.secrets,
+    });
+    await store.saveEndpoint('https://platform.example.test/api/orion/ngsi-ld/v1');
+    await store.saveSettings({
+      tenant: 'smart_farm_monitoring',
+      contextUrl: 'https://example.test/context.jsonld',
+      enabled: true,
+    });
+    await container.federationService.enqueueAllEquipment();
+
+    await container.federationService.runPending();
+
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.map((request) => request.timeoutMs)).toEqual(requests.map(() => 1_234));
   });
 });
 
