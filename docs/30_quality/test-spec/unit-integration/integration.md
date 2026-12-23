@@ -226,18 +226,18 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 
 #### 通知（UC-05, UC-22）
 
-共通の前提（`withNotifications`）: 設備 3 件、センサーの temperatureCelsius = 30（TEST_NOW の 1 分前）を保存し、evaluateAll('TEST')。これで、通知が 3 件できる（環境適応性のハウスとセンサー、データ活用度合いのハウス。evaluation-notification.test.ts の I-evaluation-notification-007 参照）。
+共通の前提（`withNotifications`）: 設備 3 件、「期間の評価」を正常に保つ過去の観測（センサーの temperatureCelsius = 20 を 10 件、TEST_NOW の 48〜57 時間前。「現在」の窓の外）と、センサーの temperatureCelsius = 30（TEST_NOW の 1 分前）を保存し、evaluateAll('DEV')。これで、通知が 2 件できる（環境適応性のセンサーの「現在」、データ活用度合いのハウス。ADR-0033。evaluation-notification.test.ts の I-evaluation-notification-007 参照）。
 
 | ID        | テスト名                                                       | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                          |
 | --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-api-107 | 通知を新しい順に一覧し、未読の件数を返す                       | 操作: GET /notifications、GET /notifications/unread-count。期待: 一覧が NotificationListResponseSchema に適合し、items が 3 件、すべて readState が UNREAD。先頭の kind が STATUS_CHANGE。先頭に dedupKey の項目がない。未読件数が `{unreadCount: 3}`                                                                     |
-| I-api-108 | 種別・既読／未読で絞り込め、ページ分割できる                   | 操作: GET /notifications?limit=2、その nextCursor を cursor に付けて ?limit=2&cursor=...、?kind=INGESTION_FAILURE、?readState=UNREAD。期待: 1 ページ目 2 件で nextCursor が null でない。2 ページ目 1 件で nextCursor が null。kind=INGESTION_FAILURE の items が空。readState=UNREAD の items が 3 件                    |
+| I-api-107 | 通知を新しい順に一覧し、未読の件数を返す                       | 操作: GET /notifications、GET /notifications/unread-count。期待: 一覧が NotificationListResponseSchema に適合し、items が 2 件、すべて readState が UNREAD。先頭の kind が STATUS_CHANGE。先頭に dedupKey の項目がない。未読件数が `{unreadCount: 2}` |
+| I-api-108 | 種別・既読／未読で絞り込め、ページ分割できる                   | 操作: GET /notifications?limit=1、その nextCursor を cursor に付けて ?limit=1&cursor=...、?kind=INGESTION_FAILURE、?readState=UNREAD。期待: 1 ページ目 1 件で nextCursor が null でない。2 ページ目 1 件で nextCursor が null。kind=INGESTION_FAILURE の items が空。readState=UNREAD の items が 2 件 |
 | I-api-109 | 一覧のクエリが不正（limit=0）なら 400                          | 操作: GET /notifications?limit=0（最小値 1 の下）。期待: 400                                                                                                                                                                                                                                                              |
 | I-api-110 | 一覧のクエリが不正（limit=101）なら 400                        | 操作: GET /notifications?limit=101（最大値 100 の上）。期待: 400                                                                                                                                                                                                                                                          |
 | I-api-111 | 一覧のクエリが不正（kind=OTHER）なら 400                       | 操作: GET /notifications?kind=OTHER（種別の許容値外）。期待: 400                                                                                                                                                                                                                                                          |
 | I-api-112 | 一覧のクエリが不正（readState=SEEN）なら 400                   | 操作: GET /notifications?readState=SEEN（許容値外）。期待: 400                                                                                                                                                                                                                                                            |
 | I-api-113 | 一覧のクエリが不正（cursor=%21%21）なら 400                    | 操作: GET /notifications?cursor=%21%21（`!!`。カーソルとして不正）。期待: 400                                                                                                                                                                                                                                             |
-| I-api-114 | 個別に既読にでき、未読の件数に反映される。存在しない通知は 404 | 操作: 一覧の先頭の通知を POST /notifications/{id}/read、存在しない `none` を POST /notifications/none/read、その後 GET /notifications/unread-count、GET /notifications?readState=READ。期待: 既読にした応答が 204、存在しない通知が 404、未読件数が `{unreadCount: 2}`、既読の一覧の notificationId が既読にした 1 件のみ |
+| I-api-114 | 個別に既読にでき、未読の件数に反映される。存在しない通知は 404 | 操作: 一覧の先頭の通知を POST /notifications/{id}/read、存在しない `none` を POST /notifications/none/read、その後 GET /notifications/unread-count、GET /notifications?readState=READ。期待: 既読にした応答が 204、存在しない通知が 404、未読件数が `{unreadCount: 1}`、既読の一覧の notificationId が既読にした 1 件のみ |
 | I-api-116 | 一括の既読の本文が不正なら 400                                 | 操作: POST /notifications/read-all に、本文 `{kind: 'OTHER'}`、本文が JSON でない `x`（認証つき）、本文 `{readState: 'UNREAD'}`。期待: `{kind: 'OTHER'}` が 400、JSON でない本文が 400、`{readState: 'UNREAD'}` は 204                                                                                                    |
 
 #### 開発用 API（ローカル・テストのみ）
@@ -829,7 +829,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 
 ### 概要
 
-設備のデータの削除（D-28）に使う、Repository の削除用のメソッドの契約テスト。 実装（メモリ・ファイル永続化・DynamoDB）ごとに、同じ振る舞いを確かめる。削除は、対象の設備のデータだけに作用し、 残すもの（取り込みログ・通知・設備の変更履歴など）と、ほかの設備のデータは、残る。
+設備のデータの削除（D-28）に使う、Repository の削除用のメソッドの契約テスト。 実装（メモリ・ファイル永続化・DynamoDB）ごとに、同じ振る舞いを確かめる。削除は、対象の設備のデータだけに作用し、 残すもの（取り込みログ・通知・設備の変更履歴など）と、ほかの設備のデータは、残る。 評価結果の削除（I-equipment-data-purge-contract-006）は、「現在」を持つ観点の、評価の種類（「現在」・「期間の評価」）ごとのステータスの変化（最後の変化・履歴。ADR-0033）も、対象に含む。
 
 ### 詳細を持たないテスト
 
@@ -979,7 +979,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 
 ### 対象のコード
 
-- `src/backend/application/evaluation/evaluation-service.ts`（評価の実行 JB-02。設備ごと・観点ごと・視点（短期・長期）ごとに評価して保存し、状態の変化の記録・通知・連携キューへの追加を行う）
+- `src/backend/application/evaluation/evaluation-service.ts`（評価の実行 JB-02。設備ごと・観点ごと・視点（短期・長期）ごとに評価して保存し、状態の変化の記録・通知・連携キューへの追加を行う。「現在」を持つ観点（収穫速度・環境適応性）は、「現在」と「期間の評価」ごとにも状態の変化を記録し、通知は、それぞれで判定する（ADR-0033）。最終ステータスの状態の変化は、連携・評価の推移に使う）
 - `src/backend/application/evaluation/criteria-service.ts`、`src/shared/constants/default-criteria.ts`（既定の判断基準）、`src/backend/domain/evaluation/`（messages.ts・engine.ts ほか。判断基準による判定、診断メッセージ・推奨アクション）
 - `src/backend/application/notification/notification-service.ts`、`src/backend/domain/notification-rules.ts`（通知の作成と重複の抑制、一覧・既読、Web Push の配信と再送 JB-04）
 - `src/backend/application/federation/federation-service.ts`（農業情報基盤との連携 JB-03。連携キューの送信、保留・失敗・再試行の間隔）
@@ -995,7 +995,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 
 - `createTestContext`（`tests/support/test-context.ts`）で、`APP_MODE=test`・`PERSISTENCE=memory` のコンテナを作る。時計は `TEST_NOW`（2026-10-09T03:00:00Z。日本時間 12:00）に固定した制御可能な時計（`context.clock.advance` で進める）、識別子は連番、ログは出さない。
 - `setup` で、3設備（`equipmentSet`）を保存する。ハウス `HOUSE-T1`（テストハウス）、ロボット `ROBOT-T1`（テストロボット）、センサー `SENSOR-T1`（テストセンサー）。ロボット・センサーは、ハウスの配下。
-- 観測値は、`observation`（`tests/support/builders.ts`）で作る合成データ。多くのテストは、センサーの `temperatureCelsius`（温度）を、TEST_NOW の1時間前などの時刻で1件だけ保存する（`temperature(値, 観測時刻)`）。一部は `generateAutoObservations`（15分間隔の合成データ。seed 1）・`generateManualObservations` を使う。
+- 観測値は、`observation`（`tests/support/builders.ts`）で作る合成データ。多くのテストは、センサーの `temperatureCelsius`（温度）を、TEST_NOW の1時間前などの時刻で1件だけ保存する（`temperature(値, 観測時刻)`）。「現在」だけを変えるテストは、あわせて、過去の正常な観測（`normalPast`。温度 20 を 10 件、TEST_NOW の 48〜57 時間前。「現在」の窓（24 時間）の外で、7 日の窓の中）を保存し、「期間の評価」（7 日の平均）を正常に保つ（直近の 1 件が 15〜45 のどれでも、7 日の平均は正常の範囲のため、「現在」の通知だけが出る）。一部は `generateAutoObservations`（15分間隔の合成データ。seed 1）・`generateManualObservations` を使う。
 - 評価は `evaluationService.evaluateAll('TEST')` で起動する。通知の確認は、テストユーザー（`test-user`）の `notifications.list` から行う。
 - 連携・Web Push・取り込みの障害は、`context.container.dev?.faults.<対象>.set({ mode })` で作る（UP / DOWN / REJECT）。モックは `context.container.dev?.mocks.webPush` / `.federation`。
 - 既定値（`src/backend/application/settings.ts`）: 取得間隔 15分、データが古い基準 取得間隔の3倍（45分）、通知の抑制 60分、Web Push の配信の試行回数の上限 3、連携の再試行の間隔 5分から2倍ずつ・上限 720分、連携の一括件数 100。
@@ -1022,34 +1022,34 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 
 #### 異常検知と通知（UC-10）
 
-共通の前提: センサーの温度を保存し、`evaluateAll('TEST')` で評価して、通知を確認する。通知は「注意」「異常」への変化で作る。環境適応性は、ハウスとセンサーの両方で評価される。ロボットのデータがなく取得の割合が低いため、データ活用度合い（ハウス）も「異常」になる（テスト中のコメント）。そのため、温度 30 のときの初回の通知は 3件（環境適応性のハウス・センサー、データ活用度合いのハウス）。
+共通の前提: センサーの温度を保存し、`evaluateAll('DEV')` で評価して、通知を確認する。通知は「注意」「異常」への変化で作る。「現在」を持つ観点（環境適応性）の通知は、「現在」と「期間の評価」ごとに判定する（ADR-0033）。I-evaluation-notification-007〜009 は、過去の正常な観測（`normalPast`）をあわせて保存し、「期間の評価」を正常に保つ（「現在」だけが変わる）。環境適応性は、ハウスとセンサーの両方で評価されるが、通知は、センサー（設備）だけ（ハウスの集約の結果は通知しない）。ロボットのデータがなく取得の割合が低いため、データ活用度合い（ハウス）も「異常」になる（テスト中のコメント）。そのため、温度 30 のときの初回の通知は 2件（環境適応性のセンサーの「現在」、データ活用度合いのハウス）。
 
 | ID                            | テスト名                                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 3。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。                                                          |
-| I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない                                               | 前提: センサーの温度 30。1回目の評価で通知 3件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 3件のまま。                                                                                                                                                                                               |
-| I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る                                   | 前提: 温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 2。`status: 'ERROR'` かつ環境適応性の通知が 2件（ハウス・センサー）。                                                                                                                                                                                                     |
+| I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: 過去の正常な観測（`normalPast`）と、センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 2。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）［現在］」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。 |
+| I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない | 前提: 過去の正常な観測（`normalPast`）と、センサーの温度 30。1回目の評価で通知 2件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 2件のまま。 |
+| I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る | 前提: 過去の正常な観測（`normalPast`）と、温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 1（「期間の評価」は正常のまま。「現在」の異常）。`status: 'ERROR'` かつ環境適応性の通知が 1件（センサー）。 |
 | I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする | 前提: 設備を、評価時刻に登録し直後とする。観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。 |
 | I-evaluation-notification-012 | 状態の変化を記録し、評価結果（派生データ）を連携キューに積む                         | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価後に、`evaluations.getLastStatusChange(センサー, 'environmentalAdaptability')` と、`federation.listDue(TEST_NOW + 1秒, 1000)` を取得。期待: 状態の変化が `status: 'CAUTION'`・`changedAt` が TEST_NOW。キューの全項目が `targetType: 'EVALUATION'`。件数が 18。`targetRef` が `SENSOR-T1#environmentalAdaptability` の項目の `payload` が `status: 'CAUTION'` を含む。 |
 
 #### 通知の一覧・既読（UC-05, UC-22）
 
-共通の前提（`withNotifications`）: センサーの温度 30 を評価して、状態の変化の通知 3件を作る。`withHttpFiles` で作ったコンテキストに、ロボットのフィクスチャ（`robot/robot-sample-001.json`）を置き、ファイルサーバーの障害（`files.faults`）を `DOWN` にして、`ingestionService.runSource('robot')` を実行し、取り込みの失敗の通知（種別 `INGESTION_FAILURE`。取り込み元 `robot`）を1件作る。計 4件の通知。
+共通の前提（`withNotifications`）: 過去の正常な観測（`normalPast`）と、センサーの温度 30 を評価して、状態の変化の通知 2件（環境適応性のセンサーの「現在」、データ活用度合いのハウス）を作る。`withHttpFiles` で作ったコンテキストに、ロボットのフィクスチャ（`robot/robot-sample-001.json`）を置き、ファイルサーバーの障害（`files.faults`）を `DOWN` にして、`ingestionService.runSource('robot')` を実行し、取り込みの失敗の通知（種別 `INGESTION_FAILURE`。取り込み元 `robot`）を1件作る。計 3件の通知。
 
 | ID                            | テスト名                                                       | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-evaluation-notification-013 | 一覧を、種別・既読／未読で絞り込める。既読の状態は利用者ごと   | 操作: `list(USER, { limit: 20 })` の先頭の通知を `markRead`。その後、`readState: 'UNREAD'`、`readState: 'READ'`、`kind: 'INGESTION_FAILURE'`、別の利用者（`someone-else`）の `readState: 'UNREAD'` で一覧を取得。期待: 全件 4件。未読 3件、既読 1件。種別の絞り込みの `sourceId` が `['robot']`、その `equipmentId` が `undefined`。別の利用者の未読が 4件（既読の状態が利用者ごと）。 |
-| I-evaluation-notification-014 | 未読の件数を数え、一括で既読にする（絞り込みの範囲または全件） | 操作と期待: `unreadCount(USER)` が 4。`markAllRead(USER, { kind: 'INGESTION_FAILURE' })` の戻りが 1、その後の `unreadCount` が 3。`markAllRead(USER, {})` の戻りが 3、その後の `unreadCount` が 0。                                                                                                                                                                                    |
-| I-evaluation-notification-015 | ページ分割し、カーソルで次のページを取得できる                 | 操作: `list(USER, { limit: 2 })` の `nextCursor` を指定して、次の `limit: 2` を取得。期待: 1ページ目が 2件で `nextCursor` が null でない。2ページ目が 2件で `nextCursor` が null。                                                                                                                                                                                                     |
+| I-evaluation-notification-013 | 一覧を、種別・既読／未読で絞り込める。既読の状態は利用者ごと   | 操作: `list(USER, { limit: 20 })` の先頭の通知を `markRead`。その後、`readState: 'UNREAD'`、`readState: 'READ'`、`kind: 'INGESTION_FAILURE'`、別の利用者（`someone-else`）の `readState: 'UNREAD'` で一覧を取得。期待: 全件 3件。未読 2件、既読 1件。種別の絞り込みの `sourceId` が `['robot']`、その `equipmentId` が `undefined`。別の利用者の未読が 3件（既読の状態が利用者ごと）。 |
+| I-evaluation-notification-014 | 未読の件数を数え、一括で既読にする（絞り込みの範囲または全件） | 操作と期待: `unreadCount(USER)` が 3。`markAllRead(USER, { kind: 'INGESTION_FAILURE' })` の戻りが 1、その後の `unreadCount` が 2。`markAllRead(USER, {})` の戻りが 2、その後の `unreadCount` が 0。 |
+| I-evaluation-notification-015 | ページ分割し、カーソルで次のページを取得できる                 | 操作: `list(USER, { limit: 2 })` の `nextCursor` を指定して、次の `limit: 2` を取得。期待: 1ページ目が 2件で `nextCursor` が null でない。2ページ目が 1件で `nextCursor` が null。 |
 
 #### Web Push の配信と再送（FR-7.2, FR-7.7。JB-04）
 
-共通の前提（`withSubscriptions`。購読 ID の既定は `s-1` の 1 件）: センサーの温度 30 を評価して、通知 3件を作り、購読ごとに Web Push の購読（購読 ID、ユーザー `test-user`、endpoint `https://push.invalid/<購読 ID>`、有効）を保存する。補助: `firstNotification`（作成日時が最も古い通知）、`webPushOf`（通知の `WEB_PUSH` の配信を返す）、`deliver`（`notificationService.deliverPending`）、`failWith`（Web Push のモックの停止・拒否の設定）。配信の試行回数の上限は 3。
+共通の前提（`withSubscriptions`。購読 ID の既定は `s-1` の 1 件）: 過去の正常な観測（`normalPast`）と、センサーの温度 30 を評価して、通知 2件を作り、購読ごとに Web Push の購読（購読 ID、ユーザー `test-user`、endpoint `https://push.invalid/<購読 ID>`、有効）を保存する。補助: `firstNotification`（作成日時が最も古い通知）、`webPushOf`（通知の `WEB_PUSH` の配信を返す）、`deliver`（`notificationService.deliverPending`）、`failWith`（Web Push のモックの停止・拒否の設定）。配信の試行回数の上限は 3。
 
 | ID                            | テスト名                                                                           | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-evaluation-notification-017 | 購読がなければ、配信する相手がなく、配信は完了とする（画面内の通知のみ）           | 前提: 購読を保存しない（センサーの温度 30 を評価して通知 3件）。操作: `deliverPending`。期待: `delivered: 3`・`failed: 0`。Web Push のモックの配信が空配列。                                                                                                                                                                                                                                                          |
-| I-evaluation-notification-019 | 復旧後の再送で配信できる                                                           | 前提: 障害 `DOWN` で1回 `deliverPending`（失敗）。操作: 障害を `UP` に戻して、`deliverPending`。期待: 戻りが `delivered: 3`・`failed: 0`。先頭の通知の配信が `SUCCESS`・`attempts: 2`。                                                                                                                                                                                                                             |
+| I-evaluation-notification-017 | 購読がなければ、配信する相手がなく、配信は完了とする（画面内の通知のみ）           | 前提: 購読を保存しない（過去の正常な観測（`normalPast`）と、センサーの温度 30 を評価して通知 2件）。操作: `deliverPending`。期待: `notificationsProcessed: 2`・`delivered: 0`・`failed: 0`。Web Push のモックの配信が空配列。 |
+| I-evaluation-notification-019 | 復旧後の再送で配信できる                                                           | 前提: 障害 `DOWN` で1回 `deliverPending`（失敗）。操作: 障害を `UP` に戻し、時計を 1 分進めて、`deliverPending`。期待: 戻りが `delivered: 2`・`failed: 0`。最初の通知の Web Push の配信が `SUCCESS`・`attempts: 2`。 |
 | I-evaluation-notification-021 | 配信の失敗が通知のエラー以外（想定外）でも、記録して再送の対象にする               | 前提: Web Push のモックの `deliver` を `mockRejectedValue(new Error('想定外'))` に差し替える（通知のエラー型ではない例外）。操作: `deliverPending`。期待: 先頭の通知の `WEB_PUSH` 配信が `result: 'FAILURE'`・`errorMessage: '配信に失敗しました'`。                                                                                                                                                                  |
 
 #### 農業情報基盤との連携（UC-11。JB-03）
@@ -1095,6 +1095,10 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 
 テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
 
+- 「通知の条件（D-37・D-38・D-42）」と「通知の経過・回復日時（ADR-0019 の D-42）」の補助 `evaluateAfter` は、時計を進め、過去の正常な観測（`normalPast`）と、センサーの温度（固定の日時 TEST_NOW の1時間前を上書き）を保存して評価する。「期間の評価」は正常に保ち、「現在」だけを変える（D-38 の判定を、「現在」の通知で確かめる）。不明を挟んだ再通知のテスト（I-evaluation-notification-052）は、8 日進めた時計を基準に、過去の正常な観測（温度 20 を 10 件、48〜57 時間前）と温度 30（1時間前）を保存し直す。古いデータの通知のテスト（I-evaluation-notification-057・058）、Web Push の配信の対象のテスト（I-evaluation-notification-062）、判断基準の変更の再評価のテスト（I-evaluation-notification-087）も、過去の正常な観測をあわせて保存する。
+- 「「現在」と「期間の評価」ごとの通知（ADR-0033）」（I-evaluation-notification-089〜094）は、「現在」に使う観測（TEST_NOW の1時間前）と、「期間の評価」（7 日）だけに入る観測（TEST_NOW の 48 時間前から 1 時間ずつ前）を、別々に上書きして、両方の評価の種類を独立に変える。「期間の評価」を注意に保つときは、温度 30 を 10 件（`cautionPast`）保存する。I-evaluation-notification-093・094 は、評価の種類ごとの履歴がまだない状態（切り替えの直後）を、最終ステータスの状態の変化だけを記録して作る。
+- I-evaluation-notification-095 は、「期間の評価」を注意に保つ過去の観測（温度 30 を 10 件）を保存し、`evaluateAfter` を使わずに、「現在」だけを 注意 → 正常 → 注意 に変える。
+
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | I-evaluation-notification-043 | 評価（JB-02） | ハウスの環境適応性は、配下のセンサーの結果から求める（基本構成では、センサーと同じ結果） |
@@ -1113,7 +1117,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-056 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 「期間の評価」だけが悪いとき（「現在」は正常）は、［期間の評価］と、「期間の評価」の診断メッセージ |
 | I-evaluation-notification-057 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 古いデータで判定した「現在」で出た通知は、評価の種類の欄に「古いデータ」を添える（［現在・古いデータ］）。新しいデータの「現在」は、今のまま |
 | I-evaluation-notification-058 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 止まって（値が古くなって）も、同じ日のうちは、状態が変わらないため、通知を重ねない。再開しても、同じ出来事として、再通知しない |
-| I-evaluation-notification-059 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない） |
+| I-evaluation-notification-059 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 同じ悪さのときも、「現在」の通知は、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない） |
 | I-evaluation-notification-060 | 異常検知と通知（UC-10） > 通知の本文の評価の種類（ADR-0028 の D-1） | 「現在」を持たない観点（7 観点）は、常に［期間の評価］ |
 | I-evaluation-notification-061 | Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-38） | 購読している端末へ配信し、購読ごとの配信の状態と、まとめの状態を記録する。配信済みの通知は、再び配信しない |
 | I-evaluation-notification-062 | Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-38） | 配信の対象は、最初の配信の実行時点の購読。そのあとに購読した端末には、過去の通知を配信しない（I-07） |
@@ -1143,6 +1147,13 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
 | I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
 | I-evaluation-notification-088 | 登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する | 前提: 設備は、評価時刻より前に登録済み（作成日時は 10/01）。観測値を保存しない。操作: 評価。期待: `notificationsCreated` が 1。通知は、ハウスのデータ活用度合い（ステータス ERROR）だけ。 |
+| I-evaluation-notification-089 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 「期間の評価」が注意のままでも、「現在」が 注意 → 正常（15 分以上）→ 注意 になったら、「現在」の再悪化を通知する |
+| I-evaluation-notification-090 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 「現在」が注意のままでも、「期間の評価」が 異常 → 正常（15 分以上）→ 異常 になったら、「期間の評価」の再悪化を通知する |
+| I-evaluation-notification-091 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 同じ評価で両方が悪化したら、「現在」と「期間の評価」の通知を 1 件ずつ作る（それぞれの診断メッセージ） |
+| I-evaluation-notification-092 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 連携と最終ステータスの記録は、今のまま（「現在」だけが変わっても、最終ステータスが同じなら、連携しない） |
+| I-evaluation-notification-093 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 評価の種類の履歴がまだない（切り替えの直後）: 最終ステータスの履歴で判定する。通知済みの状態が続くだけなら、通知しない |
+| I-evaluation-notification-094 | 異常検知と通知（UC-10） > 「現在」と「期間の評価」ごとの通知（ADR-0033） | 評価の種類の履歴がまだない（切り替えの直後）: 正常が 15 分以上続いたあとの本当の悪化は、通知する |
+| I-evaluation-notification-095 | 通知の経過・回復日時（ADR-0019 の D-42） | 「現在」の通知の経過・回復日時は、「現在」の履歴と、次の「現在」の通知までで求める（「期間の評価」が悪いままでも、回復を示す。ADR-0033） |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
@@ -1170,8 +1181,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-per-equipment-012 | 評価の実行順と、一部の設備だけの評価 | 保存済みの結果がまだない設備（評価の前）しかないハウスは、ハウス自身の観測値で評価する（従来と同じ） |
 | I-evaluation-per-equipment-013 | 評価の実行順と、一部の設備だけの評価 | ハウスの状態の変化は、集約した結果で検知し、履歴に記録する。通知は、ハウスには出さず、悪い設備（ロボット B）に出す（D-19 の論点 3） |
 | I-evaluation-per-equipment-014 | 通知の単位は、設備（D-19 の論点 3） | 複数台で、ロボット B だけが異常のとき、通知はロボット B の 1 件。本文に、設備名と観点名が、1 回ずつ入る |
-| I-evaluation-per-equipment-015 | 通知の単位は、設備（D-19 の論点 3） | 複数のセンサーで、センサー B だけが 40℃（異常）のとき、環境適応性の通知は、センサー B の 1 件（ハウスの通知は出ない） |
-| I-evaluation-per-equipment-016 | 通知の単位は、設備（D-19 の論点 3） | 基本構成（1:1:1）で、センサーが異常のとき、環境適応性の通知は、センサーの 1 件（ハウスの通知は出ない。以前は 2 件） |
+| I-evaluation-per-equipment-015 | 通知の単位は、設備（D-19 の論点 3） | 複数のセンサーで、センサー B だけが 40℃（異常）のとき、環境適応性の通知は、センサー B の「現在」と「期間の評価」の 1 件ずつ（ハウスの通知は出ない。ADR-0033） |
+| I-evaluation-per-equipment-016 | 通知の単位は、設備（D-19 の論点 3） | 基本構成（1:1:1）で、センサーが異常のとき、環境適応性の通知は、センサーの「現在」と「期間の評価」の 1 件ずつ（ハウスの通知は出ない。ADR-0033） |
 | I-evaluation-per-equipment-017 | 通知の単位は、設備（D-19 の論点 3） | 運用面の観点（データ活用度合い・満足度）は、ハウスの結果そのものを通知する |
 | I-evaluation-per-equipment-018 | 通知の単位は、設備（D-19 の論点 3） | 通知しないハウスの変化も、状態の変化の履歴と連携キューには、ハウスの分を積む |
 | I-evaluation-per-equipment-019 | 通知の単位は、設備（D-19 の論点 3） | D-38 の抑制は、設備ごとに動く: 短い行き来（正常が 15 分未満）は通知せず、正常が 15 分以上続いたあとの悪化は、ロボット B の 2 件目の通知になる |
@@ -1189,7 +1200,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 
 ### 概要
 
-評価（JB-02）の、状態の変化の通知・連携・記録の失敗と再試行の結合テスト（ADR-0019 の D-37・D-38）。 状態の変化の記録は、通知・連携のあとに行う（完了の印）。通知・連携・記録のどれかが失敗した評価は、変化を記録せず、 次の評価で再試行する（通知が永久に失われない）。記録の前に、通知・連携が済んでいる場合は、再試行で重複しうる（許容）。
+評価（JB-02）の、状態の変化の通知・連携・記録の失敗と再試行の結合テスト（ADR-0019 の D-37・D-38）。 状態の変化の記録は、通知・連携のあとに行う（完了の印）。通知・連携・記録のどれかが失敗した評価は、変化を記録せず、 次の評価で再試行する（通知が永久に失われない）。記録の前に、通知・連携が済んでいる場合は、再試行で重複しうる（許容）。 「現在」を持つ観点（センサーの環境適応性）は、評価の種類ごとに、通知 → 評価の種類の変化の記録を行い、そのあとに、最終ステータスの連携 → 記録を行う（ADR-0033）。そのため、評価の種類の記録が済んだあとの、連携・最終ステータスの記録の失敗では、再試行で「現在」の通知は重ならない。 共通の準備（`setup`）: 設備 3 件、センサーの温度 30（注意）の観測と、「期間の評価」を正常に保つ過去の観測（温度 20 を 10 件、TEST_NOW の 48〜57 時間前。「現在」の窓の外）を保存する。初回の評価で、センサーの環境適応性の「現在」が「注意」に変わり、通知は、「現在」の 1 件。
 
 ### 詳細を持たないテスト
 
@@ -1198,12 +1209,13 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | I-evaluation-retry-001 | 状態の変化の通知・連携・記録の失敗と再試行 | 通知の作成が失敗した評価の次の評価で、通知が作られる（変化を記録していないため、永久に失われない） |
-| I-evaluation-retry-002 | 状態の変化の通知・連携・記録の失敗と再試行 | 連携の積み込みが失敗した評価の次の評価で、変化の記録・連携・通知が行われる（通知は、重複しうる） |
-| I-evaluation-retry-003 | 状態の変化の通知・連携・記録の失敗と再試行 | 状態の変化の記録が失敗した評価の次の評価で、変化が再び検出される（通知・連携は、重複しうる） |
-| I-evaluation-retry-004 | 状態の変化の通知・連携・記録の失敗と再試行 | 失敗がなければ、通知の作成 → 連携への積み込み → 状態の変化の記録の順に行い、通知は 1 回だけ |
+| I-evaluation-retry-002 | 状態の変化の通知・連携・記録の失敗と再試行 | 連携の積み込みが失敗した評価の次の評価で、変化の記録・連携が行われる（「現在」の通知は、評価の種類の記録が済んでいるため、重ならない） |
+| I-evaluation-retry-003 | 状態の変化の通知・連携・記録の失敗と再試行 | 状態の変化の記録が失敗した評価の次の評価で、変化が再び検出される（連携は、重複しうる。「現在」の通知は、評価の種類の記録が済んでいるため、重ならない） |
+| I-evaluation-retry-004 | 状態の変化の通知・連携・記録の失敗と再試行 | 失敗がなければ、通知の作成 → 評価の種類の変化の記録、連携への積み込み → 最終ステータスの変化の記録の順に行い、通知は 1 回だけ |
 | I-evaluation-retry-005 | 状態の変化の通知・連携・記録の失敗と再試行 > ログ | 評価の失敗のログに、設備・観点・段階（通知・連携・記録）を残す（秘密情報・個人情報は含まない） |
 | I-evaluation-retry-006 | 状態の変化の通知・連携・記録の失敗と再試行 > ログ | 連携・記録の失敗の段階も、ログに残る |
 | I-evaluation-retry-007 | 状態の変化の通知・連携・記録の失敗と再試行 > ログ | 「評価を実行しました」のログに、状態の変化の件数と通知の件数を入れる |
+| I-evaluation-retry-008 | 状態の変化の通知・連携・記録の失敗と再試行 | 評価の種類の変化の記録が失敗した評価の次の評価で、その変化が再び検出され、通知が作られる（通知は、重複しうる。ADR-0033） |
 
 ## `tests/integration/evaluation-shared-reads.test.ts`
 
@@ -3187,7 +3199,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-090 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う |
 | I-repository-contract-091 | Repository の契約（$name） > 通知 | 同じ重複抑制のキーの、最新の通知を取得できる |
 | I-repository-contract-092 | Repository の契約（$name） > 通知 | 通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える |
-| I-repository-contract-093 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す |
+| I-repository-contract-093 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・評価の種類・作成日時を、古い順に返す |
 | I-repository-contract-094 | Repository の契約（$name） > 通知 | 配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す |
 | I-repository-contract-095 | Repository の契約（$name） | 取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる |
 | I-repository-contract-096 | Repository の契約（$name） | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる |
@@ -3242,7 +3254,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-128 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う |
 | I-repository-contract-129 | Repository の契約（$name） > 通知 | 同じ重複抑制のキーの、最新の通知を取得できる |
 | I-repository-contract-130 | Repository の契約（$name） > 通知 | 通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える |
-| I-repository-contract-131 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す |
+| I-repository-contract-131 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・評価の種類・作成日時を、古い順に返す |
 | I-repository-contract-132 | Repository の契約（$name） > 通知 | 配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す |
 | I-repository-contract-133 | Repository の契約（$name） | 取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる |
 | I-repository-contract-134 | Repository の契約（$name） | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる |
@@ -3297,6 +3309,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-183 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
 | I-repository-contract-184 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
 | I-repository-contract-185 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
+| I-repository-contract-186 | Repository の契約（$name） | 評価の種類ごとのステータスの変化: 最終ステータスの変化とは別に、評価の種類ごとに、最後の変化と古い順の履歴を持つ（ADR-0033） |
 
 ## `tests/integration/role-access.test.ts`
 
@@ -3402,7 +3415,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 
 ### 概要
 
-シミュレーション（`pnpm simulate`）の一日の流れの結合テスト。仮想の時計で、標準シナリオの 12:00〜14:30 を高速に流し、 実際のファイルサーバー（手元の HTTP サーバー。中核は、開発サイトと同じ）へ、シミュレーションが、ロボットと同じ `PUT` で置き、 取り込み（JB-01）が読んで観測値にし、評価（JB-02）が、13:00 台の収穫異常と、13:20 前後の高温から、通知（STATUS_CHANGE）を作るところまでを確かめる。 保管先・秘密情報は、メモリ。実際の AWS には、接続しない。
+シミュレーション（`pnpm simulate`）の一日の流れの結合テスト。仮想の時計で、標準シナリオの 12:00〜14:30 を高速に流し、 実際のファイルサーバー（手元の HTTP サーバー。中核は、開発サイトと同じ）へ、シミュレーションが、ロボットと同じ `PUT` で置き、 取り込み（JB-01）が読んで観測値にし、評価（JB-02）が、13:00 台の収穫異常と、13:20 前後の高温から、通知（STATUS_CHANGE）を作るところまでを確かめる。 確認用シナリオ（`recurrence-check`）では、「現在」の 異常 → 正常 → 注意 が、再発として通知されること（ADR-0033）を確かめる。 保管先・秘密情報は、メモリ。実際の AWS には、接続しない。
 
 ### 詳細を持たないテスト
 
@@ -3411,6 +3424,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | I-simulation-day-flow-001 | シミュレーションの一日の流れ（置く → 取り込み → 評価 → 通知） | 12:00〜14:30 を流すと、毎回の取り込みで新しい観測値が増え、昼の高温（注意 → 異常）と、13:00 台のロボットの異常が、通知になる |
+| I-simulation-day-flow-002 | シミュレーションの一日の流れ（置く → 取り込み → 評価 → 通知） | 確認用シナリオ（recurrence-check）を、倍速 10 で 08:00〜16:50 流すと、収穫速度・環境適応性の「現在」の 異常 → 正常 → 注意 が、それぞれ再発として通知になる |
 
 ## `tests/integration/unknown-reason-query.test.ts`
 

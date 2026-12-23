@@ -5,6 +5,7 @@ import { MAX_NOTE_LENGTH, MAX_NOTIFICATION_FAILED_EQUIPMENT } from '../constants
 import {
   EquipmentIdSchema,
   EvaluationStatusSchema,
+  HorizonSchema,
   IsoDateTimeSchema,
   NotificationIdSchema,
   NotificationKindSchema,
@@ -67,6 +68,11 @@ export const NotificationSchema = z.object({
   failedEquipmentCount: z.number().int().positive().optional(),
   /** 異常検知の場合のステータス（注意・異常）。 */
   status: EvaluationStatusSchema.optional(),
+  /**
+   * 異常検知の場合の、どちらの評価で出た通知か（現在・期間の評価。ADR-0033）。通知の経過・回復日時は、この評価の履歴から求める。
+   * ない通知（以前の通知）は、最終ステータス（悪い方）の履歴から求める。
+   */
+  horizon: HorizonSchema.optional(),
   message: z.string(),
   createdAt: IsoDateTimeSchema,
   /** 重複抑制のキー（観点・対象・ステータス。FR-7.3）。 */

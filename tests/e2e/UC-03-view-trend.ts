@@ -789,7 +789,7 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await openDetail(page, 'environmentalAdaptability');
 
     await expect(page.getByTestId('status-history-note')).toHaveText(
-      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。連携と同じ履歴で、期間を変えても同じです。',
     );
     await expect(page.getByTestId('status-history-note')).not.toContainText('短期と長期の悪いほう');
     // 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を、添える

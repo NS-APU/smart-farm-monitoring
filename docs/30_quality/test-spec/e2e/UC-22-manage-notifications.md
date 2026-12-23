@@ -23,7 +23,8 @@
 - 共通の前提の作り方
   - 各テストの最初に `prepareApp`（`POST /dev/reset`（seed: `EQUIPMENT`。デモの設備: HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、時計を 2026-10-09 12:00 JST に固定する。ファイルサーバーには触れない）を呼ぶ。画面を開く前に、ブラウザの時計も同じ時刻へ合わせる。
   - ファイルサーバーは、テストのプロセスの中で動く HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`）。停止・復旧は `setFileServerMode(request, 'UP'|'DOWN'|'SLOW'|'REJECT', delayMs?)`。このサーバーは、補助が最初に呼ばれたときに、空にする。
-  - 「通知 4 件」の準備（`prepareFourNotifications`）: `prepareApp` → 異常な環境の値の投入（`seedAbnormalEnvironment`。センサーの温度 40℃（異常）を入れて評価する。環境適応性（センサー）とデータ活用度合い（ハウス）の、状態の悪化の通知 2 件）→ ファイルサーバーを停止（`setFileServerMode(request, 'DOWN')`。ファイルのパスを持たないロボット・センサーには、仮のパスを割り当てる）して、ロボットデータ・環境センサーデータの取り込みを実行（`POST /ingestion/robot/run`・`POST /ingestion/environment-sensor/run`）し、データ取得失敗の通知 2 件を作る（`failIngestion`）。その後、ファイルサーバーを復旧（`setFileServerMode(request, 'UP')`）する。合計は、状態の悪化 2 件・データ取得失敗 2 件。
+  - 経過・回復日時のテスト（E22-043 ほか、異常 → 正常 → 異常）は、「現在」と「期間の評価」が同じ値で動き、同じ経過の通知が別に出るため、「現在」の通知（API の `horizon` が `SHORT`、画面の行は本文に「［現在」を含むもの）で確かめる（ADR-0033）
+  - 「通知 4 件」の準備（`prepareFourNotifications`）: `prepareApp` → 異常な環境の値の投入（`seedAbnormalEnvironment`。「期間の評価」を正常に保つ過去の環境の値〔48〜77 時間前の正常な値 30 回分。設備の登録日時は早めない〕を入れたあと、センサーの温度 40℃（異常）を入れて評価する。環境適応性（センサーの「現在」）とデータ活用度合い（ハウス）の、状態の悪化の通知 2 件。ADR-0033）→ ファイルサーバーを停止（`setFileServerMode(request, 'DOWN')`。ファイルのパスを持たないロボット・センサーには、仮のパスを割り当てる）して、ロボットデータ・環境センサーデータの取り込みを実行（`POST /ingestion/robot/run`・`POST /ingestion/environment-sensor/run`）し、データ取得失敗の通知 2 件を作る（`failIngestion`）。その後、ファイルサーバーを復旧（`setFileServerMode(request, 'UP')`）する。合計は、状態の悪化 2 件・データ取得失敗 2 件。
   - 通知の一覧を開く共通の確認（`openNotifications`）: `/notifications` を開き、見出し（level 1）「通知」が表示されること。既読状態の既定は「未読」のため、既読状態を指定しないときは、既読も含めて確かめられるよう、`readState=ALL`（すべて）を付けて開く。既定（クエリなし）の挙動は、`openNotificationsByDefault` で、クエリなしに開いて確かめる（E22-055・E22-056）。
   - 通知の行は、`notification-row`。種別は「種別」、既読状態は「既読状態」のラベルの選択で絞り込む。
   - ヘッダーの未読件数は `unread-count`。

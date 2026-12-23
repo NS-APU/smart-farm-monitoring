@@ -215,6 +215,16 @@ describe('シナリオの読み込み（loadScenario）', () => {
     expect(scenario.name).toBe('standard-day');
   });
 
+  it('recurrence-check は、内蔵の確認用シナリオ（再発の通知を確かめる。ADR-0033）', async () => {
+    const scenario = await loadScenario('recurrence-check', () => Promise.resolve(undefined));
+
+    expect(scenario.name).toBe('recurrence-check');
+    // Object の既定のプロパティ名は、内蔵のシナリオとしない
+    await expect(loadScenario('toString', () => Promise.resolve(undefined))).rejects.toThrow(
+      ConfigError,
+    );
+  });
+
   it('.json のファイルは、読み込んで検証する。ファイルがない・JSON でない・内容が不正なときは、設定エラー（値は、含めない）', async () => {
     const valid = JSON.stringify({ ...STANDARD_DAY_SCENARIO, name: 'custom' });
 

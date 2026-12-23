@@ -238,6 +238,16 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
           changedAt: '2026-10-09T01:00:00.000Z',
         });
       }
+      // 評価の種類ごとの変化（「現在」を持つ観点。ADR-0033）
+      for (const horizon of ['SHORT', 'LONG'] as const) {
+        await evaluations.appendStatusChange({
+          equipmentId,
+          viewpointId: 'harvestSpeed',
+          horizon,
+          status: 'CAUTION',
+          changedAt: '2026-10-09T01:00:00.000Z',
+        });
+      }
     }
 
     await evaluations.deleteByEquipment(ROBOT_ID);
@@ -246,6 +256,15 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     for (const viewpointId of ['safety', 'durability'] as const) {
       expect(await evaluations.getLastStatusChange(ROBOT_ID, viewpointId)).toBeUndefined();
       expect(await evaluations.listStatusChanges(ROBOT_ID, viewpointId)).toEqual([]);
+    }
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      expect(
+        await evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed', horizon),
+      ).toBeUndefined();
+      expect(await evaluations.listStatusChanges(ROBOT_ID, 'harvestSpeed', horizon)).toEqual([]);
+      expect(await evaluations.listStatusChanges(SENSOR_ID, 'harvestSpeed', horizon)).toHaveLength(
+        1,
+      );
     }
     expect(await evaluations.listLatest(SENSOR_ID)).toHaveLength(2);
     expect(await evaluations.listStatusChanges(SENSOR_ID, 'safety')).toHaveLength(1);

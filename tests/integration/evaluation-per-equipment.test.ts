@@ -430,7 +430,7 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
     expect(items[0]?.message).not.toContain(`: （${ROBOT_B_NAME}）`);
   });
 
-  it('複数のセンサーで、センサー B だけが 40℃（異常）のとき、環境適応性の通知は、センサー B の 1 件（ハウスの通知は出ない）', async () => {
+  it('複数のセンサーで、センサー B だけが 40℃（異常）のとき、環境適応性の通知は、センサー B の「現在」と「期間の評価」の 1 件ずつ（ハウスの通知は出ない。ADR-0033）', async () => {
     const context = await setupMultiple();
     await context.container.repositories.observations.saveMany([
       temperature(SENSOR_B_ID, 40, 30),
@@ -442,11 +442,14 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
     const items = (await notificationItems(context)).filter(
       (item) => item.viewpointId === 'environmentalAdaptability',
     );
-    expect(items.map((item) => item.equipmentId)).toEqual([SENSOR_B_ID]);
+    expect(items.map((item) => [item.equipmentId, item.horizon]).sort()).toEqual([
+      [SENSOR_B_ID, 'LONG'],
+      [SENSOR_B_ID, 'SHORT'],
+    ]);
     expect(items[0]?.message).toContain(`環境適応性（${SENSOR_B_NAME}）`);
   });
 
-  it('基本構成（1:1:1）で、センサーが異常のとき、環境適応性の通知は、センサーの 1 件（ハウスの通知は出ない。以前は 2 件）', async () => {
+  it('基本構成（1:1:1）で、センサーが異常のとき、環境適応性の通知は、センサーの「現在」と「期間の評価」の 1 件ずつ（ハウスの通知は出ない。ADR-0033）', async () => {
     const context = await createTestContext();
     for (const equipment of equipmentSet()) {
       await context.container.repositories.equipment.save(equipment);
@@ -458,7 +461,10 @@ describe('通知の単位は、設備（D-19 の論点 3）', () => {
     const items = (await notificationItems(context)).filter(
       (item) => item.viewpointId === 'environmentalAdaptability',
     );
-    expect(items.map((item) => item.equipmentId)).toEqual([SENSOR_ID]);
+    expect(items.map((item) => [item.equipmentId, item.horizon]).sort()).toEqual([
+      [SENSOR_ID, 'LONG'],
+      [SENSOR_ID, 'SHORT'],
+    ]);
   });
 
   it('運用面の観点（データ活用度合い・満足度）は、ハウスの結果そのものを通知する', async () => {

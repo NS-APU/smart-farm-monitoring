@@ -663,6 +663,15 @@ describe('通知（UC-05, UC-22）', () => {
   async function withNotifications() {
     const context = await withEquipment();
     await context.container.repositories.observations.saveMany([
+      // 「期間の評価」を正常に保つ過去の観測（「現在」の窓の外）。通知は、「現在」の 1 件と、データ活用度合いの 1 件（ADR-0033）
+      ...Array.from({ length: 10 }, (_, index) =>
+        observation({
+          equipmentId: SENSOR_ID,
+          itemKey: 'temperatureCelsius',
+          value: 20,
+          observedAt: new Date(TEST_NOW.getTime() - (48 + index) * 3_600_000).toISOString(),
+        }),
+      ),
       observation({
         equipmentId: SENSOR_ID,
         itemKey: 'temperatureCelsius',

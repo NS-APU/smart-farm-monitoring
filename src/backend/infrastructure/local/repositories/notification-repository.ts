@@ -167,6 +167,7 @@ export function createNotificationRepository(store: LocalStore): NotificationRep
           times.push({
             equipmentId: item.equipmentId,
             viewpointId: item.viewpointId,
+            horizon: item.horizon,
             createdAt: item.createdAt,
           });
         }

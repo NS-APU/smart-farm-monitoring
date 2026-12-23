@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import {
   EvaluationStatusSchema,
+  HorizonSchema,
   IsoDateTimeSchema,
   UserIdSchema,
   ViewpointIdSchema,
@@ -129,10 +130,15 @@ export const EquipmentDeletionSchema = z.object({
 });
 export type EquipmentDeletion = z.infer<typeof EquipmentDeletionSchema>;
 
-/** 観点の最終ステータスの変化の記録（通知の判定と、評価の推移。FR-6.10）。 */
+/**
+ * 観点のステータスの変化の記録。`horizon` がない記録は、最終ステータス（「現在」と「期間の評価」の悪い方）の変化
+ * （連携・評価の推移・「現在」を持たない観点の通知の判定。FR-6.10）。`horizon` がある記録は、「現在」を持つ観点の、
+ * その評価の種類だけの変化（通知の判定と、通知の経過・回復日時。ADR-0033）。
+ */
 export const StatusChangeEntrySchema = z.object({
   equipmentId: EquipmentIdSchema,
   viewpointId: ViewpointIdSchema,
+  horizon: HorizonSchema.optional(),
   status: EvaluationStatusSchema,
   changedAt: IsoDateTimeSchema,
 });

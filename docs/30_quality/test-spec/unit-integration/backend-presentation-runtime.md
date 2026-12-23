@@ -374,3 +374,4 @@ UC-13（U-runtime-002: 起動時に作成。U-runtime-006: 初期ユーザーの
 | U-simulate-cli-033 | 実行（runSimulateCli）: そのほかの経路 | 状態ファイルの形が違えば（JSON としては読める）、設定エラー |
 | U-simulate-cli-034 | 実行（runSimulateCli）: そのほかの経路 | 設定の誤りでない予期しない例外は、握りつぶさず、そのまま投げる |
 | U-simulate-cli-035 | 実行（runSimulateCli）: そのほかの経路 | Error でないものが投げられた通信の失敗も、一時的な失敗として扱う |
+| U-simulate-cli-036 | シナリオの読み込み（loadScenario） | recurrence-check は、内蔵の確認用シナリオ（再発の通知を確かめる。ADR-0033） |
