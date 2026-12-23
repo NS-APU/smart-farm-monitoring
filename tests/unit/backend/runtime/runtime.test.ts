@@ -142,6 +142,56 @@ describe('組み立て（コンポジションルート）', () => {
     expect(warnings).toContain('開発用 API が有効です。本番・共有環境では無効にしてください');
   });
 
+  it('組み立ての結果（コンテナ）は、決まった項目だけを返す（公開の形を固定する）', () => {
+    const container = createContainer(parseConfig(ENV), { logger: NULL_LOGGER });
+
+    expect(Object.keys(container).sort()).toEqual(
+      [
+        'auditService',
+        'authService',
+        'clientIpHeader',
+        'clock',
+        'close',
+        'config',
+        'credentials',
+        'criteriaAdminService',
+        'criteriaPreviewService',
+        'dashboardQuery',
+        'dev',
+        'equipmentConnections',
+        'equipmentDeletionService',
+        'equipmentService',
+        'evaluationService',
+        'facilityAccessService',
+        'facilityLogService',
+        'facilityScope',
+        'federationAdminService',
+        'federationService',
+        'hostedFileStore',
+        'ingestionAdminService',
+        'ingestionService',
+        'ingestionSettings',
+        'initialize',
+        'jobLock',
+        'jobRunner',
+        'logger',
+        'manualEntryService',
+        'notificationService',
+        'observationQuery',
+        'originVerifySecret',
+        'policy',
+        'pushSubscriptionService',
+        'repositories',
+        'scheduler',
+        'secrets',
+        'statusCodeService',
+        'trustedProxyHops',
+        'userService',
+        'viewpointQuery',
+      ].sort(),
+    );
+  });
+
   it('動作設定を、上書きできる', () => {
     const container = createContainer(parseConfig(ENV), {
       logger: NULL_LOGGER,
