@@ -170,6 +170,45 @@ describe('NGSI-LD の HTTP の送信', () => {
     await expect(transport({ ...BASE, port })).rejects.toMatchObject({ reason: 'TOO_LARGE' });
   });
 
+  it('状態コードが 4xx・5xx でも、本文と状態コードを返す（常に本文を読む）', async () => {
+    const { port } = await startServer((request, response) => {
+      const status = request.url?.includes('fail=500') === true ? 500 : 404;
+      response.writeHead(status, { 'Content-Type': 'application/json' });
+      response.end(`{"status":${status}}`);
+    });
+    const transport = createHttpNgsiLdTransport({ allowPrivateAddresses: true });
+
+    expect(await transport({ ...BASE, port, path: '/x' })).toEqual({
+      status: 404,
+      body: '{"status":404}',
+    });
+    expect(await transport({ ...BASE, port, path: '/x?fail=500' })).toEqual({
+      status: 500,
+      body: '{"status":500}',
+    });
+  });
+
+  it('応答が途中で切れたときは、UNREACHABLE', async () => {
+    const { port } = await startServer((_request, response) => {
+      response.writeHead(200, { 'Content-Length': '100' });
+      response.write('partial');
+      setTimeout(() => response.destroy(), 20);
+    });
+    const transport = createHttpNgsiLdTransport({ allowPrivateAddresses: true });
+
+    await expect(transport({ ...BASE, port })).rejects.toMatchObject({ reason: 'UNREACHABLE' });
+  });
+
+  it('状態コードが 2xx でなくても、上限を超える本文は TOO_LARGE', async () => {
+    const { port } = await startServer((_request, response) => {
+      response.writeHead(500);
+      response.end('x'.repeat(2 * 1024 * 1024));
+    });
+    const transport = createHttpNgsiLdTransport({ allowPrivateAddresses: true });
+
+    await expect(transport({ ...BASE, port })).rejects.toMatchObject({ reason: 'TOO_LARGE' });
+  });
+
   it('失敗の文言に、接続先・本文を含めない', async () => {
     const transport = createHttpNgsiLdTransport({ allowPrivateAddresses: true });
 

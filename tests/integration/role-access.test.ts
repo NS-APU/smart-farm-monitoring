@@ -7,14 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, type Permission } from '@smart-farm/shared/constants/permissions';
 import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
-import {
-  LoginResponseSchema,
-  PublicUserSchema,
-  UserListResponseSchema,
-} from '@smart-farm/shared/schemas/auth';
+import { PublicUserSchema, UserListResponseSchema } from '@smart-farm/shared/schemas/auth';
 import { toUserId } from '@smart-farm/shared/schemas/common';
 import { ROUTE_TABLE } from '../../src/backend/presentation/route-table.ts';
 import { FACILITY_ID } from '../support/builders.ts';
+import { loginAs } from '../support/auth.ts';
 import {
   addUserAndLogin,
   createTestContext,
@@ -37,15 +34,6 @@ function concretePath(path: string): string {
   return path.replace(/:[A-Za-z]+/g, 'dummy-id');
 }
 
-async function loginOf(context: TestContext, userId: string, password: string) {
-  const response = await context.app.request('/api/v1/auth/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ userId, password }),
-  });
-  return LoginResponseSchema.parse(await response.json());
-}
-
 async function general(context: TestContext): Promise<string> {
   const token = await addUserAndLogin(context, GENERAL);
   await markPasswordChanged(context, GENERAL.userId);
@@ -57,8 +45,8 @@ describe('ロールごとの認可（既定のロール。ADR-0013）', () => {
     const context = await createTestContext();
     await general(context);
 
-    const admin = await loginOf(context, TEST_USER.userId, TEST_USER.password);
-    const member = await loginOf(context, GENERAL.userId, GENERAL_PASSWORD);
+    const admin = await loginAs(context, TEST_USER.userId, TEST_USER.password);
+    const member = await loginAs(context, GENERAL.userId, GENERAL_PASSWORD);
 
     expect(admin.user).toMatchObject({ role: 'admin', permissions: [...PERMISSIONS] });
     expect(member.user).toMatchObject({ role: 'general', permissions: [...GENERAL_PERMISSIONS] });
@@ -191,7 +179,7 @@ describe('自身のユーザー情報の編集（PUT /auth/profile。FR-9.7）',
       await context.container.repositories.users.get(toUserId('someone-else')),
     ).toBeUndefined();
     // パスワードは、変わっていない（もとのパスワードで、ログインできる）
-    expect((await loginOf(context, GENERAL.userId, GENERAL_PASSWORD)).user.userId).toBe(
+    expect((await loginAs(context, GENERAL.userId, GENERAL_PASSWORD)).user.userId).toBe(
       GENERAL.userId,
     );
   });

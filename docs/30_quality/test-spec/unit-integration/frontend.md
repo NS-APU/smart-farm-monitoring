@@ -373,7 +373,7 @@ UC-13（ログイン・ログアウト。SC-01。describe 名に記載）、UC-0
 - `src/frontend/components/bucket-label.ts`（`formatBucketLabel`。集計の区間（HOUR・DAY）の横軸ラベル）
 - `src/frontend/components/line-chart.tsx`（折れ線グラフ `LineChart`。SVG）
 - `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG。判断基準を渡すと、背景に、正常・注意・異常の範囲を示す）
-- `src/shared/criteria-text.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う）
+- `src/shared/criteria-bands.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う。`criteria-text.ts` からも再エクスポートされる）
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
 
 ### 概要

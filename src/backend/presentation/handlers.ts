@@ -4,7 +4,7 @@
  * 領域ごとにファイルを分けている: 観点・観測値（viewpoint-handlers.ts）、手動入力・変更履歴（manual-entry-handlers.ts）、
  * 設定・管理（admin-handlers.ts が、設備・ステータスコード・判断基準・ユーザー・取り込み・購読のファイルをまとめる）。
  * ここには、認証・設備の階層・ダッシュボード・ステータスコードの一覧・通知を置く。
- * ルート一覧（route-table.ts）のすべてにハンドラがなければならない（なければ、起動時にエラー。create-app.ts）。
+ * ルート一覧（route-table.ts）とハンドラは、過不足なく対応しなければならない（ハンドラのないルート、ルート一覧にないハンドラは、起動時にエラー。create-app.ts）。
  */
 
 import { AppError } from '@smart-farm/shared/errors';
@@ -16,7 +16,6 @@ import {
   LoginRequestSchema,
   RefreshRequestSchema,
 } from '@smart-farm/shared/schemas/auth';
-import { NotificationIdSchema } from '@smart-farm/shared/schemas/common';
 import {
   NotificationMemoInputSchema,
   NotificationReadRangeSchema,
@@ -26,12 +25,17 @@ import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { ApiDeps } from './api-deps.ts';
 import { createAdminHandlers } from './admin-handlers.ts';
 import { bearerTokenOf } from './auth-guards.ts';
-import { clientAddressOf } from './client-address.ts';
 import { jsonWithEtag } from './etag.ts';
 import { createManualEntryHandlers } from './manual-entry-handlers.ts';
 import { HorizonQuerySchema, NotificationFilterSchema, toOptionalDate } from './query-schemas.ts';
-import { actorOf, resolveEquipmentId, scopeOfRequest } from './request-helpers.ts';
-import { parseInput, parseJsonBody, parseQuery } from './request-parsing.ts';
+import {
+  actorOf,
+  clientKeyOf,
+  notificationIdOf,
+  resolveEquipmentId,
+  scopeOfRequest,
+} from './request-helpers.ts';
+import { parseJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 import { createViewpointHandlers } from './viewpoint-handlers.ts';
 
@@ -46,10 +50,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
 
     async 'POST /auth/login'(c) {
       const body = await parseJsonBody(c, LoginRequestSchema);
-      // 接続元を取得できない環境では、ユーザーID単位で数える（1人の失敗が、全員のログインを止めない）
-      const clientKey =
-        clientAddressOf(c, deps.trustedProxyHops, deps.clientIpHeader) ??
-        `user-without-address:${body.userId}`;
+      const clientKey = clientKeyOf(c, deps, body.userId);
       return c.json(await deps.authService.login(body.userId, body.password, clientKey));
     },
 
@@ -69,10 +70,8 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
     async 'POST /auth/password'(c) {
       const body = await parseJsonBody(c, ChangePasswordRequestSchema);
       const user = actorOf(c);
-      // 現在のパスワードの誤りは、ログインの失敗と同じ制限に数える（接続元を取得できない環境では、ユーザーID単位）
-      const clientKey =
-        clientAddressOf(c, deps.trustedProxyHops, deps.clientIpHeader) ??
-        `user-without-address:${user}`;
+      // 現在のパスワードの誤りは、ログインの失敗と同じ制限に数える
+      const clientKey = clientKeyOf(c, deps, user);
       const session = await deps.userService.changeOwnPassword(user, body, clientKey);
       return c.json(deps.authService.toLoginResponse(session));
     },
@@ -146,7 +145,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
 
     // 通知のメモ（ADR-0019 の D-42）。追記と一覧のみ（編集・削除はない）
     async 'POST /notifications/:notificationId/memos'(c) {
-      const notificationId = parseInput(NotificationIdSchema, c.req.param('notificationId'));
+      const notificationId = notificationIdOf(c);
       const input = await parseJsonBody(c, NotificationMemoInputSchema);
       const memo = await deps.notificationService.addMemo(
         notificationId,
@@ -161,7 +160,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
     },
 
     async 'GET /notifications/:notificationId/memos'(c) {
-      const notificationId = parseInput(NotificationIdSchema, c.req.param('notificationId'));
+      const notificationId = notificationIdOf(c);
       const items = await deps.notificationService.listMemos(
         notificationId,
         await scopeOfRequest(c, deps),
@@ -173,7 +172,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
     },
 
     async 'POST /notifications/:notificationId/read'(c) {
-      const notificationId = parseInput(NotificationIdSchema, c.req.param('notificationId'));
+      const notificationId = notificationIdOf(c);
       const found = await deps.notificationService.markRead(
         notificationId,
         actorOf(c),

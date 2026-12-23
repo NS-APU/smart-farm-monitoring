@@ -354,6 +354,28 @@ U-data-backup-009 は、ファイルの権限（モード）を確かめるた�
 | U-environment-sensor-data-definition-010 | 環境センサーのデータ定義: 値の範囲（ADR-0016 の D-10）と、欠損・異常値の扱い | 受信が計測から 60 分を超えて遅れた値は、遅延（評価に使う） |
 | U-environment-sensor-data-definition-011 | 環境センサーのデータ定義: 値の範囲（ADR-0016 の D-10）と、欠損・異常値の扱い | 値のない項目を 0 で代用しない: null は、欠損のまま渡る |
 
+## `tests/unit/backend/infrastructure/http-client.test.ts`
+
+### 概要
+
+HTTP の送信の共通の下位関数（guardedRequest。ADR-0022・ADR-0024）の、オプションごとの単体テスト。 手元（127.0.0.1）の HTTP サーバーに、実際に接続して確かめる（内部のアドレスは、通常は拒否するため、allowPrivateAddresses を指定する）。 内部のアドレスの拒否・タイムアウト・リダイレクトに従わないことは、呼び出し側（ファイル取得・NGSI-LD）のテストで確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-http-client-001 | guardedRequest の本文の読み方 | readBody を省略すると、本文を読まない（状態コードとヘッダーだけを返す） |
+| U-http-client-002 | guardedRequest の本文の読み方 | when: 'SUCCESS' は、2xx のときだけ本文を読み、404 では本文が空 |
+| U-http-client-003 | guardedRequest の本文の読み方 | when: 'ALWAYS' は、404 でも本文を読む |
+| U-http-client-004 | guardedRequest の本文の読み方 | checkDeclaredLength が true のとき、Content-Length が上限を超えれば、本文を読まずに TOO_LARGE |
+| U-http-client-005 | guardedRequest の本文の読み方 | checkDeclaredLength が false のとき、Content-Length の事前検査をしない（実際に読んだ大きさで判定する） |
+| U-http-client-006 | guardedRequest の本文の読み方 | 実際に読んだ本文が上限を超えれば、TOO_LARGE |
+| U-http-client-007 | guardedRequest の送信 | POST の本文が、そのまま届く |
+| U-http-client-008 | guardedRequest の応答のエラーの扱い | responseErrorReason が 'CLASSIFY' のとき、応答の error を分類する（ETIMEDOUT は TIMEOUT） |
+| U-http-client-009 | guardedRequest の応答のエラーの扱い | responseErrorReason が 'UNREACHABLE' のとき、応答の error は、常に UNREACHABLE |
+
 ## `tests/unit/backend/infrastructure/http-file-reader.test.ts`
 
 ### 概要
@@ -569,7 +591,10 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-http-transport-005 | NGSI-LD の HTTP の送信 | 接続できなければ UNREACHABLE。応答がなければ TIMEOUT |
 | U-ngsi-ld-http-transport-006 | NGSI-LD の HTTP の送信 | 内部のアドレス（IP の直接の指定・名前の解決の結果）には、接続しない（ADDRESS_BLOCKED）。許可するのは、ローカル・テストだけ |
 | U-ngsi-ld-http-transport-007 | NGSI-LD の HTTP の送信 | 応答の本文が大きすぎるときは、TOO_LARGE |
-| U-ngsi-ld-http-transport-008 | NGSI-LD の HTTP の送信 | 失敗の文言に、接続先・本文を含めない |
+| U-ngsi-ld-http-transport-008 | NGSI-LD の HTTP の送信 | 状態コードが 4xx・5xx でも、本文と状態コードを返す（常に本文を読む） |
+| U-ngsi-ld-http-transport-009 | NGSI-LD の HTTP の送信 | 応答が途中で切れたときは、UNREACHABLE |
+| U-ngsi-ld-http-transport-010 | NGSI-LD の HTTP の送信 | 状態コードが 2xx でなくても、上限を超える本文は TOO_LARGE |
+| U-ngsi-ld-http-transport-011 | NGSI-LD の HTTP の送信 | 失敗の文言に、接続先・本文を含めない |
 
 ## `tests/unit/backend/infrastructure/notification-rules.test.ts`
 
