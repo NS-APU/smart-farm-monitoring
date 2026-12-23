@@ -262,7 +262,8 @@ ROLE_DEFINITIONS_JSON が不正なケース（it.each）。共通の操作と期
 
 ### 対象のコード
 
-- `src/backend/runtime/container.ts`（組み立て（コンポジションルート）。`createContainer`、`initialize`、`close`。本番用のアダプタ（Cognito・DynamoDB）を含む。本番設定の必須の構成は、config.ts で検証する）
+- `src/backend/runtime/container.ts`（組み立て（コンポジションルート）。`createContainer`、`initialize`、`close`。設定の合成と、下記の各部分の組み合わせだけを行う。本番設定の必須の構成は、config.ts で検証する）
+- `src/backend/runtime/container-types.ts`（`Container`・`ContainerOverrides`）、`build-storage.ts`（ストレージ。DynamoDB・メモリ／ファイル）、`build-identity.ts`（認証・資格情報。Cognito・アプリ内の認証）、`build-adapters.ts`（アダプタ）、`build-services.ts`（サービス）、`dev-controls.ts`（開発用の操作）、`seed-demo.ts`（デモデータの投入）。いずれも、`createContainer` を通して確かめる
 - `src/backend/runtime/config.ts`（`parseConfig`、`ConfigError`）
 - `src/backend/runtime/node-server.ts`（Node サーバー。`startNodeServer`。ローカル・E2E・負荷テストで、同じ Hono アプリを HTTP で提供し、スケジューラを動かす）
 - `src/backend/runtime/lambda.ts`（Lambda のハンドラ。`createLambdaHandler`。関数の URL のイベントを処理し、組み立ては最初の呼び出しで1度だけ行う）
@@ -326,6 +327,8 @@ UC-13（U-runtime-002: 起動時に作成。U-runtime-006: 初期ユーザーの
 | U-runtime-021 | Lambda のハンドラ（関数の URL） | ログインの試行回数の制限は、イベントの接続元（sourceIp）ごとに数え、X-Forwarded-For は信頼しない |
 | U-runtime-022 | Lambda のハンドラ（関数の URL） | 初期化が失敗しても、失敗を保持せず、次の呼び出しで再試行する |
 | U-runtime-023 | Lambda のハンドラ（関数の URL） | 初期化の非同期処理が失敗した場合も、次の呼び出しで再試行する |
+| U-runtime-024 | 組み立て（コンポジションルート） | 組み立ての結果（コンテナ）は、決まった項目だけを返す（公開の形を固定する） |
+| U-runtime-025 | 組み立て（コンポジションルート） | 農業情報基盤への送信のタイムアウトは、上書きした動作設定（federation.ioTimeoutMs）に従う |
 
 ## `tests/unit/backend/runtime/simulate-cli.test.ts`
 

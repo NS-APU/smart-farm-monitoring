@@ -339,7 +339,7 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 
 ### 概要
 
-Cognito の認証の組み立て（container.ts）・最初のユーザーを作るコマンド・ログインの試行回数の制限（DynamoDB）の、結合テスト （ADR-0008）。DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
+Cognito の認証の組み立て（build-identity.ts）・最初のユーザーを作るコマンド・ログインの試行回数の制限（DynamoDB）の、結合テスト （ADR-0008）。DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
 
 ### 詳細を持たないテスト
 
