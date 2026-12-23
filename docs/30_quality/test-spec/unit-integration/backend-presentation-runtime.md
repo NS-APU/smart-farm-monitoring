@@ -71,6 +71,31 @@ UC-13（ログイン・ログアウト。ログインの試行回数の制限）
 | U-client-address-016 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数を指定しても、転送ヘッダーがなければ、ほかの取得元を使う |
 | U-client-address-017 | 接続元の決定（Lambda のイベント・転送ヘッダー） | 信頼するプロキシの段数の分だけ、末尾から数えた転送ヘッダーの値を、正規化して使う |
 
+## `tests/unit/backend/presentation/request-helpers.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/request-helpers.ts`（リクエストの読み取りの補助のうち、接続元のキー `clientKeyOf`、パスの通知 ID `notificationIdOf`）
+
+### 概要
+
+ハンドラで共通に使う補助の単体テスト。`Hono` アプリの GET ルートで補助を呼び、結果（またはエラー）を確認する。
+
+### 関連する UC
+
+UC-13（接続元のキー。ログインの試行回数の制限）、UC-05（通知 ID。通知のメモ・既読）
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-request-helpers-001 | 接続元のキー | 接続元を取得できれば、正規化した接続元をキーにする |
+| U-request-helpers-002 | 接続元のキー | 接続元を取得できなければ、ユーザー ID 単位のキーにする |
+| U-request-helpers-003 | パスの通知 ID | 正しい通知 ID は、そのまま返す |
+| U-request-helpers-004 | パスの通知 ID | 長すぎる通知 ID は、入力の検証エラーにする |
+
 ## `tests/unit/backend/runtime/config.test.ts`
 
 ### 対象のコード

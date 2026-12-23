@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / FR-4.2.1〜FR-4.2.3 / NFR-5.7
-- 関連する単体・結合テスト: `tests/unit/shared/manual-entry.test.ts`、`tests/unit/frontend/entry-pages.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/manual-entry.test.ts`、`tests/unit/frontend/entry-pages.test.tsx`、`tests/integration/management-manual-entry-manage.test.ts`、`tests/integration/management-audit-log.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 

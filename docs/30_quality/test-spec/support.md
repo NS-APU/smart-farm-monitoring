@@ -310,6 +310,21 @@ E2E の共通の検査（レイアウト・スクリーンショット・動画�
 | `addUserAndLogin(context, user)` | 非同期関数 | ユーザー（`userId`・`role` は必須、`password` は省略可）をリポジトリに直接保存し（`userName` は `userId` と同じ。`createdAt` は `TEST_NOW`）、ログインして、アクセストークンを返す（ロールごとの認可の検証用）。 | 既定のパスワード: `Dummy-Passw0rd-extra` |
 | `THREE_ROLES_JSON` | 定数 | 3 ロール（管理者・評価者・閲覧者）の設定の例（JSON 文字列）。既定の 2 ロール（管理者・一般）以外にも、設定の変更だけで対応できることの確認用。 | `admin`（管理者）: `equipment:manage`・`equipment:view-all`・`ingestion:configure`・`ingestion:run`・`ingestion:read`・`status-code:manage`・`manual-entry:write`・`criteria:edit`・`user:manage`・`audit:read`。`evaluator`（評価者）: `manual-entry:write`・`criteria:edit`・`ingestion:run`・`ingestion:read`・`audit:read`。`viewer`（閲覧者）: 権限なし |
 
+### tests/support/send.ts・auth.ts・manual-entry-fixtures.ts（管理 API の結合テストの補助）
+
+管理 API の結合テスト（`tests/integration/management-*.test.ts`、`password-change`・`role-access`・`security-hardening`）で共有する補助。
+
+| ファイル | エクスポート | 役割・主な引数 |
+| -------- | ------------ | -------------- |
+| `tests/support/send.ts` | `send(context, method, path, body?, token?)`（関数） | `context.request` を呼ぶ。`token` を省略すると、test-user のトークンで、`/api/v1` 配下のパスを呼ぶ。本文は JSON で送る。応答（`Response`）を返す |
+| `tests/support/auth.ts` | `loginRaw(context, userId, password, headers?)`（関数） | `POST /api/v1/auth/login` を呼び、生の応答（`Response`）を返す。ステータス・ヘッダーを検査するテストで使う。ログイン API 自体を検査するテストは、リクエストの形が検査対象のため、直接呼ぶ |
+| | `loginAs(context, userId, password)`（関数） | ログインできることを前提に、`LoginResponseSchema` で解釈した応答を返す。200 でなければ、`テストの前提: ログインできる` で失敗させる。トークンだけが要るときは `(await loginAs(...)).accessToken` |
+| `tests/support/manual-entry-fixtures.ts` | `OBSERVED_AT`（定数） | 既定の計測日時（`2026-10-09T02:00:00.000Z`） |
+| | `entryBody(overrides?)`（関数） | 手動入力の既定の入力（equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=`OBSERVED_AT`、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}）。`overrides` で一部を差し替える |
+| | `satisfactionItems(overrides?)`（関数） | 満足度の入力（9 観点すべて）。観点ごとの値は、指定がなければ 4 |
+| | `satisfactionItemsExcept(itemKey)`（関数） | 満足度の入力から、指定した観点だけを除いたもの（一部の観点だけの入力） |
+| | `createEntry(context, body?)`（関数） | `POST /manual-entries` が 201 であることを確認し、応答を `ManualEntrySaveResponseSchema` で解釈して返す |
+
 ### tests/support/test-constants.ts・fixtures-path.ts（定数だけの補助）
 
 アプリ全体の組み立て（`test-context.ts`）に依存せずに使えるよう、定数だけを分けたファイル。

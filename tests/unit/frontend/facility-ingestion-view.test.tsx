@@ -96,6 +96,25 @@ describe('取り込み・連携のハウス別の記録（一般ユーザー向�
     expect(screen.queryByTestId('facility-ingestion-row')).toBeNull();
   });
 
+  it('ハウス別の記録の結果が、画面の知らない値でも、解析に失敗せず、「不明」と表示する（取り込み・連携とも）', async () => {
+    const routes = facilityRoutes({
+      'GET /ingestion/facility-logs': () =>
+        jsonResponse({ items: [ingestionEntry({ result: 'NEW_RESULT' })], nextCursor: null }),
+      'GET /federation/facility-logs': () =>
+        jsonResponse({ items: [federationEntry({ result: 'NEW_RESULT' })], nextCursor: null }),
+    });
+    const logs = renderApp(LOGS_PATH, routes, { login: READ_ONLY_LOGIN });
+    const [ingestionRow] = await screen.findAllByTestId('facility-ingestion-row');
+    expect(ingestionRow?.getAttribute('data-result')).toBe('UNKNOWN');
+    expect(ingestionRow?.textContent).toContain('不明');
+    logs.unmount();
+
+    window.history.pushState(null, '', '/');
+    renderApp(FEDERATION_PATH, routes, { login: READ_ONLY_LOGIN });
+    const [federationRow] = await screen.findAllByTestId('facility-federation-row');
+    expect(federationRow?.textContent).toContain('不明');
+  });
+
   it('失敗の行にも、設備のファイルのパス・設備の識別子・失敗の理由は、示さない（ハウス名・取り込み元・結果だけ）', async () => {
     renderApp(LOGS_PATH, facilityRoutes(), { login: READ_ONLY_LOGIN });
 

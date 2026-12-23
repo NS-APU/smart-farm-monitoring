@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / FR-9.4〜FR-9.6 / NFR-5.1
-- 関連する単体・結合テスト: `tests/unit/shared/shared.test.ts`、`tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/backend/runtime/config.test.ts`、`tests/unit/frontend/users-page.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/shared.test.ts`、`tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/backend/runtime/config.test.ts`、`tests/unit/frontend/users-page.test.tsx`、`tests/integration/management-users.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 

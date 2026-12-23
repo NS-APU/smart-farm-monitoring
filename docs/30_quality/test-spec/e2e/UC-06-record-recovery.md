@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-004 / FR-4.1.2、FR-4.1.3、FR-4.1.5
-- 関連する単体・結合テスト: `tests/unit/frontend/entry-pages.test.tsx`、`tests/integration/management-api.test.ts`
+- 関連する単体・結合テスト: `tests/unit/frontend/entry-pages.test.tsx`、`tests/integration/management-manual-entry-create.test.ts`
 
 ## 対応するテストファイル
 

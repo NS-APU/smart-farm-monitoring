@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-003 / FR-4.1.1、FR-4.1.3〜FR-4.1.5
-- 関連する単体・結合テスト: `tests/unit/shared/manual-entry.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/manual-entry.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/integration/management-manual-entry-create.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
