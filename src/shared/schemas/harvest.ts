@@ -6,7 +6,7 @@ import {
   HARVEST_DAILY_WINDOW_DAYS,
   HARVEST_FORECAST_UNAVAILABLE_REASONS,
 } from '../constants/harvest.ts';
-import { EquipmentIdSchema, IsoDateTimeSchema } from './common.ts';
+import { EquipmentIdSchema, IsoDateTimeSchema, tolerantEnum } from './common.ts';
 
 /** 1 日分。日付は JST の暦日（YYYY-MM-DD）。記録のない日は、持たない（収穫数 0 の日とは区別する）。 */
 export const DailyHarvestDaySchema = z.object({
@@ -72,8 +72,8 @@ export const HarvestInfoSchema = z.object({
   /** 今月のうち、手動入力の値を含む日（昇順。YYYY-MM-DD）。 */
   manualDates: z.array(z.iso.date()),
   forecast: HarvestForecastSchema.nullable(),
-  /** 見込みを出せない理由。出せているときは null。 */
-  forecastUnavailable: z.enum(HARVEST_FORECAST_UNAVAILABLE_REASONS).nullable(),
+  /** 見込みを出せない理由。出せているときは null。画面の知らない理由は UNKNOWN（応答専用。版ずれへの耐性）。 */
+  forecastUnavailable: tolerantEnum(HARVEST_FORECAST_UNAVAILABLE_REASONS).nullable(),
   /**
    * 日ごとの系列（日付の昇順）。今月の初日と、今日から 6 日前（直近 7 日）の早いほうから、今日まで。最大 31 件。
    * 範囲に記録が 1 日もなければ空。以前の応答（持たない）も、空として読む（画面は、棒グラフを出さない）。
