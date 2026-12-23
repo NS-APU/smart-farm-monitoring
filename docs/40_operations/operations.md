@@ -452,8 +452,8 @@ ADR-0013 の 6 の表のとおり。**実データを入れる前に、ロール
 | 手順 | 操作 | 確認 |
 |------|------|------|
 | 1（本番用の bootstrap。東京） | `pnpm --filter @smart-farm/infra run bootstrap:production`。独自のサブドメインを使う（証明書のスタックがある）ときは、`pnpm --filter @smart-farm/infra run bootstrap:production:certificate`（us-east-1）も | `aws cloudformation describe-stacks --stack-name CDKToolkit-sfmprod --query "Stacks[0].StackStatus"` が `CREATE_COMPLETE`（us-east-1 も同様。`--region us-east-1`）。**既存の `CDKToolkit` は、変わらない**（`describe-stacks` の `LastUpdatedTime` が、更新されていない） |
-| 2（コードの反映） | この変更を、`develop` にマージする（開発サイトの自動デプロイは、これまでと同じ識別子・ロールのため、影響を受けない）。続けて、`release/*` → `main` にマージする。「Deploy production」が始まっても、**手順 3 が済むまで、承認しない**（承認待ちは、30 日で期限切れ） | 開発サイトのデプロイが、成功する |
-| 3（本番用のロールの更新） | `pnpm --filter @smart-farm/infra run deploy:oidc`。本番用のロール（`sfm-github-actions-deploy-production`）の権限が、`cdk-sfmprod-*` だけになる。開発サイトのロールは、変わらない（`cdk-hnb659fds-*`） | `aws iam get-role-policy --role-name sfm-github-actions-deploy-production --policy-name AssumeCdkRoles` の `Resource` が `cdk-sfmprod-*`。開発サイトのロール（`sfm-github-actions-deploy`）は `cdk-hnb659fds-*` |
+| 2（コードの反映） | この変更を、`develop` にマージする（開発サイトの自動デプロイは、これまでと同じ識別子・ロールのため、影響を受けない）。続けて、`release/*` → `main` にマージする（**`develop` の、まだリリースしていない変更も、すべて本番に入る**。本番に入れてよい内容か、先に確認する）。「Deploy production」が始まっても、**手順 3 が済むまで、承認しない**（承認待ちは、30 日で期限切れ） | 開発サイトのデプロイが、成功する |
+| 3（本番用のロールの更新） | **マージ後のコード（`main`）で**、`pnpm --filter @smart-farm/infra run deploy:oidc`。本番用のロール（`sfm-github-actions-deploy-production`）の権限が、`cdk-sfmprod-*` だけになる。開発サイトのロールは、変わらない（`cdk-hnb659fds-*`） | `aws iam get-role-policy --role-name sfm-github-actions-deploy-production --policy-name AssumeCdkRoles` の `Resource` が `cdk-sfmprod-*`。開発サイトのロール（`sfm-github-actions-deploy`）は `cdk-hnb659fds-*` |
 | 4（差分の確認。任意） | 9.2 の手順 3 と同じ（`SFM_ENVIRONMENT = 'production'`）。差分は、スタックのパラメータ（bootstrap のバージョンの参照先）と、資産（Lambda のコード・画面のファイル）の置き場所（バケット）の変更だけのはず。データ・ユーザーのリソースの置き換え（`replace`）が出たら、中止する | `diff` に、`replace` がない |
 | 5（本番サイトのデプロイ） | 「Deploy production」を承認する（9.3） | `<SiteUrl>/health` が `ok` を返す。ログの AWS の認証（OIDC のロールの引き受け）が成功する |
 
@@ -465,7 +465,7 @@ ADR-0013 の 6 の表のとおり。**実データを入れる前に、ロール
 
 **ロールバック**: コードを戻す PR（`git revert`）を `main` にマージし、`deploy:oidc` を、戻したコードで再実行する（本番用のロールが、`cdk-hnb659fds-*` に戻る）。手順 1 の bootstrap（`CDKToolkit-sfmprod`）は、残してよい（費用は、バケット・ロールのみで、小さい）。
 
-**この分離の限界**: 開発サイトのジョブが、本番サイトの識別子のロール（`cdk-sfmprod-*`）を、引き受けられなくなる。一方、開発サイトの識別子（`hnb659fds`）のデプロイ用ロールの権限は、スタックを区別しない（bootstrap の標準のロール）ため、そのロールで、本番のスタックの名前を指定して更新を試みる経路は、仮説として残る（未確認）。完全に塞ぐには、bootstrap の実行ポリシー（`--cloudformation-execution-policies`）の絞り込み、または、本番を別のアカウントに分ける必要がある（別の対応。ADR-0013）。
+**この分離の限界**: 防げるのは、**誤操作・環境変数の書き換えだけ**。`feature/*` に push できる人は、`BOOTSTRAP_QUALIFIERS` やワークフロー自体を書き換えられる。また、開発サイトの識別子（`hnb659fds`）のデプロイ用ロールは、CloudFormation の操作に絞りがなく、実行ロールは管理者権限のため、本番のスタックを `--role-arn` の指定で更新する経路は残る（仮説・未確認）。完全に塞ぐには、bootstrap の実行ポリシー（`--cloudformation-execution-policies`）の絞り込み（**未着手**。別 Issue）か、本番を別のアカウントに分ける必要がある（ADR-0013）。
 
 ## 10. 秘密情報（パラメータストア）の運用手順（ADR-0016 の D-55・ADR-0009）
 

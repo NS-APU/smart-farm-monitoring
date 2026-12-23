@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type App, Stack } from 'aws-cdk-lib';
@@ -407,6 +407,23 @@ describe('CDK アプリの組み立て', () => {
         // 資産の公開・デプロイに使う bootstrap のロールの識別子も、同じ
         expect(JSON.stringify(stack.assumeRoleArn ?? '')).toContain(`cdk-${qualifier}-`);
         expect(stack.cloudFormationExecutionRoleArn ?? '').toContain(`cdk-${qualifier}-`);
+        // ホストゾーンの検索などに使う、ルックアップ用のロールも、同じ識別子
+        expect(stack.lookupRole?.arn ?? '').toContain(`cdk-${qualifier}-lookup-role-`);
+      }
+      // 資産の公開用のロール（ファイル・イメージ）も、同じ識別子
+      const assetManifests = app
+        .synth()
+        .artifacts.filter((artifact) => artifact.constructor.name === 'AssetManifestArtifact');
+      expect(assetManifests.length).toBeGreaterThan(0);
+      for (const manifest of assetManifests) {
+        const file = (manifest as unknown as { file: string }).file;
+        const roles = [...readFileSync(file, 'utf8').matchAll(/"assumeRoleArn":\s*"([^"]+)"/g)].map(
+          (match) => match[1] ?? '',
+        );
+        expect(roles.length).toBeGreaterThan(0);
+        for (const role of roles) {
+          expect(role).toContain(`cdk-${qualifier}-file-publishing-role-`);
+        }
       }
     }
   });
