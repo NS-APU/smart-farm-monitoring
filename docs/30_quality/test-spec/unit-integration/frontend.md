@@ -2114,6 +2114,25 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | U-observations-usage-tag-006 | 項目ごとの一覧: 「評価に使われていません」のタグ | 評価に使われない手動入力の行に、タグを付ける。使われる行・自動取り込みの行・usage のない行には付けない |
 | U-observations-usage-tag-007 | 項目ごとの一覧: 「評価に使われていません」のタグ | API には、includeUsage=true を付けて読む |
 
+## `tests/unit/frontend/paged-footer.test.tsx`
+
+### 概要
+
+一覧のページ送り（PagedFooter）の単体テスト。次へ（カーソルがあれば goNext をそのカーソルで呼ぶ。なければ無効）・前へ・ページ番号・表示範囲・ページ番号のテスト ID を検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-paged-footer-001 | ページ送り（PagedFooter） | 次へを押すと、次のページのカーソルで goNext を呼ぶ |
+| U-paged-footer-002 | ページ送り（PagedFooter） | 次のページがない（nextCursor が null）ときは、次へが無効で、何も呼ばない |
+| U-paged-footer-003 | ページ送り（PagedFooter） | 前へは、前のページがあれば有効で、押すと goPrevious を呼ぶ。先頭のページでは無効 |
+| U-paged-footer-004 | ページ送り（PagedFooter） | ページ番号と、表示範囲（2 ページ目・20 件 → 21〜40 件目）を示す |
+| U-paged-footer-005 | ページ送り（PagedFooter） | 0 件のときは、表示範囲を示さない |
+| U-paged-footer-006 | ページ送り（PagedFooter） | pageTestId を指定すると、ページ番号の要素のテスト ID になる |
+
 ## `tests/unit/frontend/password-input.test.tsx`
 
 ### 概要
@@ -2809,6 +2828,41 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-ui-refinements-002 | ハウスの削除の確認 | 配下の設備がないハウスは、その旨を示す |
 | U-ui-refinements-003 | 推移のグラフの数値の表 | 値の表は、示さない（グラフの点を選ぶと値を読める） |
 | U-ui-refinements-004 | サービスワーカーの準備の待ち時間 | 準備が完了しない（ready が保留のまま）場合は、時間の上限で、エラーにする（画面が止まらない） |
+
+## `tests/unit/frontend/use-crud-notice.test.tsx`
+
+### 概要
+
+一覧の管理画面の、編集・削除の対象と結果のメッセージの状態（useCrudNotice）の単体テスト。編集・削除の開始でメッセージを消すこと、保存が済んだら編集を閉じてメッセージを設定することを検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-crud-notice-001 | 編集・削除と結果のメッセージ（useCrudNotice） | 最初は、編集・削除の対象も、メッセージもない |
+| U-use-crud-notice-002 | 編集・削除と結果のメッセージ（useCrudNotice） | edit は、前のメッセージを消して、編集の対象を設定する。closeEditing で閉じる |
+| U-use-crud-notice-003 | 編集・削除と結果のメッセージ（useCrudNotice） | remove は、前のメッセージを消して、削除の対象を設定する。closeDeleting で閉じる |
+| U-use-crud-notice-004 | 編集・削除と結果のメッセージ（useCrudNotice） | finish は、編集を閉じて、メッセージを設定する（削除の対象には触れない） |
+| U-use-crud-notice-005 | 編集・削除と結果のメッセージ（useCrudNotice） | clearNotice は、メッセージだけを消す。setNotice で、メッセージを設定・消去できる |
+
+## `tests/unit/frontend/use-form-errors.test.tsx`
+
+### 概要
+
+フォームの項目ごとのエラーの合成（useFormErrors）の単体テスト。優先順位（画面での検査 < 追加 < サーバー）・画面での検査のエラーの更新・サーバーのエラーが消えたときの戻りを検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-form-errors-001 | 項目ごとのエラーの合成（useFormErrors） | 最初は、エラーがない |
+| U-use-form-errors-002 | 項目ごとのエラーの合成（useFormErrors） | setClientErrors で、画面での検査のエラーを更新できる（errors にも clientErrors にも出る） |
+| U-use-form-errors-003 | 項目ごとのエラーの合成（useFormErrors） | 同じ項目は、画面での検査 < 追加 < サーバー の順に上書きする。違う項目は、すべて残る |
+| U-use-form-errors-004 | 項目ごとのエラーの合成（useFormErrors） | サーバーのエラーが消えたら、画面での検査のエラーだけに戻る |
 
 ## `tests/unit/frontend/use-query-params.test.tsx`
 

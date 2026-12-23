@@ -33,6 +33,7 @@ import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useQueryParams } from '../hooks/use-query-params.ts';
 import { useFormErrors } from '../hooks/use-form-errors.ts';
+import { useCrudNotice } from '../hooks/use-crud-notice.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
@@ -471,16 +472,15 @@ export function EquipmentPage(): ReactNode {
   const submit = useSubmit();
   const query = useQueryParams();
   const [assigning, setAssigning] = useState<Equipment | undefined>(undefined);
-  const [editingChosen, setEditingChosen] = useState<Equipment | undefined>(undefined);
+  const crud = useCrudNotice<Equipment>();
+  const { deleting, notice } = crud;
   const [connectingChosen, setConnectingChosen] = useState<Equipment | undefined>(undefined);
   // 登録のダイアログ（ハウス／ロボット・環境センサー）
   const [adding, setAdding] = useState<'facility' | 'child' | undefined>(undefined);
-  const [deleting, setDeleting] = useState<Equipment | undefined>(undefined);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
   const [nextStep, setNextStep] = useState<NextStep | undefined>(undefined);
   const editParam = query.get('edit');
   const editing =
-    editingChosen ??
+    crud.editing ??
     (canManage && editParam !== ''
       ? equipmentList.find((item) => item.equipmentId === editParam)
       : undefined);
@@ -510,16 +510,16 @@ export function EquipmentPage(): ReactNode {
 
   async function confirmDelete(target: Equipment): Promise<void> {
     const result = await submit.run(() => deleteEquipment(api, target.equipmentId));
-    setDeleting(undefined);
+    crud.closeDeleting();
     if (result.ok) {
-      setNotice(withEvaluationNote(TEXT.deleted, result.value.evaluation));
+      crud.setNotice(withEvaluationNote(TEXT.deleted, result.value.evaluation));
       reloadEquipment();
       reloadDeletions();
     }
   }
 
   function closeEditing(): void {
-    setEditingChosen(undefined);
+    crud.closeEditing();
     if (editParam !== '') {
       query.set({ edit: undefined });
     }
@@ -536,7 +536,7 @@ export function EquipmentPage(): ReactNode {
     closeEditing();
     closeConnecting();
     setAdding(undefined);
-    setNotice(message);
+    crud.setNotice(message);
     setNextStep(next);
   }
 
@@ -561,9 +561,8 @@ export function EquipmentPage(): ReactNode {
                   type="button"
                   className="button-secondary"
                   onClick={() => {
-                    setNotice(undefined);
                     setNextStep(undefined);
-                    setEditingChosen(equipment);
+                    crud.edit(equipment);
                   }}
                 >
                   {TEXT.edit}
@@ -576,7 +575,7 @@ export function EquipmentPage(): ReactNode {
                   aria-label={TEXT.connectionDialog.openLabel(equipment.name)}
                   data-testid={`equipment-connect-${equipment.equipmentId}`}
                   onClick={() => {
-                    setNotice(undefined);
+                    crud.clearNotice();
                     setNextStep(undefined);
                     setConnectingChosen(equipment);
                   }}
@@ -589,7 +588,7 @@ export function EquipmentPage(): ReactNode {
                   type="button"
                   className="button-secondary"
                   onClick={() => {
-                    setNotice(undefined);
+                    crud.clearNotice();
                     setAssigning(equipment);
                   }}
                 >
@@ -601,8 +600,7 @@ export function EquipmentPage(): ReactNode {
                   type="button"
                   className="button-danger-outline"
                   onClick={() => {
-                    setNotice(undefined);
-                    setDeleting(equipment);
+                    crud.remove(equipment);
                   }}
                 >
                   {MESSAGES.form.delete}
@@ -663,7 +661,7 @@ export function EquipmentPage(): ReactNode {
             type="button"
             data-testid="equipment-next-register-child"
             onClick={() => {
-              setNotice(undefined);
+              crud.clearNotice();
               setNextStep(undefined);
               setAdding('child');
             }}
@@ -709,7 +707,7 @@ export function EquipmentPage(): ReactNode {
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setNextStep(undefined);
                 setAdding('facility');
               }}
@@ -719,7 +717,7 @@ export function EquipmentPage(): ReactNode {
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setNextStep(undefined);
                 setAdding('child');
               }}
@@ -746,7 +744,7 @@ export function EquipmentPage(): ReactNode {
             users={access.data.users}
             onSaved={(message) => {
               setAssigning(undefined);
-              setNotice(message);
+              crud.setNotice(message);
               access.reload();
             }}
             onCancel={() => {
@@ -833,7 +831,7 @@ export function EquipmentPage(): ReactNode {
             void confirmDelete(deleting);
           }}
           onCancel={() => {
-            setDeleting(undefined);
+            crud.closeDeleting();
           }}
         />
       )}
