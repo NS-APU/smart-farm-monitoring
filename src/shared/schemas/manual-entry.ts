@@ -113,16 +113,16 @@ export const ManualEntryListResponseSchema = z.object({
 });
 export type ManualEntryListResponse = z.infer<typeof ManualEntryListResponseSchema>;
 
-/** 保存後の、関連する観点のステータス（FR-4.1.5）。 */
+/** 保存後の、関連する観点のステータス（FR-4.1.5）。応答専用。画面の知らないステータス（版ずれ）は、UNKNOWN（不明）として読む。 */
 export const ManualEntryViewpointStatusSchema = z.object({
   viewpointId: ViewpointIdSchema,
   name: z.string(),
   /** 短期・長期のうち「不明」を除いた悪い方（通知・連携の基準）。画面は、下の `current`・`period` を、別々に示す。 */
-  status: z.enum(EVALUATION_STATUSES),
+  status: z.enum(EVALUATION_STATUSES).catch('UNKNOWN'),
   /** 「現在」（短期の評価）のステータス。短期を持たない観点、短期の評価がまだない観点は null（FR-5.6）。 */
-  current: z.enum(EVALUATION_STATUSES).nullable(),
+  current: z.enum(EVALUATION_STATUSES).catch('UNKNOWN').nullable(),
   /** 「期間の評価」（観点の既定の期間の、長期の評価）のステータス。まだなければ null。 */
-  period: z.enum(EVALUATION_STATUSES).nullable(),
+  period: z.enum(EVALUATION_STATUSES).catch('UNKNOWN').nullable(),
 });
 export type ManualEntryViewpointStatus = z.infer<typeof ManualEntryViewpointStatusSchema>;
 
