@@ -22,22 +22,14 @@ import type {
   IngestionRepository,
 } from '../../../application/ports/repositories.ts';
 import { equipmentIdsOfPayload } from '../../../domain/federation-payload.ts';
+import {
+  compareFacilityLogsNewestFirst,
+  matchesIngestionResult,
+} from '../../common/ingestion-rules.ts';
 import { isLogExpired } from '../../common/log-retention.ts';
 import type { LocalStore } from '../local-store.ts';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import { paginated, saverOf } from './collection-helpers.ts';
-
-/** ハウス別の記録の並び: 新しい順（同じ日時は、ログ・ハウスの識別子の降順。DynamoDB のソートキーと同じ順）。 */
-function byNewest(
-  left: { readonly occurredAt: string; readonly logId: string; readonly facilityId: string },
-  right: { readonly occurredAt: string; readonly logId: string; readonly facilityId: string },
-): number {
-  return (
-    right.occurredAt.localeCompare(left.occurredAt) ||
-    right.logId.localeCompare(left.logId) ||
-    right.facilityId.localeCompare(left.facilityId)
-  );
-}
 
 /** 設備の絞り込み: その設備のログと、（取り込み元を指定すれば）その取り込み元の、設備に結びつかないログ。 */
 function matchesEquipment(log: IngestionLog, equipment: IngestionLogFilter['equipment']): boolean {
@@ -47,17 +39,6 @@ function matchesEquipment(log: IngestionLog, equipment: IngestionLogFilter['equi
   return log.equipmentId === undefined
     ? equipment.sourceId !== undefined && log.sourceId === equipment.sourceId
     : log.equipmentId === equipment.equipmentId;
-}
-
-/** 結果の絞り込み: 成功は SUCCESS。失敗は、FAILURE と、一部成功（PARTIAL）。 */
-function matchesResult(
-  result: IngestionLog['result'],
-  wanted: IngestionLogFilter['result'],
-): boolean {
-  if (wanted === undefined) {
-    return true;
-  }
-  return wanted === 'SUCCESS' ? result === 'SUCCESS' : result !== 'SUCCESS';
 }
 
 export interface LocalIngestionRepository {
@@ -119,7 +100,7 @@ export function createIngestionRepository(
         .values()
         .filter((log) => filter.sourceId === undefined || log.sourceId === filter.sourceId)
         .filter((log) => matchesEquipment(log, filter.equipment))
-        .filter((log) => matchesResult(log.result, filter.result))
+        .filter((log) => matchesIngestionResult(log.result, filter.result))
         .filter(
           (log) =>
             (filter.from === undefined || log.startedAt >= filter.from.toISOString()) &&
@@ -145,7 +126,7 @@ export function createIngestionRepository(
             recordCount: entry.recordCount,
           })),
       );
-      return paginated(entries.sort(byNewest), page);
+      return paginated(entries.sort(compareFacilityLogsNewestFirst), page);
     },
     lastStartedAt(sourceId) {
       const state = sourceStates.get(sourceId);
@@ -333,7 +314,7 @@ export function createFederationRepository(
             itemCount: entry.itemCount,
           })),
       );
-      return paginated(entries.sort(byNewest), page);
+      return paginated(entries.sort(compareFacilityLogsNewestFirst), page);
     },
     discardUnsentByEquipment(equipmentId) {
       const discarded = federationItems
