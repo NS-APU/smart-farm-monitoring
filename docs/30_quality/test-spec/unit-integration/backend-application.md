@@ -217,6 +217,8 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-federation-connection-store-005 | 連携先の設定の保管 | 不正な接続先・設定は、保存しない（検証エラー） |
 | U-federation-connection-store-006 | 連携先の設定の保管 | 保管した接続先が読めない形（壊れている）なら、接続なし（undefined）として扱う |
 | U-federation-connection-store-007 | 連携先の設定の保管 | 保管した設定が読めない形なら、既定に戻して扱う |
+| U-federation-connection-store-008 | 連携先の設定の保管 | context の URL の既定は、ブランチではなく、リリースのタグ（vX.Y.Z）の URL |
+| U-federation-connection-store-009 | 連携先の設定の保管 | context の URL の既定のタグは、package.json のバージョンと同じ（リリースで、一緒に更新する） |
 
 ## `tests/unit/backend/application/file-server-credentials.test.ts`
 

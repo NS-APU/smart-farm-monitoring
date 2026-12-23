@@ -20,9 +20,9 @@ import type { SettingsRepository } from '../ports/repositories.ts';
 export const FEDERATION_ENDPOINT_SECRET_REFERENCE = 'federation/endpoint';
 const SETTINGS_KEY = 'federation.settings';
 
-/** context の URL の既定（このリポジトリの context。当面は develop。リリース後に、タグの URL に切り替える）。 */
+/** context の URL の既定（このリポジトリの context の、最新のリリースのタグの URL。リリースのたびに、新しいタグへ更新する。手順は、git-workflow.md）。 */
 export const DEFAULT_FEDERATION_CONTEXT_URL =
-  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/develop/docs/10_design/data/ngsi-ld-context.jsonld';
+  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/v0.9.0/docs/10_design/data/ngsi-ld-context.jsonld';
 
 const DEFAULT_SETTINGS: FederationSettings = {
   tenant: DEFAULT_FEDERATION_TENANT,
