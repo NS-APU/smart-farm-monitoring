@@ -3317,6 +3317,23 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-226 | Repository の契約（$name） > 通知 > 同時刻の通知の順序 | 重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない） |
 | I-repository-contract-227 | Repository の契約（$name） | 取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない） |
 
+## `tests/integration/request-limits.test.ts`
+
+### 概要
+
+リクエストの入力の上限の結合テスト。巨大な入力を、API の入口で 400（VALIDATION_ERROR）にする（手動入力の項目数、一覧のカーソルの長さ）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-request-limits-001 | リクエストの入力の上限 | 手動入力の項目が 51 件なら、400（VALIDATION_ERROR）。fields に items を含み、何も保存しない |
+| I-request-limits-002 | リクエストの入力の上限 | 手動入力の項目が 50 件でも、項目の検証（カテゴリに属さない項目）で 400 になる（上限の検査は通る） |
+| I-request-limits-003 | リクエストの入力の上限 | 修正（PUT）も、項目が 51 件なら 400 |
+| I-request-limits-004 | リクエストの入力の上限 | カーソルが 1001 文字なら 400（VALIDATION_ERROR） |
+
 ## `tests/integration/role-access.test.ts`
 
 ### 概要
