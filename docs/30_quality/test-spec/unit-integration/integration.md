@@ -2937,6 +2937,8 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-notification-memo-010 | 権限（手動入力と同じ） | ログインしていなければ、追記も一覧も、401 |
 | I-notification-memo-011 | 通知一覧のメモの件数 | 通知一覧の各項目に、メモの件数（memoCount）を返す。メモがなければ 0 |
 | I-notification-memo-012 | 農業情報基盤には送らない | メモを追記しても、連携キューに積まない |
+| I-notification-memo-013 | メモの件数の上限（1 通知） | 上限ちょうどまでは追記でき、超えると 400（VALIDATION_ERROR）。保存せず、一覧は上限の件数のまま |
+| I-notification-memo-014 | メモの件数の上限（1 通知） | 上限は、通知ごと。ほかの通知には、影響しない |
 
 ## `tests/integration/notification-read-all.test.ts`
 

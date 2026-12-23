@@ -13,6 +13,8 @@ export const MAX_MANUAL_ENTRY_ITEMS = 50;
 export const MAX_ITEM_KEY_LENGTH = 100;
 /** 一覧のカーソルの長さ（文字数）。キー型のカーソル（最長の観測値の 4 要素）が、収まる長さ。 */
 export const MAX_CURSOR_LENGTH = 1000;
+/** 通知 1 件あたりのメモの件数（追記の目安の上限。同時の追記で、数件超えうる）。 */
+export const MAX_NOTIFICATION_MEMOS = 200;
 /** ロール ID の長さ（文字数）。 */
 export const MAX_ROLE_ID_LENGTH = 100;
 /** 取り込みの失敗の通知に持たせる、失敗した設備の数の上限（超えた分は、件数だけを持つ）。 */
