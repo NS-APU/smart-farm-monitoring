@@ -510,6 +510,38 @@ describe('接続の入力（初期値・案内・警告）', () => {
     expect(warning.textContent).toContain('暗号化されません');
     expect(warning.textContent).toContain('HTTPS');
   });
+
+  it('プロトコルが HTTP で、認証方式が「なし」以外のときだけ、認証情報が暗号化されずに送られる旨を警告する。保存は妨げない', async () => {
+    renderApp('/settings/equipment', routes());
+    const { form, section } = await openConnection();
+    const testId = 'equipment-connection-plaintext-auth-warning';
+
+    // HTTPS + 認証あり（既定の接続）: 出さない
+    expect(within(section).queryByTestId(testId)).toBeNull();
+
+    // HTTP + 認証あり
+    choose(section, 'プロトコル', 'HTTP');
+    const warning = within(section).getByTestId(testId);
+    expect(warning.getAttribute('role')).toBe('alert');
+    expect(warning.textContent).toContain('認証情報');
+    expect(warning.textContent).toContain('暗号化されずに');
+    expect(warning.textContent).toContain('HTTPS');
+    expect(within(form).getByRole('button', { name: '保存' }).hasAttribute('disabled')).toBe(false);
+
+    // HTTP + 認証なし: 出さない
+    choose(section, '認証方式', 'NONE');
+    expect(within(section).queryByTestId(testId)).toBeNull();
+
+    // HTTP + Basic / Bearer: 出す
+    choose(section, '認証方式', 'BASIC');
+    expect(within(section).queryByTestId(testId)).not.toBeNull();
+    choose(section, '認証方式', 'BEARER');
+    expect(within(section).queryByTestId(testId)).not.toBeNull();
+
+    // HTTPS に戻す: 出さない
+    choose(section, 'プロトコル', 'HTTPS');
+    expect(within(section).queryByTestId(testId)).toBeNull();
+  });
 });
 
 describe('保存（取り込みの設定 → 接続の順）', () => {
