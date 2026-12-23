@@ -1025,6 +1025,95 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await page.getByLabel('対象', { exact: true }).selectOption('equipment');
     await expect(auditRows(page).first()).toContainText('設備');
   });
+
+  test('設備・ステータスコードの履歴は、対象を名称で示し（ID を補足に添える）、名称を変えた後は、過去の履歴も現在の名称で示す', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    // サーバーの時計は固定のため、改名の間に時計を進める（同じ時刻だと、どちらが最新の記録か決まらず、名称が揺れる）
+    await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットA' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットB' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（A）', category: 'NORMAL' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（B）', category: 'NORMAL' });
+
+    await openHistory(page, `?targetType=equipment&targetId=${ROBOT_ID}`);
+    await expect(auditRows(page).first()).toBeVisible();
+    const equipmentCount = await auditRows(page).count();
+    expect(equipmentCount).toBeGreaterThanOrEqual(2);
+    for (let index = 0; index < equipmentCount; index += 1) {
+      // 「対象データ」の列: 種類（現在の名称）（ID）。ID だけではない
+      await expect(auditRows(page).nth(index).locator('td').nth(2)).toHaveText(
+        `設備（改名ロボットB）（${ROBOT_ID}）`,
+      );
+    }
+    await expect(page.getByTestId('audit-target-chip')).toContainText('設備（改名ロボットB）');
+
+    await openHistory(page, '?targetType=status-code');
+    await expect(auditRows(page)).toHaveCount(2);
+    for (let index = 0; index < 2; index += 1) {
+      await expect(auditRows(page).nth(index).locator('td').nth(2)).toHaveText(
+        'ステータスコード（待機（B））（STANDBY）',
+      );
+    }
+  });
+
+  test('許可リストにない項目の値は、画面に出ない。それだけが変わったときは、「表示できない項目も変更されています」だけを示す（旧形式の記録を含む）', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    // 記録に、許可リストにないキー（秘密に当たる値）が足された場合と、旧形式の記録（配列）を、応答として差し込む
+    const base = {
+      occurredAt: '2026-11-25T02:00:00.000Z',
+      operation: 'UPDATE',
+      actor: E2E_USER.userId,
+    };
+    const equipment = { equipmentId: ROBOT_ID, equipmentType: 'ROBOT', name: '収穫ロボット1' };
+    await page.route('**/audit-logs?*', async (route) => {
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              ...base,
+              auditId: 'e2e-hidden-1',
+              targetType: 'equipment',
+              targetId: ROBOT_ID,
+              before: { ...equipment, apiToken: 'dummy-secret-before' },
+              after: { ...equipment, apiToken: 'dummy-secret-after' },
+            },
+            {
+              ...base,
+              auditId: 'e2e-hidden-2',
+              targetType: 'ingestion-settings',
+              targetId: 'legacy/settings',
+              before: [{ sourceId: 'robot', password: 'dummy-secret-old' }],
+              after: [{ sourceId: 'robot', password: 'dummy-secret-new' }],
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    });
+    await openHistory(page);
+
+    await expect(auditRows(page)).toHaveCount(2);
+    for (let index = 0; index < 2; index += 1) {
+      const row = auditRows(page).nth(index);
+      await expect(row.locator('td[data-label="変更後"] .audit-changes')).toHaveText(
+        '表示できない項目も変更されています',
+      );
+      await expect(row.locator('.diff-mark')).toHaveCount(0);
+      await expect(row).not.toContainText('dummy-secret');
+      await expect(row).not.toContainText('apiToken');
+    }
+    // 許可リストにある項目は、通常どおり示す
+    await expect(auditRows(page).first()).toContainText('名称: 収穫ロボット1');
+    await expect(page.locator('body')).not.toContainText('dummy-secret');
+  });
 });
 
 test.describe('シナリオ: 利用者Aが入力し、利用者Bが修正し、履歴で確認する（UC-06 → UC-18。複数ユーザー）', () => {
