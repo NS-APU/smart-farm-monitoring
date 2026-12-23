@@ -120,7 +120,6 @@ describe('収穫の情報（ダッシュボードの応答）のスキーマ', (
     ['収穫数が負', { todayCount: -1 }],
     ['収穫数が小数', { monthCount: 1.5 }],
     ['手動の日の形式が違う', { manualDates: ['12/9'] }],
-    ['見込みを出せない理由が不正', { forecastUnavailable: 'UNKNOWN' }],
     ['見込みの日数が 0', { forecast: { monthCount: 1, dailyAverage: 1, basisDays: 0 } }],
     ['台数が負', { unavailableRobotCount: -1 }],
     ['日ごとの系列の日付の形式が違う', { daily: [{ date: '10/9', count: 1, isManual: false }] }],

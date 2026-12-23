@@ -6,7 +6,7 @@
 
 import { useCallback, type ReactNode } from 'react';
 import {
-  type IngestionLog,
+  type IngestionLogResponse,
   type IngestionLogListResponse,
 } from '@smart-farm/shared/schemas/ingestion';
 import { checkDateRange } from '@smart-farm/shared/date-range';
@@ -51,7 +51,7 @@ interface LogEquipment {
  * 設備の一覧にない設備は「（削除済みの設備）」（識別子・パスは示さない）。一覧を取得するまでは、識別子のまま。
  */
 function EquipmentCell(props: {
-  readonly log: IngestionLog;
+  readonly log: IngestionLogResponse;
   readonly equipment: ReadonlyMap<string, LogEquipment> | undefined;
 }): ReactNode {
   const { log, equipment } = props;
@@ -186,7 +186,7 @@ function LogTable(props: {
  * 取り込みのログから、取得したデータ（計測データの一覧）へのリンク。設備（あれば）・自動取り込み・
  * 実行の期間（日本時間の日付）で絞る。一覧は日付単位の絞り込みのため、同じ日の、ほかの取り込みのデータも含む。
  */
-function loggedDataPath(log: IngestionLog): string {
+function loggedDataPath(log: IngestionLogResponse): string {
   const jstDate = (iso: string): string => isoToJstDateTimeInput(iso).slice(0, 10);
   const params = new URLSearchParams({ source: 'AUTO_IMPORT' });
   if (log.equipmentId !== undefined) {
