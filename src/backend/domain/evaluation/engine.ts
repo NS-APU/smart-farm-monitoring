@@ -164,18 +164,20 @@ function judgeMetrics(
     if (criterion === undefined) {
       judgement.unconfigured.push(getMetricMeta(indicator).label);
       judgement.indicatorStatuses[indicator] = 'UNKNOWN';
-    } else if (value === null) {
-      if (!definition.allowsPartialJudgement) {
-        judgement.uncomputable.push(getMetricMeta(indicator).label);
-      }
-      judgement.indicatorStatuses[indicator] = 'UNKNOWN';
     } else {
-      const judged = judgeByCriterion(criterion, value);
-      judgement.indicatorStatuses[indicator] = judged;
-      judgement.judgements.push(judged);
-      judgement.details.push(
-        `${criterion.label} ${formatMetricValue(indicator, value)}（${STATUS_LABELS[judged]}）`,
-      );
+      const judged = value === null ? 'UNKNOWN' : judgeByCriterion(criterion, value);
+      if (judged === 'UNKNOWN' || value === null) {
+        if (!definition.allowsPartialJudgement) {
+          judgement.uncomputable.push(getMetricMeta(indicator).label);
+        }
+        judgement.indicatorStatuses[indicator] = 'UNKNOWN';
+      } else {
+        judgement.indicatorStatuses[indicator] = judged;
+        judgement.judgements.push(judged);
+        judgement.details.push(
+          `${criterion.label} ${formatMetricValue(indicator, value)}（${STATUS_LABELS[judged]}）`,
+        );
+      }
     }
   }
 

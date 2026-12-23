@@ -188,6 +188,16 @@ describe('メトリクスの表示', () => {
     expect(formatMetricValue('mttrHours', undefined)).toBe(MISSING_VALUE_TEXT);
   });
 
+  it('非有限値（NaN・Infinity）は欠損と同じ「—」で表示する', () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(formatMetricValue('marketableFruitRatePercent', value)).toBe(MISSING_VALUE_TEXT);
+      expect(formatMetricValueParts('marketableFruitRatePercent', value)).toEqual({
+        number: MISSING_VALUE_TEXT,
+        unit: '',
+      });
+    }
+  });
+
   it('数値と単位に分けて整形できる（画面が、数値を大きく、単位を小さく示すため）。つなぐと、整形した文字列と同じ。欠損は、単位なしの「—」', () => {
     expect(formatMetricValueParts('marketableFruitRatePercent', 90)).toEqual({
       number: '90.0',
