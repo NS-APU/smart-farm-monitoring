@@ -48,7 +48,7 @@
 
 エンティティの識別子は、`urn:ngsi-ld:{型}:{設備の ID（URN で使えない文字は、パーセントエンコード）}`。**設備を削除して、同じ ID で登録し直しても、同じエンティティに続ける**（D-28。基盤のデータは、削除しない）。
 
-context は、本システムの用語を定義した JSON-LD（独自の型・属性）を、**このリポジトリに置き（[ngsi-ld-context.jsonld](../data/ngsi-ld-context.jsonld)）、GitHub の raw の URL を、設定の context URL にする**（独自の context は、スマートデータモデル（Environment）の context を取り込み、独自の用語は `@vocab` で定義する）。context URL の既定は、`develop` の raw の URL（リリース〔v0.5.0。#343〕のあとに、タグの URL に切り替える）。機密情報は含まない。
+context は、本システムの用語を定義した JSON-LD（独自の型・属性）を、**このリポジトリに置き（[ngsi-ld-context.jsonld](../data/ngsi-ld-context.jsonld)）、GitHub の raw の URL を、設定の context URL にする**（独自の context は、スマートデータモデル（Environment）の context を取り込み、独自の用語は `@vocab` で定義する）。context URL の既定は、最新のリリースのタグの raw の URL（リリースのたびに更新する。#479）。機密情報は含まない。
 
 | エンティティ | 型 | 対象 | 主な属性 |
 | --- | --- | --- | --- |

@@ -16,6 +16,7 @@
 - `main` と `develop` への直接コミット・直接pushは禁止。必ずPR経由でマージする
 - `release/*` では新機能を追加しない（バグ修正・ドキュメント・バージョン更新のみ）
 - `main` へのマージ時はタグ `vX.Y.Z` を付与する（セマンティックバージョニング）
+- `release/*` では、バージョン更新と一緒に、連携の context URL の既定（`DEFAULT_FEDERATION_CONTEXT_URL`、`src/backend/application/federation/federation-connection-store.ts`）のタグを、新しいバージョンの `vX.Y.Z` に更新する（単体テストが、`package.json` のバージョンとの一致を検査する）。`develop` のドキュメントの変更が、本番の連携の context に、すぐには影響しないようにするため。タグの URL は、`main` へのマージ後にタグを付けるまで取得できない。`main` へのマージ → タグ付与 → 本番の連携先に影響する設定（画面で context URL を上書きしている場合は、その値）の確認、の順にする。画面の設定で上書きすることは、引き続きできる
 - `release/*`・`hotfix/*` を `main` にマージしたら、必ず `develop` にも反映する
 - マージ済みのブランチは削除する
 - 長期間ブランチを放置せず、こまめに `develop` の変更を取り込む（目安: feature は数日〜1週間以内にマージ）
