@@ -24,6 +24,7 @@ import {
   ROBOT_ID,
   SENSOR_ID,
 } from '../support/builders.ts';
+import { TEST_NOW } from '../support/test-constants.ts';
 import {
   createDynamoRepositoriesForTest,
   dropDynamoTestTables,
@@ -1219,16 +1220,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
 
     it('未読の件数は、利用者ごとに数える', async () => {
       const repositories = await seeded();
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
       expect(await repositories.notifications.unreadCount(USER)).toBe(2);
       expect(await repositories.notifications.unreadCount(OTHER_USER)).toBe(3);
@@ -1241,7 +1234,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         await repositories.notifications.markRead(
           NotificationIdSchema.parse('none'),
           USER,
-          new Date(),
+          TEST_NOW,
         ),
       ).toBe(false);
     });
@@ -1252,10 +1245,10 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       const failuresOnly = await repositories.notifications.markAllRead(
         USER,
         { kind: 'INGESTION_FAILURE' },
-        new Date(),
+        TEST_NOW,
       );
-      const rest = await repositories.notifications.markAllRead(USER, {}, new Date());
-      const again = await repositories.notifications.markAllRead(USER, {}, new Date());
+      const rest = await repositories.notifications.markAllRead(USER, {}, TEST_NOW);
+      const again = await repositories.notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(failuresOnly).toBe(1);
       expect(rest).toBe(2);
@@ -1272,7 +1265,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         kind: 'STATUS_CHANGE',
         until,
       });
-      const marked = await repositories.notifications.markAllRead(USER, { until }, new Date());
+      const marked = await repositories.notifications.markAllRead(USER, { until }, TEST_NOW);
 
       expect([counted, countedStatusChanges, marked]).toEqual([2, 1, 2]);
       // until より後の通知（n-3）は、未読のまま。ほかの利用者は、変わらない
@@ -1289,16 +1282,12 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
 
     it('範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる', async () => {
       const repositories = await seeded();
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
       expect(await repositories.notifications.countUnread(USER, {})).toBe(2);
       expect(await repositories.notifications.countUnread(USER, { readState: 'READ' })).toBe(0);
       expect(
-        await repositories.notifications.markAllRead(USER, { readState: 'READ' }, new Date()),
+        await repositories.notifications.markAllRead(USER, { readState: 'READ' }, TEST_NOW),
       ).toBe(0);
       const upToSecond = await repositories.notifications.list(
         USER,
@@ -1367,9 +1356,9 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           await unread(USER),
         ]).toEqual([2, 1, 3, 0, 4]);
 
-        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, new Date());
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
         // 同じ通知を、もう一度既読にしても、数え直さない
-        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, new Date());
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
         expect([
           await unread(USER, [HOUSE_1]),
@@ -1384,11 +1373,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         const notifications = await scoped();
 
         const counted = await notifications.countUnread(USER, { facilityIds: [HOUSE_2] });
-        const marked = await notifications.markAllRead(
-          USER,
-          { facilityIds: [HOUSE_2] },
-          new Date(),
-        );
+        const marked = await notifications.markAllRead(USER, { facilityIds: [HOUSE_2] }, TEST_NOW);
 
         expect([counted, marked]).toEqual([1, 1]);
         expect(await notifications.countUnread(USER, { facilityIds: [HOUSE_2] })).toBe(0);
@@ -1400,7 +1385,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       it('一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う', async () => {
         const notifications = await scoped();
 
-        await notifications.markAllRead(USER, {}, new Date());
+        await notifications.markAllRead(USER, {}, TEST_NOW);
 
         expect([
           await notifications.unreadCount(USER, [HOUSE_1]),
