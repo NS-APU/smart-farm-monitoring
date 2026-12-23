@@ -25,6 +25,7 @@ import type {
   Page,
   StatusChangeNotificationTime,
 } from '../../application/ports/repositories.ts';
+import { matchesNotification } from '../common/notification-rules.ts';
 import { decodeKeyCursor, encodeKeyCursor } from './key-cursor.ts';
 import { instantKey, timedSortKey, upperBoundOf } from './keys.ts';
 import { counterAdd, counterSet, mainAggregate, readCounters } from './main-table.ts';
@@ -66,26 +67,6 @@ const facilityReadCounter = (facilityId: string, userId: string): string =>
 /** 通知のメモ: `NMEMO#{通知ID}` / `{作成日時}#{メモID}`（入力の古い順に Query）。件数は、カウンター `NMEMO#{通知ID}`。 */
 const memoPartition = (notificationId: string): string => `NMEMO#${notificationId}`;
 const memoCounter = (notificationId: string): string => `NMEMO#${notificationId}`;
-
-function matchesFilter(
-  notification: Notification,
-  isRead: boolean,
-  filter: NotificationListFilter,
-): boolean {
-  if (filter.kind !== undefined && notification.kind !== filter.kind) {
-    return false;
-  }
-  if (
-    filter.facilityIds !== undefined &&
-    (notification.facilityId === undefined || !filter.facilityIds.includes(notification.facilityId))
-  ) {
-    return false;
-  }
-  if (filter.readState === 'READ' && !isRead) {
-    return false;
-  }
-  return !(filter.readState === 'UNREAD' && isRead);
-}
 
 export function createNotificationRepository(db: Database): NotificationRepository {
   const table = db.tables.main;
@@ -190,7 +171,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
       return unread;
     }
     for await (const found of newestFirst(userId, undefined, filter.until)) {
-      if (!found.entry.isRead && matchesFilter(found.entry.notification, false, filter)) {
+      if (!found.entry.isRead && matchesNotification(found.entry.notification, false, filter)) {
         unread.push({
           notificationId: found.entry.notification.notificationId,
           facilityId: found.entry.notification.facilityId,
@@ -406,7 +387,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
         after === undefined ? undefined : { pk: NOTIFICATION, sk: after },
         filter.until,
       )) {
-        if (matchesFilter(found.entry.notification, found.entry.isRead, filter)) {
+        if (matchesNotification(found.entry.notification, found.entry.isRead, filter)) {
           collected.push(found);
           if (collected.length > page.limit) {
             break;

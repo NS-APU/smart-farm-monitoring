@@ -7,12 +7,16 @@ import {
   type Notification,
 } from '@smart-farm/shared/schemas/notification';
 import type {
-  NotificationListFilter,
   NotificationRepository,
   StatusChangeNotificationTime,
 } from '../../../application/ports/repositories.ts';
 import { needsWebPushDelivery } from '../../../domain/notification-delivery.ts';
 import type { LocalStore } from '../local-store.ts';
+import {
+  compareNotificationsNewestFirst,
+  latestNotification,
+  matchesNotification,
+} from '../../common/notification-rules.ts';
 import { paginated, readKey, saverOf } from './collection-helpers.ts';
 
 const NotificationReadSchema = z.object({
@@ -25,33 +29,6 @@ const IngestionFailureKeysSchema = z.object({
   dedupKey: z.string(),
   keys: z.array(z.string()),
 });
-
-function newestFirst<Item extends { createdAt: string }>(left: Item, right: Item): number {
-  return right.createdAt.localeCompare(left.createdAt);
-}
-
-function matchesNotification(
-  notification: Notification,
-  isRead: boolean,
-  filter: NotificationListFilter,
-): boolean {
-  if (filter.kind !== undefined && notification.kind !== filter.kind) {
-    return false;
-  }
-  if (filter.until !== undefined && Date.parse(notification.createdAt) > filter.until.getTime()) {
-    return false;
-  }
-  if (
-    filter.facilityIds !== undefined &&
-    (notification.facilityId === undefined || !filter.facilityIds.includes(notification.facilityId))
-  ) {
-    return false;
-  }
-  if (filter.readState === 'READ' && !isRead) {
-    return false;
-  }
-  return !(filter.readState === 'UNREAD' && isRead);
-}
 
 export function createNotificationRepository(store: LocalStore): NotificationRepository {
   const notifications = store.collection(
@@ -79,15 +56,9 @@ export function createNotificationRepository(store: LocalStore): NotificationRep
     add: saverOf(notifications),
     addUnlessSuppressed(notification, suppressedSince) {
       // await を挟まない同期の 1 ブロックで、判定と追加を行う（同時の呼び出しの間に、別の呼び出しが入らない）
-      let latest: Notification | undefined;
-      for (const item of notifications.values()) {
-        if (
-          item.dedupKey === notification.dedupKey &&
-          (latest === undefined || newestFirst(item, latest) < 0)
-        ) {
-          latest = item;
-        }
-      }
+      const latest = latestNotification(
+        notifications.values().filter((item) => item.dedupKey === notification.dedupKey),
+      );
       if (latest !== undefined && Date.parse(latest.createdAt) > suppressedSince.getTime()) {
         return Promise.resolve(false);
       }
@@ -121,13 +92,9 @@ export function createNotificationRepository(store: LocalStore): NotificationRep
     },
     get: (notificationId) => Promise.resolve(notifications.get(notificationId)),
     findLatestByDedupKey(dedupKey) {
-      // 最も新しい1件だけが必要なため、並べ替えず、1回の走査で求める
-      let latest: Notification | undefined;
-      for (const item of notifications.values()) {
-        if (item.dedupKey === dedupKey && (latest === undefined || newestFirst(item, latest) < 0)) {
-          latest = item;
-        }
-      }
+      const latest = latestNotification(
+        notifications.values().filter((item) => item.dedupKey === dedupKey),
+      );
       return Promise.resolve(latest);
     },
     getIngestionFailureKeys: (dedupKey) =>
@@ -144,10 +111,7 @@ export function createNotificationRepository(store: LocalStore): NotificationRep
       const matched = notifications
         .values()
         .filter((item) => matchesNotification(item, isReadBy(item, userId), filter))
-        .sort(
-          (left, right) =>
-            newestFirst(left, right) || left.notificationId.localeCompare(right.notificationId),
-        )
+        .sort(compareNotificationsNewestFirst)
         .map((notification) => ({ notification, isRead: isReadBy(notification, userId) }));
       return paginated(matched, page);
     },
