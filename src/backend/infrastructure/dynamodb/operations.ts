@@ -169,6 +169,39 @@ export async function deleteItem(db: Database, table: string, key: Item): Promis
   await db.client.send(new DeleteCommand({ TableName: table, Key: key }));
 }
 
+/**
+ * 条件つきの DeleteItem。条件を満たさないとき（`ConditionalCheckFailed`）は、削除せずに false を返す。
+ * 条件の式は、属性の名前（`#n`）・値（`:v`）を、`names`・`values` で指定する。
+ */
+export async function deleteItemIf(
+  db: Database,
+  table: string,
+  key: Item,
+  condition: {
+    readonly expression: string;
+    readonly names?: Record<string, string>;
+    readonly values?: Item;
+  },
+): Promise<boolean> {
+  try {
+    await db.client.send(
+      new DeleteCommand({
+        TableName: table,
+        Key: key,
+        ConditionExpression: condition.expression,
+        ...(condition.names === undefined ? {} : { ExpressionAttributeNames: condition.names }),
+        ...(condition.values === undefined ? {} : { ExpressionAttributeValues: condition.values }),
+      }),
+    );
+    return true;
+  } catch (error) {
+    if (isConditionalCheckFailed(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function updateItem(
   db: Database,
   table: string,

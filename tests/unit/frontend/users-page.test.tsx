@@ -579,3 +579,59 @@ describe('ユーザー: 登録・削除のダイアログの整理', () => {
     );
   });
 });
+
+describe('ユーザー: 更新の版（同時の更新との競合の検出）', () => {
+  const VERSIONED = {
+    ...USERS,
+    items: USERS.items.map((item) => (item.userId === 'viewer-1' ? { ...item, version: 3 } : item)),
+  };
+
+  it('修正: 一覧で読んだ版を、更新に付けて送る。競合（409）の文言を、そのまま示す', async () => {
+    const { calls } = renderApp('/settings/users', {
+      'GET /users': () => jsonResponse(VERSIONED),
+      'PUT /users/viewer-1': () =>
+        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。'),
+    });
+    const rows = await screen.findAllByTestId('user-row');
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
+    const form = await screen.findByTestId('user-edit');
+
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }));
+
+    expect(await within(form).findByRole('alert')).toHaveProperty(
+      'textContent',
+      '他の管理者が変更しました。読み込み直してください。',
+    );
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
+      userName: '閲覧者B',
+      role: 'viewer',
+      version: 3,
+    });
+  });
+
+  it('管理者によるパスワードの変更: 一覧で読んだ版を、更新に付けて送る', async () => {
+    const { calls } = renderApp('/settings/users', {
+      'GET /users': () => jsonResponse(VERSIONED),
+      'PUT /users/viewer-1': () => jsonResponse(SAVED),
+    });
+    const rows = await screen.findAllByTestId('user-row');
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: 'パスワードの変更' }));
+    const form = screen.getByTestId('password-change-form');
+    fireEvent.change(within(form).getByLabelText('新しいパスワード', { exact: true }), {
+      target: { value: GOOD_PASSWORD },
+    });
+    fireEvent.change(within(form).getByLabelText('新しいパスワード（確認）', { exact: false }), {
+      target: { value: GOOD_PASSWORD },
+    });
+
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+
+    await screen.findByTestId('users-notice');
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
+      userName: '閲覧者B',
+      role: 'viewer',
+      password: GOOD_PASSWORD,
+      version: 3,
+    });
+  });
+});

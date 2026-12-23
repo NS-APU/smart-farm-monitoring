@@ -96,8 +96,16 @@ export interface UnregisteredStatusCodeRepository {
 /** 判断基準の変更後の値（既定値はコードで持つため、変更がない観点は持たない）。 */
 export interface CriteriaRepository {
   get(viewpointId: ViewpointId): Promise<ViewpointCriteria | undefined>;
+  /** 同じ観点は上書きする（版を確かめない）。 */
   save(criteria: ViewpointCriteria): Promise<void>;
+  /**
+   * 保存済みの版（`version`）が `expectedVersion` のときだけ保存する。`undefined` は「保存済みの記録がない」ことを期待する。
+   * 条件に合わなければ、ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(criteria: ViewpointCriteria, expectedVersion: string | undefined): Promise<void>;
   delete(viewpointId: ViewpointId): Promise<void>;
+  /** 保存済みの版が `expectedVersion` のときだけ削除する（`undefined` は、記録がないことを期待し、何もしない）。合わなければ ConcurrencyConflictError。 */
+  deleteIf(viewpointId: ViewpointId, expectedVersion: string | undefined): Promise<void>;
 }
 
 export interface ObservationFilter {
@@ -460,14 +468,43 @@ export interface UserRepository {
    */
   recordLogin(userId: UserId, lastLoginAt: string): Promise<void>;
   delete(userId: UserId): Promise<void>;
+  /**
+   * 版つきの更新。保存済みの記録の版が `expectedVersion`（版のない記録は 0）と等しいときだけ、`user` を、版を 1 増やして保存し、
+   * 保存した記録を返す。記録がない・版が違う・`witness` の記録の版が違う（または、ない）ときは、何も書かず、
+   * `ConcurrencyConflictError`（CONFLICT）を投げる。`witness` は、同じ変更の中で確認する、別のユーザーの版
+   * （最後の管理者の保護。残る管理者が、同時に変更されていないことを、同時に確かめる。両方の記録を 1 つの不可分な操作にする）。
+   * 呼び出し側が渡した `user.version` は、読み捨てる。
+   */
+  update(
+    user: UserRecord,
+    expectedVersion: number,
+    witness?: UserVersionCheck,
+  ): Promise<UserRecord>;
+  /**
+   * 版つきの削除。`update` と同じ条件（記録の版・`witness` の版）で、ユーザーの記録を削除する。条件を満たさなければ、
+   * 何も消さず、`ConcurrencyConflictError` を投げる。
+   */
+  remove(userId: UserId, expectedVersion: number, witness?: UserVersionCheck): Promise<void>;
+}
+
+/** 版つきの更新・削除で、同じ変更の中で確認する、別のユーザーの版（その記録が、読んだときのまま）。 */
+export interface UserVersionCheck {
+  readonly userId: UserId;
+  /** 読んだときの版（版のない記録は 0）。 */
+  readonly version: number;
 }
 
 /** 閲覧の割り当て（ハウスごと）。一覧は、ハウスの識別子の順。 */
 export interface FacilityAccessRepository {
   list(): Promise<FacilityAccessRecord[]>;
   get(facilityId: EquipmentId): Promise<FacilityAccessRecord | undefined>;
-  /** 同じハウスは上書きする。 */
+  /** 同じハウスは上書きする（版を確かめない）。 */
   save(record: FacilityAccessRecord): Promise<void>;
+  /**
+   * 保存済みの版（ない記録は 0。記録がないときも 0）が `expectedVersion` のときだけ保存し、版を `expectedVersion + 1` にする
+   * （`record.version` は無視する）。合わなければ ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(record: FacilityAccessRecord, expectedVersion: number): Promise<void>;
   delete(facilityId: EquipmentId): Promise<void>;
 }
 

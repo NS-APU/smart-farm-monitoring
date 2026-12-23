@@ -2602,3 +2602,78 @@ describe('Web Push のテスト通知（UC-23。POST /push-subscription/test。S
     expect(response.status).toBe(400);
   });
 });
+
+describe('判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria）', () => {
+  const URL = '/viewpoints/environmentalAdaptability/criteria';
+  const environment = (overrides: Record<string, number> = {}) => [
+    {
+      indicator: 'temperatureCelsius',
+      kind: 'RANGE',
+      thresholds: { errorLower: 0, normalLower: 10, normalUpper: 25, errorUpper: 35, ...overrides },
+      label: '温度（変更後）',
+    },
+    {
+      indicator: 'humidityPercent',
+      kind: 'RANGE',
+      thresholds: { errorLower: 30, normalLower: 40, normalUpper: 80, errorUpper: 90 },
+      label: '湿度',
+    },
+    {
+      indicator: 'illuminanceLux',
+      kind: 'RANGE',
+      thresholds: { errorLower: 10000, normalLower: 20000, normalUpper: 40000, errorUpper: 50000 },
+      label: '照度',
+    },
+    {
+      indicator: 'co2Ppm',
+      kind: 'RANGE',
+      thresholds: { errorLower: 200, normalLower: 800, normalUpper: 1000, errorUpper: 3000 },
+      label: 'CO2濃度',
+    },
+  ];
+  const currentEtag = async (context: TestContext): Promise<string> =>
+    (await send(context, 'GET', URL)).headers.get('etag') ?? '';
+  const stored = async (context: TestContext) =>
+    ViewpointCriteriaSchema.parse(
+      await context.container.repositories.criteria.get('environmentalAdaptability'),
+    );
+  const put = async (context: TestContext, body: unknown) =>
+    context.request(URL, {
+      method: 'PUT',
+      body,
+      headers: { 'if-match': await currentEtag(context) },
+    });
+
+  it('2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む', async () => {
+    const context = await withEquipment();
+    const shared = await currentEtag(context);
+    const saveWith = (label: string) =>
+      context.request(URL, {
+        method: 'PUT',
+        body: { criteria: [{ ...environment()[0], label }, ...environment().slice(1)] },
+        headers: { 'if-match': shared },
+      });
+
+    const responses = await Promise.all([saveWith('A の保存'), saveWith('B の保存')]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await stored(context)).version).toBe('CUSTOM-1');
+  });
+
+  it('2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する', async () => {
+    const context = await withEquipment();
+    await put(context, { criteria: environment() });
+    const shared = await currentEtag(context);
+
+    const responses = await Promise.all([
+      context.request(URL, {
+        method: 'PUT',
+        body: { criteria: environment({ normalUpper: 28 }) },
+        headers: { 'if-match': shared },
+      }),
+      context.request(`${URL}/reset`, { method: 'POST', headers: { 'if-match': shared } }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+  });
+});
