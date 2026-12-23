@@ -66,7 +66,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     request,
   }, testInfo) => {
     await prepare(request);
-    // 6日前〜今日の日ごとの温度。3日前（k=4）は欠損
+    // 6日前〜今日の日ごとの温度。4日前（k=4）は欠損
     await seed(request, {
       observations: [
         temperatureAt(6, 20),
@@ -107,7 +107,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await temperature.screenshot({ path: testInfo.outputPath('trend-chart-temperature.png') });
   });
 
-  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・評価の推移）とフィードバックを確認できる。期間を短期へ切り替えると、短期のグラフとフィードバックになる', async ({
+  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・評価の推移）と、「期間の評価」「現在」のフィードバックを確認できる。視点の切り替えはない', async ({
     page,
     request,
   }, testInfo) => {
@@ -701,7 +701,7 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 });
 
 test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03-4・SC-03-2・SC-03-3）', () => {
-  test('推移の欄は、既定で閉じていて、見出しを押すと開く。診断の欄に、視点ごとの判定が 1 つだけある', async ({
+  test('推移の欄は、既定で閉じていて、見出しを押すと開く。診断の欄に、旧文言「視点ごとのフィードバック」は出ない', async ({
     page,
     request,
   }) => {
