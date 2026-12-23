@@ -52,14 +52,10 @@ import {
   requireActiveEquipment,
 } from '../equipment/require-active-equipment.ts';
 import type { EvaluationService } from '../evaluation/evaluation-service.ts';
-import {
-  evaluationWriteStateOf,
-  type EvaluationOnWrite,
-} from '../evaluation/evaluation-on-write.ts';
-import { reevaluateSafely } from '../evaluation/reevaluate-safely.ts';
+import type { EvaluationOnWrite } from '../evaluation/evaluation-on-write.ts';
+import { reevaluateAffectedOnWrite } from '../evaluation/reevaluate-safely.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
 import type { FederationService } from '../federation/federation-service.ts';
-import { errorLogFields } from '../error-fields.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { IdGeneratorPort } from '../ports/id-generator-port.ts';
 import type { Logger } from '../ports/logger-port.ts';
@@ -271,30 +267,19 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     });
   }
 
-  /**
-   * 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す。
-   * `sync`: 全期間を評価する（`DONE`）。
-   * `deferred`: 「現在」（短期の評価）だけを、直近 7 日の観測値で評価する（`CURRENT`）。全期間の評価は、データが増えると、応答が遅くなるため、
-   * しない（「期間の評価」・状態の変化の処理は、定期の評価が行う。ADR-0014）。「現在」の評価に失敗したときは、`DEFERRED`。
-   */
-  async function reevaluate(affected: readonly EquipmentId[]): Promise<ManualEntryEvaluationState> {
-    if (evaluationOnWrite === 'deferred') {
-      try {
-        await evaluation.evaluateCurrent('MANUAL_ENTRY', affected);
-        return 'CURRENT';
-      } catch (error) {
-        logger.error('手動入力の後の「現在」の評価に失敗しました', { ...errorLogFields(error) });
-        return 'DEFERRED';
-      }
-    }
-    await reevaluateSafely(
+  /** 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す（ADR-0014）。 */
+  function reevaluate(affected: readonly EquipmentId[]): Promise<ManualEntryEvaluationState> {
+    return reevaluateAffectedOnWrite(
+      evaluationOnWrite,
       evaluation,
       logger,
       'MANUAL_ENTRY',
-      '手動入力の後の評価に失敗しました',
+      {
+        failure: '手動入力の後の評価に失敗しました',
+        currentFailure: '手動入力の後の「現在」の評価に失敗しました',
+      },
       affected,
     );
-    return evaluationWriteStateOf(evaluationOnWrite);
   }
 
   /** 入力した項目に関係する観点の、最新のステータス（ハウス単位。短期・長期の悪い方）。 */

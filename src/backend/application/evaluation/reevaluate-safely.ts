@@ -4,6 +4,7 @@
  */
 
 import type { EquipmentId, EvaluationWriteState } from '@smart-farm/shared/schemas/common';
+import type { ManualEntryEvaluationState } from '@smart-farm/shared/schemas/manual-entry';
 import { errorLogFields } from '../error-fields.ts';
 import type { Logger } from '../ports/logger-port.ts';
 import { evaluationWriteStateOf, type EvaluationOnWrite } from './evaluation-on-write.ts';
@@ -42,5 +43,33 @@ export async function reevaluateAllOnWrite(
   if (evaluationOnWrite === 'sync') {
     await reevaluateSafely(evaluation, logger, trigger, failureMessage);
   }
+  return evaluationWriteStateOf(evaluationOnWrite);
+}
+
+/**
+ * 手動入力の保存・修正・削除の後に、影響した設備の評価を更新する（ADR-0014）。応答の評価の状態を返す。
+ * `sync`: 影響した設備と、それを含むハウスの全期間を評価する（`DONE`）。
+ * `deferred`: 「現在」（短期の評価）だけを、直近 7 日の観測値で評価する（`CURRENT`）。全期間の評価は、データが増えると、応答が遅くなるため、
+ * しない（「期間の評価」・状態の変化の処理は、定期の評価が行う）。「現在」の評価に失敗したときは、`DEFERRED`。
+ * いずれも、失敗しても、保存の結果には影響させない（失敗はログに残す）。
+ */
+export async function reevaluateAffectedOnWrite(
+  evaluationOnWrite: EvaluationOnWrite,
+  evaluation: Pick<EvaluationService, 'evaluateAll' | 'evaluateAffected' | 'evaluateCurrent'>,
+  logger: Logger,
+  trigger: EvaluationTrigger,
+  messages: { readonly failure: string; readonly currentFailure: string },
+  affected: readonly EquipmentId[],
+): Promise<ManualEntryEvaluationState> {
+  if (evaluationOnWrite === 'deferred') {
+    try {
+      await evaluation.evaluateCurrent(trigger, affected);
+      return 'CURRENT';
+    } catch (error) {
+      logger.error(messages.currentFailure, { ...errorLogFields(error) });
+      return 'DEFERRED';
+    }
+  }
+  await reevaluateSafely(evaluation, logger, trigger, messages.failure, affected);
   return evaluationWriteStateOf(evaluationOnWrite);
 }
