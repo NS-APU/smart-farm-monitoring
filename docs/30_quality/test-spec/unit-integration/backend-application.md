@@ -321,6 +321,31 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-equipment-failures-007 | equipmentFailureReason: 通知の理由 | 3 件を超えた分は、「ほか N 件」にする |
 | U-ingestion-equipment-failures-008 | equipmentFailureReason: 通知の理由 | 名前が分からない設備は、設備 ID を表示する |
 
+## `tests/unit/backend/application/ingestion-observation-mapper.test.ts`
+
+### 概要
+
+パース結果から観測値への変換（`application/ingestion/observation-mapper.ts`。副作用なし）の単体テスト。 定義にない項目・値の欠損・不正な値・設備に結びつかない・計測日時が読めない場合の、観測値と、却下の件数・理由の内訳を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-observation-mapper-001 | toObservations: 観測値への変換 | 正常な項目は、品質 VALID の観測値になり、版・ファイル・受信日時を持つ |
+| U-ingestion-observation-mapper-002 | toObservations: 観測値への変換 | 値が null の項目は、値を持たない MISSING の観測値になり、却下に数える（MISSING は却下の品質） |
+| U-ingestion-observation-mapper-003 | toObservations: 観測値への変換 | 値が型・範囲に合わない項目は、不正（INVALID）の観測値として保存し、却下に数える（値は残す） |
+| U-ingestion-observation-mapper-004 | toObservations: 観測値への変換 | 値が数値でも文字列でもない不正な値は、値を残さない（null） |
+| U-ingestion-observation-mapper-005 | toObservations: 観測値への変換 | 定義にない項目は、観測値にせず、設備ごとの却下と、定義にない項目の数に数える |
+| U-ingestion-observation-mapper-006 | toObservations: 観測値への変換 | 受信が計測より基準（遅れ）を超えて遅い項目は、LATE になる（却下ではない） |
+| U-ingestion-observation-mapper-007 | toObservations: 観測値への変換 | 計測日時が、許容を超えて未来の項目は、不正（INVALID）になる |
+| U-ingestion-observation-mapper-008 | toObservations: 観測値への変換 | 設備に結びつかない記録は、観測値を作らず、「設備に結びつかない」として却下 1 件に数える |
+| U-ingestion-observation-mapper-009 | toObservations: 観測値への変換 | 記録の計測日時が日時として読めなければ、観測値を作らず、「計測日時が読めない」として却下 1 件に数える |
+| U-ingestion-observation-mapper-010 | toObservations: 観測値への変換 | プロファイルが記録を読めなかった（記録なし・却下 1）ときは、「計測日時が読めない」の 1 件になる |
+| U-ingestion-observation-mapper-011 | toObservations: 観測値への変換 | 見つからなかった項目（missingFields）は、そのまま返す。なければ空 |
+| U-ingestion-observation-mapper-012 | toObservations: 観測値への変換 | 設備が決まらない記録は、計測日時が読めなくても、「設備に結びつかない」だけを数える |
+
 ## `tests/unit/backend/application/ingestion-settings.test.ts`
 
 ### 概要
@@ -341,6 +366,31 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-settings-005 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 保存がなければ、既定の取り込み元は、接続・接続設定の参照名を持たない |
 | U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
 | U-ingestion-settings-007 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 未知の識別子は、そのまま（読み替えない） |
+
+## `tests/unit/backend/application/ingestion-stop-detector.test.ts`
+
+### 概要
+
+取り込みの失敗の通知（`application/ingestion/ingestion-failure-notifier.ts`）と、データ取得の停止の検知（`application/ingestion/ingestion-stop-detector.ts`。ADR-0016 の D-12、ADR-0019 の D-38）の単体テスト。 停止は、設備ごとの基準（取得間隔 × 倍数、最低 3 分）を超えて自動取り込みの受信がない設備。自動取り込みの対象外・未取得の設備は対象にしない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-stop-detector-001 | createStopDetector: データ取得の停止の検知 | 設備ごとの基準（間隔 10 分 × 3 = 30 分）を超えた設備を、停止として通知する |
+| U-ingestion-stop-detector-002 | createStopDetector: データ取得の停止の検知 | 止まった設備の名前は先頭の 3 つまで示し、残りは「ほか N 件」にする。設備 ID の順に並べる |
+| U-ingestion-stop-detector-003 | createStopDetector: データ取得の停止の検知 | 自動取り込みの対象外（無効・取得先なし）、削除済み、未取得の設備は、対象にしない |
+| U-ingestion-stop-detector-004 | createStopDetector: データ取得の停止の検知 | 取り込み元の種別と違う設備（センサー）は、その取り込み元（ロボット）の停止に数えない |
+| U-ingestion-stop-detector-005 | createStopDetector: データ取得の停止の検知 | 停止している設備がなければ通知せず、回復した項目を消す（取り込み元の全範囲。situation は STOPPED） |
+| U-ingestion-stop-detector-006 | createStopDetector: データ取得の停止の検知 | 停止中の項目は、消さない項目（activeKeys）として渡す |
+| U-ingestion-stop-detector-007 | createStopDetector: データ取得の停止の検知 | 通知の失敗は、検知の結果に影響させず、ログに残して、回復の消去は続ける |
+| U-ingestion-stop-detector-008 | createStopDetector: データ取得の停止の検知 | 設定が無効なら、何も読まず、通知もしない |
+| U-ingestion-stop-detector-009 | createStopDetector: データ取得の停止の検知 | 読み始めた設備の一覧が失敗したときは、静かに終わる。一覧を渡さないときは、失敗を投げる |
+| U-ingestion-stop-detector-010 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 取り込み元の表示名・理由・項目・設備を、通知に渡す。設備の指定は、省略すると空 |
+| U-ingestion-stop-detector-011 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 通知の失敗は、投げずに、ログに残す |
+| U-ingestion-stop-detector-012 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 回復の消去は、situation の既定が FAILURE。失敗は、投げずに、ログに残す |
 
 ## `tests/unit/backend/application/job-execution.test.ts`
 

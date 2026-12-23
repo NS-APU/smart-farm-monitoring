@@ -1178,7 +1178,8 @@ UC-06, UC-18（根拠: describe 名が「データ入力（UC-06。SC-06）」�
 
 ### 対象のコード
 
-- `src/frontend/pages/equipment-page.tsx`（設備管理画面 SC-10。ハウス → ロボット・環境センサーの階層の表示、登録・修正・削除）
+- `src/frontend/pages/equipment-page.tsx`（設備管理画面 SC-10。権限・状態・URL のクエリ・ダイアログの組み立て・次にすることの案内）
+- `src/frontend/pages/equipment/`（設備管理画面の部品。`facility-form.tsx`・`child-form.tsx`・`edit-form.tsx`＝登録・修正のフォーム、`equipment-fields.tsx`＝フォームで共通の項目、`equipment-table.tsx`＝一覧表、`equipment-deletions.tsx`＝削除中の設備の一覧、`equipment-dialogs.tsx`＝登録・修正・削除・接続設定・閲覧の割り当てのダイアログ、`types.ts`）
 - `src/frontend/app.tsx`・`src/frontend/router/router.tsx`（`/settings/equipment` のルーティングと画面全体の描画）
 - `src/frontend/api/management-endpoints.ts`・`src/frontend/api/client.ts`（設備の API 呼び出し）
 - 補助: `tests/support/management-frontend.ts`（`renderApp`・`callsOf`・`errorBody`・`noContent`・`at`・`READ_ONLY_LOGIN`）、`tests/support/frontend.ts`（`equipmentTree`・`jsonResponse`・`createFakeFetch`）
@@ -1246,6 +1247,33 @@ UC-12（根拠: describe 名が「設備管理（UC-12。SC-10）」。docs/10_d
 | U-equipment-page-037 | 設備管理: 親のハウスの付け替えは、確認を挟んで、影響を示す（SC-10-7） | 親のハウスを変えてから元に戻した修正は、確認を出さない |
 | U-equipment-page-038 | 設備管理: 親のハウスの付け替えは、確認を挟んで、影響を示す（SC-10-7） | 入力に誤りがあるとき（名称が空）は、確認より先に、エラーを示す |
 | U-equipment-page-039 | 設備管理: 親のハウスの付け替えは、確認を挟んで、影響を示す（SC-10-7） | 確定した保存が失敗したときは、確認を閉じ、修正のダイアログにエラーを示す |
+
+## `tests/unit/frontend/equipment-table.test.tsx`
+
+### 対象のコード
+
+- `src/frontend/pages/equipment/equipment-table.tsx`（設備管理画面の一覧表。権限ごとの操作ボタン）
+
+### 概要
+
+設備の一覧表（`EquipmentTable`）を単体で描画し、権限ごとの操作の列とボタン、ハウスと配下の設備の見分け、各ボタンが対象の設備つきでハンドラを呼ぶことを検証する単体（コンポーネント）テスト。画面全体の動きは `equipment-page.test.tsx`。
+
+### 関連する UC
+
+UC-12（設備管理。画面は SC-10）
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-equipment-table-001 | 設備の一覧表: 表示と操作の列 | ハウスは tree-parent、配下の設備は tree-child の種別のセルで見分け、識別子がなければ「—」を示す |
+| U-equipment-table-002 | 設備の一覧表: 表示と操作の列 | どの権限もなければ、操作の列（見出しとセル）を出さない |
+| U-equipment-table-003 | 設備の一覧表: 表示と操作の列 | 設備を変更する権限だけなら、すべての行に「修正」と「削除」を出し、接続設定・閲覧設定は出さない |
+| U-equipment-table-004 | 設備の一覧表: 表示と操作の列 | 取り込みの参照権限だけなら、ロボット・センサーの行にだけ「接続設定」を出す |
+| U-equipment-table-005 | 設備の一覧表: 表示と操作の列 | ユーザーを管理する権限だけなら、ハウスの行にだけ「閲覧設定」を出す |
+| U-equipment-table-006 | 設備の一覧表: ボタンは、対象の設備つきでハンドラを呼ぶ | 修正・削除・接続設定・閲覧設定のそれぞれが、対応するハンドラを、その行の設備で 1 回呼ぶ |
 
 ## `tests/unit/frontend/facility-access-panel.test.tsx`
 
