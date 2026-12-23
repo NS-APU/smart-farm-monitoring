@@ -69,6 +69,7 @@ import type {
   UserRepository,
 } from '../ports/repositories.ts';
 import type { PushSubscriptionRecord, StatusChangeEntry } from '../ports/records.ts';
+import { isDeadlineReached, type Deadline } from '../jobs/deadline.ts';
 import type { AppSettings } from '../settings.ts';
 import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
 
@@ -179,8 +180,12 @@ export interface NotificationService {
     filter: NotificationListFilter,
     scope?: EquipmentScope,
   ): Promise<number>;
-  /** 配信が未完了の通知を、Web Push の購読へ配信する（JB-04）。 */
-  deliverPending(): Promise<DeliveryRunSummary>;
+  /**
+   * 配信が未完了の通知を、Web Push の購読へ配信する（JB-04）。
+   * 1 回の実行で配信を試みる通知は、設定の上限まで（購読ごとの配信は、設定の並列数まで同時に行う）。
+   * `deadline`（ジョブの時間の予算）に達したら、新しい通知には進まない。残りは、次の周期で、古い順に配信する。
+   */
+  deliverPending(options?: { readonly deadline?: Deadline }): Promise<DeliveryRunSummary>;
 }
 
 export interface NotificationServiceDeps {
@@ -247,6 +252,27 @@ function historyHorizonOf(
   horizon: Horizon | undefined,
 ): Horizon | undefined {
   return isKeyViewpoint(viewpointId) ? horizon : undefined;
+}
+
+/** 配列の各要素を、同時に最大 `limit` 件まで処理する。結果は、入力と同じ順序。 */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index] as T);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, () => worker()),
+  );
+  return results;
 }
 
 export function createNotificationService(deps: NotificationServiceDeps): NotificationService {
@@ -618,14 +644,29 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         clock.now(),
       ),
 
-    async deliverPending() {
-      const pending = await notifications.listUndelivered();
+    async deliverPending(options) {
+      // 古い通知から配信する（上限・期限で残した通知が、次の周期で先頭になる）
+      const pending = [...(await notifications.listUndelivered())].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt),
+      );
+      const deadline = options?.deadline;
       let delivered = 0;
       let failed = 0;
+      let processed = 0;
+      // 配信を試みた通知の数（待機中・断念だけの通知は、数えない。待機中の通知が先頭に溜まっても、新しい通知が止まらないように）
+      let attempted = 0;
       // 購読は、1回の実行につき1度だけ取得する。配信で無効になった購読（SUBSCRIPTION_GONE）は、以降の通知の配信先から除く
       let subscriptions = await pushSubscriptions.listActive();
       for (const notification of pending) {
         const now = clock.now();
+        // 配信 1 回の最長（タイムアウト）の間に、期限を過ぎる見込みなら、新しい通知には進まない
+        if (
+          attempted >= settings.deliveryBatchLimit ||
+          isDeadlineReached(deadline, now.getTime() + settings.ioTimeoutMs)
+        ) {
+          break;
+        }
+        processed += 1;
         const legacyWebPush = notification.deliveries.find(
           (delivery) => delivery.channel === 'WEB_PUSH',
         );
@@ -658,6 +699,11 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           subscriptions.map((subscription) => [subscription.subscriptionId, subscription]),
         );
         const updated: WebPushDelivery[] = [];
+        const tasks: {
+          index: number;
+          entry: WebPushDelivery;
+          subscription: PushSubscriptionRecord;
+        }[] = [];
         for (const entry of current) {
           if (entry.result === 'SUCCESS' || entry.result === 'ABANDONED') {
             updated.push(entry);
@@ -681,18 +727,34 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
             // 次の試行の日時の前は、再送しない
             updated.push(entry);
           } else {
-            const attempt = await attemptDelivery(notification, entry, subscription, now);
-            updated.push(attempt.entry);
+            // 配信は、購読ごとに、並列（上限つき）で行う。結果は、元の位置に入れる
+            tasks.push({ index: updated.length, entry, subscription });
+            updated.push(entry);
+          }
+        }
+        if (tasks.length > 0) {
+          attempted += 1;
+          const attempts = await mapWithConcurrency(
+            tasks,
+            settings.deliveryConcurrency,
+            ({ entry, subscription }) => attemptDelivery(notification, entry, subscription, now),
+          );
+          attempts.forEach((attempt, taskIndex) => {
+            const task = tasks[taskIndex];
+            if (task === undefined) {
+              return;
+            }
+            updated[task.index] = attempt.entry;
             if (attempt.outcome === 'DELIVERED') {
               delivered += 1;
             } else if (attempt.outcome === 'FAILED') {
               failed += 1;
             } else {
               subscriptions = subscriptions.filter(
-                (item) => item.subscriptionId !== entry.subscriptionId,
+                (item) => item.subscriptionId !== task.entry.subscriptionId,
               );
             }
-          }
+          });
         }
         // まとめの状態（画面内の通知は、別。配信が未完了の間は PENDING）。以前の形式の失敗は、失敗のまま終了させる
         const summary = isLegacyFailure
@@ -715,7 +777,14 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           ],
         });
       }
-      return { notificationsProcessed: pending.length, delivered, failed };
+      if (processed < pending.length) {
+        // 上限・期限で残した通知は、次の周期で配信する（欠落ではない）
+        logger.info('配信を次の周期に回した通知があります', {
+          deferred: pending.length - processed,
+          processed,
+        });
+      }
+      return { notificationsProcessed: processed, delivered, failed };
     },
   };
 }
