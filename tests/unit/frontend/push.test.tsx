@@ -1,9 +1,10 @@
 import { renderHook, within } from '@testing-library/react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createBrowserPush,
   decodePublicKey,
+  SERVICE_WORKER_READY_TIMEOUT_MS,
   type BrowserEnvironment,
   type PushBrowser,
   type PushPermission,
@@ -173,6 +174,49 @@ describe('createBrowserPush（ブラウザの Web Push の窓口）', () => {
   });
 });
 
+describe('createBrowserPush: サービスワーカーの登録は 1 度だけ', () => {
+  it('宛先の取得を繰り返し、購読・解除を挟んでも、register は 1 回だけ', async () => {
+    const { env, register } = fakeEnvironment();
+    const push = createBrowserPush(env);
+
+    await push.currentEndpoint();
+    await push.currentEndpoint();
+    await push.subscribe(PUBLIC_KEY);
+    await push.currentEndpoint();
+    await push.unsubscribe();
+
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  it('準備が失敗（ready が保留のまま上限を超えた）したあとの呼び出しは、失敗を引きずらず、register をやり直す', async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, register } = fakeEnvironment();
+      const worker = env.navigator.serviceWorker;
+      if (worker === undefined) {
+        throw new Error('テストの前提');
+      }
+      const realReady = worker.ready;
+      const readyValues: Promise<never>[] = [new Promise<never>(() => undefined)];
+      Object.defineProperty(worker, 'ready', { get: () => readyValues.shift() ?? realReady });
+      const push = createBrowserPush(env);
+
+      const first = push.currentEndpoint().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(SERVICE_WORKER_READY_TIMEOUT_MS);
+      expect(await first).toEqual(new Error('サービスワーカーの準備が完了しませんでした'));
+      expect(register).toHaveBeenCalledTimes(1);
+
+      await expect(push.currentEndpoint()).resolves.toBeUndefined();
+      expect(register).toHaveBeenCalledTimes(2);
+      // 成功した準備は、キャッシュされる
+      await push.currentEndpoint();
+      expect(register).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 /** iOS・iPadOS の判定に使う、実際の User-Agent の形（機種・OS のバージョンは、ダミー）。 */
 const USER_AGENTS = {
   iphoneSafari:
@@ -324,16 +368,19 @@ interface FakePushOptions {
 
 function fakePush(options: FakePushOptions = {}) {
   let endpoint = options.endpoint;
-  const push: PushBrowser & { subscribeCalls: string[] } = {
+  const push: PushBrowser & { subscribeCalls: string[]; endpointCalls: number } = {
     subscribeCalls: [],
+    endpointCalls: 0,
     isSupported: () => options.supported ?? true,
     needsHomeScreen: () => options.needsHomeScreen ?? false,
     permission: () => options.permission ?? 'default',
     requestPermission: () => Promise.resolve(options.requested ?? 'granted'),
-    currentEndpoint: () =>
-      options.currentEndpointFails === true
+    currentEndpoint: () => {
+      push.endpointCalls += 1;
+      return options.currentEndpointFails === true
         ? Promise.reject(new Error('失敗'))
-        : Promise.resolve(endpoint),
+        : Promise.resolve(endpoint);
+    },
     subscribe: (publicKey) => {
       push.subscribeCalls.push(publicKey);
       if (options.subscribeFails === true) {
@@ -411,6 +458,27 @@ describe('通知の設定（UC-23。SC-15）', () => {
       expect(screen.getByTestId('push-state').textContent).toContain('有効');
     });
     expect(screen.getByRole('button', { name: '解除する' })).toBeDefined();
+  });
+
+  it('ダイアログを開いたままにしても、状態を取り直さない（宛先の取得・状態の問い合わせは 1 回のまま）', async () => {
+    // 取得の間隔のタイマーは、ダイアログを開くときに作られるため、先に偽のタイマーへ切り替える
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pushBrowser = fakePush();
+      const { calls } = await renderPushSettings(
+        { 'POST /push-subscription/status': () => jsonResponse({ ...AVAILABLE }) },
+        { pushBrowser },
+      );
+      await screen.findByTestId('push-state');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+
+      expect(pushBrowser.endpointCalls).toBe(1);
+      expect(callsOf(calls, 'POST', '/push-subscription/status')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('購読が暗号鍵を返さない場合は、宛先だけを登録する（鍵のない購読。本文なしで配信される）', async () => {
