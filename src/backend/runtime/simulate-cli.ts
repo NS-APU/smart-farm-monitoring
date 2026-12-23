@@ -25,6 +25,7 @@ import {
   type SimulationState,
   type TickInfo,
 } from '../application/simulation/simulator.ts';
+import { RECURRENCE_CHECK_SCENARIO } from '../application/simulation/recurrence-check.ts';
 import { STANDARD_DAY_SCENARIO } from '../application/simulation/standard-day.ts';
 import { ConfigError } from './config.ts';
 import { DEV_FILE_SERVER_WRITE_TOKEN } from './dev-file-server-tokens.ts';
@@ -39,6 +40,11 @@ export const DEFAULT_SIMULATION_SENSORS: readonly string[] = [
 export const DEFAULT_STATE_FILE = '.local-data/simulation-state.json';
 
 const SCENARIO_NAME_STANDARD = 'standard-day';
+/** 内蔵のシナリオ（名前 → 定義）。`recurrence-check` は、再発の通知を確かめる（ADR-0033）。 */
+const BUILT_IN_SCENARIOS: Readonly<Record<string, unknown>> = {
+  [SCENARIO_NAME_STANDARD]: STANDARD_DAY_SCENARIO,
+  [RECURRENCE_CHECK_SCENARIO.name]: RECURRENCE_CHECK_SCENARIO,
+};
 const WRITE_TOKEN_ENV = 'SIM_WRITE_TOKEN';
 const URL_ENV = 'SIM_FILE_SERVER_URL';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -52,7 +58,7 @@ export interface SimulateOptions {
   readonly token: string;
   readonly robots: readonly string[];
   readonly sensors: readonly string[];
-  /** 標準シナリオの名前（`standard-day`）、または JSON のファイルのパス。 */
+  /** 内蔵のシナリオの名前（`standard-day`・`recurrence-check`）、または JSON のファイルのパス。 */
   readonly scenarioRef: string;
   readonly speed: number;
   readonly tickSeconds: number;
@@ -214,18 +220,19 @@ export function parseSimulateArgs(
   };
 }
 
-/** シナリオを読む（`standard-day` は内蔵。`.json` は、ファイルを読んで検証する）。 */
+/** シナリオを読む（`standard-day`・`recurrence-check` は内蔵。`.json` は、ファイルを読んで検証する）。 */
 export async function loadScenario(
   ref: string,
   readFile: (path: string) => Promise<string | undefined>,
 ): Promise<Scenario> {
   try {
-    if (ref === SCENARIO_NAME_STANDARD) {
-      return parseScenario(STANDARD_DAY_SCENARIO);
+    const builtIn = Object.hasOwn(BUILT_IN_SCENARIOS, ref) ? BUILT_IN_SCENARIOS[ref] : undefined;
+    if (builtIn !== undefined) {
+      return parseScenario(builtIn);
     }
     if (!ref.endsWith('.json')) {
       throw new ConfigError(
-        `--scenario には、${SCENARIO_NAME_STANDARD}、または、シナリオの JSON ファイル（.json）を指定してください`,
+        `--scenario には、${Object.keys(BUILT_IN_SCENARIOS).join('・')}、または、シナリオの JSON ファイル（.json）を指定してください`,
       );
     }
     const text = await readFile(ref);

@@ -18,6 +18,7 @@
 - 共通の前提: 各テストの最初に `prepareApp(request)` を呼ぶ（`POST /dev/reset`（デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、サーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する）。ファイルの取り込みのテストは、`placeFile` が、HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`。テストのプロセスの中で動く）を空にして使う。画面を開くテストは、ブラウザの時計も同じ時刻に固定する。
 - 補助の `enterTemperature(温度, 何時間前)`: `POST /manual-entries` で、設備 SENSOR-01、カテゴリ ENVIRONMENT、計測日時 = 固定した現在の N 時間前（既定 1 時間前）、温度 = 指定値、湿度 60、照度 30000、CO2 900 を登録する。環境適応性の通知は、通知の単位が設備のため、センサー（SENSOR-01）の 1 件が作られる（ハウスの集約の結果は通知しない）。環境適応性の通知の件数は、通知が出る場合は 1 件になる（`environmentNotifications` は、観点が `environmentalAdaptability` の通知）。
 - 通知の画面の確認は、通知の一覧 `/notifications`（見出し「通知」h1）の行（`notification-row`）で行う。
+- 環境適応性の通知は、「現在」と「期間の評価」ごとに出る（ADR-0033）。入力した値で、両方が同じように変わるため、環境適応性の通知の件数・内容は、「現在」の通知（API の `horizon` が `SHORT`、画面の行は本文に「［現在」を含むもの）で確かめる（補助の `environmentNotifications`・`environmentRows`）。収穫速度の取り込みのテスト（E10 の UC-08 の入口）は、「現在」と「期間の評価」の 1 件ずつを確かめる
 
 ## テスト詳細
 

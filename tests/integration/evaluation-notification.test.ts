@@ -70,6 +70,16 @@ function temperature(value: number, observedAt: string) {
   return observation({ equipmentId: SENSOR_ID, itemKey: 'temperatureCelsius', value, observedAt });
 }
 
+/**
+ * 「期間の評価」（7 日の平均）を正常に保つ、過去の観測（20℃ が 10 件。「現在」の窓〔24 時間〕の外）。
+ * 直近の 1 件が 15〜45℃ のどれでも、7 日の平均は正常の範囲のため、「現在」だけが変わる（「現在」の通知だけが出る。ADR-0033）。
+ */
+function normalPast() {
+  return Array.from({ length: 10 }, (_, index) =>
+    temperature(20, new Date(TEST_NOW.getTime() - (48 + index) * HOUR_MS).toISOString()),
+  );
+}
+
 async function notificationsOf(context: Context) {
   return (
     await context.container.repositories.notifications.list(USER, {}, { limit: 100 })
@@ -364,6 +374,7 @@ describe('異常検知と通知（UC-10）', () => {
   it('観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
 
@@ -390,10 +401,12 @@ describe('異常検知と通知（UC-10）', () => {
   it('判断基準の変更の再評価で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない', async () => {
     const changed = await setup();
     await changed.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     const normal = await setup();
     await normal.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
 
@@ -413,6 +426,7 @@ describe('異常検知と通知（UC-10）', () => {
   it('同じ状態が続く間は、通知を繰り返さない', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -429,6 +443,7 @@ describe('異常検知と通知（UC-10）', () => {
   it('「注意」から「異常」に悪化したら、新しい通知を作る', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -450,10 +465,14 @@ describe('異常検知と通知（UC-10）', () => {
     /** 観測の日時は固定（同じ日時の値を上書きして、状態を切り替える。直近 24 時間・7 日の窓に入る）。 */
     const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
 
-    /** 指定した分だけ時計を進め、センサーの温度を上書きして、評価する。 */
+    /**
+     * 指定した分だけ時計を進め、センサーの温度を上書きして、評価する。「期間の評価」は正常に保ち、「現在」だけを変える
+     * （D-38 の判定を、「現在」の通知で確かめる。ADR-0033）。
+     */
     async function evaluateAfter(context: Context, minutes: number, celsius: number) {
       context.clock.advance(minutes * 60_000);
       await context.container.repositories.observations.saveMany([
+        ...normalPast(),
         temperature(celsius, OBSERVED_AT),
       ]);
       return context.container.evaluationService.evaluateAll('DEV');
@@ -523,8 +542,13 @@ describe('異常検知と通知（UC-10）', () => {
       // 8 日後には、観測値が、短期・長期（7 日）の窓から外れ、「不明」になる
       context.clock.advance(8 * 24 * HOUR_MS);
       const unknown = await context.container.evaluationService.evaluateAll('DEV');
+      // 「期間の評価」は、正常に保つ（「現在」の不明を挟んだ継続を確かめる）
+      const nowMs = context.clock.now().getTime();
       await context.container.repositories.observations.saveMany([
-        temperature(30, new Date(context.clock.now().getTime() - HOUR_MS).toISOString()),
+        ...Array.from({ length: 10 }, (_, index) =>
+          temperature(20, new Date(nowMs - (48 + index) * HOUR_MS).toISOString()),
+        ),
+        temperature(30, new Date(nowMs - HOUR_MS).toISOString()),
       ]);
       const cautionAgain = await context.container.evaluationService.evaluateAll('DEV');
 
@@ -640,11 +664,13 @@ describe('異常検知と通知（UC-10）', () => {
       await withSourceFilePaths(stale);
       // センサーの上限は 15 分（既定の取得間隔 5 分 × 3）。20 分前の値は、古いデータ
       await stale.container.repositories.observations.saveMany([
+        ...normalPast(),
         temperature(30, new Date(TEST_NOW.getTime() - 20 * 60_000).toISOString()),
       ]);
       const fresh = await setup();
       await withSourceFilePaths(fresh);
       await fresh.container.repositories.observations.saveMany([
+        ...normalPast(),
         temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
       ]);
 
@@ -662,6 +688,7 @@ describe('異常検知と通知（UC-10）', () => {
       const context = await setup();
       await withSourceFilePaths(context);
       await context.container.repositories.observations.saveMany([
+        ...normalPast(),
         temperature(30, new Date(TEST_NOW.getTime() - 5 * 60_000).toISOString()),
       ]);
       await context.container.evaluationService.evaluateAll('DEV');
@@ -705,7 +732,7 @@ describe('異常検知と通知（UC-10）', () => {
       expect(await notified()).toBe(1);
     });
 
-    it('同じ悪さのときは、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
+    it('同じ悪さのときも、「現在」の通知は、［現在］と「現在」の診断メッセージ。連携のペイロードは、従来どおり「期間の評価」の指標・診断メッセージ（連携の指標の意味を変えない）', async () => {
       const context = await setup();
       await context.container.repositories.observations.saveMany([
         temperature(32, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
@@ -714,7 +741,13 @@ describe('異常検知と通知（UC-10）', () => {
 
       await context.container.evaluationService.evaluateAll('DEV');
 
-      const notification = await sensorNotification(context);
+      // 「現在」と「期間の評価」の通知が、1 件ずつ出る（ADR-0033）。「現在」の通知は、「現在」の診断メッセージ
+      const notification = (await notificationsOf(context)).find(
+        (item) =>
+          item.equipmentId === SENSOR_ID &&
+          item.viewpointId === 'environmentalAdaptability' &&
+          item.horizon === 'SHORT',
+      );
       expect(notification?.status).toBe('CAUTION');
       expect(notification?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
       expect(notification?.message).toContain('温度 28.0℃（注意）');
@@ -755,6 +788,164 @@ describe('異常検知と通知（UC-10）', () => {
       );
       expect(notification?.message).toContain('［期間の評価］: ');
       expect(notification?.message).not.toContain('［現在］');
+    });
+  });
+
+  describe('「現在」と「期間の評価」ごとの通知（ADR-0033）', () => {
+    /** 「現在」に使う観測の日時（同じ日時の値を上書きして、「現在」を切り替える）。 */
+    const CURRENT_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
+    /** 「期間の評価」（7 日）だけに入る観測の日時（「現在」の窓〔24 時間〕の外）。 */
+    const PAST_AT = (index: number) =>
+      new Date(TEST_NOW.getTime() - (48 + index) * HOUR_MS).toISOString();
+
+    async function evaluateAfter(
+      context: Context,
+      minutes: number,
+      observations: ReturnType<typeof temperature>[],
+    ) {
+      context.clock.advance(minutes * 60_000);
+      await context.container.repositories.observations.saveMany(observations);
+      return context.container.evaluationService.evaluateAll('DEV');
+    }
+
+    const sensorNotifications = async (context: Context) =>
+      (await notificationsOf(context)).filter(
+        (item) =>
+          item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+      );
+
+    /** 「期間の評価」を注意に保つ、過去の観測（30℃ が 10 件。「現在」が 15℃ でも、7 日の平均は 25℃ を超える）。 */
+    const cautionPast = () =>
+      Array.from({ length: 10 }, (_, index) => temperature(30, PAST_AT(index)));
+
+    it('「期間の評価」が注意のままでも、「現在」が 注意 → 正常（15 分以上）→ 注意 になったら、「現在」の再悪化を通知する', async () => {
+      const context = await setup();
+
+      const first = await evaluateAfter(context, 0, [
+        ...cautionPast(),
+        temperature(30, CURRENT_AT),
+      ]);
+      await evaluateAfter(context, 5, [temperature(15, CURRENT_AT)]);
+      const recurred = await evaluateAfter(context, 20, [temperature(30, CURRENT_AT)]);
+
+      expect(
+        (
+          await context.container.repositories.evaluations.getLatest(
+            SENSOR_ID,
+            'environmentalAdaptability',
+            'LONG',
+            7,
+          )
+        )?.status,
+      ).toBe('CAUTION');
+      expect(first.notificationsCreated).toBeGreaterThan(0);
+      expect(recurred.notificationsCreated).toBe(1);
+      const latest = (await sensorNotifications(context))[0];
+      expect(latest).toMatchObject({ status: 'CAUTION', horizon: 'SHORT' });
+      expect(latest?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+    });
+
+    it('「現在」が注意のままでも、「期間の評価」が 異常 → 正常（15 分以上）→ 異常 になったら、「期間の評価」の再悪化を通知する', async () => {
+      const context = await setup();
+      // 「現在」は 30℃（注意）のまま。「期間の評価」は、過去の 1 件（45℃ ⇄ 15℃）で、平均が 37.5℃（異常）⇄ 22.5℃（正常）
+      await evaluateAfter(context, 0, [temperature(45, PAST_AT(0)), temperature(30, CURRENT_AT)]);
+      await evaluateAfter(context, 5, [temperature(15, PAST_AT(0))]);
+      const recurred = await evaluateAfter(context, 20, [temperature(45, PAST_AT(0))]);
+
+      expect(recurred.notificationsCreated).toBe(1);
+      const latest = (await sensorNotifications(context))[0];
+      expect(latest).toMatchObject({ status: 'ERROR', horizon: 'LONG' });
+      expect(latest?.message).toContain('【異常】環境適応性（テストセンサー）［期間の評価］: ');
+    });
+
+    it('同じ評価で両方が悪化したら、「現在」と「期間の評価」の通知を 1 件ずつ作る（それぞれの診断メッセージ）', async () => {
+      const context = await setup();
+
+      await evaluateAfter(context, 0, [
+        temperature(32, new Date(TEST_NOW.getTime() - 2 * HOUR_MS).toISOString()),
+        temperature(28, CURRENT_AT),
+      ]);
+
+      const notifications = await sensorNotifications(context);
+      expect(notifications.map((item) => item.horizon).sort()).toEqual(['LONG', 'SHORT']);
+      const current = notifications.find((item) => item.horizon === 'SHORT');
+      const period = notifications.find((item) => item.horizon === 'LONG');
+      expect(current?.message).toContain('【注意】環境適応性（テストセンサー）［現在］: ');
+      expect(current?.message).toContain('温度 28.0℃（注意）');
+      expect(period?.message).toContain('【注意】環境適応性（テストセンサー）［期間の評価］: ');
+      expect(period?.message).toContain('温度 30.0℃（注意）');
+    });
+
+    it('連携と最終ステータスの記録は、今のまま（「現在」だけが変わっても、最終ステータスが同じなら、連携しない）', async () => {
+      const context = await setup();
+      await evaluateAfter(context, 0, [...cautionPast(), temperature(30, CURRENT_AT)]);
+      const queuedFor = async () =>
+        (
+          await context.container.repositories.federation.listDue(
+            new Date(context.clock.now().getTime() + 1000),
+            1000,
+          )
+        ).filter((item) => item.targetRef === `${SENSOR_ID}#environmentalAdaptability`);
+      const before = (await queuedFor()).length;
+
+      await evaluateAfter(context, 5, [temperature(15, CURRENT_AT)]);
+      await evaluateAfter(context, 20, [temperature(30, CURRENT_AT)]);
+
+      expect((await queuedFor()).length).toBe(before);
+      const history = await context.container.repositories.evaluations.listStatusChanges(
+        SENSOR_ID,
+        'environmentalAdaptability',
+      );
+      expect(history.map((entry) => entry.status)).toEqual(['CAUTION']);
+      const current = await context.container.repositories.evaluations.listStatusChanges(
+        SENSOR_ID,
+        'environmentalAdaptability',
+        'SHORT',
+      );
+      expect(current.map((entry) => entry.status)).toEqual(['CAUTION', 'NORMAL', 'CAUTION']);
+    });
+
+    it('評価の種類の履歴がまだない（切り替えの直後）: 最終ステータスの履歴で判定する。通知済みの状態が続くだけなら、通知しない', async () => {
+      const context = await setup();
+      // 切り替えの前に、最終ステータスの注意を記録・通知済み（評価の種類の履歴はない）
+      await context.container.repositories.evaluations.appendStatusChange({
+        equipmentId: SENSOR_ID,
+        viewpointId: 'environmentalAdaptability',
+        status: 'CAUTION',
+        changedAt: new Date(TEST_NOW.getTime() - HOUR_MS).toISOString(),
+      });
+
+      await evaluateAfter(context, 0, [...cautionPast(), temperature(30, CURRENT_AT)]);
+
+      expect(await sensorNotifications(context)).toEqual([]);
+      for (const horizon of ['SHORT', 'LONG'] as const) {
+        expect(
+          (
+            await context.container.repositories.evaluations.getLastStatusChange(
+              SENSOR_ID,
+              'environmentalAdaptability',
+              horizon,
+            )
+          )?.status,
+        ).toBe('CAUTION');
+      }
+    });
+
+    it('評価の種類の履歴がまだない（切り替えの直後）: 正常が 15 分以上続いたあとの本当の悪化は、通知する', async () => {
+      const context = await setup();
+      await context.container.repositories.evaluations.appendStatusChange({
+        equipmentId: SENSOR_ID,
+        viewpointId: 'environmentalAdaptability',
+        status: 'NORMAL',
+        changedAt: new Date(TEST_NOW.getTime() - HOUR_MS).toISOString(),
+      });
+
+      await evaluateAfter(context, 0, [...cautionPast(), temperature(30, CURRENT_AT)]);
+
+      expect((await sensorNotifications(context)).map((item) => item.horizon).sort()).toEqual([
+        'LONG',
+        'SHORT',
+      ]);
     });
   });
 
@@ -812,6 +1003,7 @@ describe('通知の一覧・既読（UC-05, UC-22）', () => {
   async function withNotifications() {
     const context = await withHttpFiles();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -872,6 +1064,7 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
   async function withSubscriptions(subscriptionIds: readonly string[] = ['s-1']) {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -924,6 +1117,7 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
   it('購読がなければ、配信する相手がなく、配信は完了とする（画面内の通知のみ）', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -942,6 +1136,7 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
   it('配信の対象は、最初の配信の実行時点の購読。そのあとに購読した端末には、過去の通知を配信しない（I-07）', async () => {
     const context = await setup();
     await context.container.repositories.observations.saveMany([
+      ...normalPast(),
       temperature(30, new Date(TEST_NOW.getTime() - HOUR_MS).toISOString()),
     ]);
     await context.container.evaluationService.evaluateAll('DEV');
@@ -1892,10 +2087,13 @@ describe('通知の経過・回復日時（ADR-0019 の D-42）', () => {
   const OBSERVED_AT = new Date(TEST_NOW.getTime() - HOUR_MS).toISOString();
   const MINUTE_MS = 60_000;
 
-  /** 指定した分だけ時計を進め、センサーの温度を上書きして、評価する。 */
+  /** 指定した分だけ時計を進め、センサーの温度を上書きして、評価する。「期間の評価」は正常に保ち、「現在」だけを変える。 */
   async function evaluateAfter(context: Context, minutes: number, celsius: number) {
     context.clock.advance(minutes * MINUTE_MS);
-    await context.container.repositories.observations.saveMany([temperature(celsius, OBSERVED_AT)]);
+    await context.container.repositories.observations.saveMany([
+      ...normalPast(),
+      temperature(celsius, OBSERVED_AT),
+    ]);
     return context.container.evaluationService.evaluateAll('DEV');
   }
 
@@ -2002,5 +2200,47 @@ describe('通知の経過・回復日時（ADR-0019 の D-42）', () => {
     expect(ingestion).toBeDefined();
     expect('progress' in (ingestion ?? {})).toBe(false);
     expect(noHistory?.progress).toBeNull();
+  });
+
+  it('「現在」の通知の経過・回復日時は、「現在」の履歴と、次の「現在」の通知までで求める（「期間の評価」が悪いままでも、回復を示す。ADR-0033）', async () => {
+    const context = await setup();
+    // 「期間の評価」を注意に保つ過去の観測（「現在」の窓〔24 時間〕の外。7 日の平均は 25℃ を超える）
+    await context.container.repositories.observations.saveMany(
+      Array.from({ length: 10 }, (_, index) =>
+        temperature(30, new Date(TEST_NOW.getTime() - (48 + index) * HOUR_MS).toISOString()),
+      ),
+    );
+    // 「現在」だけを、注意 → 正常 → 注意 に変える（`evaluateAfter` は「期間の評価」を正常に戻すため、使わない）
+    for (const [minutes, celsius] of [
+      [0, 30],
+      [5, 15],
+      [20, 30],
+    ] as const) {
+      context.clock.advance(minutes * MINUTE_MS);
+      await context.container.repositories.observations.saveMany([
+        temperature(celsius, OBSERVED_AT),
+      ]);
+      await context.container.evaluationService.evaluateAll('DEV');
+    }
+
+    const notifications = await sensorNotifications(context);
+    const [latestCurrent, firstCurrent] = notifications.filter((item) => item.horizon === 'SHORT');
+    const period = notifications.find((item) => item.horizon === 'LONG');
+
+    expect(firstCurrent?.progress?.changes).toEqual([
+      { status: 'CAUTION', changedAt: isoAfter(0) },
+      { status: 'NORMAL', changedAt: isoAfter(5) },
+      { status: 'CAUTION', changedAt: isoAfter(25) },
+    ]);
+    expect(firstCurrent?.progress?.recovery).toEqual({
+      recoveredAt: isoAfter(5),
+      elapsedSeconds: 300,
+    });
+    expect(latestCurrent?.progress?.changes).toEqual([
+      { status: 'CAUTION', changedAt: isoAfter(25) },
+    ]);
+    // 「期間の評価」の通知は、「現在」の通知で打ち切られず、注意のまま（未回復）
+    expect(period?.progress?.changes).toEqual([{ status: 'CAUTION', changedAt: isoAfter(0) }]);
+    expect(period?.progress?.recovery).toBeNull();
   });
 });

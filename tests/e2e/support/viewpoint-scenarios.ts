@@ -134,11 +134,17 @@ export async function setClock(request: APIRequestContext, at: Date): Promise<vo
 }
 
 /** 観測値を投入し、評価を更新する（取り込み・手動入力の保存後と同じ）。 */
-export async function seed(request: APIRequestContext, body: SeedBody): Promise<void> {
-  // 設備の登録日時は、投入するデータの最も早い計測日時まで早める（データ活用度合いは、登録日時から数えるため、登録前のデータは数えられない）
+export async function seed(
+  request: APIRequestContext,
+  body: SeedBody,
+  options: { readonly alignEquipmentRegistration?: boolean } = {},
+): Promise<void> {
+  // 設備の登録日時は、既定では、投入するデータの最も早い計測日時まで早める（データ活用度合いは、登録日時から数えるため、登録前のデータは数えられない）。
+  // `alignEquipmentRegistration: false` は、早めない（評価の前提のデータを足すだけで、データ活用度合いを変えない）
   await call(request, 'POST', '/dev/observations', {
     evaluate: true,
-    alignEquipmentRegistration: earliestOf(body) !== undefined,
+    alignEquipmentRegistration:
+      (options.alignEquipmentRegistration ?? true) && earliestOf(body) !== undefined,
     ...body,
   });
 }

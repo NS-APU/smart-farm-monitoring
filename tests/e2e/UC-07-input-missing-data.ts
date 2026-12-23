@@ -311,8 +311,11 @@ test.describe('評価の更新と通知（UC-10への連携）: 環境の値の�
     await expect(page.getByTestId('entry-result')).toBeVisible();
 
     await goToNotifications(page);
-    const rows = page.getByTestId('notification-row').filter({ hasText: '環境適応性' });
-    // 通知の単位は、設備（センサー）。ハウスの集約の結果の通知は作られない
+    const rows = page
+      .getByTestId('notification-row')
+      .filter({ hasText: '環境適応性' })
+      .filter({ hasText: '［現在' });
+    // 通知の単位は、設備（センサー）。ハウスの集約の結果の通知は作られない（「期間の評価」の通知は、別の行。ADR-0033）
     await expect(rows).toHaveCount(1);
     await expect(rows.filter({ hasText: '環境センサー1' })).toContainText('異常');
     for (const row of await rows.all()) {

@@ -499,6 +499,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
           times.push({
             equipmentId: notification.equipmentId,
             viewpointId: notification.viewpointId,
+            horizon: notification.horizon,
             createdAt: notification.createdAt,
           });
         }

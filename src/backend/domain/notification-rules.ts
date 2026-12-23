@@ -201,18 +201,6 @@ const STATUS_CHANGE_HORIZON_LABELS: Readonly<Record<Horizon, string>> = {
 /** 古いデータで判定した「現在」の通知に、評価の種類の欄へ添える語（画面のタグ「古いデータ」と同じ）。 */
 const STALE_DATA_LABEL = '古いデータ';
 
-/**
- * 通知のもとにする評価を選ぶ（ADR-0028 の D-1）。通知するステータス（`status`。「現在」「期間の評価」のうち「不明」を除いた悪い方）が
- * 「現在」のものなら「現在」、そうでなければ「期間の評価」。**同じ悪さのときは「現在」**（画面の推奨アクションの帯と同じ）。
- * 「現在」を持たない観点は、短期の結果がない（`shortStatus` が null）ため、常に「期間の評価」。
- */
-export function selectStatusChangeHorizon(
-  status: EvaluationStatus,
-  shortStatus: EvaluationStatus | null,
-): Horizon {
-  return shortStatus === status ? 'SHORT' : 'LONG';
-}
-
 export interface StatusChangeMessageInput {
   readonly viewpointName: string;
   readonly equipmentName: string;

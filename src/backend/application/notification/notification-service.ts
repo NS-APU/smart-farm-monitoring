@@ -4,7 +4,11 @@
  * 画面内の通知は、通知の保存そのもの（必ず行う）。Web Push の失敗は、評価・取り込み・画面内通知に影響させない。
  */
 
-import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import {
+  findViewpointMeta,
+  isKeyViewpoint,
+  type ViewpointId,
+} from '@smart-farm/shared/constants/viewpoints';
 import type {
   EvaluationStatus,
   Horizon,
@@ -209,6 +213,7 @@ function toNotificationItem(
       equipmentId: notification.equipmentId,
       sourceId: notification.sourceId,
       status: notification.status,
+      horizon: notification.horizon,
       failedEquipmentIds: notification.failedEquipmentIds,
       failedEquipmentCount: notification.failedEquipmentCount,
     }),
@@ -231,6 +236,17 @@ function failedEquipmentFields(
     failedEquipmentIds: unique.slice(0, MAX_NOTIFICATION_FAILED_EQUIPMENT),
     failedEquipmentCount: unique.length,
   };
+}
+
+/**
+ * 通知の経過・回復日時に使う履歴の評価の種類。「現在」を持つ観点の、評価の種類を持つ通知は、その評価の種類（ADR-0033）。
+ * ほか（「現在」を持たない観点・評価の種類を持たない以前の通知）は、undefined（最終ステータスの履歴）。
+ */
+function historyHorizonOf(
+  viewpointId: ViewpointId,
+  horizon: Horizon | undefined,
+): Horizon | undefined {
+  return isKeyViewpoint(viewpointId) ? horizon : undefined;
 }
 
 export function createNotificationService(deps: NotificationServiceDeps): NotificationService {
@@ -385,7 +401,9 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
   /**
    * ページ内の状態変化の通知の、経過・回復日時を導出する（ADR-0019 の D-42。新しい保存はない）。
    * 同じ観点・設備の次の通知は、ページより新しい通知も含めて探す（ページ内で最も古い通知より新しい、状態変化の通知を、1 回で読む）。
-   * 状態の変化の履歴は、観点・設備の組ごとに、1 回だけ読む。
+   * 「現在」を持つ観点の、評価の種類を持つ通知は、その評価の種類の履歴と、同じ評価の種類の次の通知までで求める（ADR-0033）。
+   * ほかの通知（「現在」を持たない観点・以前の通知）は、最終ステータスの履歴で求める。
+   * 状態の変化の履歴は、観点・設備（・評価の種類）の組ごとに、1 回だけ読む。
    */
   async function progressOfPage(
     page: readonly Notification[],
@@ -402,8 +420,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     }
     const oldest = Math.min(...targets.map((notification) => Date.parse(notification.createdAt)));
     const newer = await notifications.listStatusChangeTimes(new Date(oldest));
-    const pairKey = (equipmentId: string, viewpointId: string): string =>
-      `${equipmentId}#${viewpointId}`;
+    const pairKey = (equipmentId: string, viewpointId: string, horizon: Horizon | undefined) =>
+      `${equipmentId}#${viewpointId}#${horizon ?? ''}`;
     const histories = new Map<string, Promise<StatusChangeEntry[]>>();
     const now = clock.now();
     await Promise.all(
@@ -413,18 +431,20 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         if (equipmentId === undefined || viewpointId === undefined) {
           return;
         }
-        const key = pairKey(equipmentId, viewpointId);
+        const horizon = historyHorizonOf(viewpointId, notification.horizon);
+        const key = pairKey(equipmentId, viewpointId, horizon);
         let history = histories.get(key);
         if (history === undefined) {
-          history = evaluations.listStatusChanges(equipmentId, viewpointId);
+          history = evaluations.listStatusChanges(equipmentId, viewpointId, horizon);
           histories.set(key, history);
         }
-        // 同じ観点・設備の、次の通知（この通知より新しい通知のうち、最も古いもの）
+        // 同じ観点・設備（・評価の種類）の、次の通知（この通知より新しい通知のうち、最も古いもの）
         const createdAt = Date.parse(notification.createdAt);
         const next = newer.find(
           (time) =>
             time.equipmentId === equipmentId &&
             time.viewpointId === viewpointId &&
+            (horizon === undefined || time.horizon === horizon) &&
             Date.parse(time.createdAt) > createdAt,
         );
         result.set(
@@ -451,6 +471,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         // 閲覧範囲のハウス（作成時に固定する。ハウス自身は、その ID）
         facilityId: input.equipment.facilityId ?? input.equipment.equipmentId,
         status: input.status,
+        // 経過・回復日時を、この評価の履歴から求めるため（ADR-0033）
+        horizon: input.horizon,
         message: buildStatusChangeMessage({
           viewpointName,
           equipmentName: input.equipment.name,

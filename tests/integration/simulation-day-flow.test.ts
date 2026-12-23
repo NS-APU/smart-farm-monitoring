@@ -2,6 +2,7 @@
  * シミュレーション（`pnpm simulate`）の一日の流れの結合テスト。仮想の時計で、標準シナリオの 12:00〜14:30 を高速に流し、
  * 実際のファイルサーバー（手元の HTTP サーバー。中核は、開発サイトと同じ）へ、シミュレーションが、ロボットと同じ `PUT` で置き、
  * 取り込み（JB-01）が読んで観測値にし、評価（JB-02）が、13:00 台の収穫異常と、13:20 前後の高温から、通知（STATUS_CHANGE）を作るところまでを確かめる。
+ * 確認用シナリオ（`recurrence-check`）では、「現在」の 異常 → 正常 → 注意 が、再発として通知されること（ADR-0033）を確かめる。
  * 保管先・秘密情報は、メモリ。実際の AWS には、接続しない。
  */
 
@@ -18,6 +19,7 @@ import { fileServerEquipmentSecretReference } from '../../src/backend/applicatio
 import { NULL_LOGGER } from '../../src/backend/application/ports/logger-port.ts';
 import { minutesOf, parseScenario } from '../../src/backend/application/simulation/scenario.ts';
 import { runSimulation } from '../../src/backend/application/simulation/simulator.ts';
+import { RECURRENCE_CHECK_SCENARIO } from '../../src/backend/application/simulation/recurrence-check.ts';
 import { STANDARD_DAY_SCENARIO } from '../../src/backend/application/simulation/standard-day.ts';
 import { createMemorySecretPort } from '../../src/backend/infrastructure/local/env-secret.ts';
 import { createMemoryHostedFileStore } from '../../src/backend/infrastructure/local/memory-hosted-file-store.ts';
@@ -196,4 +198,56 @@ describe('シミュレーションの一日の流れ（置く → 取り込み �
     ]);
     expect(notified['13:40']).toContainEqual([`${ROBOT_ID}/harvestSpeed`, 'STATUS_CHANGE:ERROR']);
   }, 60_000);
+
+  it('確認用シナリオ（recurrence-check）を、倍速 10 で 08:00〜16:50 流すと、収穫速度・環境適応性の「現在」の 異常 → 正常 → 注意 が、それぞれ再発として通知になる', async () => {
+    const { container, clock, port } = await setup();
+    const user = toUserId(TEST_USER.userId);
+
+    const result = await runSimulation(
+      {
+        scenario: parseScenario(RECURRENCE_CHECK_SCENARIO),
+        equipment: [
+          { kind: 'robot', path: ROBOT_PATH, index: 1 },
+          { kind: 'sensor', path: SENSOR_PATH, index: 1 },
+        ],
+        speed: 10,
+        tickSeconds: 60,
+        startMinute: minutesOf('08:00'),
+        endMinute: minutesOf('16:50'),
+      },
+      {
+        now: () => clock.now(),
+        sleep: (milliseconds) => clock.sleep(milliseconds),
+        put: createHttpPut({
+          baseUrl: `http://127.0.0.1:${String(port)}/`,
+          token: WRITE_TOKEN,
+          fetch: (input, init) => fetch(input, init),
+        }),
+        onTick: async () => {
+          // 取り込みのあとに評価する（取り込みの後の評価と同じ）
+          clock.freeze(new Date(clock.now().getTime() + 2_000));
+          await container.ingestionService.runSource('robot');
+          await container.ingestionService.runSource('environment-sensor');
+          await container.evaluationService.evaluateAll('DEV');
+        },
+      },
+    );
+
+    expect(result).toMatchObject({ endedBy: 'completed', putFailures: 0 });
+    const notifications = (
+      await container.repositories.notifications.list(user, {}, { limit: 200 })
+    ).items
+      .map(({ notification }) => notification)
+      .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
+    const currentOf = (target: string) =>
+      notifications
+        .filter(
+          (item) =>
+            `${item.equipmentId}/${item.viewpointId}` === target && item.horizon === 'SHORT',
+        )
+        .map((item) => item.status);
+    // 09:00 の異常と、正常（10:40〜15:00。実時刻で約 26 分）のあとの 15:00 の注意を、それぞれ通知する
+    expect(currentOf(`${ROBOT_ID}/harvestSpeed`)).toEqual(['ERROR', 'CAUTION']);
+    expect(currentOf(`${SENSOR_ID}/environmentalAdaptability`)).toEqual(['ERROR', 'CAUTION']);
+  }, 180_000);
 });

@@ -21,6 +21,7 @@
 - 更新（2026-12-22。#820）: **取り込みログ・連携ログの書き込みを、1 つの `TransactWriteItems` にした**。ログ本体・ハウス別の記録（ハウスの数だけ）・登録（取り込み元の `ILOGSRC`、または設備の `ILOGEQ`。連携ログに登録はない）を、一緒に書く。途中で失敗しても、ログ本体だけが残り、一覧（登録から、読むパーティションを決める）やハウス別の記録から欠けることがない。登録は、トランザクションの中の条件つきの書き込みが、条件の失敗で全体の失敗になるため、**条件なしの上書き（毎回。同じ内容で冪等）**。**限界**: 1 回のトランザクションの上限は 100 件。ハウスが 98 件（上限から、ログ本体と登録を引いた数）を超えるときだけ、ログ本体・登録・ハウス別の記録の先頭 98 件を 1 回目に書き、残りを、続けて、100 件ずつのトランザクションで書く。この場合は原子的でなく、続きの書き込みが失敗すると、残りのハウス別の記録が欠ける（登録は 1 回目に入れるため、一覧からは欠けない）。同じハウスが 1 つのログに複数あれば、あとの内容に 1 件にまとめる（同じキーを、1 つのトランザクションに入れられない）。キー・索引・スキーマ・TTL は変えない。
 - 更新（2026-12-23。#829）: ログインの成功の記録を、`UserRepository.recordLogin`（`lastLoginAt` だけの部分更新。ユーザーが存在するときだけ）にした。ユーザーのスキーマ・キーは変えない（詳細は「書き込みの順」の前の「ログインの記録」）。
 - 更新（2026-12-23。#830）: **通知の重複抑制を、原子的にした**。重複抑制のポインタ（`DEDUP#{重複抑制のキー}` / `P`）に、最新の通知の作成日時（`at`）を持たせ、`addUnlessSuppressed` は、ポインタの Put に「ポインタがない、`at` がない、または `at` が抑制の開始時刻以前」の条件を付けた 1 回のトランザクションで、通知を作る（条件が成立しなければ、作らない）。読んでから作る 2 段階をやめ、手動の評価とジョブが重なっても、同じキーの通知は期間内に 1 件になる。`at` のない既存のポインタは、抑制なしとして扱う（最初の 1 回だけ重複しうる。移行不要）。抑制の規則（ADR-0019 の D-38）は変えない。ローカルは、`await` を挟まない同期の 1 ブロックで行う
+- 更新（2026-12-23。#930）: 重点 2 観点の、**評価の種類ごとのステータスの変化**（最終 `SCHZLAST#{equipmentId}` / `{viewpointId}#{horizon}`・履歴 `SCHZ#{equipmentId}#{viewpointId}#{horizon}` / `{changedAt}`）を足した（通知の判定と、経過・回復日時）。通知に、任意の項目 `horizon`（評価の種類）を足した（移行は要らない）。設備の削除で、これらも消す。詳細は [ADR-0033](./0033-notify-per-current-and-period.md)
 - 関連: [data-model.md](../data/data-model.md) 2章、[ADR-0001](./0001-modular-monolith-ports-and-adapters.md)、[ADR-0002](./0002-deployment-serverless.md)、[ADR-0004](./0004-federation-outbox-standalone.md)、Issue #72・#73
 
 ## 背景
@@ -96,6 +97,8 @@
 | 日ごとの収穫数（ロボットごと。#607） | `HARVDAY#{equipmentId}` | `DAYS` | 1 台に 1 件。属性 `data` = `{ equipmentId, days[{ date, count, source }], updatedAt }`（日付は JST の暦日の昇順。記録のない日は持たない。今日を含む 38 日の窓）。保存は、`data.updatedAt` が新しいときだけの条件つきの書き込み。`EVAL#` の PK には足さない（`listLatest` が壊れるため） |
 | ステータスの変化（最終） | `SCLAST#{equipmentId}` | `{viewpointId}` | |
 | ステータスの変化（履歴） | `SCH#{equipmentId}#{viewpointId}` | `{changedAt}` | 古い順の Query |
+| ステータスの変化（評価の種類ごと・最終。ADR-0033） | `SCHZLAST#{equipmentId}` | `{viewpointId}#{horizon}` | 重点 2 観点の、通知の単位の設備だけ。最終ステータスの変化とは別 |
+| ステータスの変化（評価の種類ごと・履歴。ADR-0033） | `SCHZ#{equipmentId}#{viewpointId}#{horizon}` | `{changedAt}` | 古い順の Query。通知の判定と、経過・回復日時 |
 | 通知 | `NOTIF` | `{createdAt}#{notificationId}` | 新しい順の Query。`get`・`dedupKey` は、GSI1 |
 | 通知の既読 | `READ#{userId}` | `{notificationId}` | 既読にしたときに、条件つきで作る |
 | **カウンター** | `COUNTER` | `NOTIF_TOTAL`・`READ#{userId}`・`NFTOTAL#{facilityId}`・`NFREAD#{facilityId}#{userId}`・`FED#{status}` | 通知の総数、利用者ごとの既読数、連携の状態ごとの件数。トランザクションで更新する |
