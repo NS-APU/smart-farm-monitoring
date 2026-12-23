@@ -313,7 +313,7 @@ test.describe('基本フロー: ユーザーの一覧を開き、登録・編集
     await other.context.close();
   });
 
-  test('ログイン中のユーザーを削除すると、そのユーザーは、次の操作から使えなくなり、ログイン画面へ戻る', async ({
+  test('ログイン中のユーザーを削除すると、そのユーザーの画面は、次の操作で、ログイン画面へ戻る', async ({
     page,
     request,
     browser,
@@ -403,7 +403,7 @@ test.describe('入力の検証（ユーザーID・ユーザー名・パスワー
   ];
 
   for (const item of invalidNames) {
-    test(`ユーザー名が${item.name}: エラーを表示し、登録しない`, async ({ page, request }) => {
+    test(`ユーザー名が${item.name}: エラーを表示する`, async ({ page, request }) => {
       await prepareApp(request);
       await openUsers(page);
 

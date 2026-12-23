@@ -887,7 +887,7 @@ describe('開発用 API（ローカル・テストのみ）', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025）', async () => {
+  it('モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバー向けのモックの経路（/dev/mocks/file-server）は、ない（404。ADR-0025）', async () => {
     const context = await withEquipment();
     const token = await context.login();
 
@@ -914,7 +914,7 @@ describe('開発用 API（ローカル・テストのみ）', () => {
       token,
       body: { mode: 'BROKEN' },
     });
-    // ファイルサーバーのモックは、廃止した（ファイルサーバーは、HTTP のテスト用サーバーで再現する）
+    // ファイルサーバー向けのモックの経路は、ない（ファイルサーバーは、HTTP のテスト用サーバーで再現する）
     const fileServer = await context.request('/dev/mocks/file-server', {
       method: 'PUT',
       token,

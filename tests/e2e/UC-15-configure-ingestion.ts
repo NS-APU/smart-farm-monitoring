@@ -501,7 +501,7 @@ test.describe('即時取得（手動で即時に取得する）の同値分割',
     await expect(second).toContainText('ファイル 0 件、取り込み 0 件');
   });
 
-  test('一部の記録が不正なファイル: 一部成功（読み取れなかった記録の数を表示する）', async ({
+  test('一部の記録が不正なファイル: 一部成功（読み取れなかった記録がある旨を表示する）', async ({
     page,
     request,
   }) => {

@@ -349,7 +349,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | --- | --- | --- |
 | U-help-dictionary-001 | 指標の説明（getMetricMeta の help） | 〈…〉 は、表示名「〈…〉」と、説明（「〈…〉」を含む）を持つ |
 | U-help-dictionary-002 | 指標の説明（getMetricMeta の help） | 説明は、画面で使わない内部用語（メトリクス・論理削除）を含まない |
-| U-help-dictionary-003 | 指標の説明（getMetricMeta の help） | 定義が別の Issue で決まる・書かれていない指標には、説明を付けない（運用コストは D-20、取得数は説明が長い） |
+| U-help-dictionary-003 | 指標の説明（getMetricMeta の help） | 定義が決まっていない・書かれていない指標には、説明を付けない（運用コストは D-20、取得数は説明が長い） |
 | U-help-dictionary-004 | 指標の説明（getMetricMeta の help） | 項目カタログから補う指標・未定義の指標は、説明を持たない |
 | U-help-dictionary-005 | 入力項目の説明（findItemHelp） | 説明のある項目は、すべて項目カタログにあり、手動入力で入力できる |
 | U-help-dictionary-006 | 入力項目の説明（findItemHelp） | 環境の項目・1 果実あたりの収穫時間は、意味と入力例を持つ。入力例は、保存できる範囲に収まる |

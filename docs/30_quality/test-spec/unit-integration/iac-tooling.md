@@ -130,7 +130,7 @@
 | U-evaluation-stack-034 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | 関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数を持たない（S3・DynamoDB・秘密情報を、使わない） |
 | U-evaluation-stack-035 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | IAM は、基本の実行ロールだけ: 追加の権限（S3・DynamoDB・Secrets Manager・パラメータストアなど）を、付けない |
 | U-evaluation-stack-036 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | Function URL は、認証なし（公開の URL）で、この関数だけに向く。呼び出しの許可も、この関数だけ |
-| U-evaluation-stack-037 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | ファイルサーバーのモックの S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない |
+| U-evaluation-stack-037 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | ファイルサーバー用の S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない |
 | U-evaluation-stack-038 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | URL を出力する（pnpm demo-data use-http-feed に指定するため）。URL の値は、テンプレートに書かない（デプロイ時に決まる） |
 | U-evaluation-stack-039 | 評価環境のスタック: ドメインと出力 | ドメインを指定しなければ、cloudfront.net のドメインを使い、別名・DNS のレコードを作らない |
 | U-evaluation-stack-040 | 評価環境のスタック: ドメインと出力 | 独自のサブドメインを指定すると、別名・証明書・TLS 1.2 以上・A と AAAA のレコードを作る |

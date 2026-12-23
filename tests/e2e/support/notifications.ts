@@ -32,7 +32,7 @@ export interface ApiNotification {
 }
 
 /**
- * 温度 40℃（異常）の環境の値を入れて、評価する。環境適応性（センサーの「現在」）と、データ活用度合い（ハウス）の通知が作られる。
+ * 温度 40℃（異常）の環境の値を入れて、評価する。環境適応性（環境センサーの「現在」）の通知が、設備単位で 1 件作られる（ハウスの通知ではない）。
  * 「期間の評価」（7 日の平均）は、過去の 20℃ の観測（「現在」の窓の外）で正常に保つ（通知は、評価の種類ごと。ADR-0033）。
  */
 export async function seedAbnormalEnvironment(request: APIRequestContext): Promise<void> {

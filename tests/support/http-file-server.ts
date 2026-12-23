@@ -1,9 +1,9 @@
 /**
  * テスト用の HTTP ファイルサーバー（ADR-0025）。取り込み（JB-01）の HTTP アダプタ（設備ごとの `sourceFilePath` へ `HEAD`・`GET`。
- * ADR-0023）が接続する先を、テストのプロセスの中（127.0.0.1。空きポート）に立てる。モックのファイルサーバー（ディレクトリ・S3）の置き換え。
+ * ADR-0023）が接続する先を、テストのプロセスの中（127.0.0.1。空きポート）に立てる。
  * - ファイル: パス → 内容・更新日時（`Last-Modified`。秒の精度）。ファイルがなければ 404
  * - 停止（DOWN）: 接続を切る（応答しない）。遅延（SLOW）: 指定のミリ秒、応答を遅らせる。拒否（REJECT）: 503。復旧（UP）: 通常
- *   （モックの `faults.fileServer` と同じ状態・同じ指定。`faults.set({ mode: 'DOWN' })`）
+ *   （`faults.set({ mode: 'DOWN' })` のように指定する）
  * - リクエストの記録（`requests`）: 接続のテスト・取得の回数・順序の確認用
  * 置くのは、合成データだけ（実データ・個人情報は置かない）。サーバーは `unref` して、テストの終了を妨げない。
  */
@@ -29,7 +29,7 @@ export interface HttpFileRequest {
 
 export interface HttpFileServer {
   readonly port: number;
-  /** 停止・遅延・拒否の再現（モックの faults.fileServer と同じ）。 */
+  /** 停止・遅延・拒否の再現。 */
   readonly faults: FaultController;
   /** 受け取ったリクエスト（停止中のものも含む）。 */
   readonly requests: readonly HttpFileRequest[];

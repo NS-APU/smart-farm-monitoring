@@ -46,7 +46,7 @@ describe('指標の説明（getMetricMeta の help）', () => {
     }
   });
 
-  it('定義が別の Issue で決まる・書かれていない指標には、説明を付けない（運用コストは D-20、取得数は説明が長い）', () => {
+  it('定義が決まっていない・書かれていない指標には、説明を付けない（運用コストは D-20、取得数は説明が長い）', () => {
     for (const metricId of [
       'operatingCostYen',
       'robotDataCount',
@@ -108,7 +108,7 @@ describe('入力項目の説明（findItemHelp）', () => {
     expect(help).toContain('メンテナンス性の評価に使います');
   });
 
-  it('D-20（コスト 4 項目の単位）・D-21（復旧に要した時間）・D-22（操作性）の項目には、説明を付けない（別の Issue で行う。故障回数は、故障の定義の説明がある）', () => {
+  it('D-20（コスト 4 項目の単位）・D-21（復旧に要した時間）・D-22（操作性）の項目には、説明を付けない（故障回数は、故障の定義の説明がある）', () => {
     const excluded = [
       // D-20: コスト情報
       ...ITEM_CATALOG.filter((item) => item.category === 'COST').map((item) => item.itemKey),

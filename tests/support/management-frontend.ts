@@ -148,7 +148,6 @@ export function errorBody(
   );
 }
 
-/** 配列の指定の位置の要素を返す。なければ、テストの前提が崩れているため、エラーにする。 */
 /** DOM の要素を取り出す。なければ、前提が崩れているため、テストを失敗させる。 */
 export function requireElement<Target extends Element>(element: Target | null): Target {
   if (element === null) {
@@ -157,6 +156,7 @@ export function requireElement<Target extends Element>(element: Target | null): 
   return element;
 }
 
+/** 配列の指定の位置の要素を返す。なければ、テストの前提が崩れているため、エラーにする。 */
 export function at<Item>(items: readonly Item[], index: number): Item {
   const item = items[index];
   if (item === undefined) {

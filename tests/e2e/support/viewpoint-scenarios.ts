@@ -56,7 +56,6 @@ export interface SeedBody {
   readonly evaluate?: boolean;
 }
 
-/** 本文を合わせる。 */
 /** 本文の観測値・系列のうち、最も早い計測日時（なければ undefined）。 */
 function earliestOf(body: SeedBody): number | undefined {
   const times = [
@@ -66,6 +65,7 @@ function earliestOf(body: SeedBody): number | undefined {
   return times.length === 0 ? undefined : Math.min(...times);
 }
 
+/** 本文を合わせる。 */
 export function merge(...bodies: readonly SeedBody[]): SeedBody {
   return {
     observations: bodies.flatMap((body) => body.observations ?? []),
@@ -110,11 +110,11 @@ export interface PrepareOptions {
   readonly equipmentRegisteredAt?: Date;
 }
 
-/** データを初期化し、時計を固定する（テストごとに最初に呼ぶ）。 */
 /** `prepare`（データの初期化）を呼んだ回数。初期化で、取り込み元の接続が、未設定に戻る（HTTP のファイルサーバーの準備の要否の判断。http-files.ts）。 */
 let prepareCount = 0;
 export const preparedEpoch = (): number => prepareCount;
 
+/** データを初期化し、時計を固定する（テストごとに最初に呼ぶ）。 */
 export async function prepare(
   request: APIRequestContext,
   options: PrepareOptions = {},
@@ -329,7 +329,7 @@ export function safetyData(level: Level): SeedBody {
 
 /** 耐久性。MTBF（時間）= 稼働時間 ÷ 故障回数（100時間未満 異常、500時間未満 注意）。稼働時間は、1時間あたりの値で決める。 */
 export function durabilityData(level: Level, statusCode = 'STANDBY'): SeedBody {
-  // 23サンプル × 値 = 稼働時間。正常: 600h（26.09 × 23）、注意: 300h、異常: 23h（1 × 23）
+  // 23サンプル × 値 = 稼働時間。正常: 約 600h（26.1 × 23 = 600.3）、注意: 約 300h（13 × 23 = 299）、異常: 23h（1 × 23）
   const hoursPerSample = { NORMAL: 26.1, CAUTION: 13, ERROR: 1 }[level];
   return {
     series: [hourly(ROBOT, 'operatingHours', hoursPerSample)],

@@ -83,7 +83,7 @@ export default defineConfig({
         INITIAL_USER_PASSWORD: E2E_USER.password,
         LOG_LEVEL: 'warn',
         INGESTION_RETRY_BASE_DELAY_MS: '10',
-        // ロール: 農作業者（全権限）と閲覧者（権限なし）。権限による表示・操作の制限を、E2E で確かめる
+        // ロール: 管理者（全権限）・一般（手動入力のみ）・閲覧者（閲覧のみ）。権限による表示・操作の制限を、E2E で確かめる
         ROLE_DEFINITIONS_JSON: E2E_ROLE_DEFINITIONS_JSON,
         INITIAL_USER_ROLE: 'admin',
         // Web Push の公開鍵（ダミー）。ブラウザの購読は、E2E ではスタブにする
