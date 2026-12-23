@@ -79,12 +79,6 @@ export type IngestionRunSummary = Omit<IngestionRunResponse, 'result'> & {
   readonly result: IngestionLog['result'];
 };
 
-export interface ConnectionTestResult {
-  readonly ok: boolean;
-  /** 利用者に見せるメッセージ。内部情報・認証情報を含めない（NFR-5.6）。 */
-  readonly message: string;
-}
-
 export interface IngestionService {
   /**
    * 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止。設備を指定しても、取り込み元単位）。
@@ -151,6 +145,91 @@ const MAX_CONSECUTIVE_DEFERRALS = 2;
 
 function hashContent(content: string): string {
   return createHash('sha256').update(content).digest('hex');
+}
+
+/**
+ * 取り込み元を、最後に取り込みを始めた日時が古い順に並べる（取り込みの開始の記録〔設備ごとの最終の実行〕の最も古いもの。
+ * 一度も取り込んでいない設備を持つ取り込み元が、最優先。同じなら、元の順）。自動取り込みの対象の設備を持たない取り込み元は、最後にする。
+ * 読み出しに失敗したときは、並べ替えず、元の順を返す（失敗は、取り込み元ごとの処理で、これまでどおり伝わる）。
+ */
+export async function orderByOldestStart(
+  sources: readonly IngestionSource[],
+  read: () => Promise<{
+    readonly equipment: readonly Equipment[];
+    readonly states: ReadonlyMap<string, Date>;
+  }>,
+): Promise<readonly IngestionSource[]> {
+  let loaded;
+  try {
+    loaded = await read();
+  } catch {
+    return sources;
+  }
+  const lastStartOf = (source: IngestionSource): number => {
+    const targets = loaded.equipment.filter(
+      (item) => item.equipmentType === source.kind && isAutoIngestionTarget(item),
+    );
+    if (targets.length === 0) {
+      return Number.POSITIVE_INFINITY;
+    }
+    return Math.min(
+      ...targets.map(
+        (item) => loaded.states.get(item.equipmentId)?.getTime() ?? Number.NEGATIVE_INFINITY,
+      ),
+    );
+  };
+  const keyed = sources.map((source) => ({ source, key: lastStartOf(source) }));
+  // Array.prototype.sort は安定。-Infinity 同士・Infinity 同士の差は NaN になるため、比較で並べる
+  return keyed
+    .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+    .map((item) => item.source);
+}
+
+/** 設備を指定した実行の対象を検査し、取り込む設備の集合にする。 */
+export async function singleEquipmentScope(
+  equipmentRepository: Pick<Repositories['equipment'], 'get'>,
+  source: IngestionSource,
+  equipmentId: string,
+): Promise<ReadonlySet<EquipmentId>> {
+  const equipment = await equipmentRepository.get(toEquipmentId(equipmentId));
+  if (equipment === undefined || equipment.isDeleted) {
+    throw new AppError('NOT_FOUND', '設備が見つかりません。');
+  }
+  if (equipment.equipmentType !== source.kind) {
+    throw validationError([
+      { name: 'equipmentId', message: 'この取り込み元の設備ではありません。' },
+    ]);
+  }
+  if (equipment.sourceFilePath === undefined) {
+    throw validationError([
+      { name: 'equipmentId', message: 'ファイルのパスが設定されていません。' },
+    ]);
+  }
+  return new Set([equipment.equipmentId]);
+}
+
+export interface ConnectionTestResult {
+  readonly ok: boolean;
+  /** 利用者に見せるメッセージ。内部情報・認証情報を含めない（NFR-5.6）。 */
+  readonly message: string;
+}
+
+/** 接続テストを、時間切れ・失敗の文言つきで実行する（取り込み元・設備で共通）。 */
+export async function runConnectionTest(
+  test: () => Promise<void>,
+  timeoutMs: number,
+): Promise<ConnectionTestResult> {
+  try {
+    await withTimeout(test, timeoutMs, 'ファイルサーバーへの接続テスト');
+    return { ok: true, message: '接続できました。' };
+  } catch (error) {
+    // 理由が分かる失敗（FileSourceFailure）は、理由を示す（接続先・認証情報を含まない固定の文言）
+    const reason = error instanceof FileSourceFailure ? `（${error.message}）` : '';
+    return {
+      ok: false,
+      message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください。`,
+    };
+  }
 }
 
 export function createIngestionService(deps: IngestionServiceDeps): IngestionService {
@@ -648,28 +727,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     }
   }
 
-  /** 設備を指定した実行の対象を検査し、取り込む設備の集合にする。 */
-  async function singleEquipmentScope(
-    source: IngestionSource,
-    equipmentId: string,
-  ): Promise<ReadonlySet<EquipmentId>> {
-    const equipment = await repositories.equipment.get(toEquipmentId(equipmentId));
-    if (equipment === undefined || equipment.isDeleted) {
-      throw new AppError('NOT_FOUND', '設備が見つかりません。');
-    }
-    if (equipment.equipmentType !== source.kind) {
-      throw validationError([
-        { name: 'equipmentId', message: 'この取り込み元の設備ではありません。' },
-      ]);
-    }
-    if (equipment.sourceFilePath === undefined) {
-      throw validationError([
-        { name: 'equipmentId', message: 'ファイルのパスが設定されていません。' },
-      ]);
-    }
-    return new Set([equipment.equipmentId]);
-  }
-
   async function runSource(
     sourceId: string,
     options?: { readonly equipmentId?: string; readonly route?: 'job' | 'manual' },
@@ -682,62 +739,9 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     return runLocked(
       sourceId,
       undefined,
-      (source) => singleEquipmentScope(source, equipmentId),
+      (source) => singleEquipmentScope(repositories.equipment, source, equipmentId),
       route,
     );
-  }
-
-  /**
-   * 取り込み元を、最後に取り込みを始めた日時が古い順に並べる（取り込みの開始の記録〔設備ごとの最終の実行〕の最も古いもの。
-   * 一度も取り込んでいない設備を持つ取り込み元が、最優先。同じなら、元の順）。自動取り込みの対象の設備を持たない取り込み元は、最後にする。
-   * 読み出しに失敗したときは、並べ替えず、元の順を返す（失敗は、取り込み元ごとの処理で、これまでどおり伝わる）。
-   */
-  async function orderByOldestStart(
-    sources: readonly IngestionSource[],
-    read: () => Promise<{
-      readonly equipment: readonly Equipment[];
-      readonly states: ReadonlyMap<string, Date>;
-    }>,
-  ): Promise<readonly IngestionSource[]> {
-    let loaded;
-    try {
-      loaded = await read();
-    } catch {
-      return sources;
-    }
-    const lastStartOf = (source: IngestionSource): number => {
-      const targets = loaded.equipment.filter(
-        (item) => item.equipmentType === source.kind && isAutoIngestionTarget(item),
-      );
-      if (targets.length === 0) {
-        return Number.POSITIVE_INFINITY;
-      }
-      return Math.min(
-        ...targets.map(
-          (item) => loaded.states.get(item.equipmentId)?.getTime() ?? Number.NEGATIVE_INFINITY,
-        ),
-      );
-    };
-    const keyed = sources.map((source) => ({ source, key: lastStartOf(source) }));
-    // Array.prototype.sort は安定。-Infinity 同士・Infinity 同士の差は NaN になるため、比較で並べる
-    return keyed
-      .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
-      .map((item) => item.source);
-  }
-
-  /** 接続テストを、時間切れ・失敗の文言つきで実行する（取り込み元・設備で共通）。 */
-  async function runConnectionTest(test: () => Promise<void>): Promise<ConnectionTestResult> {
-    try {
-      await withTimeout(test, settings.ioTimeoutMs, 'ファイルサーバーへの接続テスト');
-      return { ok: true, message: '接続できました。' };
-    } catch (error) {
-      // 理由が分かる失敗（FileSourceFailure）は、理由を示す（接続先・認証情報を含まない固定の文言）
-      const reason = error instanceof FileSourceFailure ? `（${error.message}）` : '';
-      return {
-        ok: false,
-        message: `接続できませんでした${reason}。接続先と認証情報の設定を確認してください。`,
-      };
-    }
   }
 
   return {
@@ -836,7 +840,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       if (found === undefined || found.isDeleted) {
         throw new AppError('NOT_FOUND', '設備が見つかりません。');
       }
-      return runConnectionTest(() => fileSource.testEquipment(equipmentId));
+      return runConnectionTest(() => fileSource.testEquipment(equipmentId), settings.ioTimeoutMs);
     },
 
     inspectFile: createFileInspector({
