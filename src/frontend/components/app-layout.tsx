@@ -90,7 +90,7 @@ function NotificationLink(): ReactNode {
         to={PATHS.notifications}
         className="header-unread"
         aria-label={`${MESSAGES.layout.unreadNotifications}: ${
-          count === undefined ? MESSAGES.layout.unreadUnknown : `${String(count)}件`
+          count === undefined ? MESSAGES.layout.unreadUnknown : MESSAGES.layout.unreadCount(count)
         }`}
         aria-current={pathname === PATHS.notifications ? 'page' : undefined}
       >

@@ -36,7 +36,7 @@ const SIDE_THRESHOLD = 0.3;
 /** 表示の範囲の外側の余白（viewBox の単位）。 */
 const FRAME_PADDING = 8;
 /** 画面の幅が狭いと見なす条件（この幅以下で、小さいチャートにする）。 */
-const COMPACT_QUERY = '(max-width: 480px)';
+export const COMPACT_QUERY = '(max-width: 480px)';
 
 const PROFILES = {
   normal: { radius: 150, offset: 18 },
@@ -151,7 +151,7 @@ export function RadarChart(props: RadarChartProps): ReactNode {
       className="radar-chart"
       viewBox={viewBox}
       role="img"
-      aria-label={`${MESSAGES.satisfaction.radar}（${String(entered.length)}観点が入力済み）`}
+      aria-label={MESSAGES.satisfaction.radarLabel(entered.length)}
     >
       {bands.map((band) => (
         <polygon
