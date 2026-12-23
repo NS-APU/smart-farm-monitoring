@@ -7,93 +7,38 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { createAccessPolicy, type AccessPolicy } from '../application/auth/access-policy.ts';
-import { createAuthService, type AuthService } from '../application/auth/auth-service.ts';
+import { createAccessPolicy } from '../application/auth/access-policy.ts';
+import { createAuthService } from '../application/auth/auth-service.ts';
 import { createNotificationRecipients } from '../application/access/notification-recipients.ts';
-import { createUserService, type UserService } from '../application/auth/user-service.ts';
-import {
-  createFacilityAccessService,
-  type FacilityAccessService,
-} from '../application/access/facility-access-service.ts';
-import {
-  createFacilityScopeService,
-  type FacilityScopeService,
-} from '../application/access/facility-scope.ts';
-import { createAuditService, type AuditService } from '../application/audit/audit-service.ts';
-import {
-  createManualEntryService,
-  type ManualEntryService,
-} from '../application/manual-entry/manual-entry-service.ts';
-import {
-  createCriteriaAdminService,
-  type CriteriaAdminService,
-} from '../application/evaluation/criteria-admin-service.ts';
-import {
-  createCriteriaPreviewService,
-  type CriteriaPreviewService,
-} from '../application/evaluation/criteria-preview-service.ts';
-import {
-  createIngestionAdminService,
-  type IngestionAdminService,
-} from '../application/ingestion/ingestion-admin-service.ts';
-import {
-  createPushSubscriptionService,
-  type PushSubscriptionService,
-} from '../application/notification/push-subscription-service.ts';
+import { createUserService } from '../application/auth/user-service.ts';
+import { createFacilityAccessService } from '../application/access/facility-access-service.ts';
+import { createFacilityScopeService } from '../application/access/facility-scope.ts';
+import { createAuditService } from '../application/audit/audit-service.ts';
+import { createManualEntryService } from '../application/manual-entry/manual-entry-service.ts';
+import { createCriteriaAdminService } from '../application/evaluation/criteria-admin-service.ts';
+import { createCriteriaPreviewService } from '../application/evaluation/criteria-preview-service.ts';
+import { createIngestionAdminService } from '../application/ingestion/ingestion-admin-service.ts';
+import { createPushSubscriptionService } from '../application/notification/push-subscription-service.ts';
 import { createCriteriaService } from '../application/evaluation/criteria-service.ts';
-import {
-  createEvaluationService,
-  type EvaluationService,
-} from '../application/evaluation/evaluation-service.ts';
-import {
-  createEquipmentDeletionService,
-  type EquipmentDeletionService,
-} from '../application/equipment/equipment-deletion-service.ts';
-import {
-  createEquipmentService,
-  type EquipmentService,
-} from '../application/equipment/equipment-service.ts';
-import {
-  createStatusCodeService,
-  type StatusCodeService,
-} from '../application/equipment/status-code-service.ts';
-import {
-  createFederationService,
-  type FederationService,
-} from '../application/federation/federation-service.ts';
-import {
-  createFacilityLogService,
-  type FacilityLogService,
-} from '../application/ingestion/facility-log-service.ts';
-import {
-  createIngestionSettings,
-  type IngestionSettings,
-} from '../application/ingestion/ingestion-settings.ts';
-import {
-  createIngestionService,
-  type IngestionService,
-} from '../application/ingestion/ingestion-service.ts';
-import { createJobRunner, type JobRunner } from '../application/jobs/job-runner.ts';
-import {
-  DEFAULT_SCHEDULE,
-  createScheduler,
-  type Scheduler,
-} from '../application/jobs/scheduler.ts';
-import {
-  createNotificationService,
-  type NotificationService,
-} from '../application/notification/notification-service.ts';
+import { createEvaluationService } from '../application/evaluation/evaluation-service.ts';
+import { createEquipmentDeletionService } from '../application/equipment/equipment-deletion-service.ts';
+import { createEquipmentService } from '../application/equipment/equipment-service.ts';
+import { createStatusCodeService } from '../application/equipment/status-code-service.ts';
+import { createFederationService } from '../application/federation/federation-service.ts';
+import { createFacilityLogService } from '../application/ingestion/facility-log-service.ts';
+import { createIngestionSettings } from '../application/ingestion/ingestion-settings.ts';
+import { createIngestionService } from '../application/ingestion/ingestion-service.ts';
+import { createJobRunner } from '../application/jobs/job-runner.ts';
+import { DEFAULT_SCHEDULE, createScheduler } from '../application/jobs/scheduler.ts';
+import { createNotificationService } from '../application/notification/notification-service.ts';
 import { errorLogFields } from '../application/error-fields.ts';
 import type { ClockPort } from '../application/ports/clock-port.ts';
 import type { IdGeneratorPort } from '../application/ports/id-generator-port.ts';
 import type { Logger } from '../application/ports/logger-port.ts';
 import type { Repositories } from '../application/ports/repositories.ts';
-import { createDashboardQuery, type DashboardQuery } from '../application/query/dashboard-query.ts';
-import {
-  createObservationQuery,
-  type ObservationQuery,
-} from '../application/query/observation-query.ts';
-import { createViewpointQuery, type ViewpointQuery } from '../application/query/viewpoint-query.ts';
+import { createDashboardQuery } from '../application/query/dashboard-query.ts';
+import { createObservationQuery } from '../application/query/observation-query.ts';
+import { createViewpointQuery } from '../application/query/viewpoint-query.ts';
 import { seedInitialStatusCodes } from '../application/seed/initial-data.ts';
 import type { SeedMode } from '../application/seed/seed-modes.ts';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '../application/settings.ts';
@@ -128,33 +73,21 @@ import { hashPassword } from '../infrastructure/local/password-hasher.ts';
 import { isBlockedConnectionHost } from '../infrastructure/http/address-guard.ts';
 import { readHttpFile, statHttpFile } from '../infrastructure/http/http-file-reader.ts';
 import { probeHttpFile } from '../infrastructure/http/http-probe.ts';
-import {
-  createEquipmentConnections,
-  type EquipmentConnections,
-} from '../application/ingestion/equipment-connections.ts';
+import { createEquipmentConnections } from '../application/ingestion/equipment-connections.ts';
 import { createRoutingFileSource } from '../application/ingestion/routing-file-source.ts';
 import { createMemorySecretPort } from '../infrastructure/local/env-secret.ts';
-import { createSsmSecretPort, type SsmCommandSender } from '../infrastructure/ssm/ssm-secret.ts';
+import { createSsmSecretPort } from '../infrastructure/ssm/ssm-secret.ts';
 import { createS3HostedFileStore } from '../infrastructure/s3/s3-hosted-file-store.ts';
 import { createMemoryHostedFileStore } from '../infrastructure/local/memory-hosted-file-store.ts';
 import type { HostedFileStorePort } from '../application/ports/hosted-file-store-port.ts';
 import { createLibrarySender } from '../infrastructure/web-push/library-sender.ts';
-import {
-  createWebPushNotifier,
-  type WebPushSender,
-} from '../infrastructure/web-push/web-push-notifier.ts';
+import { createWebPushNotifier } from '../infrastructure/web-push/web-push-notifier.ts';
 import type { NotifierPort } from '../application/ports/notifier-port.ts';
 import type { SecretPort } from '../application/ports/secret-port.ts';
 import { createMockFederation } from '../infrastructure/local/mock-federation.ts';
 import { createNgsiLdFederation, probeNgsiLd } from '../infrastructure/http/ngsi-ld-federation.ts';
-import {
-  createFederationAdminService,
-  type FederationAdminService,
-} from '../application/federation/federation-admin-service.ts';
-import {
-  createHttpNgsiLdTransport,
-  type NgsiLdTransport,
-} from '../infrastructure/http/ngsi-ld-http-transport.ts';
+import { createFederationAdminService } from '../application/federation/federation-admin-service.ts';
+import { createHttpNgsiLdTransport } from '../infrastructure/http/ngsi-ld-http-transport.ts';
 import { createFederationConnectionStore } from '../application/federation/federation-connection-store.ts';
 import type { FederationPort } from '../application/ports/federation-port.ts';
 import {
@@ -177,79 +110,9 @@ const DEMO_SEED = 20_261_009;
 /** デモの温度の基準（℃）。環境適応性が「注意」になり、通知の例が得られる。 */
 const DEMO_TEMPERATURE_BASE_CELSIUS = 26;
 
-export interface Container {
-  readonly config: AppConfig;
-  readonly logger: Logger;
-  readonly clock: ClockPort;
-  readonly repositories: Repositories;
-  /** 資格情報（パスワード）の管理。最初のユーザーを作るコマンドが使う。 */
-  readonly credentials: CredentialPort;
-  readonly policy: AccessPolicy;
-  readonly authService: AuthService;
-  readonly equipmentService: EquipmentService;
-  readonly equipmentDeletionService: EquipmentDeletionService;
-  readonly statusCodeService: StatusCodeService;
-  readonly auditService: AuditService;
-  readonly manualEntryService: ManualEntryService;
-  readonly criteriaAdminService: CriteriaAdminService;
-  readonly criteriaPreviewService: CriteriaPreviewService;
-  readonly userService: UserService;
-  readonly facilityAccessService: FacilityAccessService;
-  readonly facilityScope: FacilityScopeService;
-  readonly ingestionAdminService: IngestionAdminService;
-  /** 連携先の設定（SC-11）。 */
-  readonly federationAdminService: FederationAdminService;
-  readonly facilityLogService: FacilityLogService;
-  readonly pushSubscriptionService: PushSubscriptionService;
-  readonly dashboardQuery: DashboardQuery;
-  readonly viewpointQuery: ViewpointQuery;
-  readonly observationQuery: ObservationQuery;
-  readonly notificationService: NotificationService;
-  readonly evaluationService: EvaluationService;
-  readonly ingestionService: IngestionService;
-  /** 農業情報基盤との連携（連携キューへの追加・送信）。 */
-  readonly federationService: FederationService;
-  readonly ingestionSettings: IngestionSettings;
-  /** 設備ごとのファイルサーバーの接続（ADR-0026）。 */
-  readonly equipmentConnections: EquipmentConnections;
-  readonly jobRunner: JobRunner;
-  /** ジョブの排他（EventBridge からの起動。ジョブの Lambda が使う）。 */
-  readonly jobLock: JobLockPort;
-  /** 秘密情報の保管先（接続先の認証情報・Web Push の秘密鍵。値は、ログ・画面・履歴に出さない）。 */
-  readonly secrets: SecretPort;
-  /** 画面から置く、取り込み用のファイルの保管先（ADR-0027）。本番で、バケットが未設定のときは、undefined（機能なし）。 */
-  readonly hostedFileStore: HostedFileStorePort | undefined;
-  readonly scheduler: Scheduler;
-  /** 開発用の操作（時計・モック・リセット）。環境変数 DEV_API_ENABLED で明示した場合だけ有効（既定・本番では undefined）。 */
-  readonly dev: DevApiDeps | undefined;
-  /** 信頼するプロキシの段数（接続元の識別）。 */
-  readonly trustedProxyHops: number;
-  /** 利用者の IP が入っているヘッダーの名前（接続元の識別）。 */
-  readonly clientIpHeader: string | undefined;
-  /** CloudFront が付ける秘密のヘッダーの値（関数の URL の直接の呼び出しの拒否。未指定は検証しない）。 */
-  readonly originVerifySecret: string | undefined;
-  /** 初期データ・最初のユーザー・（指定なら）デモデータを用意する。起動時に1度呼ぶ。 */
-  initialize(): Promise<void>;
-  /** 未保存のデータを書き出し、スケジューラを止める。 */
-  close(): void;
-}
+import type { Container, ContainerOverrides } from './container-types.ts';
 
-export interface ContainerOverrides {
-  readonly logger?: Logger;
-  readonly clock?: ControllableClock;
-  readonly ids?: IdGeneratorPort;
-  readonly settings?: Partial<AppSettings>;
-  /** Cognito のクライアント（テストで、偽のクライアントに差し替える）。 */
-  readonly cognitoClient?: Pick<CognitoIdentityProviderClient, 'send'>;
-  /** パラメータストアのクライアント（テストで、偽のクライアントに差し替える）。 */
-  readonly ssmClient?: SsmCommandSender;
-  /** Web Push の送信の関数（テストで、偽物に差し替える。WEB_PUSH_DELIVERY=vapid のとき使う）。 */
-  readonly webPushSender?: WebPushSender;
-  /** 農業情報基盤への送信（テストで、偽物に差し替える。FEDERATION_MODE=ngsi-ld のとき使う）。 */
-  readonly federationTransport?: NgsiLdTransport;
-  /** 画面から置くファイルの保管先（テストで、差し替える。null は、保管先が設定されていない状態）。 */
-  readonly hostedFileStore?: HostedFileStorePort | null;
-}
+export type { Container, ContainerOverrides };
 
 /** 設定の既定値に、環境変数の設定と、テストの上書きを重ねる。 */
 function buildSettings(config: AppConfig, overrides: ContainerOverrides): AppSettings {
