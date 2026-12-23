@@ -2304,6 +2304,9 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-push-040 | 通知の設定: テスト通知（SC-15-2） | 押すと、この端末の宛先で API を呼び、送ったことを示す（届くか確認するよう促す） |
 | U-push-041 | 通知の設定: テスト通知（SC-15-2） | 1 分以内の再送（429）は、サーバーのメッセージ（あと何秒か）を示す。成功の表示は出さない |
 | U-push-042 | 通知の設定: テスト通知（SC-15-2） | 購読が無効になっていた（409）ときは、エラーを示し、状態を取り直して、「無効になりました」を示す |
+| U-push-043 | createBrowserPush: サービスワーカーの登録は 1 度だけ | 宛先の取得を繰り返し、購読・解除を挟んでも、register は 1 回だけ |
+| U-push-044 | createBrowserPush: サービスワーカーの登録は 1 度だけ | 準備が失敗（ready が保留のまま上限を超えた）したあとの呼び出しは、失敗を引きずらず、register をやり直す |
+| U-push-045 | 通知の設定（UC-23。SC-15） | ダイアログを開いたままにしても、状態を取り直さない（宛先の取得・状態の問い合わせは 1 回のまま） |
 
 ## `tests/unit/frontend/recommended-actions-model.test.ts`
 
@@ -2498,12 +2501,17 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-service-worker-001 | サービスワーカー（push の受信） | 本文（title・message・notificationId）の形式は、共有のスキーマ（PushPayloadSchema）と一致する |
 | U-service-worker-002 | サービスワーカー（push の受信） | 〈…〉: 例外にせず、既定の文言で通知を表示する（通知を失わない） |
 | U-service-worker-003 | サービスワーカー（push の受信） | 本文がない push も、既定の文言で表示する |
-| U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、通知を閉じて、通知の画面を開く |
+| U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、ウィンドウがなければ、通知を閉じて、通知の画面を新しく開く |
 | U-service-worker-005 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 公開鍵を API から取り、再購読して、再購読が必要な印（古い宛先つき）を残す |
 | U-service-worker-006 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | ブラウザが新しい購読を渡したときは、再購読せず、印だけを残す |
 | U-service-worker-007 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 〈…〉: 再購読せず、例外にせず、印を残す（次に画面を開いたときに、画面が再購読する） |
 | U-service-worker-008 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 再購読（subscribe）が失敗しても、例外にせず、印を残す |
 | U-service-worker-009 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 印を書けなくても、例外にしない |
+| U-service-worker-010 | サービスワーカー（push の受信） | 既存のウィンドウがあれば、新しく開かず、そのウィンドウを通知の画面へ移動して、前面に出す |
+| U-service-worker-011 | サービスワーカー（push の受信） | すでに通知の画面なら、移動せず、前面に出すだけ |
+| U-service-worker-012 | サービスワーカー（push の受信） | 移動が拒否されたら（サービスワーカーが制御していないウィンドウ）、例外にせず、前面に出すだけ。新しく開かない |
+| U-service-worker-013 | サービスワーカー（push の受信） | 前面に出す処理が失敗しても、例外にしない |
+| U-service-worker-014 | サービスワーカー（push の受信） | 複数のウィンドウがあれば、フォーカス中、表示中、先頭の順に選ぶ |
 
 ## `tests/unit/frontend/sortable-header.test.tsx`
 
