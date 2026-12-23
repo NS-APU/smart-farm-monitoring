@@ -42,6 +42,7 @@ import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { viewpointSourceItemKeys } from '../../domain/evaluation/viewpoints/source-items.ts';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import { loadUserNames } from '../auth/user-display-names.ts';
 import { judgeEntryUsage } from './manual-entry-usage.ts';
@@ -161,6 +162,7 @@ function entryMatchesKeyword(
 export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEntryService {
   const { repositories, audit, evaluation, evaluationOnWrite, federation, clock, ids, logger } =
     deps;
+  const auditLog = createAuditRecorder(audit, MANUAL_ENTRY_TARGET_TYPE);
 
   const findActiveEquipment = (equipmentId: EquipmentId): Promise<Equipment> =>
     requireActiveEquipment(repositories.equipment, equipmentId);
@@ -394,13 +396,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       await repositories.manualEntries.save(entry);
       await repositories.observations.saveMany(observations);
       await enqueueFederation(entry, observations);
-      await audit.record({
-        operation: 'CREATE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        after: entry,
-      });
+      await auditLog.created(entryId, actor, entry);
       return await savedResponse(entry, await reevaluate([entry.equipmentId]));
     },
 
@@ -430,14 +426,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       await repositories.observations.saveMany(observations);
       await repositories.manualEntries.save(entry);
       await enqueueFederation(entry, observations);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        before,
-        after: entry,
-      });
+      await auditLog.updated(entryId, actor, before, entry);
       // 設備を変更した修正は、変更前の設備も評価し直す
       return await savedResponse(entry, await reevaluate([before.equipmentId, entry.equipmentId]));
     },
@@ -453,13 +442,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       await repositories.manualEntries.save(deleted);
       await repositories.observations.saveMany(observations);
       await enqueueFederation(deleted, observations);
-      await audit.record({
-        operation: 'DELETE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        before,
-      });
+      await auditLog.deleted(entryId, actor, before);
       const evaluationState = await reevaluate([before.equipmentId]);
       return {
         entry: deleted,

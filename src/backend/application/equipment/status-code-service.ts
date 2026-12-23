@@ -22,6 +22,7 @@ import type {
 } from '@smart-farm/shared/schemas/status-code';
 import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { compareIsoInstants } from '@smart-farm/shared/time';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import type { EvaluationService } from '../evaluation/evaluation-service.ts';
 import type { EvaluationOnWrite } from '../evaluation/evaluation-on-write.ts';
@@ -85,6 +86,7 @@ function withoutDescriptionWhenEmpty(input: { description?: string | undefined }
 export function createStatusCodeService(deps: StatusCodeServiceDeps): StatusCodeService {
   const { statusCodes, unregisteredStatusCodes, audit, evaluation, evaluationOnWrite, logger } =
     deps;
+  const auditLog = createAuditRecorder(audit, STATUS_CODE_TARGET_TYPE);
 
   async function findActive(code: string): Promise<StatusCodeDefinition> {
     const found = await statusCodes.get(code);
@@ -144,13 +146,7 @@ export function createStatusCodeService(deps: StatusCodeServiceDeps): StatusCode
         isDeleted: false,
       };
       await statusCodes.save(created);
-      await audit.record({
-        operation: 'CREATE',
-        targetType: STATUS_CODE_TARGET_TYPE,
-        targetId: created.code,
-        actor,
-        after: created,
-      });
+      await auditLog.created(created.code, actor, created);
       return { ...created, evaluation: await reevaluate() };
     },
 
@@ -164,27 +160,14 @@ export function createStatusCodeService(deps: StatusCodeServiceDeps): StatusCode
         isDeleted: false,
       };
       await statusCodes.save(updated);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: STATUS_CODE_TARGET_TYPE,
-        targetId: code,
-        actor,
-        before,
-        after: updated,
-      });
+      await auditLog.updated(code, actor, before, updated);
       return { ...updated, evaluation: await reevaluate() };
     },
 
     async delete(code, actor) {
       const before = await findActive(code);
       await statusCodes.save({ ...before, isDeleted: true });
-      await audit.record({
-        operation: 'DELETE',
-        targetType: STATUS_CODE_TARGET_TYPE,
-        targetId: code,
-        actor,
-        before,
-      });
+      await auditLog.deleted(code, actor, before);
       return { evaluation: await reevaluate() };
     },
   };
