@@ -2726,3 +2726,189 @@ describe('ファイル永続化', () => {
     expect(() => store.collection('equipment', z.string(), (value) => value)).toThrow('重複');
   });
 });
+
+describe.each(FACTORIES)('Repository の契約: 条件つき保存（$name）', ({ create }) => {
+  describe('判断基準の条件つき保存・削除（版: CUSTOM-n）', () => {
+    const criteriaOf = (version: string, label = 'a') => ({
+      viewpointId: 'safety' as const,
+      criteria: [
+        {
+          indicator: 'a',
+          kind: 'UPPER' as const,
+          thresholds: { cautionFrom: 1, errorFrom: 2 },
+          label,
+        },
+      ],
+      version,
+      isDefault: false,
+    });
+
+    it('保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない', async () => {
+      const { repositories } = create();
+
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+      await expect(
+        repositories.criteria.saveIf(criteriaOf('CUSTOM-1', '後から'), undefined),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+
+      expect(await repositories.criteria.get('safety')).toEqual(criteriaOf('CUSTOM-1'));
+    });
+
+    it('保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-2', '更新'), 'CUSTOM-1');
+      const stale = repositories.criteria.saveIf(criteriaOf('CUSTOM-2', '古い版'), 'CUSTOM-1');
+
+      await expect(stale).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: '他の管理者が変更しました。読み込み直してください。',
+      });
+      expect(await repositories.criteria.get('safety')).toEqual(criteriaOf('CUSTOM-2', '更新'));
+    });
+
+    it('同じ版からの同時の保存は、片方だけが成功する', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      const results = await Promise.allSettled(
+        ['A', 'B', 'C'].map((label) =>
+          repositories.criteria.saveIf(criteriaOf('CUSTOM-2', label), 'CUSTOM-1'),
+        ),
+      );
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.filter((result) => result.status === 'rejected')).toHaveLength(2);
+    });
+
+    it('記録がないことを期待した同時の保存も、片方だけが成功する', async () => {
+      const { repositories } = create();
+
+      const results = await Promise.allSettled(
+        ['A', 'B'].map((label) =>
+          repositories.criteria.saveIf(criteriaOf('CUSTOM-1', label), undefined),
+        ),
+      );
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    });
+
+    it('削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      await expect(repositories.criteria.deleteIf('safety', 'CUSTOM-0')).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+      expect(await repositories.criteria.get('safety')).toBeDefined();
+      await repositories.criteria.deleteIf('safety', 'CUSTOM-1');
+
+      expect(await repositories.criteria.get('safety')).toBeUndefined();
+    });
+
+    it('削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す', async () => {
+      const { repositories } = create();
+
+      await repositories.criteria.deleteIf('safety', undefined);
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+      await expect(repositories.criteria.deleteIf('safety', undefined)).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+
+      expect(await repositories.criteria.get('safety')).toBeDefined();
+    });
+
+    it('削除: 記録がない（削除済み）のに、版を指定すると、競合', async () => {
+      const { repositories } = create();
+
+      await expect(repositories.criteria.deleteIf('safety', 'CUSTOM-1')).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+    });
+
+    it('同じ版からの同時の「削除」と「保存」は、片方だけが成功する', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      const results = await Promise.allSettled([
+        repositories.criteria.deleteIf('safety', 'CUSTOM-1'),
+        repositories.criteria.saveIf(criteriaOf('CUSTOM-2'), 'CUSTOM-1'),
+      ]);
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    });
+  });
+
+  describe('閲覧の割り当ての条件つき保存（版）', () => {
+    const record = (userIds: string[]) => ({
+      facilityId: toEquipmentId('HOUSE-A'),
+      userIds: userIds.map((userId) => toUserId(userId)),
+    });
+
+    it('記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む', async () => {
+      const { repositories } = create();
+
+      await repositories.facilityAccess.saveIf(record(['user-1']), 0);
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toEqual({
+        ...record(['user-1']),
+        version: 1,
+      });
+      await repositories.facilityAccess.saveIf(record(['user-2']), 1);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toEqual({
+        ...record(['user-2']),
+        version: 2,
+      });
+    });
+
+    it('版のない既存の記録は、版 0 として扱う（移行不要）', async () => {
+      const { repositories } = create();
+      await repositories.facilityAccess.save(record(['user-1']));
+
+      await repositories.facilityAccess.saveIf(record(['user-2']), 0);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        userIds: ['user-2'],
+        version: 1,
+      });
+    });
+
+    it('版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する', async () => {
+      const { repositories } = create();
+      await repositories.facilityAccess.saveIf(record(['user-1']), 0);
+
+      await expect(
+        repositories.facilityAccess.saveIf({ ...record(['user-2']), version: 99 }, 0),
+      ).rejects.toMatchObject({ code: 'CONFLICT' });
+      await expect(
+        repositories.facilityAccess.saveIf(record(['user-2']), 2),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        userIds: ['user-1'],
+        version: 1,
+      });
+    });
+
+    it('同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも）', async () => {
+      const { repositories } = create();
+      const settled = (labels: string[]) =>
+        Promise.allSettled(
+          labels.map((label) => repositories.facilityAccess.saveIf(record([label]), 0)),
+        );
+
+      const fromEmpty = await settled(['user-1', 'user-2', 'user-3']);
+      await repositories.facilityAccess.delete(toEquipmentId('HOUSE-A'));
+      await repositories.facilityAccess.save(record(['legacy']));
+      const fromLegacy = await settled(['user-1', 'user-2', 'user-3']);
+
+      for (const results of [fromEmpty, fromLegacy]) {
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      }
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        version: 1,
+      });
+    });
+  });
+});

@@ -1,11 +1,11 @@
 /** ユーザーと Web Push の購読の Repository（DynamoDB 実装）。少量のため、パーティションの全件を読む。 */
 
+import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import {
   FacilityAccessRecordSchema,
   PushSubscriptionRecordSchema,
   UserRecordSchema,
 } from '../../application/ports/records.ts';
-import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import type {
   FacilityAccessRepository,
   PushSubscriptionRepository,
@@ -17,6 +17,7 @@ import {
   batchWriteItems,
   isTransactionConditionFailed,
   isTransactionConflict,
+  putItemIf,
   retryOnTransactionConflict,
   transactWrite,
   updateItemIf,
@@ -149,6 +150,26 @@ export function createFacilityAccessRepository(db: Database): FacilityAccessRepo
       );
     },
     save: (record) => access.put(FACILITY_ACCESS, record.facilityId, record),
+    async saveIf(record, expectedVersion) {
+      const next = { ...record, version: expectedVersion + 1 };
+      const saved = await putItemIf(
+        db,
+        db.tables.main,
+        { pk: FACILITY_ACCESS, sk: record.facilityId, data: next },
+        {
+          // 版のない既存の記録は、版 0 として扱う（移行不要）
+          expression:
+            expectedVersion === 0
+              ? 'attribute_not_exists(pk) OR attribute_not_exists(#d.#v) OR #d.#v = :expected'
+              : '#d.#v = :expected',
+          names: { '#d': 'data', '#v': 'version' },
+          values: { ':expected': expectedVersion },
+        },
+      );
+      if (!saved) {
+        throw new ConcurrencyConflictError();
+      }
+    },
     delete: (facilityId) => access.remove(FACILITY_ACCESS, facilityId),
   };
 }

@@ -1,6 +1,7 @@
 /** 設備・ステータスコード・判断基準・設定の Repository（ローカル実装）。 */
 
 import { z } from 'zod';
+import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import { ViewpointCriteriaSchema } from '@smart-farm/shared/schemas/criteria';
 import { EquipmentSchema } from '@smart-farm/shared/schemas/equipment';
 import { StatusCodeDefinitionSchema } from '@smart-farm/shared/schemas/status-code';
@@ -71,7 +72,25 @@ export function createCriteriaRepository(store: LocalStore): CriteriaRepository 
   return {
     get: (viewpointId) => Promise.resolve(criteria.get(viewpointId)),
     save: saverOf(criteria),
+    // 同期の 1 ブロック（await を挟まない）で、確認と書き込みを行う。同時の呼び出しでも、片方だけが成功する
+    saveIf(item, expectedVersion) {
+      if (criteria.get(item.viewpointId)?.version !== expectedVersion) {
+        return Promise.reject(new ConcurrencyConflictError());
+      }
+      criteria.put(item);
+      return Promise.resolve();
+    },
     delete: deleterOf(criteria),
+    deleteIf(viewpointId, expectedVersion) {
+      const saved = criteria.get(viewpointId);
+      if (saved?.version !== expectedVersion) {
+        return Promise.reject(new ConcurrencyConflictError());
+      }
+      if (saved !== undefined) {
+        criteria.delete(viewpointId);
+      }
+      return Promise.resolve();
+    },
   };
 }
 

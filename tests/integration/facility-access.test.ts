@@ -221,8 +221,43 @@ describe('ユーザーの削除と、割り当て', () => {
     expect(response.status).toBe(204);
     const records = await context.container.repositories.facilityAccess.list();
     expect(records).toEqual([
-      { facilityId: toEquipmentId(FACILITY_ID), userIds: ['general-2'] },
-      { facilityId: toEquipmentId(FACILITY_2_ID), userIds: [] },
+      { facilityId: toEquipmentId(FACILITY_ID), userIds: ['general-2'], version: 2 },
+      { facilityId: toEquipmentId(FACILITY_2_ID), userIds: [], version: 2 },
     ]);
+  });
+});
+
+describe('閲覧の割り当ての同時の変更', () => {
+  it('同じハウスを同時に変更すると、片方だけが成功し（200）、もう片方は 409（他の管理者が変更しました）。更新が黙って消えない', async () => {
+    const { context } = await setup();
+
+    const responses = await Promise.all([
+      put(context, FACILITY_ID, { userIds: ['general-1'] }),
+      put(context, FACILITY_ID, { userIds: ['general-2'] }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const messages = await Promise.all(
+      responses
+        .filter((response) => response.status === 409)
+        .map(async (r) => (await errorOf(r)).message),
+    );
+    expect(messages).toEqual(['他の管理者が変更しました。読み込み直してください。']);
+    const saved = await context.container.repositories.facilityAccess.get(
+      toEquipmentId(FACILITY_ID),
+    );
+    expect(saved?.version).toBe(1);
+  });
+
+  it('続けて変更すれば、どちらも成功する（版が進むだけ）', async () => {
+    const { context } = await setup();
+
+    expect((await put(context, FACILITY_ID, { userIds: ['general-1'] })).status).toBe(200);
+    expect((await put(context, FACILITY_ID, { userIds: ['general-2'] })).status).toBe(200);
+
+    const saved = await context.container.repositories.facilityAccess.get(
+      toEquipmentId(FACILITY_ID),
+    );
+    expect(saved).toMatchObject({ userIds: ['general-2'], version: 2 });
   });
 });

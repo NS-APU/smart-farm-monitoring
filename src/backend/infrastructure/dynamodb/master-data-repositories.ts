@@ -5,6 +5,7 @@
  *   1 回の更新（`ADD count`・`SET lastSeenAt`）で、加算・作成する（同時の加算でも、取りこぼさない）。全体の上限があるため、少量
  */
 
+import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import { ViewpointCriteriaSchema } from '@smart-farm/shared/schemas/criteria';
 import { EquipmentSchema } from '@smart-farm/shared/schemas/equipment';
 import { StatusCodeDefinitionSchema } from '@smart-farm/shared/schemas/status-code';
@@ -17,7 +18,15 @@ import type {
   UnregisteredStatusCodeRepository,
 } from '../../application/ports/repositories.ts';
 import { mainAggregate } from './main-table.ts';
-import { getItem, putItem, queryAll, updateItem, type Database } from './operations.ts';
+import {
+  deleteItemIf,
+  getItem,
+  putItem,
+  putItemIf,
+  queryAll,
+  updateItem,
+  type Database,
+} from './operations.ts';
 
 const EQUIPMENT = 'EQUIPMENT';
 const STATUS_CODE = 'STATUSCODE';
@@ -82,12 +91,52 @@ export function createUnregisteredStatusCodeRepository(
   };
 }
 
+/** 保存済みの版（`data.version`）が、期待する版であること（`undefined` は、記録がないこと）。 */
+function versionCondition(expectedVersion: string | undefined) {
+  return expectedVersion === undefined
+    ? { expression: 'attribute_not_exists(pk)' }
+    : {
+        expression: '#d.#v = :expected',
+        names: { '#d': 'data', '#v': 'version' },
+        values: { ':expected': expectedVersion },
+      };
+}
+
 export function createCriteriaRepository(db: Database): CriteriaRepository {
   const criteria = mainAggregate(db, ViewpointCriteriaSchema);
   return {
     get: (viewpointId) => criteria.get(CRITERIA, viewpointId),
     save: (item) => criteria.put(CRITERIA, item.viewpointId, item),
+    async saveIf(item, expectedVersion) {
+      const saved = await putItemIf(
+        db,
+        db.tables.main,
+        { pk: CRITERIA, sk: item.viewpointId, data: item },
+        versionCondition(expectedVersion),
+      );
+      if (!saved) {
+        throw new ConcurrencyConflictError();
+      }
+    },
     delete: (viewpointId) => criteria.remove(CRITERIA, viewpointId),
+    async deleteIf(viewpointId, expectedVersion) {
+      if (expectedVersion === undefined) {
+        // 記録がないことを期待する。あれば、ほかの更新が先に入っている（なければ、何もしない）
+        if ((await criteria.get(CRITERIA, viewpointId)) !== undefined) {
+          throw new ConcurrencyConflictError();
+        }
+        return;
+      }
+      const deleted = await deleteItemIf(
+        db,
+        db.tables.main,
+        { pk: CRITERIA, sk: viewpointId },
+        versionCondition(expectedVersion),
+      );
+      if (!deleted) {
+        throw new ConcurrencyConflictError();
+      }
+    },
   };
 }
 

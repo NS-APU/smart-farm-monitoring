@@ -1274,6 +1274,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-facility-access-009 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 管理者以外は、変更できない（403） |
 | I-facility-access-010 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 変更履歴に、変更前後のユーザーを、操作者つきで残す |
 | I-facility-access-011 | ユーザーの削除と、割り当て | ユーザーを削除すると、そのユーザーの割り当てを、すべてのハウスから外す（ほかのユーザーは、そのまま） |
+| I-facility-access-012 | 閲覧の割り当ての同時の変更 | 同じハウスを同時に変更すると、片方だけが成功し（200）、もう片方は 409（他の管理者が変更しました）。更新が黙って消えない |
+| I-facility-access-013 | 閲覧の割り当ての同時の変更 | 続けて変更すれば、どちらも成功する（版が進むだけ） |
 
 ## `tests/integration/facility-log-api.test.ts`
 
@@ -2371,6 +2373,8 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-191 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
 | I-management-api-192 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
 | I-management-api-193 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
+| I-management-api-194 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
+| I-management-api-195 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
 
 ## `tests/integration/management-deferred-evaluation.test.ts`
 
@@ -2840,13 +2844,6 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-001 / I-repository-contract-039 | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） | 前提: `equipmentSet` のハウスとロボット。操作: ハウス、ロボット、ロボットを `isDeleted: true` にしたものの順で `equipment.save`（同じ識別子の上書き）。期待: `get(ハウス)` はハウスと等しい。`get('NONE')` は undefined。`list` は `[ハウス]` のみ（論理削除を除く）。`list({ includeDeleted: true })` は 2 件 |
 | I-repository-contract-002 / I-repository-contract-040 | ステータスコード: 保存・取得でき、論理削除は一覧から除く         | 前提: コード A（name a・NORMAL・削除なし）、コード B（name b・ERROR・`isDeleted: true`）を `statusCodes.save`。期待: `get('A')` は name が a。`get('Z')` は undefined。`list` のコードは `['A']`。`list({ includeDeleted: true })` は 2 件                                                                       |
 | I-repository-contract-003 / I-repository-contract-041 | 判断基準: 変更後の値を保存・取得・削除できる                     | 前提: 観点 `safety` の判断基準（UPPER 指標 `a`・注意 1・異常 2・version `v1`・`isDefault: false`）。操作: `criteria.save` → `get('safety')` → `delete('safety')` → `get('safety')`。期待: 保存した値と等しい。削除後は undefined                                                                                   |
-
-#### Repository の契約（観測値）
-
-前提（`seeded`）: 次の 7 件を `observations.saveMany`。ロボット（`ROBOT_ID`）の harvestCount 3（計測 01:00・受信 01:10）、harvestCount 1（02:00・受信 02:10）、operatingHours 2（02:00）、failureCount 1（取得元 MANUAL・02:30）、statusCode RUNNING（02:40）。センサー（`SENSOR_ID`）の temperatureCelsius 21（02:00・受信 02:50）。ロボットの harvestCount 99（03:00・論理削除）。日付はすべて 2026-10-09（UTC）。受信日時の指定がないものは、計測日時と同じ。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-004 / I-repository-contract-042 | 観測値 > 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする                           | 前提: seeded。操作: 同じキー（ロボット・harvestCount・01:00・AUTO_IMPORT）で値 30 を `saveMany`。`query({ itemKey: 'harvestCount' }, { limit: 10 }, { key: 'observedAt', direction: 'asc' })`。期待: 値が `[30, 1]`（3 が 30 に上書きされ、論理削除の 99 は含まれない）        |
 | I-repository-contract-005 / I-repository-contract-043 | 観測値 > 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す                             | 操作: `findForEvaluation([ROBOT_ID], 01:30, 03:00)`。期待: 項目名の並べ替え後が `['failureCount','harvestCount','operatingHours','statusCode']`（01:00 の harvestCount と 03:00 の削除済みは含まれない。センサーは含まれない）。すべて、設備がロボットで、`isDeleted` が false |
 | I-repository-contract-006 / I-repository-contract-044 | 観測値 > 一覧: カテゴリ で絞り込める                                                              | `query({ category: 'HARVEST' }, { limit: 50 })` の件数が 2（harvestCount 2 件。削除済みを除く）                                                                                                                                                                                |
@@ -2861,115 +2858,122 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-015 / I-repository-contract-053 | 観測値 > 一覧: ページ分割し、次のページのカーソルを返す                                           | 削除済みを除く 6 件。`limit: 4` の 1 ページ目は 4 件で `nextCursor` が null でない。そのカーソルで `limit: 4` の 2 ページ目は 2 件で `nextCursor` が null。2 ページの合計の（項目・計測日時・取得元・設備）の組が 6 通り（重複なし）                                           |
 | I-repository-contract-016 / I-repository-contract-054 | 観測値 > 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする                               | `cursor: '!!'` は `AppError` で reject。`cursor` が `'-3'` の base64url（負の値）は、`code` が `VALIDATION_ERROR` で reject                                                                                                                                                    |
 | I-repository-contract-017 / I-repository-contract-055 | 観測値 > 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null | `latestReceivedAt` が `2026-10-09T03:00:00.000Z`（論理削除の 99 の受信日時）。`latestReceivedAt([SENSOR_ID])` が `02:50:00.000Z`。データのない別のインスタンスでは null                                                                                                      |
-
-#### Repository の契約（評価結果）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                   | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-018 / I-repository-contract-056 | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる | 操作: ロボット・`safety` の評価結果を、SHORT（NORMAL）、同じキーで ERROR、LONG（7 日）の順に `evaluations.saveLatest`。期待: `getLatest(…SHORT, null)` の状態が `ERROR`（上書き）。`getLatest(…LONG, 7)` はあり、`getLatest(…LONG, 30)` は undefined。`listLatest(ROBOT)` は 2 件、`listLatest(SENSOR)` は 0 件。さらに、`getLastStatusChange` は最初は undefined。状態の変化を CAUTION（01:00）、ERROR（02:00）の順に `appendStatusChange` した後、最新の変化の状態が `ERROR`。`listStatusChanges(ROBOT, 'safety')` の状態が `['CAUTION','ERROR']`（古い順）。観点 `durability`・設備 SENSOR では空配列 |
-
-#### Repository の契約（通知）
-
-前提（`seeded`）: 通知 n-1（STATUS_CHANGE・作成 01:00・重複抑制キー key-n-1）、n-2（INGESTION_FAILURE・作成 02:00・キー `same`）、n-3（STATUS_CHANGE・作成 03:00・キー `same`）を `notifications.add`。配信は、WEB_PUSH・PENDING・試行 0 回。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                  | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-019 / I-repository-contract-057 | 通知 > 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと | 操作: `markRead(n-1, USER)`（戻り値 true）の後、USER で `list`（絞り込みなし・UNREAD・READ・種別 INGESTION_FAILURE）、OTHER_USER で UNREAD。期待: 絞り込みなしは `['n-3','n-2','n-1']`。UNREAD は 2 件。READ は `['n-1']`。種別の絞り込みは 1 件。OTHER_USER の UNREAD は 3 件（既読は USER のみ）    |
 | I-repository-contract-020 / I-repository-contract-058 | 通知 > 未読の件数は、利用者ごとに数える                                   | 操作: USER が n-1 を 2 回 `markRead`。期待: `unreadCount(USER)` が 2、`unreadCount(OTHER_USER)` が 3                                                                                                                                                                                                  |
 | I-repository-contract-021 / I-repository-contract-059 | 通知 > 存在しない通知を既読にすると false を返す                          | `markRead('none', USER)` が false                                                                                                                                                                                                                                                                     |
 | I-repository-contract-022 / I-repository-contract-060 | 通知 > 一括で既読にでき、絞り込みの範囲のみ既読にする                     | `markAllRead(USER, { kind: 'INGESTION_FAILURE' })` が 1、続けて `markAllRead(USER, {})` が 2、もう一度が 0。最後の `unreadCount(USER)` が 0                                                                                                                                                           |
 | I-repository-contract-023 / I-repository-contract-061 | 通知 > 同じ重複抑制のキーの、最新の通知を取得できる                       | `findLatestByDedupKey('same')` の ID が `n-3`。`'none'` は undefined。`get(n-2)` の種別が `INGESTION_FAILURE`。`get('none')` は undefined                                                                                                                                                             |
 | I-repository-contract-024 / I-repository-contract-062 | 通知 > 配信が未完了の通知: 未配信、または試行回数が上限未満の失敗のみ返す | 前提: n-1（PENDING・0 回）、n-2（SUCCESS・1 回）、n-3（FAILURE・2 回）、n-4（FAILURE・3 回）、n-5（配信なし `[]`）を `add`。操作: `listUndelivered(3)`（上限 3 回）。n-1 を SUCCESS に `update` して、再度 `listUndelivered(3)`。期待: 1 回目は ID の並べ替え後が `['n-1','n-3']`。更新後は `['n-3']` |
-
-#### Repository の契約（取り込み・連携）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-025 / I-repository-contract-063 | 取り込み: 同じファイル（識別子とハッシュ、または内容のハッシュ）を、取り込み済みとして判定できる | 前提: 取り込み元 `robot` で、`a.json`（ハッシュ h1・SUCCESS）、`bad.json`（h2・FAILURE）を `ingestion.recordFile`。期待（`findIngestedFile`）: `(robot, a.json, h1)` あり。`(robot, copy.json, h1)` あり（名前が違っても、内容が同じで成功していれば取り込み済み）。`(robot, a.json, h-new)` は undefined（内容が変わった）。`(robot, bad.json, h2)` あり。`(robot, other.json, h2)` は undefined（失敗は同じ名前・同じ内容のときだけ）。`(environment-sensor, a.json, h1)` は undefined（取り込み元が違う） |
 | I-repository-contract-026 / I-repository-contract-064 | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込め、直近の開始日時を返す                     | 前提: `addLog` で l-1（robot・01:00）、l-2（robot・02:00）、l-3（environment-sensor・03:00）。期待: `listLogs({})` のログ ID が `['l-3','l-2','l-1']`。`listLogs({ sourceId: 'robot' })` は 2 件。`lastStartedAt('robot')` が `02:00:00.000Z`。`lastStartedAt('none')` は null                                                                                                                                                                                                                               |
 | I-repository-contract-027 / I-repository-contract-065 | 取り込みログ: 直近の成功（結果が SUCCESS）の終了日時を返す。成功がなければ null                  | 前提: robot のログ l-1（FAILURE・終了 01:00）を追加した時点で `lastSucceededAt('robot')` が null。続けて l-2（SUCCESS・02:00）、l-3（PARTIAL・03:00）を追加。期待: `lastSucceededAt('robot')` が `02:00:00.000Z`（PARTIAL は成功に数えない）。`lastSucceededAt('none')` は null                                                                                                                                                                                                                              |
 | I-repository-contract-028 / I-repository-contract-066 | 連携キュー: 次の試行の日時が来た、送信済みでない項目を、積んだ順に返す                           | 前提: `federation.enqueue` で、f-2（PENDING・積む 00:02）、f-1（HELD・積む 00:01）、f-3（SENT・00:03）、f-4（FAILED・次の試行 09:00・積む 00:04）。f-4 以外の次の試行は 00:00。操作: `listDue(03:00, 10)`、`listDue(03:00, 1)`、f-2 を SENT にして `update`。期待: 1 回目が `['f-1','f-2']`（積んだ順。HELD を含む。SENT と、次の試行が未来の f-4 を除く）。上限 1 では 1 件。`countByStatus` が `{ PENDING: 0, SENT: 2, FAILED: 1, HELD: 1 }`                                                             |
 | I-repository-contract-029 / I-repository-contract-067 | 連携ログ: 新しい順に一覧できる                                                                   | `federation.addLog` で a（01:00・HELD）、b（02:00・SENT）。`listLogs({ limit: 10 })` のログ ID が `['b','a']`                                                                                                                                                                                                                                                                                                                                                                                                |
-
-#### Repository の契約（変更履歴・ユーザー・Web Push の購読）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                        | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-030 / I-repository-contract-068 | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順）                                        | 前提: `auditLogs.add` で a-1（CREATE・USER・01:00）、a-2（UPDATE・OTHER_USER・02:00）、a-3（DELETE・USER・03:00）。対象の種別はすべて `manual-entry`。期待（`list(filter, { limit: 10 })` の監査 ID）: `{}` は `['a-3','a-2','a-1']`。`operation: UPDATE` は `['a-2']`。`actor: USER` は `['a-3','a-1']`。`targetType: manual-entry` は 3 件（新しい順）、`criteria` は空。`direction: asc` は `['a-1','a-2','a-3']`、`desc` は `['a-3','a-2','a-1']`。`from 02:00` と `to 02:30` は `['a-2']` |
 | I-repository-contract-031 / I-repository-contract-069 | ユーザー: 保存・取得・一覧・削除できる                                                          | 前提: `b-user`、`a-user`（ロール worker）の順に `users.save`。期待: `list` のユーザー ID が `['a-user','b-user']`（保存の順でなく、ID 順）。`get(a-user)` あり。`delete(a-user)` 後の `get` は undefined                                                                                                                                                                                                                                                                                     |
 | I-repository-contract-032 / I-repository-contract-070 | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる                           | 前提: s-1・s-2（USER）、s-3（OTHER_USER）を保存（有効）。操作: `deactivate('s-1')`、`deactivate('none')`（存在しない ID）。期待: `listActive` の購読 ID（並べ替え後）が `['s-2','s-3']`。`deleteByUser(USER)` 後の `listActive` が `['s-3']`                                                                                                                                                                                                                                               |
 | I-repository-contract-033 / I-repository-contract-071 | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする | 前提: s-2（USER・エンドポイント a）、s-1（USER・b）、s-3（OTHER_USER・c）の順に保存。さらに s-2 を同じ識別子で、エンドポイント a2 に保存し直す。s-1 を `deactivate`。操作: `listByUser(USER)`。`delete('s-2')`、`delete('none')`。期待: 一覧の ID が `['s-1','s-2']`。s-2 のエンドポイントが `https://push.invalid/a2`（上書き）。s-1 の `isActive` が false（無効を含む）。`s-2` の削除後の `listByUser(USER)` が `['s-1']`                                                                   |
-
-#### Repository の契約（手動入力（1回の入力））
-
-前提（`populated`）: `manualEntries.save` で、e-1（ロボット・OPERABILITY・01:00・入力者 USER）、e-2（ロボット・FAILURE・02:00・入力者 OTHER_USER）、e-3（センサー・OPERABILITY・03:00・USER）、e-4（e-1 と同じ値で `isDeleted: true`）。以降の `ids` は、`list(filter, { limit: 10 }, sort)` の入力 ID の配列。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                                                 | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-034 / I-repository-contract-072 | 手動入力（1回の入力） > 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする | 操作: e-1 を `note: '修正後'` で保存し直す。期待: `ids({})` が `['e-3','e-2','e-1']`（e-4 を除き、新しい順）。`get(e-1)` の `note` が `修正後`（上書き）。`get(e-4)` の `isDeleted` が true（取得は論理削除でも返す）。`get('none')` は undefined                |
 | I-repository-contract-035 / I-repository-contract-073 | 手動入力（1回の入力） > カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める                                      | `category: FAILURE` は `['e-2']`。`equipmentId: SENSOR` は `['e-3']`。`from 02:00` は `['e-3','e-2']`（境界を含む）。`to 02:00` は `['e-2','e-1']`（境界を含む）。`matches: 入力者が OTHER_USER` は `['e-2']`                                                    |
 | I-repository-contract-036 / I-repository-contract-074 | 手動入力（1回の入力） > 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順）                       | 計測日時の昇順は `['e-1','e-2','e-3']`。カテゴリの昇順は `['e-2','e-3','e-1']`（FAILURE、同じ OPERABILITY の e-3 と e-1 は新しい順）。カテゴリの降順は `['e-3','e-1','e-2']`。入力者の昇順は `['e-3','e-1','e-2']`（user-1 の e-3・e-1 は新しい順、次に user-2） |
 | I-repository-contract-037 / I-repository-contract-075 | 手動入力（1回の入力） > ページ分割し、不正なカーソルは入力不正にする                                                     | `limit: 2` の 1 ページ目が `['e-3','e-2']`。その `nextCursor` で 2 ページ目が `['e-1']` で、`nextCursor` が null。`cursor: 'bad'` は `code` が `VALIDATION_ERROR` で reject                                                                                      |
-
-#### Repository の契約（設定）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                 | 検証内容（前提・操作・期待結果）                                                                                         |
-| ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-038 / I-repository-contract-076 | 設定: キーごとに値を保存・取得できる。未設定は undefined | `settings.get('a')` は最初は undefined。`set('a', { nested: [1, 2] })` の後、`get('a')` が `{ nested: [1, 2] }` と等しい |
-
-#### ファイル永続化（`describe('ファイル永続化')`。`describe.each` の外。実装ごとの展開は無い）
-
-前提: `newFile` は、一時ディレクトリの下の、まだ作っていない `nested/store.json` のパスを返す。
-
-| ID                        | テスト名                                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-repository-contract-077 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
-| I-repository-contract-078 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
-| I-repository-contract-079 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
-| I-repository-contract-080 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
-| I-repository-contract-081 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
-| I-repository-contract-082 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
-
-### 詳細を持たないテスト
-
-テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
-
-| ID | グループ | テスト名 |
-| --- | --- | --- |
-| I-repository-contract-083 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
-| I-repository-contract-084 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
-| I-repository-contract-085 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
-| I-repository-contract-086 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
-| I-repository-contract-087 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
-| I-repository-contract-088 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
-| I-repository-contract-089 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
-| I-repository-contract-090 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
-| I-repository-contract-091 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
-| I-repository-contract-092 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
-| I-repository-contract-093 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
-| I-repository-contract-094 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
-| I-repository-contract-095 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
-| I-repository-contract-096 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
-| I-repository-contract-097 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
-| I-repository-contract-098 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
-| I-repository-contract-099 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
-| I-repository-contract-100 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
-| I-repository-contract-101 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
-| I-repository-contract-102 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
-| I-repository-contract-103 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
-| I-repository-contract-104 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
-| I-repository-contract-105 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
-| I-repository-contract-106 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
-| I-repository-contract-107 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
-| I-repository-contract-108 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
-| I-repository-contract-109 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-110 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-111 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
-| I-repository-contract-112 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
-| I-repository-contract-113 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
-| I-repository-contract-114 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
-| I-repository-contract-115 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える） |
-| I-repository-contract-116 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る |
+| I-repository-contract-039 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
+| I-repository-contract-040 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
+| I-repository-contract-041 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
+| I-repository-contract-042 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
+| I-repository-contract-043 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
+| I-repository-contract-044 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
+| I-repository-contract-045 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
+| I-repository-contract-046 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
+| I-repository-contract-047 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
+| I-repository-contract-048 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
+| I-repository-contract-049 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
+| I-repository-contract-050 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
+| I-repository-contract-051 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
+| I-repository-contract-052 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
+| I-repository-contract-053 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
+| I-repository-contract-054 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
+| I-repository-contract-055 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
+| I-repository-contract-056 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
+| I-repository-contract-057 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
+| I-repository-contract-058 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
+| I-repository-contract-059 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
+| I-repository-contract-060 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
+| I-repository-contract-061 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
+| I-repository-contract-062 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
+| I-repository-contract-063 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
+| I-repository-contract-064 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
+| I-repository-contract-065 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
+| I-repository-contract-066 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
+| I-repository-contract-067 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
+| I-repository-contract-068 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
+| I-repository-contract-069 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
+| I-repository-contract-070 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
+| I-repository-contract-071 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-072 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-073 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
+| I-repository-contract-074 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
+| I-repository-contract-075 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
+| I-repository-contract-076 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
+| I-repository-contract-077 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える） |
+| I-repository-contract-078 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る |
+| I-repository-contract-079 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
+| I-repository-contract-080 | Repository の契約（$name） > 通知 | 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと |
+| I-repository-contract-081 | Repository の契約（$name） > 通知 | 未読の件数は、利用者ごとに数える |
+| I-repository-contract-082 | Repository の契約（$name） > 通知 | 存在しない通知を既読にすると false を返す |
+| I-repository-contract-083 | Repository の契約（$name） > 通知 | 一括で既読にでき、絞り込みの範囲のみ既読にする |
+| I-repository-contract-084 | Repository の契約（$name） > 通知 | 一括既読は、until 以前（ちょうどを含む）に作成された通知だけを既読にする。範囲の未読の件数と一致する |
+| I-repository-contract-085 | Repository の契約（$name） > 通知 | 範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる |
+| I-repository-contract-086 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: 指定したハウスの通知だけ（ハウスなしの通知は含めない）。空の指定は何も返さない。指定なしは全部 |
+| I-repository-contract-087 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: ページ分割（1 件ずつ）でも、範囲外の通知を飛ばして、範囲内の通知を、漏れなく返す |
+| I-repository-contract-088 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 未読の件数: ハウスごとのカウンターの合計。指定なしは、全体。既読にすると、そのハウスの分が減る。ほかの利用者は、変わらない |
+| I-repository-contract-089 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 範囲の未読の件数・一括既読: 指定したハウスの通知だけ（件数と、既読にした件数が一致する）。ほかのハウス・ハウスなしは、未読のまま |
+| I-repository-contract-090 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う |
+| I-repository-contract-091 | Repository の契約（$name） > 通知 | 同じ重複抑制のキーの、最新の通知を取得できる |
+| I-repository-contract-092 | Repository の契約（$name） > 通知 | 通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える |
+| I-repository-contract-093 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す |
+| I-repository-contract-094 | Repository の契約（$name） > 通知 | 配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す |
+| I-repository-contract-095 | Repository の契約（$name） | 取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる |
+| I-repository-contract-096 | Repository の契約（$name） | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる |
+| I-repository-contract-097 | Repository の契約（$name） | 取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる |
+| I-repository-contract-098 | Repository の契約（$name） | 取り込み: 取り込み元の最終の開始日時を、記録・取得できる。古い日時で戻さない。ログの追加では、変わらない |
+| I-repository-contract-099 | Repository の契約（$name） | 取り込み: 設備ごとの最終の実行（開始・終了・結果・最後の成功・最後にデータが取れた日時）を、上書きで 1 件ずつ記録・取得できる。新しい実行だけで更新し、空の指定は何もしない |
+| I-repository-contract-100 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
+| I-repository-contract-101 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウス別の一覧は、ページで続きを取れ、同じログの複数のハウスを、取りこぼさない |
+| I-repository-contract-102 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: 全体のログ（管理者向け）は、ハウスごとの内訳を含めて、そのまま返す |
+| I-repository-contract-103 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 連携ログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
+| I-repository-contract-104 | Repository の契約（$name） | 連携キュー: 次の試行の日時が来た、送信済みでない項目を、積んだ順に返す |
+| I-repository-contract-105 | Repository の契約（$name） | 連携キュー: 期限切れの項目は、送信の対象にも、戻す対象にも含めず、状態ごとの件数に数える |
+| I-repository-contract-106 | Repository の契約（$name） | 連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象） |
+| I-repository-contract-107 | Repository の契約（$name） | 連携ログ: 新しい順に一覧できる |
+| I-repository-contract-108 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
+| I-repository-contract-109 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
+| I-repository-contract-110 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
+| I-repository-contract-111 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-112 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-113 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-114 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-115 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-116 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-117 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-118 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-119 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-120 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-121 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-122 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-123 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-124 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-125 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-126 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-127 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-128 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-129 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-130 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-131 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-132 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-133 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
 | I-repository-contract-117 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
 | I-repository-contract-118 | Repository の契約（$name） > 通知 | 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと |
 | I-repository-contract-119 | Repository の契約（$name） > 通知 | 未読の件数は、利用者ごとに数える |
@@ -3014,19 +3018,31 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-158 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
 | I-repository-contract-159 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
 | I-repository-contract-160 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-161 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
-| I-repository-contract-162 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
-| I-repository-contract-163 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
-| I-repository-contract-164 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
-| I-repository-contract-165 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-166 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
-| I-repository-contract-167 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
-| I-repository-contract-168 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
-| I-repository-contract-169 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
-| I-repository-contract-170 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
-| I-repository-contract-171 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
-| I-repository-contract-172 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
-| I-repository-contract-173 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
+| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-170 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-171 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-172 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
+| I-repository-contract-173 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-174 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-175 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-176 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-177 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-178 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-179 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
+| I-repository-contract-180 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
+| I-repository-contract-181 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
+| I-repository-contract-182 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
+| I-repository-contract-183 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
+| I-repository-contract-184 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
+| I-repository-contract-185 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
 
 ## `tests/integration/role-access.test.ts`
 
