@@ -3306,6 +3306,9 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-184 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
 | I-repository-contract-185 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
 | I-repository-contract-186 | Repository の契約（$name） | 評価の種類ごとのステータスの変化: 最終ステータスの変化とは別に、評価の種類ごとに、最後の変化と古い順の履歴を持つ（ADR-0033） |
+| I-repository-contract-225 | Repository の契約（$name） > 通知 > 同時刻の通知の順序 | 作成日時が同じ通知は、通知 ID の降順に並ぶ（追加の順に依らない） |
+| I-repository-contract-226 | Repository の契約（$name） > 通知 > 同時刻の通知の順序 | 重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない） |
+| I-repository-contract-227 | Repository の契約（$name） | 取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない） |
 
 ## `tests/integration/role-access.test.ts`
 
