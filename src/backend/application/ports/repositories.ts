@@ -459,10 +459,47 @@ export interface ManualEntryFilter {
   readonly matches?: (entry: ManualEntry) => boolean;
 }
 
+/**
+ * 手動入力の書き込み 1 回分（保存・修正・削除）。入力・観測値・連携キューの項目を、すべて、または、何も書かない（`commitWrite`）。
+ * 項目の数は、手動入力の 1 カテゴリの項目数（最大 9）で決まり、修正でも約 25 件に収まる（DynamoDB の 1 回のトランザクションは 100 件まで）。
+ * 上限を超える書き込みは、分割せず（原子性が崩れるため）、拒否する。
+ */
+export interface ManualEntryWrite {
+  readonly entry: ManualEntry;
+  /** 書く観測値。修正は、修正前の観測値（論理削除）と修正後の観測値。同じ一意キーは、あとのものを残す。 */
+  readonly observations: readonly Observation[];
+  /** 連携キューに積む項目（積んだ時点の状態「待機」の新しい項目）。 */
+  readonly federationItems: readonly FederationItem[];
+}
+
+/**
+ * 手動入力の観測値の一意キー（設備・項目・計測日時・取得元「手動入力」）が、ほかの入力の、論理削除でない観測値と重なった
+ * （同時の保存の競合）。何も書かれていない。
+ */
+export class ManualEntryKeyConflictError extends Error {
+  constructor() {
+    super('同じ設備・項目・計測日時の手動入力が、すでにあります。');
+    this.name = 'ManualEntryKeyConflictError';
+  }
+}
+
 /** 手動入力（1回の入力）。論理削除したものは、一覧に含めない。 */
 export interface ManualEntryRepository {
   get(entryId: string): Promise<ManualEntry | undefined>;
   save(entry: ManualEntry): Promise<void>;
+  /**
+   * 入力・観測値・連携キューの項目を、1 回の不可分な操作で書く（保存・修正・削除）。DynamoDB は、途中で失敗しても、一部だけが
+   * 残らない。ローカルは、確認の後の書き込みが、待ちを挟まない同期の処理で、途中で失敗する経路がない（巻き戻しは持たない）。
+   * 論理削除でない観測値の一意キーが、ほかの入力のものと重なるときは、何も書かず、`ManualEntryKeyConflictError` を投げる
+   * （確認と書き込みの間に、別の保存が入っても、片方だけが成功する）。
+   *
+   * DynamoDB の、観測値の一覧（レジストリ）・最終の受信日時の更新は、条件つき・追加のため、トランザクションの外で、先に行う。
+   * 上限（100 件）の超過と、一意キーの重なり（書く前の確認）で拒否するときは、先に拒否し、更新しない。トランザクション自体の
+   * 失敗（同時のトランザクションとの競合の再試行の枯渇など）の後は、更新だけが残りうる。この更新は、冪等で、単調に増えるだけで、
+   * 読む側に、読めない観測値を見せない。許容する。
+   * 書き込みは、SDK の自動の再試行で、応答だけが失われても、二重に書かない（書き込みごとの ClientRequestToken）。
+   */
+  commitWrite(write: ManualEntryWrite): Promise<void>;
   list(
     filter: ManualEntryFilter,
     page: PageRequest,

@@ -51,6 +51,7 @@ import {
   type Database,
   type Item,
   type QueryOptions,
+  type TransactItem,
 } from './operations.ts';
 import { OBSERVATIONS_MANUAL_INDEX } from './table-schema.ts';
 
@@ -148,6 +149,155 @@ function decodeObservationCursor(cursor: string | undefined): ObservationOrderKe
     throw invalidCursorError();
   }
   return { equipmentId: equipmentId as Observation['equipmentId'], itemKey, observedAt, source };
+}
+
+/** 設備ごとの、受信日時の最大（Main テーブル）を、新しい値のときだけ更新する。 */
+async function raiseReceived(
+  db: Database,
+  equipmentId: string,
+  attribute: string,
+  time: number,
+): Promise<void> {
+  await updateItemIf(db, db.tables.main, {
+    key: { pk: RECEIVED_STATS, sk: equipmentId },
+    update: 'SET #a = :v',
+    condition: 'attribute_not_exists(#a) OR #a < :v',
+    names: { '#a': attribute },
+    values: { ':v': time },
+  });
+}
+
+/**
+ * 観測値を書く前の準備。読む側が使う一覧（レジストリ）・最終の受信日時を、観測値より先に更新し（途中で失敗しても、
+ * 読めない観測値が残らない。どちらも、追加・最大値の更新のため、やり直しても同じ）、書く観測値のアイテムを返す。
+ * 一意キーが同じものは、あとのものを残す（1 回の BatchWriteItem・トランザクションに、同じキーを入れられない）。
+ */
+async function registerObservations(
+  db: Database,
+  observations: readonly Observation[],
+): Promise<Map<string, Item>> {
+  return (await registerPlanned(db, planObservations(observations))).writes;
+}
+
+/** 観測値の書き込みの計画（読み書きなし）。書くアイテムと、先に更新する一覧・最終の受信日時。 */
+interface ObservationPlan {
+  readonly writes: Map<string, Item>;
+  readonly itemKeys: Map<string, Set<string>>;
+  readonly received: Map<
+    string,
+    { all: number; auto: number | undefined; manual: number | undefined }
+  >;
+}
+
+function planObservations(observations: readonly Observation[]): ObservationPlan {
+  const writes = new Map<string, Item>();
+  const itemKeys = new Map<string, Set<string>>();
+  const received = new Map<
+    string,
+    { all: number; auto: number | undefined; manual: number | undefined }
+  >();
+  for (const observation of observations) {
+    const item = toObservationItem(observation);
+    writes.set(`${String(item.pk)}|${String(item.sk)}`, item);
+    const equipment = itemKeys.get(observation.equipmentId) ?? new Set<string>();
+    equipment.add(observation.itemKey);
+    itemKeys.set(observation.equipmentId, equipment);
+    const time = Number(item.r);
+    const current = received.get(observation.equipmentId) ?? {
+      all: time,
+      auto: undefined,
+      manual: undefined,
+    };
+    received.set(observation.equipmentId, {
+      all: Math.max(current.all, time),
+      auto:
+        observation.source === 'AUTO_IMPORT' && !observation.isDeleted
+          ? Math.max(current.auto ?? time, time)
+          : current.auto,
+      // 手動入力（論理削除を除く）の最終の受信日時（最終の手動入力）
+      manual:
+        observation.source === 'MANUAL' && !observation.isDeleted
+          ? Math.max(current.manual ?? time, time)
+          : current.manual,
+    });
+  }
+  return { writes, itemKeys, received };
+}
+
+/** 計画した、一覧（レジストリ）・最終の受信日時の更新を行う。 */
+async function registerPlanned(db: Database, plan: ObservationPlan): Promise<ObservationPlan> {
+  const { itemKeys, received } = plan;
+  await Promise.all([
+    ...[...itemKeys].map(([equipmentId, keys]) =>
+      updateItem(db, db.tables.main, {
+        key: { pk: REGISTRY, sk: equipmentId },
+        update: 'ADD #ik :keys',
+        names: { '#ik': 'ik' },
+        values: { ':keys': keys },
+      }),
+    ),
+    ...[...received].flatMap(([equipmentId, time]) => [
+      raiseReceived(db, equipmentId, 'all', time.all),
+      ...(time.auto === undefined ? [] : [raiseReceived(db, equipmentId, 'auto', time.auto)]),
+      ...(time.manual === undefined ? [] : [raiseReceived(db, equipmentId, 'manual', time.manual)]),
+    ]),
+  ]);
+  return plan;
+}
+
+/** 手動入力の観測値の、トランザクションの Put の操作。 */
+export interface ObservationPuts {
+  readonly operations: TransactItem[];
+  /** `operations` のうち、一意キーの条件つきの Put の位置（条件の不成立が、一意キーの衝突かを判定する）。 */
+  readonly guardedIndexes: readonly number[];
+  /** 論理削除でない観測値の一意キー（`pk`・`sk`）。書く前の衝突の確認に使う。 */
+  readonly liveKeys: readonly { readonly pk: string; readonly sk: string }[];
+  /** 一覧（レジストリ）・最終の受信日時を、先に更新する。トランザクションの直前に 1 回だけ呼ぶ（書き込みが拒否されるときは、呼ばない）。 */
+  register(): Promise<void>;
+}
+
+/**
+ * 1 つの手動入力の観測値（修正・削除では、論理削除済みの修正前の観測値を含む）を、トランザクションの Put にする。
+ * 論理削除でない観測値には、一意キーの条件（まだない・論理削除済み・同じ入力のもの）を付け、同時の保存の競合を、
+ * 書き込みの時点で防ぐ。ここでは、何も書かない（一覧・最終の受信日時は、`register` で更新する）。
+ */
+export function manualEntryObservationPuts(
+  db: Database,
+  entryId: string,
+  observations: readonly Observation[],
+): ObservationPuts {
+  const plan = planObservations(observations);
+  const operations: TransactItem[] = [];
+  const guardedIndexes: number[] = [];
+  const liveKeys: { pk: string; sk: string }[] = [];
+  for (const item of plan.writes.values()) {
+    const live = item.d !== true;
+    if (live) {
+      guardedIndexes.push(operations.length);
+      liveKeys.push({ pk: String(item.pk), sk: String(item.sk) });
+    }
+    operations.push({
+      Put: {
+        TableName: db.tables.observations,
+        Item: item,
+        ...(live
+          ? {
+              ConditionExpression: 'attribute_not_exists(pk) OR #d = :deleted OR #m = :entry',
+              ExpressionAttributeNames: { '#d': 'd', '#m': 'm' },
+              ExpressionAttributeValues: { ':deleted': true, ':entry': entryId },
+            }
+          : {}),
+      },
+    });
+  }
+  return {
+    operations,
+    guardedIndexes,
+    liveKeys,
+    register: async () => {
+      await registerPlanned(db, plan);
+    },
+  };
 }
 
 export function createObservationRepository(
@@ -304,74 +454,12 @@ export function createObservationRepository(
     };
   }
 
-  /** 設備ごとの、受信日時の最大（Main テーブル）を、新しい値のときだけ更新する。 */
-  async function raiseReceived(
-    equipmentId: string,
-    attribute: string,
-    time: number,
-  ): Promise<void> {
-    await updateItemIf(db, mainTable, {
-      key: { pk: RECEIVED_STATS, sk: equipmentId },
-      update: 'SET #a = :v',
-      condition: 'attribute_not_exists(#a) OR #a < :v',
-      names: { '#a': attribute },
-      values: { ':v': time },
-    });
-  }
-
   return {
     async saveMany(observations) {
       if (observations.length === 0) {
         return;
       }
-      // 一意キーが同じものは、あとのものを残す（1 回の BatchWriteItem に、同じキーを入れられない）
-      const writes = new Map<string, Item>();
-      const itemKeys = new Map<string, Set<string>>();
-      const received = new Map<
-        string,
-        { all: number; auto: number | undefined; manual: number | undefined }
-      >();
-      for (const observation of observations) {
-        const item = toObservationItem(observation);
-        writes.set(`${String(item.pk)}|${String(item.sk)}`, item);
-        const equipment = itemKeys.get(observation.equipmentId) ?? new Set<string>();
-        equipment.add(observation.itemKey);
-        itemKeys.set(observation.equipmentId, equipment);
-        const time = Number(item.r);
-        const current = received.get(observation.equipmentId) ?? {
-          all: time,
-          auto: undefined,
-          manual: undefined,
-        };
-        received.set(observation.equipmentId, {
-          all: Math.max(current.all, time),
-          auto:
-            observation.source === 'AUTO_IMPORT' && !observation.isDeleted
-              ? Math.max(current.auto ?? time, time)
-              : current.auto,
-          // 手動入力（論理削除を除く）の最終の受信日時（最終の手動入力）
-          manual:
-            observation.source === 'MANUAL' && !observation.isDeleted
-              ? Math.max(current.manual ?? time, time)
-              : current.manual,
-        });
-      }
-      // 読む側が使う一覧・最終の受信日時を、観測値より先に更新する（途中で失敗しても、読めない観測値が残らない）
-      await Promise.all([
-        ...[...itemKeys].map(([equipmentId, keys]) =>
-          updateItem(db, mainTable, {
-            key: { pk: REGISTRY, sk: equipmentId },
-            update: 'ADD #ik :keys',
-            names: { '#ik': 'ik' },
-            values: { ':keys': keys },
-          }),
-        ),
-        ...[...received].flatMap(([equipmentId, time]) => [
-          raiseReceived(equipmentId, 'all', time.all),
-          ...(time.auto === undefined ? [] : [raiseReceived(equipmentId, 'auto', time.auto)]),
-          ...(time.manual === undefined ? [] : [raiseReceived(equipmentId, 'manual', time.manual)]),
-        ]),
-      ]);
+      const writes = await registerObservations(db, observations);
       await batchWriteItems(
         db,
         observationsTable,

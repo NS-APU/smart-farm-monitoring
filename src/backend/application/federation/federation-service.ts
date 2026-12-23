@@ -43,12 +43,85 @@ export interface FederationRunSummary {
   readonly expired: number;
 }
 
+/** 連携キューに積むデータ（積む項目の元）。 */
+export interface FederationEnqueueInput {
+  targetType: FederationItem['targetType'];
+  targetRef: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * 連携キューに積む項目を、作るだけで、書かない（ハウスの決定・項目の識別子の採番・大きいデータの分割は、`enqueue` と同じ）。
+ * ほかのデータと、1 回の不可分な書き込みで積みたいとき、その書き込みに渡す。
+ */
+export interface FederationItemPreparer {
+  /** `lookup` は、設備の取得の結果（呼び出し元がすでに設備を読んでいれば、渡して、読み直さない）。 */
+  prepare(input: FederationEnqueueInput, lookup?: EquipmentLookup): Promise<FederationItem[]>;
+}
+
+/** 設備の取得の結果（見つからない設備は undefined）。ID → 設備。1 回の積む操作の間だけ使い、操作をまたいで保たない。 */
+export type EquipmentLookup = Map<string, Equipment | undefined>;
+
+export interface FederationItemPreparerDeps {
+  /** 送るデータの設備から、ハウスを決める。 */
+  readonly equipment: Pick<EquipmentRepository, 'get'>;
+  readonly clock: ClockPort;
+  readonly ids: IdGeneratorPort;
+}
+
+/**
+ * 送るデータの設備が属するハウス（ハウス自身はその ID。見つからない設備・設備を特定できないデータは、なし）。
+ * 同じ設備は、`lookup` に保った結果を使い、読み直さない（1 つの観測値のデータが複数の項目に分かれても、設備ごとに 1 回）。
+ */
+async function facilityIdsOf(
+  equipment: Pick<EquipmentRepository, 'get'>,
+  payload: Record<string, unknown>,
+  lookup: EquipmentLookup,
+): Promise<string[]> {
+  const facilityIds = new Set<string>();
+  for (const equipmentId of equipmentIdsOfPayload(payload)) {
+    if (!lookup.has(equipmentId)) {
+      lookup.set(equipmentId, await equipment.get(toEquipmentId(equipmentId)));
+    }
+    const found = lookup.get(equipmentId);
+    if (found !== undefined) {
+      facilityIds.add(found.facilityId ?? found.equipmentId);
+    }
+  }
+  return [...facilityIds];
+}
+
+export function createFederationItemPreparer(
+  deps: FederationItemPreparerDeps,
+): FederationItemPreparer {
+  const { equipment, clock, ids } = deps;
+  return {
+    async prepare(input, lookup = new Map()) {
+      const now = clock.now().toISOString();
+      const prepared: FederationItem[] = [];
+      // 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）を超えないよう、複数の項目に分ける
+      for (const part of splitObservationPayload(input.targetRef, input.payload)) {
+        const facilityIds = await facilityIdsOf(equipment, part.payload, lookup);
+        prepared.push({
+          federationItemId: ids.next(),
+          targetType: input.targetType,
+          targetRef: part.targetRef,
+          payload: part.payload,
+          status: 'PENDING',
+          attempts: 0,
+          enqueuedAt: now,
+          updatedAt: now,
+          nextAttemptAt: now,
+          ...(facilityIds.length > 0 ? { facilityIds } : {}),
+        });
+      }
+      return prepared;
+    },
+  };
+}
+
 export interface FederationService {
-  enqueue(input: {
-    targetType: FederationItem['targetType'];
-    targetRef: string;
-    payload: Record<string, unknown>;
-  }): Promise<void>;
+  enqueue(input: FederationEnqueueInput): Promise<void>;
   /** 送信してよい項目を、まとめて送る（JB-03）。 */
   runPending(): Promise<FederationRunSummary>;
   /**
@@ -72,30 +145,7 @@ export interface FederationServiceDeps {
 
 export function createFederationService(deps: FederationServiceDeps): FederationService {
   const { federation, equipment, notifications, port, clock, ids, settings, logger } = deps;
-
-  /** 設備の取得の結果（見つからない設備は undefined）。ID → 設備。1 回の積む操作の間だけ使い、操作をまたいで保たない。 */
-  type EquipmentLookup = Map<string, Equipment | undefined>;
-
-  /**
-   * 送るデータの設備が属するハウス（ハウス自身はその ID。見つからない設備・設備を特定できないデータは、なし）。
-   * 同じ設備は、`lookup` に保った結果を使い、読み直さない（1 つの観測値のデータが複数の項目に分かれても、設備ごとに 1 回）。
-   */
-  async function facilityIdsOf(
-    payload: Record<string, unknown>,
-    lookup: EquipmentLookup,
-  ): Promise<string[]> {
-    const facilityIds = new Set<string>();
-    for (const equipmentId of equipmentIdsOfPayload(payload)) {
-      if (!lookup.has(equipmentId)) {
-        lookup.set(equipmentId, await equipment.get(toEquipmentId(equipmentId)));
-      }
-      const found = lookup.get(equipmentId);
-      if (found !== undefined) {
-        facilityIds.add(found.facilityId ?? found.equipmentId);
-      }
-    }
-    return [...facilityIds];
-  }
+  const preparer = createFederationItemPreparer({ equipment, clock, ids });
 
   /**
    * 連携キューに積む。`lookup` は、設備の取得の結果（呼び出し元がすでに設備を読んでいれば、渡して、読み直さない）。
@@ -105,22 +155,8 @@ export function createFederationService(deps: FederationServiceDeps): Federation
     input: Parameters<FederationService['enqueue']>[0],
     lookup: EquipmentLookup = new Map(),
   ): Promise<void> {
-    const now = clock.now().toISOString();
-    // 観測値が多いファイルは、1 項目の大きさの上限（約 400 KB）を超えないよう、複数の項目に分ける
-    for (const part of splitObservationPayload(input.targetRef, input.payload)) {
-      const facilityIds = await facilityIdsOf(part.payload, lookup);
-      await federation.enqueue({
-        federationItemId: ids.next(),
-        targetType: input.targetType,
-        targetRef: part.targetRef,
-        payload: part.payload,
-        status: 'PENDING',
-        attempts: 0,
-        enqueuedAt: now,
-        updatedAt: now,
-        nextAttemptAt: now,
-        ...(facilityIds.length > 0 ? { facilityIds } : {}),
-      });
+    for (const item of await preparer.prepare(input, lookup)) {
+      await federation.enqueue(item);
     }
   }
 

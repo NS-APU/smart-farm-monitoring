@@ -780,6 +780,9 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-047 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
 | I-dynamodb-adapter-048 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
 | I-dynamodb-adapter-049 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-050 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | トランザクションの上限（100 件）を超える書き込みは、RangeError で拒否し、一覧・最終の受信日時を進めない |
+| I-dynamodb-adapter-051 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | 一意キーが、ほかの入力と重なる書き込みは、拒否し、一覧・最終の受信日時を進めない |
+| I-dynamodb-adapter-052 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | 同じ ClientRequestToken・同じ内容の再送は、二重に書かず成功する（応答だけが失われた再送）。別のトークンなら、条件の不成立になる |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
@@ -2718,6 +2721,23 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-management-deferred-evaluation-004 | 評価を、保存の応答の前に行わない（EVALUATION_ON_WRITE=deferred。AWS） | 定期の評価（JB-02。evaluateAll）が、変更を、評価に反映する |
 | I-management-deferred-evaluation-005 | 評価を、保存の応答の前に行わない（EVALUATION_ON_WRITE=deferred。AWS） | 保存の検証に失敗したとき（重複など）は、従来どおりのエラーで、評価の状態は返さない |
 
+## `tests/integration/manual-entry-atomic-write.test.ts`
+
+### 概要
+
+手動入力の保存・修正・削除の、書き込みの原子性（入力・観測値・連携キューの項目を、1 回の不可分な書き込みで保存する）と、一意キー（設備・項目・計測日時・手動入力）の競合（同時の保存で、片方だけが成功する）の結合テスト（POST・PUT・DELETE /manual-entries）。個別の書き込み（`manualEntries.save`・`observations.saveMany`・`federation.enqueue`）は、失敗させて、使われないことを確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-atomic-write-001 | 手動入力の書き込みの原子性 | 保存・修正・削除は、入力・観測値・連携キューを、個別に書かず、1 回の操作で書く |
+| I-manual-entry-atomic-write-002 | 手動入力の書き込みの原子性 | 書き込みが失敗したら、入力・観測値・連携キューのどれも残さず、再送で保存できる |
+| I-manual-entry-atomic-write-003 | 手動入力の書き込みの原子性 | 同じ設備・項目・計測日時の保存を同時に行うと、片方だけが成功し、もう片方は 409（CONFLICT）で、観測値は 1 組だけ |
+| I-manual-entry-atomic-write-004 | 手動入力の書き込みの原子性 | 計測日時を変えない修正は、修正前の観測値と同じ一意キーを書き直しても成功する |
+
 ## `tests/integration/manual-entry-category-by-equipment.test.ts`
 
 ### 概要
@@ -3322,6 +3342,10 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-225 | Repository の契約（$name） > 通知 > 同時刻の通知の順序 | 作成日時が同じ通知は、通知 ID の降順に並ぶ（追加の順に依らない） |
 | I-repository-contract-226 | Repository の契約（$name） > 通知 > 同時刻の通知の順序 | 重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない） |
 | I-repository-contract-227 | Repository の契約（$name） | 取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない） |
+| I-repository-contract-228 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 入力・観測値・連携キューの項目を、まとめて書く（連携の件数・最終の手動入力の日時・一覧にも反映する） |
+| I-repository-contract-229 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない |
+| I-repository-contract-230 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 論理削除済みの観測値の一意キーは、別の入力が使える |
+| I-repository-contract-231 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る |
 
 ## `tests/integration/request-limits.test.ts`
 

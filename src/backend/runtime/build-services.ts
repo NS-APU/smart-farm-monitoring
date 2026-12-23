@@ -18,7 +18,10 @@ import { createEvaluationService } from '../application/evaluation/evaluation-se
 import { createEquipmentDeletionService } from '../application/equipment/equipment-deletion-service.ts';
 import { createEquipmentService } from '../application/equipment/equipment-service.ts';
 import { createStatusCodeService } from '../application/equipment/status-code-service.ts';
-import { createFederationService } from '../application/federation/federation-service.ts';
+import {
+  createFederationItemPreparer,
+  createFederationService,
+} from '../application/federation/federation-service.ts';
 import { createFacilityLogService } from '../application/ingestion/facility-log-service.ts';
 import { createIngestionSettings } from '../application/ingestion/ingestion-settings.ts';
 import { createIngestionService } from '../application/ingestion/ingestion-service.ts';
@@ -125,7 +128,11 @@ export function buildServices({ config, settings, adapters, logger, clock, ids }
     audit: auditService,
     evaluation: evaluationService,
     evaluationOnWrite: config.evaluationOnWrite,
-    federation,
+    federationItems: createFederationItemPreparer({
+      equipment: repositories.equipment,
+      clock,
+      ids,
+    }),
     clock,
     ids,
     logger,
