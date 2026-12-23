@@ -218,6 +218,21 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-federation-connection-store-006 | 連携先の設定の保管 | 保管した接続先が読めない形（壊れている）なら、接続なし（undefined）として扱う |
 | U-federation-connection-store-007 | 連携先の設定の保管 | 保管した設定が読めない形なら、既定に戻して扱う |
 
+## `tests/unit/backend/application/federation-enqueue-roundtrips.test.ts`
+
+### 概要
+
+連携キューに積むときの、設備の取得の往復の削減の単体テスト。 同じ設備は 1 回だけ取得し、全設備を積むときは、読んだ設備を使って、設備ごとの取得をしない。 結果（項目に付くハウス）は、変えない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-enqueue-roundtrips-001 | 連携に積むときの設備の取得 | 同じ設備の観測値は、1 回の取得で、ハウスを決める（観測値が複数あっても、設備ごとに 1 回） |
+| U-federation-enqueue-roundtrips-002 | 連携に積むときの設備の取得 | 全設備を積むときは、読んだ設備を使い、設備ごとの取得をしない。設備を取り出す呼び出しは分割代入でも動く |
+
 ## `tests/unit/backend/application/file-server-credentials.test.ts`
 
 ### 概要
@@ -647,6 +662,10 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-routing-file-source-042 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する |
 | U-routing-file-source-043 | 中止の信号と、認証情報の取得の時間制限 | 認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない |
 | U-routing-file-source-044 | 中止の信号と、認証情報の取得の時間制限 | 呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する |
+| U-routing-file-source-045 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 同じ範囲の、一覧と取得（ファイルごと）は、設定・設備・接続を 1 回ずつだけ読む |
+| U-routing-file-source-046 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲を指定しなければ、これまでどおり、呼び出しごとに読む |
+| U-routing-file-source-047 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲をまたいでは保たない（次の実行は、読み直す。設定の変更が、次の実行で反映される） |
+| U-routing-file-source-048 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 読み取りに失敗した結果は保たない（同じ範囲の次の呼び出しは、読み直す） |
 
 ## `tests/unit/backend/application/scope-member-order.test.ts`
 

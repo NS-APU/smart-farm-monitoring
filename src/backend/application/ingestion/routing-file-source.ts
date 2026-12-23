@@ -9,13 +9,17 @@
  */
 
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
-import type { HttpFileServerConnection } from '@smart-farm/shared/schemas/ingestion';
+import type {
+  HttpFileServerConnection,
+  IngestionSource,
+} from '@smart-farm/shared/schemas/ingestion';
 import {
   FileSourceFailure,
   FileSourceUnavailableError,
   type FileMeta,
   type FileSourceCallOptions,
   type FileSourcePort,
+  type FileSourceRunScope,
 } from '../ports/file-source-port.ts';
 import type { EquipmentRepository } from '../ports/repositories.ts';
 import type { SecretPort } from '../ports/secret-port.ts';
@@ -116,9 +120,39 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
   const { ingestionSettings, equipmentConnections, equipment, secrets, http, maxFileBytes } = deps;
   const secretTimeoutMs = deps.secretTimeoutMs ?? DEFAULT_SECRET_TIMEOUT_MS;
 
+  /**
+   * 1 回の実行（`scope`）の間だけ、設定・設備・設備ごとの接続を、最初の読み取りで保つ。実行をまたいでは保たない（設定の変更を、次の実行で反映する）。
+   * 読み取りに失敗したら、保たない（次の呼び出しで、読み直す）。`scope` がなければ、毎回読む。
+   */
+  function perRun<T>(load: () => Promise<T>): (scope?: FileSourceRunScope) => Promise<T> {
+    const kept = new WeakMap<FileSourceRunScope, Promise<T>>();
+    return (scope) => {
+      if (scope === undefined) {
+        return load();
+      }
+      const existing = kept.get(scope);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const loading = load();
+      kept.set(scope, loading);
+      loading.catch(() => {
+        if (kept.get(scope) === loading) {
+          kept.delete(scope);
+        }
+      });
+      return loading;
+    };
+  }
+  const settingsOf = perRun<readonly IngestionSource[]>(() => ingestionSettings.listSources());
+  const equipmentOf = perRun<readonly Equipment[]>(() => equipment.list());
+  const connectionsOf = perRun<ReadonlyMap<string, HttpFileServerConnection>>(() =>
+    equipmentConnections.list(),
+  );
+
   /** 取り込み元の設定。取り込み元がなければ、利用できない旨の失敗にする。 */
-  async function sourceOf(sourceId: string): Promise<HttpSource> {
-    const sources = await ingestionSettings.listSources();
+  async function sourceOf(sourceId: string, scope?: FileSourceRunScope): Promise<HttpSource> {
+    const sources = await settingsOf(scope);
     const source = sources.find((candidate) => candidate.sourceId === sourceId);
     if (source === undefined) {
       throw new FileSourceUnavailableError('取り込み元がありません');
@@ -130,9 +164,13 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
    * 取得の対象（取り込み元の種別に合う、有効な設備の、ファイルパスと、解決した接続）。設備 ID の順。
    * `paths` を指定すると、そのパスの設備だけ（設備ごとの取得間隔）。設備ごとの接続は、1 回の操作で 1 回だけ読む。
    */
-  async function targetsOf(source: HttpSource, paths?: readonly string[]): Promise<Target[]> {
+  async function targetsOf(
+    source: HttpSource,
+    paths?: readonly string[],
+    scope?: FileSourceRunScope,
+  ): Promise<Target[]> {
     const wanted = paths === undefined ? undefined : new Set(paths);
-    const items = (await equipment.list())
+    const items = (await equipmentOf(scope))
       .filter(
         (item) =>
           item.equipmentType === source.kind &&
@@ -143,7 +181,7 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
     if (items.length === 0) {
       return [];
     }
-    const own = await equipmentConnections.list();
+    const own = await connectionsOf(scope);
     return items.map((item) => ({
       equipmentId: item.equipmentId,
       path: item.sourceFilePath ?? '',
@@ -260,10 +298,11 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
     },
 
     async listFiles(sourceId, options) {
-      const source = await sourceOf(sourceId);
+      const scope = options?.scope;
+      const source = await sourceOf(sourceId, scope);
       const files: FileMeta[] = [];
       const signal = options?.signal;
-      for (const target of await targetsOf(source, options?.paths)) {
+      for (const target of await targetsOf(source, options?.paths, scope)) {
         // 中止されたら、残りの設備には、要求を送らない
         if (signal?.aborted === true) {
           throw abortedError('ファイルの一覧の取得');
@@ -286,9 +325,10 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
     },
 
     async readFile(sourceId, fileId, callOptions?: FileSourceCallOptions) {
-      const source = await sourceOf(sourceId);
+      const scope = callOptions?.scope;
+      const source = await sourceOf(sourceId, scope);
       // 設備に設定されたファイルパスだけを取得する（任意のパスを、取得させない）。接続が解決できない設備も、見つからないものとして扱う
-      const target = (await targetsOf(source)).find(
+      const target = (await targetsOf(source, undefined, scope)).find(
         (candidate) => candidate.path === fileId && isConnected(candidate),
       );
       if (target === undefined || !isConnected(target)) {

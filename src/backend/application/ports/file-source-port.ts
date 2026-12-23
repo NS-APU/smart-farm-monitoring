@@ -55,6 +55,18 @@ export class FileSourceFailure extends FileSourceUnavailableError {
  */
 export interface FileSourceCallOptions {
   readonly signal?: AbortSignal | undefined;
+  /**
+   * 1 回の実行の範囲（`createFileSourceRunScope` で作る）。同じ範囲の呼び出し（一覧から取得まで）の間は、実装は、設定・設備を読み直さず、
+   * 最初に読んだ内容を使ってよい（ファイルごとの読み取りの往復を減らす）。範囲をまたいだ共有はしない。指定がなければ、呼び出しごとに読む。
+   */
+  readonly scope?: FileSourceRunScope | undefined;
+}
+
+/** 1 回の実行の範囲（中身を持たない目印）。実行の開始時に作り、その実行の一覧・取得の呼び出しに渡す。 */
+export type FileSourceRunScope = object;
+
+export function createFileSourceRunScope(): FileSourceRunScope {
+  return {};
 }
 
 /** ファイルの一覧の取得の指定。 */

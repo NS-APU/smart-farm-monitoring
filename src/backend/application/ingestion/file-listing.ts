@@ -10,6 +10,7 @@ import {
   type FileListFailure,
   type FileMeta,
   type FileSourcePort,
+  type FileSourceRunScope,
 } from '../ports/file-source-port.ts';
 import type { Logger } from '../ports/logger-port.ts';
 import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
@@ -46,6 +47,7 @@ export interface FileLister {
     paths: readonly string[] | undefined,
     io: IoPolicy,
     deadline?: Deadline,
+    scope?: FileSourceRunScope,
   ) => Promise<Listing>;
 }
 
@@ -63,6 +65,7 @@ export function createFileLister(deps: FileListerDeps): FileLister {
     paths: readonly string[] | undefined,
     io: IoPolicy,
     deadline?: Deadline,
+    scope?: FileSourceRunScope,
   ): Promise<Listing> {
     const startedAtMs = clock.now().getTime();
     const totalBudgetMs = io.ioTimeoutMs > 0 ? io.ioTimeoutMs * io.maxAttempts : undefined;
@@ -105,6 +108,7 @@ export function createFileLister(deps: FileListerDeps): FileLister {
                 collected.set(path, error);
               },
               signal,
+              ...(scope === undefined ? {} : { scope }),
             }),
           attemptBudgetMs ?? 0,
           'ファイルの一覧の取得',

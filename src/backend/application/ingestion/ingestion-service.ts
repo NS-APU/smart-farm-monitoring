@@ -41,9 +41,11 @@ import { isDeadlineReached, type Deadline } from '../jobs/deadline.ts';
 import type { NotificationService } from '../notification/notification-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import {
+  createFileSourceRunScope,
   FileSourceUnavailableError,
   type FileMeta,
   type FileSourcePort,
+  type FileSourceRunScope,
 } from '../ports/file-source-port.ts';
 import {
   FormatError,
@@ -235,6 +237,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     equipmentIndex: EquipmentIndex,
     statusCodes: StatusCodeMap,
     io: IoPolicy,
+    scope: FileSourceRunScope,
   ): Promise<FileOutcome | null> {
     // ファイルの設備は、ファイルのパスで決める（設備ごとに 1 ファイル）
     const fileEquipmentId = equipmentIndex.equipmentByFile.get(file.fileId);
@@ -261,7 +264,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     let content: string;
     try {
       content = await withTimeout(
-        (signal) => fileSource.readFile(source.sourceId, file.fileId, { signal }),
+        (signal) => fileSource.readFile(source.sourceId, file.fileId, { signal, scope }),
         io.ioTimeoutMs,
         'ファイルの読み取り',
       );
@@ -457,7 +460,9 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? fetched.flatMap((member) => member.sourceFilePath ?? [])
         : undefined;
 
-    const found = await listFilesWithRetry(source.sourceId, paths, io, deadline);
+    // 一覧から取得までの 1 回の実行の間は、ファイルソースが、設定・設備を読み直さないようにする（実行をまたいでは保たない）
+    const scope = createFileSourceRunScope();
+    const found = await listFilesWithRetry(source.sourceId, paths, io, deadline, scope);
     // 取得の対象のファイルが、すべて、設備ごとの失敗（接続の停止・認証の失敗・未設定）のときは、取り込み元全体の失敗として扱う
     // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする
     const failedPaths = new Set(found.ok ? found.failures.map((failure) => failure.path) : []);
@@ -494,7 +499,9 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
           deferredFiles.push(file);
           continue;
         }
-        outcomes.push(await processFile(source, profile, file, equipmentIndex, statusCodes, io));
+        outcomes.push(
+          await processFile(source, profile, file, equipmentIndex, statusCodes, io, scope),
+        );
       }
     } catch (error) {
       // 想定外の例外でも、取り込みログ（失敗）と通知を残してから、呼び出し元へ伝える（V-046）
