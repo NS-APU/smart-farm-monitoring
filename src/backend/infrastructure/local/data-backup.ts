@@ -2,25 +2,28 @@
  * ローカル実行のデータファイル（`PERSISTENCE=file` の JSON）のバックアップ・復元（NFR-4.2・4.3。V-043）。
  * 本番の DynamoDB は、サービスのバックアップ（PITR）を使う（docs/40_operations/backup-restore.md）。
  * - バックアップ: 内容を検証（JSON として読め、版が扱える範囲であること）してから、日時つきの名前で複製する（権限は所有者のみ）
- * - 復元: バックアップを検証してから、現在のファイルを `.before-restore-<日時>` として退避し、置き換える。
+ * - 復元: バックアップを検証してから、現在のファイルを `.before-restore-<日時>` として退避し、一時ファイル経由（複製のあと、名前の変更）で置き換える。
  *   サーバーを止めてから実行する（動作中のサーバーは、メモリ上のデータを、あとから書き戻すため）
  * - 世代の削除は、`keep` を指定したときだけ行う（既定では、何も消さない）
  */
 
 import {
   chmodSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { FILE_FORMAT_VERSION } from './local-store.ts';
 
-const BACKUP_FILE_PATTERN = /^store-\d{8}T\d{6}Z\.json$/;
+/** バックアップのファイル名。ミリ秒つき（現在の形式）と、秒単位（以前の形式。一覧・復元の対象には、残す）。 */
+const BACKUP_FILE_PATTERN = /^store-\d{8}T\d{6}(?:\d{3})?Z\.json$/;
 /** バックアップの権限（所有者のみ）。パスワードのハッシュを含む全データのため（Windows では、OS の制約で無効）。 */
 const FILE_MODE = 0o600;
 const DIRECTORY_MODE = 0o700;
@@ -55,12 +58,14 @@ function assertValidDataFile(path: string): void {
   }
 }
 
-/** ファイル名に使う日時（例: 20261009T030000Z）。 */
+/** ファイル名に使う日時（ミリ秒を含む。例: 20261009T030000123Z）。同じ秒の 2 回目が、1 回目を上書きしないため。 */
 function timestampOf(now: Date): string {
-  return now
-    .toISOString()
-    .replaceAll(/[-:]/g, '')
-    .replace(/\.\d+Z$/, 'Z');
+  return now.toISOString().replaceAll(/[-:]/g, '').replace('.', '');
+}
+
+/** 並べ替えのキー（秒単位の名前は、ミリ秒を 000 として、そろえる）。 */
+function sortKeyOf(name: string): string {
+  return name.replace(/^store-/, '').replace(/^(\d{8}T\d{6})Z\.json$/, '$1000Z.json');
 }
 
 /** バックアップの一覧（日時の新しい順）。ディレクトリがなければ空。 */
@@ -70,7 +75,7 @@ export function listBackups(backupDirectory: string): string[] {
   }
   return readdirSync(backupDirectory)
     .filter((name) => BACKUP_FILE_PATTERN.test(name))
-    .sort()
+    .sort((a, b) => sortKeyOf(a).localeCompare(sortKeyOf(b)))
     .reverse();
 }
 
@@ -87,7 +92,17 @@ export function backupDataFile(options: BackupOptions): string {
   assertValidDataFile(options.dataFile);
   mkdirSync(options.backupDirectory, { recursive: true, mode: DIRECTORY_MODE });
   const target = join(options.backupDirectory, `store-${timestampOf(options.now)}.json`);
-  copyFileSync(options.dataFile, target);
+  try {
+    // 同じ名前のバックアップがあれば、上書きせず、失敗する
+    copyFileSync(options.dataFile, target, constants.COPYFILE_EXCL);
+  } catch (error) {
+    throw new DataBackupError(
+      `バックアップを作成できませんでした（同じ名前がある場合は、少し待って、やり直します）: ${target}`,
+      {
+        cause: error,
+      },
+    );
+  }
   chmodSync(target, FILE_MODE);
   if (options.keep !== undefined) {
     // 新しい順に並んでいる。最新の1世代は、常に残す
@@ -107,13 +122,22 @@ export interface RestoreOptions {
 /** バックアップから復元する。現在のファイルがあれば、退避したパスを返す（なければ null）。 */
 export function restoreDataFile(options: RestoreOptions): string | null {
   assertValidDataFile(options.backupFile);
-  let saved: string | null = null;
-  if (existsSync(options.dataFile)) {
-    saved = `${options.dataFile}.before-restore-${timestampOf(options.now)}`;
-    copyFileSync(options.dataFile, saved);
+  const temporary = `${options.dataFile}.restore-tmp-${timestampOf(options.now)}`;
+  try {
+    // 先に、同じ場所の一時ファイルへ複製する（途中で失敗しても、現在のファイルは、そのまま）
+    copyFileSync(options.backupFile, temporary);
+    chmodSync(temporary, FILE_MODE);
+    let saved: string | null = null;
+    if (existsSync(options.dataFile)) {
+      saved = `${options.dataFile}.before-restore-${timestampOf(options.now)}`;
+      copyFileSync(options.dataFile, saved);
+    }
+    renameSync(temporary, options.dataFile);
+    return saved;
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
   }
-  copyFileSync(options.backupFile, options.dataFile);
-  return saved;
 }
 
 /** 実行結果を表示する出力（テストで差し替える）。 */
