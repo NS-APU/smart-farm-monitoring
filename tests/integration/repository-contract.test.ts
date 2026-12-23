@@ -2822,7 +2822,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         });
       });
 
-      it('修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、入力の位置も移る', async () => {
+      it('修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る', async () => {
         const { repositories } = create();
         await repositories.manualEntries.commitWrite({
           entry: entry('e-1', { observedAt: AT }),
@@ -2839,13 +2839,23 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           federationItems: [federationItem('f-1')],
         });
         const later = '2026-10-09T03:00:00.000Z';
+        // 計測日時を変える修正: 古い位置の観測値を論理削除し、新しい位置の観測値を有効にする（同じ書き込みで）
         await repositories.manualEntries.commitWrite({
           entry: entry('e-1', { observedAt: later }),
-          observations: [manualObservation('e-1', 'operationMinutes', true)],
+          observations: [
+            manualObservation('e-1', 'operationMinutes', true),
+            {
+              ...manualObservation('e-1', 'operationMinutes'),
+              observedAt: later,
+            },
+          ],
           federationItems: [],
         });
 
         expect(await lookup(repositories)).toMatchObject({ isDeleted: true });
+        expect(
+          await repositories.observations.findByKey(ROBOT_ID, 'operationMinutes', later, 'MANUAL'),
+        ).toMatchObject({ manualEntryId: 'e-1', isDeleted: false });
         const listed = await repositories.manualEntries.list({}, { limit: 10 });
         expect(listed.items.map((item) => [item.entryId, item.observedAt])).toEqual([
           ['e-1', later],

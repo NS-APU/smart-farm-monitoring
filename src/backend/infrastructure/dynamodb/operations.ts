@@ -258,8 +258,21 @@ export async function updateItemIf(
   }
 }
 
-export async function transactWrite(db: Database, items: readonly TransactItem[]): Promise<void> {
-  await db.client.send(new TransactWriteCommand({ TransactItems: [...items] }));
+/**
+ * トランザクションで書く。`clientRequestToken` を渡すと、同じトークン・同じ内容の再送（SDK の自動の再試行で、応答だけが
+ * 失われたとき）は、二重に書かれず、成功として扱われる（DynamoDB の冪等な書き込み。トークンは 10 分間有効）。
+ */
+export async function transactWrite(
+  db: Database,
+  items: readonly TransactItem[],
+  clientRequestToken?: string,
+): Promise<void> {
+  await db.client.send(
+    new TransactWriteCommand({
+      TransactItems: [...items],
+      ...(clientRequestToken === undefined ? {} : { ClientRequestToken: clientRequestToken }),
+    }),
+  );
 }
 
 /** Query の条件。ソートキーの範囲（両端を含む）は、片方だけでもよい。 */

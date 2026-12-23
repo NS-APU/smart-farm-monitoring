@@ -176,6 +176,20 @@ async function registerObservations(
   db: Database,
   observations: readonly Observation[],
 ): Promise<Map<string, Item>> {
+  return (await registerPlanned(db, planObservations(observations))).writes;
+}
+
+/** 観測値の書き込みの計画（読み書きなし）。書くアイテムと、先に更新する一覧・最終の受信日時。 */
+interface ObservationPlan {
+  readonly writes: Map<string, Item>;
+  readonly itemKeys: Map<string, Set<string>>;
+  readonly received: Map<
+    string,
+    { all: number; auto: number | undefined; manual: number | undefined }
+  >;
+}
+
+function planObservations(observations: readonly Observation[]): ObservationPlan {
   const writes = new Map<string, Item>();
   const itemKeys = new Map<string, Set<string>>();
   const received = new Map<
@@ -207,6 +221,12 @@ async function registerObservations(
           : current.manual,
     });
   }
+  return { writes, itemKeys, received };
+}
+
+/** 計画した、一覧（レジストリ）・最終の受信日時の更新を行う。 */
+async function registerPlanned(db: Database, plan: ObservationPlan): Promise<ObservationPlan> {
+  const { itemKeys, received } = plan;
   await Promise.all([
     ...[...itemKeys].map(([equipmentId, keys]) =>
       updateItem(db, db.tables.main, {
@@ -222,7 +242,7 @@ async function registerObservations(
       ...(time.manual === undefined ? [] : [raiseReceived(db, equipmentId, 'manual', time.manual)]),
     ]),
   ]);
-  return writes;
+  return plan;
 }
 
 /** 手動入力の観測値の、トランザクションの Put の操作。 */
@@ -230,25 +250,31 @@ export interface ObservationPuts {
   readonly operations: TransactItem[];
   /** `operations` のうち、一意キーの条件つきの Put の位置（条件の不成立が、一意キーの衝突かを判定する）。 */
   readonly guardedIndexes: readonly number[];
+  /** 論理削除でない観測値の一意キー（`pk`・`sk`）。書く前の衝突の確認に使う。 */
+  readonly liveKeys: readonly { readonly pk: string; readonly sk: string }[];
+  /** 一覧（レジストリ）・最終の受信日時を、先に更新する。トランザクションの直前に 1 回だけ呼ぶ（書き込みが拒否されるときは、呼ばない）。 */
+  register(): Promise<void>;
 }
 
 /**
  * 1 つの手動入力の観測値（修正・削除では、論理削除済みの修正前の観測値を含む）を、トランザクションの Put にする。
  * 論理削除でない観測値には、一意キーの条件（まだない・論理削除済み・同じ入力のもの）を付け、同時の保存の競合を、
- * 書き込みの時点で防ぐ。一覧・最終の受信日時は、先に更新する（`registerObservations`）。
+ * 書き込みの時点で防ぐ。ここでは、何も書かない（一覧・最終の受信日時は、`register` で更新する）。
  */
-export async function manualEntryObservationPuts(
+export function manualEntryObservationPuts(
   db: Database,
   entryId: string,
   observations: readonly Observation[],
-): Promise<ObservationPuts> {
-  const writes = await registerObservations(db, observations);
+): ObservationPuts {
+  const plan = planObservations(observations);
   const operations: TransactItem[] = [];
   const guardedIndexes: number[] = [];
-  for (const item of writes.values()) {
+  const liveKeys: { pk: string; sk: string }[] = [];
+  for (const item of plan.writes.values()) {
     const live = item.d !== true;
     if (live) {
       guardedIndexes.push(operations.length);
+      liveKeys.push({ pk: String(item.pk), sk: String(item.sk) });
     }
     operations.push({
       Put: {
@@ -264,7 +290,14 @@ export async function manualEntryObservationPuts(
       },
     });
   }
-  return { operations, guardedIndexes };
+  return {
+    operations,
+    guardedIndexes,
+    liveKeys,
+    register: async () => {
+      await registerPlanned(db, plan);
+    },
+  };
 }
 
 export function createObservationRepository(

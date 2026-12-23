@@ -6,6 +6,7 @@
  * - 変更履歴: `AUDIT` / `{日時}#{変更ID}`。期間はキー条件、そのほかの絞り込みは、読んだ結果に適用する
  */
 
+import { randomUUID } from 'node:crypto';
 import { AuditLogEntrySchema } from '@smart-farm/shared/schemas/audit';
 import { ManualEntrySchema, type ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import {
@@ -92,22 +93,32 @@ export function createManualEntryRepository(db: Database): ManualEntryRepository
     async commitWrite(write) {
       const { entry } = write;
       const own = await saveOperations(entry);
-      const observations = await manualEntryObservationPuts(db, entry.entryId, write.observations);
+      const observations = manualEntryObservationPuts(db, entry.entryId, write.observations);
       const operations = [
         ...own,
         ...observations.operations,
         ...federationEnqueueOperations(db, write.federationItems),
       ];
+      // 拒否する書き込みでは、一覧・最終の受信日時の先行更新を行わない（先に、上限と一意キーを確認する）
       if (operations.length > TRANSACTION_LIMIT) {
         // 分割すると、原子性が崩れるため、拒否する（通常は、約 25 件に収まる）
         throw new RangeError(
           `手動入力の書き込みが、トランザクションの上限（${String(TRANSACTION_LIMIT)} 件）を超えています`,
         );
       }
+      for (const key of observations.liveKeys) {
+        const found = await getItem(db, db.tables.observations, key);
+        if (found !== undefined && found.d !== true && found.m !== entry.entryId) {
+          throw new ManualEntryKeyConflictError();
+        }
+      }
+      await observations.register();
       // 観測値の Put の位置は、入力の操作の後ろ
       const guarded = new Set(observations.guardedIndexes.map((index) => own.length + index));
       try {
-        await retryOnTransactionConflict(() => transactWrite(db, operations));
+        // 書き込みごとに 1 つのトークン（SDK の自動の再試行は、同じ入力を再送するため、応答だけが失われても二重に書かれない）。
+        // 競合の再試行（取り消された後の再実行）は、新しいトークンで行う
+        await retryOnTransactionConflict(() => transactWrite(db, operations, randomUUID()));
       } catch (error) {
         if (cancelledByConditionAt(error, guarded)) {
           throw new ManualEntryKeyConflictError();
