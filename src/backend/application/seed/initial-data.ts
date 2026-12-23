@@ -65,7 +65,12 @@ export const INITIAL_STATUS_CODES: readonly StatusCodeDefinition[] = [
   },
 ];
 
-/** ステータスコードの定義が1件もなければ、初期の定義を投入する。投入した件数を返す。 */
+/**
+ * ステータスコードの定義が1件もなければ、初期の定義を投入する。投入した件数を返す。
+ * 読み取りは 1 回で、定義が 1 件でもあれば（論理削除したものも数える）、何もしない。書き込みは、新しく作る環境の初回だけ。
+ * 初回の投入が途中で失敗した場合、残りは投入されない（ステータスコードの画面から登録する）。初期の定義は、既存の環境には追加しない。
+ * 同時に起動した複数のコンテナが投入しても、同じキーに同じ内容を書くだけで、害はない。
+ */
 export async function seedInitialStatusCodes(statusCodes: StatusCodeRepository): Promise<number> {
   const existing = await statusCodes.list({ includeDeleted: true });
   if (existing.length > 0) {
