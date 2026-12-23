@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { MESSAGES } from '../i18n/messages.ts';
+import { cycleFocusOnTab } from '../lib/focus-trap.ts';
 import { HelpHint, type HelpHintProps } from './help-hint.tsx';
 import { Icon } from './icon.tsx';
 
@@ -104,10 +105,6 @@ export interface ConfirmDialogProps {
   readonly onCancel: () => void;
 }
 
-/** ダイアログの中で、Tab で移動できる要素。 */
-const FOCUSABLE_SELECTOR =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
-
 /**
  * 取り消しにくい操作（削除など）の確認。キャンセルが先に選ばれる。
  * 対象の項目（`details`）と影響の説明（`notes`）を、任意で示せる。項目は、ラベルと値の並びで渡す
@@ -148,24 +145,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
       props.onCancel();
       return;
     }
-    if (event.key !== 'Tab') {
-      return;
-    }
-    const focusable = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [],
-    );
-    const first = focusable[0];
-    const last = focusable.at(-1);
-    if (first === undefined || last === undefined) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    cycleFocusOnTab(event, dialogRef.current);
   }
 
   return (
