@@ -3,6 +3,7 @@
  * 受け取った項目を記録し、E2E・結合テストで、連携の内容と保留・再送を検証できる。
  */
 
+import { abortedError } from '../../application/with-timeout.ts';
 import type { ClockPort } from '../../application/ports/clock-port.ts';
 import {
   FederationRejectedError,
@@ -24,13 +25,29 @@ export function createMockFederation(options: {
 }): MockFederation {
   const received: FederationItem[] = [];
   return {
-    async send(items) {
+    async send(items, sendOptions) {
+      const signal = sendOptions?.signal;
+      if (signal?.aborted === true) {
+        throw abortedError('農業情報基盤への送信');
+      }
       const fault = options.faults.get();
       if (fault.mode === 'DOWN') {
         throw new FederationUnavailableError('農業情報基盤が停止しています');
       }
       if (fault.mode === 'SLOW') {
-        await options.clock.sleep(fault.delayMs);
+        // 遅延の途中で中止されたら、待つのをやめる（時間切れのあとも、処理が続かない）
+        await Promise.race([
+          options.clock.sleep(fault.delayMs),
+          new Promise<never>((_resolve, reject) => {
+            signal?.addEventListener(
+              'abort',
+              () => {
+                reject(abortedError('農業情報基盤への送信'));
+              },
+              { once: true },
+            );
+          }),
+        ]);
       }
       if (fault.mode === 'REJECT') {
         throw new FederationRejectedError('農業情報基盤がデータを受け付けませんでした');

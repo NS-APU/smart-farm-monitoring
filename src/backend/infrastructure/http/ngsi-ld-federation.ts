@@ -30,6 +30,7 @@ import {
   type FederationPort,
 } from '../../application/ports/federation-port.ts';
 import type { EquipmentRepository } from '../../application/ports/repositories.ts';
+import { abortedError, OperationTimeoutError } from '../../application/with-timeout.ts';
 import { NgsiLdTransportError, type NgsiLdTransport } from './ngsi-ld-http-transport.ts';
 
 /** 1 回の要求に含めるエンティティの上限。 */
@@ -156,7 +157,8 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
   }
 
   return {
-    async send(items) {
+    async send(items, sendOptions) {
+      const signal = sendOptions?.signal;
       const connection = await readConnection();
       if (connection?.enabled !== true) {
         throw new FederationUnavailableError(NOT_CONFIGURED_MESSAGE);
@@ -193,8 +195,13 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
             headers,
             body: JSON.stringify(entities),
             ...(timeoutMs === undefined ? {} : { timeoutMs }),
+            signal,
           });
         } catch (error) {
+          // 中止（時間切れ）は、そのまま伝える（要求の結果として扱わない）
+          if (error instanceof OperationTimeoutError) {
+            throw error;
+          }
           if (
             error instanceof NgsiLdTransportError &&
             (error.reason === 'UNREACHABLE' ||
@@ -243,6 +250,10 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
 
       const failedItems = new Map<string, FederationItemFailure>();
       for (const [index, entities] of requests.entries()) {
+        // 中止されたら、残りの要求を送らない
+        if (signal?.aborted === true) {
+          throw abortedError('農業情報基盤への送信');
+        }
         const failure = await sendRequest(entities);
         if (failure === undefined) {
           continue;

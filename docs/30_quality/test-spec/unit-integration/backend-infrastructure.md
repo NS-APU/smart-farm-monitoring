@@ -726,6 +726,7 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-ssm-secret-018 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 参照名に、パスの接頭辞をつけて削除し、以降は未設定になる。キャッシュに残った値も、返さない |
 | U-ssm-secret-019 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 未設定の参照名の削除は、何もせず成功する（再実行できる） |
 | U-ssm-secret-020 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 削除に失敗したら、値を含まないメッセージで、使えない状態（SERVICE_UNAVAILABLE）にする。不正な参照名は、送らず拒否する |
+| U-ssm-secret-021 | 中止の信号 | 読み取りに渡した中止の信号を、パラメータストアへの要求（abortSignal）に引き継ぐ |
 
 ## `tests/unit/backend/infrastructure/store-and-logging-hardening.test.ts`
 

@@ -19,6 +19,7 @@ import {
   FileSourceFailure,
   type FileSourceFailureReason,
 } from '../../application/ports/file-source-port.ts';
+import { abortedError } from '../../application/with-timeout.ts';
 import { isBlockedConnectionHost, isBlockedIpAddress } from './address-guard.ts';
 
 /** 応答を待つ時間（ミリ秒）。 */
@@ -42,6 +43,8 @@ export interface HttpTarget {
   readonly allowPrivateAddresses?: boolean;
   readonly timeoutMs?: number;
   readonly resolver?: HostResolver;
+  /** 中止の信号。中止されたら、進行中の要求を破棄し、OperationTimeoutError で失敗する（時間切れのあとも、通信が続かないようにする）。 */
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface HttpResponseInfo {
@@ -153,11 +156,16 @@ function prepareGuards(target: HttpTarget): {
 /**
  * リクエストを 1 回送り、状態コード・ヘッダー（・本文）を返す。状態コードの良し悪しは、判定しない（呼び出し側が、reasonOfStatus で判定する）。
  * 失敗（接続できない・時間切れ・内部のアドレス・本文が大きすぎる）は、FileSourceFailure。
+ * `signal` が中止されたら、要求を破棄（`request.destroy()`）し、OperationTimeoutError で失敗する。
  */
 export async function sendHttpRequest(
   target: HttpTarget,
   options: RequestOptions,
 ): Promise<HttpResponseInfo> {
+  const { signal } = target;
+  if (signal?.aborted === true) {
+    throw abortedError('ファイルサーバーへの要求');
+  }
   const { hostname, lookup } = prepareGuards(target);
   const { connection } = target;
   const timeoutMs = target.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
@@ -171,10 +179,17 @@ export async function sendHttpRequest(
   return new Promise<HttpResponseInfo>((resolve, reject) => {
     const transport = connection.protocol === 'HTTPS' ? https : http;
     let settled = false;
+    const onAbort = (): void => {
+      finish(() => {
+        reject(abortedError('ファイルサーバーへの要求'));
+      });
+      request.destroy();
+    };
     const finish = (action: () => void): void => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
         action();
       }
     };
@@ -250,6 +265,7 @@ export async function sendHttpRequest(
       request.destroy();
     }, timeoutMs);
     request.on('error', fail);
+    signal?.addEventListener('abort', onAbort, { once: true });
     request.end();
   });
 }

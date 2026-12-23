@@ -411,6 +411,10 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-routing-file-source-038 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | ファイルパスのない設備・ロボットでもセンサーでもない設備は、接続せずに、NO_FILE_PATH |
 | U-routing-file-source-039 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 設備がない・削除済みの設備は、「設備がありません」で利用できない（理由つきの失敗ではない） |
 | U-routing-file-source-040 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 認証に失敗し、取り直しても値が同じなら、AUTH_FAILED（センサーも、その設備の接続・認証情報を使う） |
+| U-routing-file-source-041 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得に渡した中止の信号を、設備への要求に引き継ぐ |
+| U-routing-file-source-042 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する |
+| U-routing-file-source-043 | 中止の信号と、認証情報の取得の時間制限 | 認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない |
+| U-routing-file-source-044 | 中止の信号と、認証情報の取得の時間制限 | 呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する |
 
 ## `tests/unit/backend/application/scope-member-order.test.ts`
 
@@ -567,3 +571,21 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-user-service-010 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 2 人の管理者が、同時に、互いを一般ロールへ変更しても、どちらか一方だけが成功する（409） |
 | U-user-service-011 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 2 人の管理者が、同時に、互いを削除しても、どちらか一方だけが成功する（409） |
 | U-user-service-012 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 古い版を指定した更新は、409 で拒否し、記録を変えない |
+
+## `tests/unit/backend/application/with-timeout.test.ts`
+
+### 概要
+
+withTimeout の単体テスト。時間切れで、処理に渡した中止の信号を中止する（通信を破棄させるため）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-with-timeout-001 | withTimeout | 時間内に完了したら、値を返し、信号は中止しない |
+| U-with-timeout-002 | withTimeout | 時間切れで、OperationTimeoutError で失敗し、処理に渡した信号を中止する |
+| U-with-timeout-003 | withTimeout | 信号を受け取らない処理も、これまでどおり、使える |
+| U-with-timeout-004 | withTimeout | 時間制限なし（0 以下）は、時間切れにならず、信号も中止されない |
+| U-with-timeout-005 | withTimeout | 中止された処理が、あとから失敗しても、未処理の拒否にならない |

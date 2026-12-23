@@ -629,6 +629,72 @@ describe('外部通信のタイムアウト（V-042）', () => {
     expect(logs.items[0]?.errorMessage).toBe('ファイルサーバーに接続できませんでした');
   });
 
+  it('一覧の取得が時間切れになったら、その試行の通信の中止を、ポートに伝える（時間切れのあとも、通信が続かない）', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { service } = await build(
+      stubSource({
+        listFiles: (_sourceId, options) => {
+          signals.push(options?.signal);
+          return NEVER;
+        },
+      }),
+      { settings: { ioTimeoutMs: 20, maxAttempts: 2 } },
+    );
+
+    await service.runSource('robot');
+
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal?.aborted === true)).toBe(true);
+  });
+
+  it('一覧の取得の全体の上限（通信の時間 × 試行回数。再試行の待ちを含む）に達したら、再試行しない', async () => {
+    let listCalls = 0;
+    const { service } = await build(
+      stubSource({
+        listFiles: () => {
+          listCalls += 1;
+          return NEVER;
+        },
+      }),
+      // 全体の上限は 20 × 3 = 60 ミリ秒。1 回目のあと、再試行の待ち（固定した時計の上で 1 秒）で、上限を超える
+      { settings: { ioTimeoutMs: 20, maxAttempts: 3, retryBaseDelayMs: 1_000 } },
+    );
+
+    const summary = await service.runSource('robot');
+
+    expect(listCalls).toBe(1);
+    expect(summary).toMatchObject({ result: 'FAILURE' });
+  });
+
+  it('ジョブの期限が近いときは、1 回の通信の上限より短い、期限までの残りで、一覧の取得を打ち切り、再試行しない', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const holder: { clock?: ReturnType<typeof createControllableClock> } = {};
+    const { service, clock } = await build(
+      stubSource({
+        listFiles: (sourceId, options) => {
+          if (sourceId !== 'robot') {
+            return Promise.resolve([]);
+          }
+          signals.push(options?.signal);
+          // 実際に時間が過ぎたことを、固定した時計に反映する（打ち切りの時点で、期限を過ぎる）
+          options?.signal?.addEventListener('abort', () => {
+            holder.clock?.advance(100);
+          });
+          return NEVER;
+        },
+      }),
+      { settings: { ioTimeoutMs: 30_000, maxAttempts: 3, retryBaseDelayMs: 0 } },
+    );
+    holder.clock = clock;
+    const startedAt = Date.now();
+
+    await service.runDueSources({ deadline: { atMs: clock.now().getTime() + 50 } });
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+  });
+
   it('ファイルの読み取りが応答しない場合は、そのファイルを失敗として扱い、次のファイルを処理する', async () => {
     const { service, notifyIngestionFailure } = await build(
       stubSource({
@@ -683,7 +749,7 @@ describe('ファイルの大きさの上限（V-057）', () => {
 
     expect(summary).toMatchObject({ result: 'PARTIAL', filesProcessed: 2 });
     expect(readFile).toHaveBeenCalledTimes(1);
-    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json');
+    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json', { signal: expect.any(AbortSignal) });
     const input = notifyIngestionFailure.mock.calls[0]?.[0] as { reason: string };
     expect(input.reason).toBe('ファイルが大きすぎるため、読み込めませんでした');
   });

@@ -14,6 +14,7 @@ import {
   FileSourceFailure,
   FileSourceUnavailableError,
   type FileMeta,
+  type FileSourceCallOptions,
   type FileSourcePort,
 } from '../ports/file-source-port.ts';
 import type { EquipmentRepository } from '../ports/repositories.ts';
@@ -21,12 +22,18 @@ import type { SecretPort } from '../ports/secret-port.ts';
 import { buildAuthHeaders, fileServerEquipmentSecretReference } from './file-server-credentials.ts';
 import type { EquipmentConnections } from './equipment-connections.ts';
 import type { IngestionSettings } from './ingestion-settings.ts';
+import { abortedError, withTimeout } from '../with-timeout.ts';
+
+/** 認証情報（秘密情報）の取得の時間制限の既定（ミリ秒）。保管先が応答しないとき、通信の上限（HTTP の要求）に入る前で止まらないようにする。 */
+export const DEFAULT_SECRET_TIMEOUT_MS = 5_000;
 
 /** HTTP のリクエストの指定（接続先・ファイルのパス・認証のヘッダー）。 */
 export interface HttpFileRequest {
   readonly connection: HttpFileServerConnection;
   readonly path: string;
   readonly headers: Readonly<Record<string, string>>;
+  /** 中止の信号。中止されたら、実装は、進行中の要求を破棄し、`OperationTimeoutError` で失敗する（任意）。 */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /** HTTP のファイルのメタデータ。サーバーが示さない項目は、undefined。 */
@@ -54,6 +61,8 @@ export interface RoutingFileSourceDeps {
   readonly http: HttpFileClient;
   /** 取得するファイルの大きさの上限（バイト）。 */
   readonly maxFileBytes: number;
+  /** 認証情報の取得の時間制限（ミリ秒）。省略は、`DEFAULT_SECRET_TIMEOUT_MS`。0 以下は、制限なし。 */
+  readonly secretTimeoutMs?: number;
 }
 
 /** 更新日時を示さないサーバーのファイルの更新日時。「書き換えの直後」とみなされないよう、古い日時にする（D-08）。 */
@@ -105,6 +114,7 @@ function resolveConnection(
 
 export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSourcePort {
   const { ingestionSettings, equipmentConnections, equipment, secrets, http, maxFileBytes } = deps;
+  const secretTimeoutMs = deps.secretTimeoutMs ?? DEFAULT_SECRET_TIMEOUT_MS;
 
   /** 取り込み元の設定。取り込み元がなければ、利用できない旨の失敗にする。 */
   async function sourceOf(sourceId: string): Promise<HttpSource> {
@@ -141,11 +151,32 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
     }));
   }
 
-  /** 認証情報を読む。保管先の障害は、理由だけを伝える（内部の情報を、利用者に見せない）。 */
-  async function readSecret(reference: string, refresh: boolean): Promise<string | undefined> {
+  /**
+   * 認証情報を読む。時間制限（`secretTimeoutMs`）と、呼び出し元の中止の信号の両方で、打ち切る。
+   * 保管先の障害・時間切れは、理由だけを伝える（内部の情報を、利用者に見せない）。呼び出し元の中止は、時間切れの失敗にする。
+   */
+  async function readSecret(
+    reference: string,
+    refresh: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<string | undefined> {
+    const isAborted = (): boolean => signal?.aborted === true;
+    if (isAborted()) {
+      throw abortedError('認証情報の取得');
+    }
     try {
-      return await secrets.get(reference, refresh ? { refresh } : undefined);
+      return await withTimeout(
+        (own) => {
+          const combined = signal === undefined ? own : AbortSignal.any([signal, own]);
+          return secrets.get(reference, { ...(refresh ? { refresh } : {}), signal: combined });
+        },
+        secretTimeoutMs,
+        '認証情報の取得',
+      );
     } catch (cause) {
+      if (isAborted()) {
+        throw abortedError('認証情報の取得');
+      }
       throw new FileSourceFailure('CREDENTIALS_UNAVAILABLE', { cause });
     }
   }
@@ -157,19 +188,20 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
   async function withAuth<T>(
     target: ConnectedTarget,
     operation: (headers: Readonly<Record<string, string>>) => Promise<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     const { connection, secretReference } = target;
     if (connection.authMethod === 'NONE') {
       return operation({});
     }
-    const value = await readSecret(secretReference, false);
+    const value = await readSecret(secretReference, false, signal);
     try {
       return await operation(buildAuthHeaders(connection, value));
     } catch (error) {
       if (!(error instanceof FileSourceFailure) || error.reason !== 'AUTH_FAILED') {
         throw error;
       }
-      const fresh = await readSecret(secretReference, true);
+      const fresh = await readSecret(secretReference, true, signal);
       if (fresh === value) {
         throw error;
       }
@@ -177,18 +209,23 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
     }
   }
 
-  function probeTarget(target: ConnectedTarget): Promise<void> {
-    return withAuth(target, (headers) =>
-      http.probe({ connection: target.connection, path: target.path, headers }),
+  function probeTarget(target: ConnectedTarget, signal?: AbortSignal): Promise<void> {
+    return withAuth(
+      target,
+      (headers) =>
+        http.probe({ connection: target.connection, path: target.path, headers, signal }),
+      signal,
     );
   }
 
-  async function statTarget(target: Target): Promise<FileMeta> {
+  async function statTarget(target: Target, signal?: AbortSignal): Promise<FileMeta> {
     if (!isConnected(target)) {
       throw new FileSourceFailure('NOT_CONFIGURED');
     }
-    const stat = await withAuth(target, (headers) =>
-      http.stat({ connection: target.connection, path: target.path, headers }),
+    const stat = await withAuth(
+      target,
+      (headers) => http.stat({ connection: target.connection, path: target.path, headers, signal }),
+      signal,
     );
     return {
       fileId: target.path,
@@ -199,7 +236,7 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
   }
 
   return {
-    async testEquipment(equipmentId) {
+    async testEquipment(equipmentId, callOptions?: FileSourceCallOptions) {
       const found = (await equipment.list()).find((item) => item.equipmentId === equipmentId);
       if (found === undefined || found.isDeleted) {
         throw new FileSourceUnavailableError('設備がありません');
@@ -219,15 +256,20 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
       if (!isConnected(target)) {
         throw new FileSourceFailure('NOT_CONFIGURED');
       }
-      await probeTarget(target);
+      await probeTarget(target, callOptions?.signal);
     },
 
     async listFiles(sourceId, options) {
       const source = await sourceOf(sourceId);
       const files: FileMeta[] = [];
+      const signal = options?.signal;
       for (const target of await targetsOf(source, options?.paths)) {
+        // 中止されたら、残りの設備には、要求を送らない
+        if (signal?.aborted === true) {
+          throw abortedError('ファイルの一覧の取得');
+        }
         try {
-          files.push(await statTarget(target));
+          files.push(await statTarget(target, signal));
         } catch (error) {
           // まだ置かれていない（見つからない）ファイルは、一覧に含めない
           if (error instanceof FileSourceFailure && error.reason === 'NOT_FOUND') {
@@ -243,7 +285,7 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
       return sortFiles(files);
     },
 
-    async readFile(sourceId, fileId) {
+    async readFile(sourceId, fileId, callOptions?: FileSourceCallOptions) {
       const source = await sourceOf(sourceId);
       // 設備に設定されたファイルパスだけを取得する（任意のパスを、取得させない）。接続が解決できない設備も、見つからないものとして扱う
       const target = (await targetsOf(source)).find(
@@ -252,13 +294,18 @@ export function createRoutingFileSource(deps: RoutingFileSourceDeps): FileSource
       if (target === undefined || !isConnected(target)) {
         throw new FileSourceFailure('NOT_FOUND');
       }
-      return withAuth(target, (headers) =>
-        http.read({
-          connection: target.connection,
-          path: fileId,
-          headers,
-          maxBytes: maxFileBytes,
-        }),
+      const signal = callOptions?.signal;
+      return withAuth(
+        target,
+        (headers) =>
+          http.read({
+            connection: target.connection,
+            path: fileId,
+            headers,
+            maxBytes: maxFileBytes,
+            signal,
+          }),
+        signal,
       );
     },
   };

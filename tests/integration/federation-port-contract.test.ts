@@ -2,19 +2,21 @@
  * FederationPort の契約テスト（ADR-0004・ADR-0024）。
  * 既存のモックと、NGSI-LD のアダプタ（手元の模擬の基盤〔HTTP サーバー〕に送る）に、同じ契約を適用する。
  * 契約: 送信できる → 成功。停止している → FederationUnavailableError（保留）。受け付けない → FederationRejectedError（失敗）。
+ * 応答しない基盤への送信は、中止の信号（`signal`）で中止でき、OperationTimeoutError で失敗する（進行中の通信は破棄され、接続が残らない）。
  * テストは、模擬の基盤を使い、実際の接続先に依存しない。
  */
 
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OperationTimeoutError } from '../../src/backend/application/with-timeout.ts';
 import type { FederationConnection } from '../../src/backend/application/federation/federation-connection-store.ts';
 import {
   FederationRejectedError,
   FederationUnavailableError,
   type FederationPort,
 } from '../../src/backend/application/ports/federation-port.ts';
-import { createControllableClock } from '../../src/backend/infrastructure/local/clocks.ts';
+import { createSystemClock } from '../../src/backend/infrastructure/local/clocks.ts';
 import { createFaultController } from '../../src/backend/infrastructure/local/faults.ts';
 import { createMockFederation } from '../../src/backend/infrastructure/local/mock-federation.ts';
 import { createNgsiLdFederation } from '../../src/backend/infrastructure/http/ngsi-ld-federation.ts';
@@ -23,7 +25,7 @@ import type { FederationItem } from '../../src/shared/schemas/ingestion.ts';
 import { equipmentSet, observation, SENSOR_ID } from '../support/builders.ts';
 import { TEST_NOW } from '../support/test-context.ts';
 
-type Mode = 'UP' | 'DOWN' | 'REJECT';
+type Mode = 'UP' | 'DOWN' | 'REJECT' | 'HANG';
 
 /** 契約を確かめる対象（ポートと、模擬の基盤の状態の切り替え）。 */
 interface Harness {
@@ -31,6 +33,8 @@ interface Harness {
   setMode(mode: Mode): void;
   /** 基盤が受け取った内容があるか。 */
   receivedAny(): boolean;
+  /** 基盤との間に、開いたままの接続の数（模擬の基盤を持たないモックは、常に 0）。 */
+  openConnections(): number;
   close(): Promise<void>;
 }
 
@@ -56,13 +60,15 @@ function item(): FederationItem {
 
 function mockHarness(): Harness {
   const faults = createFaultController();
-  const mock = createMockFederation({ faults, clock: createControllableClock(TEST_NOW) });
+  const mock = createMockFederation({ faults, clock: createSystemClock() });
   return {
     port: mock,
     setMode: (mode) => {
-      faults.set({ mode });
+      // 応答しない基盤は、実際の時間で、長く遅れる基盤として再現する
+      faults.set(mode === 'HANG' ? { mode: 'SLOW', delayMs: 60_000 } : { mode });
     },
     receivedAny: () => mock.received().length > 0,
+    openConnections: () => 0,
     // eslint-disable-next-line @typescript-eslint/require-await
     close: async () => undefined,
   };
@@ -74,6 +80,9 @@ async function ngsiLdHarness(): Promise<Harness> {
   const server = http.createServer((request, response) => {
     request.resume();
     request.on('end', () => {
+      if (mode === 'HANG') {
+        return;
+      }
       if (mode === 'DOWN') {
         response.writeHead(503);
         response.end();
@@ -87,6 +96,13 @@ async function ngsiLdHarness(): Promise<Harness> {
       received += 1;
       response.writeHead(204);
       response.end();
+    });
+  });
+  let openConnections = 0;
+  server.on('connection', (socket) => {
+    openConnections += 1;
+    socket.on('close', () => {
+      openConnections -= 1;
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -107,6 +123,7 @@ async function ngsiLdHarness(): Promise<Harness> {
       mode = next;
     },
     receivedAny: () => received > 0,
+    openConnections: () => openConnections,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -159,5 +176,31 @@ describe.each([
     harness.setMode('UP');
 
     await expect(harness.port.send([item()])).resolves.toEqual({ failedItems: new Map() });
+  });
+
+  it('応答しない基盤への送信は、中止の信号で中止でき、OperationTimeoutError で失敗する（接続が残らない）', async () => {
+    const harness = await setup();
+    harness.setMode('HANG');
+    const controller = new AbortController();
+    setTimeout(() => {
+      controller.abort();
+    }, 50);
+
+    await expect(harness.port.send([item()], { signal: controller.signal })).rejects.toBeInstanceOf(
+      OperationTimeoutError,
+    );
+
+    await vi.waitFor(() => {
+      expect(harness.openConnections()).toBe(0);
+    });
+  });
+
+  it('すでに中止された信号では、基盤に送らず、OperationTimeoutError で失敗する', async () => {
+    const harness = await setup();
+
+    await expect(
+      harness.port.send([item()], { signal: AbortSignal.abort() }),
+    ).rejects.toBeInstanceOf(OperationTimeoutError);
+    expect(harness.receivedAny()).toBe(false);
   });
 });

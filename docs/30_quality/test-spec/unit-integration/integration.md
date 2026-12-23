@@ -1449,6 +1449,8 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | I-federation-port-contract-002 | FederationPort の契約: %s | 基盤が停止していれば、FederationUnavailableError（保留） |
 | I-federation-port-contract-003 | FederationPort の契約: %s | 基盤が受け付けなければ、FederationRejectedError（失敗） |
 | I-federation-port-contract-004 | FederationPort の契約: %s | 停止から復旧したら、再び送信できる |
+| I-federation-port-contract-005 | FederationPort の契約: %s | 応答しない基盤への送信は、中止の信号で中止でき、OperationTimeoutError で失敗する（接続が残らない） |
+| I-federation-port-contract-006 | FederationPort の契約: %s | すでに中止された信号では、基盤に送らず、OperationTimeoutError で失敗する |
 
 ## `tests/integration/federation-recovery.test.ts`
 
@@ -1529,7 +1531,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 
 ### 概要
 
-FileSourcePort の契約テストを、HTTP のファイルサーバー（手元の HTTP サーバー。設備ごとのファイルパス）に適用する（ADR-0023）。 取り込み元がない（未知の識別子）場合は、利用できない旨の失敗（FileSourceUnavailableError）になること。HTTP では、ファイルの識別子は、ファイルパス（`/` + 名前）。 設備（ロボット）ごとに 1 ファイル。ファイルを置くたびに、その名前のファイルパスを持つロボットを登録し、その設備の接続（手元の HTTP サーバー）を持たせる（ADR-0026）。
+FileSourcePort の契約テストを、HTTP のファイルサーバー（手元の HTTP サーバー。設備ごとのファイルパス）に適用する（ADR-0023）。 取り込み元がない（未知の識別子）場合は、利用できない旨の失敗（FileSourceUnavailableError）になること。HTTP では、ファイルの識別子は、ファイルパス（`/` + 名前）。 設備（ロボット）ごとに 1 ファイル。ファイルを置くたびに、その名前のファイルパスを持つロボットを登録し、その設備の接続（手元の HTTP サーバー）を持たせる（ADR-0026）。 応答しない接続先への呼び出し（接続テスト・一覧・読み取り）は、中止の信号で中止でき、OperationTimeoutError で失敗する（進行中の通信は破棄され、接続が残らない）。すでに中止された信号では、接続先に要求しない（共通の契約は `tests/support/file-source-contract.ts`）。
 
 ## `tests/integration/http-file-source.test.ts`
 
@@ -1731,6 +1733,9 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-037 | ジョブの時間の予算（期限） | 1 つの取り込み元の途中で期限に達したら、残りのファイルは処理せず、持ち越しとして記録する。処理したファイルの設備だけ、最終の実行を記録する |
 | I-ingestion-reliability-038 | ジョブの時間の予算（期限） | 取り込み元は、最後に取り込みを始めた日時が古い順に処理する（一度も取り込んでいない取り込み元が最優先） |
 | I-ingestion-reliability-039 | ジョブの時間の予算（期限） | 取り込み元の順序は、最後の開始が古い取り込み元が先（既定の順序のロボットより、センサーの開始が古ければ、センサーが先） |
+| I-ingestion-reliability-040 | 外部通信のタイムアウト | 一覧の取得が時間切れになったら、その試行の通信の中止を、ポートに伝える（時間切れのあとも、通信が続かない） |
+| I-ingestion-reliability-041 | 外部通信のタイムアウト | 一覧の取得の全体の上限（通信の時間 × 試行回数。再試行の待ちを含む）に達したら、再試行しない |
+| I-ingestion-reliability-042 | 外部通信のタイムアウト | ジョブの期限が近いときは、1 回の通信の上限より短い、期限までの残りで、一覧の取得を打ち切り、再試行しない |
 
 ## `tests/integration/ingestion-source-file.test.ts`
 
