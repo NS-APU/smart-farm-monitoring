@@ -420,6 +420,19 @@ function chunked<Value>(values: readonly Value[], size: number): Value[][] {
   return chunks;
 }
 
+/** 属性の並び順によらず、同じキーを、1 つにまとめる（最初のものを残す）。 */
+function uniqueKeys(keys: readonly Item[]): Item[] {
+  const seen = new Set<string>();
+  return keys.filter((key) => {
+    const identity = JSON.stringify(Object.entries(key).sort(([a], [b]) => (a < b ? -1 : 1)));
+    if (seen.has(identity)) {
+      return false;
+    }
+    seen.add(identity);
+    return true;
+  });
+}
+
 /** 重複を除いたキーで、まとめて読む（100 件ずつ。処理されなかった分は、再び読む）。 */
 export async function batchGetItems(
   db: Database,
@@ -428,7 +441,7 @@ export async function batchGetItems(
   options: { readonly consistent?: boolean } = {},
 ): Promise<Item[]> {
   const found: Item[] = [];
-  for (const chunk of chunked(keys, BATCH_GET_LIMIT)) {
+  for (const chunk of chunked(uniqueKeys(keys), BATCH_GET_LIMIT)) {
     let pending: Item[] = chunk;
     for (let attempt = 0; pending.length > 0; attempt += 1) {
       if (attempt >= MAX_UNPROCESSED_ATTEMPTS) {
@@ -482,7 +495,7 @@ export async function batchWriteItems(
   });
 }
 
-/** 並列数を制限して、値ごとに処理する（結果は、入力と同じ順）。 */
+/** 並列数を制限して、値ごとに処理する（結果は、入力と同じ順）。1 つが失敗したら、新しい項目は始めず、最初のエラーを投げる。 */
 export async function mapConcurrent<Value, Result>(
   values: readonly Value[],
   limit: number,
@@ -490,11 +503,17 @@ export async function mapConcurrent<Value, Result>(
 ): Promise<Result[]> {
   const results: Result[] = new Array<Result>(values.length);
   let next = 0;
+  let failed = false;
   async function worker(): Promise<void> {
-    while (next < values.length) {
+    while (!failed && next < values.length) {
       const index = next;
       next += 1;
-      results[index] = await action(values[index] as Value);
+      try {
+        results[index] = await action(values[index] as Value);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(limit, values.length) }, worker));
