@@ -14,6 +14,7 @@ import {
   IngestionRunRequestSchema,
 } from '@smart-farm/shared/schemas/ingestion';
 import type { ApiDeps } from './api-deps.ts';
+import { toOptionalDate } from './query-schemas.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
 import { parseInput, parseJsonBody, parseOptionalJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
@@ -103,8 +104,8 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       return c.json(
         await deps.ingestionAdminService.listLogs({
           ...query,
-          from: query.from === undefined ? undefined : new Date(query.from),
-          to: query.to === undefined ? undefined : new Date(query.to),
+          from: toOptionalDate(query.from),
+          to: toOptionalDate(query.to),
         }),
       );
     },
