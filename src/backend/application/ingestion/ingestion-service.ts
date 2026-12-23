@@ -135,11 +135,13 @@ function tallyErrorMessage(tally: Tally): string | undefined {
 }
 
 /**
- * 取り込みの実行結果。API の応答（IngestionRunResponse）と同じ形。
+ * 取り込みの実行結果。API の応答（IngestionRunResponse）と同じ形。ただし、結果は、サーバーが作る値だけ（応答の UNKNOWN は、画面の版ずれへの耐性）。
  * `deletedEquipmentCount`（削除済みの設備のレコードの数）は、ファイルの中に設備の識別子を持たなくなったため、数えない（常に 0。
  * 過去のログの表示のために、項目だけ残す）。
  */
-export type IngestionRunSummary = IngestionRunResponse;
+export type IngestionRunSummary = Omit<IngestionRunResponse, 'result'> & {
+  readonly result: IngestionLog['result'];
+};
 
 export interface ConnectionTestResult {
   readonly ok: boolean;
