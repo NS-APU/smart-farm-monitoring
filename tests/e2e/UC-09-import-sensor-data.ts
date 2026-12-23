@@ -92,11 +92,11 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
 
     await openObservations(page);
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row).toContainText('環境センサー1');
-      await expect(row).toContainText('自動取り込み');
-      await expect(row).toContainText('環境情報');
-      await expect(row.locator('.quality')).toHaveText('有効');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow).toContainText('環境センサー1');
+      await expect(observationRow).toContainText('自動取り込み');
+      await expect(observationRow).toContainText('環境情報');
+      await expect(observationRow.locator('.quality')).toHaveText('有効');
     }
     await expect(observationRows(page).filter({ hasText: '温度' }).first()).toContainText('22℃');
     await shot(page, testInfo, 'uc09-observations');
@@ -455,12 +455,12 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await openObservations(page);
 
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row.locator('.quality')).toHaveText('不正');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow.locator('.quality')).toHaveText('不正');
     }
   });
 
-  test('旧構造（センサーID sensorId + 記録の配列 records）のファイルは、読まない（形式違いとして失敗にし、保存しない）。設備は、ファイルのパスで決める', async ({
+  test('旧構造（センサーID sensorId + 記録の配列 records）のファイルは、読まない（形式違いとして失敗にし、保存しない）', async ({
     page,
     request,
   }) => {
@@ -541,8 +541,8 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await openAs(page, `/observations${itemListQuery()}`);
 
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row.locator('.quality')).toHaveText('遅延');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow.locator('.quality')).toHaveText('遅延');
     }
     await page.goto('/');
     await expect(
