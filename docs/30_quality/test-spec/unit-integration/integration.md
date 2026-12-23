@@ -2821,6 +2821,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 - `src/backend/application/ports/repositories.ts`（Repository のポート。設備・ステータスコード・判断基準・観測値・評価結果・通知・取り込み・連携・変更履歴・ユーザー・Web Push の購読・手動入力・設定の操作の契約）
 - `src/backend/infrastructure/local/local-repositories.ts`（ポートのローカル実装。`createLocalRepositories` が、`repositories` と `store` を返す）
 - `src/backend/infrastructure/local/local-store.ts`（コレクションの保持。メモリ、または、ファイルへの遅延書き込み。`load`・`flush`・`clear`・`collection`）
+- `src/backend/infrastructure/common/notification-rules.ts`・`ingestion-rules.ts`（通知・取り込みログの絞り込み・並べ替えの規則。ローカル実装と DynamoDB 実装が共有する。同時刻の順序は、通知 ID・ログ ID の降順で、両実装とも同じ）
 - 補助: `tests/support/builders.ts`（`equipmentSet`・`observation`・`ROBOT_ID`・`SENSOR_ID`。合成データ）。`tests/support/test-context.ts`・`viewpoint-fixtures.ts` は、このファイルでは使わない
 
 ### 概要
@@ -2831,6 +2832,10 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
   - `DynamoDB`: `createDynamoRepositoriesForTest`（`tests/support/dynamodb-test-database.ts`）。テストごとに、名前が重複しないテーブルの組を DynamoDB Local に作り、終了時に消す。DynamoDB Local は、`DYNAMODB_ENDPOINT`（起動済み）または `DYNAMODB_LOCAL_DIR`（jar から起動）で用意する。検証内容は、上の 2 つと共通（`Subject.flush` は何もしない）
 - 各テストは、その場で `create` して、新しい（空の）Repository で始める。時計・スタブは使わない。データは合成データ（`builders.ts`）と、テスト内で作る値。利用者は `USER = user-1`、`OTHER_USER = user-2`。
 - ID の展開: 1 つの契約テストが、2 つの ID になる。`メモリ` が I-repository-contract-001〜038、`ファイル永続化` が 039〜076（同じ順。`メモリ` の ID に 38 を足した ID）。下の表は、1 行に 2 つの ID（メモリ／ファイル永続化）を並べ、検証内容は共通。
+- 同時刻の順序（上の表の ID 展開の対象外。ID は、各実装で、コードの順に付く）: 次の 3 件を契約テストに加えた。
+  - 通知 > 同時刻の通知の順序: 作成日時が同じ通知は、通知 ID の降順に並ぶ（追加の順に依らない）
+  - 通知 > 同時刻の通知の順序: 重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない）
+  - 取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない）
 - 契約テストの中では、`Subject.flush`（ファイルへの書き込み）は呼ばない。ファイル永続化の実装でも、検証するのは、Repository の API の振る舞い。ファイルへの保存・読み込みは、後半の `ファイル永続化` のテスト（I-repository-contract-077〜082）が検証する。
 - 後半の `describe('ファイル永続化')`（I-repository-contract-077〜082）は、`describe.each` の外にある、ローカルのファイル永続化（`local-store.ts`）だけのテスト（実装ごとの展開は無い）。
 

@@ -82,7 +82,7 @@ describe('compareNotificationsNewestFirst', () => {
 
 describe('latestNotification', () => {
   it('候補がなければ undefined', () => {
-    expect(latestNotification([])).toBeUndefined();
+    expect(latestNotification<Notification>([])).toBeUndefined();
   });
 
   it('最も新しい 1 件を返す。同じ作成日時は、通知 ID が大きい方（並びの順に依らない）', () => {
