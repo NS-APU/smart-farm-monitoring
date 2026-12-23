@@ -48,6 +48,19 @@ export type UserId = z.infer<typeof UserIdSchema>;
 export const NotificationIdSchema = z.string().min(1).max(100).brand<'NotificationId'>();
 export type NotificationId = z.infer<typeof NotificationIdSchema>;
 
+/** 応答の列挙値のうち、画面が知らない値（版ずれ）を表す値。ラベルは「不明」。 */
+export const UNKNOWN_VALUE = 'UNKNOWN';
+export type UnknownValue = typeof UNKNOWN_VALUE;
+
+/**
+ * 応答専用の、未知の値を許す列挙。画面の知らない値は UNKNOWN として読み、応答全体の解析を失敗させない。
+ * 要求の検証・保存する記録のスキーマには使わない（不正な値が黙って通るため）。型は、既知の値 | 'UNKNOWN'。
+ */
+export function tolerantEnum<const T extends readonly [string, ...string[]]>(values: T) {
+  const withUnknown: readonly [...T, UnknownValue] = [...values, UNKNOWN_VALUE];
+  return z.enum(withUnknown).catch(UNKNOWN_VALUE);
+}
+
 export const ViewpointIdSchema = z.enum(VIEWPOINT_IDS);
 export const EvaluationStatusSchema = z.enum(EVALUATION_STATUSES);
 export const UnknownReasonSchema = z.enum(UNKNOWN_REASONS);

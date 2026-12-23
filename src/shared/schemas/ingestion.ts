@@ -7,7 +7,7 @@ import {
   INGESTION_INTERVAL_MINUTES_OPTIONS,
   type FederationStatus,
 } from '../constants/status.ts';
-import { EquipmentIdSchema, IsoDateTimeSchema } from './common.ts';
+import { EquipmentIdSchema, IsoDateTimeSchema, tolerantEnum } from './common.ts';
 
 export const INGESTION_SOURCE_KINDS = ['ROBOT', 'SENSOR'] as const;
 
@@ -203,8 +203,14 @@ export const FacilityIngestionLogSchema = z.object({
 });
 export type FacilityIngestionLog = z.infer<typeof FacilityIngestionLogSchema>;
 
+/** ハウスごとの取り込みの記録の、応答の 1 件（結果は、画面の知らない値を UNKNOWN として読む）。 */
+export const FacilityIngestionLogResponseSchema = FacilityIngestionLogSchema.extend({
+  result: tolerantEnum(['SUCCESS', 'FAILURE']),
+});
+export type FacilityIngestionLogResponse = z.infer<typeof FacilityIngestionLogResponseSchema>;
+
 export const FacilityIngestionLogListResponseSchema = z.object({
-  items: z.array(FacilityIngestionLogSchema),
+  items: z.array(FacilityIngestionLogResponseSchema),
   nextCursor: z.string().nullable(),
 });
 export type FacilityIngestionLogListResponse = z.infer<
@@ -314,7 +320,8 @@ export const EquipmentIngestionStatusSchema = z.object({
   /** 設備の認証情報の状態（接続が未設定、または、認証方式が「なし」なら、不要）。値は含めない。 */
   credentials: IngestionCredentialStatusSchema.default({ state: 'NOT_REQUIRED' }),
   lastStartedAt: IsoDateTimeSchema.nullable(),
-  lastResult: z.enum(INGESTION_RESULTS).nullable(),
+  /** 画面の知らない結果は UNKNOWN（応答専用。版ずれへの耐性）。 */
+  lastResult: tolerantEnum(INGESTION_RESULTS).nullable(),
   /** 最後に成功（SUCCESS）した実行の終了日時。 */
   lastSuccessAt: IsoDateTimeSchema.nullable(),
   /** 最後に新しいデータ（1 件以上の記録）を取り込んだ実行の終了日時。 */
@@ -400,7 +407,8 @@ export type IngestionRunRequest = z.infer<typeof IngestionRunRequestSchema>;
 
 export const IngestionRunResponseSchema = z.object({
   sourceId: z.string(),
-  result: z.enum(INGESTION_RESULTS),
+  /** 画面の知らない結果は UNKNOWN（応答専用。版ずれへの耐性）。 */
+  result: tolerantEnum(INGESTION_RESULTS),
   filesProcessed: z.number().int().nonnegative(),
   recordCount: z.number().int().nonnegative(),
   rejectedCount: z.number().int().nonnegative(),
@@ -410,8 +418,20 @@ export const IngestionRunResponseSchema = z.object({
 });
 export type IngestionRunResponse = z.infer<typeof IngestionRunResponseSchema>;
 
+/**
+ * 取り込みのログの、応答の 1 件。結果の列挙は、画面の知らない値を UNKNOWN として読む（版ずれへの耐性）。
+ * 保存する記録（IngestionLogSchema）は、閉じた列挙のまま。
+ */
+export const IngestionLogResponseSchema = IngestionLogSchema.extend({
+  result: tolerantEnum(INGESTION_RESULTS),
+  facilities: z
+    .array(FacilityIngestionSchema.extend({ result: tolerantEnum(['SUCCESS', 'FAILURE']) }))
+    .optional(),
+});
+export type IngestionLogResponse = z.infer<typeof IngestionLogResponseSchema>;
+
 export const IngestionLogListResponseSchema = z.object({
-  items: z.array(IngestionLogSchema),
+  items: z.array(IngestionLogResponseSchema),
   nextCursor: z.string().nullable(),
 });
 export type IngestionLogListResponse = z.infer<typeof IngestionLogListResponseSchema>;
@@ -440,8 +460,14 @@ export const FacilityFederationLogSchema = z.object({
 });
 export type FacilityFederationLog = z.infer<typeof FacilityFederationLogSchema>;
 
+/** ハウスごとの連携の記録の、応答の 1 件（結果は、画面の知らない値を UNKNOWN として読む）。 */
+export const FacilityFederationLogResponseSchema = FacilityFederationLogSchema.extend({
+  result: tolerantEnum(FEDERATION_RESULTS),
+});
+export type FacilityFederationLogResponse = z.infer<typeof FacilityFederationLogResponseSchema>;
+
 export const FacilityFederationLogListResponseSchema = z.object({
-  items: z.array(FacilityFederationLogSchema),
+  items: z.array(FacilityFederationLogResponseSchema),
   nextCursor: z.string().nullable(),
 });
 export type FacilityFederationLogListResponse = z.infer<
@@ -451,8 +477,14 @@ export type FacilityFederationLogListResponse = z.infer<
 const QueueCountSchema = z.number().int().nonnegative();
 
 /** 連携の状況: 結果の記録（新しい順）と、連携キューの状態ごとの件数。 */
+/** 連携のログの、応答の 1 件（結果は、画面の知らない値を UNKNOWN として読む）。 */
+export const FederationLogResponseSchema = FederationLogSchema.extend({
+  result: tolerantEnum(FEDERATION_RESULTS),
+});
+export type FederationLogResponse = z.infer<typeof FederationLogResponseSchema>;
+
 export const FederationLogListResponseSchema = z.object({
-  items: z.array(FederationLogSchema),
+  items: z.array(FederationLogResponseSchema),
   nextCursor: z.string().nullable(),
   queue: z.object({
     PENDING: QueueCountSchema,
