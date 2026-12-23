@@ -370,7 +370,7 @@ test.describe('シナリオ: 異常の検知 → 通知 → 確認 → 復旧 �
     await saveEntry(b.page);
     await expect(b.page.getByTestId('entry-result')).toContainText('保存しました');
 
-    // ダッシュボード（UC-01）: 状態が改善している（長期の平均が下がり、環境適応性は、注意または正常）
+    // ダッシュボード（UC-01）: 状態が改善している（長期の平均が下がり、環境適応性は、正常）
     await b.page.goto('/');
     await expect(
       b.page.getByTestId('period-environmentalAdaptability').locator('.status-badge'),
