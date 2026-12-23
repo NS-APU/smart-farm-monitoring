@@ -904,3 +904,18 @@ Web Push の実配信（NotifierPort の実装。ADR-0019 の D-36・D-38）の�
 | U-web-push-notifier-015 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | 鍵を持たない購読には、本文なしで送る |
 | U-web-push-notifier-016 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 〈…〉 は、購読が無効（SUBSCRIPTION_GONE） |
 | U-web-push-notifier-017 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 503・例外・秘密鍵の未設定は、配信の失敗（NotificationDeliveryError）。メッセージに、宛先・鍵を含めない |
+
+## `tests/unit/backend/infrastructure/web-push-timeout-order.test.ts`
+
+### 概要
+
+Web Push の時間切れの順序の単体テスト。 web-push ライブラリは中止の信号（AbortSignal）を受けないため、進行中の通信は、ライブラリの時間切れが止める。 外側の時間切れが先に来て、通信が残らないよう、ライブラリの時間切れが短いことを確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-web-push-timeout-order-001 | Web Push の時間切れの順序 | ライブラリの時間切れ（送信 1 回）は、配信全体の時間切れ（通知サービスの ioTimeoutMs）より短い |
+
