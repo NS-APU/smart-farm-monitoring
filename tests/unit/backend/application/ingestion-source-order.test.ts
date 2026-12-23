@@ -7,11 +7,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
-import {
-  orderByOldestStart,
-  runConnectionTest,
-  singleEquipmentScope,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { runConnectionTest } from '../../../../src/backend/application/ingestion/connection-test.ts';
+import { singleEquipmentScope } from '../../../../src/backend/application/ingestion/equipment-scope.ts';
+import { orderByOldestStart } from '../../../../src/backend/application/ingestion/source-order.ts';
 import { FileSourceFailure } from '../../../../src/backend/application/ports/file-source-port.ts';
 
 const ROBOT: IngestionSource = { sourceId: 'robot', kind: 'ROBOT', profileId: 'robot-json' };

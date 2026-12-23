@@ -448,6 +448,29 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
 | U-ingestion-settings-007 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 未知の識別子は、そのまま（読み替えない） |
 
+## `tests/unit/backend/application/ingestion-source-order.test.ts`
+
+### 概要
+
+取り込み元の実行順（`application/ingestion/source-order.ts`）・設備指定の対象の検査（`equipment-scope.ts`）・接続テスト（`connection-test.ts`）の単体テスト。 取り込み元は、最後の開始が古い順（未取得の設備を持つものが最優先、自動取り込みの対象がないものは最後）に並べる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-source-order-001 | orderByOldestStart: 取り込み元の実行順 | 最後の開始が古い取り込み元を先にする |
+| U-ingestion-source-order-002 | orderByOldestStart: 取り込み元の実行順 | 一度も開始していない設備を持つ取り込み元が、最優先。同じなら、元の順 |
+| U-ingestion-source-order-003 | orderByOldestStart: 取り込み元の実行順 | 自動取り込みの対象の設備（ファイルのパスあり）を持たない取り込み元は、最後にする |
+| U-ingestion-source-order-004 | orderByOldestStart: 取り込み元の実行順 | 読み出しに失敗したときは、並べ替えず、元の順を返す |
+| U-ingestion-source-order-005 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と同じ種別で、ファイルのパスがある設備は、その設備だけの集合にする |
+| U-ingestion-source-order-006 | singleEquipmentScope: 設備を指定した取り込みの対象 | 設備がない・削除済みなら、NOT_FOUND |
+| U-ingestion-source-order-007 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と違う種別・ファイルのパスなしは、入力の誤り |
+| U-ingestion-source-order-008 | runConnectionTest: 接続テスト | 成功したら、接続できたと返す |
+| U-ingestion-source-order-009 | runConnectionTest: 接続テスト | 理由が分かる失敗は、理由を示す。それ以外の失敗は、理由なし |
+| U-ingestion-source-order-010 | runConnectionTest: 接続テスト | 時間切れも、失敗として返す（内部の文言は載せない） |
+
 ## `tests/unit/backend/application/ingestion-stop-detector.test.ts`
 
 ### 概要
