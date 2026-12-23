@@ -3292,68 +3292,13 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-131 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
 | I-repository-contract-132 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
 | I-repository-contract-133 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
-| I-repository-contract-117 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
-| I-repository-contract-118 | Repository の契約（$name） > 通知 | 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと |
-| I-repository-contract-119 | Repository の契約（$name） > 通知 | 未読の件数は、利用者ごとに数える |
-| I-repository-contract-120 | Repository の契約（$name） > 通知 | 存在しない通知を既読にすると false を返す |
-| I-repository-contract-121 | Repository の契約（$name） > 通知 | 一括で既読にでき、絞り込みの範囲のみ既読にする |
-| I-repository-contract-122 | Repository の契約（$name） > 通知 | 一括既読は、until 以前（ちょうどを含む）に作成された通知だけを既読にする。範囲の未読の件数と一致する |
-| I-repository-contract-123 | Repository の契約（$name） > 通知 | 範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる |
-| I-repository-contract-124 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: 指定したハウスの通知だけ（ハウスなしの通知は含めない）。空の指定は何も返さない。指定なしは全部 |
-| I-repository-contract-125 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: ページ分割（1 件ずつ）でも、範囲外の通知を飛ばして、範囲内の通知を、漏れなく返す |
-| I-repository-contract-126 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 未読の件数: ハウスごとのカウンターの合計。指定なしは、全体。既読にすると、そのハウスの分が減る。ほかの利用者は、変わらない |
-| I-repository-contract-127 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 範囲の未読の件数・一括既読: 指定したハウスの通知だけ（件数と、既読にした件数が一致する）。ほかのハウス・ハウスなしは、未読のまま |
-| I-repository-contract-128 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う |
-| I-repository-contract-129 | Repository の契約（$name） > 通知 | 同じ重複抑制のキーの、最新の通知を取得できる |
-| I-repository-contract-130 | Repository の契約（$name） > 通知 | 通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える |
-| I-repository-contract-131 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・評価の種類・作成日時を、古い順に返す |
-| I-repository-contract-132 | Repository の契約（$name） > 通知 | 配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す |
-| I-repository-contract-133 | Repository の契約（$name） | 取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる |
-| I-repository-contract-134 | Repository の契約（$name） | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる |
-| I-repository-contract-135 | Repository の契約（$name） | 取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる |
-| I-repository-contract-136 | Repository の契約（$name） | 取り込み: 取り込み元の最終の開始日時を、記録・取得できる。古い日時で戻さない。ログの追加では、変わらない |
-| I-repository-contract-137 | Repository の契約（$name） | 取り込み: 設備ごとの最終の実行（開始・終了・結果・最後の成功・最後にデータが取れた日時）を、上書きで 1 件ずつ記録・取得できる。新しい実行だけで更新し、空の指定は何もしない |
-| I-repository-contract-138 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
-| I-repository-contract-139 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウス別の一覧は、ページで続きを取れ、同じログの複数のハウスを、取りこぼさない |
-| I-repository-contract-140 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: 全体のログ（管理者向け）は、ハウスごとの内訳を含めて、そのまま返す |
-| I-repository-contract-141 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 連携ログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
-| I-repository-contract-142 | Repository の契約（$name） | 連携キュー: 次の試行の日時が来た、送信済みでない項目を、積んだ順に返す |
-| I-repository-contract-143 | Repository の契約（$name） | 連携キュー: 期限切れの項目は、送信の対象にも、戻す対象にも含めず、状態ごとの件数に数える |
-| I-repository-contract-144 | Repository の契約（$name） | 連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象） |
-| I-repository-contract-145 | Repository の契約（$name） | 連携ログ: 新しい順に一覧できる |
-| I-repository-contract-146 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
-| I-repository-contract-147 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
-| I-repository-contract-148 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
 | I-repository-contract-149 | Repository の契約（$name） | ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない |
 | I-repository-contract-150 | Repository の契約（$name） | ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない） |
 | I-repository-contract-151 | Repository の契約（$name） | ユーザー: recordLogin は、版（version）を変えない。直後の版つきの更新は、読んだ版のまま成功する |
-| I-repository-contract-152 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
-| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
-| I-repository-contract-154 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
-| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
-| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
-| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
-| I-repository-contract-158 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
-| I-repository-contract-159 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
-| I-repository-contract-160 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
-| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
-| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
-| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
-| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
-| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
-| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
-| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
-| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
-| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
-| I-repository-contract-170 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
-| I-repository-contract-171 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
-| I-repository-contract-172 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
 | I-repository-contract-173 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
 | I-repository-contract-174 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
 | I-repository-contract-175 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
 | I-repository-contract-176 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
-| I-repository-contract-177 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
-| I-repository-contract-178 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
 | I-repository-contract-179 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
 | I-repository-contract-180 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
 | I-repository-contract-181 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
