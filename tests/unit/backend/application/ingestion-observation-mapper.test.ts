@@ -9,7 +9,7 @@ import type {
   FormatProfile,
   ParsedFile,
 } from '../../../../src/backend/application/ports/format-profile.ts';
-import { toObservations } from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { toObservations } from '../../../../src/backend/application/ingestion/observation-mapper.ts';
 
 const EQUIPMENT = toEquipmentId('E-1');
 const OBSERVED_AT = '2026-01-01T12:00:00.000Z';

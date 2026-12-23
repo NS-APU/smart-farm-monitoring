@@ -9,10 +9,8 @@ import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
 import type { Logger } from '../../../../src/backend/application/ports/logger-port.ts';
 import type { NotificationService } from '../../../../src/backend/application/notification/notification-service.ts';
-import {
-  createFailureNotifier,
-  createStopDetector,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { createFailureNotifier } from '../../../../src/backend/application/ingestion/ingestion-failure-notifier.ts';
+import { createStopDetector } from '../../../../src/backend/application/ingestion/ingestion-stop-detector.ts';
 
 const NOW = new Date('2026-01-01T12:00:00.000Z');
 const MINUTE = 60_000;

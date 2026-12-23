@@ -7,10 +7,9 @@
 
 import { createHash } from 'node:crypto';
 import { findItemDefinition } from '@smart-farm/shared/constants/items';
-import { MIN_STALE_THRESHOLD_MINUTES } from '@smart-farm/shared/constants/status';
 import { AppError, validationError } from '@smart-farm/shared/errors';
 import { toEquipmentId, type EquipmentId } from '@smart-farm/shared/schemas/common';
-import { staleThresholdMinutesOf, type Equipment } from '@smart-farm/shared/schemas/equipment';
+import { type Equipment } from '@smart-farm/shared/schemas/equipment';
 import type {
   FacilityIngestion,
   IngestionLog,
@@ -20,13 +19,8 @@ import type {
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { SourceFileInspection } from '@smart-farm/shared/schemas/ingestion';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { MS_PER_MINUTE } from '@smart-farm/shared/time';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import {
-  classifyValue,
-  isRejectedQuality,
-  isUsableQuality,
-} from '../../domain/observation-quality.ts';
+import { isRejectedQuality, isUsableQuality } from '../../domain/observation-quality.ts';
 import {
   equipmentIdOfIngestionFailureKey,
   ingestionFailureKey,
@@ -42,7 +36,6 @@ import {
   tallyOutcomes,
   type EquipmentIndex,
   type FileOutcome,
-  type RejectionCounts,
   type RejectionKind,
   type Tally,
 } from '../../domain/ingestion/outcome-tally.ts';
@@ -73,18 +66,11 @@ import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
 import { isAutoIngestionTarget } from './auto-target.ts';
 import { dueScopeOf } from './due-scope.ts';
 import { equipmentFailureReason, failuresByEquipment } from './equipment-failures.ts';
-import { sourceDisplayName, type IngestionSettings } from './ingestion-settings.ts';
+import { createFailureNotifier } from './ingestion-failure-notifier.ts';
+import { type IngestionSettings } from './ingestion-settings.ts';
+import { createStopDetector } from './ingestion-stop-detector.ts';
+import { toObservations } from './observation-mapper.ts';
 import { recordUnregisteredStatusCodes } from './unregistered-status-codes.ts';
-
-/** 通知に載せる設備の名前の数（それを超えた分は、「ほか N 件」）。 */
-const STOPPED_NAMES_SHOWN = 3;
-
-/** 止まった設備の名前（先頭の 3 つ。残りは「ほか N 件」）。 */
-function stoppedEquipmentNames(stopped: readonly Equipment[]): string {
-  const shown = stopped.slice(0, STOPPED_NAMES_SHOWN).map((item) => `「${item.name}」`);
-  const rest = stopped.length - shown.length;
-  return rest > 0 ? `${shown.join('')}ほか ${String(rest)} 件` : shown.join('');
-}
 
 /**
  * 取り込みの実行結果。API の応答（IngestionRunResponse）と同じ形。ただし、結果は、サーバーが作る値だけ（応答の UNKNOWN は、画面の版ずれへの耐性）。
@@ -190,262 +176,6 @@ const MAX_CONSECUTIVE_DEFERRALS = 2;
 
 function hashContent(content: string): string {
   return createHash('sha256').update(content).digest('hex');
-}
-
-/** パース結果を、観測値に変換する（副作用なし）。`rules` は、品質判定の基準（settings の 2 つの値）。 */
-export function toObservations(
-  profile: FormatProfile,
-  fileId: string,
-  content: string,
-  equipmentId: EquipmentId | undefined,
-  statusCodes: StatusCodeMap,
-  receivedAt: Date,
-  rules: Pick<AppSettings['ingestion'], 'lateAfterMinutes' | 'futureToleranceMinutes'>,
-): {
-  observations: Observation[];
-  rejectedCount: number;
-  unlinkedRejected: number;
-  itemRejected: Map<EquipmentId, number>;
-  missingFields: readonly string[];
-  unlinkedReasons: RejectionCounts;
-  unknownItemCount: number;
-} {
-  const parsed = profile.parse(content);
-  const missingFields = parsed.missingFields ?? [];
-  const unlinkedReasons = new Map<RejectionKind, number>();
-  countRejection(unlinkedReasons, 'UNREADABLE_TIMESTAMP', parsed.rejectedCount);
-  let unknownItemCount = 0;
-  const observations: Observation[] = [];
-  let rejectedCount = parsed.rejectedCount;
-  let unlinkedRejected = parsed.rejectedCount;
-  const itemRejected = new Map<EquipmentId, number>();
-  const { record } = parsed;
-  if (record !== undefined) {
-    const observedAtMs = Date.parse(record.observedAt);
-    if (equipmentId === undefined || Number.isNaN(observedAtMs)) {
-      rejectedCount += 1;
-      unlinkedRejected += 1;
-      countRejection(
-        unlinkedReasons,
-        equipmentId === undefined ? 'UNLINKED' : 'UNREADABLE_TIMESTAMP',
-      );
-      return {
-        observations,
-        rejectedCount,
-        unlinkedRejected,
-        itemRejected,
-        missingFields,
-        unlinkedReasons,
-        unknownItemCount,
-      };
-    }
-    const observedAt = new Date(observedAtMs);
-    for (const [itemKey, rawValue] of Object.entries(record.fields)) {
-      const item = findItemDefinition(itemKey);
-      if (item === undefined) {
-        rejectedCount += 1;
-        itemRejected.set(equipmentId, (itemRejected.get(equipmentId) ?? 0) + 1);
-        unknownItemCount += 1;
-        continue;
-      }
-      const verdict = classifyValue(itemKey, rawValue, {
-        observedAt,
-        receivedAt,
-        lateAfterMinutes: rules.lateAfterMinutes,
-        futureToleranceMinutes: rules.futureToleranceMinutes,
-        statusCodes,
-      });
-      if (isRejectedQuality(verdict.quality)) {
-        rejectedCount += 1;
-      }
-      const keepsRawValue = typeof rawValue === 'number' || typeof rawValue === 'string';
-      observations.push({
-        equipmentId,
-        category: item.category,
-        itemKey,
-        observedAt: observedAt.toISOString(),
-        value: verdict.quality !== 'MISSING' && keepsRawValue ? rawValue : null,
-        source: 'AUTO_IMPORT',
-        quality: verdict.quality,
-        receivedAt: receivedAt.toISOString(),
-        sourceFileId: fileId,
-        formatProfileVersion: profile.versionLabel,
-        isDeleted: false,
-      });
-    }
-  }
-  return {
-    observations,
-    rejectedCount,
-    unlinkedRejected,
-    itemRejected,
-    missingFields,
-    unlinkedReasons,
-    unknownItemCount,
-  };
-}
-
-export interface FailureNotifier {
-  readonly notifyFailureSafely: (
-    source: IngestionSource,
-    reason: string,
-    failureKeys: readonly string[],
-    equipmentIds?: readonly EquipmentId[],
-  ) => Promise<void>;
-  readonly clearRecoveredFailuresSafely: (
-    source: IngestionSource,
-    activeKeys: ReadonlySet<string>,
-    covers: (key: string) => boolean,
-    situation?: 'FAILURE' | 'STOPPED',
-  ) => Promise<void>;
-}
-
-/** 取り込みの失敗の通知と、回復した項目の消去（どちらも、失敗を取り込みの結果に影響させない）。 */
-export function createFailureNotifier(deps: {
-  readonly notifications: NotificationService;
-  readonly logger: Logger;
-}): FailureNotifier {
-  const { notifications, logger } = deps;
-
-  /**
-   * 取り込み失敗を通知する。通知の失敗は、取り込みの結果に影響させない（ログに残す）。
-   * `failureKeys` は、いま失敗している項目（同じ項目が続く間は、再通知しない。D-38）。
-   * `equipmentIds` は、失敗した設備（通知に持たせ、画面が、ハウス・設備の名称を示す）。取り込み元全体の失敗は、取得の対象だった設備。
-   */
-  async function notifyFailureSafely(
-    source: IngestionSource,
-    reason: string,
-    failureKeys: readonly string[],
-    equipmentIds: readonly EquipmentId[] = [],
-  ): Promise<void> {
-    try {
-      await notifications.notifyIngestionFailure({
-        sourceId: source.sourceId,
-        sourceName: sourceDisplayName(source.sourceId),
-        reason,
-        failureKeys,
-        equipmentIds,
-      });
-    } catch (error) {
-      logger.error('取り込み失敗の通知に失敗しました', {
-        sourceId: source.sourceId,
-        ...errorLogFields(error),
-      });
-    }
-  }
-
-  /** 回復した失敗の項目を、記録から消す（回復のあとの失敗を、新しい出来事として通知するため）。失敗は、取り込みの結果に影響させない。 */
-  async function clearRecoveredFailuresSafely(
-    source: IngestionSource,
-    activeKeys: ReadonlySet<string>,
-    covers: (key: string) => boolean,
-    situation: 'FAILURE' | 'STOPPED' = 'FAILURE',
-  ): Promise<void> {
-    try {
-      await notifications.clearRecoveredIngestionFailures({
-        sourceId: source.sourceId,
-        situation,
-        activeKeys,
-        covers,
-      });
-    } catch (error) {
-      logger.error('回復した取り込み失敗の記録の更新に失敗しました', {
-        sourceId: source.sourceId,
-        ...errorLogFields(error),
-      });
-    }
-  }
-
-  return { notifyFailureSafely, clearRecoveredFailuresSafely };
-}
-
-export interface StopDetectorDeps {
-  readonly repositories: Pick<Repositories, 'equipment' | 'observations'>;
-  readonly ingestionSettings: IngestionSettings;
-  readonly notifications: NotificationService;
-  readonly settings: Pick<
-    AppSettings['ingestion'],
-    'stopNotificationEnabled' | 'stopAfterIntervals'
-  >;
-  readonly failureNotifier: FailureNotifier;
-  readonly logger: Logger;
-}
-
-export function createStopDetector(
-  deps: StopDetectorDeps,
-): (now: Date, equipmentRead?: Promise<Equipment[]>) => Promise<void> {
-  const { repositories, ingestionSettings, notifications, settings, failureNotifier, logger } =
-    deps;
-
-  /**
-   * 新しいデータが届かなくなった設備を、「データ取得の停止」として通知する（V-018。無音の停止の検知）。
-   * 取り込みは、ファイルが0件でも成功になるため、設備ごとの基準（その設備の取得間隔 × 基準の倍数、最低 3 分。
-   * ADR-0016 の D-12）を超えて、新しいデータ（自動取り込みの受信）がない設備を、停止とみなす。一度もデータを取り込んでいない
-   * 設備（未取得）は、対象外。通知は、取り込み元ごとに 1 件で、止まった設備の名前をまとめる（重複の抑制は、取り込み元ごと）。
-   * 暫定仕様（ADR-0016 の D-12、ADR-0019 の D-38）。環境変数 INGESTION_STOP_NOTIFICATION_ENABLED で、無効にできる。
-   * `equipmentRead` は、取り込みの判定で、すでに読み始めた設備の一覧（読めなかった失敗は、取り込みの失敗として、伝え済み）。
-   */
-  async function notifyStoppedSources(
-    now: Date,
-    equipmentRead?: Promise<Equipment[]>,
-  ): Promise<void> {
-    if (!settings.stopNotificationEnabled) {
-      return;
-    }
-    let equipment: Equipment[];
-    try {
-      equipment = await (equipmentRead ?? repositories.equipment.list());
-    } catch (error) {
-      if (equipmentRead === undefined) {
-        throw error;
-      }
-      return;
-    }
-    // 自動取り込みの対象でない設備（取得先がない・自動取り込みが無効。手動のみの運用）は、対象にしない
-    const targets = equipment.filter((item) => !item.isDeleted && isAutoIngestionTarget(item));
-    const receivedAt = await repositories.observations.receivedAtByEquipment(
-      targets.map((item) => item.equipmentId),
-      { autoImportOnly: true },
-    );
-    for (const source of await ingestionSettings.listSources()) {
-      const stopped = targets
-        .filter((item) => {
-          const received = receivedAt.get(item.equipmentId);
-          const thresholdMinutes = staleThresholdMinutesOf(item, settings.stopAfterIntervals);
-          return (
-            item.equipmentType === source.kind &&
-            received !== undefined &&
-            thresholdMinutes !== undefined &&
-            now.getTime() - received.getTime() > thresholdMinutes * MS_PER_MINUTE
-          );
-        })
-        .sort((left, right) => left.equipmentId.localeCompare(right.equipmentId));
-      // 停止している設備の項目。いま停止していない設備の項目は、回復（新しいデータが届いた）とみなして消す（D-38）
-      const activeKeys = new Set(
-        stopped.map((item) => ingestionFailureKey.stoppedEquipment(item.equipmentId)),
-      );
-      if (stopped.length > 0) {
-        try {
-          await notifications.notifyIngestionFailure({
-            sourceId: source.sourceId,
-            sourceName: sourceDisplayName(source.sourceId),
-            reason: `${stoppedEquipmentNames(stopped)}で、設備ごとの基準（取得間隔 × ${String(settings.stopAfterIntervals)}、最低 ${String(MIN_STALE_THRESHOLD_MINUTES)} 分）を超えて、新しいデータが届いていません。ロボット・センサーとファイルの出力を確認してください`,
-            situation: 'STOPPED',
-            failureKeys: [...activeKeys],
-            equipmentIds: stopped.map((item) => item.equipmentId),
-          });
-        } catch (error) {
-          logger.error('データ取得の停止の通知に失敗しました', {
-            sourceId: source.sourceId,
-            ...errorLogFields(error),
-          });
-        }
-      }
-      await failureNotifier.clearRecoveredFailuresSafely(source, activeKeys, () => true, 'STOPPED');
-    }
-  }
-
-  return notifyStoppedSources;
 }
 
 export function createIngestionService(deps: IngestionServiceDeps): IngestionService {
