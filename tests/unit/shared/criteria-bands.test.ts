@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { judgeByCriterion } from '../../../src/backend/domain/evaluation/grading.ts';
-import { criterionBands, criterionStatusAt } from '../../../src/shared/criteria-text.ts';
+import { criterionBands, criterionStatusAt } from '../../../src/shared/criteria-bands.ts';
 import type { JudgedStatus } from '../../../src/shared/constants/status.ts';
 import type { Criterion } from '../../../src/shared/schemas/criteria.ts';
 
@@ -32,7 +32,7 @@ const NEG = Number.NEGATIVE_INFINITY;
 const POS = Number.POSITIVE_INFINITY;
 
 /** [判断基準, 値, 期待するステータス]（閾値の「ちょうど」・直前・直後、±無限大）。 */
-const FINITE_CASES: ReadonlyArray<readonly [string, Criterion, number, JudgedStatus]> = [
+const FINITE_CASES: readonly (readonly [string, Criterion, number, JudgedStatus])[] = [
   ['上限型', upper, NEG, 'NORMAL'],
   ['上限型', upper, 4.999, 'NORMAL'],
   ['上限型', upper, 5, 'CAUTION'],
@@ -70,7 +70,7 @@ describe('判定の境界（以上・未満）', () => {
     expect(judgeByCriterion(criterion, value)).toBe(expected);
   });
 
-  it.each(FINITE_CASES.filter(([, , value]) => value !== POS))(
+  it.each(FINITE_CASES)(
     '%s: 値 %j の帯のステータスは、判定と一致する',
     (_name, criterion, value, expected) => {
       expect(criterionStatusAt(criterionBands(criterion), value)).toBe(expected);
