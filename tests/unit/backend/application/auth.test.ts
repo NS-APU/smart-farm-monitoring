@@ -117,8 +117,12 @@ describe('認証サービス', () => {
   });
 
   it('ログアウトを、認証のポートへ伝える', async () => {
-    await service.logout('a');
+    auth.verifyAccessToken.mockClear();
+
+    await service.logout('a', toUserId('user-1'));
 
     expect(auth.logout).toHaveBeenCalledWith('a');
+    // 認証は、リクエストの入口で済んでいる。ここで、トークンを、もう一度検証しない
+    expect(auth.verifyAccessToken).not.toHaveBeenCalled();
   });
 });

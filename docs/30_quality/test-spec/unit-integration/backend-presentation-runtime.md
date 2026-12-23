@@ -75,7 +75,7 @@ UC-13（ログイン・ログアウト。ログインの試行回数の制限）
 
 ### 対象のコード
 
-- `src/backend/presentation/request-helpers.ts`（リクエストの読み取りの補助のうち、接続元のキー `clientKeyOf`、パスの通知 ID `notificationIdOf`）
+- `src/backend/presentation/request-helpers.ts`（リクエストの読み取りの補助のうち、接続元のキー `clientKeyOf`、パスの通知 ID `notificationIdOf`、閲覧範囲 `scopeOfRequest`）
 
 ### 概要
 
@@ -95,6 +95,8 @@ UC-13（接続元のキー。ログインの試行回数の制限）、UC-05（�
 | U-request-helpers-002 | 接続元のキー | 接続元を取得できなければ、ユーザー ID 単位のキーにする |
 | U-request-helpers-003 | パスの通知 ID | 正しい通知 ID は、そのまま返す |
 | U-request-helpers-004 | パスの通知 ID | 長すぎる通知 ID は、入力の検証エラーにする |
+| U-request-helpers-005 | リクエストの閲覧範囲 | 同じリクエストの中では、閲覧範囲を 1 回だけ求めて、使い回す |
+| U-request-helpers-006 | リクエストの閲覧範囲 | リクエストをまたいでは、使い回さない（割り当ての変更を、次のリクエストから反映する） |
 
 ## `tests/unit/backend/runtime/config.test.ts`
 

@@ -254,6 +254,19 @@ describe('Cognito の実装（トークン・更新・ログアウト）', () =>
     );
   });
 
+  it('トークンの検証が、Cognito の呼び出し制限に当たったら、再試行できる SERVICE_UNAVAILABLE にする', async () => {
+    const { fake, identity } = await seeded();
+    const session = await identity.auth.login(
+      { userId: USER.userId, password: USER.password },
+      'client-a',
+    );
+    fake.failNext('GetUserCommand', cognitoError('TooManyRequestsException'));
+
+    await expect(identity.auth.verifyAccessToken(session.accessToken)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   it('形式が不正なトークン（InvalidParameterException）は、無効として、null にする', async () => {
     const { fake, identity } = await seeded();
     fake.failNext('GetUserCommand', cognitoError('InvalidParameterException'));

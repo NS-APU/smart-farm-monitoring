@@ -74,8 +74,19 @@ export function scopeOfRequest(
   c: Context<AppEnv>,
   deps: Pick<ApiDeps, 'facilityScope'>,
 ): Promise<EquipmentScope> {
-  return deps.facilityScope.scopeOf(c.get('user'));
+  // 同じリクエストの中だけ使い回す（認証は、リクエストごとに新しい利用者のオブジェクトを返す）。
+  // リクエストをまたいでは使い回さないため、割り当て・権限の変更は、次のリクエストから反映される
+  const user = c.get('user');
+  const cached = SCOPE_OF_REQUEST.get(user);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const scope = deps.facilityScope.scopeOf(user);
+  SCOPE_OF_REQUEST.set(user, scope);
+  return scope;
 }
+
+const SCOPE_OF_REQUEST = new WeakMap<object, Promise<EquipmentScope>>();
 
 /**
  * 設備の指定がなければ、閲覧できる最初のハウスを対象にする（ヘッダーで選択中の設備がない場合）。

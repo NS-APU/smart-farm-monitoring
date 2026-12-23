@@ -231,18 +231,19 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-cognito-identity-010 | Cognito の実装（ログイン） | 追加の認証（チャレンジ）が必要な応答は、ログインさせない |
 | U-cognito-identity-011 | Cognito の実装（ログイン） | 有効期間の指定がない応答でも、セッションを作る（期限は、発行の時刻） |
 | U-cognito-identity-012 | Cognito の実装（トークン・更新・ログアウト） | トークンの検証で、想定外の Cognito のエラーは、そのまま投げる |
-| U-cognito-identity-013 | Cognito の実装（トークン・更新・ログアウト） | 形式が不正なトークン（InvalidParameterException）は、無効として、null にする |
-| U-cognito-identity-014 | Cognito の実装（トークン・更新・ログアウト） | ユーザー名が、ユーザーIDの形式でないトークンは、無効 |
-| U-cognito-identity-015 | Cognito の実装（トークン・更新・ログアウト） | 更新で、想定外の Cognito のエラーは、そのまま投げる。応答に、アクセストークンがなければ、拒否する |
-| U-cognito-identity-016 | Cognito の実装（トークン・更新・ログアウト） | 更新の応答に、新しいリフレッシュトークンがあれば、それを使う（回転する設定にしたとき） |
-| U-cognito-identity-017 | Cognito の実装（トークン・更新・ログアウト） | ログアウトで、想定外の Cognito のエラーは、そのまま投げる |
-| U-cognito-identity-018 | Cognito の実装（トークン・更新・ログアウト） | セッションの失効で、想定外の Cognito のエラーは、そのまま投げる |
-| U-cognito-identity-019 | Cognito の実装（資格情報） | Cognito のパスワードの条件を満たさなければ、入力不正（VALIDATION_ERROR）にし、作ったユーザーを戻す |
-| U-cognito-identity-020 | Cognito の実装（資格情報） | パスワードの設定に失敗し、戻す操作にも失敗しても、元のエラーを返す |
-| U-cognito-identity-021 | Cognito の実装（資格情報） | 記録のないまま残っているユーザー（同じユーザー名）は、引き継ぎ、古いセッションを失効する |
-| U-cognito-identity-022 | Cognito の実装（資格情報） | ユーザーの作成の想定外のエラーは、そのまま投げる |
-| U-cognito-identity-023 | Cognito の実装（資格情報） | パスワードの再設定: 記録はあるのに Cognito にいないユーザーは、作り直す。想定外のエラーは、そのまま投げる |
-| U-cognito-identity-024 | Cognito の実装（資格情報） | 削除: Cognito にいなければ、何もしない。想定外のエラーは、そのまま投げる |
+| U-cognito-identity-013 | Cognito の実装（トークン・更新・ログアウト） | トークンの検証が、Cognito の呼び出し制限に当たったら、再試行できる SERVICE_UNAVAILABLE にする |
+| U-cognito-identity-014 | Cognito の実装（トークン・更新・ログアウト） | 形式が不正なトークン（InvalidParameterException）は、無効として、null にする |
+| U-cognito-identity-015 | Cognito の実装（トークン・更新・ログアウト） | ユーザー名が、ユーザーIDの形式でないトークンは、無効 |
+| U-cognito-identity-016 | Cognito の実装（トークン・更新・ログアウト） | 更新で、想定外の Cognito のエラーは、そのまま投げる。応答に、アクセストークンがなければ、拒否する |
+| U-cognito-identity-017 | Cognito の実装（トークン・更新・ログアウト） | 更新の応答に、新しいリフレッシュトークンがあれば、それを使う（回転する設定にしたとき） |
+| U-cognito-identity-018 | Cognito の実装（トークン・更新・ログアウト） | ログアウトで、想定外の Cognito のエラーは、そのまま投げる |
+| U-cognito-identity-019 | Cognito の実装（トークン・更新・ログアウト） | セッションの失効で、想定外の Cognito のエラーは、そのまま投げる |
+| U-cognito-identity-020 | Cognito の実装（資格情報） | Cognito のパスワードの条件を満たさなければ、入力不正（VALIDATION_ERROR）にし、作ったユーザーを戻す |
+| U-cognito-identity-021 | Cognito の実装（資格情報） | パスワードの設定に失敗し、戻す操作にも失敗しても、元のエラーを返す |
+| U-cognito-identity-022 | Cognito の実装（資格情報） | 記録のないまま残っているユーザー（同じユーザー名）は、引き継ぎ、古いセッションを失効する |
+| U-cognito-identity-023 | Cognito の実装（資格情報） | ユーザーの作成の想定外のエラーは、そのまま投げる |
+| U-cognito-identity-024 | Cognito の実装（資格情報） | パスワードの再設定: 記録はあるのに Cognito にいないユーザーは、作り直す。想定外のエラーは、そのまま投げる |
+| U-cognito-identity-025 | Cognito の実装（資格情報） | 削除: Cognito にいなければ、何もしない。想定外のエラーは、そのまま投げる |
 
 ## `tests/unit/backend/infrastructure/data-backup.test.ts`
 
