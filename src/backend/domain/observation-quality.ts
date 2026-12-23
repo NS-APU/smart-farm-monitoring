@@ -13,6 +13,7 @@ import {
   findItemDefinition,
   isValidItemValue,
 } from '@smart-farm/shared/constants/items';
+import { FUTURE_TOLERANCE_MINUTES } from '@smart-farm/shared/constants/limits';
 import type { ObservationQuality } from '@smart-farm/shared/constants/status';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
 import { MS_PER_MINUTE } from '@smart-farm/shared/time';
@@ -21,7 +22,7 @@ import { MS_PER_MINUTE } from '@smart-farm/shared/time';
 export const DEFAULT_LATE_AFTER_MINUTES = 60;
 
 /** 計測日時が、受信より何分先まで「未来」としないか（時計のずれの許容。取り込みの既定。設定で変えられる。D-13）。 */
-export const DEFAULT_FUTURE_TOLERANCE_MINUTES = 5;
+export const DEFAULT_FUTURE_TOLERANCE_MINUTES = FUTURE_TOLERANCE_MINUTES;
 
 /** 評価に使う品質（正常と遅延）。 */
 export function isUsableQuality(quality: ObservationQuality): boolean {
