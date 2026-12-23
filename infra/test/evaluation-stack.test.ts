@@ -883,6 +883,27 @@ describe('評価環境のスタック: ジョブを EventBridge から Lambda �
     }
   });
 
+  it('ジョブの Lambda の Errors・Throttles のアラームを、各 1 件作る（通知の行動は付けない）', () => {
+    const { template } = plainStack();
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    for (const metricName of ['Errors', 'Throttles']) {
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        Namespace: 'AWS/Lambda',
+        MetricName: metricName,
+        Statistic: 'Sum',
+        Period: 300,
+        Threshold: 1,
+        EvaluationPeriods: 1,
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        TreatMissingData: 'notBreaching',
+        Dimensions: [
+          { Name: 'FunctionName', Value: { Ref: Match.stringLikeRegexp('^JobFunction') } },
+        ],
+        AlarmActions: Match.absent(),
+      });
+    }
+  });
+
   it('ジョブの Lambda の関数名を出力する（動作の確認で、ログを探すため）', () => {
     const { template } = plainStack();
     template.hasOutput('JobFunctionName', {});

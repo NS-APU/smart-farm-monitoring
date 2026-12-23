@@ -19,6 +19,7 @@
 import { join } from 'node:path';
 import { ArnFormat, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { type ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
+import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { type IUserPool, type IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { type ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { Rule, RuleTargetInput, Schedule } from 'aws-cdk-lib/aws-events';
@@ -400,6 +401,30 @@ export class EvaluationStack extends Stack {
             maxEventAge: Duration.minutes(1),
           }),
         ],
+      });
+    }
+
+    // ジョブの Lambda の失敗（Errors）と、起動の拒否（Throttles）のアラーム（各 1 件）。通知（SNS）は付けない（コンソールで状態を見る）。
+    // 5 分の合計が 1 以上で ALARM。データのない期間（ジョブが動かない・失敗がない）は、正常として扱う
+    for (const [id, metric, description] of [
+      [
+        'JobErrorsAlarm',
+        jobFunction.metricErrors({ period: Duration.minutes(5) }),
+        'ジョブの Lambda が、失敗した（例外・時間切れ）',
+      ],
+      [
+        'JobThrottlesAlarm',
+        jobFunction.metricThrottles({ period: Duration.minutes(5) }),
+        'ジョブの Lambda が、同時実行の上限で、起動を拒否された',
+      ],
+    ] as const) {
+      new Alarm(this, id, {
+        metric,
+        threshold: 1,
+        evaluationPeriods: 1,
+        comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+        alarmDescription: description,
       });
     }
 
