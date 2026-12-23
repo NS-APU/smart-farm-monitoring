@@ -227,7 +227,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 
 ### 対象のコード
 
-- `src/backend/domain/evaluation/grading.ts`（`judgeByCriterion`: 指標1つの値を判断基準（上限型 UPPER・下限型 LOWER・範囲型 RANGE）で正常・注意・異常に判定する。`worstJudgedStatus`: 判定のうち最も悪いものを返す。`combineHorizonStatuses`: 短期と長期のステータスから観点の最終ステータスを決める）
+- `src/backend/domain/evaluation/grading.ts`（`judgeByCriterion`: 指標1つの値を判断基準（上限型 UPPER・下限型 LOWER・範囲型 RANGE）で正常・注意・異常に判定する（境界は shared の `criteria-bands.ts` の帯から導く。境界の表のテストは shared.md の `criteria-bands.test.ts`）。`worstJudgedStatus`: 判定のうち最も悪いものを返す。`combineHorizonStatuses`: 短期と長期のステータスから観点の最終ステータスを決める）
 - `src/backend/domain/evaluation/numbers.ts`（`divideOrNull`・`percentOrNull`・`roundTo`・`normalizeMetric`。分母 0 のとき null、小数第6位への丸め）
 - 補助: `src/shared/schemas/criteria.ts`（`Criterion` 型）
 

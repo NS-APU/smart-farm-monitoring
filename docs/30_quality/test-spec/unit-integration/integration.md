@@ -45,7 +45,7 @@ API の堅牢化の結合テスト。
 
 ### 対象のコード
 
-- `src/backend/presentation/create-app.ts`（Hono アプリの組み立て。共通ミドルウェア・ルートの登録。ルート表のすべてにハンドラがなければ、組み立て時にエラー）
+- `src/backend/presentation/create-app.ts`（Hono アプリの組み立て。共通ミドルウェア・ルートの登録。ルート表のすべてにハンドラがなければ、またルート表にないハンドラがあれば、組み立て時にエラー）
 - `src/backend/presentation/route-table.ts`（`/api/v1` のルート一覧 ROUTE_TABLE。ルートごとの認可の要件 PUBLIC / LOGIN / 権限、対応する UC を宣言）
 - `src/backend/presentation/middleware.ts`・`errors.ts`（リクエスト識別子・キャッシュ禁止ヘッダー・認証・認可・共通エラー形式）
 - `src/backend/presentation/handlers.ts`・`dev-routes.ts`（各ルートのハンドラ。開発用 API `/dev/*`）
@@ -263,6 +263,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
+| I-api-130 | 開発用 API（ローカル・テストのみ） | ルート表にないハンドラがあれば、組み立て時にエラーにする |
 
 ## `tests/integration/application-services.test.ts`
 
@@ -2084,6 +2085,12 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-manual-
 | I-management-manual-entry-create-027 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 手動入力のコードは、評価に使われる（異常のコードを入力すると、ステータスの観点が「異常」になる） |
 | I-management-manual-entry-create-028 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 満足度は、9観点が揃わないと保存できない（一部の観点だけの入力は 400。何も保存しない） |
 
+#### 変更履歴の内容（追加分）
+
+| ID | テスト名 | 検証内容（前提・操作・期待結果） |
+| -- | -- | -- |
+| I-management-manual-entry-create-029 | 登録の変更履歴に、操作・対象・入力者と、登録後の内容を記録する（登録前は持たない） | 前提: `withEquipment`。操作: 既定の入力（note「履歴の確認」）を `POST /manual-entries` し、`GET /audit-logs?operation=CREATE`。期待結果: 1 件。targetType=manual-entry・targetId=応答の entryId・actor=test-user。after が entryId・equipmentId=ROBOT-T1・note=履歴の確認を含む。before は持たない。 |
+
 ## `tests/integration/management-manual-entry-manage.test.ts`
 
 ### 対象のコード
@@ -2274,6 +2281,14 @@ UC-12（設備管理）。根拠: ファイル先頭のコメントと describe 
 | I-management-equipment-021 | 存在しない・削除済みの設備の削除は 404                                                     | 前提: `withEquipment`、SENSOR-T1 を `DELETE` 済み。操作: 削除済みの SENSOR-T1 の `DELETE`、存在しない NONE-1 の `DELETE`。期待結果: どちらも 404。                                                                                                                                                                                                                                                                                                                                                       |
 | I-management-equipment-022 | 評価が失敗しても、設備の保存は成功する                                                     | 前提: `createTestContext`。`evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。操作: NEW_FACILITY を `POST /equipment`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                |
 
+#### 変更履歴の内容（追加分）
+
+| ID | テスト名 | 検証内容（前提・操作・期待結果） |
+| -- | -- | -- |
+| I-management-equipment-023 | 登録の変更履歴に、操作・対象・変更者と、登録後の内容（登録前は持たない）を記録する | 前提: `createTestContext`。操作: `NEW_FACILITY` を `POST /equipment` し、`GET /audit-logs?targetType=equipment`。期待結果: 1 件。operation=CREATE・targetType=equipment・targetId=HOUSE-N1・actor=test-user。after が equipmentId=HOUSE-N1・equipmentType=FACILITY・name=新しいハウス・isDeleted=false。before は持たない。 |
+| I-management-equipment-024 | 変更の変更履歴に、変更前・変更後の内容を記録する | 前提: `withEquipment`。操作: `PUT /equipment/ROBOT-T1`（name=改名したロボット）し、`GET /audit-logs?targetType=equipment`。期待結果: 1 件。operation=UPDATE・targetId=ROBOT-T1・actor=test-user。before が name=テストロボット、after が name=改名したロボット（どちらも isDeleted=false）。 |
+| I-management-equipment-025 | 削除の変更履歴は、削除する設備ごとに、削除前の内容を記録する（削除後の内容は持たない） | 前提: `withEquipment`。操作: `DELETE /equipment/HOUSE-T1` し、`GET /audit-logs?operation=DELETE&direction=asc`。期待結果: 3 件が、HOUSE-T1・ROBOT-T1・SENSOR-T1 の順（targetType=equipment・actor=test-user）。before は各設備の内容（isDeleted=false）。after は持たない。 |
+
 ## `tests/integration/management-status-code.test.ts`
 
 ### 対象のコード
@@ -2395,6 +2410,12 @@ UC-19（判断基準の編集）。根拠: ファイル先頭のコメントと 
 | I-management-criteria-024 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻す操作も、同じ扱い: If-Match がなければ 428、一致しなければ 409、一致すれば成功 |
 | I-management-criteria-025 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
 | I-management-criteria-026 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
+
+#### 変更履歴の内容（追加分）
+
+| ID | テスト名 | 検証内容（前提・操作・期待結果） |
+| -- | -- | -- |
+| I-management-criteria-027 | 変更履歴に、変更前・変更後の内容（版・変更者を含む）と、既定値へ戻した記録を残す | 前提: `withEquipment`。操作: 環境適応性の判断基準を更新（normalUpper=28）し、既定値へ戻して、`GET /audit-logs?targetType=criteria&direction=asc`。期待結果: 2 件とも operation=UPDATE・targetId=environmentalAdaptability・actor=test-user。1 件目は before が isDefault=true・version=DEFAULT、after が isDefault=false・version=CUSTOM-1・updatedBy=test-user。2 件目は before が isDefault=false・version=CUSTOM-1、after が isDefault=true・version=DEFAULT。 |
 
 ## `tests/integration/management-users.test.ts`
 
@@ -2539,6 +2560,12 @@ UC-15・UC-16（取り込み・ログ）。根拠: ファイル先頭のコメ�
 | I-management-ingestion-settings-029 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 結果で絞り込める（成功／失敗）。期間（日時。両端を含む）でも、絞り込める。組み合わせられる |
 | I-management-ingestion-settings-030 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 登録のない設備は、空の一覧（設備に結びつかないログも含めない）。条件が不正なら、400 |
 | I-management-ingestion-settings-031 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 取り込みに、設備ごとの最終の実行（開始・結果・最後の成功・最後にデータが取れた日時）を含める。一度も実行していない設備は、なし |
+
+#### 変更履歴の内容（追加分）
+
+| ID | テスト名 | 検証内容（前提・操作・期待結果） |
+| -- | -- | -- |
+| I-management-ingestion-settings-032 | 設備ごとの取り込みの設定の変更履歴に、変更前・変更後の内容を記録する | 前提: `withEquipment`。操作: `PUT /ingestion/equipment/ROBOT-T1/settings`（sourceFilePath=/robots/changed.json・intervalMinutes=30・autoIngestEnabled=false）し、`GET /audit-logs?targetType=equipment`。期待結果: 1 件。operation=UPDATE・targetId=ROBOT-T1・actor=test-user。before が equipmentId=ROBOT-T1・name=テストロボット、after が sourceFilePath・intervalMinutes=30・autoIngestEnabled=false を含む。 |
 
 ## `tests/integration/management-push-subscription.test.ts`
 

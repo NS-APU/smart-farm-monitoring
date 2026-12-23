@@ -110,6 +110,32 @@ describe('判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id
     expect(audit.items[0]?.after).toMatchObject({ isDefault: true });
   });
 
+  it('変更履歴に、変更前・変更後の内容（版・変更者を含む）と、既定値へ戻した記録を残す', async () => {
+    const context = await withEquipment();
+    await put(context, { criteria: environment({ normalUpper: 28 }) });
+    await reset(context);
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?targetType=criteria&direction=asc')).json(),
+    );
+
+    expect(audit.items).toHaveLength(2);
+    expect(audit.items[0]).toMatchObject({
+      operation: 'UPDATE',
+      targetId: 'environmentalAdaptability',
+      actor: 'test-user',
+      before: { isDefault: true, version: 'DEFAULT' },
+      after: { isDefault: false, version: 'CUSTOM-1', updatedBy: 'test-user' },
+    });
+    expect(audit.items[1]).toMatchObject({
+      operation: 'UPDATE',
+      targetId: 'environmentalAdaptability',
+      actor: 'test-user',
+      before: { isDefault: false, version: 'CUSTOM-1' },
+      after: { isDefault: true, version: 'DEFAULT' },
+    });
+  });
+
   it.each([
     ['範囲型の大小関係が逆転', environment({ normalLower: 30 }), 'criteria.0.thresholds'],
     [

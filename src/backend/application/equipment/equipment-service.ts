@@ -24,6 +24,7 @@ import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { byCreation } from '../../domain/equipment-order.ts';
 import { equipmentFederationPayload } from '../../domain/federation-payload.ts';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import type { FederationService } from '../federation/federation-service.ts';
 import type { EquipmentConnections } from '../ingestion/equipment-connections.ts';
@@ -85,6 +86,7 @@ export interface EquipmentServiceDeps {
 
 export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentService {
   const { equipment: repository, audit, evaluation, evaluationOnWrite, clock, logger } = deps;
+  const auditLog = createAuditRecorder(audit, EQUIPMENT_TARGET_TYPE);
   const settingsRepository = deps.settings;
 
   /** 設備の名前・ID を、連携キューに積む（D-35）。削除のときは、積まない（基盤のデータは、削除しない。D-28）。 */
@@ -198,13 +200,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         createdAt: clock.now().toISOString(),
       };
       await repository.save(created);
-      await audit.record({
-        operation: 'CREATE',
-        targetType: EQUIPMENT_TARGET_TYPE,
-        targetId: created.equipmentId,
-        actor,
-        after: created,
-      });
+      await auditLog.created(created.equipmentId, actor, created);
       await enqueueFederation(created);
       return { ...created, evaluation: await reevaluate() };
     },
@@ -261,14 +257,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         createdAt: before.createdAt,
       };
       await repository.save(updated);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: EQUIPMENT_TARGET_TYPE,
-        targetId: equipmentId,
-        actor,
-        before,
-        after: updated,
-      });
+      await auditLog.updated(equipmentId, actor, before, updated);
       // 名称・ハウスが変わったときだけ、連携する（取得間隔・ファイルパスなど、連携しない項目だけの修正では、積まない）
       if (updated.name !== before.name || updated.facilityId !== before.facilityId) {
         await enqueueFederation(updated);
@@ -302,14 +291,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         createdAt: before.createdAt,
       };
       await repository.save(updated);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: EQUIPMENT_TARGET_TYPE,
-        targetId: equipmentId,
-        actor,
-        before,
-        after: updated,
-      });
+      await auditLog.updated(equipmentId, actor, before, updated);
       return { ...updated, evaluation: await reevaluate() };
     },
 
@@ -325,13 +307,7 @@ export function createEquipmentService(deps: EquipmentServiceDeps): EquipmentSer
         await repository.save({ ...equipment, isDeleted: true });
         // 設備ごとの接続も、削除する（認証情報は、データの削除のジョブが、削除する。D-28）
         await deps.equipmentConnections?.remove(equipment.equipmentId);
-        await audit.record({
-          operation: 'DELETE',
-          targetType: EQUIPMENT_TARGET_TYPE,
-          targetId: equipment.equipmentId,
-          actor,
-          before: equipment,
-        });
+        await auditLog.deleted(equipment.equipmentId, actor, equipment);
       }
       // 設備のデータの削除は、ジョブ（JB-05）が行う（削除が終わるまで、設備の記録は、削除済みで残る）
       await deps.deletion.request(target, children, actor);

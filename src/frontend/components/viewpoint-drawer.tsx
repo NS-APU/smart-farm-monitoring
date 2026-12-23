@@ -17,11 +17,8 @@ import { SatisfactionView } from '../pages/satisfaction-page.tsx';
 import { ViewpointDetailView } from '../pages/viewpoint-detail-page.tsx';
 import { viewpointDrawerPath } from '../router/paths.ts';
 import { Link, navigate } from '../router/router.tsx';
+import { cycleFocusOnTab } from '../lib/focus-trap.ts';
 import { Icon } from './icon.tsx';
-
-/** フォーカスを受けられる要素（ドロワーの中で、Tab の移動を閉じ込める範囲を決める）。 */
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 export function ViewpointDrawer(props: {
   readonly viewpointId: string;
@@ -54,23 +51,7 @@ export function ViewpointDrawer(props: {
         onCloseRef.current();
         return;
       }
-      const dialog = dialogRef.current;
-      if (event.key !== 'Tab' || dialog === null) {
-        return;
-      }
-      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = items.at(0);
-      const last = items.at(-1);
-      if (!dialog.contains(document.activeElement)) {
-        event.preventDefault();
-        first?.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
+      cycleFocusOnTab(event, dialogRef.current, { outsideToFirst: true });
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {

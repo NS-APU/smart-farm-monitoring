@@ -9,10 +9,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MESSAGES } from '../i18n/messages.ts';
+import { cycleFocusOnTab } from '../lib/focus-trap.ts';
 import { Icon } from './icon.tsx';
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** 本文の入力欄（最初にフォーカスを置く）。 */
 const FIELD = 'input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
@@ -53,23 +51,7 @@ export function Modal(props: ModalProps): ReactNode {
         onCloseRef.current();
         return;
       }
-      const dialog = dialogRef.current;
-      if (event.key !== 'Tab' || dialog === null) {
-        return;
-      }
-      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = items.at(0);
-      const last = items.at(-1);
-      if (!dialog.contains(document.activeElement)) {
-        event.preventDefault();
-        first?.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
+      cycleFocusOnTab(event, dialogRef.current, { outsideToFirst: true });
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {

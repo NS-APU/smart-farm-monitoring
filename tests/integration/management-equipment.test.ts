@@ -46,6 +46,26 @@ describe('設備管理（UC-12。POST・PUT・DELETE /equipment）', () => {
     expect(audit.items).toHaveLength(3);
   });
 
+  it('登録の変更履歴に、操作・対象・変更者と、登録後の内容（登録前は持たない）を記録する', async () => {
+    const context = await createTestContext();
+    await send(context, 'POST', '/equipment', NEW_FACILITY);
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?targetType=equipment')).json(),
+    );
+
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]).toMatchObject({
+      operation: 'CREATE',
+      targetType: 'equipment',
+      targetId: 'HOUSE-N1',
+      actor: 'test-user',
+      after: { equipmentId: 'HOUSE-N1', equipmentType: 'FACILITY', name: '新しいハウス' },
+    });
+    expect(audit.items[0]?.after).toMatchObject({ isDeleted: false });
+    expect(audit.items[0]?.before).toBeUndefined();
+  });
+
   it.each([
     ['設備IDが重複', { ...NEW_FACILITY, equipmentId: 'HOUSE-T1' }, 409, 'equipmentId'],
     ['設備IDの形式が不正', { ...NEW_FACILITY, equipmentId: 'bad id!' }, 400, 'equipmentId'],
@@ -143,6 +163,25 @@ describe('設備管理（UC-12。POST・PUT・DELETE /equipment）', () => {
     expect(keptBody.externalId).toBeUndefined();
   });
 
+  it('変更の変更履歴に、変更前・変更後の内容を記録する', async () => {
+    const context = await withEquipment();
+    await send(context, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名したロボット' });
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?targetType=equipment')).json(),
+    );
+
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]).toMatchObject({
+      operation: 'UPDATE',
+      targetType: 'equipment',
+      targetId: ROBOT_ID,
+      actor: 'test-user',
+      before: { equipmentId: ROBOT_ID, name: 'テストロボット', isDeleted: false },
+      after: { equipmentId: ROBOT_ID, name: '改名したロボット', isDeleted: false },
+    });
+  });
+
   it.each([
     ['名称が空', `/equipment/${ROBOT_ID}`, { name: '' }, 400],
     ['ハウスに親を指定', `/equipment/${FACILITY_ID}`, { name: 'x', facilityId: 'HOUSE-T1' }, 400],
@@ -210,6 +249,27 @@ describe('設備管理（UC-12。POST・PUT・DELETE /equipment）', () => {
       await (await send(context, 'GET', '/audit-logs?operation=DELETE')).json(),
     );
     expect(audit.items).toHaveLength(3);
+  });
+
+  it('削除の変更履歴は、削除する設備ごとに、削除前の内容を記録する（削除後の内容は持たない）', async () => {
+    const context = await withEquipment();
+    await send(context, 'DELETE', `/equipment/${FACILITY_ID}`);
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?operation=DELETE&direction=asc')).json(),
+    );
+
+    expect(audit.items.map((item) => [item.targetType, item.targetId, item.actor])).toEqual([
+      ['equipment', FACILITY_ID, 'test-user'],
+      ['equipment', ROBOT_ID, 'test-user'],
+      ['equipment', SENSOR_ID, 'test-user'],
+    ]);
+    expect(audit.items[0]?.before).toMatchObject({ equipmentId: FACILITY_ID, isDeleted: false });
+    expect(audit.items[1]?.before).toMatchObject({ equipmentId: ROBOT_ID, isDeleted: false });
+    expect(audit.items[2]?.before).toMatchObject({ equipmentId: SENSOR_ID, isDeleted: false });
+    for (const item of audit.items) {
+      expect(item.after).toBeUndefined();
+    }
   });
 
   it('存在しない・削除済みの設備の削除は 404', async () => {
