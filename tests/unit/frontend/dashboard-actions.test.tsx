@@ -1,10 +1,10 @@
 /**
  * ダッシュボード（SC-02）の「推奨アクション」の帯（ADR-0028 の D-2）の単体テスト（画面に組み込んだ状態）。
  * - 位置: 「データの情報」の下・「収穫の情報」の上（「状態の見かた」は廃止）。ほかの帯と同じく開閉でき（既定は開）、画面の更新・期間の切り替えでも、開閉の状態を保つ
- * - 項目: 重点 2 観点（収穫速度・環境適応性。収穫精度は、「現在」を持たず、重点観点ではない）のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
+ * - 項目: 全観点（10 観点。「現在」を持たない観点は「期間の評価」だけ）のうち異常・注意のものだけ。観点のアイコン・観点名（観点の詳細へのリンク）・状態バッジ・評価のラベル・「対象: 設備名」・
  *   推奨アクションの文だけ（「対応の結果を記録する」は出さない）。並び順は異常 → 注意、同じ状態の中は表示順
  * - 押す操作: 観点名のリンクは項目全体に広がる（疑似要素）。項目のリンクは、観点名の 1 つだけ
- * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない重点観点があれば、同じ行の末尾に、観点名を添える
+ * - 0 件: 帯は残し、1 行（`actions-empty`）。判定できていない観点（全観点が対象）があれば、同じ行の末尾に、観点名を添える
  * 見た目（stretched link の当たり範囲・色・折り返し）は、CSS の検証が要るため、E2E（UC-01）で確かめる。
  * 現在の時刻は、`vi.setSystemTime`（Date だけを差し替える）で固定する（フィクスチャの最終の評価は、2026-10-09T03:00:00Z）。
  */
@@ -48,8 +48,8 @@ interface KeyState {
 }
 
 /**
- * 10 観点のカード（表示順）。重点 2 観点の状態は、観点ごとに指定する（既定は、期間・現在とも正常）。
- * 推奨アクションの文は、観点と評価（現在・期間）ごとに違う文にする。重点でない観点は、正常。
+ * 10 観点のカード（表示順）。状態は、観点ごとに指定する（既定は、期間・現在とも正常。「現在」は重点 2 観点だけが持つ）。
+ * 推奨アクションの文は、観点と評価（現在・期間）ごとに違う文にする。
  */
 function tenCards(
   states: Partial<Record<ViewpointId, KeyState>> = {},
@@ -213,7 +213,7 @@ describe('位置と見出し・開閉', () => {
 });
 
 describe('項目の内容', () => {
-  it('異常・注意の重点観点だけが項目になる（`action-<観点 ID>`）。正常の重点観点・重点でない観点は、項目にならない', async () => {
+  it('異常・注意の観点だけが項目になる（`action-<観点 ID>`）。正常の観点は、項目にならない。「現在」を持たない観点（収穫精度・安全性・満足度など）も、異常・注意なら項目になる', async () => {
     renderApp(
       '/',
       route(
@@ -222,8 +222,10 @@ describe('項目の内容', () => {
             {
               harvestSpeed: { long: 'CAUTION' },
               environmentalAdaptability: { current: 'ERROR' },
-              // 収穫精度は、「期間の評価」が異常でも、項目にならない（重点観点ではない）
               harvestAccuracy: { long: 'ERROR' },
+              satisfaction: { long: 'CAUTION' },
+              // 正常の観点（操作性）は、項目にならない
+              operability: { long: 'NORMAL' },
             },
             { safety: { status: 'ERROR', statuses: { short: null, long: 'ERROR' } } },
           ),
@@ -237,10 +239,29 @@ describe('項目の内容', () => {
       within(list)
         .getAllByRole('listitem')
         .map((element) => element.getAttribute('data-testid')),
-    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
-    expect(screen.queryByTestId('action-harvestAccuracy')).toBeNull();
-    expect(screen.queryByTestId('action-safety')).toBeNull();
+    ).toEqual([
+      'action-harvestAccuracy',
+      'action-environmentalAdaptability',
+      'action-safety',
+      'action-harvestSpeed',
+      'action-satisfaction',
+    ]);
+    expect(screen.queryByTestId('action-operability')).toBeNull();
     expect(screen.queryByTestId('actions-empty')).toBeNull();
+  });
+
+  it('満足度の異常は、評価は「期間の評価」で、満足度の推奨アクションの文と観点の詳細へのリンクを持つ項目になる', async () => {
+    renderApp('/', route(dashboard({ viewpoints: tenCards({ satisfaction: { long: 'ERROR' } }) })));
+
+    const satisfaction = await item('satisfaction');
+    expect(satisfaction.className).toContain('status-border-error');
+    expect(must(satisfaction.querySelector('.action-item-scope')).textContent).toBe('期間の評価');
+    expect(must(satisfaction.querySelector('.action-item-text')).textContent).toBe(
+      '満足度の期間の推奨アクション',
+    );
+    expect(
+      within(satisfaction).getByRole('link', { name: '満足度' }).getAttribute('href'),
+    ).toContain('satisfaction');
   });
 
   it('1 行目: 観点のアイコン・観点名・状態バッジ（文字とアイコン）・評価のラベル。2 行目: 推奨アクションの文（「推奨アクション:」の前置きなし）', async () => {
@@ -435,6 +456,20 @@ describe('項目の内容', () => {
     expect((await item('harvestSpeed')).textContent).not.toContain('対象:');
   });
 
+  it('10 観点すべてが異常なら、10 項目が出る（上限なし。表示順）', async () => {
+    const all = Object.fromEntries(
+      VIEWPOINTS.map((viewpoint) => [viewpoint.id, { long: 'ERROR' as const }]),
+    );
+    renderApp('/', route(dashboard({ viewpoints: tenCards(all) })));
+    const actions = await band();
+
+    expect(
+      within(actions)
+        .getAllByRole('listitem')
+        .map((element) => element.getAttribute('data-testid')),
+    ).toEqual(VIEWPOINTS.map((viewpoint) => `action-${viewpoint.id}`));
+  });
+
   it('並び順: 異常 → 注意。2 観点とも出る（上限なし）', async () => {
     renderApp(
       '/',
@@ -558,12 +593,12 @@ describe('押す操作', () => {
 });
 
 describe('0 件のとき', () => {
-  it('帯は残し、アイコン付きの 1 行「対応が必要な重点観点はありません」を示す（項目はない）', async () => {
+  it('帯は残し、アイコン付きの 1 行「対応が必要な観点はありません」を示す（項目はない）', async () => {
     renderApp('/', route(dashboard({ viewpoints: tenCards() })));
     const actions = await band();
 
     const empty = within(actions).getByTestId('actions-empty');
-    expect(empty.textContent).toBe('対応が必要な重点観点はありません。');
+    expect(empty.textContent).toBe('対応が必要な観点はありません。');
     expect(empty.querySelector('[data-icon="check"]')).not.toBeNull();
     expect(within(actions).queryAllByRole('listitem')).toHaveLength(0);
     expect(
@@ -571,7 +606,7 @@ describe('0 件のとき', () => {
     ).toBeDefined();
   });
 
-  it('判定できていない重点観点（期間・現在とも不明、または評価前）があれば、同じ 1 行の末尾に、観点名を「・」でつないで添える', async () => {
+  it('判定できていない観点（期間・現在とも不明、または評価前。「現在」を持たない観点は、期間が不明）があれば、同じ 1 行の末尾に、観点名を「・」でつないで添える', async () => {
     renderApp(
       '/',
       route(
@@ -579,8 +614,9 @@ describe('0 件のとき', () => {
           viewpoints: tenCards({
             harvestSpeed: { long: 'UNKNOWN', current: 'UNKNOWN' },
             environmentalAdaptability: { long: 'UNKNOWN', current: null },
-            // 収穫精度は、重点観点ではないため、不明でも、添えない
+            // 「現在」を持たない観点も、期間の評価が不明なら、添える（表示順）
             harvestAccuracy: { long: 'UNKNOWN' },
+            satisfaction: { long: 'UNKNOWN' },
           }),
         }),
       ),
@@ -588,7 +624,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
+      '対応が必要な観点はありません（判定できていない観点: 収穫精度・収穫速度・環境適応性・満足度）。',
     );
     // 不明の観点があるときは、「問題なし」を思わせるチェックでなく、中立の情報のアイコン
     expect(empty.querySelector('[data-icon="info"]')).not.toBeNull();
@@ -608,7 +644,7 @@ describe('0 件のとき', () => {
 
     const empty = await screen.findByTestId('actions-empty');
     expect(empty.textContent).toBe(
-      '対応が必要な重点観点はありません（判定できていない観点: 環境適応性）。',
+      '対応が必要な観点はありません（判定できていない観点: 環境適応性）。',
     );
   });
 

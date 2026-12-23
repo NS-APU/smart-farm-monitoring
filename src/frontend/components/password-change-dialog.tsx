@@ -74,6 +74,7 @@ export function PasswordChangeDialog(props: {
             userName: target.userName,
             role: target.role,
             password: next,
+            ...(target.version === undefined ? {} : { version: target.version }),
           }).then(() => undefined),
     );
     if (result.ok) {

@@ -29,7 +29,11 @@ import { authenticateRequest } from './auth-guards.ts';
 import { parseJsonBody, parseOptionalJsonBody } from './request-parsing.ts';
 
 /** NONE: 空／DEMO: デモの設備・合成データ／EQUIPMENT: デモの設備のみ（観測値は /dev/observations で用意する）。 */
-const ResetBodySchema = z.object({ seed: z.enum(DEV_SEED_MODES).default('NONE') });
+const ResetBodySchema = z.object({
+  seed: z.enum(DEV_SEED_MODES).default('NONE'),
+  /** `EQUIPMENT` で入れるデモの設備の登録日時（作成日時）。省略すると、時計の現在時刻。データ活用度合いは、登録日時から数える。 */
+  equipmentCreatedAt: IsoDateTimeSchema.optional(),
+});
 const SeededValueSchema = z.union([z.number(), z.string(), z.null()]);
 const SeededObservationSchema = z.object({
   equipmentId: EquipmentIdSchema,
@@ -55,6 +59,8 @@ const SeedObservationsBodySchema = z.object({
   series: z.array(SeededSeriesSchema).max(200).default([]),
   /** 保存後に、評価を更新するか（取り込み・手動入力の保存後と同じ）。 */
   evaluate: z.boolean().default(true),
+  /** 設備の登録日時を、投入する観測値の最も早い計測日時より後なら、その日時に早める（データ活用度合いは、登録日時から数える。登録前のデータは数えない）。 */
+  alignEquipmentRegistration: z.boolean().default(false),
 });
 const ClockBodySchema = z.object({
   /** FREEZE: 固定／RUNNING: 実時間で進める。 */
@@ -80,7 +86,10 @@ export function createDevRoutes(deps: ApiDeps, dev: DevApiDeps): Hono<AppEnv> {
 
   routes.post('/reset', async (c) => {
     const body = await parseOptionalJsonBody(c, ResetBodySchema);
-    await dev.reset(body.seed);
+    await dev.reset(
+      body.seed,
+      body.equipmentCreatedAt === undefined ? undefined : new Date(body.equipmentCreatedAt),
+    );
     return c.body(null, 204);
   });
 
@@ -101,7 +110,13 @@ export function createDevRoutes(deps: ApiDeps, dev: DevApiDeps): Hono<AppEnv> {
     if (rows.length > MAX_EXPANDED_OBSERVATIONS) {
       throw new AppError('VALIDATION_ERROR', '観測値が多すぎます');
     }
-    return c.json({ saved: await dev.seedObservations(rows, body.evaluate) });
+    const earliestMs = rows.reduce(
+      (min, row) => Math.min(min, Date.parse(row.observedAt)),
+      Infinity,
+    );
+    const registerFrom =
+      body.alignEquipmentRegistration && rows.length > 0 ? new Date(earliestMs) : undefined;
+    return c.json({ saved: await dev.seedObservations(rows, body.evaluate, registerFrom) });
   });
 
   routes.get('/clock', (c) => c.json(clockState(dev)));

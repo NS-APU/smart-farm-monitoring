@@ -8,7 +8,7 @@
 
 import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import { validationError } from '@smart-farm/shared/errors';
+import { ConcurrencyConflictError, validationError } from '@smart-farm/shared/errors';
 import type { EvaluationWriteState, UserId } from '@smart-farm/shared/schemas/common';
 import type {
   CriteriaSaveResponse,
@@ -41,9 +41,14 @@ export interface CriteriaAdminService {
     viewpointId: ViewpointId,
     input: CriteriaUpdateRequest,
     actor: UserId,
+    expectedVersion?: string,
   ): Promise<CriteriaSaveResponse>;
   /** 既定値へ戻す。応答に、評価の状態を含める。 */
-  reset(viewpointId: ViewpointId, actor: UserId): Promise<CriteriaSaveResponse>;
+  reset(
+    viewpointId: ViewpointId,
+    actor: UserId,
+    expectedVersion?: string,
+  ): Promise<CriteriaSaveResponse>;
 }
 
 export interface CriteriaAdminServiceDeps {
@@ -62,6 +67,18 @@ export interface CriteriaAdminServiceDeps {
 function nextVersion(current: string): string {
   const matched = CUSTOM_VERSION_PATTERN.exec(current);
   return `CUSTOM-${String(matched?.[1] === undefined ? 1 : Number(matched[1]) + 1)}`;
+}
+
+/** 保存済みの版（既定値のまま、保存がないときは、undefined）。保存の条件に使う。 */
+function savedVersionOf(effective: ViewpointCriteria): string | undefined {
+  return effective.isDefault ? undefined : effective.version;
+}
+
+/** 画面が読んだ版（If-Match の確認で使った版）と、いまの版が違えば、競合（409）。 */
+function assertVersion(effective: ViewpointCriteria, expectedVersion: string | undefined): void {
+  if (expectedVersion !== undefined && expectedVersion !== effective.version) {
+    throw new ConcurrencyConflictError();
+  }
 }
 
 export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): CriteriaAdminService {
@@ -105,12 +122,13 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
       return toView(await criteriaService.getEffective(viewpointId));
     },
 
-    async update(viewpointId, input, actor) {
+    async update(viewpointId, input, actor, expectedVersion) {
       const violations = findIndicatorViolations(viewpointId, input);
       if (violations.length > 0) {
         throw validationError(violations);
       }
       const before = await criteriaService.getEffective(viewpointId);
+      assertVersion(before, expectedVersion);
       const updated: ViewpointCriteria = {
         viewpointId,
         criteria: input.criteria,
@@ -119,7 +137,8 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
         updatedAt: clock.now().toISOString(),
         updatedBy: actor,
       };
-      await criteriaRepository.save(updated);
+      // 読んだ版のままのときだけ保存する（同時の更新が入っていれば、409）
+      await criteriaRepository.saveIf(updated, savedVersionOf(before));
       await audit.record({
         operation: 'UPDATE',
         targetType: CRITERIA_TARGET_TYPE,
@@ -132,9 +151,10 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
       return { ...(await toView(updated)), evaluation: evaluationState };
     },
 
-    async reset(viewpointId, actor) {
+    async reset(viewpointId, actor, expectedVersion) {
       const before = await criteriaService.getEffective(viewpointId);
-      await criteriaRepository.delete(viewpointId);
+      assertVersion(before, expectedVersion);
+      await criteriaRepository.deleteIf(viewpointId, savedVersionOf(before));
       const restored = getDefaultCriteria(viewpointId);
       await audit.record({
         operation: 'UPDATE',

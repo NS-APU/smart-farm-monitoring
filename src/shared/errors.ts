@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   'CONFLICT',
   /** 版の確認（If-Match）が必要な更新に、その指定がない（428。判断基準の更新など）。 */
   'PRECONDITION_REQUIRED',
+  /** 手動入力の計測日時が古い（90 日より前）のに、確認済みの指定がない（428。確認のうえ、指定して、もう一度保存する）。 */
+  'OLD_OBSERVED_AT_UNCONFIRMED',
   'RATE_LIMITED',
   'NOT_IMPLEMENTED',
   'INTERNAL_ERROR',
@@ -44,6 +46,20 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = code;
     this.fields = options.fields ?? [];
+  }
+}
+
+/** 版つきの更新が、ほかの更新と競合した（読んだあとに、別の更新が入った）ときの、共通のメッセージ。 */
+export const CONCURRENCY_CONFLICT_MESSAGE = '他の管理者が変更しました。読み込み直してください。';
+
+/**
+ * 同時の更新との競合（CONFLICT。HTTP は 409）。読み出したときの版と、書くときの版が違う、または、同じ変更の中で
+ * 確認した別の記録（最後の管理者の保護の証人）が変わった。画面は、読み込み直して、やり直す。
+ */
+export class ConcurrencyConflictError extends AppError {
+  constructor(message: string = CONCURRENCY_CONFLICT_MESSAGE) {
+    super('CONFLICT', message);
+    this.name = 'ConcurrencyConflictError';
   }
 }
 

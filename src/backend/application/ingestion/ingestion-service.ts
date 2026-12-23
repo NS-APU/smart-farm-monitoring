@@ -38,6 +38,7 @@ import {
 import { countUnregisteredStatusCodes } from '../../domain/unregistered-status-code.ts';
 import type { EvaluationService } from '../evaluation/evaluation-service.ts';
 import type { FederationService } from '../federation/federation-service.ts';
+import { isDeadlineReached, remainingMs, type Deadline } from '../jobs/deadline.ts';
 import type { NotificationService } from '../notification/notification-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import {
@@ -151,13 +152,19 @@ export interface IngestionService {
    * 取り込み元を1つ実行する。実行中の場合は CONFLICT（二重実行の防止。設備を指定しても、取り込み元単位）。
    * `equipmentId` を指定すると、その設備のファイルだけを取り込む（設備がなければ NOT_FOUND、
    * 取り込み元の種別の設備でない・ファイルのパスがなければ VALIDATION_ERROR）。
+   * `route: 'manual'`（API の手動実行）は、API の Lambda の上限に収まるよう、短い通信の上限・再試行なしの設定（`manualRun`）で実行する
+   * （省略は、定期の取り込み（ジョブ）の設定）。
    */
   runSource(
     sourceId: string,
-    options?: { readonly equipmentId?: string },
+    options?: { readonly equipmentId?: string; readonly route?: 'job' | 'manual' },
   ): Promise<IngestionRunSummary>;
-  /** 取得間隔が来ている取り込み元を実行する（スケジューラ。JB-01）。 */
-  runDueSources(): Promise<IngestionRunSummary[]>;
+  /**
+   * 取得間隔が来ている取り込み元を、最後の開始が古い順に実行する（スケジューラ。JB-01）。
+   * `deadline`（ジョブの時間の予算）に達したら、新しい取り込み元・ファイルには進まず、処理しなかった分を、取り込みログに「持ち越し」として残す
+   * （次回の実行で、先に処理される）。省略（ローカル・テスト）は、期限なし。
+   */
+  runDueSources(options?: { readonly deadline?: Deadline }): Promise<IngestionRunSummary[]>;
   /** 設備 1 つの接続テスト（その設備の接続・認証情報・ファイルのパス）。設備がなければ NOT_FOUND。 */
   testEquipmentConnection(equipmentId: string): Promise<ConnectionTestResult>;
   /** 取り込み元が実行中か（二重実行の防止。画面で、実行中を示す）。 */
@@ -195,6 +202,13 @@ export interface IngestionServiceDeps {
   readonly logger: Logger;
 }
 
+/** 外部への通信の時間制限・再試行の設定（定期の取り込みと、手動の実行で、別の値を使う）。 */
+interface IoPolicy {
+  readonly ioTimeoutMs: number;
+  readonly maxAttempts: number;
+  readonly retryBaseDelayMs: number;
+}
+
 /**
  * ファイル一覧の取得結果（再試行の回数つき）。`failures` は、再試行しても、一覧を取得できなかった設備のファイル（ADR-0026）。
  * 1 つの設備の接続の失敗は、ほかの設備のファイルを止めない。
@@ -207,6 +221,9 @@ type Listing =
       readonly attempts: number;
     }
   | { readonly ok: false; readonly error: unknown; readonly attempts: number };
+
+/** 時間の予算（期限）に達して、処理できなかった取り込み元・ファイルを、次回へ持ち越したときの、取り込みログの文言。 */
+const CARRY_OVER_MESSAGE = '時間の予算の都合で、次回へ持ち越しました';
 
 /** ファイルを取り込めなかった理由（通知・ログの文言を決める）。利用者に見せるため、内部情報を含めない。 */
 const FAILURE_REASONS = {
@@ -372,29 +389,61 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     return source;
   }
 
-  /** 接続・一覧の取得を、間隔を広げながら再試行する（NFR-4.4）。 */
+  /**
+   * 接続・一覧の取得を、間隔を広げながら再試行する（NFR-4.4）。
+   * 全体に上限を設ける: 1 回の試行は、通信の上限（`ioTimeoutMs`）・全体の上限（通信の上限 × 試行回数。再試行の待ちを含む）・
+   * ジョブの期限までの残りの、いちばん短い時間で打ち切る（打ち切ると、ポートに中止を伝え、進行中の通信を破棄させる）。
+   * 上限・期限を使い切ったら、再試行しない。
+   */
   async function listFilesWithRetry(
     sourceId: string,
     paths: readonly string[] | undefined,
+    io: IoPolicy,
+    deadline?: Deadline,
   ): Promise<Listing> {
+    const startedAtMs = clock.now().getTime();
+    const totalBudgetMs = io.ioTimeoutMs > 0 ? io.ioTimeoutMs * io.maxAttempts : undefined;
+    /** 次の試行に使える時間（ミリ秒）。上限がなければ undefined（無制限）。使い切っていれば 0。 */
+    const budgetMs = (): number | undefined => {
+      const nowMs = clock.now().getTime();
+      const candidates = [
+        io.ioTimeoutMs > 0 ? io.ioTimeoutMs : undefined,
+        totalBudgetMs === undefined ? undefined : totalBudgetMs - (nowMs - startedAtMs),
+        remainingMs(deadline, nowMs),
+      ].filter((value): value is number => value !== undefined);
+      return candidates.length === 0 ? undefined : Math.max(0, Math.min(...candidates));
+    };
+    let attemptsMade = 0;
     let lastError: unknown;
     // 設備ごとの失敗は、失敗したファイルのパスだけを再試行する（取得できたファイルは、結果に保つ）
     let files: FileMeta[] = [];
     let pending: readonly string[] | undefined = paths;
     let failures = new Map<string, FileSourceUnavailableError>();
     let listedOnce = false;
-    for (let attempt = 1; attempt <= settings.maxAttempts; attempt += 1) {
+    for (let attempt = 1; attempt <= io.maxAttempts; attempt += 1) {
+      const attemptBudgetMs = budgetMs();
+      if (attemptBudgetMs === 0) {
+        // 全体の上限・期限を使い切った: これ以上、試行しない
+        lastError ??= new FileSourceUnavailableError('ファイルサーバーが応答しません');
+        logger.warn('時間の上限に達したため、ファイルの一覧の取得を打ち切りました', {
+          sourceId,
+          attempt,
+        });
+        break;
+      }
+      attemptsMade = attempt;
       const collected = new Map<string, FileSourceUnavailableError>();
       try {
         const listed = await withTimeout(
-          () =>
+          (signal) =>
             fileSource.listFiles(sourceId, {
               ...(pending === undefined ? {} : { paths: pending }),
               onFailure: ({ path, error }) => {
                 collected.set(path, error);
               },
+              signal,
             }),
-          settings.ioTimeoutMs,
+          attemptBudgetMs ?? 0,
           'ファイルの一覧の取得',
         );
         // 再試行したパスの結果は、前回の結果を置き換える
@@ -432,18 +481,18 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         }
         logger.warn('ファイルの一覧の取得に失敗しました', { sourceId, attempt });
       }
-      if (attempt < settings.maxAttempts) {
-        await clock.sleep(settings.retryBaseDelayMs * 2 ** (attempt - 1));
+      if (attempt < io.maxAttempts) {
+        await clock.sleep(io.retryBaseDelayMs * 2 ** (attempt - 1));
       }
     }
     if (!listedOnce) {
-      return { ok: false, error: lastError, attempts: settings.maxAttempts };
+      return { ok: false, error: lastError, attempts: attemptsMade };
     }
     return {
       ok: true,
       files,
       failures: [...failures].map(([path, error]) => ({ path, error })),
-      attempts: settings.maxAttempts,
+      attempts: attemptsMade,
     };
   }
 
@@ -607,6 +656,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     file: FileMeta,
     equipmentIndex: EquipmentIndex,
     statusCodes: StatusCodeMap,
+    io: IoPolicy,
   ): Promise<FileOutcome | null> {
     // ファイルの設備は、ファイルのパスで決める（設備ごとに 1 ファイル）
     const fileEquipmentId = equipmentIndex.equipmentByFile.get(file.fileId);
@@ -633,8 +683,8 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     let content: string;
     try {
       content = await withTimeout(
-        () => fileSource.readFile(source.sourceId, file.fileId),
-        settings.ioTimeoutMs,
+        (signal) => fileSource.readFile(source.sourceId, file.fileId, { signal }),
+        io.ioTimeoutMs,
         'ファイルの読み取り',
       );
     } catch {
@@ -661,6 +711,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       const { rejectedCount } = parsed;
       const observations = await selectChanged(parsed.observations);
+      // 順序: 連携キューへの投入 → 観測値の保存 → 取り込み済みの記録。どの段階で失敗しても、次回、再び取り込める
+      // （投入の失敗は、何も残さない。保存の失敗は、再投入になるが、重複は連携の受け手が吸収する。ADR-0016）
+      if (observations.length > 0) {
+        await deps.federation.enqueue({
+          targetType: 'OBSERVATION',
+          targetRef: `${source.sourceId}#${file.fileId}`,
+          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
+        });
+      }
       await repositories.observations.saveMany(observations);
       const savedCount = observations.filter((observation) =>
         isUsableQuality(observation.quality),
@@ -688,13 +747,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         result: 'SUCCESS',
         recordCount: savedCount,
       });
-      if (observations.length > 0) {
-        await deps.federation.enqueue({
-          targetType: 'OBSERVATION',
-          targetRef: `${source.sourceId}#${file.fileId}`,
-          payload: { sourceId: source.sourceId, fileId: file.fileId, observations },
-        });
-      }
       const savedByEquipment = new Map<EquipmentId, number>();
       for (const observation of observations) {
         savedByEquipment.set(
@@ -771,6 +823,27 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       ...(outcome.facilities !== undefined && outcome.facilities.length > 0
         ? { facilities: [...outcome.facilities] }
         : {}),
+    });
+  }
+
+  /** 時間の予算（期限）に達して、処理できなかった分を、次回へ持ち越したことを、取り込みログ（取り込み元単位）に残す。 */
+  async function writeCarryOverLog(
+    source: IngestionSource,
+    startedAt: Date,
+    profile?: FormatProfile,
+  ): Promise<void> {
+    await repositories.ingestion.addLog({
+      logId: ids.next(),
+      sourceId: source.sourceId,
+      startedAt: startedAt.toISOString(),
+      finishedAt: clock.now().toISOString(),
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      recordCount: 0,
+      rejectedCount: 0,
+      attempts: 1,
+      ...(profile === undefined ? {} : { formatProfileVersion: profile.versionLabel }),
+      errorMessage: CARRY_OVER_MESSAGE,
     });
   }
 
@@ -1257,7 +1330,9 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
    */
   async function runSourceUnlocked(
     source: IngestionSource,
-    dueEquipmentIds?: ReadonlySet<EquipmentId>,
+    dueEquipmentIds: ReadonlySet<EquipmentId> | undefined,
+    io: IoPolicy,
+    deadline?: Deadline,
   ): Promise<IngestionRunSummary> {
     const startedAt = clock.now();
     const profile = profiles.get(source.profileId);
@@ -1281,7 +1356,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
         ? fetched.flatMap((member) => member.sourceFilePath ?? [])
         : undefined;
 
-    const found = await listFilesWithRetry(source.sourceId, paths);
+    const found = await listFilesWithRetry(source.sourceId, paths, io, deadline);
     // 取得の対象のファイルが、すべて、設備ごとの失敗（接続の停止・認証の失敗・未設定）のときは、取り込み元全体の失敗として扱う
     // （取り込み元全体の失敗。取り込み元ごとのログ・通知）。一部の設備だけの失敗は、その設備だけの失敗にする
     const failedPaths = new Set(found.ok ? found.failures.map((failure) => failure.path) : []);
@@ -1310,9 +1385,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
     // ファイルは、一覧の順に1つずつ処理する（並列にしない。保存・ログの順序を保つ）
     const outcomes: (FileOutcome | null)[] = [];
+    // 期限に達したら、残りのファイルには進まない（次回へ持ち越す）
+    const deferredFiles: FileMeta[] = [];
     try {
       for (const file of listing.files) {
-        outcomes.push(await processFile(source, profile, file, equipmentIndex, statusCodes));
+        if (deferredFiles.length > 0 || isDeadlineReached(deadline, clock.now().getTime())) {
+          deferredFiles.push(file);
+          continue;
+        }
+        outcomes.push(await processFile(source, profile, file, equipmentIndex, statusCodes, io));
       }
     } catch (error) {
       // 想定外の例外でも、取り込みログ（失敗）と通知を残してから、呼び出し元へ伝える（V-046）
@@ -1337,6 +1418,11 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       );
       throw error;
     }
+    // 持ち越したファイルの設備は、実行したことにしない（間隔を待たずに、次回、処理の対象になる）
+    const deferredEquipmentIds = new Set<EquipmentId>(
+      deferredFiles.flatMap((file) => equipmentIndex.equipmentByFile.get(file.fileId) ?? []),
+    );
+    const attempted = fetched.filter((member) => !deferredEquipmentIds.has(member.equipmentId));
     const { failedFiles, firstFailureKind, affectedEquipmentIds, ...counts } =
       tallyOutcomes(outcomes);
     await recordUnregistered(source, outcomes);
@@ -1351,7 +1437,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
           : 'FAILURE';
     const summary: IngestionRunSummary = {
       sourceId: source.sourceId,
-      result,
+      result: deferredFiles.length > 0 && result === 'SUCCESS' ? 'PARTIAL' : result,
       ...counts,
       deletedEquipmentCount: 0,
       attempts: listing.attempts,
@@ -1359,12 +1445,15 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     const attribution = attributeOutcomes(outcomes, equipmentIndex);
     // 設備ごとの最終の実行を、先に記録する（設備ごとのログは、設備の一覧〔最終の実行の項目〕から探すため。DynamoDB）
     await recordEquipmentRuns(
-      fetched,
+      attempted,
       startedAt,
       attribution.perEquipment,
       new Set(equipmentFailures.keys()),
     );
     await writeRunLogs(source, profile, startedAt, listing.attempts, attribution, equipmentIndex);
+    if (deferredFiles.length > 0) {
+      await writeCarryOverLog(source, startedAt, profile);
+    }
     const activeFailureKeys = new Set<string>();
     if (equipmentFailures.size > 0) {
       // 設備ごとの失敗のログと、取り込み元ごとに 1 件の通知（同じ失敗が続く間は、失敗の項目で、再通知しない）
@@ -1406,7 +1495,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       }
     }
     // 調べた範囲で、失敗していない項目は、回復とみなして消す。設備の項目は、今回、取得の対象だった設備（と、なくなった設備）だけ
-    const fetchedIds = new Set<string>(fetched.map((member) => member.equipmentId));
+    const fetchedIds = new Set<string>(attempted.map((member) => member.equipmentId));
     const memberIds = new Set<string>(equipmentIndex.members.map((member) => member.equipmentId));
     await clearRecoveredFailuresSafely(source, activeFailureKeys, (key) => {
       const equipmentId = equipmentIdOfIngestionFailureKey(key);
@@ -1433,6 +1522,8 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     sourceId: string,
     dueEquipmentIds?: ReadonlySet<EquipmentId>,
     resolveScope?: (source: IngestionSource) => Promise<ReadonlySet<EquipmentId>>,
+    route: 'job' | 'manual' = 'job',
+    deadline?: Deadline,
   ): Promise<IngestionRunSummary> {
     const source = await findSource(sourceId);
     // 設備の指定の検査は、実行中の判定より先に行う（誤った指定は、実行中でも、検証エラー・見つからない）
@@ -1442,7 +1533,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     }
     running.add(sourceId);
     try {
-      return await runSourceUnlocked(source, scope);
+      return await runSourceUnlocked(
+        source,
+        scope,
+        route === 'manual' ? settings.manualRun : settings,
+        deadline,
+      );
     } finally {
       running.delete(sourceId);
     }
@@ -1472,13 +1568,19 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
   async function runSource(
     sourceId: string,
-    options?: { readonly equipmentId?: string },
+    options?: { readonly equipmentId?: string; readonly route?: 'job' | 'manual' },
   ): Promise<IngestionRunSummary> {
+    const route = options?.route ?? 'job';
     if (options?.equipmentId === undefined) {
-      return runLocked(sourceId);
+      return runLocked(sourceId, undefined, undefined, route);
     }
     const equipmentId = options.equipmentId;
-    return runLocked(sourceId, undefined, (source) => singleEquipmentScope(source, equipmentId));
+    return runLocked(
+      sourceId,
+      undefined,
+      (source) => singleEquipmentScope(source, equipmentId),
+      route,
+    );
   }
 
   /**
@@ -1498,6 +1600,44 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     return due.length === 0
       ? undefined
       : { dueEquipmentIds: new Set(due.map((item) => item.equipmentId)) };
+  }
+
+  /**
+   * 取り込み元を、最後に取り込みを始めた日時が古い順に並べる（取り込みの開始の記録〔設備ごとの最終の実行〕の最も古いもの。
+   * 一度も取り込んでいない設備を持つ取り込み元が、最優先。同じなら、元の順）。自動取り込みの対象の設備を持たない取り込み元は、最後にする。
+   * 読み出しに失敗したときは、並べ替えず、元の順を返す（失敗は、取り込み元ごとの処理で、これまでどおり伝わる）。
+   */
+  async function orderByOldestStart(
+    sources: readonly IngestionSource[],
+    read: () => Promise<{
+      readonly equipment: readonly Equipment[];
+      readonly states: ReadonlyMap<string, Date>;
+    }>,
+  ): Promise<readonly IngestionSource[]> {
+    let loaded;
+    try {
+      loaded = await read();
+    } catch {
+      return sources;
+    }
+    const lastStartOf = (source: IngestionSource): number => {
+      const targets = loaded.equipment.filter(
+        (item) => item.equipmentType === source.kind && isAutoIngestionTarget(item),
+      );
+      if (targets.length === 0) {
+        return Number.POSITIVE_INFINITY;
+      }
+      return Math.min(
+        ...targets.map(
+          (item) => loaded.states.get(item.equipmentId)?.getTime() ?? Number.NEGATIVE_INFINITY,
+        ),
+      );
+    };
+    const keyed = sources.map((source) => ({ source, key: lastStartOf(source) }));
+    // Array.prototype.sort は安定。-Infinity 同士・Infinity 同士の差は NaN になるため、比較で並べる
+    return keyed
+      .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+      .map((item) => item.source);
   }
 
   /** 接続テストを、時間切れ・失敗の文言つきで実行する（取り込み元・設備で共通）。 */
@@ -1520,7 +1660,8 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
 
     isRunning: (sourceId) => running.has(sourceId),
 
-    async runDueSources() {
+    async runDueSources(options) {
+      const deadline = options?.deadline;
       const now = clock.now();
       const summaries: IngestionRunSummary[] = [];
       const failures: unknown[] = [];
@@ -1535,20 +1676,51 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
             state.startedAt,
           ]),
         );
-      for (const source of await ingestionSettings.listSources()) {
+      // 取り込み元は、最後の開始が古い順に処理する（先の取り込み元が、毎回、時間を使い切っても、後の取り込み元が、いつか処理される）
+      const sources = await orderByOldestStart(await ingestionSettings.listSources(), async () => {
+        equipmentRead ??= repositories.equipment.list();
+        statesRead ??= startedAtOf();
+        statesRead.catch(() => undefined);
+        return { equipment: await equipmentRead, states: await statesRead };
+      });
+      for (const source of sources) {
         if (running.has(source.sourceId)) {
           continue;
         }
         // 取り込み元ごとに独立して実行する。想定外のエラーで1つが失敗しても、他の取り込み元は実行する
         try {
           equipmentRead ??= repositories.equipment.list();
-          statesRead ??= startedAtOf();
+          if (statesRead === undefined) {
+            statesRead = startedAtOf();
+            // 設備の読み出しが先に失敗すると、statesRead は待たれないまま残る。未処理の拒否にしないよう、
+            // ここで拒否を握る（失敗は、待った側で、これまでどおり取り込み元ごとの失敗として伝わる）
+            statesRead.catch(() => undefined);
+          }
           const members = (await equipmentRead).filter(
             (item) => item.equipmentType === source.kind,
           );
           const scope = dueScopeOf(members, await statesRead, now.getTime());
           if (scope !== undefined) {
-            summaries.push(await runLocked(source.sourceId, scope.dueEquipmentIds));
+            if (isDeadlineReached(deadline, clock.now().getTime())) {
+              // 時間の予算を使い切った: 次の取り込み元には進まず、持ち越したことを残す（設備の最終の実行は、記録しない）
+              logger.warn('時間の予算に達したため、取り込み元を次回へ持ち越します', {
+                sourceId: source.sourceId,
+              });
+              await writeCarryOverLog(source, clock.now(), profiles.get(source.profileId));
+              summaries.push({
+                sourceId: source.sourceId,
+                result: 'PARTIAL',
+                filesProcessed: 0,
+                recordCount: 0,
+                rejectedCount: 0,
+                deletedEquipmentCount: 0,
+                attempts: 1,
+              });
+              continue;
+            }
+            summaries.push(
+              await runLocked(source.sourceId, scope.dueEquipmentIds, undefined, 'job', deadline),
+            );
           }
         } catch (error) {
           logger.error('取り込みに失敗しました', {

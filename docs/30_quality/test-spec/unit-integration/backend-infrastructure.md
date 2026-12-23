@@ -75,7 +75,7 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-adapters-018 | パスワードが違う場合は、原因を特定できない同じメッセージで失敗する                          | （`it.each` の1件目）ユーザーID `user-a`・パスワード `wrong-Passw0rd`。`login` が `code: 'UNAUTHENTICATED'`・メッセージ「ユーザーIDまたはパスワードが正しくありません。」で失敗                                                                                                          |
 | U-adapters-019 | ユーザーIDが存在しない場合は、原因を特定できない同じメッセージで失敗する                    | （2件目）ユーザーID `nobody`・パスワード `Dummy-Passw0rd-a`。018 と同じコード・メッセージで失敗                                                                                                                                                                                        |
 | U-adapters-020 | ユーザーIDの形式が不正場合は、原因を特定できない同じメッセージで失敗する                    | （3件目）ユーザーID `日本語`（形式が不正）・パスワード `Dummy-Passw0rd-a`。018 と同じコード・メッセージで失敗                                                                                                                                                                          |
-| U-adapters-023 | ログインに成功すると、失敗の回数をリセットする                                              | 4回（上限-1）失敗 → 成功ログイン → 再び4回失敗。再度の4回の失敗は、すべて UNAUTHENTICATED（RATE_LIMITED にならない）                                                                                                                                                                   |
+| U-adapters-023 | ログインに成功しても、失敗の回数は、リセットされない                                        | 4回（上限-1）失敗 → 成功ログイン → 1回失敗（UNAUTHENTICATED）→ 正しいパスワードでログイン（RATE_LIMITED）                                                                                                                                                                   |
 | U-adapters-024 | アクセストークンの有効期限が切れたら無効にする。不明なトークンも無効                        | ログイン後、`verifyAccessToken('unknown-token')` が null。時計をちょうど30分進めると、セッションのアクセストークンの検証が null（有効期限ちょうどで無効）                                                                                                                              |
 | U-adapters-025 | ログアウトすると、トークンが無効になる                                                      | ログイン後に `logout(accessToken)` と `logout('unknown-token')`（不明なトークンでも失敗しない）。アクセストークンの検証が null。`refresh(refreshToken)` が `code: 'UNAUTHENTICATED'` で失敗                                                                                            |
 | U-adapters-026 | リフレッシュトークンで、新しいセッションを得る（古いトークンは使えなくなる）                | 時計を30分＋1秒進めてから `refresh(refreshToken)`。新しいアクセストークンが有効（null でない）。古いアクセストークンの検証が null。同じリフレッシュトークンの再利用が `AppError` で失敗                                                                                                |
@@ -254,6 +254,23 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-data-backup-008 | コマンド（pnpm data:backup） | 環境変数がなければ、既定の場所（.local-data）を使う |
 
 U-data-backup-009 は、ファイルの権限（モード）を確かめるため、Windows では実行しない（`it.skipIf(process.platform === 'win32')`）。
+
+## `tests/unit/backend/infrastructure/derive-key.test.ts`
+
+### 概要
+
+秘密から、用途のラベルごとの鍵を導く関数（`deriveKey`。HMAC-SHA256。ADR-0008 の更新）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-derive-key-001 | deriveKey | 同じ秘密・同じラベルなら、同じ鍵になる（複数の実行環境が、同じ鍵を持つ） |
+| U-derive-key-002 | deriveKey | ラベルが違えば、鍵が違う（用途ごとに、鍵を分ける） |
+| U-derive-key-003 | deriveKey | 秘密が違えば、鍵が違う |
+| U-derive-key-004 | deriveKey | 秘密そのものを、鍵にしない。鍵は、32 バイト |
 
 ## `tests/unit/backend/infrastructure/dynamodb/keys-cursor-merge.test.ts`
 
@@ -497,14 +514,21 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-federation-005 | NGSI-LD のアダプタ（FederationPort） | 連携先が未設定・無効のときは、送らずに、利用できない（保留）として扱う |
 | U-ngsi-ld-federation-006 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、成功 |
 | U-ngsi-ld-federation-007 | NGSI-LD のアダプタ（FederationPort） | 207 で、エラーがなければ成功。エラーがあれば、失敗（受け付けなかった）にする |
-| U-ngsi-ld-federation-008 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、失敗（受け付けなかった） |
-| U-ngsi-ld-federation-009 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、利用できない（保留。あとで再試行する） |
-| U-ngsi-ld-federation-010 | NGSI-LD のアダプタ（FederationPort） | 送信の失敗 〈…〉 の扱い |
-| U-ngsi-ld-federation-011 | NGSI-LD のアダプタ（FederationPort） | 失敗の文言に、接続先・応答の本文・データを含めない |
-| U-ngsi-ld-federation-012 | NGSI-LD のアダプタ（FederationPort） | 途中の要求が失敗したら、そこで止めて、失敗にする（前の要求は、送信済み。再送は、冪等） |
-| U-ngsi-ld-federation-013 | NGSI-LD の接続の確認（probeNgsiLd） | テナント・context つきで、読み取り（GET /entities?type=Greenhouse&limit=1）だけを送る（書き込みは、しない） |
-| U-ngsi-ld-federation-014 | NGSI-LD の接続の確認（probeNgsiLd） | 状態コード 〈…〉 は、成功ではない（理由だけを示し、本文・接続先を含めない） |
-| U-ngsi-ld-federation-015 | NGSI-LD の接続の確認（probeNgsiLd） | 送信の失敗 〈…〉 は、固定の文言で示す（接続先を含めない） |
+| U-ngsi-ld-federation-008 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 失敗した識別子の項目だけを失敗にし、ほかの項目は成功にする |
+| U-ngsi-ld-federation-009 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 失敗の文言に、識別子・応答の本文を含めない |
+| U-ngsi-ld-federation-010 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 1 つの項目の複数のエンティティの一部が失敗しても、その項目を失敗にする |
+| U-ngsi-ld-federation-011 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 〈…〉 ときは、安全側で、全体を失敗（FederationRejectedError）にする（識別子が文字列でない・識別子がない・送っていない識別子） |
+| U-ngsi-ld-federation-012 | NGSI-LD のアダプタ（FederationPort） > 207 で、一部のエンティティだけが失敗したとき | 要求を分けて送るとき、成功した要求の項目は成功のまま、207 で失敗した要求の項目だけを失敗にする |
+| U-ngsi-ld-federation-013 | NGSI-LD のアダプタ（FederationPort） | 途中の要求の全体が失敗したら、送信済みの要求の項目は成功のまま、残りの項目だけを保留にする |
+| U-ngsi-ld-federation-014 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、失敗（受け付けなかった） |
+| U-ngsi-ld-federation-015 | NGSI-LD のアダプタ（FederationPort） | 状態コード 〈…〉 は、利用できない（保留。あとで再試行する） |
+| U-ngsi-ld-federation-016 | NGSI-LD のアダプタ（FederationPort） | 送信の失敗 〈…〉 の扱い（証明書・TLS の失敗は、保留） |
+| U-ngsi-ld-federation-017 | NGSI-LD のアダプタ（FederationPort） | 途中の要求で、証明書・TLS の失敗が起きたら、送信済みの項目は成功のまま、残りの項目だけを保留にする |
+| U-ngsi-ld-federation-018 | NGSI-LD のアダプタ（FederationPort） | 失敗の文言に、接続先・応答の本文・データを含めない |
+| U-ngsi-ld-federation-019 | NGSI-LD のアダプタ（FederationPort） | 途中の要求が失敗したら、そこで止めて、その項目を保留にする（前の要求は、送信済み。再送は、冪等） |
+| U-ngsi-ld-federation-020 | NGSI-LD の接続の確認（probeNgsiLd） | テナント・context つきで、読み取り（GET /entities?type=Greenhouse&limit=1）だけを送る（書き込みは、しない） |
+| U-ngsi-ld-federation-021 | NGSI-LD の接続の確認（probeNgsiLd） | 状態コード 〈…〉 は、成功ではない（理由だけを示し、本文・接続先を含めない） |
+| U-ngsi-ld-federation-022 | NGSI-LD の接続の確認（probeNgsiLd） | 送信の失敗 〈…〉 は、固定の文言で示す（接続先を含めない） |
 
 ## `tests/unit/backend/infrastructure/ngsi-ld-http-transport.test.ts`
 
@@ -563,6 +587,8 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-performance-structures-006 | キーワード検索 | キーワード「〈…〉」: 従来の判定（observationMatchesKeyword）と、すべての観測値で同じ結果になる |
 | U-performance-structures-007 | 日時の文字列の比較 | 表記の長さが違っても（ミリ秒の有無）、同じ時刻は 0、前後は正しく返す |
 | U-performance-structures-008 | 日時の文字列の比較 | ミリ秒のない計測日時の観測値が、期間の境界（同じ時刻）で、除かれない |
+| U-performance-structures-009 | 計測日時の順の比較（表記の長さが混在するとき） | compareIso: 表記の長さが違っても（ミリ秒の有無）、時刻の順で比べる |
+| U-performance-structures-010 | 計測日時の順の比較（表記の長さが混在するとき） | 観測値の一覧: ミリ秒の有無が混在していても、昇順・降順とも、時刻の順に並ぶ |
 
 ## `tests/unit/backend/infrastructure/robot-data-definition.test.ts`
 
@@ -700,6 +726,7 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-ssm-secret-018 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 参照名に、パスの接頭辞をつけて削除し、以降は未設定になる。キャッシュに残った値も、返さない |
 | U-ssm-secret-019 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 未設定の参照名の削除は、何もせず成功する（再実行できる） |
 | U-ssm-secret-020 | パラメータストアの SecretPort: 削除（設備の削除。D-28） | 削除に失敗したら、値を含まないメッセージで、使えない状態（SERVICE_UNAVAILABLE）にする。不正な参照名は、送らず拒否する |
+| U-ssm-secret-021 | 中止の信号 | 読み取りに渡した中止の信号を、パラメータストアへの要求（abortSignal）に引き継ぐ |
 
 ## `tests/unit/backend/infrastructure/store-and-logging-hardening.test.ts`
 
@@ -722,6 +749,11 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-store-and-logging-hardening-006 | ロガー | ネストした秘密情報（ヘッダーの authorization など）も、値をマスクする |
 | U-store-and-logging-hardening-007 | ロガー | 循環参照・BigInt・Error・Date・関数を含む値でも、例外を投げずに出力する |
 | U-store-and-logging-hardening-008 | ロガー | 深すぎる値は切り詰める。値の取得で例外を投げるプロパティがあっても、出力の失敗で呼び出し元を止めない |
+| U-store-and-logging-hardening-010 | ロガー | Web Push の購読の鍵・宛先・秘密鍵・JWT・セッションは、キー名の大文字小文字・区切りによらず、値をマスクする |
+| U-store-and-logging-hardening-011 | ロガー | monkey・author・clientKey など、秘密でないキー名は、誤ってマスクしない |
+| U-store-and-logging-hardening-012 | ロガー | フィールドが time・level・message を上書きしても、ログの値が保たれ、フィールドは fields に退避する |
+| U-store-and-logging-hardening-013 | ロガー | 子ロガーの固定の項目が予約キーと衝突しても、上書きしない |
+| U-store-and-logging-hardening-014 | ロガー | Buffer・Uint8Array・ArrayBuffer は、中身を展開せず、バイト数だけを出力する |
 
 U-store-and-logging-hardening-009 は、ファイルの権限（モード）を確かめるため、Windows では実行しない（`it.skipIf(process.platform === 'win32')`）。
 

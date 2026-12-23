@@ -34,7 +34,7 @@ import {
   type IngestionNotificationSituation,
   buildStatusChangeDedupKey,
   buildStatusChangeMessage,
-  isWithinSuppression,
+  suppressionWindowStart,
   newIngestionFailureKeys,
   remainingIngestionFailureKeys,
 } from '../../domain/notification-rules.ts';
@@ -258,12 +258,12 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       : undefined;
   }
 
-  /** 通知を作って保存する（抑制の判断はしない）。 */
-  async function create(
+  /** 通知の内容を作る（保存はしない）。 */
+  function build(
     fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
-  ): Promise<Notification> {
+  ): Notification {
     const createdAt = clock.now().toISOString();
-    const notification: Notification = {
+    return {
       ...fields,
       notificationId: NotificationIdSchema.parse(ids.next()),
       createdAt,
@@ -272,21 +272,35 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         { channel: 'WEB_PUSH', result: 'PENDING', attempts: 0, updatedAt: createdAt },
       ],
     };
+  }
+
+  /** 通知を作って保存する（抑制の判断はしない）。 */
+  async function create(
+    fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
+  ): Promise<Notification> {
+    const notification = build(fields);
     await notifications.add(notification);
     logger.info('通知を作成しました', { kind: notification.kind, dedupKey: notification.dedupKey });
     return notification;
   }
 
-  /** 通知を作る。同じ鍵の通知が、抑制の期間内にあれば、作らず null を返す（連携の期限切れ。D-38。取り込みの失敗・停止は、失敗の項目で判定する）。 */
+  /**
+   * 通知を作る。同じ鍵の通知が、抑制の期間内にあれば、作らず null を返す（連携の期限切れ。D-38。取り込みの失敗・停止は、失敗の項目で判定する）。
+   * 判定と作成は、リポジトリが、鍵ごとに原子的に行う（手動の評価とジョブが重なっても、重複しない）。
+   */
   async function createIfNotSuppressed(
     fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
   ): Promise<Notification | null> {
-    const latest = await notifications.findLatestByDedupKey(fields.dedupKey);
-    const lastCreatedAt = latest === undefined ? null : new Date(latest.createdAt);
-    if (isWithinSuppression(lastCreatedAt, clock.now(), settings.suppressionMinutes)) {
+    const notification = build(fields);
+    const added = await notifications.addUnlessSuppressed(
+      notification,
+      suppressionWindowStart(new Date(notification.createdAt), settings.suppressionMinutes),
+    );
+    if (!added) {
       return null;
     }
-    return create(fields);
+    logger.info('通知を作成しました', { kind: notification.kind, dedupKey: notification.dedupKey });
+    return notification;
   }
 
   /** 購読 1 件への、1 回の配信。結果を、購読ごとの状態にして返す（購読が無効なら、購読を無効にして、断念する）。 */

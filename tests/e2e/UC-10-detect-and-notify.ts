@@ -440,7 +440,8 @@ test.describe('入口: 手動入力（SC-06）の画面で保存すると、評�
     page,
     request,
   }, testInfo) => {
-    await prepareApp(request);
+    // 設備の登録は、入力する値の計測日時（1 時間前）。ロボットのデータがないまま、基準の長さが経っているため、データ活用度合いは異常になる
+    await prepareApp(request, { equipmentRegisteredAt: new Date(hoursAgo(1)) });
     await alignBrowserClock(page);
     await openAs(page, '/data-entry');
     await expect(page.getByRole('heading', { name: 'データ入力', level: 1 })).toBeVisible();
@@ -776,7 +777,8 @@ test.describe('代替フロー: 通知に失敗した場合は、記録し、再
     page,
     request,
   }, testInfo) => {
-    await prepareApp(request);
+    // 設備の登録は、入力する値の計測日時（1 時間前）。データ活用度合い（ハウス）の異常の通知が、環境適応性の通知と合わせて 2 件以上になる
+    await prepareApp(request, { equipmentRegisteredAt: new Date(hoursAgo(1)) });
     await apiOk(request, 'PUT', '/push-subscription', {
       endpoint: 'https://push.example.invalid/e2e/uc10-retry',
     });

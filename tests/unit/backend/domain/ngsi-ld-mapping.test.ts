@@ -79,6 +79,8 @@ describe('名前・識別子・単位', () => {
     ['時間', 'HUR'],
     ['分', 'MIN'],
     ['秒/果実', 'SEC'],
+    ['回/作業', 'C62'],
+    ['分/作業', 'MIN'],
     ['個', 'C62'],
     ['回', 'C62'],
     ['件', 'C62'],
@@ -307,6 +309,27 @@ describe('評価 → ViewpointEvaluation', () => {
         },
       },
     ]);
+  });
+
+  it('操作性の 1 作業あたりの指標（操作ステップ数・操作時間）に、単位（回/作業 = C62・分/作業 = MIN）の unitCode を付ける。操作エラー率は %（P1）', () => {
+    const fragments = fragmentsOfItem(
+      evaluationItem({
+        ...payload,
+        viewpointId: 'operability',
+        metrics: {
+          operationStepCount: 6.5,
+          operationMinutes: 12.5,
+          operationErrorRatePercent: 33.3,
+        },
+      }),
+      typeOf,
+    );
+
+    expect(fragments[0]?.entity).toMatchObject({
+      metricOperationStepCount: evaluationProperty(6.5, 'C62'),
+      metricOperationMinutes: evaluationProperty(12.5, 'MIN'),
+      metricOperationErrorRatePercent: evaluationProperty(33.3, 'P1'),
+    });
   });
 
   it('内容が正しくない評価は、送らない（空の配列）', () => {

@@ -9,7 +9,12 @@
  * そのユーザーのセッションを失効する（削除後も通知が届き続ける・削除前のトークンが再登録で復活する、ことを防ぐ）。
  */
 
-import { AppError, conflictError, validationError } from '@smart-farm/shared/errors';
+import {
+  AppError,
+  ConcurrencyConflictError,
+  conflictError,
+  validationError,
+} from '@smart-farm/shared/errors';
 import type { UserId } from '@smart-farm/shared/schemas/common';
 import type {
   PublicUser,
@@ -29,6 +34,7 @@ import type {
   FacilityAccessRepository,
   PushSubscriptionRepository,
   UserRepository,
+  UserVersionCheck,
 } from '../ports/repositories.ts';
 import type { AccessPolicy } from './access-policy.ts';
 
@@ -47,6 +53,12 @@ const wait = (milliseconds: number): Promise<void> =>
   });
 
 /** パスワードの変更の入力（本人。現在のパスワードと、新しいパスワード）。 */
+/** パスワードの再設定は済み、セッションの失効に失敗したことを、変更履歴に残す印。 */
+const PASSWORD_CHANGED_REVOCATION_FAILED = {
+  passwordChanged: true,
+  sessionRevocationFailed: true,
+} as const;
+
 export interface ChangeOwnPasswordInput {
   readonly currentPassword: string;
   readonly newPassword: string;
@@ -99,7 +111,7 @@ export interface UserServiceDeps {
   readonly facilityAccess: FacilityAccessRepository;
 }
 
-/** パスワードのハッシュを含まない形（応答・変更履歴用）。 */
+/** パスワードのハッシュ・版を含まない形（変更履歴用）。 */
 function toPublicUser(user: UserRecord): PublicUser {
   return {
     userId: user.userId,
@@ -108,6 +120,21 @@ function toPublicUser(user: UserRecord): PublicUser {
     ...omitUndefined({ lastLoginAt: user.lastLoginAt }),
   };
 }
+
+/** 記録の版（版のない記録は 0）。 */
+function versionOf(user: UserRecord): number {
+  return user.version ?? 0;
+}
+
+/** 応答用（パスワードのハッシュを含まない。更新で送り返す版を含む）。 */
+function toResponseUser(user: UserRecord): PublicUser {
+  return { ...toPublicUser(user), version: versionOf(user) };
+}
+
+const REFUSE_DEMOTION =
+  'ユーザーを管理できる利用者が、1人もいなくなるため、このロールには変更できません。';
+const REFUSE_DELETION =
+  'ユーザーを管理できる利用者が、1人もいなくなるため、このユーザーは削除できません。';
 
 export function createUserService(deps: UserServiceDeps): UserService {
   const { users, policy, credentials, audit, clock, sessions, pushSubscriptions, facilityAccess } =
@@ -121,24 +148,26 @@ export function createUserService(deps: UserServiceDeps): UserService {
   }
 
   /**
-   * ユーザー管理の権限を持つ利用者が、1人も残らなくなる変更（最後の管理者を、権限のないロールへ変更する）を拒否する。
-   * 画面からは回復できなくなる（初期ユーザーの作成は、ユーザーが0人のときだけ）ため（V-010）。
+   * ユーザー管理の権限を持つ利用者が、1人も残らなくなる変更（最後の管理者の、権限のないロールへの変更・削除）の、証人を選ぶ。
+   * 残る管理者が 1 人もいなければ、拒否する。画面からは回復できなくなる（初期ユーザーの作成は、ユーザーが0人のときだけ）ため（V-010）。
+   * 証人は、書き込みと同じ不可分な操作の中で、「読んだときのまま」（同時に、降格・削除されていない）ことを確かめる。
+   * 2 人の管理者が、同時に互いを変更しても、証人の確認で、どちらか一方だけが成功する（両方が、「他にいる」と判断して、0 人にならない）。
+   * 操作者が、残る管理者なら、操作者を優先する（操作者が降格・削除されていれば、書き込みは、競合になる）。
    */
-  async function assertUserManagerRemains(userId: UserId, newRole: string): Promise<void> {
-    if (policy.can(newRole, 'user:manage')) {
-      return;
-    }
+  async function selectManagerWitness(
+    excludedUserId: UserId,
+    refusal: string,
+    preferred?: UserId,
+  ): Promise<UserVersionCheck> {
     const others = (await users.list()).filter(
-      (user) => user.userId !== userId && policy.can(user.role, 'user:manage'),
+      (user) => user.userId !== excludedUserId && policy.can(user.role, 'user:manage'),
     );
-    if (others.length === 0) {
-      throw new AppError(
-        'CONFLICT',
-        'ユーザーを管理できる利用者が、1人もいなくなるため、このロールには変更できません。',
-      );
+    const witness = others.find((user) => user.userId === preferred) ?? others[0];
+    if (witness === undefined) {
+      throw new AppError('CONFLICT', refusal);
     }
+    return { userId: witness.userId, version: versionOf(witness) };
   }
-
   /**
    * 新しいパスワードで、ログインして、有効なセッションを返す。失効として扱われたら（直前の全セッションの失効と同じ秒の発行）、
    * 間を置いて、やり直す。やり直しても有効にならなければ、パスワードは変更済みのため、ログインし直す旨を伝える。
@@ -163,6 +192,27 @@ export function createUserService(deps: UserServiceDeps): UserService {
     );
   }
 
+  /**
+   * パスワードの再設定のあとの、セッションの失効。再設定は済んでいるため、失効に失敗しても、再設定は戻さない（順序は、再設定 → 失効）。
+   * 失敗したら、利用者に返すエラー（パスワードは変更済み・もう一度行う旨）を返す。呼び出し側が、途中の失敗を変更履歴に残してから、投げる。
+   * 同じ操作を、もう一度行えば、再設定も失効も、やり直せる。
+   */
+  async function revokeSessionsAfterPasswordReset(
+    userId: UserId,
+    options: Parameters<typeof sessions.revokeSessionsOf>[1] = {},
+  ): Promise<AppError | undefined> {
+    try {
+      await sessions.revokeSessionsOf(userId, options);
+      return undefined;
+    } catch (error) {
+      return new AppError(
+        'SERVICE_UNAVAILABLE',
+        'パスワードは変更済みですが、ほかの端末のログインを終了できませんでした。同じ操作を、もう一度行ってください。',
+        { cause: error },
+      );
+    }
+  }
+
   async function findUser(userId: UserId): Promise<UserRecord> {
     const found = await users.get(userId);
     if (found === undefined) {
@@ -174,7 +224,7 @@ export function createUserService(deps: UserServiceDeps): UserService {
   return {
     async list() {
       return {
-        items: (await users.list()).map(toPublicUser),
+        items: (await users.list()).map(toResponseUser),
         roles: [...policy.roleOptions()],
       };
     },
@@ -208,13 +258,19 @@ export function createUserService(deps: UserServiceDeps): UserService {
         actor,
         after: toPublicUser(created),
       });
-      return toPublicUser(created);
+      return toResponseUser(created);
     },
 
     async update(userId, input, actor, options = {}) {
       const before = await findUser(userId);
       assertKnownRole(input.role);
-      await assertUserManagerRemains(userId, input.role);
+      if (input.version !== undefined && input.version !== versionOf(before)) {
+        // 画面が読んだあとに、別の更新が入った（パスワードの再設定などの、書き込みの前に、確かめる）
+        throw new ConcurrencyConflictError();
+      }
+      const witness = policy.can(input.role, 'user:manage')
+        ? undefined
+        : await selectManagerWitness(userId, REFUSE_DEMOTION, actor);
       const stored =
         input.password === undefined ? {} : await credentials.reset(userId, input.password);
       const updated: UserRecord = {
@@ -226,39 +282,47 @@ export function createUserService(deps: UserServiceDeps): UserService {
         // 自分自身のパスワードは、自分で決めたため、強制しない
         ...(input.password !== undefined && userId !== actor ? { mustChangePassword: true } : {}),
       };
-      await users.save(updated);
-      if (input.password !== undefined) {
-        await sessions.revokeSessionsOf(
-          userId,
-          userId === actor && options.currentAccessToken !== undefined
-            ? { keepAccessToken: options.currentAccessToken }
-            : {},
-        );
-      }
+      const saved = await users.update(updated, versionOf(before), witness);
+      const revocationFailure =
+        input.password === undefined
+          ? undefined
+          : await revokeSessionsAfterPasswordReset(
+              userId,
+              userId === actor && options.currentAccessToken !== undefined
+                ? { keepAccessToken: options.currentAccessToken }
+                : {},
+            );
       await audit.record({
         operation: 'UPDATE',
         targetType: USER_TARGET_TYPE,
         targetId: userId,
         actor,
         before: toPublicUser(before),
-        after: toPublicUser(updated),
+        after:
+          revocationFailure === undefined
+            ? toPublicUser(saved)
+            : { ...toPublicUser(saved), ...PASSWORD_CHANGED_REVOCATION_FAILED },
       });
-      return toPublicUser(updated);
+      if (revocationFailure !== undefined) {
+        throw revocationFailure;
+      }
+      return toResponseUser(saved);
     },
 
     async updateOwnProfile(userId, input) {
       const before = await findUser(userId);
       const updated: UserRecord = { ...before, userName: input.userName };
-      await users.save(updated);
+      // 版つき（同時に、管理者が、ロールなどを変更していたら、それを、古い値で戻さない）
+      const saved = await users.update(updated, versionOf(before));
       await audit.record({
         operation: 'UPDATE',
         targetType: USER_TARGET_TYPE,
         targetId: userId,
         actor: userId,
         before: toPublicUser(before),
-        after: toPublicUser(updated),
+        after: toPublicUser(saved),
       });
-      return toPublicUser(updated);
+      return toResponseUser(saved);
     },
 
     async changeOwnPassword(userId, input, clientKey) {
@@ -287,8 +351,10 @@ export function createUserService(deps: UserServiceDeps): UserService {
       await users.save(updated);
       // 確認に使ったセッションを含め、すべてのセッションを失効し、新しいパスワードで、新しいセッションを作る
       // （Cognito は、端末ごとにセッションを選べないため、実装によらず、同じ動きにする）
-      await sessions.revokeSessionsOf(userId);
-      const session = await issueSession(userId, input.newPassword, clientKey);
+      const revocationFailure = await revokeSessionsAfterPasswordReset(userId);
+      // 失効に失敗したときは、新しいセッションを作らず、途中の失敗を残して、パスワードは変更済みの旨を返す
+      const session =
+        revocationFailure ?? (await issueSession(userId, input.newPassword, clientKey));
       await audit.record({
         operation: 'UPDATE',
         targetType: USER_TARGET_TYPE,
@@ -296,8 +362,15 @@ export function createUserService(deps: UserServiceDeps): UserService {
         actor: userId,
         before: toPublicUser(before),
         // パスワード・ハッシュは、残さない。変更したことだけを示す
-        after: { ...toPublicUser(updated), passwordChanged: true },
+        after: {
+          ...toPublicUser(updated),
+          passwordChanged: true,
+          ...(revocationFailure === undefined ? {} : PASSWORD_CHANGED_REVOCATION_FAILED),
+        },
       });
+      if (session instanceof AppError) {
+        throw session;
+      }
       return session;
     },
 
@@ -306,9 +379,15 @@ export function createUserService(deps: UserServiceDeps): UserService {
       if (userId === actor) {
         throw new AppError('CONFLICT', 'ログイン中のユーザー自身は削除できません。');
       }
-      // 資格情報を先に消す（記録だけが消え、資格情報が残る状態にしない。失敗したら、記録は残り、やり直せる）
+      // 最後の管理者を消さない（残る管理者を、証人にする。証人が、同時に、降格・削除されたら、競合）
+      const witness = policy.can(before.role, 'user:manage')
+        ? await selectManagerWitness(userId, REFUSE_DELETION, actor)
+        : undefined;
+      // 資格情報を先に消す（記録だけが消え、資格情報が残る状態にしない。失敗したら、記録は残り、やり直せる）。
+      // 記録の削除は、版つき（読んだあとに、別の更新が入っていたら、競合。資格情報は消えたままだが、記録は残るため、
+      // 読み込み直して、もう一度削除できる）
       await credentials.remove(userId);
-      await users.delete(userId);
+      await users.remove(userId, versionOf(before), witness);
       await sessions.revokeSessionsOf(userId);
       await pushSubscriptions.deleteByUser(userId);
       for (const record of await facilityAccess.list()) {
@@ -316,6 +395,8 @@ export function createUserService(deps: UserServiceDeps): UserService {
           await facilityAccess.save({
             ...record,
             userIds: record.userIds.filter((assigned) => assigned !== userId),
+            // 版を進める（読んだ版で変更中の、閲覧割り当ての更新が、この変更を黙って消さないように）
+            version: (record.version ?? 0) + 1,
           });
         }
       }

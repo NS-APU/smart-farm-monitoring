@@ -83,6 +83,8 @@ const UNIT_CODES: Readonly<Record<string, string>> = {
   分: 'MIN',
   秒: 'SEC',
   '秒/果実': 'SEC',
+  '回/作業': 'C62',
+  '分/作業': 'MIN',
   個: 'C62',
   回: 'C62',
   件: 'C62',

@@ -65,7 +65,10 @@ describe('Web Push の購読の宛先（V-016）', () => {
       method: 'PUT',
       body: { endpoint: 'https://fcm.example.invalid/send/abc' },
     });
-    const badStatus = await context.request('/push-subscription?endpoint=http://169.254.169.254/');
+    const badStatus = await context.request('/push-subscription/status', {
+      method: 'POST',
+      body: { endpoint: 'http://169.254.169.254/' },
+    });
     const badDelete = await context.request('/push-subscription', {
       method: 'DELETE',
       body: { endpoint: 'file:///x' },
@@ -124,6 +127,39 @@ describe('ユーザー管理の権限を持つ最後の利用者（V-010）', ()
 
     expect(keep.status).toBe(200);
     expect(demote.status).toBe(200);
+  });
+
+  it('更新は、読み出した版を送る。古い版の更新は、409（読み込み直す旨）で拒否し、記録を変えない', async () => {
+    const context = await createTestContext({ env });
+    const versionOf = async (): Promise<number | undefined> => {
+      const body = (await (await context.request('/users')).json()) as {
+        items: { userId: string; version?: number }[];
+      };
+      return body.items.find((item) => item.userId === TEST_USER.userId)?.version;
+    };
+    const initial = await versionOf();
+    const update = (userName: string, version: number | undefined) =>
+      context.request(`/users/${TEST_USER.userId}`, {
+        method: 'PUT',
+        body: { userName, role: 'admin', ...(version === undefined ? {} : { version }) },
+      });
+
+    const fresh = await update('新しい名前', initial);
+    const stale = await update('古い画面から', initial);
+
+    expect(initial).toBe(0);
+    expect(fresh.status).toBe(200);
+    expect(await versionOf()).toBe(1);
+    expect(stale.status).toBe(409);
+    expect((await errorOf(stale)).message).toBe(
+      '他の管理者が変更しました。読み込み直してください。',
+    );
+    const list = (await (await context.request('/users')).json()) as {
+      items: { userId: string; userName: string }[];
+    };
+    expect(list.items.find((item) => item.userId === TEST_USER.userId)?.userName).toBe(
+      '新しい名前',
+    );
   });
 });
 

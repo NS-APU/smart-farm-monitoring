@@ -3,6 +3,7 @@
  * 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限。
  */
 
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { toEquipmentId, toUserId, type EquipmentId } from '@smart-farm/shared/schemas/common';
 import { createIngestionService } from '../../src/backend/application/ingestion/ingestion-service.ts';
@@ -40,6 +41,10 @@ async function build(
   options: {
     settings?: Partial<typeof DEFAULT_APP_SETTINGS.ingestion>;
     saveManyFails?: boolean;
+    /** 連携キューへの投入が、1 回目だけ失敗する。 */
+    enqueueFailsOnce?: boolean;
+    /** 取り込み済みの記録が、1 回目だけ失敗する。 */
+    recordFileFailsOnce?: boolean;
   } = {},
 ) {
   const { repositories } = createLocalRepositories();
@@ -63,6 +68,22 @@ async function build(
   if (options.saveManyFails === true) {
     repositories.observations.saveMany = () => Promise.reject(new TypeError('保存に失敗'));
   }
+  if (options.recordFileFailsOnce === true) {
+    const original = repositories.ingestion.recordFile.bind(repositories.ingestion);
+    let failed = false;
+    repositories.ingestion.recordFile = (record) => {
+      if (!failed) {
+        failed = true;
+        return Promise.reject(new TypeError('記録に失敗'));
+      }
+      return original(record);
+    };
+  }
+  const enqueue = vi.fn().mockResolvedValue(undefined);
+  if (options.enqueueFailsOnce === true) {
+    enqueue.mockRejectedValueOnce(new TypeError('投入に失敗'));
+  }
+  const evaluateAffected = vi.fn().mockResolvedValue({});
   const notifyIngestionFailure = vi.fn().mockResolvedValue(null);
   const logs: { message: string; fields: unknown }[] = [];
   const logger = {
@@ -77,7 +98,7 @@ async function build(
     profiles: createDefaultFormatProfileRegistry(),
     evaluation: {
       evaluateAll: vi.fn().mockResolvedValue({}),
-      evaluateAffected: vi.fn().mockResolvedValue({}),
+      evaluateAffected,
       evaluateCurrent: vi.fn().mockResolvedValue({}),
     },
     notifications: {
@@ -94,7 +115,7 @@ async function build(
       deliverPending: vi.fn(),
     },
     federation: {
-      enqueue: vi.fn().mockResolvedValue(undefined),
+      enqueue,
       runPending: vi.fn(),
       enqueueAllEquipment: vi.fn(),
     },
@@ -103,7 +124,7 @@ async function build(
     settings: { ...DEFAULT_APP_SETTINGS.ingestion, retryBaseDelayMs: 0, ...options.settings },
     logger,
   });
-  return { service, repositories, notifyIngestionFailure, logs, clock };
+  return { service, repositories, notifyIngestionFailure, logs, clock, enqueue, evaluateAffected };
 }
 
 function stubSource(overrides: Partial<FileSource> = {}): FileSource {
@@ -552,6 +573,48 @@ describe('計測日時の解釈（V-020）', () => {
 });
 
 describe('外部通信のタイムアウト（V-042）', () => {
+  it('手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す', async () => {
+    const { service, repositories } = await build(stubSource({ listFiles: () => NEVER }), {
+      // ジョブの経路は、再試行する設定のまま。API の経路だけ、短い上限・再試行なし
+      settings: {
+        ioTimeoutMs: 5_000,
+        maxAttempts: 3,
+        manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+      },
+    });
+    const startedAt = Date.now();
+
+    const summary = await service.runSource('robot', { route: 'manual' });
+
+    expect(summary).toMatchObject({ result: 'FAILURE', attempts: 1 });
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    const logs = await repositories.ingestion.listLogs({}, { limit: 5 });
+    expect(logs.items[0]?.errorMessage).toBe('ファイルサーバーに接続できませんでした');
+  });
+
+  it('手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る', async () => {
+    let listCalls = 0;
+    const { service } = await build(
+      stubSource({
+        listFiles: () => {
+          listCalls += 1;
+          return NEVER;
+        },
+      }),
+      {
+        settings: {
+          manualRun: { ioTimeoutMs: 20, maxAttempts: 1, retryBaseDelayMs: 0 },
+        },
+      },
+    );
+    const startedAt = Date.now();
+
+    await service.runSource('robot', { route: 'manual' });
+
+    expect(listCalls).toBe(1);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+  });
+
   it('ファイル一覧の取得が応答しない場合も、タイムアウトして失敗として記録・通知する（再試行のあと）', async () => {
     const { service, notifyIngestionFailure, repositories } = await build(
       stubSource({ listFiles: () => NEVER }),
@@ -564,6 +627,72 @@ describe('外部通信のタイムアウト（V-042）', () => {
     expect(notifyIngestionFailure).toHaveBeenCalledTimes(1);
     const logs = await repositories.ingestion.listLogs({}, { limit: 5 });
     expect(logs.items[0]?.errorMessage).toBe('ファイルサーバーに接続できませんでした');
+  });
+
+  it('一覧の取得が時間切れになったら、その試行の通信の中止を、ポートに伝える（時間切れのあとも、通信が続かない）', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { service } = await build(
+      stubSource({
+        listFiles: (_sourceId, options) => {
+          signals.push(options?.signal);
+          return NEVER;
+        },
+      }),
+      { settings: { ioTimeoutMs: 20, maxAttempts: 2 } },
+    );
+
+    await service.runSource('robot');
+
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal?.aborted === true)).toBe(true);
+  });
+
+  it('一覧の取得の全体の上限（通信の時間 × 試行回数。再試行の待ちを含む）に達したら、再試行しない', async () => {
+    let listCalls = 0;
+    const { service } = await build(
+      stubSource({
+        listFiles: () => {
+          listCalls += 1;
+          return NEVER;
+        },
+      }),
+      // 全体の上限は 20 × 3 = 60 ミリ秒。1 回目のあと、再試行の待ち（固定した時計の上で 1 秒）で、上限を超える
+      { settings: { ioTimeoutMs: 20, maxAttempts: 3, retryBaseDelayMs: 1_000 } },
+    );
+
+    const summary = await service.runSource('robot');
+
+    expect(listCalls).toBe(1);
+    expect(summary).toMatchObject({ result: 'FAILURE' });
+  });
+
+  it('ジョブの期限が近いときは、1 回の通信の上限より短い、期限までの残りで、一覧の取得を打ち切り、再試行しない', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const holder: { clock?: ReturnType<typeof createControllableClock> } = {};
+    const { service, clock } = await build(
+      stubSource({
+        listFiles: (sourceId, options) => {
+          if (sourceId !== 'robot') {
+            return Promise.resolve([]);
+          }
+          signals.push(options?.signal);
+          // 実際に時間が過ぎたことを、固定した時計に反映する（打ち切りの時点で、期限を過ぎる）
+          options?.signal?.addEventListener('abort', () => {
+            holder.clock?.advance(100);
+          });
+          return NEVER;
+        },
+      }),
+      { settings: { ioTimeoutMs: 30_000, maxAttempts: 3, retryBaseDelayMs: 0 } },
+    );
+    holder.clock = clock;
+    const startedAt = Date.now();
+
+    await service.runDueSources({ deadline: { atMs: clock.now().getTime() + 50 } });
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 
   it('ファイルの読み取りが応答しない場合は、そのファイルを失敗として扱い、次のファイルを処理する', async () => {
@@ -620,7 +749,7 @@ describe('ファイルの大きさの上限（V-057）', () => {
 
     expect(summary).toMatchObject({ result: 'PARTIAL', filesProcessed: 2 });
     expect(readFile).toHaveBeenCalledTimes(1);
-    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json');
+    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json', { signal: expect.any(AbortSignal) });
     const input = notifyIngestionFailure.mock.calls[0]?.[0] as { reason: string };
     expect(input.reason).toBe('ファイルが大きすぎるため、読み込めませんでした');
   });
@@ -636,5 +765,275 @@ describe('複数の取り込み元の失敗（V-058）', () => {
       name: 'AggregateError',
       errors: [expect.any(RangeError), expect.any(RangeError)],
     });
+  });
+
+  it('設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる', async () => {
+    const failing = await build(stubSource());
+    failing.repositories.equipment.list = () => Promise.reject(new RangeError('設備の取得に失敗'));
+    failing.repositories.ingestion.listEquipmentRuns = () =>
+      Promise.reject(new RangeError('取り込み状態の取得に失敗'));
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await expect(failing.service.runDueSources()).rejects.toMatchObject({
+        name: 'AggregateError',
+        errors: [expect.any(RangeError), expect.any(RangeError)],
+      });
+      // 未処理の拒否は、マイクロタスクが空になった後に通知されるため、少し待ってから数える
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(unhandled).toEqual([]);
+    expect(failing.logs.filter((entry) => entry.message === '取り込みに失敗しました')).toHaveLength(
+      2,
+    );
+  });
+});
+
+describe('取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録）', () => {
+  type Repositories = Awaited<ReturnType<typeof build>>['repositories'];
+
+  async function isIngested(repositories: Repositories): Promise<boolean> {
+    const hash = createHash('sha256').update(ROBOT_FILE).digest('hex');
+    return (
+      (await repositories.ingestion.findIngestedFile('robot', 'robot.json', hash)) !== undefined
+    );
+  }
+
+  async function savedCount(repositories: Repositories): Promise<number> {
+    const observations = await repositories.observations.findForEvaluation(
+      [ROBOT_ID],
+      new Date('2026-01-01T00:00:00Z'),
+      new Date('2027-01-01T00:00:00Z'),
+    );
+    return observations.length;
+  }
+
+  it('連携キューへの投入が失敗したら、観測値も取り込み済みの記録も残さない。次回、再び取り込み、投入・取り込み済みの記録・評価まで進む', async () => {
+    const { service, repositories, notifyIngestionFailure, enqueue, evaluateAffected } =
+      await build(stubSource(), { enqueueFailsOnce: true });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(notifyIngestionFailure).toHaveBeenCalledTimes(1);
+    expect(await savedCount(repositories)).toBe(0);
+    expect(await isIngested(repositories)).toBe(false);
+    expect(evaluateAffected).not.toHaveBeenCalled();
+
+    const second = await service.runSource('robot');
+
+    expect(second.result).toBe('SUCCESS');
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(await savedCount(repositories)).toBeGreaterThan(0);
+    expect(await isIngested(repositories)).toBe(true);
+    expect(evaluateAffected).toHaveBeenCalledTimes(1);
+  });
+
+  it('観測値の保存が失敗したら、投入は済み、取り込み済みの記録は残さない（次回、再び投入する。重複は受け手が吸収する）', async () => {
+    const { service, repositories, enqueue } = await build(stubSource(), { saveManyFails: true });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await isIngested(repositories)).toBe(false);
+  });
+
+  it('取り込み済みの記録が失敗したら、投入・保存は済んでいる。次回、観測値は変更なしで、投入は積まれない', async () => {
+    const { service, repositories, enqueue } = await build(stubSource(), {
+      recordFileFailsOnce: true,
+    });
+
+    await expect(service.runSource('robot')).rejects.toThrow(TypeError);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await savedCount(repositories)).toBeGreaterThan(0);
+    expect(await isIngested(repositories)).toBe(false);
+
+    const second = await service.runSource('robot');
+
+    expect(second.result).toBe('SUCCESS');
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(await isIngested(repositories)).toBe(true);
+  });
+});
+
+describe('ジョブの時間の予算（期限）', () => {
+  const CARRY_OVER_MESSAGE = '時間の予算の都合で、次回へ持ち越しました';
+  const BUDGET_MS = 100_000;
+
+  /** ロボット（robot.json・ok.json の 2 台）とセンサー（sensor.json）を、ファイルの取得の呼び出し順を記録して組み立てる。 */
+  async function buildBudget(
+    options: {
+      /** ロボットの一覧の取得で、進める時間（ミリ秒）。 */
+      listAdvanceMs?: number;
+      /** 一覧の先頭のファイル（ok.json）の読み取りで、進める時間（ミリ秒）。 */
+      readAdvanceMs?: number;
+      /** 一覧の末尾のファイル（robot.json）の読み取りで、進める時間（ミリ秒）。ロボットの処理を終えたあとに、期限を使い切る。 */
+      lastReadAdvanceMs?: number;
+    } = {},
+  ) {
+    const calls: string[] = [];
+    const holder: { clock?: { advance(ms: number): void } } = {};
+    const fileSource: FileSource = {
+      testEquipment: () => Promise.resolve(),
+      listFiles: (sourceId, listOptions) => {
+        calls.push(`list:${sourceId}`);
+        if (sourceId === 'robot') {
+          holder.clock?.advance(options.listAdvanceMs ?? 0);
+          return Promise.resolve(
+            (listOptions?.paths ?? ['robot.json', 'ok.json']).map((path) => metaOf(path)),
+          );
+        }
+        return Promise.resolve([metaOf('sensor.json')]);
+      },
+      readFile: (_sourceId, fileId) => {
+        calls.push(`read:${fileId}`);
+        if (fileId === 'ok.json') {
+          holder.clock?.advance(options.readAdvanceMs ?? 0);
+        }
+        if (fileId === 'robot.json') {
+          holder.clock?.advance(options.lastReadAdvanceMs ?? 0);
+        }
+        return Promise.resolve(ROBOT_FILE);
+      },
+    };
+    const built = await build(fileSource);
+    holder.clock = built.clock;
+    const sensor = equipmentSet().find((equipment) => equipment.equipmentId === SENSOR_ID);
+    if (sensor === undefined) {
+      throw new Error('テストの前提');
+    }
+    await built.repositories.equipment.save({ ...sensor, sourceFilePath: 'sensor.json' });
+    const deadline = { atMs: built.clock.now().getTime() + BUDGET_MS };
+    return { ...built, calls, deadline };
+  }
+
+  async function logsOf(repositories: Awaited<ReturnType<typeof buildBudget>>['repositories']) {
+    return (await repositories.ingestion.listLogs({}, { limit: 20 })).items;
+  }
+
+  it('期限がなければ、これまでどおり、すべての取り込み元を処理する（先の取り込み元が時間を使っても、持ち越さない）', async () => {
+    const { service, calls, repositories } = await buildBudget({ listAdvanceMs: 10 * BUDGET_MS });
+
+    const summaries = await service.runDueSources();
+
+    expect(summaries.map((summary) => summary.sourceId).sort()).toEqual([
+      'environment-sensor',
+      'robot',
+    ]);
+    expect(calls).toContain('list:environment-sensor');
+    expect(
+      (await logsOf(repositories)).some((log) => log.errorMessage === CARRY_OVER_MESSAGE),
+    ).toBe(false);
+  });
+
+  it('先の取り込み元が期限を使い切ったら、後の取り込み元には進まず、取り込みログに「持ち越し」を残す。設備の最終の実行は記録しない', async () => {
+    const { service, calls, repositories, deadline } = await buildBudget({
+      listAdvanceMs: 2 * BUDGET_MS,
+    });
+
+    const summaries = await service.runDueSources({ deadline });
+
+    expect(calls).not.toContain('list:environment-sensor');
+    expect(summaries.find((summary) => summary.sourceId === 'environment-sensor')).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      recordCount: 0,
+    });
+    const carried = (await logsOf(repositories)).filter(
+      (log) => log.sourceId === 'environment-sensor',
+    );
+    expect(carried).toHaveLength(1);
+    expect(carried[0]).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      errorMessage: CARRY_OVER_MESSAGE,
+    });
+    // 次回も、間隔を待たずに、処理の対象になる（持ち越した設備は、実行したことにしない）
+    expect((await repositories.ingestion.listEquipmentRuns()).has(SENSOR_ID)).toBe(false);
+  });
+
+  it('持ち越した取り込み元は、次の実行（期限に余裕がある）で、最初に処理される', async () => {
+    const { service, calls, deadline } = await buildBudget({ lastReadAdvanceMs: 2 * BUDGET_MS });
+    await service.runDueSources({ deadline });
+    calls.length = 0;
+
+    const summaries = await service.runDueSources();
+
+    expect(summaries.map((summary) => summary.sourceId)).toContain('environment-sensor');
+    expect(calls[0]).toBe('list:environment-sensor');
+  });
+
+  it('1 つの取り込み元の途中で期限に達したら、残りのファイルは処理せず、持ち越しとして記録する。処理したファイルの設備だけ、最終の実行を記録する', async () => {
+    const { service, calls, repositories, deadline } = await buildBudget({
+      readAdvanceMs: 2 * BUDGET_MS,
+    });
+
+    const summaries = await service.runDueSources({ deadline });
+
+    // 'ok.json' を読んだあとに期限に達し、'robot.json' は読まない
+    expect(calls.filter((call) => call.startsWith('read:'))).toEqual(['read:ok.json']);
+    expect(summaries.find((summary) => summary.sourceId === 'robot')).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 1,
+    });
+    const robotLogs = (await logsOf(repositories)).filter(
+      (log) => log.sourceId === 'robot' && log.errorMessage === CARRY_OVER_MESSAGE,
+    );
+    expect(robotLogs).toHaveLength(1);
+    const runs = await repositories.ingestion.listEquipmentRuns();
+    expect(runs.has(toEquipmentId('ROBOT-OK'))).toBe(true);
+    expect(runs.has(ROBOT_ID)).toBe(false);
+  });
+
+  it('取り込み元は、最後に取り込みを始めた日時が古い順に処理する（一度も取り込んでいない取り込み元が最優先）', async () => {
+    const { service, calls, repositories, clock } = await buildBudget();
+    const now = clock.now();
+    // ロボット（2 台）は、新しく取り込み済み。センサーは、一度も取り込んでいない
+    await repositories.ingestion.recordEquipmentRuns(
+      [ROBOT_ID, toEquipmentId('ROBOT-OK')].map((equipmentId) => ({
+        equipmentId,
+        startedAt: new Date(now.getTime() - 5 * 60_000),
+        finishedAt: new Date(now.getTime() - 5 * 60_000),
+        result: 'SUCCESS' as const,
+        dataIngested: true,
+      })),
+    );
+
+    await service.runDueSources();
+
+    expect(calls.filter((call) => call.startsWith('list:'))).toEqual([
+      'list:environment-sensor',
+      'list:robot',
+    ]);
+  });
+
+  it('取り込み元の順序は、最後の開始が古い取り込み元が先（既定の順序のロボットより、センサーの開始が古ければ、センサーが先）', async () => {
+    const { service, calls, repositories, clock } = await buildBudget();
+    const now = clock.now();
+    const runAt = (equipmentId: EquipmentId, minutesAgo: number) => ({
+      equipmentId,
+      startedAt: new Date(now.getTime() - minutesAgo * 60_000),
+      finishedAt: new Date(now.getTime() - minutesAgo * 60_000),
+      result: 'SUCCESS' as const,
+      dataIngested: true,
+    });
+    await repositories.ingestion.recordEquipmentRuns([
+      runAt(ROBOT_ID, 30),
+      runAt(toEquipmentId('ROBOT-OK'), 30),
+      runAt(SENSOR_ID, 60),
+    ]);
+
+    await service.runDueSources();
+
+    expect(calls.filter((call) => call.startsWith('list:'))).toEqual([
+      'list:environment-sensor',
+      'list:robot',
+    ]);
   });
 });

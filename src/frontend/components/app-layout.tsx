@@ -82,35 +82,46 @@ const UNREAD_BADGE_MAX = 99;
 function NotificationLink(): ReactNode {
   const { api } = useAuth();
   const { pathname } = useLocation();
-  const fetchUnread = useCallback(() => getUnreadCount(api), [api]);
+  const fetchUnread = useCallback((signal: AbortSignal) => getUnreadCount(api, signal), [api]);
   const { data, reload } = usePolling(fetchUnread);
   // 通知を既読にした直後は、約10秒の更新を待たずに、件数を読み直す
   useEffect(() => subscribeUnreadChanged(reload), [reload]);
-  const count = data?.unreadCount ?? 0;
-  // 未読が増えたことを、画面を見ていない利用者（スクリーンリーダー）にも知らせる（V-182）。減った・変わらないときは、知らせない
-  const previousCount = useRef(count);
+  // 件数が分からない間（読み込み前・取得の失敗が続いたあと）は undefined。0 件（未読なし）とは区別する
+  const count: number | undefined = data?.unreadCount;
+  // 未読が増えたことを、画面を見ていない利用者（スクリーンリーダー）にも知らせる（V-182）。減った・変わらないときは、知らせない。
+  // 件数が分からない間は、知らせず、直前の件数を保つ（復帰したときに、増えていれば知らせる）
+  const previousCount = useRef(count ?? 0);
   const [announcement, setAnnouncement] = useState('');
   useEffect(() => {
-    setAnnouncement(count > previousCount.current ? MESSAGES.common.newNotifications(count) : '');
-    previousCount.current = count;
+    const increased = count !== undefined && count > previousCount.current;
+    setAnnouncement(increased ? MESSAGES.common.newNotifications(count) : '');
+    if (count !== undefined) {
+      previousCount.current = count;
+    }
   }, [count]);
   return (
     <>
       <Link
         to={PATHS.notifications}
         className="header-unread"
-        aria-label={`${MESSAGES.layout.unreadNotifications}: ${String(count)}件`}
+        aria-label={`${MESSAGES.layout.unreadNotifications}: ${
+          count === undefined ? MESSAGES.layout.unreadUnknown : `${String(count)}件`
+        }`}
         aria-current={pathname === PATHS.notifications ? 'page' : undefined}
       >
         <Icon name="nav-notifications" size={22} />
-        {/* バッジは、0 件のときは隠す（要素は残す）。読み上げは、リンクの名前が担う（実際の件数） */}
+        {/* バッジは、0 件のときは隠す（要素は残す）。件数が分からないときは「—」を示す。読み上げは、リンクの名前が担う（実際の件数・取得できないこと） */}
         <span
           className="unread-badge"
           data-testid="unread-count"
           hidden={count === 0}
           aria-hidden="true"
         >
-          {count > UNREAD_BADGE_MAX ? `${String(UNREAD_BADGE_MAX)}+` : count}
+          {count === undefined
+            ? MESSAGES.layout.unreadUnknownBadge
+            : count > UNREAD_BADGE_MAX
+              ? `${String(UNREAD_BADGE_MAX)}+`
+              : count}
         </span>
       </Link>
       <span className="visually-hidden" aria-live="polite" aria-atomic="true">

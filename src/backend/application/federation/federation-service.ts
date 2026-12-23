@@ -2,7 +2,7 @@
  * 農業情報基盤との連携のユースケース（UC-11。JB-03。ADR-0004）。
  * 連携対象は連携キュー（アウトボックス）に積み、連携ジョブが非同期に送る。
  * 農業情報基盤の停止中は「保留」にし、他の機能は影響を受けない（FR-8.2, NFR-2.1）。
- * 結果（成功・失敗・保留）は記録する（FR-8.3）。復旧後は、送信に成功したら、溜まった保留・失敗の項目の
+ * 結果（成功・失敗・保留）は、項目ごとに記録する（FR-8.3）。一部の項目だけが受け付けられなかったときは、その項目だけを失敗にする。復旧後は、送信に成功したら、溜まった保留・失敗の項目の
  * 次の試行を、すぐ（今）に戻して、積んだ順に送る（1 回の成功につき、最大でバッチの件数。ADR-0016 の D-06、ADR-0024 5 章）。
  * 積んでから破棄の期限（設定値。既定 30 日）を過ぎても送れていない項目は、送らずに破棄し（状態「期限切れ」）、
  * 連携のログに記録して、通知する（ADR-0016 の D-06）。期限は、次の試行の日時が来た項目を取り出したときに確かめる。
@@ -27,6 +27,12 @@ import type { Logger } from '../ports/logger-port.ts';
 import type { EquipmentRepository, FederationRepository } from '../ports/repositories.ts';
 import type { AppSettings } from '../settings.ts';
 import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
+
+/** 1 項目の送信の結果（保留・失敗では、記録に残す文言）。 */
+interface Outcome {
+  readonly result: 'SENT' | 'FAILED' | 'HELD';
+  readonly message?: string;
+}
 
 export interface FederationRunSummary {
   readonly sent: number;
@@ -152,9 +158,15 @@ export function createFederationService(deps: FederationServiceDeps): Federation
     return expiredItems.length;
   }
 
-  /** 送信に成功したら、溜まった保留・失敗の項目の次の試行を、今に戻す（古い順に、バッチの件数まで。試行の回数は変えない）。 */
-  async function releaseWaiting(now: Date): Promise<void> {
-    const waiting = await federation.listWaiting(now, settings.batchSize);
+  /**
+   * 送信に成功したら、溜まった保留・失敗の項目の次の試行を、今に戻す（古い順に、バッチの件数まで。試行の回数は変えない）。
+   * 今回の実行で送れなかった項目（excluded）は、戻さない（再試行の間隔を保つ。次の試行の日時が近いため、先頭に来る）。
+   */
+  async function releaseWaiting(now: Date, excluded: ReadonlySet<string>): Promise<void> {
+    const listed = await federation.listWaiting(now, settings.batchSize + excluded.size);
+    const waiting = listed
+      .filter((item) => !excluded.has(item.federationItemId))
+      .slice(0, settings.batchSize);
     const nextAttemptAt = now.toISOString();
     for (const item of waiting) {
       await federation.update({ ...item, nextAttemptAt });
@@ -207,49 +219,91 @@ export function createFederationService(deps: FederationServiceDeps): Federation
       }
 
       const updatedAt = now.toISOString();
-      let result: 'SENT' | 'FAILED' | 'HELD' = 'SENT';
-      let message: string | undefined;
+      // 項目ごとの結果。バッチ全体の失敗（例外）は、全項目に同じ結果を付ける
+      const outcomes = new Map<string, Outcome>();
       try {
-        await withTimeout(() => port.send(due), settings.ioTimeoutMs, '農業情報基盤への送信');
+        const sendResult = await withTimeout(
+          (signal) => port.send(due, { signal }),
+          settings.ioTimeoutMs,
+          '農業情報基盤への送信',
+        );
+        for (const item of due) {
+          const failure = sendResult.failedItems.get(item.federationItemId);
+          outcomes.set(
+            item.federationItemId,
+            failure === undefined
+              ? { result: 'SENT' }
+              : { result: failure.outcome, ...omitUndefined({ message: failure.message }) },
+          );
+        }
       } catch (error) {
         // 応答がない（タイムアウト）場合は、農業情報基盤が利用できないものとして、保留する
-        if (error instanceof FederationUnavailableError || error instanceof OperationTimeoutError) {
-          result = 'HELD';
-          message = '農業情報基盤が利用できないため、連携を保留しました';
-        } else {
-          result = 'FAILED';
-          message = '農業情報基盤への連携に失敗しました';
+        const whole: Outcome =
+          error instanceof FederationUnavailableError || error instanceof OperationTimeoutError
+            ? { result: 'HELD', message: '農業情報基盤が利用できないため、連携を保留しました' }
+            : { result: 'FAILED', message: '農業情報基盤への連携に失敗しました' };
+        for (const item of due) {
+          outcomes.set(item.federationItemId, whole);
         }
-        logger.warn(message, { itemCount: due.length, result });
       }
 
+      const groups: Record<Outcome['result'], FederationItem[]> = {
+        SENT: [],
+        FAILED: [],
+        HELD: [],
+      };
+      const groupMessages: Partial<Record<Outcome['result'], string>> = {};
       for (const item of due) {
-        const attempts = result === 'SENT' ? item.attempts : item.attempts + 1;
+        const outcome = outcomes.get(item.federationItemId) ?? { result: 'SENT' as const };
+        groups[outcome.result].push(item);
+        if (outcome.message !== undefined) {
+          groupMessages[outcome.result] ??= outcome.message;
+        }
+        const attempts = outcome.result === 'SENT' ? item.attempts : item.attempts + 1;
         const updated: FederationItem = {
           ...item,
-          status: result,
+          status: outcome.result,
           attempts,
           updatedAt,
-          nextAttemptAt: result === 'SENT' ? item.nextAttemptAt : nextAttemptAfter(now, attempts),
-          ...omitUndefined({ result: message }),
+          nextAttemptAt:
+            outcome.result === 'SENT' ? item.nextAttemptAt : nextAttemptAfter(now, attempts),
+          ...omitUndefined({ result: outcome.message }),
         };
         await federation.update(updated);
       }
-      await federation.addLog({
-        logId: ids.next(),
-        occurredAt: updatedAt,
-        result,
-        itemCount: due.length,
-        ...omitUndefined({ message }),
-        ...withFacilities(due),
-      });
-      if (result === 'SENT') {
-        await releaseWaiting(now);
+      // 連携のログは、結果ごとに 1 件（全件が同じ結果なら、1 件）
+      for (const result of ['SENT', 'FAILED', 'HELD'] as const) {
+        const group = groups[result];
+        if (group.length === 0) {
+          continue;
+        }
+        const message = groupMessages[result];
+        await federation.addLog({
+          logId: ids.next(),
+          occurredAt: updatedAt,
+          result,
+          itemCount: group.length,
+          ...omitUndefined({ message }),
+          ...withFacilities(group),
+        });
+        if (result !== 'SENT') {
+          logger.warn(message ?? '農業情報基盤への連携が、一部の項目で成功しませんでした', {
+            itemCount: group.length,
+            result,
+          });
+        }
+      }
+      // 1 件でも送れたら、基盤は利用できる。溜まった項目を戻す（今回、送れなかった項目は、戻さない）
+      if (groups.SENT.length > 0) {
+        await releaseWaiting(
+          now,
+          new Set([...groups.FAILED, ...groups.HELD].map((item) => item.federationItemId)),
+        );
       }
       return {
-        sent: result === 'SENT' ? due.length : 0,
-        failed: result === 'FAILED' ? due.length : 0,
-        held: result === 'HELD' ? due.length : 0,
+        sent: groups.SENT.length,
+        failed: groups.FAILED.length,
+        held: groups.HELD.length,
         expired,
       };
     },

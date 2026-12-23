@@ -94,8 +94,10 @@ export function createFacilityAccessService(deps: {
         ]);
       }
       const next = [...new Set(userIds)].sort((left, right) => left.localeCompare(right));
-      const before = (await facilityAccess.get(facilityId))?.userIds ?? [];
-      await facilityAccess.save({ facilityId, userIds: next });
+      const saved = await facilityAccess.get(facilityId);
+      const before = saved?.userIds ?? [];
+      // 読んだ版のままのときだけ保存する（同時の更新が入っていれば、409）
+      await facilityAccess.saveIf({ facilityId, userIds: next }, saved?.version ?? 0);
       await audit.record({
         operation: 'UPDATE',
         targetType: TARGET_TYPE,

@@ -45,7 +45,12 @@ const BASE_VALUES: Readonly<Record<ViewpointId, Readonly<Record<string, number>>
     illuminanceLux: 30000,
     co2Ppm: 900,
   },
-  operability: { operationMinutes: 9, operationStepCount: 4, operationErrorCount: 1 },
+  operability: {
+    operationMinutes: 9,
+    operationStepCount: 4,
+    operationStepCountSum: 4,
+    operationErrorCount: 1,
+  },
   maintainability: { failureCount: 2, recoveryMinutes: 300 },
   costEfficiency: {
     harvestCount: 120,
@@ -217,6 +222,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
             status: evaluatedA.status,
             metrics: evaluatedA.metrics,
             statusDetail: evaluatedA.statusDetail,
+            indicatorStatuses: evaluatedA.indicatorStatuses,
             criteria: criteriaB,
           });
 
@@ -265,6 +271,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
           status: evaluatedA.status,
           metrics: evaluatedA.metrics,
           statusDetail: evaluatedA.statusDetail,
+          indicatorStatuses: evaluatedA.indicatorStatuses,
           criteria: criteriaB,
         }),
       ).toBe(evaluateHorizon({ definition, measures, criteria: criteriaB }).status);
@@ -321,6 +328,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
           status: evaluatedA.status,
           metrics: evaluatedA.metrics,
           statusDetail: evaluatedA.statusDetail,
+          indicatorStatuses: evaluatedA.indicatorStatuses,
           criteria: loose,
         }),
       ).toBe('UNKNOWN');
@@ -328,6 +336,81 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
         evaluateHorizon({ definition, measures, criteria: loose, ...horizonField }).status,
       ).toBe('UNKNOWN');
     }
+  });
+
+  it('「不明」の結果でも、算出できない指標があるだけなら、閾値しだいで、判定できた指標の異常を採る（評価と一致する）。未取得の項目による「不明」は、「不明」のまま', () => {
+    const definition = getViewpointDefinition('harvestSpeed');
+    const defaults = getDefaultCriteria('harvestSpeed');
+    // 収穫数 0 で平均処理時間が算出できない。走行停止率は 4%（既定の基準では正常。半分にした基準では注意）
+    const measures = {
+      values: { harvestOperatingHours: 1, travelStoppedHours: 0.04, harvestCount: 0 },
+      status: NORMAL_STATUS,
+    };
+    const evaluatedA = evaluateHorizon({
+      definition,
+      measures,
+      criteria: defaults,
+      horizon: 'LONG',
+    });
+    expect(evaluatedA.status).toBe('UNKNOWN');
+    const tightened = criteriaOf(
+      'harvestSpeed',
+      defaults.criteria.map((criterion) => scaled(criterion, 0.5)),
+    );
+
+    const rejudged = rejudgeStatus({
+      definition,
+      horizon: 'LONG',
+      status: evaluatedA.status,
+      metrics: evaluatedA.metrics,
+      statusDetail: evaluatedA.statusDetail,
+      indicatorStatuses: evaluatedA.indicatorStatuses,
+      criteria: tightened,
+    });
+
+    expect(rejudged).toBe('CAUTION');
+    expect(rejudged).toBe(
+      evaluateHorizon({ definition, measures, criteria: tightened, horizon: 'LONG' }).status,
+    );
+    // 未取得の項目による「不明」（指標ごとの判定が空）は、メトリクスだけでは見分けられないため、「不明」のまま
+    expect(
+      rejudgeStatus({
+        definition,
+        horizon: 'LONG',
+        status: 'UNKNOWN',
+        metrics: evaluatedA.metrics,
+        statusDetail: null,
+        indicatorStatuses: {},
+        criteria: tightened,
+      }),
+    ).toBe('UNKNOWN');
+  });
+
+  it('安全性の例外: 稼働時間が 0 で回数が 1 以上の「異常」は、閾値を変えても「異常」のまま（評価と一致する）', () => {
+    const definition = getViewpointDefinition('safety');
+    const defaults = getDefaultCriteria('safety');
+    const measures = {
+      values: { emergencyStopCount: 1, nearMissCount: 0, operatingHours: 0 },
+      status: null,
+    };
+    const evaluatedA = evaluateHorizon({ definition, measures, criteria: defaults });
+    expect(evaluatedA.status).toBe('ERROR');
+    const loose = criteriaOf(
+      'safety',
+      defaults.criteria.map((criterion) => scaled(criterion, 0.1)),
+    );
+
+    const rejudged = rejudgeStatus({
+      definition,
+      status: evaluatedA.status,
+      metrics: evaluatedA.metrics,
+      statusDetail: evaluatedA.statusDetail,
+      indicatorStatuses: evaluatedA.indicatorStatuses,
+      criteria: loose,
+    });
+
+    expect(rejudged).toBe('ERROR');
+    expect(evaluateHorizon({ definition, measures, criteria: loose }).status).toBe(rejudged);
   });
 
   it('環境適応性の部分判定: 一部の指標だけ取得できているとき、取得できた指標だけで再判定する', () => {
@@ -351,6 +434,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
       status: evaluatedA.status,
       metrics: evaluatedA.metrics,
       statusDetail: evaluatedA.statusDetail,
+      indicatorStatuses: evaluatedA.indicatorStatuses,
       criteria: tightened,
     });
 
@@ -384,6 +468,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
         status: evaluatedA.status,
         metrics: evaluatedA.metrics,
         statusDetail: evaluatedA.statusDetail,
+        indicatorStatuses: evaluatedA.indicatorStatuses,
         criteria: loose,
       }),
     ).toBe('ERROR');
@@ -401,6 +486,7 @@ describe('保存済みの結果の再判定（rejudgeStatus）: 閾値 A の結�
         status: 'ERROR',
         metrics,
         statusDetail: ERROR_STATUS,
+        indicatorStatuses: {},
         criteria: defaults,
       }),
     ).toBe('NORMAL');

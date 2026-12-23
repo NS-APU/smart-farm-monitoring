@@ -96,8 +96,16 @@ export interface UnregisteredStatusCodeRepository {
 /** 判断基準の変更後の値（既定値はコードで持つため、変更がない観点は持たない）。 */
 export interface CriteriaRepository {
   get(viewpointId: ViewpointId): Promise<ViewpointCriteria | undefined>;
+  /** 同じ観点は上書きする（版を確かめない）。 */
   save(criteria: ViewpointCriteria): Promise<void>;
+  /**
+   * 保存済みの版（`version`）が `expectedVersion` のときだけ保存する。`undefined` は「保存済みの記録がない」ことを期待する。
+   * 条件に合わなければ、ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(criteria: ViewpointCriteria, expectedVersion: string | undefined): Promise<void>;
   delete(viewpointId: ViewpointId): Promise<void>;
+  /** 保存済みの版が `expectedVersion` のときだけ削除する（`undefined` は、記録がないことを期待し、何もしない）。合わなければ ConcurrencyConflictError。 */
+  deleteIf(viewpointId: ViewpointId, expectedVersion: string | undefined): Promise<void>;
 }
 
 export interface ObservationFilter {
@@ -245,6 +253,12 @@ export interface FacilityIndexRebuildResult {
 
 export interface NotificationRepository {
   add(notification: Notification): Promise<void>;
+  /**
+   * 同じ重複抑制のキー（`dedupKey`）の最新の通知が、`suppressedSince` より新しいとき（抑制の期間内）は、追加せず false を返す。
+   * そうでなければ追加して true を返す。判定と追加は、キーごとに原子的（同時に呼んでも、期間内に作られるのは 1 件だけ）。
+   * 最新の通知の作成日時が `suppressedSince` と同じか古いときは、期間の外とみなす。作成日時の記録がない旧データも、期間の外とみなす。
+   */
+  addUnlessSuppressed(notification: Notification, suppressedSince: Date): Promise<boolean>;
   /**
    * 保守（移行コマンドだけが使う）: ハウス（`facilityId`）のない通知に、`facilityOf` で求めたハウスを補い、ハウスごとのカウンター
    * （通知の総数・`userIds` の利用者ごとの既読数）を、通知・既読の記録から再集計する（絶対値で書くため、何度実行しても同じ）。
@@ -448,15 +462,49 @@ export interface UserRepository {
   get(userId: UserId): Promise<UserRecord | undefined>;
   list(): Promise<UserRecord[]>;
   save(user: UserRecord): Promise<void>;
+  /**
+   * ログインの成功を記録する（lastLoginAt だけを更新する部分更新）。ほかの項目は変えない（同時に変更されたロールなどを
+   * 古い値に戻さない）。ユーザーが存在しないときは、何も作らない（削除済みのユーザーを復活させない）。
+   */
+  recordLogin(userId: UserId, lastLoginAt: string): Promise<void>;
   delete(userId: UserId): Promise<void>;
+  /**
+   * 版つきの更新。保存済みの記録の版が `expectedVersion`（版のない記録は 0）と等しいときだけ、`user` を、版を 1 増やして保存し、
+   * 保存した記録を返す。記録がない・版が違う・`witness` の記録の版が違う（または、ない）ときは、何も書かず、
+   * `ConcurrencyConflictError`（CONFLICT）を投げる。`witness` は、同じ変更の中で確認する、別のユーザーの版
+   * （最後の管理者の保護。残る管理者が、同時に変更されていないことを、同時に確かめる。両方の記録を 1 つの不可分な操作にする）。
+   * 呼び出し側が渡した `user.version` は、読み捨てる。
+   */
+  update(
+    user: UserRecord,
+    expectedVersion: number,
+    witness?: UserVersionCheck,
+  ): Promise<UserRecord>;
+  /**
+   * 版つきの削除。`update` と同じ条件（記録の版・`witness` の版）で、ユーザーの記録を削除する。条件を満たさなければ、
+   * 何も消さず、`ConcurrencyConflictError` を投げる。
+   */
+  remove(userId: UserId, expectedVersion: number, witness?: UserVersionCheck): Promise<void>;
+}
+
+/** 版つきの更新・削除で、同じ変更の中で確認する、別のユーザーの版（その記録が、読んだときのまま）。 */
+export interface UserVersionCheck {
+  readonly userId: UserId;
+  /** 読んだときの版（版のない記録は 0）。 */
+  readonly version: number;
 }
 
 /** 閲覧の割り当て（ハウスごと）。一覧は、ハウスの識別子の順。 */
 export interface FacilityAccessRepository {
   list(): Promise<FacilityAccessRecord[]>;
   get(facilityId: EquipmentId): Promise<FacilityAccessRecord | undefined>;
-  /** 同じハウスは上書きする。 */
+  /** 同じハウスは上書きする（版を確かめない）。 */
   save(record: FacilityAccessRecord): Promise<void>;
+  /**
+   * 保存済みの版（ない記録は 0。記録がないときも 0）が `expectedVersion` のときだけ保存し、版を `expectedVersion + 1` にする
+   * （`record.version` は無視する）。合わなければ ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(record: FacilityAccessRecord, expectedVersion: number): Promise<void>;
   delete(facilityId: EquipmentId): Promise<void>;
 }
 

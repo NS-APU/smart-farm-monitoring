@@ -578,3 +578,272 @@ describe('ハウスの結果の悪い設備の名前', () => {
     expect((await latest(context, FACILITY_ID, 'harvestSpeed'))?.worstEquipmentName).toBeNull();
   });
 });
+
+describe('データ連携率のスロットは、設備ごとの基準', () => {
+  it('データ連携率のスロットは、設備ごとの「古い」の基準。評価・詳細・推移の全データ数が一致する', async () => {
+    // 取得間隔: ロボット A は既定（1 分 → 基準 3 分）、ロボット B は 15 分（45 分）、センサー A は既定（5 分 → 15 分）、センサー B は 60 分（180 分）
+    const context = await createTestContext();
+    const [facility, robot, sensor] = equipmentSet();
+    if (facility === undefined || robot === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const equipments: Equipment[] = [
+      facility,
+      robot,
+      sensor,
+      { ...robot, equipmentId: ROBOT_B_ID, name: ROBOT_B_NAME, intervalMinutes: 15 },
+      { ...sensor, equipmentId: SENSOR_B_ID, name: SENSOR_B_NAME, intervalMinutes: 60 },
+    ];
+    for (const equipment of equipments) {
+      await context.container.repositories.equipment.save({
+        ...equipment,
+        createdAt: minutesBefore(240),
+      });
+    }
+    // 設備の登録は 240 分前（数え始め）。期間 240 分: 3 分 → 80 個、45 分 → 6 個、15 分 → 16 個、180 分 → 2 個。手動入力は 1 個
+    await context.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'harvestCount',
+        value: 1,
+        observedAt: minutesBefore(60),
+      }),
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'harvestCount',
+        value: 1,
+        observedAt: minutesBefore(30),
+      }),
+      observation({
+        equipmentId: ROBOT_B_ID,
+        itemKey: 'harvestCount',
+        value: 1,
+        observedAt: minutesBefore(50),
+      }),
+      temperature(SENSOR_ID, 22, 40),
+      temperature(SENSOR_B_ID, 22, 20),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const expected = 80 + 6 + 16 + 2 + 1;
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.metrics).toMatchObject({
+      robotDataCount: 2 + 1,
+      sensorDataCount: 1 + 1,
+      totalDataCount: expected,
+    });
+    const detail = (await (
+      await context.request(
+        `/viewpoints/dataUtilization?equipmentId=${FACILITY_ID}&horizon=LONG&periodDays=7`,
+      )
+    ).json()) as { metrics: { metricId: string; value: number | null }[] };
+    expect(detail.metrics.find((metric) => metric.metricId === 'totalDataCount')?.value).toBe(
+      expected,
+    );
+    const series = (await (
+      await context.request(
+        `/viewpoints/dataUtilization/series?equipmentId=${FACILITY_ID}&horizon=LONG&periodDays=7`,
+      )
+    ).json()) as { metrics: { metricId: string; average: number | null }[] };
+    expect(series.metrics.find((metric) => metric.metricId === 'totalDataCount')?.average).toBe(
+      expected,
+    );
+  });
+
+  it('自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する）', async () => {
+    const context = await createTestContext();
+    const [facility, robot, sensor] = equipmentSet();
+    if (facility === undefined || robot === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const robotB: Equipment = {
+      ...robot,
+      equipmentId: ROBOT_B_ID,
+      name: ROBOT_B_NAME,
+      autoIngestEnabled: false,
+    };
+    for (const equipment of [facility, robot, sensor, robotB]) {
+      await context.container.repositories.equipment.save({
+        ...equipment,
+        createdAt: minutesBefore(60),
+      });
+    }
+    await context.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'harvestCount',
+        value: 1,
+        observedAt: minutesBefore(60),
+      }),
+      temperature(SENSOR_ID, 22, 60),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    // 登録は 60 分前。期間 60 分: 有効なロボット（3 分）20 個 + センサー（15 分）4 個 + 手動 1 個。無効のロボット B は、数えない
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.metrics).toMatchObject({ totalDataCount: 20 + 4 + 1 });
+  });
+
+  it('配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ', async () => {
+    const context = await createTestContext();
+    const [facility, robot, sensor] = equipmentSet();
+    if (facility === undefined || robot === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    for (const equipment of [
+      facility,
+      { ...robot, autoIngestEnabled: false },
+      { ...sensor, autoIngestEnabled: false },
+    ]) {
+      await context.container.repositories.equipment.save({
+        ...equipment,
+        createdAt: minutesBefore(60),
+      });
+    }
+    await context.container.repositories.observations.saveMany([
+      observation({
+        equipmentId: ROBOT_ID,
+        itemKey: 'failureCount',
+        value: 0,
+        source: 'MANUAL',
+        observedAt: minutesBefore(60),
+      }),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.metrics).toMatchObject({
+      robotDataCount: 0,
+      sensorDataCount: 0,
+      manualDataCount: 1,
+      totalDataCount: 1,
+    });
+  });
+});
+
+describe('データ連携率は、登録からの期間を数える（観測値が 1 件もなくても）', () => {
+  async function setupRegistered(registeredMinutesBefore: number) {
+    const context = await createTestContext();
+    for (const equipment of equipmentSet(minutesBefore(registeredMinutesBefore))) {
+      await context.container.repositories.equipment.save(equipment);
+    }
+    return context;
+  }
+
+  it('観測値が 1 件もなくても、登録から基準の長さが経っていれば、取得数 0 で算出する。評価・詳細・推移の全データ数が一致する', async () => {
+    // 登録は 60 分前。ロボット（3 分）20 個 + センサー（15 分）4 個 + 手動入力 1 個
+    const context = await setupRegistered(60);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const expected = 20 + 4 + 1;
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.status).toBe('ERROR');
+    expect(house?.metrics).toMatchObject({
+      robotDataCount: 0,
+      sensorDataCount: 0,
+      totalDataCount: expected,
+    });
+    const detail = (await (
+      await context.request(
+        `/viewpoints/dataUtilization?equipmentId=${FACILITY_ID}&horizon=LONG&periodDays=7`,
+      )
+    ).json()) as { metrics: { metricId: string; value: number | null }[] };
+    expect(detail.metrics.find((metric) => metric.metricId === 'totalDataCount')?.value).toBe(
+      expected,
+    );
+    const series = (await (
+      await context.request(
+        `/viewpoints/dataUtilization/series?equipmentId=${FACILITY_ID}&horizon=LONG&periodDays=7`,
+      )
+    ).json()) as { metrics: { metricId: string; average: number | null }[] };
+    expect(series.metrics.find((metric) => metric.metricId === 'totalDataCount')?.average).toBe(
+      expected,
+    );
+  });
+
+  it('登録から基準の長さが経っていなければ、観測値がなくても、不明のまま（登録直後の誤通知を避ける）', async () => {
+    const context = await setupRegistered(2);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'dataUtilization', 'LONG');
+    expect(house?.status).toBe('UNKNOWN');
+    expect(house?.metrics.totalDataCount ?? null).toBeNull();
+  });
+});
+
+describe('同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない）', () => {
+  const EARLY_ID = toEquipmentId('SENSOR-Z-EARLY');
+  const LATE_ID = toEquipmentId('SENSOR-A-LATE');
+  const EARLY_NAME = 'テストセンサー先に登録';
+  const LATE_NAME = 'テストセンサー後に登録';
+
+  /** ID の昇順（A が先）と、作成日時順（Z が先）を食い違わせる。登録も、作成日時の遅い設備が先。 */
+  async function setupTie() {
+    const context = await createTestContext();
+    const [facility, , sensor] = equipmentSet();
+    if (facility === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const repository = context.container.repositories.equipment;
+    await repository.save(facility);
+    await repository.save({
+      ...sensor,
+      equipmentId: LATE_ID,
+      name: LATE_NAME,
+      externalId: 'SENSOR-SAMPLE-LATE',
+      createdAt: '2026-09-02T00:00:00.000Z',
+    });
+    await repository.save({
+      ...sensor,
+      equipmentId: EARLY_ID,
+      name: EARLY_NAME,
+      externalId: 'SENSOR-SAMPLE-EARLY',
+      createdAt: '2026-09-01T00:00:00.000Z',
+    });
+    return context;
+  }
+
+  it('どちらも「注意」（30℃・31℃）のとき、ハウスの結果は、作成日時が早いセンサーの値と名前', async () => {
+    const context = await setupTie();
+    await context.container.repositories.observations.saveMany([
+      temperature(LATE_ID, 31, 60),
+      temperature(EARLY_ID, 30, 61),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'environmentalAdaptability');
+    expect(house).toMatchObject({
+      status: 'CAUTION',
+      metrics: { temperatureCelsius: 30 },
+      worstEquipmentName: EARLY_NAME,
+    });
+    expect(house?.diagnosticMessage).toContain(`（${EARLY_NAME}）`);
+  });
+
+  it('作成日時が同じなら、ID の昇順で先頭のセンサー', async () => {
+    const context = await createTestContext();
+    const [facility, , sensor] = equipmentSet();
+    if (facility === undefined || sensor === undefined) {
+      throw new Error('テストの前提が成り立っていません');
+    }
+    const repository = context.container.repositories.equipment;
+    await repository.save(facility);
+    await repository.save({ ...sensor, equipmentId: EARLY_ID, name: EARLY_NAME });
+    await repository.save({ ...sensor, equipmentId: LATE_ID, name: LATE_NAME });
+    await context.container.repositories.observations.saveMany([
+      temperature(EARLY_ID, 30, 61),
+      temperature(LATE_ID, 31, 60),
+    ]);
+
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    const house = await latest(context, FACILITY_ID, 'environmentalAdaptability');
+    expect(house?.worstEquipmentName).toBe(LATE_NAME);
+  });
+});

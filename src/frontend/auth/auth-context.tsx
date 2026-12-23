@@ -7,6 +7,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { AuthenticatedUser } from '@smart-farm/shared/schemas/auth';
 import { createApiClient, type ApiClient, type SessionAccess } from '../api/client.ts';
+import { clearBrowserResubscribeMarker } from '../push/push-resubscribe.ts';
 import {
   changePassword as changePasswordRequest,
   login as loginRequest,
@@ -41,27 +42,32 @@ export function AuthProvider(props: AuthProviderProps): ReactNode {
   const [user, setUser] = useState<AuthenticatedUser | null>(() => session.get()?.user ?? null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  const value = useMemo<AuthContextValue>(() => {
-    // セッションを更新できず、期限切れになった場合は、未ログインの状態に戻す
-    const api = createApiClient({
-      fetchFn,
-      session,
-      onSessionExpired: () => {
-        setSessionExpired(true);
-        setUser(null);
-      },
-      // セッションの更新で、サーバーの最新のロール・権限を受け取ったら、メニュー・ボタンの表示にも反映する
-      // （内容が同じなら、状態を変えない。不要な再描画・API クライアントの作り直しを避ける）
-      onSessionRefreshed: (refreshed) => {
-        setUser((current) =>
-          JSON.stringify(current) === JSON.stringify(refreshed.user) ? current : refreshed.user,
-        );
-      },
-    });
-    return {
-      api,
-      user,
-      sessionExpired,
+  // API クライアントは、fetchFn・session が同じ間は、一度だけ作る。ユーザー・期限切れの状態の更新で作り直すと、
+  // api に依存する取得処理が再実行され、全画面が読み込み中に戻り、ETag のキャッシュ・更新中のトークン更新も失われる。
+  // コールバックが呼ぶのは set 関数だけで、user・sessionExpired は読まない
+  const api = useMemo(
+    () =>
+      createApiClient({
+        fetchFn,
+        session,
+        // セッションを更新できず、期限切れになった場合は、未ログインの状態に戻す
+        onSessionExpired: () => {
+          setSessionExpired(true);
+          setUser(null);
+        },
+        // セッションの更新で、サーバーの最新のロール・権限を受け取ったら、メニュー・ボタンの表示にも反映する
+        // （内容が同じなら、状態を変えない。不要な再描画を避ける）
+        onSessionRefreshed: (refreshed) => {
+          setUser((current) =>
+            JSON.stringify(current) === JSON.stringify(refreshed.user) ? current : refreshed.user,
+          );
+        },
+      }),
+    [fetchFn, session],
+  );
+
+  const actions = useMemo<Omit<AuthContextValue, 'api' | 'user' | 'sessionExpired'>>(
+    () => ({
       async login(userId, password) {
         const response = await loginRequest(api, userId, password);
         session.set(response);
@@ -89,12 +95,20 @@ export function AuthProvider(props: AuthProviderProps): ReactNode {
         } catch {
           // サーバーへ届かなくても、この端末のセッションは破棄する
         }
+        // 再購読が必要な印は、端末で 1 つで、利用者に紐づかない。別の利用者へ引き継がない
+        await clearBrowserResubscribeMarker();
         session.clear();
         setSessionExpired(false);
         setUser(null);
       },
-    };
-  }, [fetchFn, session, user, sessionExpired]);
+    }),
+    [api, session],
+  );
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ api, user, sessionExpired, ...actions }),
+    [api, user, sessionExpired, actions],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

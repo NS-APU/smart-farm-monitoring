@@ -235,6 +235,63 @@ export function createNotificationRepository(db: Database): NotificationReposito
     }
   }
 
+  /**
+   * 新しい通知を追加する（通知・ID のポインタ・カウンター・重複抑制のポインタを、1 回のトランザクションで書く）。
+   * `suppressedSince`（ISO 8601）があるときは、重複抑制のポインタに、「同じキーの最新の通知が、これより新しくない」
+   * 条件を付ける。条件が成立しなければ、トランザクション全体が取り消され、条件の不成立の例外になる。
+   * ポインタの `at`（最新の通知の作成日時）がない旧データは、抑制なしとして扱う。
+   */
+  async function addNew(notification: Notification, suppressedSince: string | undefined) {
+    // 同時の追加がカウンターに競合したときは、読み取りからやり直して、再試行する
+    await retryOnTransactionConflict(async () => {
+      const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
+      const pointer = { nsk: sortKey };
+      // 重複抑制のキーの最新は、新しいほうを残す（再試行のたびに、読み直す）
+      const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
+      const dedupPut: TransactItem = {
+        Put: {
+          TableName: table,
+          Item: {
+            pk: dedupPartition(notification.dedupKey),
+            sk: 'P',
+            ...pointer,
+            at: notification.createdAt,
+          },
+          ...(suppressedSince === undefined
+            ? {}
+            : {
+                ConditionExpression:
+                  'attribute_not_exists(pk) OR attribute_not_exists(#at) OR #at <= :since',
+                ExpressionAttributeNames: { '#at': 'at' },
+                ExpressionAttributeValues: { ':since': suppressedSince },
+              }),
+        },
+      };
+      const operations: TransactItem[] = [
+        notifications.putOperation(
+          NOTIFICATION,
+          sortKey,
+          notification,
+          indexKeys(notification, sortKey),
+        ),
+        {
+          Put: {
+            TableName: table,
+            Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
+          },
+        },
+        counterAdd(db, TOTAL_COUNTER, 1),
+        ...(notification.facilityId === undefined
+          ? []
+          : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
+        ...(suppressedSince !== undefined || latestDedup === undefined || latestDedup <= sortKey
+          ? [dedupPut]
+          : []),
+      ];
+      await transactWrite(db, operations);
+    });
+  }
+
   const repository: NotificationRepository = {
     async rebuildFacilityIndex({ facilityOf, userIds, dryRun }) {
       // 1. 通知を全件読み、ハウスのない通知に、ハウスを補う。ハウスごとの通知の総数を数える
@@ -310,39 +367,19 @@ export function createNotificationRepository(db: Database): NotificationReposito
         await repository.update(notification);
         return;
       }
-      const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
-      const pointer = { nsk: sortKey };
-      // 重複抑制のキーの最新は、新しいほうを残す
-      const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
-      const operations: TransactItem[] = [
-        notifications.putOperation(
-          NOTIFICATION,
-          sortKey,
-          notification,
-          indexKeys(notification, sortKey),
-        ),
-        {
-          Put: {
-            TableName: table,
-            Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
-          },
-        },
-        counterAdd(db, TOTAL_COUNTER, 1),
-        ...(notification.facilityId === undefined
-          ? []
-          : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
-        ...(latestDedup === undefined || latestDedup <= sortKey
-          ? [
-              {
-                Put: {
-                  TableName: table,
-                  Item: { pk: dedupPartition(notification.dedupKey), sk: 'P', ...pointer },
-                },
-              },
-            ]
-          : []),
-      ];
-      await transactWrite(db, operations);
+      await addNew(notification, undefined);
+    },
+    async addUnlessSuppressed(notification, suppressedSince) {
+      try {
+        await addNew(notification, suppressedSince.toISOString());
+        return true;
+      } catch (error) {
+        // 抑制の期間内に、同じキーの通知がある（重複抑制のポインタの条件が不成立）
+        if (isTransactionConditionFailed(error)) {
+          return false;
+        }
+        throw error;
+      }
     },
     get: (notificationId) => getByPartition(idPartition(notificationId)),
     findLatestByDedupKey: (dedupKey) => getByPartition(dedupPartition(dedupKey)),

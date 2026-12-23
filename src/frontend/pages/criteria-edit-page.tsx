@@ -10,7 +10,7 @@
  * 影響の確認（SC-13-2）: 「影響を確認」で、入力途中の閾値を、保存済みの評価結果に当てた再判定（状態が変わる設備）を示す。保存しない。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
 import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
@@ -165,11 +165,23 @@ function requestOf(
   return { success: true, data: parsed.data };
 }
 
+/** 読み込んだ判断基準と、その版（ETag）。 */
+type LoadedCriteria = NonNullable<Awaited<ReturnType<typeof getCriteria>>>;
+
+/** 判断基準の版を表す文字列。同じなら、サーバーの判断基準は変わっていない。 */
+function criteriaToken(loaded: LoadedCriteria): string {
+  return loaded.etag ?? `${loaded.data.version}|${loaded.data.updatedAt ?? ''}`;
+}
+
 interface EditorProps {
   readonly viewpointId: string;
   readonly criteria: CriteriaView;
-  /** 読み込んだときの版（ETag）。保存・既定値へ戻す操作の If-Match に付ける。 */
+  /** 入力欄の初期値にした判断基準の版（ETag）。保存・既定値へ戻す操作の If-Match に付ける。 */
   readonly etag: string | undefined;
+  /** 入力欄の初期値にした判断基準の版と、読み直した最新の版が違うか。入力が初期値のままなら、自動で入れ替える。 */
+  readonly serverChanged: boolean;
+  /** 最新の判断基準を、入力欄に読み込む（入力中の内容は破棄する）。 */
+  readonly onLoadLatest: () => void;
   readonly canEdit: boolean;
   readonly onChanged: (message: string) => void;
   /** 最新の判断基準を読み込み直す（他の管理者の変更が見つかったとき）。 */
@@ -184,7 +196,20 @@ function CriteriaEditor(props: EditorProps): ReactNode {
   const [rows, setRows] = useState<readonly Row[]>(() => rowsOf(props.criteria));
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const [confirmingReset, setConfirmingReset] = useState(false);
+  /** 保存・既定値へ戻す・読み込み直すを選んだ後。入力は、もう守る対象ではない。 */
+  const [settled, setSettled] = useState(false);
   const errors = { ...clientErrors, ...submit.fieldErrors, ...previewSubmit.fieldErrors };
+  const edited =
+    !settled &&
+    JSON.stringify(rows.map(({ label, values }) => [label, values])) !==
+      JSON.stringify(rowsOf(props.criteria).map(({ label, values }) => [label, values]));
+  const { serverChanged, onLoadLatest } = props;
+  useEffect(() => {
+    // 編集していなければ、入力を失わないので、通知なしで最新の判断基準に合わせる
+    if (serverChanged && !edited) {
+      onLoadLatest();
+    }
+  }, [serverChanged, edited, onLoadLatest]);
 
   function change(index: number, patch: (row: Row) => Row): void {
     setRows((current) => current.map((row, position) => (position === index ? patch(row) : row)));
@@ -204,6 +229,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
       updateCriteria(api, props.viewpointId, parsed.data, props.etag),
     );
     if (result.ok) {
+      setSettled(true);
       // 評価が定期の評価に任されるとき（DEFERRED）は、現在の評価を更新したとは言わない（ADR-0014）
       props.onChanged(
         result.value.evaluation === 'DEFERRED'
@@ -233,6 +259,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
     const result = await submit.run(() => resetCriteria(api, props.viewpointId, props.etag));
     setConfirmingReset(false);
     if (result.ok) {
+      setSettled(true);
       props.onChanged(withEvaluationNote(TEXT.resetDone, result.value.evaluation));
     }
   }
@@ -248,6 +275,14 @@ function CriteriaEditor(props: EditorProps): ReactNode {
         void handleSubmit(event);
       }}
     >
+      {serverChanged && edited ? (
+        <div role="status" className="state-view" data-testid="criteria-stale">
+          <p>{TEXT.stale}</p>
+          <button type="button" className="button-secondary" onClick={onLoadLatest}>
+            {TEXT.loadLatest}
+          </button>
+        </div>
+      ) : null}
       {rows.map((row, index) => {
         const unit = getMetricMeta(row.indicator).unit;
         const { saved } = row;
@@ -382,7 +417,14 @@ function CriteriaEditor(props: EditorProps): ReactNode {
           <Icon name="status-error" size={20} />
           <p>{TEXT.conflict}</p>
           <p>{TEXT.conflictNote}</p>
-          <button type="button" className="button-secondary" onClick={props.onReload}>
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              setSettled(true);
+              props.onReload();
+            }}
+          >
             {TEXT.reload}
           </button>
         </div>
@@ -436,7 +478,12 @@ function lastChangedText(data: CriteriaView): string {
   return parts.length === 0 ? '' : `${TEXT.lastChanged}: ${parts.join(' / ')}`;
 }
 
+/** 観点が変わったときは、読み込み済みの内容を持ち越さない（観点ごとに作り直す）。 */
 export function CriteriaEditPage(props: { readonly viewpointId: string }): ReactNode {
+  return <CriteriaEditPageBody key={props.viewpointId} viewpointId={props.viewpointId} />;
+}
+
+function CriteriaEditPageBody(props: { readonly viewpointId: string }): ReactNode {
   const { viewpointId } = props;
   const { api } = useAuth();
   const canEdit = usePermission('criteria:edit');
@@ -447,7 +494,22 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
     async () => (meta === undefined ? undefined : getCriteria(api, viewpointId)),
     [api, viewpointId, meta],
   );
-  const { data: loaded, error, reload } = usePolling(fetchCriteria, NO_POLLING_MS);
+  const { data: latest, error, reload } = usePolling(fetchCriteria, NO_POLLING_MS);
+  // 入力欄の初期値にしている判断基準と、作り直しの回数（入力を消すのは、編集していないときと、利用者が選んだときだけ）
+  const [applied, setApplied] = useState<{
+    readonly loaded: LoadedCriteria;
+    readonly generation: number;
+  }>();
+  if (applied === undefined && latest !== undefined) {
+    // 最初に読み込んだ判断基準を、入力欄の初期値にする（以降の読み直しでは、入れ替えない）
+    setApplied({ loaded: latest, generation: 0 });
+  }
+  const loadLatest = useCallback(() => {
+    if (latest !== undefined) {
+      setApplied((current) => ({ loaded: latest, generation: (current?.generation ?? 0) + 1 }));
+    }
+  }, [latest]);
+  const loaded = applied?.loaded;
   const data = loaded?.data;
 
   let body: ReactNode;
@@ -460,7 +522,7 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
     );
   } else if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
-  } else if (loaded === undefined || data === undefined) {
+  } else if (loaded === undefined || data === undefined || latest === undefined) {
     body = <LoadingView />;
   } else {
     body = (
@@ -475,10 +537,12 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
           )}
         </p>
         <CriteriaEditor
-          key={loaded.etag ?? `${data.version}|${data.updatedAt ?? ''}`}
+          key={applied?.generation ?? 0}
           viewpointId={viewpointId}
           criteria={data}
           etag={loaded.etag}
+          serverChanged={criteriaToken(latest) !== criteriaToken(loaded)}
+          onLoadLatest={loadLatest}
           canEdit={canEdit}
           onReload={() => {
             setNotice(undefined);

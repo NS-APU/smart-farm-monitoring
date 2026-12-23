@@ -24,6 +24,7 @@ import {
   openAs,
   prepareApp,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { fillEntryForm, saveEntry } from './support/entry.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
@@ -66,8 +67,8 @@ test.describe('シナリオ: 手動入力のデータの共有・修正・削除
     // UC-22: 利用者Bが、ログインして、未読の通知を確認する
     const b = await newUserSession(browser, testInfo, 'user-b');
     await openAs(b.page, '/', USER_B);
-    await expect(unreadBadge(b.page)).not.toHaveText('0');
-    const unreadForB = Number(await unreadBadge(b.page).textContent());
+    await expect(unreadBadge(b.page)).toHaveText(/^[1-9]\d*$/);
+    const unreadForB = await unreadBadgeCount(b.page);
     await goToNotifications(b.page);
     const alert = notificationRows(b.page)
       .filter({ hasText: '環境適応性' })

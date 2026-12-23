@@ -4,7 +4,7 @@
  * 画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅する。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
 import { UserListResponseSchema } from '@smart-farm/shared/schemas/auth';
 import { toUserId } from '@smart-farm/shared/schemas/common';
@@ -2056,6 +2056,15 @@ describe('取り込み（UC-15、UC-16）', () => {
     );
   }
 
+  it('即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する', async () => {
+    const context = await withHttpFiles();
+    const runSource = vi.spyOn(context.container.ingestionService, 'runSource');
+
+    await send(context, 'POST', '/ingestion/robot/run');
+
+    expect(runSource).toHaveBeenCalledWith('robot', expect.objectContaining({ route: 'manual' }));
+  });
+
   it('即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400', async () => {
     const context = await withHttpFiles();
     await context.files.placeFixture('robot', 'robot/robot-sample-001.json');
@@ -2354,14 +2363,14 @@ describe('取り込み（UC-15、UC-16）', () => {
   });
 });
 
-describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）', () => {
+describe('Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription）', () => {
   const ENDPOINT = 'https://push.example.invalid/endpoint-1';
   const PUBLIC_KEY_ENV = { WEB_PUSH_PUBLIC_KEY: 'dummy-web-push-public-key' };
 
   it('公開鍵が設定されていれば、購読・状態の確認・解除ができる', async () => {
     const context = await withEquipment({ env: PUBLIC_KEY_ENV });
     const status = async () =>
-      (await (await send(context, 'GET', '/push-subscription')).json()) as {
+      (await (await send(context, 'POST', '/push-subscription/status')).json()) as {
         isAvailable: boolean;
         publicKey: string | null;
         isSubscribed: boolean;
@@ -2390,6 +2399,39 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
     expect(afterUnsubscribe.isSubscribed).toBe(false);
   });
 
+  it('旧 GET /push-subscription（宛先をクエリに載せる形）は廃止した。ルートがないものとして、404 を返す', async () => {
+    const context = await withEquipment({ env: PUBLIC_KEY_ENV });
+    await send(context, 'PUT', '/push-subscription', { endpoint: ENDPOINT });
+
+    const response = await send(
+      context,
+      'GET',
+      `/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`,
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  it('POST /push-subscription/status は、宛先を本文で受けて、その端末の購読の有無を返す。宛先が不正なら 400', async () => {
+    const context = await withEquipment({ env: PUBLIC_KEY_ENV });
+    await send(context, 'PUT', '/push-subscription', { endpoint: ENDPOINT });
+
+    const subscribed = await send(context, 'POST', '/push-subscription/status', {
+      endpoint: ENDPOINT,
+    });
+    const other = await send(context, 'POST', '/push-subscription/status', {
+      endpoint: `${ENDPOINT}-other`,
+    });
+    const invalid = await send(context, 'POST', '/push-subscription/status', {
+      endpoint: 'not a url',
+    });
+
+    expect(subscribed.status).toBe(200);
+    expect(await subscribed.json()).toMatchObject({ isSubscribed: true });
+    expect(await other.json()).toMatchObject({ isSubscribed: false });
+    expect(invalid.status).toBe(400);
+  });
+
   it('端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ', async () => {
     const context = await withEquipment({ env: PUBLIC_KEY_ENV });
     await send(context, 'PUT', '/push-subscription', { endpoint: ENDPOINT });
@@ -2398,9 +2440,9 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
     expect(await context.container.repositories.pushSubscriptions.listActive()).toHaveLength(2);
     const statusOf = async (endpoint: string) =>
       (
-        (await (
-          await send(context, 'GET', `/push-subscription?endpoint=${encodeURIComponent(endpoint)}`)
-        ).json()) as { isSubscribed: boolean }
+        (await (await send(context, 'POST', '/push-subscription/status', { endpoint })).json()) as {
+          isSubscribed: boolean;
+        }
       ).isSubscribed;
     // 端末ごとの状態: 購読している端末は有効、していない端末は無効
     expect(await statusOf(ENDPOINT)).toBe(true);
@@ -2435,7 +2477,7 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
   it('公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503）', async () => {
     const context = await withEquipment();
 
-    const status = await (await send(context, 'GET', '/push-subscription')).json();
+    const status = await (await send(context, 'POST', '/push-subscription/status')).json();
     const response = await send(context, 'PUT', '/push-subscription', { endpoint: ENDPOINT });
 
     expect(status).toEqual({
@@ -2460,7 +2502,7 @@ describe('Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）'
     const context = await withEquipment({ env: PUBLIC_KEY_ENV });
     const statusOf = async () =>
       (await (
-        await send(context, 'GET', `/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`)
+        await send(context, 'POST', '/push-subscription/status', { endpoint: ENDPOINT })
       ).json()) as { isSubscribed: boolean; isInvalidated: boolean };
     await send(context, 'PUT', '/push-subscription', { endpoint: ENDPOINT });
     expect(await statusOf()).toMatchObject({ isSubscribed: true, isInvalidated: false });
@@ -2543,7 +2585,7 @@ describe('Web Push のテスト通知（UC-23。POST /push-subscription/test。S
     expect(gone.status).toBe(409);
     expect((await errorOf(gone)).message).toContain('もう一度有効にしてください');
     const status = (await (
-      await send(context, 'GET', `/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`)
+      await send(context, 'POST', '/push-subscription/status', { endpoint: ENDPOINT })
     ).json()) as { isSubscribed: boolean; isInvalidated: boolean };
     expect(status).toMatchObject({ isSubscribed: false, isInvalidated: true });
   });
@@ -2558,5 +2600,80 @@ describe('Web Push のテスト通知（UC-23。POST /push-subscription/test。S
     const response = await send(context, 'POST', '/push-subscription/test', body);
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe('判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria）', () => {
+  const URL = '/viewpoints/environmentalAdaptability/criteria';
+  const environment = (overrides: Record<string, number> = {}) => [
+    {
+      indicator: 'temperatureCelsius',
+      kind: 'RANGE',
+      thresholds: { errorLower: 0, normalLower: 10, normalUpper: 25, errorUpper: 35, ...overrides },
+      label: '温度（変更後）',
+    },
+    {
+      indicator: 'humidityPercent',
+      kind: 'RANGE',
+      thresholds: { errorLower: 30, normalLower: 40, normalUpper: 80, errorUpper: 90 },
+      label: '湿度',
+    },
+    {
+      indicator: 'illuminanceLux',
+      kind: 'RANGE',
+      thresholds: { errorLower: 10000, normalLower: 20000, normalUpper: 40000, errorUpper: 50000 },
+      label: '照度',
+    },
+    {
+      indicator: 'co2Ppm',
+      kind: 'RANGE',
+      thresholds: { errorLower: 200, normalLower: 800, normalUpper: 1000, errorUpper: 3000 },
+      label: 'CO2濃度',
+    },
+  ];
+  const currentEtag = async (context: TestContext): Promise<string> =>
+    (await send(context, 'GET', URL)).headers.get('etag') ?? '';
+  const stored = async (context: TestContext) =>
+    ViewpointCriteriaSchema.parse(
+      await context.container.repositories.criteria.get('environmentalAdaptability'),
+    );
+  const put = async (context: TestContext, body: unknown) =>
+    context.request(URL, {
+      method: 'PUT',
+      body,
+      headers: { 'if-match': await currentEtag(context) },
+    });
+
+  it('2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む', async () => {
+    const context = await withEquipment();
+    const shared = await currentEtag(context);
+    const saveWith = (label: string) =>
+      context.request(URL, {
+        method: 'PUT',
+        body: { criteria: [{ ...environment()[0], label }, ...environment().slice(1)] },
+        headers: { 'if-match': shared },
+      });
+
+    const responses = await Promise.all([saveWith('A の保存'), saveWith('B の保存')]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await stored(context)).version).toBe('CUSTOM-1');
+  });
+
+  it('2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する', async () => {
+    const context = await withEquipment();
+    await put(context, { criteria: environment() });
+    const shared = await currentEtag(context);
+
+    const responses = await Promise.all([
+      context.request(URL, {
+        method: 'PUT',
+        body: { criteria: environment({ normalUpper: 28 }) },
+        headers: { 'if-match': shared },
+      }),
+      context.request(`${URL}/reset`, { method: 'POST', headers: { 'if-match': shared } }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
   });
 });

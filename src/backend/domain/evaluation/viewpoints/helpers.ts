@@ -38,8 +38,12 @@ export function passThrough<Key extends string>(
   >;
 }
 
-/** 可販果率（%）= 100 − ((誤収穫数 + 果実損傷数) ÷ 収穫数 × 100）。robot-health.md 1章。 */
-export function marketableFruitRatePercent(values: MeasureValues): number | null {
+/** 率（%）の下限・上限。可販果率が、この範囲の外なら、算出できない（不正）として扱う。 */
+const RATE_PERCENT_MIN = 0;
+const RATE_PERCENT_MAX = 100;
+
+/** 範囲の検査の前の、可販果率（%）。入力が欠ける・収穫数が 0 なら null。 */
+function rawMarketableFruitRatePercent(values: MeasureValues): number | null {
   const picked = pickAll(values, ['harvestCount', 'damagedFruitCount', 'wrongHarvestCount']);
   if (picked === null) {
     return null;
@@ -49,6 +53,27 @@ export function marketableFruitRatePercent(values: MeasureValues): number | null
     picked.harvestCount,
   );
   return lossRate === null ? null : normalizeMetric(100 - lossRate);
+}
+
+/** 可販果率が、算出できたが、0〜100% の範囲の外か（損傷数 + 誤収穫数が収穫数を上回るなど、入力の矛盾）。 */
+export function isMarketableFruitRateOutOfRange(values: MeasureValues): boolean {
+  const rate = rawMarketableFruitRatePercent(values);
+  return rate !== null && (rate < RATE_PERCENT_MIN || rate > RATE_PERCENT_MAX);
+}
+
+/** 範囲外の可販果率を、診断メッセージに示す理由（算出できない指標の補足）。範囲外でなければ、空。 */
+export function marketableFruitRateNotes(values: MeasureValues): readonly string[] {
+  return isMarketableFruitRateOutOfRange(values)
+    ? ['可販果率が範囲外のため算出できません。損傷・誤収穫・収穫数の入力を確認してください。']
+    : [];
+}
+
+/**
+ * 可販果率（%）= 100 − ((誤収穫数 + 果実損傷数) ÷ 収穫数 × 100）。robot-health.md 1章。
+ * 0〜100% の範囲の外は、算出できない（null。不正）として扱う（evaluation.md 4章）。
+ */
+export function marketableFruitRatePercent(values: MeasureValues): number | null {
+  return isMarketableFruitRateOutOfRange(values) ? null : rawMarketableFruitRatePercent(values);
 }
 
 /** 平均処理時間（秒/果実）= 収穫稼働時間 × 3600（SECONDS_PER_HOUR）÷ 収穫数。robot-health.md 2章。 */

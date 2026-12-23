@@ -24,6 +24,7 @@ import {
   prepareApp,
   robotJson,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { placeFile } from './support/http-files.ts';
 import { itemListQuery, dashboardCurrent, dashboardPeriod } from './support/pages.ts';
@@ -85,7 +86,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
       '注意',
     );
     await expect(speedCard(b.page)).toContainText('充電待ち');
-    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（全観点の異常・注意）に示す
     await expect(speedCard(b.page)).not.toContainText('推奨アクション');
     await expect(
       b.page.getByTestId('action-harvestSpeed').locator('.action-item-text'),
@@ -113,7 +114,7 @@ test.describe('シナリオ: ステータスコード・設備の構成の変更
     await expect(page.getByTestId('status-codes-notice')).toHaveText('修正しました。');
 
     // UC-01・UC-10・UC-22: Bの画面は、異常になり、異常の通知が届く
-    const unreadBefore = Number(await unreadBadge(b.page).textContent());
+    const unreadBefore = await unreadBadgeCount(b.page);
     await b.page.goto('/');
     await expect(dashboardCurrent(b.page, 'harvestSpeed').locator('.status-badge')).toContainText(
       '異常',

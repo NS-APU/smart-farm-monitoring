@@ -3,6 +3,8 @@
  * コードに直書きせず、ここにまとめる（coding-standards.md「フロントエンド」）。
  */
 
+import { OLD_OBSERVED_AT_DAYS } from '@smart-farm/shared/constants/limits';
+
 /** ステータスコードを使う観点（機能仕様書 3.11）。ステータスコードの変更・削除の影響の説明に使う。 */
 const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度（「現在」の評価）';
 
@@ -145,6 +147,12 @@ export const MANAGEMENT_MESSAGES = {
     itemsHintAll:
       '入力する項目だけ、値を入力してください（1つ以上）。入力のないカテゴリは、保存しません。満足度情報は、入力するときは、9観点すべてを選んでください。',
     noteHintAll: '入力のあるすべてのカテゴリの記録に、同じ備考を付けて保存します。',
+    /** 古い計測日時（90 日より前）の確認のダイアログ。 */
+    oldObservedAtTitle: '計測日時が古い日時です',
+    oldObservedAtMessage: (observedAt: string) =>
+      `計測日時（${observedAt}）は、${String(OLD_OBSERVED_AT_DAYS)} 日より前です。評価の期間（最大 ${String(OLD_OBSERVED_AT_DAYS)} 日）に入らないため、ダッシュボードや観点の詳細には反映されません。このまま保存しますか。`,
+    oldObservedAtConfirm: '保存する',
+    oldObservedAtBack: '入力に戻る',
     bulkResultTitle: '保存の結果（カテゴリごと）',
     bulkSaved: '保存しました。',
     bulkFailed: (reason: string) => `保存できませんでした。理由: ${reason}`,
@@ -277,6 +285,7 @@ export const MANAGEMENT_MESSAGES = {
       role: 'ロール',
       lastLoginAt: '最終ログイン',
       passwordChanged: 'パスワードの変更',
+      sessionRevocationFailed: 'セッションの失効の失敗',
       userIds: '閲覧できるユーザー',
       isEnabled: '自動取り込み（有効・無効）',
       protocol: 'プロトコル',
@@ -628,6 +637,9 @@ export const MANAGEMENT_MESSAGES = {
     conflict: '他の管理者が変更しました。読み込み直してください。',
     conflictNote: '読み込み直すと、入力中の内容は破棄され、最新の判断基準を表示します。',
     reload: '読み込み直す',
+    stale:
+      '別の管理者が判断基準を変更しました。入力中の内容は、そのまま残しています。最新の内容を読み込むと、入力中の内容は破棄されます。',
+    loadLatest: '最新の内容を読み込む',
     statusNote:
       'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、このページの下の「ステータスコード」で行います。',
     goStatusCodes: '下のステータスコードへ',
@@ -806,6 +818,9 @@ export const MANAGEMENT_MESSAGES = {
       '連携の結果（送信済み・失敗・保留・期限切れ）です。農業情報基盤が停止中、または接続先が未設定・無効のときも、保留になります。復旧後（接続先を設定して有効にしたあとを含む）は、送信に成功したら、溜まった項目を、すぐ送ります。期限（既定 30 日）を過ぎても送れなかった項目は、破棄して、期限切れとして記録します。',
     federationSettings: {
       heading: '連携先の設定',
+      stale:
+        '別の管理者が設定を変更しました。入力中の内容は、そのまま残しています。最新の内容を読み込むと、入力中の内容は破棄されます。',
+      loadLatest: '最新の内容を読み込む',
       open: '連携先の設定',
       lead: '農業情報基盤の接続先・テナント・コンテキストを設定します。接続先は、設定済みなら、入力欄に表示します。',
       mockNote:

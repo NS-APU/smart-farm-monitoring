@@ -18,6 +18,8 @@ export const MESSAGES = {
     retry: '再読み込み',
     notImplemented: 'この画面は、次の手順で実装します。',
     networkError: 'サーバーに接続できませんでした。通信の状態を確認してください。',
+    timeoutError:
+      'サーバーからの応答が時間内に届きませんでした。通信の状態を確認して、しばらくしてからやり直してください。',
     unexpectedError: 'エラーが発生しました。しばらくしてからやり直してください。',
     missingValue: '—',
     staleData:
@@ -90,6 +92,8 @@ export const MESSAGES = {
     collapseSidebar: 'サイドバーを閉じる',
     equipment: '対象の設備',
     unreadNotifications: '未読の通知',
+    unreadUnknown: '取得できません',
+    unreadUnknownBadge: '—',
     lastReceived: '最終のデータ取得',
     notReceived: '未取得',
     /** 手動のみの運用（自動取り込みが有効でない）のヘッダー。最終の手動入力の日時。 */
@@ -180,7 +184,7 @@ export const MESSAGES = {
     /** 見出し行の警告バッジ（アイコン＋短い文言。警告ごと。情報の通知〔手動のみの運用・未取得〕には付けない）。 */
     dataStaleBadge: '古いデータあり',
     evaluationStaleBadge: '評価が更新されていない',
-    /** 「推奨アクション」の帯（ADR-0028 の D-2）。重点 2 観点のうち、異常・注意のものだけを、項目として示す。 */
+    /** 「推奨アクション」の帯（ADR-0028 の D-2）。全観点のうち、異常・注意のものだけを、項目として示す。 */
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
     actionScope: { current: '現在', period: '期間の評価' },
@@ -189,10 +193,10 @@ export const MESSAGES = {
     /** 項目の「対象: 設備名」（悪い設備。設備が複数のときだけ）。 */
     actionTarget: (equipmentName: string) => `対象: ${equipmentName}`,
     /** 0 件のときの 1 行。 */
-    actionsEmpty: '対応が必要な重点観点はありません。',
-    /** 0 件で、判定できていない重点観点があるとき、同じ行に示す文（観点名は、「・」でつなぐ）。 */
+    actionsEmpty: '対応が必要な観点はありません。',
+    /** 0 件で、判定できていない観点があるとき、同じ行に示す文（観点名は、「・」でつなぐ）。 */
     actionsEmptyWithUnknown: (names: readonly string[]) =>
-      `対応が必要な重点観点はありません（判定できていない観点: ${names.join('・')}）。`,
+      `対応が必要な観点はありません（判定できていない観点: ${names.join('・')}）。`,
     /** 「収穫の情報」の帯（ADR-0028 の D-3）。タイルは、本日・今月の収穫量（単位は、収穫数の項目の定義の単位）。 */
     harvestInfo: '収穫の情報',
     harvestToday: '本日の収穫量',

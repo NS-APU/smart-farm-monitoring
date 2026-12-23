@@ -294,7 +294,8 @@ test.describe('シナリオ: 異常の検知 → 通知 → 確認 → 復旧 �
     request,
     browser,
   }, testInfo) => {
-    await prepareApp(request);
+    // 設備の登録は、入力する値の計測日時（2 時間前）。ロボットのデータがないまま、基準の長さが経っているため、データ活用度合いも異常になる
+    await prepareApp(request, { equipmentRegisteredAt: new Date(hoursAgo(2)) });
     await addUser(request, USER_B);
     // 利用者A: センサーの値を手動で補完する（温度 40℃ = 異常）。UC-07 → UC-10
     await alignBrowserClock(page);

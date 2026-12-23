@@ -19,6 +19,7 @@ const HTTP_STATUS_OF_ERROR_CODE: Readonly<Record<ErrorCode, ContentfulStatusCode
   NOT_FOUND: 404,
   CONFLICT: 409,
   PRECONDITION_REQUIRED: 428,
+  OLD_OBSERVED_AT_UNCONFIRMED: 428,
   PASSWORD_CHANGE_REQUIRED: 403,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
@@ -39,10 +40,18 @@ export const handleNotFound: NotFoundHandler<AppEnv> = (c) =>
 
 export const handleError: ErrorHandler<AppEnv> = (error, c) => {
   if (error instanceof AppError) {
-    return c.json(
-      buildErrorBody(error.code, error.message, error.fields),
-      HTTP_STATUS_OF_ERROR_CODE[error.code],
-    );
+    const status = HTTP_STATUS_OF_ERROR_CODE[error.code];
+    if (status >= 500) {
+      // 5xx 相当は、サーバー側の原因を調べられるよう、原因・コード・メソッド・パスを残す。
+      // 4xx は、クライアント起因のため残さない。秘密情報のマスクは、ロガー側が行う
+      c.var.logger.error('サーバー側のエラーが発生しました', {
+        code: error.code,
+        method: c.req.method,
+        path: c.req.path,
+        ...errorLogFields(error),
+      });
+    }
+    return c.json(buildErrorBody(error.code, error.message, error.fields), status);
   }
   if (error instanceof HTTPException && error.status < 500) {
     return c.json(buildErrorBody('VALIDATION_ERROR', 'リクエストが正しくありません。'), 400);

@@ -13,6 +13,7 @@ import {
   createMemorySession,
   dashboard,
   equipmentTree,
+  errorResponse,
   jsonResponse,
 } from '../../support/frontend.ts';
 import { withBaseRoutes } from '../../support/management-frontend.ts';
@@ -33,11 +34,15 @@ const ADMIN_LOGIN: LoginResponse = {
   user: { ...WORKER_LOGIN.user, permissions: [...WORKER_LOGIN.user.permissions, 'audit:read'] },
 };
 
-function renderApp(unread = 0, login: LoginResponse = ADMIN_LOGIN) {
+function renderApp(
+  unread: number | (() => Response | Promise<Response>) = 0,
+  login: LoginResponse = ADMIN_LOGIN,
+) {
   const routes = withBaseRoutes({
     'GET /equipment': () => jsonResponse(equipmentTree()),
     'GET /dashboard': () => jsonResponse(dashboard()),
-    'GET /notifications/unread-count': () => jsonResponse({ unreadCount: unread }),
+    'GET /notifications/unread-count':
+      typeof unread === 'number' ? () => jsonResponse({ unreadCount: unread }) : unread,
     'GET /notifications': () =>
       jsonResponse({ items: [], nextCursor: null, asOf: '2026-10-09T01:00:00.000Z' }),
   });
@@ -118,6 +123,55 @@ describe('共通のレイアウト', () => {
       });
     },
   );
+
+  it('未読の件数を読み込む前は、バッジを「—」にし、リンクの名前は、取得できないことを示す（0 件と区別する）', async () => {
+    renderApp(() => new Promise<Response>(() => undefined));
+
+    const link = await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+    const badge = within(link).getByTestId('unread-count');
+    expect(badge.textContent).toBe('—');
+    expect(badge.hasAttribute('hidden')).toBe(false);
+    expect(badge.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('未読の件数の取得に失敗したときは、バッジを「—」にし、リンクの名前は、取得できないことを示す（0 件と区別する）', async () => {
+    renderApp(() => errorResponse(500, 'INTERNAL', '内部エラー'));
+
+    const link = await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+    expect(within(link).getByTestId('unread-count').textContent).toBe('—');
+    expect(screen.queryByRole('link', { name: '未読の通知: 0件' })).toBeNull();
+  });
+
+  it('取得に成功したあとの更新の失敗は、連続 2 回までは、直前の件数を保ち、3 回続いたら「取得できません」にする。成功すれば、件数に戻る', async () => {
+    let healthy = true;
+    let calls = 0;
+    renderApp(() => {
+      calls += 1;
+      return healthy
+        ? jsonResponse({ unreadCount: 2 })
+        : errorResponse(500, 'INTERNAL', '内部エラー');
+    });
+    await screen.findByRole('link', { name: '未読の通知: 2件' });
+
+    /** タブが表示に戻ったことにして、取得し直させ、その取得の完了を待つ。 */
+    const refresh = async (): Promise<void> => {
+      const before = calls;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => {
+        expect(calls).toBeGreaterThan(before);
+      });
+    };
+    healthy = false;
+    await refresh();
+    await refresh();
+    expect(screen.getByRole('link', { name: '未読の通知: 2件' })).toBeTruthy();
+    await refresh();
+    await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+
+    healthy = true;
+    await refresh();
+    await screen.findByRole('link', { name: '未読の通知: 2件' });
+  });
 
   it('通知の画面にいる間は、ヘッダーの通知のリンクが、現在の画面を示す（メニューに「通知」がないため）', async () => {
     renderApp(2);

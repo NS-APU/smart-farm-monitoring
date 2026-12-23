@@ -20,6 +20,7 @@ import { EquipmentSelect } from '../components/equipment-select.tsx';
 import { HorizonControls } from '../components/horizon-controls.tsx';
 import { ViewpointIcon } from '../components/icon.tsx';
 import { MetricsTable } from '../components/metrics-table.tsx';
+import { NoFacilityNotice } from '../components/no-facility-notice.tsx';
 import { NotApplicableNotice } from '../components/not-applicable-notice.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { TrendSection } from '../components/trend-section.tsx';
@@ -55,37 +56,41 @@ export function ViewpointDetailView(props: {
   const isDrawer = props.variant === 'drawer';
   const Heading = isDrawer ? 'h2' : 'h1';
   const { api } = useAuth();
-  const { selectedEquipmentId, equipmentError } = useAppState();
+  const { selectedEquipmentId, equipmentError, equipmentTree } = useAppState();
   // 推移の欄の開閉（既定は閉。期間・設備を切り替えて、欄が作り直されても、開いたままにする。SC-03-4）
   const [trendOpen, setTrendOpen] = useState(false);
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection(
     defaultPeriodDays(viewpointId),
   );
 
-  const fetchDetail = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointDetail(api, {
-      viewpointId,
-      equipmentId: selectedEquipmentId,
-      horizon: DETAIL_HORIZON,
-      periodDays,
-    });
-  }, [api, viewpointId, selectedEquipmentId, periodDays]);
+  const fetchDetail = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointDetail(
+        api,
+        { viewpointId, equipmentId: selectedEquipmentId, horizon: DETAIL_HORIZON, periodDays },
+        signal,
+      );
+    },
+    [api, viewpointId, selectedEquipmentId, periodDays],
+  );
   const detail = usePolling(fetchDetail);
 
-  const fetchSeries = useCallback(async () => {
-    if (selectedEquipmentId === undefined) {
-      return undefined;
-    }
-    return getViewpointSeries(api, {
-      viewpointId,
-      equipmentId: selectedEquipmentId,
-      horizon: DETAIL_HORIZON,
-      periodDays,
-    });
-  }, [api, viewpointId, selectedEquipmentId, periodDays]);
+  const fetchSeries = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedEquipmentId === undefined) {
+        return undefined;
+      }
+      return getViewpointSeries(
+        api,
+        { viewpointId, equipmentId: selectedEquipmentId, horizon: DETAIL_HORIZON, periodDays },
+        signal,
+      );
+    },
+    [api, viewpointId, selectedEquipmentId, periodDays],
+  );
   const series = usePolling(fetchSeries);
 
   // ダッシュボードへ戻るときは、期間だけを引き継ぐ（視点は、ダッシュボードにない）。期間を選んでいなければ、選んだことにしない
@@ -98,6 +103,9 @@ export function ViewpointDetailView(props: {
   let content: ReactNode;
   if (equipmentError !== undefined) {
     content = <ErrorView error={equipmentError} />;
+  } else if (equipmentTree !== undefined && selectedEquipmentId === undefined) {
+    // 閲覧できるハウスがない（取得は発生しない）。読み込み中のまま止めず、案内を示す
+    content = <NoFacilityNotice />;
   } else if (detail.error instanceof ApiError && detail.error.code === 'NOT_FOUND') {
     // 選んだ設備では評価しない観点（例: センサーでは環境適応性のみ）
     content = <NotApplicableNotice message={detail.error.message} viewpointId={viewpointId} />;

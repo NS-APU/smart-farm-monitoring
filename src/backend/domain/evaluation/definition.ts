@@ -4,6 +4,7 @@
  * （NFR-2.7, NFR-8.2、architecture.md 7章）。
  */
 
+import type { JudgedStatus } from '@smart-farm/shared/constants/status';
 import type { ShortWindowKind, ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 
@@ -34,6 +35,13 @@ export interface ShortWindow {
   readonly kind: ShortWindowKind;
 }
 
+/** 指標が算出できなくても、メトリクスから判定できる場合の例外の判定（`ViewpointDefinition.exceptionalJudgement`）。 */
+export interface ExceptionalJudgement {
+  readonly status: JudgedStatus;
+  /** 診断メッセージに示す根拠（判定の文言は、エンジンが付ける）。 */
+  readonly detail: string;
+}
+
 export interface ViewpointDefinition {
   readonly id: ViewpointId;
   /** 「現在」（短期評価）の窓。持たない観点は null（重点 2 観点だけが持つ。ADR-0028 の D-1）。 */
@@ -47,7 +55,7 @@ export interface ViewpointDefinition {
    * 「期間の評価」では使わない（収穫速度の「現在」だけ。ADR-0029）。
    */
   readonly usesStatusIndicator: boolean;
-  /** 一部の指標だけ取得できていれば、取得できた指標だけで判定するか（環境適応性）。 */
+  /** 一部の指標が取得できなくても、判定できた指標がすべて正常なら「正常」とするか（環境適応性）。ほかの観点は、判定できた指標に異常・注意があればそれを採り、すべて正常なら「不明」（evaluation.md 4 章）。 */
   readonly allowsPartialJudgement: boolean;
   /** 未取得ならば「不明」とする入力項目（項目の識別子。ステータスコードは statusCode）。 */
   readonly requiredInputs: readonly string[];
@@ -57,8 +65,18 @@ export interface ViewpointDefinition {
   readonly detailMetrics: readonly string[];
   /** 注意・異常のときの推奨アクション（文言は暫定。Q-010）。 */
   readonly attentionAction: string;
-  /** メトリクスを算出する純粋関数。算出できない（分母が 0 など）メトリクスは null。 */
+  /**
+   * 分母が 0 などで指標が算出できないときの、観点ごとの例外（evaluation.md 4 章）。メトリクスだけから判定する
+   * （評価と、保存済みの結果の再判定で、同じ判定にするため）。例外に当たれば、算出できない指標があっても、この判定にする。省略は、例外なし。
+   */
+  exceptionalJudgement?(metrics: MetricValueMap): ExceptionalJudgement | null;
+  /** メトリクスを算出する純粋関数。算出できない（分母が 0・範囲外など）メトリクスは null。 */
   computeMetrics(values: MeasureValues): MetricValueMap;
+  /**
+   * 算出できない指標の補足（範囲外のため算出できない理由など）。「不明」の診断メッセージの理由に、続けて示す。
+   * 範囲外の指標があるときだけ、文を返す。省略は、補足なし。
+   */
+  uncomputableNotes?(values: MeasureValues): readonly string[];
 }
 
 /** 観点の定義の記述。主要メトリクスを省略すると、判定する指標と同じになる（多くの観点で同じ）。 */

@@ -40,6 +40,17 @@ describe('POST /dev/reset（seed: EQUIPMENT）', () => {
     ]);
     expect(observations.items).toHaveLength(0);
   });
+
+  it('equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻）', async () => {
+    const context = await createTestContext();
+    const createdAt = HOUR_ISO(23);
+
+    await post(context, '/dev/reset', { seed: 'EQUIPMENT', equipmentCreatedAt: createdAt });
+    const equipment = await context.container.repositories.equipment.list({});
+
+    expect(equipment).toHaveLength(3);
+    expect(equipment.every((item) => item.createdAt === createdAt)).toBe(true);
+  });
 });
 
 describe('POST /dev/reset（スケジューラの状態）', () => {
@@ -88,6 +99,44 @@ describe('POST /dev/observations', () => {
     });
     return context;
   }
+
+  it('alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま）', async () => {
+    const context = await withEquipment();
+    const equipmentOf = async () => await context.container.repositories.equipment.list({});
+    expect((await equipmentOf()).every((item) => item.createdAt !== HOUR_ISO(5))).toBe(true);
+
+    await post(context, '/dev/observations', {
+      alignEquipmentRegistration: true,
+      observations: [
+        {
+          equipmentId: 'SENSOR-01',
+          itemKey: 'temperatureCelsius',
+          observedAt: HOUR_ISO(5),
+          value: 20,
+        },
+        {
+          equipmentId: 'SENSOR-01',
+          itemKey: 'temperatureCelsius',
+          observedAt: HOUR_ISO(1),
+          value: 20,
+        },
+      ],
+    });
+    expect((await equipmentOf()).every((item) => item.createdAt === HOUR_ISO(5))).toBe(true);
+
+    await post(context, '/dev/observations', {
+      alignEquipmentRegistration: true,
+      observations: [
+        {
+          equipmentId: 'SENSOR-01',
+          itemKey: 'temperatureCelsius',
+          observedAt: HOUR_ISO(2),
+          value: 20,
+        },
+      ],
+    });
+    expect((await equipmentOf()).every((item) => item.createdAt === HOUR_ISO(5))).toBe(true);
+  });
 
   it('観測値（個別）と系列（一定の間隔の同じ値）を保存し、評価を更新する', async () => {
     const context = await withEquipment();

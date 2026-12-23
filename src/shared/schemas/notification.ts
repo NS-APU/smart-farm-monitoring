@@ -212,7 +212,7 @@ export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequestSche
 export const PushTestRequestSchema = z.object({ endpoint: PushEndpointSchema });
 export type PushTestRequest = z.infer<typeof PushTestRequestSchema>;
 
-/** GET /push-subscription の応答。 */
+/** POST /push-subscription/status の応答。 */
 export const PushStatusResponseSchema = z.object({
   /** サーバーが Web Push の配信を使える（公開鍵の設定がある）か。 */
   isAvailable: z.boolean(),
@@ -227,6 +227,13 @@ export const PushStatusResponseSchema = z.object({
   isInvalidated: z.boolean(),
 });
 export type PushStatusResponse = z.infer<typeof PushStatusResponseSchema>;
+
+/**
+ * GET /push-public-key の応答（認証なし）。購読に使う公開鍵（VAPID。公開してよい値）。未設定は null。
+ * サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う。
+ */
+export const PushPublicKeyResponseSchema = z.object({ publicKey: z.string().nullable() });
+export type PushPublicKeyResponse = z.infer<typeof PushPublicKeyResponseSchema>;
 
 /**
  * Web Push の本文（サーバーが送り、サービスワーカー（frontend/public/sw.js）が読む）の契約。

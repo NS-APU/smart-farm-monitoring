@@ -19,7 +19,8 @@ import {
   createTables,
   deleteTables,
 } from '../../src/backend/infrastructure/dynamodb/table-admin.ts';
-import { queryAll } from '../../src/backend/infrastructure/dynamodb/operations.ts';
+import { queryAll, type Database } from '../../src/backend/infrastructure/dynamodb/operations.ts';
+import { encodeKeyCursor } from '../../src/backend/infrastructure/dynamodb/key-cursor.ts';
 import { createContainer } from '../../src/backend/runtime/container.ts';
 import { parseConfig } from '../../src/backend/runtime/config.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../support/builders.ts';
@@ -427,6 +428,44 @@ interface TransactCommand {
 const isTransactCommand = (command: unknown): command is TransactCommand =>
   (command as { constructor?: { name?: string } }).constructor?.name === 'TransactWriteCommand';
 
+/**
+ * 指定したキー（`pk#sk`）の書き込みを、失敗させる（単独の Put も、トランザクションの中の Put も）。
+ * 書き込みの途中で、一時的な失敗が起きたときの、残る状態を再現する。
+ */
+function withFailingWrites(
+  client: DocumentClient,
+  shouldFail: (key: string) => boolean,
+): { readonly client: DocumentClient; readonly transactionSizes: () => number[] } {
+  const sizes: number[] = [];
+  const keyOf = (item: Record<string, unknown> | undefined): string =>
+    `${String(item?.pk)}#${String(item?.sk)}`;
+  const wrapped = new Proxy(client, {
+    get(target, property, receiver) {
+      if (property !== 'send') {
+        const value = Reflect.get(target, property, receiver) as unknown;
+        return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+      }
+      return (command: unknown) => {
+        const input = (command as { input?: Record<string, unknown> }).input ?? {};
+        let keys: string[];
+        if (isTransactCommand(command)) {
+          keys = (command.input.TransactItems ?? []).map((item) => keyOf(item.Put?.Item));
+          sizes.push(keys.length);
+        } else {
+          keys = [keyOf(input.Item as Record<string, unknown> | undefined)];
+        }
+        if (keys.some(shouldFail)) {
+          return Promise.reject(
+            Object.assign(new Error('一時的な書き込みの失敗'), { name: 'InternalServerError' }),
+          );
+        }
+        return (target.send as (input: unknown) => Promise<unknown>)(command);
+      };
+    },
+  });
+  return { client: wrapped, transactionSizes: () => sizes };
+}
+
 function withTransactionConflicts(client: DocumentClient): {
   readonly client: DocumentClient;
   readonly transactions: () => number;
@@ -634,6 +673,27 @@ describe('通知（DynamoDB）', () => {
       });
     });
 
+    it('通知の追加は、一時的な競合を再試行して追加する（カウンターは 1 件分だけ）。競合が続くときは、エラーにして、何も書かない', async () => {
+      const house = toEquipmentId('HOUSE-1');
+      const retried = await conflictingSetup();
+      retried.failNext(2);
+
+      await retried.notifications.add(notification('n-1', { facilityId: house }));
+
+      expect(await retried.notifications.get(NotificationIdSchema.parse('n-1'))).toBeDefined();
+      expect(await retried.notifications.unreadCount(USER)).toBe(1);
+      expect(await retried.notifications.unreadCount(USER, [house])).toBe(1);
+
+      const stuck = await conflictingSetup();
+      stuck.failNext(1000);
+      await expect(
+        stuck.notifications.add(notification('n-1', { facilityId: house })),
+      ).rejects.toMatchObject({ name: 'TransactionCanceledException' });
+      stuck.failNext(0);
+      expect(await stuck.notifications.get(NotificationIdSchema.parse('n-1'))).toBeUndefined();
+      expect(await stuck.notifications.unreadCount(USER)).toBe(0);
+    });
+
     it('一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない', async () => {
       const { notifications } = await conflictingSetup();
       for (let index = 1; index <= 30; index += 1) {
@@ -799,6 +859,30 @@ describe('連携（DynamoDB）', () => {
     expect(first.items.map((entry) => entry.logId)).toEqual(['l-3', 'l-2']);
     expect(second.items.map((entry) => entry.logId)).toEqual(['l-1']);
     expect(second.nextCursor).toBeNull();
+  });
+
+  it('連携ログは、ハウス別の記録の書き込みが失敗したら、ログ本体も残さない', async () => {
+    const database = createDynamoTestDatabase();
+    await database.ready;
+    const db = { client: database.client, tables: database.tables };
+    const failing = withFailingWrites(database.client, (key) => key.startsWith('FLOGF#HOUSE-B'));
+    const { federation } = createDynamoRepositories({ ...db, client: failing.client });
+
+    await expect(
+      federation.addLog({
+        logId: 'l-1',
+        occurredAt: '2026-10-09T01:00:00.000Z',
+        result: 'SENT',
+        itemCount: 2,
+        facilities: [
+          { facilityId: 'HOUSE-A', itemCount: 1 },
+          { facilityId: 'HOUSE-B', itemCount: 1 },
+        ],
+      }),
+    ).rejects.toThrow();
+
+    expect(await queryAll(db, db.tables.main, 'FLOG')).toEqual([]);
+    expect(await queryAll(db, db.tables.main, 'FLOGF#HOUSE-A')).toEqual([]);
   });
 
   describe('保存期間（TTL。90 日。ADR-0018 の D-30）', () => {
@@ -1027,6 +1111,172 @@ describe('取り込み（DynamoDB）', () => {
     expect(robotSecond.items.map((entry) => entry.logId)).toEqual(['l-1']);
     expect(robotSecond.nextCursor).toBeNull();
   });
+
+  it('取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合）', async () => {
+    const { ingestion } = await setup();
+    const equipmentId = toEquipmentId('ROBOT-T1');
+    for (const hour of [1, 2, 3, 4, 5]) {
+      await ingestion.addLog({
+        ...log(`l-${hour}`, 'robot', `2026-10-09T0${hour}:00:00.000Z`),
+        equipmentId,
+      });
+    }
+    const filter = {
+      equipment: { equipmentId, sourceId: 'robot' },
+      from: new Date('2026-10-09T02:00:00.000Z'),
+      to: new Date('2026-10-09T04:00:00.000Z'),
+    };
+
+    for (const outside of ['2026-10-09T05:00:00.000Z#l-5', '2026-10-09T01:00:00.000Z#l-1']) {
+      await expect(
+        ingestion.listLogs(filter, { limit: 2, cursor: encodeKeyCursor([outside]) }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    const inside = await ingestion.listLogs(filter, {
+      limit: 2,
+      cursor: encodeKeyCursor(['2026-10-09T03:00:00.000Z#l-3']),
+    });
+    expect(inside.items.map((entry) => entry.logId)).toEqual(['l-2']);
+  });
+
+  describe('取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く）', () => {
+    const logOf = (logId: string, extra: Record<string, unknown> = {}) => ({
+      logId,
+      sourceId: 'robot',
+      startedAt: '2026-10-09T01:00:00.000Z',
+      finishedAt: '2026-10-09T01:00:00.000Z',
+      result: 'SUCCESS' as const,
+      filesProcessed: 1,
+      recordCount: 1,
+      rejectedCount: 0,
+      attempts: 1,
+      ...extra,
+    });
+    const facilities = (count: number) =>
+      Array.from({ length: count }, (_unused, index) => ({
+        facilityId: `HOUSE-${String(index).padStart(3, '0')}`,
+        result: 'SUCCESS' as const,
+        recordCount: 1,
+      }));
+
+    async function failingSetup(shouldFail: (key: string) => boolean) {
+      const database = createDynamoTestDatabase();
+      await database.ready;
+      const db = { client: database.client, tables: database.tables };
+      const failing = withFailingWrites(database.client, shouldFail);
+      const { ingestion } = createDynamoRepositories({ ...db, client: failing.client });
+      return { ingestion, db, transactionSizes: failing.transactionSizes };
+    }
+    const partitionSize = async (db: Database, pk: string) =>
+      (await queryAll(db, db.tables.main, pk)).length;
+
+    it('取り込み元のログで、ハウス別の記録の書き込みが失敗したら、ログ本体も登録も残さない（エラーを返す）', async () => {
+      const { ingestion, db } = await failingSetup((key) => key.startsWith('ILOGF#HOUSE-002'));
+
+      await expect(ingestion.addLog(logOf('l-1', { facilities: facilities(3) }))).rejects.toThrow();
+
+      expect(await partitionSize(db, 'ILOG#robot')).toBe(0);
+      expect(await partitionSize(db, 'ILOGF#HOUSE-000')).toBe(0);
+      expect(await partitionSize(db, 'ILOGSRC')).toBe(0);
+    });
+
+    it('取り込み元のログで、登録の書き込みが失敗したら、ログ本体もハウス別の記録も残さない', async () => {
+      const { ingestion, db } = await failingSetup((key) => key.startsWith('ILOGSRC#'));
+
+      await expect(ingestion.addLog(logOf('l-1', { facilities: facilities(1) }))).rejects.toThrow();
+
+      expect(await partitionSize(db, 'ILOG#robot')).toBe(0);
+      expect(await partitionSize(db, 'ILOGF#HOUSE-000')).toBe(0);
+      expect((await ingestion.listLogs({}, { limit: 10 })).items).toEqual([]);
+    });
+
+    it('設備のログで、設備の登録の書き込みが失敗したら、ログ本体もハウス別の記録も残さない', async () => {
+      const { ingestion, db } = await failingSetup((key) => key.startsWith('ILOGEQ#'));
+
+      await expect(
+        ingestion.addLog(
+          logOf('l-1', { equipmentId: toEquipmentId('ROBOT-T1'), facilities: facilities(1) }),
+        ),
+      ).rejects.toThrow();
+
+      expect(await partitionSize(db, 'ILOGE#ROBOT-T1')).toBe(0);
+      expect(await partitionSize(db, 'ILOGF#HOUSE-000')).toBe(0);
+    });
+
+    it('成功すれば、ログ本体・ハウス別の記録・登録が、1 回のトランザクションで書かれ、一覧・ハウス別・設備ごとのどれにも出る', async () => {
+      const { ingestion, transactionSizes } = await failingSetup(() => false);
+
+      await ingestion.addLog(logOf('l-1', { facilities: facilities(2) }));
+      await ingestion.addLog(
+        logOf('l-2', {
+          startedAt: '2026-10-09T02:00:00.000Z',
+          equipmentId: toEquipmentId('ROBOT-T1'),
+          facilities: facilities(1),
+        }),
+      );
+
+      expect(transactionSizes()).toEqual([4, 3]);
+      expect(
+        (await ingestion.listLogs({}, { limit: 10 })).items.map((entry) => entry.logId),
+      ).toEqual(['l-2', 'l-1']);
+      expect(
+        (await ingestion.listFacilityLogs(['HOUSE-000'], { limit: 10 })).items.map(
+          (entry) => entry.logId,
+        ),
+      ).toEqual(['l-2', 'l-1']);
+    });
+
+    it('同じハウスが 2 回あっても、エラーにならず、ハウス別の記録は 1 件（あとの内容）', async () => {
+      const { ingestion } = await failingSetup(() => false);
+
+      await ingestion.addLog(
+        logOf('l-1', {
+          facilities: [
+            { facilityId: 'HOUSE-A', result: 'SUCCESS', recordCount: 1 },
+            { facilityId: 'HOUSE-A', result: 'FAILURE', recordCount: 2 },
+          ],
+        }),
+      );
+
+      const stored = (await ingestion.listFacilityLogs(['HOUSE-A'], { limit: 10 })).items;
+      expect(stored.map((entry) => [entry.result, entry.recordCount])).toEqual([['FAILURE', 2]]);
+    });
+
+    it('ハウスが 98 件（トランザクションの上限 100 件から、ログ本体と登録を引いた件数）なら、1 回のトランザクションで書く', async () => {
+      const { ingestion, db, transactionSizes } = await failingSetup(() => false);
+
+      await ingestion.addLog(logOf('l-1', { facilities: facilities(98) }));
+
+      expect(transactionSizes()).toEqual([100]);
+      expect(await partitionSize(db, 'ILOG#robot')).toBe(1);
+    });
+
+    it('ハウスが 98 件を超えるときは、ログ本体・登録・ハウス別の記録の先頭 98 件を先に書き、残りを続けて書く。すべてのハウス別の記録が残る', async () => {
+      const { ingestion, db, transactionSizes } = await failingSetup(() => false);
+
+      await ingestion.addLog(logOf('l-1', { facilities: facilities(250) }));
+
+      expect(transactionSizes()).toEqual([100, 100, 52]);
+      const stored = await ingestion.listFacilityLogs(
+        facilities(250).map((entry) => entry.facilityId),
+        { limit: 500 },
+      );
+      expect(stored.items).toHaveLength(250);
+      expect(await partitionSize(db, 'ILOGSRC')).toBe(1);
+    });
+
+    it('ハウスが 98 件を超えて、続きの書き込みが失敗しても、ログ本体と登録は残り、一覧から欠けない', async () => {
+      const { ingestion } = await failingSetup((key) => key.startsWith('ILOGF#HOUSE-120'));
+
+      await expect(
+        ingestion.addLog(logOf('l-1', { facilities: facilities(150) })),
+      ).rejects.toThrow();
+
+      expect(
+        (await ingestion.listLogs({}, { limit: 10 })).items.map((entry) => entry.logId),
+      ).toEqual(['l-1']);
+    });
+  });
 });
 
 describe('変更履歴・手動入力（DynamoDB）', () => {
@@ -1082,6 +1332,36 @@ describe('変更履歴・手動入力（DynamoDB）', () => {
         )
       ).items,
     ).toEqual([]);
+  });
+
+  it('変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える', async () => {
+    const { auditLogs } = await setup();
+    for (const hour of [1, 2, 3, 4, 5]) {
+      await auditLogs.add({
+        auditId: `a-${hour}`,
+        operation: 'UPDATE',
+        actor: USER,
+        occurredAt: `2026-10-09T0${hour}:00:00.000Z`,
+        targetType: 'manual-entry',
+        targetId: 'e-1',
+      });
+    }
+    const filter = {
+      from: new Date('2026-10-09T02:00:00.000Z'),
+      to: new Date('2026-10-09T04:00:00.000Z'),
+      direction: 'desc' as const,
+    };
+
+    for (const outside of ['2026-10-09T05:00:00.000Z#a-5', '2026-10-09T01:00:00.000Z#a-1']) {
+      await expect(
+        auditLogs.list(filter, { limit: 2, cursor: encodeKeyCursor([outside]) }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    const inside = await auditLogs.list(filter, {
+      limit: 2,
+      cursor: encodeKeyCursor(['2026-10-09T03:00:00.000Z#a-3']),
+    });
+    expect(inside.items.map((entry) => entry.auditId)).toEqual(['a-2']);
   });
 
   it('手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない）', async () => {

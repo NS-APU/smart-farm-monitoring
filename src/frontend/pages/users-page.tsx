@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { GENERAL_ROLE_ID } from '@smart-farm/shared/constants/permissions';
 import {
   UserCreateRequestSchema,
   UserUpdateRequestSchema,
@@ -46,7 +47,11 @@ function UserForm(props: UserFormProps): ReactNode {
   const [userName, setUserName] = useState(user?.userName ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState(user?.role ?? props.roles[0]?.roleId ?? '');
+  // 登録の初期値は最小権限（一般）。一般がない設定では未選択にし、先頭の役割（管理者のことがある）を勝手に選ばない
+  const defaultRole = props.roles.some((option) => option.roleId === GENERAL_ROLE_ID)
+    ? GENERAL_ROLE_ID
+    : '';
+  const [role, setRole] = useState(user?.role ?? defaultRole);
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const errors = { ...clientErrors, ...submit.fieldErrors };
   // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
@@ -76,7 +81,11 @@ function UserForm(props: UserFormProps): ReactNode {
       }
       return;
     }
-    const parsed = UserUpdateRequestSchema.safeParse({ userName, role });
+    const parsed = UserUpdateRequestSchema.safeParse({
+      userName,
+      role,
+      ...(user.version === undefined ? {} : { version: user.version }),
+    });
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;

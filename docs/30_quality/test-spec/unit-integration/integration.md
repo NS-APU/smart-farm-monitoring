@@ -30,11 +30,12 @@ API の堅牢化の結合テスト。
 | --- | --- | --- |
 | I-api-hardening-001 | セキュリティヘッダー | API・ヘルスチェックの応答に、CSP・フレーム禁止・参照元なし・HSTS・nosniff を付ける |
 | I-api-hardening-002 | Web Push の購読の宛先 | 〈…〉 の宛先は、400 で拒否する |
-| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ・解除の endpoint も、同じ検証をする |
+| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ（POST /push-subscription/status の本文）・解除の endpoint も、同じ検証をする |
 | I-api-hardening-004 | 対象の種類の検証 | 変更履歴の対象の種類は、定義にあるものだけ指定できる |
 | I-api-hardening-005 | 対象の種類の検証 | 変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する |
 | I-api-hardening-006 | ユーザー管理の権限を持つ最後の利用者 | ユーザー管理の権限を持つ唯一の利用者を、権限のないロールへ変更することは、409 で拒否する |
 | I-api-hardening-007 | ユーザー管理の権限を持つ最後の利用者 | ほかにユーザー管理の権限を持つ利用者がいれば、変更できる。権限を保つロールへの変更は、常にできる |
+| I-api-hardening-012 | ユーザー管理の権限を持つ最後の利用者 | 更新は、読み出した版を送る。古い版の更新は、409（読み込み直す旨）で拒否し、記録を変えない |
 | I-api-hardening-008 | 認証の事象のログ | ログインの成功・失敗・制限、ログアウトを、イベント名つきで記録し、パスワード・トークンは記録しない |
 | I-api-hardening-009 | 認証の事象のログ | ログインに成功したら auth.login.succeeded、ログアウトしたら auth.logout を、操作者つきで記録する |
 | I-api-hardening-010 | データの新しさ | 手動入力だけがある場合は、データを受信していない（NONE）。自動取り込みの観測値があれば、新しさを判定する |
@@ -134,7 +135,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-037 | GET /notifications/unread-count: 未認証・無効なトークンは 401              | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/notifications/unread-count に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
 | I-api-038 | POST /notifications/read-all: 未認証・無効なトークンは 401                 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/notifications/read-all に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED    |
 | I-api-039 | POST /notifications/:notificationId/read: 未認証・無効なトークンは 401     | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/notifications/x/read に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED      |
-| I-api-040 | GET /push-subscription: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
+| I-api-040 | POST /push-subscription/status: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/push-subscription/status に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
 | I-api-041 | PUT /push-subscription: 未認証・無効なトークンは 401                       | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED          |
 | I-api-042 | DELETE /push-subscription: 未認証・無効なトークンは 401                    | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で DELETE /api/v1/push-subscription に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED       |
 | I-api-043 | GET /ingestion/settings: 未認証・無効なトークンは 401                      | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/ingestion/settings に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED         |
@@ -178,7 +179,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-075 | GET /notifications/unread-count: 権限がないロールは 403、権限があるロールは認可を通る              | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/notifications/unread-count を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                            |
 | I-api-076 | POST /notifications/read-all: 権限がないロールは 403、権限があるロールは認可を通る                 | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/notifications/read-all を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                               |
 | I-api-077 | POST /notifications/:notificationId/read: 権限がないロールは 403、権限があるロールは認可を通る     | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/notifications/x/read を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                 |
-| I-api-078 | GET /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
+| I-api-078 | POST /push-subscription/status: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/push-subscription/status を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
 | I-api-079 | PUT /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                       | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                     |
 | I-api-080 | DELETE /push-subscription: 権限がないロールは 403、権限があるロールは認可を通る                    | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、DELETE /api/v1/push-subscription を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                  |
 | I-api-081 | GET /ingestion/settings: 権限がないロールは 403、権限があるロールは認可を通る                      | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/ingestion/settings を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない）                                    |
@@ -259,7 +260,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | --- | --- | --- |
 | I-api-125 | 認証（UC-13） | ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（SC-01-3） |
 | I-api-126 | 認証（UC-13） | ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
-| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
+| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
 
@@ -309,26 +310,29 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 | I-auth-contract-001 | 認証・資格情報の契約（$name） | ログインできる。セッションに、ユーザー・ロール・期限があり、最終ログインの日時を記録する |
 | I-auth-contract-002 | 認証・資格情報の契約（$name） | パスワードの誤り・存在しないユーザー・形式が不正なユーザーIDは、同じメッセージで拒否する（存在を推測させない） |
 | I-auth-contract-003 | 認証・資格情報の契約（$name） | 同じ接続元の失敗が 〈…〉 回に達したら、正しいパスワードでも拒否する。別の接続元は、影響を受けない |
-| I-auth-contract-004 | 認証・資格情報の契約（$name） | 制限の時間が過ぎたら、再びログインできる。成功すると、失敗の回数をリセットする |
-| I-auth-contract-005 | 認証・資格情報の契約（$name） | アクセストークンを検証できる。知らないトークンと、期限切れのトークンは、null |
-| I-auth-contract-006 | 認証・資格情報の契約（$name） | ロール・ユーザー名の変更と、ユーザーの削除は、次の検証から反映される |
-| I-auth-contract-007 | 認証・資格情報の契約（$name） | リフレッシュトークンで、セッションを更新できる。更新後のアクセストークンが使える |
-| I-auth-contract-008 | 認証・資格情報の契約（$name） | 知らないリフレッシュトークンと、期限切れのリフレッシュトークンは、UNAUTHENTICATED |
-| I-auth-contract-009 | 認証・資格情報の契約（$name） | 削除されたユーザーは、リフレッシュできない |
-| I-auth-contract-010 | 認証・資格情報の契約（$name） | ログアウトすると、アクセストークンも、リフレッシュトークンも、使えなくなる。2 回目のログアウトは、エラーにしない |
-| I-auth-contract-011 | 認証・資格情報の契約（$name） | そのユーザーのセッションを、失効できる。ユーザーがいなくても、エラーにしない |
-| I-auth-contract-012 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 作成したユーザーは、そのパスワードでログインできる。同じユーザーIDの重複は、競合 |
-| I-auth-contract-013 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを再設定すると、古いパスワードは使えず、新しいパスワードで、ログインできる。古いセッションは、失効する |
-| I-auth-contract-014 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを変えない更新は、ログインできる状態を保つ（ロール・名前だけの変更） |
-| I-auth-contract-015 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 削除したユーザーは、ログインできず、セッションも使えない。同じ ID で作り直しても、古いトークンは使えない |
-| I-auth-contract-016 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
-| I-auth-contract-017 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
-| I-auth-contract-018 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
-| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
-| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
-| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
-| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
-| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
+| I-auth-contract-004 | 認証・資格情報の契約（$name） | 制限の時間が過ぎたら、再びログインできる |
+| I-auth-contract-005 | 認証・資格情報の契約（$name） | ログインに成功しても、失敗の回数は、リセットされない（成功をはさんで、制限の時間内に、失敗が上限に達したら、拒否する） |
+| I-auth-contract-006 | 認証・資格情報の契約（$name） | アクセストークンを検証できる。知らないトークンと、期限切れのトークンは、null |
+| I-auth-contract-007 | 認証・資格情報の契約（$name） | ロール・ユーザー名の変更と、ユーザーの削除は、次の検証から反映される |
+| I-auth-contract-008 | 認証・資格情報の契約（$name） | リフレッシュトークンで、セッションを更新できる。更新後のアクセストークンが使える |
+| I-auth-contract-009 | 認証・資格情報の契約（$name） | 知らないリフレッシュトークンと、期限切れのリフレッシュトークンは、UNAUTHENTICATED |
+| I-auth-contract-010 | 認証・資格情報の契約（$name） | 削除されたユーザーは、リフレッシュできない |
+| I-auth-contract-011 | 認証・資格情報の契約（$name） | ログアウトすると、アクセストークンも、リフレッシュトークンも、使えなくなる。2 回目のログアウトは、エラーにしない |
+| I-auth-contract-012 | 認証・資格情報の契約（$name） | そのユーザーのセッションを、失効できる。ユーザーがいなくても、エラーにしない |
+| I-auth-contract-013 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 作成したユーザーは、そのパスワードでログインできる。同じユーザーIDの重複は、競合 |
+| I-auth-contract-014 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを再設定すると、古いパスワードは使えず、新しいパスワードで、ログインできる。古いセッションは、失効する |
+| I-auth-contract-015 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | パスワードを変えない更新は、ログインできる状態を保つ（ロール・名前だけの変更） |
+| I-auth-contract-016 | 認証・資格情報の契約（$name） > ユーザー管理（資格情報の預け先） | 削除したユーザーは、ログインできず、セッションも使えない。同じ ID で作り直しても、古いトークンは使えない |
+| I-auth-contract-017 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にロールが変更されても、ロールは戻らない（最終ログインの日時だけを記録する） |
+| I-auth-contract-018 | 認証・資格情報の契約（$name） > ログインの処理中の、同時の変更 | ログインの処理中にユーザーが削除されても、ユーザーは復活しない |
+| I-auth-contract-019 | 実装ごとに違う振る舞い（ADR-0008） | ローカル: 本人が自分のパスワードを再設定しても、現在のセッションは残る |
+| I-auth-contract-020 | 実装ごとに違う振る舞い（ADR-0008） | Cognito: 本人が自分のパスワードを再設定すると、すべての端末のセッションが終了する（再ログイン） |
+| I-auth-contract-021 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が登録した利用者の、ログインのセッションは、パスワードの変更が必要な旨を示す。変更すると、外れる |
+| I-auth-contract-022 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 変更すると、管理者が決めたパスワードは使えず、本人が決めたパスワードで、ログインできる。ほかのセッションは、失効する |
+| I-auth-contract-023 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 現在のパスワードの誤りは、currentPassword のエラー。変更しない。ログインの失敗と同じく、接続元ごとの制限に数える |
+| I-auth-contract-024 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 新しいパスワードが、現在のパスワードと同じなら、newPassword のエラー（一時のパスワードのままにできない） |
+| I-auth-contract-025 | 実装ごとに違う振る舞い（ADR-0008） > 管理者が決めたパスワードは、一時のもの。本人が変更する（D-45。$name） | 管理者が、他の利用者のパスワードを再設定すると、一時のもの。自分自身の再設定は、強制しない |
+| I-auth-contract-026 | 実装ごとに違う振る舞い（ADR-0008） | ログアウトは、Cognito では、そのユーザーのすべての端末のセッションを終了し、ローカルでは、その端末だけ |
 
 ## `tests/integration/cognito-wiring.test.ts`
 
@@ -345,15 +349,19 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | I-cognito-wiring-001 | ログインの試行回数の制限（DynamoDB） | 同じ接続元の失敗が 〈…〉 回に達したら、制限する。別の接続元は、影響を受けない |
 | I-cognito-wiring-002 | ログインの試行回数の制限（DynamoDB） | 制限の回数・時間は、設定で変えられる（失敗 2 回 / 3 分）。既定の 5 回 / 15 分には、よらない |
 | I-cognito-wiring-003 | ログインの試行回数の制限（DynamoDB） | 制限の時間が過ぎたら、制限を解く。古い失敗は、数えない |
-| I-cognito-wiring-004 | ログインの試行回数の制限（DynamoDB） | リセットすると、失敗の回数が 0 に戻る。記録のない接続元の、リセットは、エラーにしない |
-| I-cognito-wiring-005 | ログインの試行回数の制限（DynamoDB） | 制限を超えたあとに、失敗を記録し続けても、記録は、制限の回数までしか持たない（回数が、増え続けない） |
-| I-cognito-wiring-006 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 最初のユーザーを作り（Cognito と DynamoDB の両方）、そのユーザーで、ログイン・更新・ユーザー管理ができる |
-| I-cognito-wiring-007 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 実際の Cognito に近い長さのトークンで、API のログイン・更新・認証つきの呼び出しができる |
-| I-cognito-wiring-008 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 接続元ごとのロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
-| I-cognito-wiring-009 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | ユーザーが 1 人でもいれば、何もしない（何度実行しても、既存のユーザーを上書きしない） |
-| I-cognito-wiring-010 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 指定の不足・Cognito でない設定・パスワードの条件に合わない値は、エラー（終了コード 1）。パスワードは、出力しない |
-| I-cognito-wiring-011 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | AWS のエラーは、名前だけを出力する（メッセージの、アカウント ID・ARN を、出力しない） |
-| I-cognito-wiring-012 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | Error でない値が投げられても、エラーとして、終了コード 1 にする |
+| I-cognito-wiring-004 | ログインの試行回数の制限（DynamoDB） | 同じ接続元から、並列に失敗を記録しても、すべて数える（上限の 1 回前まで並列で記録しても、制限にかからず、あと 1 回で制限する） |
+| I-cognito-wiring-005 | ログインの試行回数の制限（DynamoDB） | 接続元は、鍵つきのハッシュ（HMAC）でキーにする。鍵なしの SHA-256 のキーでは、記録を引けない。同じ鍵なら、同じ記録を共有し、別の鍵なら、共有しない |
+| I-cognito-wiring-006 | ログインの試行回数の制限（DynamoDB） | 並列に失敗を記録しても、数え漏れず、記録のあとは制限する |
+| I-cognito-wiring-007 | ログインの試行回数の制限（DynamoDB） | 制限の時間が過ぎた直後に、並列に失敗を記録しても、新しい時間の分を、すべて数える |
+| I-cognito-wiring-008 | ログインの試行回数の制限（DynamoDB） | 制限を超えたあとも、失敗を記録し続けても、窓は延びず、時間が過ぎれば解ける |
+| I-cognito-wiring-009 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 最初のユーザーを作り（Cognito と DynamoDB の両方）、そのユーザーで、ログイン・更新・ユーザー管理ができる |
+| I-cognito-wiring-010 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 接続元の制限の記録は、オリジンの秘密から導いた鍵で、ハッシュにする（同じ秘密の実行環境は、制限を共有し、別の秘密では、共有しない） |
+| I-cognito-wiring-011 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 実際の Cognito に近い長さのトークンで、API のログイン・更新・認証つきの呼び出しができる |
+| I-cognito-wiring-012 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 接続元ごとのロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
+| I-cognito-wiring-013 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | ユーザーが 1 人でもいれば、何もしない（何度実行しても、既存のユーザーを上書きしない） |
+| I-cognito-wiring-014 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | 指定の不足・Cognito でない設定・パスワードの条件に合わない値は、エラー（終了コード 1）。パスワードは、出力しない |
+| I-cognito-wiring-015 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | AWS のエラーは、名前だけを出力する（メッセージの、アカウント ID・ARN を、出力しない） |
+| I-cognito-wiring-016 | Cognito の認証の組み立てと、最初のユーザーを作るコマンド | Error でない値が投げられても、エラーとして、終了コード 1 にする |
 
 ## `tests/integration/criteria-preview.test.ts`
 
@@ -383,6 +391,7 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | I-criteria-preview-014 | 影響のプレビュー: 検証・権限・閲覧範囲 | 権限は、判断基準の変更（criteria:edit）と同じ: 権限のない利用者は 403、未認証は 401 |
 | I-criteria-preview-015 | 影響のプレビュー: 検証・権限・閲覧範囲 | 閲覧範囲: 全設備を閲覧できない利用者には、割り当てたハウス（と配下）だけを対象にする。範囲外の設備・ハウスは、含めない |
 | I-criteria-preview-016 | 影響のプレビュー: 保存と同じ検証（指標の下限・未知の指標） | 負にならない指標の閾値が負・未知の指標は、保存と同じく 400。温度の負の閾値は、400 にならない |
+| I-criteria-preview-017 | 評価（操作性）: 同じ期間の複数の入力は、1 回の作業あたりの平均で判定する | 前提: ロボットに、操作ステップ数 4・6・8（平均 6、合計 18）、操作時間 5 が 3 件、操作エラー数 0 が 3 件。操作: 評価を実行。期待: ロボットの操作性は注意（平均 6 回は 5 回以上。合計 18 回の異常にはならない） |
 
 ## `tests/integration/daily-harvest-evaluation.test.ts`
 
@@ -659,6 +668,8 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-dev-seed-010 | 複数の系列を合わせて上限を超える場合は 400 | 操作: `POST /dev/observations` に、同じ内容の系列 3 本（ROBOT-01・harvestCount・from=TEST_NOW の 100,000 分前・to=TEST_NOW・intervalMinutes=1・value=1。1 本あたり約 100,001 点で、単独では上限 200,000 以内、3 本の合計は約 300,003 点で上限を超える）を指定。期待結果: 400。（`error.code` の確認はない） |
 | I-dev-seed-011 | 認証なしでは使えない                       | 操作: トークンなしで `POST /api/v1/dev/observations`（content-type: application/json・本文 '{}'）。期待結果: 401。                                                                                                                                                                                          |
+| I-dev-seed-012 | equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻） | 前提: `createTestContext`。操作: `POST /dev/reset`（{seed:'EQUIPMENT', equipmentCreatedAt: TEST_NOW の 23 時間前}）。期待結果: 設備 3 件のすべての `createdAt` が、指定した日時。 |
+| I-dev-seed-013 | alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま） | 前提: `POST /dev/reset`（EQUIPMENT）・時計を TEST_NOW に固定。操作: `POST /dev/observations`（alignEquipmentRegistration=true。計測日時 5 時間前・1 時間前）、続けて、2 時間前の 1 件。期待結果: 設備 3 件の `createdAt` が、5 時間前のまま（遅い方には動かさない）。 |
 
 ## `tests/integration/dynamodb-adapter.test.ts`
 
@@ -692,23 +703,35 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-018 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、同じカウンターへの同時のトランザクションの競合でも、エラーにならず、すべて既読にする。件数・カウンターが合う |
 | I-dynamodb-adapter-019 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読は、通知ごとではなく、まとめて書く（トランザクションの数が、通知の件数より、ずっと少ない） |
 | I-dynamodb-adapter-020 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一時的な競合は、再試行して、既読にする（1 件の既読・一括既読）。競合が続くときは、エラーにする |
-| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
-| I-dynamodb-adapter-022 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
-| I-dynamodb-adapter-023 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
-| I-dynamodb-adapter-024 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
-| I-dynamodb-adapter-025 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
-| I-dynamodb-adapter-026 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
-| I-dynamodb-adapter-027 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
-| I-dynamodb-adapter-028 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
-| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
-| I-dynamodb-adapter-030 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
-| I-dynamodb-adapter-031 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
-| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
-| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
-| I-dynamodb-adapter-034 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
-| I-dynamodb-adapter-035 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
-| I-dynamodb-adapter-036 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
-| I-dynamodb-adapter-037 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-021 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 通知の追加は、一時的な競合を再試行して追加する（カウンターは 1 件分だけ）。競合が続くときは、エラーにして、何も書かない |
+| I-dynamodb-adapter-022 | 通知（DynamoDB） > 既読の同時のトランザクションの競合（TransactionConflict） | 一括既読の途中で、同じ利用者が別に既読にした通知があっても、二重に数えない |
+| I-dynamodb-adapter-023 | 通知（DynamoDB） | 配信の状態が変わると、未完了の一覧に、載る・載らなくなる |
+| I-dynamodb-adapter-024 | 連携（DynamoDB） | 状態が変わるたびに、状態ごとの件数を更新する。同じ状態の更新は、件数を変えない |
+| I-dynamodb-adapter-025 | 連携（DynamoDB） | 送信してよい項目は、読む 1 回の件数より多くても、積んだ順に、上限の件数だけ返す |
+| I-dynamodb-adapter-026 | 連携（DynamoDB） | 次の試行の日時が先の項目は、読まない（送信してよい項目・戻す項目の取り出しが、溜まった件数に比例しない） |
+| I-dynamodb-adapter-027 | 連携（DynamoDB） | 連携ログは、カーソルでページを送れる（新しい順） |
+| I-dynamodb-adapter-028 | 連携（DynamoDB） | 連携ログは、ハウス別の記録の書き込みが失敗したら、ログ本体も残さない |
+| I-dynamodb-adapter-029 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 連携ログ・ハウス別の連携の記録に、ログの日時の 90 日後の TTL を付ける |
+| I-dynamodb-adapter-030 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 送信済みの連携項目だけに、送信済みになった時点（更新日時）の 90 日後の TTL を付ける。送信していない項目には付けない |
+| I-dynamodb-adapter-031 | 連携（DynamoDB） > 保存期間（TTL。90 日。ADR-0018 の D-30） | 取り込みログ（設備ごと・設備なし）・ハウス別の取り込みの記録に、ログの開始日時の 90 日後の TTL を付ける。取り込み元・設備の一覧には付けない |
+| I-dynamodb-adapter-032 | 取り込み（DynamoDB） | 取り込み済みファイルの記録は、ファイルごとに 1 件だけ持つ（版が変わっても、項目が増えない） |
+| I-dynamodb-adapter-033 | 取り込み（DynamoDB） | 取り込み元の最終の開始日時は、古い日時で戻らない。設備ごとの最終の実行は、設備ごとの 1 件を、古い実行で戻さずに上書きする |
+| I-dynamodb-adapter-034 | 取り込み（DynamoDB） | 設備ごとのログは、設備ごとのパーティションに持ち、設備のないログ（取り込み元単位）と合わせて、新しい順にページを送れる。取り込み元で絞り込める |
+| I-dynamodb-adapter-035 | 取り込み（DynamoDB） | 取り込みログは、取り込み元をまたいで、カーソルでページを送れる（新しい順）。取り込み元で絞ってもページを送れる |
+| I-dynamodb-adapter-036 | 取り込み（DynamoDB） | 取り込みログは、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする（設備を指定した場合） |
+| I-dynamodb-adapter-037 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | 取り込み元のログで、ハウス別の記録の書き込みが失敗したら、ログ本体も登録も残さない（エラーを返す） |
+| I-dynamodb-adapter-038 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | 取り込み元のログで、登録の書き込みが失敗したら、ログ本体もハウス別の記録も残さない |
+| I-dynamodb-adapter-039 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | 設備のログで、設備の登録の書き込みが失敗したら、ログ本体もハウス別の記録も残さない |
+| I-dynamodb-adapter-040 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | 成功すれば、ログ本体・ハウス別の記録・登録が、1 回のトランザクションで書かれ、一覧・ハウス別・設備ごとのどれにも出る |
+| I-dynamodb-adapter-041 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | 同じハウスが 2 回あっても、エラーにならず、ハウス別の記録は 1 件（あとの内容） |
+| I-dynamodb-adapter-042 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | ハウスが 98 件（トランザクションの上限 100 件から、ログ本体と登録を引いた件数）なら、1 回のトランザクションで書く |
+| I-dynamodb-adapter-043 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | ハウスが 98 件を超えるときは、ログ本体・登録・ハウス別の記録の先頭 98 件を先に書き、残りを続けて書く。すべてのハウス別の記録が残る |
+| I-dynamodb-adapter-044 | 取り込み（DynamoDB） > 取り込みログの書き込みの失敗（ログ本体・ハウス別の記録・登録を、一緒に書く） | ハウスが 98 件を超えて、続きの書き込みが失敗しても、ログ本体と登録は残り、一覧から欠けない |
+| I-dynamodb-adapter-045 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、絞り込みの結果で、ページを送れる。範囲が空なら、何も返さない |
+| I-dynamodb-adapter-046 | 変更履歴・手動入力（DynamoDB） | 変更履歴は、期間の範囲の外を指すカーソル（上端より後・下端より前）を、入力不正にする。範囲の中のカーソルは使える |
+| I-dynamodb-adapter-047 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
+| I-dynamodb-adapter-048 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
+| I-dynamodb-adapter-049 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
@@ -823,6 +846,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-equipment-data-purge-contract-008 | 設備のデータの削除用の Repository（$name） | 取り込み: 設備ごとの最終の実行と、設備のファイルの取り込み済みの記録を削除する。取り込みログ（設備ごと）は残り、一覧から見える |
 | I-equipment-data-purge-contract-009 | 設備のデータの削除用の Repository（$name） | 連携: 設備の送信していない項目（待機・失敗・保留。評価・観測値・設備の内容）を破棄し、状態ごとの件数を減らす。送信済み・ほかの設備は、残る |
 | I-equipment-data-purge-contract-010 | 設備のデータの削除用の Repository（$name） | 設備の削除の要求: 保存・取得・一覧（設備 ID の順）・削除。同じ設備は上書きする |
+| I-equipment-data-purge-contract-011 | 設備のデータの削除用の Repository（$name） | 連携: 破棄と、同じ項目の状態の更新が、同時に起きても、状態ごとの件数の合計が、残った項目数と一致する |
 
 ## `tests/integration/equipment-deletion-api.test.ts`
 
@@ -1004,7 +1028,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-007 | 観点が「注意」に変わったら、ステータス・観点名・設備・診断メッセージを含む通知を作る | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価。期待: `notificationsCreated` が 3。センサー宛の通知が、`kind: 'STATUS_CHANGE'`・`viewpointId: 'environmentalAdaptability'`・`status: 'CAUTION'`。`message` に「【注意】環境適応性（テストセンサー）」と「温度 30.0℃（注意）」を含む。`deliveries` が `[IN_APP, SUCCESS]`・`[WEB_PUSH, PENDING]` の順の2件。                                                          |
 | I-evaluation-notification-008 | 同じ状態が続く間は、通知を繰り返さない                                               | 前提: センサーの温度 30。1回目の評価で通知 3件。操作: 続けて2回目の評価、時計を3時間進めて3回目の評価。期待: 2回目は `statusChanges: 0`・`notificationsCreated: 0`。3回目は `notificationsCreated` が 0。通知の総数は 3件のまま。                                                                                                                                                                                               |
 | I-evaluation-notification-009 | 「注意」から「異常」に悪化したら、新しい通知を作る                                   | 前提: 温度 30（TEST_NOW の2時間前）で評価（注意の通知）。操作: 温度 45（TEST_NOW の1時間前）を追加して再評価。期待: 2回目の `notificationsCreated` が 2。`status: 'ERROR'` かつ環境適応性の通知が 2件（ハウス・センサー）。                                                                                                                                                                                                     |
-| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）                   | 前提: 観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。                                                                                                                                                                                                                                                                                    |
+| I-evaluation-notification-011 | 正常・不明の評価では、通知を作らない（不明の通知は不要とする暫定）。登録直後の設備は、観測値がなくても、データ活用度合いを不明にする | 前提: 設備を、評価時刻に登録し直後とする。観測値を保存しない（データなし）。操作: 評価。期待: `statusChanges` が 0 より大きい。`notificationsCreated` が 0。通知の一覧が空配列。 |
 | I-evaluation-notification-012 | 状態の変化を記録し、評価結果（派生データ）を連携キューに積む                         | 前提: センサーの温度 30（TEST_NOW の1時間前）。操作: 評価後に、`evaluations.getLastStatusChange(センサー, 'environmentalAdaptability')` と、`federation.listDue(TEST_NOW + 1秒, 1000)` を取得。期待: 状態の変化が `status: 'CAUTION'`・`changedAt` が TEST_NOW。キューの全項目が `targetType: 'EVALUATION'`。件数が 18。`targetRef` が `SENSOR-T1#environmentalAdaptability` の項目の `payload` が `status: 'CAUTION'` を含む。 |
 
 #### 通知の一覧・既読（UC-05, UC-22）
@@ -1117,6 +1141,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-085 | 通知の経過・回復日時（ADR-0019 の D-42） | 注意 → 異常 の通知: 注意の通知の経過に、異常への変化が入る。どちらも、未回復 |
 | I-evaluation-notification-086 | 通知の経過・回復日時（ADR-0019 の D-42） | 取り込み失敗の通知には、経過を付けない。履歴がない状態変化の通知（設備を削除した、など）は、経過を示せない（null） |
 | I-evaluation-notification-087 | 異常検知と通知（UC-10） | 判断基準の変更の再評価（契機 `CRITERIA_CHANGE`）で「注意」に変わったら、通知の本文に「判断基準の変更による」を示す。通常の評価では示さない（D-24） |
+| I-evaluation-notification-088 | 登録から基準の長さが経った設備で、観測値が 1 件もなければ、データ活用度合い（ハウス）は 0% の異常になり、通知する | 前提: 設備は、評価時刻より前に登録済み（作成日時は 10/01）。観測値を保存しない。操作: 評価。期待: `notificationsCreated` が 1。通知は、ハウスのデータ活用度合い（ステータス ERROR）だけ。 |
 
 ## `tests/integration/evaluation-per-equipment.test.ts`
 
@@ -1151,6 +1176,13 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-per-equipment-019 | 通知の単位は、設備（D-19 の論点 3） | D-38 の抑制は、設備ごとに動く: 短い行き来（正常が 15 分未満）は通知せず、正常が 15 分以上続いたあとの悪化は、ロボット B の 2 件目の通知になる |
 | I-evaluation-per-equipment-020 | ハウスの結果の悪い設備の名前 | 複数のロボットのうち悪いロボットの名前を、ハウスの結果に持たせ、ダッシュボードの応答（API）で、「現在」にも返す。ロボット自身の結果には持たせない |
 | I-evaluation-per-equipment-021 | ハウスの結果の悪い設備の名前 | すべてのロボットがデータなしで「不明」なら、設備名を持たせない（null） |
+| I-evaluation-per-equipment-022 | データ連携率のスロットは、設備ごとの基準 | データ連携率のスロットは、設備ごとの「古い」の基準。評価・詳細・推移の全データ数が一致する |
+| I-evaluation-per-equipment-023 | データ連携率のスロットは、設備ごとの基準 | 自動取り込みを無効にした設備は、全データ数に数えない（有効な設備だけを合算する） |
+| I-evaluation-per-equipment-024 | データ連携率のスロットは、設備ごとの基準 | 配下の設備がすべて無効のハウスは、全データ数が手動入力の分だけ |
+| I-evaluation-per-equipment-027 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 観測値が 1 件もなくても、登録から基準の長さが経っていれば、取得数 0 で算出する。評価・詳細・推移の全データ数が一致する（登録は 60 分前: ロボット 20 個 + センサー 4 個 + 手動 1 個。ステータスは異常） |
+| I-evaluation-per-equipment-028 | データ連携率は、登録からの期間を数える（観測値が 1 件もなくても） | 登録から基準の長さが経っていなければ、観測値がなくても、不明のまま（登録直後の誤通知を避ける。登録は 2 分前） |
+| I-evaluation-per-equipment-025 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 前提: センサー 2 つ（ID は A が先・作成日時は Z が先。作成日時の遅い A を先に登録）、A=31℃・Z=30℃（ともに注意）。期待: ハウスの環境適応性は、Z の値（30℃）で、診断メッセージと設備名（worstEquipmentName）も Z |
+| I-evaluation-per-equipment-026 | 同じ悪さの設備は、作成日時が早い設備を採る（ID の昇順や、一覧の順ではない） | 作成日時が同じなら、ID の昇順で先頭のセンサー（登録は、ID の遅い方が先） |
 
 ## `tests/integration/evaluation-retry.test.ts`
 
@@ -1242,6 +1274,8 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-facility-access-009 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 管理者以外は、変更できない（403） |
 | I-facility-access-010 | 閲覧の割り当ての変更（PUT /facility-access/{facilityId}） | 変更履歴に、変更前後のユーザーを、操作者つきで残す |
 | I-facility-access-011 | ユーザーの削除と、割り当て | ユーザーを削除すると、そのユーザーの割り当てを、すべてのハウスから外す（ほかのユーザーは、そのまま） |
+| I-facility-access-012 | 閲覧の割り当ての同時の変更 | 同じハウスを同時に変更すると、片方だけが成功し（200）、もう片方は 409（他の管理者が変更しました）。更新が黙って消えない |
+| I-facility-access-013 | 閲覧の割り当ての同時の変更 | 続けて変更すれば、どちらも成功する（版が進むだけ） |
 
 ## `tests/integration/facility-log-api.test.ts`
 
@@ -1381,6 +1415,24 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-federation-ngsi-ld-wiring-003 | FEDERATION_MODE=ngsi-ld の組み立て | 手動入力の入力者・備考・ユーザーの情報は、送らない |
 | I-federation-ngsi-ld-wiring-004 | FEDERATION_MODE=ngsi-ld の組み立て | FEDERATION_MODE を指定しなければ、モック（受け取りを記録する） |
 
+## `tests/integration/federation-per-item.test.ts`
+
+### 概要
+
+連携の送信の、項目ごとの結果（ADR-0016 の D-06・ADR-0024）の結合テスト。 一部の項目だけが受け付けられなかったとき、その項目だけを失敗（または保留）にし、ほかの項目は送信済みにする。 連携のログは結果ごとに残し、失敗した項目は、再試行の間隔を保ち、期限で破棄する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-federation-per-item-001 | 項目ごとの結果 | 一部の項目だけが受け付けられなかったとき、その項目だけを失敗にし、ほかは送信済みにする |
+| I-federation-per-item-002 | 項目ごとの結果 | 連携のログに、結果ごとの項目数を残す（全件成功のときは、成功の 1 件だけ） |
+| I-federation-per-item-003 | 項目ごとの結果 | 保留の項目は、保留のまま、試行の回数を増やす |
+| I-federation-per-item-004 | 項目ごとの結果 | 送信に成功した実行で、今回失敗した項目の次の試行を、今に戻さない（間隔を保つ） |
+| I-federation-per-item-005 | 項目ごとの結果 | 不正な項目が続いても、あとから積んだ正常な項目は送られ、不正な項目だけが期限で破棄される |
+
 ## `tests/integration/federation-port-contract.test.ts`
 
 ### 概要
@@ -1397,6 +1449,8 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | I-federation-port-contract-002 | FederationPort の契約: %s | 基盤が停止していれば、FederationUnavailableError（保留） |
 | I-federation-port-contract-003 | FederationPort の契約: %s | 基盤が受け付けなければ、FederationRejectedError（失敗） |
 | I-federation-port-contract-004 | FederationPort の契約: %s | 停止から復旧したら、再び送信できる |
+| I-federation-port-contract-005 | FederationPort の契約: %s | 応答しない基盤への送信は、中止の信号で中止でき、OperationTimeoutError で失敗する（接続が残らない） |
+| I-federation-port-contract-006 | FederationPort の契約: %s | すでに中止された信号では、基盤に送らず、OperationTimeoutError で失敗する |
 
 ## `tests/integration/federation-recovery.test.ts`
 
@@ -1453,6 +1507,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 | I-federation-settings-api-010 | POST /federation/test | 接続先が未設定なら、その旨を返す |
 | I-federation-settings-api-011 | POST /federation/test | 設定済みなら、読み取りの要求（GET）だけを送り、成功を返す。接続先を、応答に含めない |
 | I-federation-settings-api-012 | POST /federation/test | 基盤が成功を返さなければ、失敗（状態コードだけ）を返す |
+| I-federation-settings-api-013 | POST /federation/test | 確認の通信のタイムアウトは、画面の上限（20 秒）より短い |
 
 ## `tests/integration/hosted-file-server.test.ts`
 
@@ -1476,7 +1531,7 @@ FederationPort の契約テスト（ADR-0004・ADR-0024）。 既存のモック
 
 ### 概要
 
-FileSourcePort の契約テストを、HTTP のファイルサーバー（手元の HTTP サーバー。設備ごとのファイルパス）に適用する（ADR-0023）。 取り込み元がない（未知の識別子）場合は、利用できない旨の失敗（FileSourceUnavailableError）になること。HTTP では、ファイルの識別子は、ファイルパス（`/` + 名前）。 設備（ロボット）ごとに 1 ファイル。ファイルを置くたびに、その名前のファイルパスを持つロボットを登録し、その設備の接続（手元の HTTP サーバー）を持たせる（ADR-0026）。
+FileSourcePort の契約テストを、HTTP のファイルサーバー（手元の HTTP サーバー。設備ごとのファイルパス）に適用する（ADR-0023）。 取り込み元がない（未知の識別子）場合は、利用できない旨の失敗（FileSourceUnavailableError）になること。HTTP では、ファイルの識別子は、ファイルパス（`/` + 名前）。 設備（ロボット）ごとに 1 ファイル。ファイルを置くたびに、その名前のファイルパスを持つロボットを登録し、その設備の接続（手元の HTTP サーバー）を持たせる（ADR-0026）。 応答しない接続先への呼び出し（接続テスト・一覧・読み取り）は、中止の信号で中止でき、OperationTimeoutError で失敗する（進行中の通信は破棄され、接続が残らない）。すでに中止された信号では、接続先に要求しない（共通の契約は `tests/support/file-source-contract.ts`）。
 
 ## `tests/integration/http-file-source.test.ts`
 
@@ -1631,7 +1686,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 
 ### 概要
 
-取り込みの信頼性の結合テスト。 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限。
+取り込みの信頼性の結合テスト。 失敗の通知、データ供給の停止の検知、構造の変更・日時の解釈、外部通信のタイムアウト、想定外の例外、ファイルの大きさの上限、取り込みの順序（失敗した段階ごとの、次回の挙動）、ジョブの時間の予算（期限。持ち越し・取り込み元の処理順）。
 
 ### 詳細を持たないテスト
 
@@ -1666,6 +1721,21 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 | I-ingestion-reliability-025 | 想定外の例外 | ファイルの保存で想定外の例外が起きたら、原因のログと、失敗の取り込みログ・通知を残してから、呼び出し元へ伝える |
 | I-ingestion-reliability-026 | ファイルの大きさの上限 | 上限を超えるファイルは、読まずに失敗として扱い、通知する。上限以下のファイルは取り込む |
 | I-ingestion-reliability-027 | 複数の取り込み元の失敗 | 複数の取り込み元で想定外のエラーが起きたら、すべてをまとめて（AggregateError）呼び出し元へ伝える |
+| I-ingestion-reliability-028 | 複数の取り込み元の失敗 | 設備と取り込み状態の両方の読み出しが失敗しても、未処理の拒否にならず、取り込み元ごとの失敗として伝わる |
+| I-ingestion-reliability-029 | 外部通信のタイムアウト | 手動の取り込み実行（API の経路）は、応答しない接続先を、API の経路の上限で打ち切り、再試行せずに失敗を返す |
+| I-ingestion-reliability-030 | 外部通信のタイムアウト | 手動の取り込み実行で、応答しない設備が複数あっても、一覧の取得は 1 回の上限で打ち切る |
+| I-ingestion-reliability-031 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 連携キューへの投入が失敗したら、観測値も取り込み済みの記録も残さない。次回、再び取り込み、投入・取り込み済みの記録・評価まで進む |
+| I-ingestion-reliability-032 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 観測値の保存が失敗したら、投入は済み、取り込み済みの記録は残さない（次回、再び投入する。重複は受け手が吸収する） |
+| I-ingestion-reliability-033 | 取り込みの順序（連携キューへの投入 → 観測値の保存 → 取り込み済みの記録） | 取り込み済みの記録が失敗したら、投入・保存は済んでいる。次回、観測値は変更なしで、投入は積まれない |
+| I-ingestion-reliability-034 | ジョブの時間の予算（期限） | 期限がなければ、これまでどおり、すべての取り込み元を処理する（先の取り込み元が時間を使っても、持ち越さない） |
+| I-ingestion-reliability-035 | ジョブの時間の予算（期限） | 先の取り込み元が期限を使い切ったら、後の取り込み元には進まず、取り込みログに「持ち越し」を残す。設備の最終の実行は記録しない |
+| I-ingestion-reliability-036 | ジョブの時間の予算（期限） | 持ち越した取り込み元は、次の実行（期限に余裕がある）で、最初に処理される |
+| I-ingestion-reliability-037 | ジョブの時間の予算（期限） | 1 つの取り込み元の途中で期限に達したら、残りのファイルは処理せず、持ち越しとして記録する。処理したファイルの設備だけ、最終の実行を記録する |
+| I-ingestion-reliability-038 | ジョブの時間の予算（期限） | 取り込み元は、最後に取り込みを始めた日時が古い順に処理する（一度も取り込んでいない取り込み元が最優先） |
+| I-ingestion-reliability-039 | ジョブの時間の予算（期限） | 取り込み元の順序は、最後の開始が古い取り込み元が先（既定の順序のロボットより、センサーの開始が古ければ、センサーが先） |
+| I-ingestion-reliability-040 | 外部通信のタイムアウト | 一覧の取得が時間切れになったら、その試行の通信の中止を、ポートに伝える（時間切れのあとも、通信が続かない） |
+| I-ingestion-reliability-041 | 外部通信のタイムアウト | 一覧の取得の全体の上限（通信の時間 × 試行回数。再試行の待ちを含む）に達したら、再試行しない |
+| I-ingestion-reliability-042 | 外部通信のタイムアウト | ジョブの期限が近いときは、1 回の通信の上限より短い、期限までの残りで、一覧の取得を打ち切り、再試行しない |
 
 ## `tests/integration/ingestion-source-file.test.ts`
 
@@ -1881,10 +1951,11 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-job-lambda-001 | ジョブの Lambda のハンドラ（本番の設定） | EventBridge の入力（jobId）で、4 種のジョブを、それぞれ実行できる（データが空でも成功する） |
 | I-job-lambda-002 | ジョブの Lambda のハンドラ（本番の設定） | 入力が不正（〈…〉）なら、内容を出さずに拒否する |
 | I-job-lambda-003 | ジョブの Lambda のハンドラ（本番の設定） | 同じジョブが実行中なら、次の起動は、実行せずに終わる（前回の実行が終わる前の次の起動）。終われば、また実行できる |
-| I-job-lambda-004 | ジョブの Lambda のハンドラ（本番の設定） | 別の実行環境（別の Lambda）が、同じジョブを実行中でも、実行しない（ロックは、DynamoDB で共有する） |
-| I-job-lambda-005 | ジョブの Lambda のハンドラ（本番の設定） | ジョブが失敗したら、エラーを投げる（再試行はしない）。ロックは解放され、次の起動は実行できる |
-| I-job-lambda-006 | ジョブの Lambda のハンドラ（本番の設定） | 初期化に失敗しても、失敗を保持せず、次の起動で、再試行する |
-| I-job-lambda-007 | ジョブの Lambda のハンドラ（本番の設定） | SEED_MODE の指定は、設定エラーにする（ジョブの起動のたびに、デモデータを投入しない） |
+| I-job-lambda-004 | ジョブの Lambda のハンドラ（本番の設定） | Lambda の残り時間から、安全の余裕を引いた期限を作り、ジョブに渡す。実行の文脈がなければ、期限なし |
+| I-job-lambda-005 | ジョブの Lambda のハンドラ（本番の設定） | 別の実行環境（別の Lambda）が、同じジョブを実行中でも、実行しない（ロックは、DynamoDB で共有する） |
+| I-job-lambda-006 | ジョブの Lambda のハンドラ（本番の設定） | ジョブが失敗したら、エラーを投げる（再試行はしない）。ロックは解放され、次の起動は実行できる |
+| I-job-lambda-007 | ジョブの Lambda のハンドラ（本番の設定） | 初期化に失敗しても、失敗を保持せず、次の起動で、再試行する |
+| I-job-lambda-008 | ジョブの Lambda のハンドラ（本番の設定） | SEED_MODE の指定は、設定エラーにする（ジョブの起動のたびに、デモデータを投入しない） |
 
 ## `tests/integration/job-lock-contract.test.ts`
 
@@ -2216,6 +2287,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-192 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
 | I-management-api-193 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
 | I-management-api-194 | 取り込み（UC-15、UC-16） | 即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400 |
+| I-management-api-195 | 取り込み（UC-15、UC-16） | 即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する |
 
 | ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2240,16 +2312,18 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-146 | ログの一覧のクエリが不正（/federation/logs?limit=101）なら 400     | `/federation/logs?limit=101`                      | 400・VALIDATION_ERROR |
 | I-management-api-147 | ログの一覧のクエリが不正（/federation/logs?cursor=%21%21）なら 400 | `/federation/logs?cursor=%21%21`                  | 400・VALIDATION_ERROR |
 
-#### Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription）
+#### Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription）
 
 共通の前提: ENDPOINT='https://push.example.invalid/endpoint-1'。公開鍵ありの環境は、環境変数 WEB_PUSH_PUBLIC_KEY='dummy-web-push-public-key' を渡した `withEquipment`。
 
 | ID                   | テスト名                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-148 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `GET /push-subscription`（購読前）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`GET`、`DELETE /push-subscription`（本文なし）、`GET`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
-| I-management-api-149 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `GET /push-subscription?endpoint=...` で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
+| I-management-api-148 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `POST /push-subscription/status`（購読前。本文なし）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`POST /push-subscription/status`、`DELETE /push-subscription`（本文なし）、`POST /push-subscription/status`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
+| I-management-api-149 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `POST /push-subscription/status`（本文 `{ endpoint }`）で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
+| I-management-api-195 | 旧 GET /push-subscription（宛先をクエリに載せる形）は廃止した。ルートがないものとして、404 を返す | 前提: 公開鍵ありの `withEquipment`。`PUT /push-subscription`（endpoint=ENDPOINT）で購読。操作: `GET /push-subscription?endpoint=...`。期待結果: 404。 |
+| I-management-api-196 | POST /push-subscription/status は、宛先を本文で受けて、その端末の購読の有無を返す。宛先が不正なら 400 | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT を購読。操作: `POST /push-subscription/status`（本文 endpoint=ENDPOINT、`ENDPOINT-other`、`not a url`）。期待結果: ENDPOINT は 200 で isSubscribed=true、`ENDPOINT-other` は isSubscribed=false、`not a url` は 400。 |
 | I-management-api-150 | 購読すると、通知の配信（JB-04）の対象になり、解除すると、配信されない             | 前提: 公開鍵ありの `withEquipment`。ENDPOINT を購読。操作: 注意・異常になる入力（items={operationStepCount:12, operationMinutes:35, operationErrorCount:2}）を `POST /manual-entries` し、ジョブ JB-04 を実行、`GET /notifications`。期待結果: 通知が 1 件以上。Web Push のモックの配信数（`webPush.delivered`）が、通知の件数と同じ。（解除した後に配信されないことの確認はコードにない）                                          |
-| I-management-api-151 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `GET /push-subscription`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: `GET` の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
+| I-management-api-151 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `POST /push-subscription/status`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: 状態の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
 
 不正な購読（it.each。公開鍵ありの `withEquipment` で `PUT /push-subscription`。期待結果は、すべて 400）:
 
@@ -2298,12 +2372,14 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-management-api-185 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 結果で絞り込める（成功／失敗）。期間（日時。両端を含む）でも、絞り込める。組み合わせられる |
 | I-management-api-186 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 登録のない設備は、空の一覧（設備に結びつかないログも含めない）。条件が不正なら、400 |
 | I-management-api-187 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 取り込みに、設備ごとの最終の実行（開始・結果・最後の成功・最後にデータが取れた日時）を含める。一度も実行していない設備は、なし |
-| I-management-api-188 | Web Push の購読（UC-23。GET・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
+| I-management-api-188 | Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
 | I-management-api-189 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末（購読）へだけ送り、204 を返す。通知の記録は作らず、通知の配信の記録にも含めない |
 | I-management-api-190 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は 429（RATE_LIMITED。あと何秒かを示す）。1 分たてば、また送れる |
 | I-management-api-191 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
 | I-management-api-192 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
 | I-management-api-193 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
+| I-management-api-194 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
+| I-management-api-195 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
 
 ## `tests/integration/management-deferred-evaluation.test.ts`
 
@@ -2345,7 +2421,7 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 ### 概要
 
-手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`）で拒否し、何も保存しない。同じ入力に両方の項目があるときだけ比べる。
+手動入力の、項目間の制約の結合テスト（収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下）。新しい入力・修正とも、違反は 400（フィールド: `items.harvestSuccessCount`・`items.damagedFruitCount`）で拒否し、何も保存しない。同じ入力に、比べる値がすべてあるときだけ比べる。
 
 ### 詳細を持たないテスト
 
@@ -2357,6 +2433,9 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-cross-field-002 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 成功回数が試行回数と同じ・以下なら、保存できる（201） |
 | I-manual-entry-cross-field-003 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 片方だけの入力は、比べない（保存済みの値とも比べない） |
 | I-manual-entry-cross-field-004 | 手動入力の項目間の制約: 収穫成功回数 ≤ 収穫試行回数 | 修正でも、同じ制約で拒否する（400） |
+| I-manual-entry-cross-field-005 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数より大きい入力は、400（items.damagedFruitCount）で拒否し、保存しない |
+| I-manual-entry-cross-field-006 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 合計が収穫数以下なら保存できる（201）。3 つがそろわない入力は、比べない |
+| I-manual-entry-cross-field-007 | 手動入力の項目間の制約: 果実損傷数 + 誤収穫数 ≤ 収穫数 | 修正でも、同じ制約で拒否する（400） |
 
 ## `tests/integration/manual-entry-deferred-evaluation.test.ts`
 
@@ -2397,6 +2476,46 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-manual-entry-list-facility-002 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ロボット・センサーを指定すると、その設備の入力だけ |
 | I-manual-entry-list-facility-003 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | ハウスの指定は、カテゴリ・キーワードの絞り込みと、あわせて使える |
 | I-manual-entry-list-facility-004 | 手動入力の一覧: 設備の絞り込み（SC-07-8） | 設備の指定がなければ、全設備の入力 |
+
+## `tests/integration/manual-entry-observed-at-normalize.test.ts`
+
+### 概要
+
+手動入力の計測日時（observedAt）の正規化の結合テスト。API に、小数秒のない日時（`…:00Z`）を渡しても、保存の入口でミリ秒つきの標準の形（`…:00.000Z`）にそろえ、同じ瞬間の自動取り込みの値との手動優先・一覧の並びが、表記の違いに左右されないことを確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-observed-at-normalize-001 | 手動入力 API: 計測日時の表記の正規化 | 小数秒のない計測日時は、ミリ秒つきの標準の形で保存する（応答の入力・観測値） |
+| I-manual-entry-observed-at-normalize-002 | 手動入力 API: 計測日時の表記の正規化 | 修正でも、小数秒のない計測日時は、標準の形で保存する |
+| I-manual-entry-observed-at-normalize-003 | 手動入力 API: 計測日時の表記の正規化 | 自動取り込みの同じ瞬間の値と、手動入力の観測値の計測日時が、同じ文字列になる（手動優先の判定の前提） |
+
+## `tests/integration/manual-entry-old-observed-at.test.ts`
+
+### 概要
+
+古い計測日時（現在から 90 日より前）の、確認つき保存の結合テスト（POST・PUT /manual-entries）。確認済みの指定（`confirmOldObservedAt: true`）がなければ、428（`OLD_OBSERVED_AT_UNCONFIRMED`）で拒否し、何も保存しない。指定は、保存・監査のデータに残さない。修正で、計測日時を変えなければ、再確認を求めない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-manual-entry-old-observed-at-001 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定がなければ、428（OLD_OBSERVED_AT_UNCONFIRMED）で拒否し、保存しない |
+| I-manual-entry-old-observed-at-002 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が false でも、拒否する（428） |
+| I-manual-entry-old-observed-at-003 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定（confirmOldObservedAt: true）があれば、保存できる（201）。指定は、保存した入力・監査に残さない |
+| I-manual-entry-old-observed-at-004 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 境界: ちょうど 90 日前は、確認なしで保存できる。90 日より 1 ミリ秒でも前は、拒否する |
+| I-manual-entry-old-observed-at-005 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 90 日以内の日時は、確認なしで保存できる（201） |
+| I-manual-entry-old-observed-at-006 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 確認済みの指定が、真偽値でなければ、400 |
+| I-manual-entry-old-observed-at-007 | 古い計測日時（90 日より前）の確認つき保存: 新規（POST） | 入力の誤り（400）は、古い日時の確認より先に返す。確認済みの指定があっても、誤りは保存しない |
+| I-manual-entry-old-observed-at-008 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を古い日時に変える修正は、確認済みの指定がなければ、428 で拒否し、元の入力のまま |
+| I-manual-entry-old-observed-at-009 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 確認済みの指定があれば、古い日時に変える修正を保存できる（200） |
+| I-manual-entry-old-observed-at-010 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 計測日時を変えない修正は、すでに古い入力でも、再確認を求めない（200） |
+| I-manual-entry-old-observed-at-011 | 古い計測日時（90 日より前）の確認つき保存: 修正（PUT） | 同じ時刻の別の表記（ミリ秒なし）は、計測日時を変えていないものとして扱う |
 
 ## `tests/integration/manual-entry-usage.test.ts`
 
@@ -2680,6 +2799,21 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-password-change-015 | 本人によるパスワードの変更（POST /auth/password。FR-9.7） | 現在のパスワードの誤りは、ログインの失敗と同じく、接続元ごとの制限に数える。上限（既定 5 回）で 429 |
 | I-password-change-016 | 本人によるパスワードの変更（POST /auth/password。FR-9.7） | 変更は、変更履歴に残る（操作者は本人。パスワード・ハッシュは残さない） |
 
+## `tests/integration/push-public-key.test.ts`
+
+### 概要
+
+Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結合テスト。サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う。返すのは、公開してよい値（VAPID の公開鍵）だけ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-push-public-key-001 | Web Push の公開鍵の取得（GET /push-public-key） | 認証なしで、設定の公開鍵を返す |
+| I-push-public-key-002 | Web Push の公開鍵の取得（GET /push-public-key） | 公開鍵が設定されていなければ、null を返す |
+
 ## `tests/integration/repository-contract.test.ts`
 
 ### 対象のコード
@@ -2715,13 +2849,6 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-repository-contract-001 / I-repository-contract-039 | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） | 前提: `equipmentSet` のハウスとロボット。操作: ハウス、ロボット、ロボットを `isDeleted: true` にしたものの順で `equipment.save`（同じ識別子の上書き）。期待: `get(ハウス)` はハウスと等しい。`get('NONE')` は undefined。`list` は `[ハウス]` のみ（論理削除を除く）。`list({ includeDeleted: true })` は 2 件 |
 | I-repository-contract-002 / I-repository-contract-040 | ステータスコード: 保存・取得でき、論理削除は一覧から除く         | 前提: コード A（name a・NORMAL・削除なし）、コード B（name b・ERROR・`isDeleted: true`）を `statusCodes.save`。期待: `get('A')` は name が a。`get('Z')` は undefined。`list` のコードは `['A']`。`list({ includeDeleted: true })` は 2 件                                                                       |
 | I-repository-contract-003 / I-repository-contract-041 | 判断基準: 変更後の値を保存・取得・削除できる                     | 前提: 観点 `safety` の判断基準（UPPER 指標 `a`・注意 1・異常 2・version `v1`・`isDefault: false`）。操作: `criteria.save` → `get('safety')` → `delete('safety')` → `get('safety')`。期待: 保存した値と等しい。削除後は undefined                                                                                   |
-
-#### Repository の契約（観測値）
-
-前提（`seeded`）: 次の 7 件を `observations.saveMany`。ロボット（`ROBOT_ID`）の harvestCount 3（計測 01:00・受信 01:10）、harvestCount 1（02:00・受信 02:10）、operatingHours 2（02:00）、failureCount 1（取得元 MANUAL・02:30）、statusCode RUNNING（02:40）。センサー（`SENSOR_ID`）の temperatureCelsius 21（02:00・受信 02:50）。ロボットの harvestCount 99（03:00・論理削除）。日付はすべて 2026-10-09（UTC）。受信日時の指定がないものは、計測日時と同じ。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-004 / I-repository-contract-042 | 観測値 > 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする                           | 前提: seeded。操作: 同じキー（ロボット・harvestCount・01:00・AUTO_IMPORT）で値 30 を `saveMany`。`query({ itemKey: 'harvestCount' }, { limit: 10 }, { key: 'observedAt', direction: 'asc' })`。期待: 値が `[30, 1]`（3 が 30 に上書きされ、論理削除の 99 は含まれない）        |
 | I-repository-contract-005 / I-repository-contract-043 | 観測値 > 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す                             | 操作: `findForEvaluation([ROBOT_ID], 01:30, 03:00)`。期待: 項目名の並べ替え後が `['failureCount','harvestCount','operatingHours','statusCode']`（01:00 の harvestCount と 03:00 の削除済みは含まれない。センサーは含まれない）。すべて、設備がロボットで、`isDeleted` が false |
 | I-repository-contract-006 / I-repository-contract-044 | 観測値 > 一覧: カテゴリ で絞り込める                                                              | `query({ category: 'HARVEST' }, { limit: 50 })` の件数が 2（harvestCount 2 件。削除済みを除く）                                                                                                                                                                                |
@@ -2736,115 +2863,122 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-repository-contract-015 / I-repository-contract-053 | 観測値 > 一覧: ページ分割し、次のページのカーソルを返す                                           | 削除済みを除く 6 件。`limit: 4` の 1 ページ目は 4 件で `nextCursor` が null でない。そのカーソルで `limit: 4` の 2 ページ目は 2 件で `nextCursor` が null。2 ページの合計の（項目・計測日時・取得元・設備）の組が 6 通り（重複なし）                                           |
 | I-repository-contract-016 / I-repository-contract-054 | 観測値 > 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする                               | `cursor: '!!'` は `AppError` で reject。`cursor` が `'-3'` の base64url（負の値）は、`code` が `VALIDATION_ERROR` で reject                                                                                                                                                    |
 | I-repository-contract-017 / I-repository-contract-055 | 観測値 > 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null | `latestReceivedAt` が `2026-10-09T03:00:00.000Z`（論理削除の 99 の受信日時）。`latestReceivedAt([SENSOR_ID])` が `02:50:00.000Z`。データのない別のインスタンスでは null                                                                                                      |
-
-#### Repository の契約（評価結果）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                   | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-018 / I-repository-contract-056 | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる | 操作: ロボット・`safety` の評価結果を、SHORT（NORMAL）、同じキーで ERROR、LONG（7 日）の順に `evaluations.saveLatest`。期待: `getLatest(…SHORT, null)` の状態が `ERROR`（上書き）。`getLatest(…LONG, 7)` はあり、`getLatest(…LONG, 30)` は undefined。`listLatest(ROBOT)` は 2 件、`listLatest(SENSOR)` は 0 件。さらに、`getLastStatusChange` は最初は undefined。状態の変化を CAUTION（01:00）、ERROR（02:00）の順に `appendStatusChange` した後、最新の変化の状態が `ERROR`。`listStatusChanges(ROBOT, 'safety')` の状態が `['CAUTION','ERROR']`（古い順）。観点 `durability`・設備 SENSOR では空配列 |
-
-#### Repository の契約（通知）
-
-前提（`seeded`）: 通知 n-1（STATUS_CHANGE・作成 01:00・重複抑制キー key-n-1）、n-2（INGESTION_FAILURE・作成 02:00・キー `same`）、n-3（STATUS_CHANGE・作成 03:00・キー `same`）を `notifications.add`。配信は、WEB_PUSH・PENDING・試行 0 回。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                  | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-019 / I-repository-contract-057 | 通知 > 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと | 操作: `markRead(n-1, USER)`（戻り値 true）の後、USER で `list`（絞り込みなし・UNREAD・READ・種別 INGESTION_FAILURE）、OTHER_USER で UNREAD。期待: 絞り込みなしは `['n-3','n-2','n-1']`。UNREAD は 2 件。READ は `['n-1']`。種別の絞り込みは 1 件。OTHER_USER の UNREAD は 3 件（既読は USER のみ）    |
 | I-repository-contract-020 / I-repository-contract-058 | 通知 > 未読の件数は、利用者ごとに数える                                   | 操作: USER が n-1 を 2 回 `markRead`。期待: `unreadCount(USER)` が 2、`unreadCount(OTHER_USER)` が 3                                                                                                                                                                                                  |
 | I-repository-contract-021 / I-repository-contract-059 | 通知 > 存在しない通知を既読にすると false を返す                          | `markRead('none', USER)` が false                                                                                                                                                                                                                                                                     |
 | I-repository-contract-022 / I-repository-contract-060 | 通知 > 一括で既読にでき、絞り込みの範囲のみ既読にする                     | `markAllRead(USER, { kind: 'INGESTION_FAILURE' })` が 1、続けて `markAllRead(USER, {})` が 2、もう一度が 0。最後の `unreadCount(USER)` が 0                                                                                                                                                           |
 | I-repository-contract-023 / I-repository-contract-061 | 通知 > 同じ重複抑制のキーの、最新の通知を取得できる                       | `findLatestByDedupKey('same')` の ID が `n-3`。`'none'` は undefined。`get(n-2)` の種別が `INGESTION_FAILURE`。`get('none')` は undefined                                                                                                                                                             |
 | I-repository-contract-024 / I-repository-contract-062 | 通知 > 配信が未完了の通知: 未配信、または試行回数が上限未満の失敗のみ返す | 前提: n-1（PENDING・0 回）、n-2（SUCCESS・1 回）、n-3（FAILURE・2 回）、n-4（FAILURE・3 回）、n-5（配信なし `[]`）を `add`。操作: `listUndelivered(3)`（上限 3 回）。n-1 を SUCCESS に `update` して、再度 `listUndelivered(3)`。期待: 1 回目は ID の並べ替え後が `['n-1','n-3']`。更新後は `['n-3']` |
-
-#### Repository の契約（取り込み・連携）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-025 / I-repository-contract-063 | 取り込み: 同じファイル（識別子とハッシュ、または内容のハッシュ）を、取り込み済みとして判定できる | 前提: 取り込み元 `robot` で、`a.json`（ハッシュ h1・SUCCESS）、`bad.json`（h2・FAILURE）を `ingestion.recordFile`。期待（`findIngestedFile`）: `(robot, a.json, h1)` あり。`(robot, copy.json, h1)` あり（名前が違っても、内容が同じで成功していれば取り込み済み）。`(robot, a.json, h-new)` は undefined（内容が変わった）。`(robot, bad.json, h2)` あり。`(robot, other.json, h2)` は undefined（失敗は同じ名前・同じ内容のときだけ）。`(environment-sensor, a.json, h1)` は undefined（取り込み元が違う） |
 | I-repository-contract-026 / I-repository-contract-064 | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込め、直近の開始日時を返す                     | 前提: `addLog` で l-1（robot・01:00）、l-2（robot・02:00）、l-3（environment-sensor・03:00）。期待: `listLogs({})` のログ ID が `['l-3','l-2','l-1']`。`listLogs({ sourceId: 'robot' })` は 2 件。`lastStartedAt('robot')` が `02:00:00.000Z`。`lastStartedAt('none')` は null                                                                                                                                                                                                                               |
 | I-repository-contract-027 / I-repository-contract-065 | 取り込みログ: 直近の成功（結果が SUCCESS）の終了日時を返す。成功がなければ null                  | 前提: robot のログ l-1（FAILURE・終了 01:00）を追加した時点で `lastSucceededAt('robot')` が null。続けて l-2（SUCCESS・02:00）、l-3（PARTIAL・03:00）を追加。期待: `lastSucceededAt('robot')` が `02:00:00.000Z`（PARTIAL は成功に数えない）。`lastSucceededAt('none')` は null                                                                                                                                                                                                                              |
 | I-repository-contract-028 / I-repository-contract-066 | 連携キュー: 次の試行の日時が来た、送信済みでない項目を、積んだ順に返す                           | 前提: `federation.enqueue` で、f-2（PENDING・積む 00:02）、f-1（HELD・積む 00:01）、f-3（SENT・00:03）、f-4（FAILED・次の試行 09:00・積む 00:04）。f-4 以外の次の試行は 00:00。操作: `listDue(03:00, 10)`、`listDue(03:00, 1)`、f-2 を SENT にして `update`。期待: 1 回目が `['f-1','f-2']`（積んだ順。HELD を含む。SENT と、次の試行が未来の f-4 を除く）。上限 1 では 1 件。`countByStatus` が `{ PENDING: 0, SENT: 2, FAILED: 1, HELD: 1 }`                                                             |
 | I-repository-contract-029 / I-repository-contract-067 | 連携ログ: 新しい順に一覧できる                                                                   | `federation.addLog` で a（01:00・HELD）、b（02:00・SENT）。`listLogs({ limit: 10 })` のログ ID が `['b','a']`                                                                                                                                                                                                                                                                                                                                                                                                |
-
-#### Repository の契約（変更履歴・ユーザー・Web Push の購読）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                        | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-030 / I-repository-contract-068 | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順）                                        | 前提: `auditLogs.add` で a-1（CREATE・USER・01:00）、a-2（UPDATE・OTHER_USER・02:00）、a-3（DELETE・USER・03:00）。対象の種別はすべて `manual-entry`。期待（`list(filter, { limit: 10 })` の監査 ID）: `{}` は `['a-3','a-2','a-1']`。`operation: UPDATE` は `['a-2']`。`actor: USER` は `['a-3','a-1']`。`targetType: manual-entry` は 3 件（新しい順）、`criteria` は空。`direction: asc` は `['a-1','a-2','a-3']`、`desc` は `['a-3','a-2','a-1']`。`from 02:00` と `to 02:30` は `['a-2']` |
 | I-repository-contract-031 / I-repository-contract-069 | ユーザー: 保存・取得・一覧・削除できる                                                          | 前提: `b-user`、`a-user`（ロール worker）の順に `users.save`。期待: `list` のユーザー ID が `['a-user','b-user']`（保存の順でなく、ID 順）。`get(a-user)` あり。`delete(a-user)` 後の `get` は undefined                                                                                                                                                                                                                                                                                     |
 | I-repository-contract-032 / I-repository-contract-070 | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる                           | 前提: s-1・s-2（USER）、s-3（OTHER_USER）を保存（有効）。操作: `deactivate('s-1')`、`deactivate('none')`（存在しない ID）。期待: `listActive` の購読 ID（並べ替え後）が `['s-2','s-3']`。`deleteByUser(USER)` 後の `listActive` が `['s-3']`                                                                                                                                                                                                                                               |
 | I-repository-contract-033 / I-repository-contract-071 | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする | 前提: s-2（USER・エンドポイント a）、s-1（USER・b）、s-3（OTHER_USER・c）の順に保存。さらに s-2 を同じ識別子で、エンドポイント a2 に保存し直す。s-1 を `deactivate`。操作: `listByUser(USER)`。`delete('s-2')`、`delete('none')`。期待: 一覧の ID が `['s-1','s-2']`。s-2 のエンドポイントが `https://push.invalid/a2`（上書き）。s-1 の `isActive` が false（無効を含む）。`s-2` の削除後の `listByUser(USER)` が `['s-1']`                                                                   |
-
-#### Repository の契約（手動入力（1回の入力））
-
-前提（`populated`）: `manualEntries.save` で、e-1（ロボット・OPERABILITY・01:00・入力者 USER）、e-2（ロボット・FAILURE・02:00・入力者 OTHER_USER）、e-3（センサー・OPERABILITY・03:00・USER）、e-4（e-1 と同じ値で `isDeleted: true`）。以降の `ids` は、`list(filter, { limit: 10 }, sort)` の入力 ID の配列。
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                                                                                 | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | I-repository-contract-034 / I-repository-contract-072 | 手動入力（1回の入力） > 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする | 操作: e-1 を `note: '修正後'` で保存し直す。期待: `ids({})` が `['e-3','e-2','e-1']`（e-4 を除き、新しい順）。`get(e-1)` の `note` が `修正後`（上書き）。`get(e-4)` の `isDeleted` が true（取得は論理削除でも返す）。`get('none')` は undefined                |
 | I-repository-contract-035 / I-repository-contract-073 | 手動入力（1回の入力） > カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める                                      | `category: FAILURE` は `['e-2']`。`equipmentId: SENSOR` は `['e-3']`。`from 02:00` は `['e-3','e-2']`（境界を含む）。`to 02:00` は `['e-2','e-1']`（境界を含む）。`matches: 入力者が OTHER_USER` は `['e-2']`                                                    |
 | I-repository-contract-036 / I-repository-contract-074 | 手動入力（1回の入力） > 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順）                       | 計測日時の昇順は `['e-1','e-2','e-3']`。カテゴリの昇順は `['e-2','e-3','e-1']`（FAILURE、同じ OPERABILITY の e-3 と e-1 は新しい順）。カテゴリの降順は `['e-3','e-1','e-2']`。入力者の昇順は `['e-3','e-1','e-2']`（user-1 の e-3・e-1 は新しい順、次に user-2） |
 | I-repository-contract-037 / I-repository-contract-075 | 手動入力（1回の入力） > ページ分割し、不正なカーソルは入力不正にする                                                     | `limit: 2` の 1 ページ目が `['e-3','e-2']`。その `nextCursor` で 2 ページ目が `['e-1']` で、`nextCursor` が null。`cursor: 'bad'` は `code` が `VALIDATION_ERROR` で reject                                                                                      |
-
-#### Repository の契約（設定）
-
-| ID（メモリ / ファイル永続化）                         | テスト名                                                 | 検証内容（前提・操作・期待結果）                                                                                         |
-| ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | I-repository-contract-038 / I-repository-contract-076 | 設定: キーごとに値を保存・取得できる。未設定は undefined | `settings.get('a')` は最初は undefined。`set('a', { nested: [1, 2] })` の後、`get('a')` が `{ nested: [1, 2] }` と等しい |
-
-#### ファイル永続化（`describe('ファイル永続化')`。`describe.each` の外。実装ごとの展開は無い）
-
-前提: `newFile` は、一時ディレクトリの下の、まだ作っていない `nested/store.json` のパスを返す。
-
-| ID                        | テスト名                                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-repository-contract-077 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
-| I-repository-contract-078 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
-| I-repository-contract-079 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
-| I-repository-contract-080 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
-| I-repository-contract-081 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
-| I-repository-contract-082 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
-
-### 詳細を持たないテスト
-
-テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
-
-| ID | グループ | テスト名 |
-| --- | --- | --- |
-| I-repository-contract-083 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
-| I-repository-contract-084 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
-| I-repository-contract-085 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
-| I-repository-contract-086 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
-| I-repository-contract-087 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
-| I-repository-contract-088 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
-| I-repository-contract-089 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
-| I-repository-contract-090 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
-| I-repository-contract-091 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
-| I-repository-contract-092 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
-| I-repository-contract-093 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
-| I-repository-contract-094 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
-| I-repository-contract-095 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
-| I-repository-contract-096 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
-| I-repository-contract-097 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
-| I-repository-contract-098 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
-| I-repository-contract-099 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
-| I-repository-contract-100 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
-| I-repository-contract-101 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
-| I-repository-contract-102 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
-| I-repository-contract-103 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
-| I-repository-contract-104 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
-| I-repository-contract-105 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
-| I-repository-contract-106 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
-| I-repository-contract-107 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
-| I-repository-contract-108 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
-| I-repository-contract-109 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-110 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-111 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
-| I-repository-contract-112 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
-| I-repository-contract-113 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
-| I-repository-contract-114 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
-| I-repository-contract-115 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える） |
-| I-repository-contract-116 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る |
+| I-repository-contract-039 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
+| I-repository-contract-040 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
+| I-repository-contract-041 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
+| I-repository-contract-042 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
+| I-repository-contract-043 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
+| I-repository-contract-044 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
+| I-repository-contract-045 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
+| I-repository-contract-046 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
+| I-repository-contract-047 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
+| I-repository-contract-048 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
+| I-repository-contract-049 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
+| I-repository-contract-050 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
+| I-repository-contract-051 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
+| I-repository-contract-052 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
+| I-repository-contract-053 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
+| I-repository-contract-054 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
+| I-repository-contract-055 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
+| I-repository-contract-056 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
+| I-repository-contract-057 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
+| I-repository-contract-058 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
+| I-repository-contract-059 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
+| I-repository-contract-060 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
+| I-repository-contract-061 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
+| I-repository-contract-062 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
+| I-repository-contract-063 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
+| I-repository-contract-064 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
+| I-repository-contract-065 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
+| I-repository-contract-066 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
+| I-repository-contract-067 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
+| I-repository-contract-068 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
+| I-repository-contract-069 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
+| I-repository-contract-070 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
+| I-repository-contract-071 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-072 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-073 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
+| I-repository-contract-074 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
+| I-repository-contract-075 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
+| I-repository-contract-076 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
+| I-repository-contract-077 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える） |
+| I-repository-contract-078 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る |
+| I-repository-contract-079 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
+| I-repository-contract-080 | Repository の契約（$name） > 通知 | 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと |
+| I-repository-contract-081 | Repository の契約（$name） > 通知 | 未読の件数は、利用者ごとに数える |
+| I-repository-contract-082 | Repository の契約（$name） > 通知 | 存在しない通知を既読にすると false を返す |
+| I-repository-contract-083 | Repository の契約（$name） > 通知 | 一括で既読にでき、絞り込みの範囲のみ既読にする |
+| I-repository-contract-084 | Repository の契約（$name） > 通知 | 一括既読は、until 以前（ちょうどを含む）に作成された通知だけを既読にする。範囲の未読の件数と一致する |
+| I-repository-contract-085 | Repository の契約（$name） > 通知 | 範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる |
+| I-repository-contract-086 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: 指定したハウスの通知だけ（ハウスなしの通知は含めない）。空の指定は何も返さない。指定なしは全部 |
+| I-repository-contract-087 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一覧: ページ分割（1 件ずつ）でも、範囲外の通知を飛ばして、範囲内の通知を、漏れなく返す |
+| I-repository-contract-088 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 未読の件数: ハウスごとのカウンターの合計。指定なしは、全体。既読にすると、そのハウスの分が減る。ほかの利用者は、変わらない |
+| I-repository-contract-089 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 範囲の未読の件数・一括既読: 指定したハウスの通知だけ（件数と、既読にした件数が一致する）。ほかのハウス・ハウスなしは、未読のまま |
+| I-repository-contract-090 | Repository の契約（$name） > 通知 > 閲覧範囲（ハウス） | 一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う |
+| I-repository-contract-091 | Repository の契約（$name） > 通知 | 同じ重複抑制のキーの、最新の通知を取得できる |
+| I-repository-contract-092 | Repository の契約（$name） > 通知 | 通知のメモ: 追記でき、通知ごとに、入力の古い順に取得できる。件数は、通知ごとに数える |
+| I-repository-contract-093 | Repository の契約（$name） > 通知 | 状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す |
+| I-repository-contract-094 | Repository の契約（$name） > 通知 | 配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す |
+| I-repository-contract-095 | Repository の契約（$name） | 取り込み: ファイルごとに、最新の版の記録だけを持つ。同じ識別子・同じハッシュを、取り込み済みとして判定できる |
+| I-repository-contract-096 | Repository の契約（$name） | 取り込みログ: 新しい順に一覧でき、取り込み元で絞り込める。設備ごとのログは、その取り込み元の絞り込みに含まれる |
+| I-repository-contract-097 | Repository の契約（$name） | 取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる |
+| I-repository-contract-098 | Repository の契約（$name） | 取り込み: 取り込み元の最終の開始日時を、記録・取得できる。古い日時で戻さない。ログの追加では、変わらない |
+| I-repository-contract-099 | Repository の契約（$name） | 取り込み: 設備ごとの最終の実行（開始・終了・結果・最後の成功・最後にデータが取れた日時）を、上書きで 1 件ずつ記録・取得できる。新しい実行だけで更新し、空の指定は何もしない |
+| I-repository-contract-100 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
+| I-repository-contract-101 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: ハウス別の一覧は、ページで続きを取れ、同じログの複数のハウスを、取りこぼさない |
+| I-repository-contract-102 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 取り込みログ: 全体のログ（管理者向け）は、ハウスごとの内訳を含めて、そのまま返す |
+| I-repository-contract-103 | Repository の契約（$name） > ハウス別のログ（一般ユーザーが、閲覧できるハウスの分だけを見る） | 連携ログ: ハウスごとの記録を、指定したハウスの分だけ、新しい順に返す。ハウスの記録がないログは、含めない |
+| I-repository-contract-104 | Repository の契約（$name） | 連携キュー: 次の試行の日時が来た、送信済みでない項目を、積んだ順に返す |
+| I-repository-contract-105 | Repository の契約（$name） | 連携キュー: 期限切れの項目は、送信の対象にも、戻す対象にも含めず、状態ごとの件数に数える |
+| I-repository-contract-106 | Repository の契約（$name） | 連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象） |
+| I-repository-contract-107 | Repository の契約（$name） | 連携ログ: 新しい順に一覧できる |
+| I-repository-contract-108 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
+| I-repository-contract-109 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
+| I-repository-contract-110 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
+| I-repository-contract-111 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-112 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-113 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-114 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-115 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-116 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-117 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-118 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-119 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-120 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-121 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-122 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-123 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-124 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-125 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-126 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-127 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-128 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-129 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-130 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-131 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-132 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-133 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
 | I-repository-contract-117 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
 | I-repository-contract-118 | Repository の契約（$name） > 通知 | 新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと |
 | I-repository-contract-119 | Repository の契約（$name） > 通知 | 未読の件数は、利用者ごとに数える |
@@ -2877,15 +3011,43 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-repository-contract-146 | Repository の契約（$name） | 変更履歴: 操作種別・変更者・期間で絞り込める（新しい順） |
 | I-repository-contract-147 | Repository の契約（$name） | ユーザー: 保存・取得・一覧・削除できる |
 | I-repository-contract-148 | Repository の契約（$name） | ユーザー: 「パスワードの変更が必要」の印（mustChangePassword）を、保存して、取得できる。印のない記録は、印なしのまま（既存のユーザー） |
-| I-repository-contract-149 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
-| I-repository-contract-150 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
-| I-repository-contract-151 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
-| I-repository-contract-152 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
-| I-repository-contract-153 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
-| I-repository-contract-154 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
-| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
-| I-repository-contract-156 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
-| I-repository-contract-157 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-149 | Repository の契約（$name） | ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない |
+| I-repository-contract-150 | Repository の契約（$name） | ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない） |
+| I-repository-contract-151 | Repository の契約（$name） | ユーザー: recordLogin は、版（version）を変えない。直後の版つきの更新は、読んだ版のまま成功する |
+| I-repository-contract-152 | Repository の契約（$name） | 閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す |
+| I-repository-contract-153 | Repository の契約（$name） | Web Push の購読: 有効なものだけ返し、無効化・利用者ごとの削除ができる |
+| I-repository-contract-154 | Repository の契約（$name） | Web Push の購読: 利用者ごとに一覧でき（無効を含む）、識別子で削除できる。同じ識別子は上書きする |
+| I-repository-contract-155 | Repository の契約（$name） > 手動入力（1回の入力） | 保存・取得でき、一覧は、論理削除を除き、計測日時の新しい順（既定）で返す。同じ識別子は上書きする |
+| I-repository-contract-156 | Repository の契約（$name） > 手動入力（1回の入力） | カテゴリ・設備・期間・アプリ側の条件（matches）で絞り込める |
+| I-repository-contract-157 | Repository の契約（$name） > 手動入力（1回の入力） | 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順） |
+| I-repository-contract-158 | Repository の契約（$name） > 手動入力（1回の入力） | ページ分割し、不正なカーソルは入力不正にする |
+| I-repository-contract-159 | Repository の契約（$name） | 設定: キーごとに値を保存・取得できる。未設定は undefined |
+| I-repository-contract-160 | ファイル永続化 | 日ごとの収穫数を、再起動後も保持する。保存の条件（古い更新日時が負ける）も、読み込み後に働く |
+| I-repository-contract-161 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない |
+| I-repository-contract-162 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない |
+| I-repository-contract-163 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の保存は、片方だけが成功する |
+| I-repository-contract-164 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 記録がないことを期待した同時の保存も、片方だけが成功する |
+| I-repository-contract-165 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す |
+| I-repository-contract-166 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す |
+| I-repository-contract-167 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 削除: 記録がない（削除済み）のに、版を指定すると、競合 |
+| I-repository-contract-168 | Repository の契約: 条件つき保存（$name） > 判断基準の条件つき保存・削除（版: CUSTOM-n） | 同じ版からの同時の「削除」と「保存」は、片方だけが成功する |
+| I-repository-contract-169 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む |
+| I-repository-contract-170 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版のない既存の記録は、版 0 として扱う（移行不要） |
+| I-repository-contract-171 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する |
+| I-repository-contract-172 | Repository の契約: 条件つき保存（$name） > 閲覧の割り当ての条件つき保存（版） | 同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも） |
+| I-repository-contract-173 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーの最新が、抑制の開始時刻より新しければ、追加しない | 前提: 同じ重複抑制のキーの通知（01:00）を 1 件追加。操作: 開始時刻 00:30 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: false。最新は元の通知のまま。追加した通知は取得できない。未読件数は 1 |
+| I-repository-contract-174 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる | 前提: 同じキーの通知（01:00）を 1 件追加。操作: 開始時刻 01:00 で、同じキーの別の通知（02:00）を `addUnlessSuppressed`。期待: true（境界は期間の外）。最新は新しい通知。未読件数は 2 |
+| I-repository-contract-175 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーが、まだない場合は、追加する | 操作: 空の状態で `addUnlessSuppressed`。期待: true。最新が追加した通知 |
+| I-repository-contract-176 | Repository の契約（$name） > 通知 > 重複抑制つきの追加（addUnlessSuppressed） | 同じキーを同時に追加しても、通知は 1 件だけ作られる | 操作: 同じキーで ID の違う通知 6 件を、`Promise.all` で同時に `addUnlessSuppressed`（DynamoDB Local では、本物の競合になる）。期待: true は 1 件だけ。保存された通知は 1 件で、最新と同じ。未読件数は 1 |
+| I-repository-contract-177 | Repository の契約（$name） | 連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない |
+| I-repository-contract-178 | Repository の契約（$name） | 連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える |
+| I-repository-contract-179 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version |
+| I-repository-contract-180 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない |
+| I-repository-contract-181 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない |
+| I-repository-contract-182 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない |
+| I-repository-contract-183 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない） |
+| I-repository-contract-184 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する |
+| I-repository-contract-185 | Repository の契約（$name） > ユーザー: 版つきの更新・削除（同時の更新との競合） | 同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ） |
 
 ## `tests/integration/role-access.test.ts`
 
@@ -2980,11 +3142,12 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | I-security-hardening-011 | 接続元の識別（ログインの試行回数の制限） | 信頼するプロキシが1段のとき、末尾（プロキシが付けた値）を接続元にし、先頭の偽装では回避できない |
 | I-security-hardening-012 | 接続元の識別（ログインの試行回数の制限） | 信頼するプロキシの段数より、ヘッダーの値が少ない場合は、ヘッダーを使わない |
 | I-security-hardening-013 | 接続元の識別（ログインの試行回数の制限） | 接続元のヘッダー（CLIENT_IP_HEADER）を指定したとき、そのヘッダーの IP を接続元にする。X-Forwarded-For が変わっても、回避できない |
-| I-security-hardening-014 | 接続元の識別（ログインの試行回数の制限） | 接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない） |
-| I-security-hardening-015 | 接続元の識別（ログインの試行回数の制限） | 接続元を取得できない環境では、ユーザーID単位で数え、1人の失敗がほかの利用者のログインを止めない |
-| I-security-hardening-016 | 入力の長さの上限 | パスワード・リフレッシュトークン・ユーザーIDが長すぎる場合は、検証せずに 400 にする |
-| I-security-hardening-017 | 入力の長さの上限 | リフレッシュトークンは、4096 文字まで、検証に進む（Cognito のトークンは、1,000 文字を超える） |
-| I-security-hardening-018 | 入力の長さの上限 | ユーザー登録・再設定のパスワードにも上限がある |
+| I-security-hardening-014 | 接続元の識別（ログインの試行回数の制限） | 接続元が IPv6 のとき、同じ /64 の別のアドレスや表記を使っても、制限を回避できない。別の /64 は、影響を受けない |
+| I-security-hardening-015 | 接続元の識別（ログインの試行回数の制限） | 接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない） |
+| I-security-hardening-016 | 接続元の識別（ログインの試行回数の制限） | 接続元を取得できない環境では、ユーザーID単位で数え、1人の失敗がほかの利用者のログインを止めない |
+| I-security-hardening-017 | 入力の長さの上限 | パスワード・リフレッシュトークン・ユーザーIDが長すぎる場合は、検証せずに 400 にする |
+| I-security-hardening-018 | 入力の長さの上限 | リフレッシュトークンは、4096 文字まで、検証に進む（Cognito のトークンは、1,000 文字を超える） |
+| I-security-hardening-019 | 入力の長さの上限 | ユーザー登録・再設定のパスワードにも上限がある |
 
 ## `tests/integration/simulation-day-flow.test.ts`
 
@@ -3203,6 +3366,7 @@ UC-02（観点の詳細・元データ）、UC-04（診断メッセージ・推�
 | I-viewpoint-queries-126 | 同上 > 一方が「不明」（データなし）の区間は、判定できる設備の値を採る | 前提: 昨日は B だけにデータ（22。A は不明）、今日は A=40・B=22。操作: `periodDays=7` の推移。期待: 最後の 2 区間の温度が [22, 40]。A の系列の最後の 2 区間は [null, 40] |
 | I-viewpoint-queries-127 | 同上 > ロボット／センサーを直接選んだときは、設備ごとの系列が空（2 ケース） | 前提: ハウスの配下にセンサー 2 台（A=40・B=22）。操作: ロボット（収穫精度）・センサー A（環境適応性）を `equipmentId` で指定して `periodDays=7` の推移。期待: 応答の equipmentId が指定した設備。メトリクスがあり、すべての `equipmentSeries` が空 |
 | I-viewpoint-queries-128 | 同上 > 短期（SHORT）の推移も、複数台のとき、最悪の設備の系列を採る | 前提: センサー 2 台（A=40・B=22。1 時間前）。操作: `horizon=SHORT`。期待: 24 区間で、値のある区間の温度は [40]。期間の値が 40。期間で最悪の印が [true, false] |
+| I-viewpoint-queries-129 | 同上 > 同じ悪さのときは、作成日時が早い設備の系列を採る（ID の昇順や、一覧の順ではない） | 前提: センサー 2 つ（ID は A が先・作成日時は Z が先。作成日時の遅い A を先に登録）、1 時間前に A=31・Z=30（ともに注意）。操作: `periodDays=7` の推移。期待: 最後の区間と期間の平均が 30（Z の値）、期間の最悪の系列は Z |
 
 #### ダッシュボードのメトリクスごとの判定（UC-01。FR-6.2）
 

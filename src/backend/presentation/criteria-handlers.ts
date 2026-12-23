@@ -18,9 +18,13 @@ export function createCriteriaHandlers(deps: ApiDeps): Readonly<Record<string, R
     },
     async 'PUT /viewpoints/:viewpointId/criteria'(c) {
       const viewpointId = viewpointIdOf(c);
-      assertIfMatch(c, await deps.criteriaAdminService.get(viewpointId));
+      const current = await deps.criteriaAdminService.get(viewpointId);
+      assertIfMatch(c, current);
       const input = await parseJsonBody(c, CriteriaUpdateRequestSchema);
-      return c.json(await deps.criteriaAdminService.update(viewpointId, input, actorOf(c)));
+      // 確認した版のままのときだけ保存する（確認から保存までに、ほかの更新が入れば、409）
+      return c.json(
+        await deps.criteriaAdminService.update(viewpointId, input, actorOf(c), current.version),
+      );
     },
     async 'POST /viewpoints/:viewpointId/criteria/preview'(c) {
       // 入力途中の閾値の影響（保存しない）。保存と同じ入力・検証・権限。閲覧できる設備だけが対象
@@ -36,8 +40,11 @@ export function createCriteriaHandlers(deps: ApiDeps): Readonly<Record<string, R
     },
     async 'POST /viewpoints/:viewpointId/criteria/reset'(c) {
       const viewpointId = viewpointIdOf(c);
-      assertIfMatch(c, await deps.criteriaAdminService.get(viewpointId));
-      return c.json(await deps.criteriaAdminService.reset(viewpointId, actorOf(c)));
+      const current = await deps.criteriaAdminService.get(viewpointId);
+      assertIfMatch(c, current);
+      return c.json(
+        await deps.criteriaAdminService.reset(viewpointId, actorOf(c), current.version),
+      );
     },
   };
 }

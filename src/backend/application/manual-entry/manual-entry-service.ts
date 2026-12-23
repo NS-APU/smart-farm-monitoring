@@ -24,12 +24,15 @@ import { AppError, validationError } from '@smart-farm/shared/errors';
 import type { EquipmentId, UserId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import {
+  OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE,
+  isOldObservedAt,
   validateManualEntry,
   type ManualEntry,
   type ManualEntryEvaluationState,
   type ManualEntryInput,
   type ManualEntryListItem,
   type ManualEntryListResponse,
+  type ManualEntrySaveOptions,
   type ManualEntrySaveResponse,
   type ManualEntryViewpointStatus,
 } from '@smart-farm/shared/schemas/manual-entry';
@@ -78,6 +81,8 @@ export interface ManualEntryListQuery {
 }
 
 /**
+ * 古い計測日時（現在から 90 日より前）は、確認済みの指定（`options.confirmOldObservedAt`）がなければ、保存しない（428。
+ * OLD_OBSERVED_AT_UNCONFIRMED）。指定は、保存しない。修正で、計測日時を変えないときは、確認を求めない。
  * 閲覧範囲（`scope`。省略は全設備）: 範囲外の設備への登録・範囲外の設備の入力の修正・削除・範囲外の設備への付け替えは、存在しないもの（NOT_FOUND）。
  * 一覧は、範囲内の設備の入力だけ。範囲内の入力は、他人の入力にも、修正・削除できる（ADR-0013）。
  */
@@ -86,12 +91,14 @@ export interface ManualEntryService {
     input: ManualEntryInput,
     actor: UserId,
     scope?: EquipmentScope,
+    options?: ManualEntrySaveOptions,
   ): Promise<ManualEntrySaveResponse>;
   update(
     entryId: string,
     input: ManualEntryInput,
     actor: UserId,
     scope?: EquipmentScope,
+    options?: ManualEntrySaveOptions,
   ): Promise<ManualEntrySaveResponse>;
   /** 論理削除する。存在しない（削除済みを含む）場合は NOT_FOUND。応答は、保存・修正と同じ形（entry は、削除済みの入力）。 */
   delete(entryId: string, actor: UserId, scope?: EquipmentScope): Promise<ManualEntrySaveResponse>;
@@ -170,6 +177,14 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     }
   }
 
+  /**
+   * 計測日時を、ミリ秒つきの標準の形（`toISOString()`）にそろえる。保存・評価・一覧は、計測日時の文字列の一致と順で扱うため、
+   * 同じ瞬間が別の文字列（`…:00Z` と `…:00.000Z`）にならないよう、保存の前に 1 回だけ行う。検証（`assertValid`）の後に呼ぶ。
+   */
+  function withNormalizedObservedAt(input: ManualEntryInput): ManualEntryInput {
+    return { ...input, observedAt: new Date(input.observedAt).toISOString() };
+  }
+
   async function assertValid(input: ManualEntryInput): Promise<void> {
     const fields = validateManualEntry({ ...input, note: input.note ?? '' }, clock.now());
     // ステータスコードは、登録済み（削除していない）のコードだけ。値の形の誤りは、上で検出済み
@@ -189,6 +204,27 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     if (fields.length > 0) {
       throw validationError(fields);
     }
+  }
+
+  /**
+   * 古い計測日時（90 日より前）は、確認済みでなければ拒否する（428）。入力の検証・閲覧範囲・設備・重複の確認の後、保存の直前に行う
+   * （確認して再送した保存が、別の理由で拒否されないように）。`unchangedObservedAt` は、修正で、計測日時を変えないときの、修正前の計測日時。
+   */
+  function assertOldObservedAtConfirmed(
+    input: ManualEntryInput,
+    options: ManualEntrySaveOptions,
+    unchangedObservedAt?: string,
+  ): void {
+    if (options.confirmOldObservedAt === true || !isOldObservedAt(input.observedAt, clock.now())) {
+      return;
+    }
+    if (
+      unchangedObservedAt !== undefined &&
+      Date.parse(unchangedObservedAt) === Date.parse(input.observedAt)
+    ) {
+      return;
+    }
+    throw new AppError('OLD_OBSERVED_AT_UNCONFIRMED', OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE);
   }
 
   /** 同じ設備・項目・計測日時の手動入力は、1つだけ（取得元が同じ観測値の一意キー）。 */
@@ -336,12 +372,14 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
   }
 
   return {
-    async create(input, actor, scope = ALL_EQUIPMENT) {
-      await assertValid(input);
+    async create(rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       assertCategoryFitsEquipment(await findActiveEquipment(input.equipmentId), input.category);
       const entryId = ids.next();
       await assertNoConflict(input, entryId);
+      assertOldObservedAtConfirmed(input, options);
 
       const now = clock.now().toISOString();
       const entry: ManualEntry = {
@@ -366,9 +404,10 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       return await savedResponse(entry, await reevaluate([entry.equipmentId]));
     },
 
-    async update(entryId, input, actor, scope = ALL_EQUIPMENT) {
+    async update(entryId, rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
       const before = await findEntry(entryId, scope);
-      await assertValid(input);
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       const equipment = await findActiveEquipment(input.equipmentId);
       // 対象・カテゴリを変えないなら、既存の組み合わせは、そのまま修正できる
@@ -376,6 +415,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         assertCategoryFitsEquipment(equipment, input.category);
       }
       await assertNoConflict(input, entryId);
+      assertOldObservedAtConfirmed(input, options, before.observedAt);
 
       const entry: ManualEntry = {
         ...input,

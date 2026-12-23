@@ -47,7 +47,7 @@ import {
 } from './support/http-files.ts';
 import { startHttpFileServer, type HttpFileServer } from '../support/http-file-server.ts';
 import { listNotifications } from './support/notifications.ts';
-import { logRows, runNow } from './support/ingestion.ts';
+import { logRows, runIngestionJob, runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 import {
   openIngestion,
@@ -563,6 +563,10 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await prepareApp(request);
     await setFileServerMode(request, 'DOWN');
     await alignBrowserClock(page);
+    // 定期の取り込み（ジョブ）は、再試行しても失敗した（試行回数は、3回）
+    await runIngestionJob(request, 'robot');
+    const logs = await apiOk<{ items: { attempts: number }[] }>(request, 'GET', '/ingestion/logs');
+    expect(logs.items[0]?.attempts).toBe(3);
     await openAs(page, '/settings/ingestion');
 
     const result = await runNow(page, 'robot');
@@ -570,9 +574,6 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await expect(result).toContainText('取得しました（失敗）');
     await showIngestionLogs(page);
     await expect(logRows(page).first()).toContainText('ファイルサーバーに接続できませんでした');
-    // 再試行しても失敗した（試行回数は、3回）
-    const logs = await apiOk<{ items: { attempts: number }[] }>(request, 'GET', '/ingestion/logs');
-    expect(logs.items[0]?.attempts).toBe(3);
     // 他の機能への影響がない
     await page.goto('/');
     await expect(page.getByTestId('period-harvestSpeed')).toBeVisible();
@@ -587,6 +588,26 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await expect(await runNow(page, 'robot')).toContainText('取り込み 7 件');
   });
 
+  test('手動の取り込み（API の経路）は、ファイルサーバーが停止していると、再試行せず、1 回で失敗を返す（試行回数は 1）。待ち時間で時計を進めない', async ({
+    request,
+  }) => {
+    await prepareApp(request);
+    await setFileServerMode(request, 'DOWN');
+    await placeFile(request, 'robot', 'a.json', robotJson(speedRecord('RUNNING')));
+    const before = await apiOk<{ now: string }>(request, 'GET', '/dev/clock');
+
+    const response = await api(request, 'POST', '/ingestion/robot/run');
+
+    expect(await response.json()).toMatchObject({
+      result: 'FAILURE',
+      filesProcessed: 0,
+      recordCount: 0,
+      attempts: 1,
+    });
+    const after = await apiOk<{ now: string }>(request, 'GET', '/dev/clock');
+    expect(Date.parse(after.now)).toBe(Date.parse(before.now));
+  });
+
   test('再試行しても失敗した場合は、取り込み失敗の通知を作り（UC-24）、ログに失敗を記録する。置いてあったファイルは、復旧後の取り込みで取り込まれる', async ({
     page,
     request,
@@ -595,9 +616,8 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await setFileServerMode(request, 'DOWN');
     await placeFile(request, 'robot', 'a.json', robotJson(speedRecord('RUNNING')));
 
-    // 再試行（最大3回）しても失敗 → 結果として FAILURE を返す
-    const response = await api(request, 'POST', '/ingestion/robot/run');
-    expect(await response.json()).toMatchObject({
+    // 定期の取り込み（ジョブ）は、再試行（最大3回）しても失敗 → 結果として FAILURE になる
+    expect(await runIngestionJob(request, 'robot')).toMatchObject({
       result: 'FAILURE',
       filesProcessed: 0,
       recordCount: 0,
@@ -739,13 +759,14 @@ test.describe('設備ごとの接続: 1 つのファイルサーバーの停止�
   }, testInfo) => {
     await prepareTwoServers(request);
     second.faults.set({ mode: 'DOWN' });
+
+    // 定期の取り込み（ジョブ）。取り込めた設備があるため、一部成功。ROBOT-01 のファイルは、取り込まれる
+    expect(await runIngestionJob(request, 'robot')).toMatchObject({
+      result: 'PARTIAL',
+      filesProcessed: 1,
+      recordCount: 2,
+    });
     await openIngestion(page);
-
-    const ran = await runNow(page, 'robot');
-
-    // 取り込めた設備があるため、一部成功。ROBOT-01 のファイルは、取り込まれる
-    await expect(ran).toContainText('取得しました（一部成功）');
-    await expect(ran).toContainText('ファイル 1 件、取り込み 2 件');
     await expect(equipmentResult(page, 'ROBOT-01')).toHaveText('成功');
     await expect(equipmentResult(page, 'ROBOT-02')).toHaveText('失敗');
     await expect(equipmentData(page, 'ROBOT-01')).toHaveText('2026/10/09 12:00:00');
