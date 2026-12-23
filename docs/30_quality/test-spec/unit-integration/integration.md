@@ -2676,6 +2676,14 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-management-push-subscription-007 | 不正な購読（endpoint が URL でない）は 400 | {endpoint:'not a url'}       | 400      |
 | I-management-push-subscription-008 | 不正な購読（endpoint がない）は 400        | {}（本文は空のオブジェクト） | 400      |
 
+不正なテスト通知（it.each。公開鍵ありの `withEquipment` で `POST /push-subscription/test`。期待結果は、すべて 400）:
+
+| ID                                 | テスト名                                    | 値（ケース）                                                                                    | 期待結果 |
+| ---------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------- |
+| I-management-push-subscription-014 | 不正な入力（endpoint が URL でない）は 400  | {endpoint:'not a url'}                                                                          | 400      |
+| I-management-push-subscription-015 | 不正な入力（endpoint がない）は 400         | {}（本文は空のオブジェクト）                                                                    | 400      |
+| I-management-push-subscription-016 | 不正な入力（内部のアドレス）は 400          | {endpoint:'https://169.254.169.254/'}（内部のアドレス 169.254.169.254 への送信先は、拒否する） | 400      |
+
 ### 詳細を持たないテスト
 
 テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
@@ -2687,7 +2695,6 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-management-push-subscription-011 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は 429（RATE_LIMITED。あと何秒かを示す）。1 分たてば、また送れる |
 | I-management-push-subscription-012 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
 | I-management-push-subscription-013 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
-| I-management-push-subscription-014 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
 
 ## `tests/integration/management-deferred-evaluation.test.ts`
 
