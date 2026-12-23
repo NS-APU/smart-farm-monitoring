@@ -1179,7 +1179,7 @@ UC-06, UC-18（根拠: describe 名が「データ入力（UC-06。SC-06）」�
 ### 対象のコード
 
 - `src/frontend/pages/equipment-page.tsx`（設備管理画面 SC-10。権限・状態・URL のクエリ・ダイアログの組み立て・次にすることの案内）
-- `src/frontend/pages/equipment/`（設備管理画面の部品。`facility-form.tsx`・`child-form.tsx`・`edit-form.tsx`＝登録・修正のフォーム、`equipment-fields.tsx`＝フォームで共通の項目、`equipment-table.tsx`＝一覧表、`equipment-deletions.tsx`＝削除中の設備の一覧、`equipment-dialogs.tsx`＝登録・削除のダイアログ、`types.ts`）
+- `src/frontend/pages/equipment/`（設備管理画面の部品。`facility-form.tsx`・`child-form.tsx`・`edit-form.tsx`＝登録・修正のフォーム、`equipment-fields.tsx`＝フォームで共通の項目、`equipment-table.tsx`＝一覧表、`equipment-deletions.tsx`＝削除中の設備の一覧、`equipment-dialogs.tsx`＝登録・修正・削除・接続設定・閲覧の割り当てのダイアログ、`types.ts`）
 - `src/frontend/app.tsx`・`src/frontend/router/router.tsx`（`/settings/equipment` のルーティングと画面全体の描画）
 - `src/frontend/api/management-endpoints.ts`・`src/frontend/api/client.ts`（設備の API 呼び出し）
 - 補助: `tests/support/management-frontend.ts`（`renderApp`・`callsOf`・`errorBody`・`noContent`・`at`・`READ_ONLY_LOGIN`）、`tests/support/frontend.ts`（`equipmentTree`・`jsonResponse`・`createFakeFetch`）

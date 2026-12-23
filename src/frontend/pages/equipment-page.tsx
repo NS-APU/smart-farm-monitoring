@@ -17,7 +17,6 @@ import {
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
-import { ConnectionSettingsDialog } from '../components/connection-settings-dialog.tsx';
 import { FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -30,11 +29,14 @@ import { withEvaluationNote } from '../lib/evaluation-note.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
 import { Icon } from '../components/icon.tsx';
-import { Modal } from '../components/modal.tsx';
-import { FacilityAccessPanel } from './facility-access-panel.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
-import { EquipmentAddDialog, EquipmentDeleteDialog } from './equipment/equipment-dialogs.tsx';
-import { EditForm } from './equipment/edit-form.tsx';
+import {
+  EquipmentAccessDialog,
+  EquipmentAddDialog,
+  EquipmentConnectionDialog,
+  EquipmentDeleteDialog,
+  EquipmentEditDialog,
+} from './equipment/equipment-dialogs.tsx';
 import { EquipmentDeletions } from './equipment/equipment-deletions.tsx';
 import { EquipmentTable } from './equipment/equipment-table.tsx';
 import type { NextStep } from './equipment/types.ts';
@@ -232,58 +234,29 @@ export function EquipmentPage(): ReactNode {
         {body}
       </section>
       {canAssign && assigning !== undefined && access.data !== undefined ? (
-        <Modal
-          title={TEXT.facilityAccess.panelTitle}
-          size="wide"
-          testId="facility-access-dialog"
+        <EquipmentAccessDialog
+          facility={assigning}
+          access={access.data}
+          onSaved={(message) => {
+            setAssigning(undefined);
+            crud.setNotice(message);
+            access.reload();
+          }}
           onClose={() => {
             setAssigning(undefined);
           }}
-        >
-          <FacilityAccessPanel
-            key={assigning.equipmentId}
-            facility={assigning}
-            entry={access.data.facilities.find((item) => item.facilityId === assigning.equipmentId)}
-            users={access.data.users}
-            onSaved={(message) => {
-              setAssigning(undefined);
-              crud.setNotice(message);
-              access.reload();
-            }}
-            onCancel={() => {
-              setAssigning(undefined);
-            }}
-          />
-        </Modal>
+        />
       ) : null}
       {canManage && editing !== undefined ? (
-        <Modal
-          title={TEXT.dialogTitles.edit[editing.equipmentType]}
-          testId="equipment-edit-dialog"
+        <EquipmentEditDialog
+          equipment={editing}
+          facilities={facilities}
+          onDone={done}
           onClose={closeEditing}
-        >
-          <EditForm
-            key={editing.equipmentId}
-            equipment={editing}
-            facilities={facilities}
-            onDone={done}
-            onCancel={closeEditing}
-          />
-        </Modal>
+        />
       ) : null}
       {connecting === undefined ? null : (
-        <Modal
-          title={TEXT.connectionDialog.title}
-          testId="connection-settings-dialog"
-          onClose={closeConnecting}
-        >
-          <ConnectionSettingsDialog
-            key={connecting.equipmentId}
-            equipment={connecting}
-            onDone={done}
-            onCancel={closeConnecting}
-          />
-        </Modal>
+        <EquipmentConnectionDialog equipment={connecting} onDone={done} onClose={closeConnecting} />
       )}
       {canManage && adding !== undefined ? (
         <EquipmentAddDialog
