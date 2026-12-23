@@ -23,6 +23,8 @@ import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
+import { useCrudNotice } from '../hooks/use-crud-notice.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { Modal } from '../components/modal.tsx';
@@ -52,8 +54,7 @@ function UserForm(props: UserFormProps): ReactNode {
     ? GENERAL_ROLE_ID
     : '';
   const [role, setRole] = useState(user?.role ?? defaultRole);
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
   // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
   const confirmMismatch =
     user === undefined && confirmPassword !== '' && password !== confirmPassword;
@@ -217,25 +218,23 @@ export function UsersPage(): ReactNode {
     [api, canManage],
   );
   const { data, error, reload } = usePolling(fetchList);
-  const [editing, setEditing] = useState<PublicUser | undefined>(undefined);
+  const crud = useCrudNotice<PublicUser>();
+  const { editing, deleting, notice } = crud;
   // パスワードの変更のダイアログ（自分の行は、自分のパスワード。ほかの行は、管理者による変更）
   const [changingPassword, setChangingPassword] = useState<PublicUser | undefined>(undefined);
   // 登録のダイアログ
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<PublicUser | undefined>(undefined);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
 
   function done(message: string): void {
-    setEditing(undefined);
     setChangingPassword(undefined);
     setAdding(false);
-    setNotice(message);
+    crud.finish(message);
     reload();
   }
 
   async function confirmDelete(target: PublicUser): Promise<void> {
     const result = await submit.run(() => deleteUser(api, target.userId));
-    setDeleting(undefined);
+    crud.closeDeleting();
     if (result.ok) {
       done(TEXT.deleted);
     }
@@ -285,8 +284,7 @@ export function UsersPage(): ReactNode {
                       type="button"
                       className="button-secondary"
                       onClick={() => {
-                        setNotice(undefined);
-                        setEditing(item);
+                        crud.edit(item);
                       }}
                     >
                       {MESSAGES.form.edit}
@@ -295,7 +293,7 @@ export function UsersPage(): ReactNode {
                       type="button"
                       className="button-secondary"
                       onClick={() => {
-                        setNotice(undefined);
+                        crud.clearNotice();
                         setChangingPassword(item);
                       }}
                     >
@@ -306,8 +304,7 @@ export function UsersPage(): ReactNode {
                       className="button-danger-outline"
                       disabled={item.userId === me?.userId}
                       onClick={() => {
-                        setNotice(undefined);
-                        setDeleting(item);
+                        crud.remove(item);
                       }}
                     >
                       {MESSAGES.form.delete}
@@ -336,7 +333,7 @@ export function UsersPage(): ReactNode {
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setAdding(true);
               }}
             >
@@ -351,7 +348,7 @@ export function UsersPage(): ReactNode {
           title={TEXT.editTitle}
           testId="user-edit-dialog"
           onClose={() => {
-            setEditing(undefined);
+            crud.closeEditing();
           }}
         >
           <UserForm
@@ -360,7 +357,7 @@ export function UsersPage(): ReactNode {
             roles={data.roles}
             onDone={done}
             onCancel={() => {
-              setEditing(undefined);
+              crud.closeEditing();
             }}
           />
         </Modal>
@@ -405,7 +402,7 @@ export function UsersPage(): ReactNode {
             void confirmDelete(deleting);
           }}
           onCancel={() => {
-            setDeleting(undefined);
+            crud.closeDeleting();
           }}
         />
       )}

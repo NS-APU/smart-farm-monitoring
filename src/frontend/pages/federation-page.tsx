@@ -12,7 +12,7 @@ import {
   FederationSettingsDialog,
   type OperationResult,
 } from '../components/federation-settings-panel.tsx';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { ReloadButton } from '../components/reload-button.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { HelpHint } from '../components/help-hint.tsx';
@@ -87,16 +87,9 @@ function FederationTable(props: {
               </tbody>
             </table>
           </ListTableFrame>
-          <Pager
-            pageNumber={paging.pageNumber}
-            hasPrevious={paging.hasPrevious}
-            hasNext={data.nextCursor !== null}
-            onPrevious={paging.goPrevious}
-            onNext={() => {
-              if (data.nextCursor !== null) {
-                paging.goNext(data.nextCursor);
-              }
-            }}
+          <PagedFooter
+            paging={paging}
+            nextCursor={data.nextCursor}
             pageSize={LOG_PAGE_SIZE}
             itemCount={data.items.length}
           />

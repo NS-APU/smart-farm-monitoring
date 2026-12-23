@@ -23,7 +23,8 @@ import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { deleteManualEntry, listManualEntries } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
-import { ConfirmDialog, FormError, Pager } from '../components/form-controls.tsx';
+import { ConfirmDialog, FormError } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { jstDateToIso } from '../components/jst.ts';
 import { ManualEntryForm } from '../components/manual-entry-form.tsx';
@@ -289,16 +290,9 @@ export function EntryListPage(): ReactNode {
             </tbody>
           </table>
         </ListTableFrame>
-        <Pager
-          pageNumber={paging.pageNumber}
-          hasPrevious={paging.hasPrevious}
-          hasNext={data.nextCursor !== null}
-          onPrevious={paging.goPrevious}
-          onNext={() => {
-            if (data.nextCursor !== null) {
-              paging.goNext(data.nextCursor);
-            }
-          }}
+        <PagedFooter
+          paging={paging}
+          nextCursor={data.nextCursor}
           pageSize={PAGE_SIZE}
           itemCount={data.items.length}
         />

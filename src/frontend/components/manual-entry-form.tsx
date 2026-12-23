@@ -35,6 +35,7 @@ import { getStatusCodes } from '../api/endpoints.ts';
 import { createManualEntry, updateManualEntry } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { useAppState } from './app-state.tsx';
@@ -195,7 +196,6 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     ),
   );
   const [note, setNote] = useState(entry?.note ?? '');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   // 「すべて」の保存の途中経過: カテゴリごとの結果、保存済みのカテゴリ（入力欄から外す）、その応答、失敗の項目のエラー・メッセージ
   const [bulkOutcomes, setBulkOutcomes] = useState<
     Readonly<Partial<Record<Category, BulkOutcome>>>
@@ -247,7 +247,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
   const bulkCategories = isAll
     ? (selectableCategories ?? []).filter((value) => !savedCategories.includes(value))
     : [];
-  const errors = { ...clientErrors, ...bulkFieldErrors, ...submit.fieldErrors };
+  const { errors, clientErrors, setClientErrors } = useFormErrors(submit, bulkFieldErrors);
   const equipmentOptions = equipmentList.map((item) => ({
     id: item.equipmentId,
     label: equipmentOptionLabel(item),

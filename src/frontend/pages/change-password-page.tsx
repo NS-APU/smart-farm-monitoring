@@ -12,6 +12,7 @@ import { Field, FormError } from '../components/form-controls.tsx';
 import { HouseAndStrawberry } from '../components/illustration.tsx';
 import { validatePasswordChange } from '../components/password-change-dialog.tsx';
 import { PasswordInput } from '../components/password-input.tsx';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 
@@ -24,8 +25,7 @@ export function ChangePasswordPage(): ReactNode {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
