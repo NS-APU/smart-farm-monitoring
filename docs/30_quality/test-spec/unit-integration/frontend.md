@@ -373,7 +373,7 @@ UC-13（ログイン・ログアウト。SC-01。describe 名に記載）、UC-0
 - `src/frontend/components/bucket-label.ts`（`formatBucketLabel`。集計の区間（HOUR・DAY）の横軸ラベル）
 - `src/frontend/components/line-chart.tsx`（折れ線グラフ `LineChart`。SVG）
 - `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG。判断基準を渡すと、背景に、正常・注意・異常の範囲を示す）
-- `src/shared/criteria-text.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う）
+- `src/shared/criteria-bands.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う。`criteria-text.ts` からも再エクスポートされる）
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
 
 ### 概要
@@ -1292,6 +1292,7 @@ UC-12（根拠: describe 名が「設備管理（UC-12。SC-10）」。docs/10_d
 | U-facility-ingestion-view-006 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 取得に失敗したら、エラーを示して、再試行できる |
 | U-facility-ingestion-view-007 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 取り込み・連携のハウス別の記録の表も、データ行をスクロールする枠（ヘッダー固定）に入れる |
 | U-facility-ingestion-view-008 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | 〈取り込みのログ・農業情報基盤連携〉（一般ユーザー向け）: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す |
+| U-facility-ingestion-view-009 | 取り込み・連携のハウス別の記録（一般ユーザー向け） | ハウス別の記録の結果が、画面の知らない値でも、解析に失敗せず、「不明」と表示する（取り込み・連携とも） |
 
 ## `tests/unit/frontend/federation-settings.test.tsx`
 
@@ -1640,6 +1641,10 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-ingestion-page-059 | 取り込み（UC-15・UC-16。SC-11） | 「すべての設備を即時取得」は、設備を指定せず（本文なし）、取り込み元全体を取り込む。結果の文に、設備名は入れない |
 | U-ingestion-page-060 | 取り込み（UC-15・UC-16。SC-11） | ファイルのパスがない設備の行の「即時取得」は、押せない（理由を title と近くの文で示す） |
 | U-ingestion-page-061 | 〈取り込みのログ・農業情報基盤連携〉: 「最新の状況を読み込む」は、読み込み中を示して押せなくし、終わったら、読み込んだ時刻を示す。失敗したら、失敗を示す | 前提: `GET /ingestion/logs`（取り込みのログ）・`GET /federation/logs`（農業情報基盤連携）が、操作中は、解決しない Promise を返す。操作: 各画面で「最新の状況を読み込む」（`ingestion-logs-reload`・`federation-reload`）を押す。期待: ボタンが「読み込み中…」で、`aria-busy="true"`・`aria-disabled="true"`。読み込み中に、もう一度押しても、取得は 1 回しか増えない。この間、`〈ボタンの testid〉-result` はない。応答を返すと、`role="status"`・class に `form-success` の「最新の状況を読み込みました（時刻 HH:MM:SS）。」を示し、ボタンの `aria-busy` が `false` に戻る。続けて、取得が 500 になる状態で押すと、class に `form-error` の「最新の状況を読み込めませんでした」を示す。 |
+| U-ingestion-page-062 | 連携の状況 | 連携の記録の結果が、画面の知らない値でも、応答全体の解析に失敗せず、「不明」と表示する（ほかの行は、そのまま。キューの未知の状態は集計に含めない） |
+| U-ingestion-page-063 | 取り込みのログ | 取り込みのログの結果が、画面の知らない値でも、「不明」と表示する。ハウスごとの結果の内訳が未知でも、解析に失敗しない |
+| U-ingestion-page-064 | 取り込みの状況 | 設備ごとの最終の実行結果が、画面の知らない値でも、「不明」と表示する |
+| U-ingestion-page-065 | 取り込みの状況 | 即時取得の結果が、画面の知らない値でも、「不明」と示す（成功の表示にはしない） |
 
 ## `tests/unit/frontend/input-assist.test.tsx`
 

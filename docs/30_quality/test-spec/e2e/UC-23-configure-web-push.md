@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-013 / FR-7.2
-- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/push.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/push.test.tsx`、`tests/integration/management-push-subscription.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
