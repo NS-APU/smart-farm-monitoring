@@ -103,6 +103,33 @@ describe('取り込み（UC-15、UC-16）', () => {
     expect(audit.items.some((item) => item.targetId === ROBOT_ID)).toBe(true);
   });
 
+  it('設備ごとの取り込みの設定の変更履歴に、変更前・変更後の内容を記録する', async () => {
+    const context = await withEquipment();
+    await send(context, 'PUT', `/ingestion/equipment/${ROBOT_ID}/settings`, {
+      sourceFilePath: '/robots/changed.json',
+      intervalMinutes: 30,
+      autoIngestEnabled: false,
+    });
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?targetType=equipment')).json(),
+    );
+
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]).toMatchObject({
+      operation: 'UPDATE',
+      targetId: ROBOT_ID,
+      actor: 'test-user',
+      before: { equipmentId: ROBOT_ID, name: 'テストロボット' },
+      after: {
+        equipmentId: ROBOT_ID,
+        sourceFilePath: '/robots/changed.json',
+        intervalMinutes: 30,
+        autoIngestEnabled: false,
+      },
+    });
+  });
+
   it('取り込みの設定の応答に、取り込み元ごとの有効／無効（isEnabled）は、ない。設備は、省略のとき自動取り込みが有効', async () => {
     const context = await withEquipment();
 

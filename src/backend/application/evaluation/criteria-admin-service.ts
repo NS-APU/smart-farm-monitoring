@@ -20,6 +20,7 @@ import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
 import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import { loadUserNames } from '../auth/user-display-names.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
@@ -92,6 +93,7 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
     clock,
     logger,
   } = deps;
+  const auditLog = createAuditRecorder(audit, CRITERIA_TARGET_TYPE);
 
   /** 評価の更新（`deferred` では、しない）。失敗しても、判断基準の保存の結果には影響させない。 */
   const reevaluate = (): Promise<EvaluationWriteState> =>
@@ -139,14 +141,7 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
       };
       // 読んだ版のままのときだけ保存する（同時の更新が入っていれば、409）
       await criteriaRepository.saveIf(updated, savedVersionOf(before));
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: CRITERIA_TARGET_TYPE,
-        targetId: viewpointId,
-        actor,
-        before,
-        after: updated,
-      });
+      await auditLog.updated(viewpointId, actor, before, updated);
       const evaluationState = await reevaluate();
       return { ...(await toView(updated)), evaluation: evaluationState };
     },
@@ -156,14 +151,7 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
       assertVersion(before, expectedVersion);
       await criteriaRepository.deleteIf(viewpointId, savedVersionOf(before));
       const restored = getDefaultCriteria(viewpointId);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: CRITERIA_TARGET_TYPE,
-        targetId: viewpointId,
-        actor,
-        before,
-        after: restored,
-      });
+      await auditLog.updated(viewpointId, actor, before, restored);
       const evaluationState = await reevaluate();
       return { ...(await toView(restored)), evaluation: evaluationState };
     },
