@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
 import {
   ManualEntryListResponseSchema,
   ManualEntrySaveResponseSchema,
@@ -47,6 +48,24 @@ describe('手動入力の登録（UC-06、UC-07。POST /manual-entries）', () =
     expect(
       saved.viewpointStatuses.find((item) => item.viewpointId === 'operability'),
     ).toMatchObject({ name: '操作性', status: 'NORMAL' });
+  });
+
+  it('登録の変更履歴に、操作・対象・入力者と、登録後の内容を記録する（登録前は持たない）', async () => {
+    const context = await withEquipment();
+    const saved = await createEntry(context, entryBody({ note: '履歴の確認' }));
+
+    const audit = AuditLogListResponseSchema.parse(
+      await (await send(context, 'GET', '/audit-logs?operation=CREATE')).json(),
+    );
+
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]).toMatchObject({
+      targetType: 'manual-entry',
+      targetId: saved.entry.entryId,
+      actor: 'test-user',
+      after: { entryId: saved.entry.entryId, equipmentId: ROBOT_ID, note: '履歴の確認' },
+    });
+    expect(audit.items[0]?.before).toBeUndefined();
   });
 
   it('注意・異常になる値を保存すると、通知を作成し、ステータスに反映する（UC-10）', async () => {
