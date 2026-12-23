@@ -43,6 +43,7 @@ import { Icon } from '../components/icon.tsx';
 import { Modal } from '../components/modal.tsx';
 import { FacilityAccessPanel } from './facility-access-panel.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
+import { EquipmentDeletions } from './equipment/equipment-deletions.tsx';
 import { EquipmentTable } from './equipment/equipment-table.tsx';
 
 const TEXT = MESSAGES.equipment;
@@ -612,27 +613,7 @@ export function EquipmentPage(): ReactNode {
         </div>
       ) : null}
       <FormError message={submit.formMessage} />
-      {deletions.data === undefined || deletions.data.items.length === 0 ? null : (
-        <section
-          className="panel equipment-deletions"
-          aria-label={TEXT.deleting.heading}
-          data-testid="equipment-deletions"
-        >
-          <h2>{TEXT.deleting.heading}</h2>
-          <p className="muted">{TEXT.deleting.lead}</p>
-          <ul>
-            {deletions.data.items.map((item) => (
-              <li key={item.equipmentId} data-testid="equipment-deletion-row">
-                <strong>{item.name}</strong>
-                {item.childNames.length === 0 ? null : (
-                  <span> （{TEXT.deleting.children(item.childNames)}）</span>
-                )}
-                <span> — {TEXT.deleting.status[item.status]}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <EquipmentDeletions data={deletions.data} />
       <section className="panel" aria-label={TEXT.title}>
         {canManage ? (
           <div className="table-toolbar">
