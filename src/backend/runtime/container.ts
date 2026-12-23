@@ -6,7 +6,6 @@
  * モック、Web Push のダミー、アプリ内の認証、操作できる時計を使う（AWS なしで E2E・負荷テストを動かす）。
  */
 
-import { randomBytes } from 'node:crypto';
 import { createAccessPolicy } from '../application/auth/access-policy.ts';
 import { createAuthService } from '../application/auth/auth-service.ts';
 import { createNotificationRecipients } from '../application/access/notification-recipients.ts';
@@ -31,11 +30,9 @@ import { createIngestionService } from '../application/ingestion/ingestion-servi
 import { createJobRunner } from '../application/jobs/job-runner.ts';
 import { DEFAULT_SCHEDULE, createScheduler } from '../application/jobs/scheduler.ts';
 import { createNotificationService } from '../application/notification/notification-service.ts';
-import { errorLogFields } from '../application/error-fields.ts';
 import type { ClockPort } from '../application/ports/clock-port.ts';
 import type { IdGeneratorPort } from '../application/ports/id-generator-port.ts';
 import type { Logger } from '../application/ports/logger-port.ts';
-import type { Repositories } from '../application/ports/repositories.ts';
 import { createDashboardQuery } from '../application/query/dashboard-query.ts';
 import { createObservationQuery } from '../application/query/observation-query.ts';
 import { createViewpointQuery } from '../application/query/viewpoint-query.ts';
@@ -46,13 +43,7 @@ import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-
 import { S3Client } from '@aws-sdk/client-s3';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { createCognitoIdentity } from '../infrastructure/cognito/cognito-identity.ts';
-import { createDocumentClient } from '../infrastructure/dynamodb/client.ts';
-import { createDynamoRepositories } from '../infrastructure/dynamodb/dynamodb-repositories.ts';
-import { createJobLock } from '../infrastructure/dynamodb/job-lock.ts';
 import type { LoginFailurePolicy } from '../infrastructure/common/auth-policy.ts';
-import { deriveKey } from '../infrastructure/common/derive-key.ts';
-import { createLoginThrottle } from '../infrastructure/dynamodb/login-throttle.ts';
-import { createTables } from '../infrastructure/dynamodb/table-admin.ts';
 import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
 import {
   createControllableClock,
@@ -63,12 +54,8 @@ import { createDummyWebPush } from '../infrastructure/local/dummy-web-push.ts';
 import { createFaultController } from '../infrastructure/local/faults.ts';
 import { createUuidGenerator } from '../infrastructure/local/ids.ts';
 import { ensureInitialUser } from '../infrastructure/local/initial-user.ts';
-import { createInMemoryJobLock } from '../infrastructure/local/in-memory-job-lock.ts';
-import { createInMemoryLoginThrottle } from '../infrastructure/local/in-memory-login-throttle.ts';
 import { createLocalAuth } from '../infrastructure/local/local-auth.ts';
 import { createLocalCredentials } from '../infrastructure/local/local-credentials.ts';
-import { createLocalRepositories } from '../infrastructure/local/local-repositories.ts';
-import type { LocalStore } from '../infrastructure/local/local-store.ts';
 import { hashPassword } from '../infrastructure/local/password-hasher.ts';
 import { isBlockedConnectionHost } from '../infrastructure/http/address-guard.ts';
 import { readHttpFile, statHttpFile } from '../infrastructure/http/http-file-reader.ts';
@@ -100,17 +87,19 @@ import {
 import { createJsonLogger, STDOUT_SINK } from '../infrastructure/logging/json-logger.ts';
 import type { DevApiDeps } from '../presentation/api-deps.ts';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@smart-farm/shared/time';
-import type { AppConfig, CognitoConfig, DynamoDbConfig } from './config.ts';
+import type { AppConfig, CognitoConfig } from './config.ts';
 import type { AuthPort } from '../application/ports/auth-port.ts';
 import type { CredentialPort } from '../application/ports/credential-port.ts';
-import type { JobLockPort } from '../application/ports/job-lock-port.ts';
-import type { LoginThrottlePort } from '../application/ports/login-throttle-port.ts';
+import { buildDynamoStorage, buildLocalStorage, type Storage } from './build-storage.ts';
 
 const DEMO_SEED = 20_261_009;
 /** デモの温度の基準（℃）。環境適応性が「注意」になり、通知の例が得られる。 */
 const DEMO_TEMPERATURE_BASE_CELSIUS = 26;
 
 import type { Container, ContainerOverrides } from './container-types.ts';
+
+// デモデータのコマンド（demo-data-cli.ts）が、ここから import する
+export { dynamoClientOptions } from './build-storage.ts';
 
 export type { Container, ContainerOverrides };
 
@@ -130,103 +119,6 @@ function buildSettings(config: AppConfig, overrides: ContainerOverrides): AppSet
       stopAfterIntervals: config.staleAfterIntervals,
     },
     ...overrides.settings,
-  };
-}
-
-/** DynamoDB Local など、別の接続先（ローカルの開発用）に使う、明らかにダミーの認証情報。 */
-const LOCAL_DYNAMODB_CREDENTIALS = {
-  accessKeyId: 'localdummykey',
-  secretAccessKey: 'localdummysecret',
-};
-const LOCAL_DYNAMODB_REGION = 'ap-northeast-1';
-
-/** データの保持（Repository）。メモリ・ファイルは、ローカルの実装。store は、ローカルの実装だけが持つ。 */
-interface Storage {
-  readonly repositories: Repositories;
-  readonly store: LocalStore | undefined;
-  /** 使う前の準備（DynamoDB Local のテーブルの作成など）。 */
-  readonly prepare: () => Promise<void>;
-  /** ログインの試行回数の制限。複数の実行環境で共有する必要がある DynamoDB は、DynamoDB に持つ。 */
-  readonly loginThrottle: LoginThrottlePort;
-  /** ジョブの排他（リース式ロック）。複数の実行環境が、同じジョブを起動しうる DynamoDB は、DynamoDB に持つ。 */
-  readonly jobLock: JobLockPort;
-}
-
-/**
- * DynamoDB の接続のオプション。別の接続先（DynamoDB Local）のときだけ、ダミーの認証情報を使う。
- * AWS では、実行ロール（手元のコマンドでは、プロファイル）の認証情報。デモデータのコマンド（demo-data-cli.ts）も使う。
- */
-export function dynamoClientOptions(dynamodb: DynamoDbConfig) {
-  return {
-    region:
-      dynamodb.region ?? (dynamodb.endpoint === undefined ? undefined : LOCAL_DYNAMODB_REGION),
-    endpoint: dynamodb.endpoint,
-    credentials: dynamodb.endpoint === undefined ? undefined : LOCAL_DYNAMODB_CREDENTIALS,
-  };
-}
-
-/** ログインの試行回数の制限の、接続元のハッシュの鍵に使う、用途のラベル（鍵の導出。ADR-0008）。 */
-const LOGIN_THROTTLE_KEY_LABEL = 'smart-farm/login-throttle/client-hash/v1';
-
-/**
- * 接続元のハッシュの鍵。オリジンの秘密（API の Lambda が、Secrets Manager から読む。lambda.ts）から、用途のラベルで導く
- * （複数の Lambda の実行環境で、同じ鍵になり、制限を共有する）。
- * 秘密がないとき（ローカル・テスト）は、プロセスごとのランダムな鍵（メモリだけ）にする。この鍵は、複数のプロセスで食い違う
- * ため、AWS の API の Lambda では、使わない（秘密の読み込みは、本番で必須。IaC は、非本番でも、設定する）。
- */
-function loginThrottleHashKey(originVerifySecret: string | undefined): Buffer {
-  return originVerifySecret === undefined
-    ? randomBytes(32)
-    : deriveKey(originVerifySecret, LOGIN_THROTTLE_KEY_LABEL);
-}
-
-function buildDynamoStorage(
-  dynamodb: DynamoDbConfig,
-  clock: ClockPort,
-  loginFailurePolicy: LoginFailurePolicy,
-  originVerifySecret: string | undefined,
-): Storage {
-  const options = dynamoClientOptions(dynamodb);
-  const tables = { observations: dynamodb.observationsTable, main: dynamodb.mainTable };
-  const client = createDocumentClient(options);
-  return {
-    repositories: createDynamoRepositories({ client, tables }),
-    loginThrottle: createLoginThrottle(
-      { client, tables },
-      clock,
-      loginThrottleHashKey(originVerifySecret),
-      loginFailurePolicy,
-    ),
-    jobLock: createJobLock({ client, tables }, clock),
-    store: undefined,
-    // AWS のテーブルは、IaC で作る。ローカルの接続先のときだけ、作る（すでにあれば、そのまま使う）
-    prepare: () =>
-      dynamodb.endpoint === undefined ? Promise.resolve() : createTables(options, tables),
-  };
-}
-
-function buildLocalStorage(config: AppConfig, logger: Logger, clock: ClockPort): Storage {
-  // 時計を渡し、ログ類の期限切れ（90 日）を、DynamoDB の TTL と同じく、消す
-  const { repositories, store } = createLocalRepositories(
-    config.persistence === 'file'
-      ? {
-          clock,
-          filePath: config.dataFile,
-          onFlushError: (error) => {
-            logger.error('データファイルの書き込みに失敗しました。再び書き込みます', {
-              ...errorLogFields(error),
-            });
-          },
-        }
-      : { clock },
-  );
-  store.load();
-  return {
-    repositories,
-    store,
-    prepare: () => Promise.resolve(),
-    loginThrottle: createInMemoryLoginThrottle(clock, config.loginFailurePolicy),
-    jobLock: createInMemoryJobLock(clock),
   };
 }
 
