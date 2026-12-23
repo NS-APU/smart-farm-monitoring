@@ -38,7 +38,8 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
     const status = await getPushStatus(api, endpoint);
     return { ...status, endpoint, isSubscribed: endpoint !== undefined && status.isSubscribed };
   }, [api, push]);
-  const { data, error, reload } = usePolling(fetchStatus);
+  // 購読の状態は、ほかのタブでの操作がない限り、この画面の操作でしか変わらない。定期の取得はせず、開いたときと操作後（reload）だけ取得する
+  const { data, error, reload } = usePolling(fetchStatus, null);
   const submit = useSubmit();
   const [permission, setPermission] = useState<PushPermission>(() => push.permission());
   const [done, setDone] = useState<string | undefined>(undefined);

@@ -957,4 +957,11 @@ describe('開発用 API（ローカル・テストのみ）', () => {
     expect(afterDemo.facilities[0]?.facility.equipmentId).toBe('HOUSE-01');
     expect((await context.request('/status-codes')).status).toBe(200);
   });
+
+  it('ルート表にないハンドラがあれば、組み立て時にエラーにする', async () => {
+    const context = await createTestContext();
+    const withoutRoute = ROUTE_TABLE.filter((spec) => routeKey(spec) !== 'GET /equipment');
+
+    expect(() => createApp(context.container, withoutRoute)).toThrow('GET /equipment');
+  });
 });

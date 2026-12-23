@@ -756,7 +756,7 @@ test.describe('宛先が上限（2000文字）の購読への配信', () => {
  * 動作（通知を閉じる・/notifications を開く）が正しいことを確認する。
  *
  * 確認できないこと（E2E の限界）: Push サービスからの実際の配信、OS・ブラウザの通知の表示。テストのブラウザ（ヘッドレスの
- * Chromium）は、サービスワーカーからの通知の表示を許可しないため、showNotification・openWindow は、記録する関数に差し替えて確認する。
+ * Chromium）は、サービスワーカーからの通知の表示を許可しないため、showNotification・openWindow は、記録する関数に差し替えて確認する（既存のウィンドウを使う動きは、単体テストで確認する）。
  */
 interface NotificationOptionsRecorded {
   body?: string;
@@ -775,7 +775,10 @@ interface WorkerScope {
   registration: {
     showNotification(title: string, options: NotificationOptionsRecorded): Promise<void>;
   };
-  clients: { openWindow(url: string): Promise<unknown> };
+  clients: {
+    openWindow(url: string): Promise<unknown>;
+    matchAll(options: object): Promise<unknown[]>;
+  };
   dispatchEvent(event: Event): boolean;
 }
 
@@ -796,6 +799,8 @@ async function dispatchToWorker(
       calls.shown.push({ title, options });
       return Promise.resolve();
     };
+    // 開いているウィンドウは、ないものとして扱う（実際のウィンドウを移動させず、「ウィンドウがなければ、新しく開く」動きを確認する）
+    scope.clients.matchAll = () => Promise.resolve([]);
     scope.clients.openWindow = (url) => {
       calls.opened.push(url);
       return Promise.resolve(undefined);

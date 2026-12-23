@@ -373,7 +373,7 @@ UC-13（ログイン・ログアウト。SC-01。describe 名に記載）、UC-0
 - `src/frontend/components/bucket-label.ts`（`formatBucketLabel`。集計の区間（HOUR・DAY）の横軸ラベル）
 - `src/frontend/components/line-chart.tsx`（折れ線グラフ `LineChart`。SVG）
 - `src/frontend/components/radar-chart.tsx`（レーダーチャート `RadarChart`。SVG。判断基準を渡すと、背景に、正常・注意・異常の範囲を示す）
-- `src/shared/criteria-text.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う）
+- `src/shared/criteria-bands.ts`（`criterionBands`。判断基準から帯を作る。LineChart のテストの入力に使う。`criteria-text.ts` からも再エクスポートされる）
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。LineChart のテストで、環境適応性の既定の判断基準（先頭の温度）を入力に使う）
 
 ### 概要
@@ -1322,6 +1322,28 @@ UC-12（根拠: describe 名が「設備管理（UC-12。SC-10）」。docs/10_d
 | U-federation-settings-014 | 連携先の設定のダイアログ | ページ見出しの「連携先の設定」と「最新の状況を読み込む」は、間隔を保つ、ボタンの並び（page-meta-actions）に入る |
 | U-federation-settings-015 | 連携先の設定: 編集中にサーバーの値が変わったとき | 編集中なら、入力を消さず、「最新の内容を読み込む」を示す。選ぶと、最新の値に入れ替わる |
 | U-federation-settings-016 | 連携先の設定: 編集中にサーバーの値が変わったとき | 編集していなければ、通知なしで、最新の値に入れ替わる |
+
+## `tests/unit/frontend/focus-trap.test.ts`
+
+### 概要
+
+Tab の循環（フォーカストラップ。`lib/focus-trap.ts`）の共通処理の単体テスト。ダイアログ・引き出しの 4 か所が共有する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-focus-trap-001 | フォーカスを受けられる要素（FOCUSABLE_SELECTOR・focusableIn） | 無効なボタン・tabindex="-1" は含まず、summary・tabindex="0"・リンク・入力欄は含む |
+| U-focus-trap-002 | Tab の循環（cycleFocusOnTab） | 末尾で Tab を押すと、先頭へ移る |
+| U-focus-trap-003 | Tab の循環（cycleFocusOnTab） | 先頭で Shift+Tab を押すと、末尾へ移る |
+| U-focus-trap-004 | Tab の循環（cycleFocusOnTab） | 途中では、何もしない（ブラウザの移動に任せる） |
+| U-focus-trap-005 | Tab の循環（cycleFocusOnTab） | Tab 以外のキーでは、何もしない |
+| U-focus-trap-006 | Tab の循環（cycleFocusOnTab） | コンテナがない（null）ときは、何もしない |
+| U-focus-trap-007 | Tab の循環（cycleFocusOnTab） | フォーカスを受けられる要素が 0 個なら、何もしない（outsideToFirst でも） |
+| U-focus-trap-008 | Tab の循環（cycleFocusOnTab） | フォーカスがコンテナの外にあるとき: outsideToFirst が真なら先頭へ移し、偽（既定）なら何もしない |
+| U-focus-trap-009 | Tab の循環（cycleFocusOnTab） | 要素が 1 個のときは、Tab も Shift+Tab も、その要素に留まる |
 
 ## `tests/unit/frontend/glossary-wording.test.ts`
 
@@ -2309,6 +2331,9 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-push-040 | 通知の設定: テスト通知（SC-15-2） | 押すと、この端末の宛先で API を呼び、送ったことを示す（届くか確認するよう促す） |
 | U-push-041 | 通知の設定: テスト通知（SC-15-2） | 1 分以内の再送（429）は、サーバーのメッセージ（あと何秒か）を示す。成功の表示は出さない |
 | U-push-042 | 通知の設定: テスト通知（SC-15-2） | 購読が無効になっていた（409）ときは、エラーを示し、状態を取り直して、「無効になりました」を示す |
+| U-push-043 | createBrowserPush: サービスワーカーの登録は 1 度だけ | 宛先の取得を繰り返し、購読・解除を挟んでも、register は 1 回だけ |
+| U-push-044 | createBrowserPush: サービスワーカーの登録は 1 度だけ | 準備が失敗（ready が保留のまま上限を超えた）したあとの呼び出しは、失敗を引きずらず、register をやり直す |
+| U-push-045 | 通知の設定（UC-23。SC-15） | ダイアログを開いたままにしても、状態を取り直さない（宛先の取得・状態の問い合わせは 1 回のまま） |
 
 ## `tests/unit/frontend/recommended-actions-model.test.ts`
 
@@ -2503,12 +2528,17 @@ UC-23（Web Push 通知を設定する）（根拠: describe 名が「通知の�
 | U-service-worker-001 | サービスワーカー（push の受信） | 本文（title・message・notificationId）の形式は、共有のスキーマ（PushPayloadSchema）と一致する |
 | U-service-worker-002 | サービスワーカー（push の受信） | 〈…〉: 例外にせず、既定の文言で通知を表示する（通知を失わない） |
 | U-service-worker-003 | サービスワーカー（push の受信） | 本文がない push も、既定の文言で表示する |
-| U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、通知を閉じて、通知の画面を開く |
+| U-service-worker-004 | サービスワーカー（push の受信） | 通知を選ぶと、ウィンドウがなければ、通知を閉じて、通知の画面を新しく開く |
 | U-service-worker-005 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 公開鍵を API から取り、再購読して、再購読が必要な印（古い宛先つき）を残す |
 | U-service-worker-006 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | ブラウザが新しい購読を渡したときは、再購読せず、印だけを残す |
 | U-service-worker-007 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 〈…〉: 再購読せず、例外にせず、印を残す（次に画面を開いたときに、画面が再購読する） |
 | U-service-worker-008 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 再購読（subscribe）が失敗しても、例外にせず、印を残す |
 | U-service-worker-009 | サービスワーカー（購読の更新・失効。pushsubscriptionchange） | 印を書けなくても、例外にしない |
+| U-service-worker-010 | サービスワーカー（push の受信） | 既存のウィンドウがあれば、新しく開かず、そのウィンドウを通知の画面へ移動して、前面に出す |
+| U-service-worker-011 | サービスワーカー（push の受信） | すでに通知の画面なら、移動せず、前面に出すだけ |
+| U-service-worker-012 | サービスワーカー（push の受信） | 移動が拒否されたら（サービスワーカーが制御していないウィンドウ）、例外にせず、前面に出すだけ。新しく開かない |
+| U-service-worker-013 | サービスワーカー（push の受信） | 前面に出す処理が失敗しても、例外にしない |
+| U-service-worker-014 | サービスワーカー（push の受信） | 複数のウィンドウがあれば、フォーカス中、表示中、先頭の順に選ぶ |
 
 ## `tests/unit/frontend/sortable-header.test.tsx`
 
@@ -2815,6 +2845,40 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-ui-refinements-003 | 推移のグラフの数値の表 | 値の表は、示さない（グラフの点を選ぶと値を読める） |
 | U-ui-refinements-004 | サービスワーカーの準備の待ち時間 | 準備が完了しない（ready が保留のまま）場合は、時間の上限で、エラーにする（画面が止まらない） |
 
+## `tests/unit/frontend/use-count-announcement.test.tsx`
+
+### 概要
+
+未読が増えたときだけ知らせる文言のフック（useCountAnnouncement）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-count-announcement-001 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 最初の件数・0 件・件数が分からない間は、知らせない |
+| U-use-count-announcement-002 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 前回より増えたときだけ、増えた後の件数で知らせる。減ったときは、空にする |
+| U-use-count-announcement-003 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 件数が分からない間は直前の件数を保ち、復帰したとき増えていれば知らせる |
+
+## `tests/unit/frontend/use-page-title.test.tsx`
+
+### 概要
+
+画面のタイトルを本文の見出し（h1）に合わせるフック（usePageTitle）の単体テスト。見出しに関係する変化だけを読み直し、同じタイトルは書き込まない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-page-title-001 | 画面のタイトル（usePageTitle） | 見出しがなければアプリ名。見出しが読み込み後に現れたら、そのタイトルにする |
+| U-use-page-title-002 | 画面のタイトル（usePageTitle） | 見出しの文字が変わったら追従する。状態のバッジ（子要素）の文字は含めない |
+| U-use-page-title-003 | 画面のタイトル（usePageTitle） | 読み取った結果が現在のタイトルと同じなら、document.title に書かない |
+| U-use-page-title-004 | 画面のタイトル（usePageTitle） | 見出しと無関係な変化（表の更新など）では、見出しを読み直さない |
+| U-use-page-title-005 | 画面のタイトル（usePageTitle） | アンマウントすると、監視をやめる（その後の変化でタイトルを変えない） |
+
 ## `tests/unit/frontend/use-query-params.test.tsx`
 
 ### 概要
@@ -2844,6 +2908,22 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | --- | --- | --- |
 | U-use-submit-001 | 実行の重なり（useSubmit） | 実行中に run をもう一度呼んでも、2 件目の操作は実行せず、失敗（ok: false）を返す。1 件目が終わるまで busy は true のまま |
 | U-use-submit-002 | 実行の重なり（useSubmit） | 無視された呼び出しの失敗は、エラー表示に出ない。終わった後の run は、また実行できる |
+
+## `tests/unit/frontend/use-unread-count.test.tsx`
+
+### 概要
+
+未読の通知の件数のフック（useUnreadCount）の単体テスト。取得と、合図（`notifyUnreadChanged`）による読み直し。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-unread-count-001 | 未読の件数（useUnreadCount） | 取得できるまでは undefined（0 件とは区別）、取得後は件数を返す |
+| U-use-unread-count-002 | 未読の件数（useUnreadCount） | 0 件は、0 として返す |
+| U-use-unread-count-003 | 未読の件数（useUnreadCount） | 合図（notifyUnreadChanged）で、定期の更新を待たずに読み直す。アンマウント後は読み直さない |
 
 ## `tests/unit/frontend/user-label.test.ts`
 

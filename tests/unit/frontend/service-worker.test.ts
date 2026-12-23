@@ -12,6 +12,8 @@ function loadServiceWorker(
     readonly fetch?: unknown;
     readonly caches?: unknown;
     readonly subscribe?: unknown;
+    /** 開いているウィンドウ（clients.matchAll の結果）。既定は、ウィンドウなし。 */
+    readonly windows?: readonly unknown[];
   } = {},
 ) {
   const source = readFileSync(
@@ -21,20 +23,54 @@ function loadServiceWorker(
   const listeners = new Map<string, Listener>();
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const openWindow = vi.fn().mockResolvedValue(undefined);
+  const matchAll = vi.fn().mockResolvedValue(extras.windows ?? []);
   const fakeSelf = {
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     registration: { showNotification, pushManager: { subscribe: extras.subscribe } },
-    clients: { openWindow },
+    clients: { openWindow, matchAll },
   };
   runInNewContext(source, {
     self: fakeSelf,
     fetch: extras.fetch,
     caches: extras.caches,
     Response,
+    URL,
     Uint8Array,
     atob,
   });
-  return { listeners, showNotification, openWindow };
+  return { listeners, showNotification, openWindow, matchAll };
+}
+
+/** 開いているウィンドウ（WindowClient）を模す。 */
+function fakeWindow(init: {
+  readonly url: string;
+  readonly visibilityState?: 'visible' | 'hidden';
+  readonly focused?: boolean;
+  readonly navigate?: ReturnType<typeof vi.fn>;
+  readonly focus?: ReturnType<typeof vi.fn>;
+}) {
+  const focus = init.focus ?? vi.fn().mockResolvedValue(undefined);
+  const navigate = init.navigate ?? vi.fn().mockResolvedValue({ focus });
+  return {
+    url: init.url,
+    visibilityState: init.visibilityState ?? 'visible',
+    focused: init.focused ?? false,
+    navigate,
+    focus,
+  };
+}
+
+/** notificationclick のイベント。done() は、waitUntil に渡された処理の完了を待つ。 */
+function clickEvent() {
+  const close = vi.fn();
+  const waitUntil = vi.fn();
+  return {
+    event: { notification: { close }, waitUntil },
+    close,
+    done: async (): Promise<void> => {
+      await (waitUntil.mock.calls[0]?.[0] as Promise<void>);
+    },
+  };
 }
 
 function pushEvent(json: () => unknown) {
@@ -95,15 +131,97 @@ describe('サービスワーカー（push の受信。V-064・V-127）', () => {
     expect(showNotification).toHaveBeenCalledTimes(1);
   });
 
-  it('通知を選ぶと、通知を閉じて、通知の画面を開く', () => {
-    const { listeners, openWindow } = loadServiceWorker();
-    const close = vi.fn();
-    const waitUntil = vi.fn();
+  it('通知を選ぶと、ウィンドウがなければ、通知を閉じて、通知の画面を新しく開く', async () => {
+    const { listeners, openWindow, matchAll } = loadServiceWorker();
+    const { event, close, done } = clickEvent();
 
-    listeners.get('notificationclick')?.({ notification: { close }, waitUntil });
+    listeners.get('notificationclick')?.(event);
+    await done();
 
     expect(close).toHaveBeenCalled();
+    expect(matchAll).toHaveBeenCalledWith({ type: 'window', includeUncontrolled: true });
     expect(openWindow).toHaveBeenCalledWith('/notifications');
+  });
+
+  it('既存のウィンドウがあれば、新しく開かず、そのウィンドウを通知の画面へ移動して、前面に出す', async () => {
+    const existing = fakeWindow({ url: 'https://app.example.invalid/' });
+    const { listeners, openWindow } = loadServiceWorker({ windows: [existing] });
+    const { event, close, done } = clickEvent();
+
+    listeners.get('notificationclick')?.(event);
+    await done();
+
+    expect(close).toHaveBeenCalled();
+    expect(existing.navigate).toHaveBeenCalledWith('/notifications');
+    expect(existing.focus).toHaveBeenCalledTimes(1);
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('すでに通知の画面なら、移動せず、前面に出すだけ', async () => {
+    const existing = fakeWindow({ url: 'https://app.example.invalid/notifications' });
+    const { listeners, openWindow } = loadServiceWorker({ windows: [existing] });
+    const { event, done } = clickEvent();
+
+    listeners.get('notificationclick')?.(event);
+    await done();
+
+    expect(existing.navigate).not.toHaveBeenCalled();
+    expect(existing.focus).toHaveBeenCalledTimes(1);
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('移動が拒否されたら（サービスワーカーが制御していないウィンドウ）、例外にせず、前面に出すだけ。新しく開かない', async () => {
+    const existing = fakeWindow({
+      url: 'https://app.example.invalid/',
+      navigate: vi.fn().mockRejectedValue(new TypeError('not controlled')),
+    });
+    const { listeners, openWindow } = loadServiceWorker({ windows: [existing] });
+    const { event, done } = clickEvent();
+
+    listeners.get('notificationclick')?.(event);
+
+    await expect(done()).resolves.toBeUndefined();
+    expect(existing.focus).toHaveBeenCalledTimes(1);
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('前面に出す処理が失敗しても、例外にしない', async () => {
+    const existing = fakeWindow({
+      url: 'https://app.example.invalid/',
+      focus: vi.fn().mockRejectedValue(new Error('denied')),
+    });
+    const { listeners } = loadServiceWorker({ windows: [existing] });
+    const { event, done } = clickEvent();
+
+    listeners.get('notificationclick')?.(event);
+
+    await expect(done()).resolves.toBeUndefined();
+  });
+
+  it('複数のウィンドウがあれば、フォーカス中、表示中、先頭の順に選ぶ', async () => {
+    const hidden = fakeWindow({ url: 'https://app.example.invalid/a', visibilityState: 'hidden' });
+    const hidden2 = fakeWindow({ url: 'https://app.example.invalid/d', visibilityState: 'hidden' });
+    const visible = fakeWindow({ url: 'https://app.example.invalid/b' });
+    const focused = fakeWindow({ url: 'https://app.example.invalid/c', focused: true });
+    const cases = [
+      { windows: [hidden, visible, focused], chosen: focused },
+      { windows: [hidden, visible], chosen: visible },
+      { windows: [hidden, hidden2], chosen: hidden },
+    ];
+
+    for (const { windows, chosen } of cases) {
+      const { listeners } = loadServiceWorker({ windows });
+      const { event, done } = clickEvent();
+      listeners.get('notificationclick')?.(event);
+      await done();
+      expect(chosen.focus).toHaveBeenCalled();
+      for (const other of windows.filter((candidate) => candidate !== chosen)) {
+        expect(other.focus).not.toHaveBeenCalled();
+      }
+      for (const each of windows) {
+        each.focus.mockClear();
+      }
+    }
   });
 });
 
