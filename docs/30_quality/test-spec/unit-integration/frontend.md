@@ -1937,6 +1937,7 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-messages-composed-001 | MESSAGES の組み立て関数 | 未読の件数・レーダーチャート・折れ線グラフ・判断基準の帯・設備の修正フォーム・設備ごとの接続の表・取り込み元の操作の、文言（表駆動） |
 | U-messages-composed-002 | format の整形 | formatElapsed（1 分未満・分・時間と分・日と時間。表駆動） |
 | U-messages-composed-003 | format の整形 | formatFileSize（バイト・KiB・MiB。表駆動） |
+| U-messages-composed-004 | MESSAGES の組み立て関数 | レーダーチャートの名前が、見出しの文言（`radar`）で始まる（同じ文言の二重管理を防ぐ） |
 
 ## `tests/unit/frontend/modal.test.tsx`
 

@@ -8,6 +8,10 @@ import { formatElapsed, formatFileSize } from '../../../src/frontend/components/
 import { MESSAGES } from '../../../src/frontend/i18n/messages.ts';
 
 describe('MESSAGES の組み立て関数', () => {
+  it('レーダーチャートの名前は、見出しの文言（radar）で始まる（同じ文言を二重に持たない）', () => {
+    expect(MESSAGES.satisfaction.radarLabel(4).startsWith(MESSAGES.satisfaction.radar)).toBe(true);
+  });
+
   it.each([
     ['未読の件数', MESSAGES.layout.unreadCount(3), '3件'],
     [
