@@ -270,6 +270,7 @@ export interface NotificationRepository {
     readonly dryRun: boolean;
   }): Promise<FacilityIndexRebuildResult>;
   get(notificationId: NotificationId): Promise<Notification | undefined>;
+  /** 同じ重複抑制のキーの最新の通知。作成日時が同じ通知は、通知 ID が大きい方を最新とする（一覧の順序と同じ）。 */
   findLatestByDedupKey(dedupKey: string): Promise<Notification | undefined>;
   /**
    * 取り込みの失敗・停止の通知で、すでに通知した「失敗の項目」（`dedupKey` ごと。ADR-0019 の D-38）。なければ空。
@@ -278,7 +279,11 @@ export interface NotificationRepository {
   getIngestionFailureKeys(dedupKey: string): Promise<readonly string[]>;
   /** 失敗の項目を置き換える（空なら、記録を削除する）。 */
   setIngestionFailureKeys(dedupKey: string, keys: readonly string[]): Promise<void>;
-  /** 新しい順。既読状態は利用者ごと（暫定）。 */
+  /**
+   * 新しい順。既読状態は利用者ごと（暫定）。
+   * 同順位の順序: 作成日時が同じ通知は、通知 ID の降順（ローカル・DynamoDB とも。規則は `common/notification-rules.ts`）。
+   * 作成日時（一意キー・並べ替えの日時）は、ミリ秒つき（`.mmmZ`）の UTC にそろえた形で渡す。
+   */
   list(
     userId: UserId,
     filter: NotificationListFilter,
@@ -323,13 +328,13 @@ export interface IngestionRepository {
   recordFile(record: IngestedFileRecord): Promise<void>;
   addLog(log: IngestionLog): Promise<void>;
   /**
-   * 取り込みログを、新しい順に返す（並べ替えは、ない）。絞り込み（ADR-0016 の D-48）:
+   * 取り込みログを、新しい順に返す（並べ替えは、ない）。開始日時が同じログは、ログ ID の降順。日時は、ミリ秒つき（`.mmmZ`）の UTC にそろえた形で渡す。絞り込み（ADR-0016 の D-48）:
    * 取り込み元（`sourceId`）、設備（`equipment`。その設備のログと、`sourceId` を指定すれば、その取り込み元の、設備に結びつかないログ）、
    * 結果（`SUCCESS`＝成功、`FAILURE`＝失敗。一部成功〔PARTIAL。取り込めなかったものがある〕を含む）、期間（開始日時。両端を含む）。
    */
   listLogs(filter: IngestionLogFilter, page: PageRequest): Promise<Page<IngestionLog>>;
   /**
-   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。
+   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。同じ日時は、ログ ID・ハウスの降順。
    * ハウスの内訳がないログ（接続の失敗・以前のログなど）は、含めない。ハウスの指定が空なら、空。
    */
   listFacilityLogs(

@@ -1107,6 +1107,36 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ).toEqual(['EQUIPMENT:r1']);
     });
 
+    describe('同時刻の通知の順序', () => {
+      const SAME_TIME = '2026-10-09T01:00:00.000Z';
+
+      it('作成日時が同じ通知は、通知 ID の降順に並ぶ（追加の順に依らない）', async () => {
+        const { repositories } = create();
+        for (const id of ['n-b', 'n-c', 'n-a']) {
+          await repositories.notifications.add(notification(id, { createdAt: SAME_TIME }));
+        }
+        const page = await repositories.notifications.list(USER, {}, { limit: 10 });
+        expect(page.items.map((entry) => entry.notification.notificationId)).toEqual([
+          'n-c',
+          'n-b',
+          'n-a',
+        ]);
+      });
+
+      it('重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない）', async () => {
+        const { repositories } = create();
+        const KEY = 'STATUS_CHANGE#same-time';
+        for (const id of ['n-b', 'n-c', 'n-a']) {
+          await repositories.notifications.add(
+            notification(id, { dedupKey: KEY, createdAt: SAME_TIME }),
+          );
+        }
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-c',
+        );
+      });
+    });
+
     it('新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと', async () => {
       const repositories = await seeded();
       expect(
@@ -1593,6 +1623,41 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       undefined,
     ]);
     expect(robot.items.map((item) => item.logId)).toEqual(['l-2', 'l-1']);
+  });
+
+  it('取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない）', async () => {
+    const { repositories } = create();
+    const startedAt = '2026-10-09T01:00:00.000Z';
+    for (const logId of ['l-b', 'l-c', 'l-a']) {
+      await repositories.ingestion.addLog({
+        logId,
+        sourceId: 'robot',
+        startedAt,
+        finishedAt: startedAt,
+        result: 'SUCCESS' as const,
+        filesProcessed: 1,
+        recordCount: 1,
+        rejectedCount: 0,
+        attempts: 1,
+        facilities: [
+          { facilityId: 'house-b', result: 'SUCCESS' as const, recordCount: 1 },
+          { facilityId: 'house-a', result: 'SUCCESS' as const, recordCount: 1 },
+        ],
+      });
+    }
+    const all = await repositories.ingestion.listLogs({}, { limit: 10 });
+    const facility = await repositories.ingestion.listFacilityLogs(['house-a', 'house-b'], {
+      limit: 10,
+    });
+    expect(all.items.map((item) => item.logId)).toEqual(['l-c', 'l-b', 'l-a']);
+    expect(facility.items.map((item) => `${item.logId}/${item.facilityId}`)).toEqual([
+      'l-c/house-b',
+      'l-c/house-a',
+      'l-b/house-b',
+      'l-b/house-a',
+      'l-a/house-b',
+      'l-a/house-a',
+    ]);
   });
 
   it('取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる', async () => {

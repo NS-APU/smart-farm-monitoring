@@ -42,6 +42,7 @@ import type {
   IngestionRepository,
 } from '../../application/ports/repositories.ts';
 import { equipmentIdsOfPayload } from '../../domain/federation-payload.ts';
+import { matchesIngestionResult } from '../common/ingestion-rules.ts';
 import { logTtlSeconds } from '../common/log-retention.ts';
 import { instantKey, timedSortKey, upperBoundOf } from './keys.ts';
 import { counterAdd, mainAggregate, readCounters } from './main-table.ts';
@@ -77,17 +78,6 @@ const facilityFederationPartition = (facilityId: string): string => `FLOGF#${fac
 const fileSortKey = (fileId: string): string => `FILE#${fileId}`;
 const STATE = 'STATE';
 const federationCounter = (status: FederationItem['status']): string => `FED#${status}`;
-
-/** 結果の絞り込み: 成功は SUCCESS。失敗は、FAILURE と、一部成功（PARTIAL）。 */
-function matchesResult(
-  result: 'SUCCESS' | 'PARTIAL' | 'FAILURE',
-  wanted: 'SUCCESS' | 'FAILURE' | undefined,
-): boolean {
-  if (wanted === undefined) {
-    return true;
-  }
-  return wanted === 'SUCCESS' ? result === 'SUCCESS' : result !== 'SUCCESS';
-}
 
 /** 90 日で消える項目に付ける属性（DynamoDB の TTL。D-30）。 */
 function retention(occurredAt: string): { readonly ttl: number } {
@@ -240,7 +230,7 @@ export function createIngestionRepository(db: Database): IngestionRepository {
           const log = logs.parse(item);
           return (
             (filter.sourceId === undefined || log.sourceId === filter.sourceId) &&
-            matchesResult(log.result, filter.result) &&
+            matchesIngestionResult(log.result, filter.result) &&
             // 設備のパーティションには、設備のログだけ、取り込み元のパーティションには、設備に結びつかないログだけがある
             (filter.equipment === undefined ||
               log.equipmentId === undefined ||

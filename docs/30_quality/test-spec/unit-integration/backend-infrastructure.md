@@ -435,6 +435,26 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-http-probe-015 | ネットワークのエラーの分類 | 〈…〉 は、〈…〉 |
 | U-http-probe-016 | ネットワークのエラーの分類 | コードのないエラーは、UNREACHABLE |
 
+## `tests/unit/backend/infrastructure/ingestion-rules.test.ts`
+
+### 対象のコード
+
+- `src/backend/infrastructure/common/ingestion-rules.ts`（`matchesIngestionResult`・`compareFacilityLogsNewestFirst`。取り込みログ・連携ログの絞り込み・並べ替えの規則。ローカル実装と DynamoDB 実装が共有する）
+
+### 概要
+
+取り込みログの結果の絞り込みと、ハウス別の記録の並び（新しい順。同じ日時は、ログ ID・ハウスの降順）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-rules-001 | matchesIngestionResult | 指定がなければ、すべての結果に一致する |
+| U-ingestion-rules-002 | matchesIngestionResult | 成功は SUCCESS だけ。失敗は FAILURE と一部成功（PARTIAL） |
+| U-ingestion-rules-003 | compareFacilityLogsNewestFirst | 日時の降順、同じ日時はログ ID の降順、さらに同じならハウスの降順に並べる |
+
 ## `tests/unit/backend/infrastructure/local-secret.test.ts`
 
 ### 概要
@@ -575,6 +595,31 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-http-transport-009 | NGSI-LD の HTTP の送信 | 応答が途中で切れたときは、UNREACHABLE |
 | U-ngsi-ld-http-transport-010 | NGSI-LD の HTTP の送信 | 状態コードが 2xx でなくても、上限を超える本文は TOO_LARGE |
 | U-ngsi-ld-http-transport-011 | NGSI-LD の HTTP の送信 | 失敗の文言に、接続先・本文を含めない |
+
+## `tests/unit/backend/infrastructure/notification-rules.test.ts`
+
+### 対象のコード
+
+- `src/backend/infrastructure/common/notification-rules.ts`（`matchesNotification`・`compareNotificationsNewestFirst`・`latestNotification`。通知の絞り込み・並べ替えの規則。ローカル実装と DynamoDB 実装が共有する）
+
+### 概要
+
+通知の絞り込み（種別・`until`・ハウス・既読状態）と、新しい順の比較（作成日時の降順。同じなら通知 ID の降順）、重複抑制の最新の 1 件の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-notification-rules-001 | matchesNotification | 条件がなければ、すべて一致する |
+| U-notification-rules-002 | matchesNotification | 種別が違えば、一致しない |
+| U-notification-rules-003 | matchesNotification | until は、作成日時がちょうど同じなら含み、1 ミリ秒でも後なら含めない |
+| U-notification-rules-004 | matchesNotification | ハウスの指定は、そのハウスの通知だけを含み、ハウスのない通知・空の指定は含めない |
+| U-notification-rules-005 | matchesNotification | 既読状態で絞り込める |
+| U-notification-rules-006 | compareNotificationsNewestFirst | 作成日時の降順に並べ、同じ作成日時は通知 ID の降順に並べる |
+| U-notification-rules-007 | latestNotification | 候補がなければ undefined |
+| U-notification-rules-008 | latestNotification | 最も新しい 1 件を返す。同じ作成日時は、通知 ID が大きい方（並びの順に依らない） |
 
 ## `tests/unit/backend/infrastructure/origin-secret-reader.test.ts`
 
