@@ -19,6 +19,8 @@ import {
 } from '../constants/items.ts';
 import {
   FUTURE_TOLERANCE_MINUTES,
+  MAX_ITEM_KEY_LENGTH,
+  MAX_MANUAL_ENTRY_ITEMS,
   MAX_NOTE_LENGTH,
   OLD_OBSERVED_AT_DAYS,
 } from '../constants/limits.ts';
@@ -33,13 +35,18 @@ import {
   ViewpointIdSchema,
 } from './common.ts';
 import { EvaluationUsageSchema } from './observation.ts';
+import { STATUS_CODE_VALUE_MAX_LENGTH } from './status-code.ts';
 
 /** カテゴリごとに、手動入力できる項目（取得元に手動入力を含むもの）。 */
 export function manualItemsOfCategory(category: Category): readonly ItemDefinition[] {
   return itemsOfCategory(category).filter((item) => item.origins.includes('MANUAL'));
 }
 
-/** 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値）。 */
+/**
+ * 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値）。
+ * 保存済みの手動入力の読み込み（`ManualEntrySchema`）と応答にも使うため、上限は設けない
+ * （上限は、リクエスト用の `ManualEntryRequestItemsSchema` だけ）。
+ */
 export const ManualEntryItemsSchema = z.record(
   z.string(),
   z.union([
@@ -60,10 +67,38 @@ export const ManualEntryInputSchema = z.object({
 export type ManualEntryInput = z.infer<typeof ManualEntryInputSchema>;
 
 /**
+ * リクエストの `items`。`ManualEntryItemsSchema` に、巨大な入力を拒否する上限（項目数・識別子の長さ・文字列の値の長さ）を足したもの。
+ * 項目の識別子・値の中身の検証（カテゴリに属するか・範囲）は、`validateManualEntry` と API が行う。
+ */
+export const ManualEntryRequestItemsSchema = z
+  .record(
+    z
+      .string()
+      .max(
+        MAX_ITEM_KEY_LENGTH,
+        `項目の識別子は${String(MAX_ITEM_KEY_LENGTH)}文字以内で指定してください。`,
+      ),
+    z.union([
+      z.number('値は数値で指定してください。'),
+      z
+        .string('値は数値または文字列で指定してください。')
+        .max(
+          STATUS_CODE_VALUE_MAX_LENGTH,
+          `値は${String(STATUS_CODE_VALUE_MAX_LENGTH)}文字以内で指定してください。`,
+        ),
+    ]),
+  )
+  .refine((items) => Object.keys(items).length <= MAX_MANUAL_ENTRY_ITEMS, {
+    error: `項目は${String(MAX_MANUAL_ENTRY_ITEMS)}件以内で指定してください。`,
+  });
+
+/**
  * POST・PUT /manual-entries のリクエスト本文。入力に、古い計測日時（90 日より前）の確認済みの指定を加えたもの。
  * 確認済みの指定は、保存しない（保存する入力・変更履歴・連携のデータには含めない）。
+ * `items` は、上限つき（リクエストだけ。保存側の `ManualEntrySchema` は、保存済みのデータを読めなくしないため、緩いまま）。
  */
 export const ManualEntryRequestSchema = ManualEntryInputSchema.extend({
+  items: ManualEntryRequestItemsSchema,
   confirmOldObservedAt: z.boolean('確認済みの指定は、真偽値で指定してください。').optional(),
 });
 export type ManualEntryRequest = z.infer<typeof ManualEntryRequestSchema>;

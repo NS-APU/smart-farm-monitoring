@@ -4,6 +4,17 @@ import { PERIOD_DAYS_OPTIONS } from './status.ts';
 
 /** 備考の上限（文字数）。 */
 export const MAX_NOTE_LENGTH = 2000;
+/**
+ * リクエストの入力の上限（API の入口でだけ検査する。保存・応答用のスキーマは、保存済みのデータを読めなくしないため、緩いまま）。
+ * 手動入力の項目数: 手動入力できる項目は、カテゴリごとに最大 18 件。余裕を見て 50 件。
+ */
+export const MAX_MANUAL_ENTRY_ITEMS = 50;
+/** 手動入力の項目の識別子の長さ（文字数）。 */
+export const MAX_ITEM_KEY_LENGTH = 100;
+/** 一覧のカーソルの長さ（文字数）。キー型のカーソル（最長の観測値の 4 要素）が、収まる長さ。 */
+export const MAX_CURSOR_LENGTH = 1000;
+/** ロール ID の長さ（文字数）。 */
+export const MAX_ROLE_ID_LENGTH = 100;
 /** 取り込みの失敗の通知に持たせる、失敗した設備の数の上限（超えた分は、件数だけを持つ）。 */
 export const MAX_NOTIFICATION_FAILED_EQUIPMENT = 50;
 /**

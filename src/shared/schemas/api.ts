@@ -6,6 +6,7 @@ import {
   DATE_RANGE_INVALID_MESSAGE,
   DATE_RANGE_REVERSED_MESSAGE,
 } from '../date-range.ts';
+import { MAX_CURSOR_LENGTH } from '../constants/limits.ts';
 import { ERROR_CODES } from '../errors.ts';
 import { IsoDateTimeSchema } from './common.ts';
 
@@ -25,7 +26,8 @@ export const MAX_PAGE_SIZE = 100;
 
 export const PageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
-  cursor: z.string().optional(),
+  /** 不透明なカーソル。巨大な値を、デコードの前に拒否する。 */
+  cursor: z.string().max(MAX_CURSOR_LENGTH, 'カーソルが長すぎます。').optional(),
 });
 export type PageQuery = z.infer<typeof PageQuerySchema>;
 

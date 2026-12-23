@@ -1,6 +1,7 @@
 /** 認証・ユーザーのスキーマ。FR-9、functional-specification.md 3.13・3.14。 */
 
 import { z } from 'zod';
+import { MAX_ROLE_ID_LENGTH } from '../constants/limits.ts';
 import { PERMISSIONS, type Permission } from '../constants/permissions.ts';
 import { IsoDateTimeSchema, UserIdSchema } from './common.ts';
 
@@ -106,7 +107,11 @@ const UserNameSchema = z
   .trim()
   .min(1, 'ユーザー名は必須です。')
   .max(200, 'ユーザー名は200文字以内で指定してください。');
-const RoleIdSchema = z.string().min(1, 'ロールを選択してください。');
+/** ロール ID。長さだけを検査し、定義済みのロールとの照合は、サービスが行う。 */
+const RoleIdSchema = z
+  .string()
+  .min(1, 'ロールを選択してください。')
+  .max(MAX_ROLE_ID_LENGTH, `ロールは${String(MAX_ROLE_ID_LENGTH)}文字以内で指定してください。`);
 
 /** ユーザー管理の入力（FR-9.4。functional-specification.md 3.13）。 */
 export const UserCreateRequestSchema = z.object({
