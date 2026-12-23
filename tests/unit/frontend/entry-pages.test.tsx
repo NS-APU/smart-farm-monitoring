@@ -1544,7 +1544,8 @@ describe('変更履歴（UC-18。SC-08）', () => {
     expect(rows[1]?.textContent).toContain('登録');
     expect(rows[1]?.textContent).toContain('設備');
     expect(rows[1]?.textContent).toContain('内容を表示');
-    expect(rows[1]?.querySelector('pre')?.textContent).toContain('収穫ロボット1');
+    expect(rows[1]?.querySelector('.audit-field')?.textContent).toContain('名称: 収穫ロボット1');
+    expect(rows[1]?.querySelector('pre')).toBeNull();
     expect(rows[1]?.querySelectorAll('td')[4]?.textContent).toBe('—');
     expect(rows[2]?.textContent).toContain('削除');
     expect(rows[2]?.textContent).toContain('something-new');

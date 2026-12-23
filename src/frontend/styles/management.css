@@ -1555,7 +1555,8 @@ textarea {
 
 /* 狭い幅（カード）でも、印のタグが枠から出ないよう、行の折り返しを許す */
 .audit-table .entry-values li,
-.audit-table .audit-meta dd {
+.audit-table .audit-meta dd,
+.audit-table .audit-field-head {
   white-space: normal;
   overflow-wrap: anywhere;
 }
