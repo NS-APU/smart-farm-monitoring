@@ -16,7 +16,11 @@ import type {
   ReadState,
 } from '@smart-farm/shared/constants/status';
 import type { EquipmentId, NotificationId, UserId } from '@smart-farm/shared/schemas/common';
-import { MAX_NOTIFICATION_FAILED_EQUIPMENT } from '@smart-farm/shared/constants/limits';
+import { AppError } from '@smart-farm/shared/errors';
+import {
+  MAX_NOTIFICATION_FAILED_EQUIPMENT,
+  MAX_NOTIFICATION_MEMOS,
+} from '@smart-farm/shared/constants/limits';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type {
   Notification,
@@ -593,6 +597,15 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     async addMemo(notificationId, enteredBy, input, scope = ALL_EQUIPMENT) {
       if ((await findVisible(notificationId, scope)) === undefined) {
         return undefined;
+      }
+      // 件数の上限（目安）。件数の取得と追記は、原子的ではないため、同時の追記で、数件超えうる
+      const existingCount =
+        (await notifications.memoCounts([notificationId])).get(notificationId) ?? 0;
+      if (existingCount >= MAX_NOTIFICATION_MEMOS) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `この通知のメモは${String(MAX_NOTIFICATION_MEMOS)}件までです。`,
+        );
       }
       // 表示名は、保存の前に引く（引けずに失敗しても、保存済みのメモに対して、エラーを返さないため）
       const enteredByName = (await loadUserNames(users))(enteredBy);

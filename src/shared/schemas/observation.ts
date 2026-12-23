@@ -13,6 +13,10 @@ import {
   UserIdSchema,
 } from './common.ts';
 
+/**
+ * 保存・応答用のスキーマ。リクエストの入力ではない（取り込み・手動入力が、検証・上限を済ませた値を保存する）ため、
+ * 保存済みのデータを読めなくしないよう、文字列の長さなどの上限は設けない（リクエストの上限は、`limits.ts`・各リクエスト用スキーマ）。
+ */
 export const ObservationSchema = z.object({
   equipmentId: EquipmentIdSchema,
   category: CategorySchema,

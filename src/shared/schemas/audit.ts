@@ -18,6 +18,7 @@ export const AUDIT_TARGET_TYPES = [
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
+/** 保存・応答用のスキーマ（リクエストではない）。保存済みの記録を読めなくしないよう、上限は設けない。 */
 export const AuditLogEntrySchema = z.object({
   auditId: z.string(),
   occurredAt: IsoDateTimeSchema,
