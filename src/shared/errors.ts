@@ -49,6 +49,20 @@ export class AppError extends Error {
   }
 }
 
+/** 版つきの更新が、ほかの更新と競合した（読んだあとに、別の更新が入った）ときの、共通のメッセージ。 */
+export const CONCURRENCY_CONFLICT_MESSAGE = '他の管理者が変更しました。読み込み直してください。';
+
+/**
+ * 同時の更新との競合（CONFLICT。HTTP は 409）。読み出したときの版と、書くときの版が違う、または、同じ変更の中で
+ * 確認した別の記録（最後の管理者の保護の証人）が変わった。画面は、読み込み直して、やり直す。
+ */
+export class ConcurrencyConflictError extends AppError {
+  constructor(message: string = CONCURRENCY_CONFLICT_MESSAGE) {
+    super('CONFLICT', message);
+    this.name = 'ConcurrencyConflictError';
+  }
+}
+
 /** 型の絞り込み。現在は、テストでのみ使う（本番のコードは、`instanceof AppError` で判定する）。 */
 export function isAppError(value: unknown): value is AppError {
   return value instanceof AppError;
@@ -57,17 +71,6 @@ export function isAppError(value: unknown): value is AppError {
 /** 入力の検証エラー（VALIDATION_ERROR）。 */
 export function validationError(fields: readonly FieldError[]): AppError {
   return new AppError('VALIDATION_ERROR', VALIDATION_ERROR_MESSAGE, { fields });
-}
-
-/** 他の管理者が先に変更したとき（版の条件に合わない）のメッセージ。画面にも、そのまま示す。 */
-export const CONCURRENCY_CONFLICT_MESSAGE = '他の管理者が変更しました。読み込み直してください。';
-
-/** 同時の更新の競合（409。CONFLICT）。読んだあとに、ほかの更新が入り、版の条件に合わなかった。 */
-export class ConcurrencyConflictError extends AppError {
-  constructor(options: AppErrorOptions = {}) {
-    super('CONFLICT', CONCURRENCY_CONFLICT_MESSAGE, options);
-    this.name = 'ConcurrencyConflictError';
-  }
 }
 
 /** 登録済みの値との重複（CONFLICT）。メッセージは、全体と項目の両方に同じ文を使う。 */

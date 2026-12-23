@@ -10,9 +10,20 @@ import type {
   FacilityAccessRepository,
   PushSubscriptionRepository,
   UserRepository,
+  UserVersionCheck,
 } from '../../application/ports/repositories.ts';
 import { mainAggregate } from './main-table.ts';
-import { batchWriteItems, putItemIf, updateItemIf, type Database } from './operations.ts';
+import {
+  batchWriteItems,
+  isTransactionConditionFailed,
+  isTransactionConflict,
+  putItemIf,
+  retryOnTransactionConflict,
+  transactWrite,
+  updateItemIf,
+  type Database,
+  type TransactItem,
+} from './operations.ts';
 
 const USER = 'USER';
 const PUSH = 'PUSH';
@@ -39,7 +50,94 @@ export function createUserRepository(db: Database): UserRepository {
       });
     },
     delete: (userId) => users.remove(USER, userId),
+    async update(user, expectedVersion, witness) {
+      const saved = { ...user, version: expectedVersion + 1 };
+      await writeGuarded(
+        db,
+        [
+          {
+            Put: {
+              TableName: db.tables.main,
+              Item: { pk: USER, sk: user.userId, data: saved },
+              ...versionGuard('target', expectedVersion),
+            },
+          },
+        ],
+        witness,
+      );
+      return saved;
+    },
+    async remove(userId, expectedVersion, witness) {
+      await writeGuarded(
+        db,
+        [
+          {
+            Delete: {
+              TableName: db.tables.main,
+              Key: { pk: USER, sk: userId },
+              ...versionGuard('target', expectedVersion),
+            },
+          },
+        ],
+        witness,
+      );
+    },
   };
+}
+
+/**
+ * 記録があり、版（`data.version`。ない記録は 0）が一致する、という条件（ConditionExpression と、その属性名・値）。
+ * 1 つの項目に付ける条件ごとに、`prefix` で、名前・値の記号を分ける。
+ */
+function versionGuard(
+  prefix: string,
+  version: number,
+): {
+  ConditionExpression: string;
+  ExpressionAttributeNames: Record<string, string>;
+  ExpressionAttributeValues: Record<string, unknown>;
+} {
+  const names = { [`#${prefix}d`]: 'data', [`#${prefix}v`]: 'version' };
+  const current = `#${prefix}d.#${prefix}v`;
+  const matches =
+    version === 0
+      ? `(attribute_not_exists(${current}) OR ${current} = :${prefix}v)`
+      : `${current} = :${prefix}v`;
+  return {
+    ConditionExpression: `attribute_exists(pk) AND ${matches}`,
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: { [`:${prefix}v`]: version },
+  };
+}
+
+/**
+ * 対象の書き込み（版が一致するときだけ）と、証人の ConditionCheck（証人の版が、読んだときのまま）を、1 つのトランザクションで行う。
+ * どちらかの条件を満たさなければ、どちらも書かず、競合（`ConcurrencyConflictError`）を投げる。同じ項目への別のトランザクションと
+ * 重なって取り消されたら、待ってやり直す（やり直すと、条件が、先に終わった側の結果で判定される）。
+ */
+async function writeGuarded(
+  db: Database,
+  writes: readonly TransactItem[],
+  witness: UserVersionCheck | undefined,
+): Promise<void> {
+  const items: TransactItem[] = [...writes];
+  if (witness !== undefined) {
+    items.push({
+      ConditionCheck: {
+        TableName: db.tables.main,
+        Key: { pk: USER, sk: witness.userId },
+        ...versionGuard('witness', witness.version),
+      },
+    });
+  }
+  try {
+    await retryOnTransactionConflict(() => transactWrite(db, items));
+  } catch (error) {
+    if (isTransactionConditionFailed(error) || isTransactionConflict(error)) {
+      throw new ConcurrencyConflictError();
+    }
+    throw error;
+  }
 }
 
 export function createFacilityAccessRepository(db: Database): FacilityAccessRepository {

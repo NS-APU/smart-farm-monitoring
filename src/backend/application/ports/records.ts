@@ -30,6 +30,12 @@ export const UserRecordSchema = z.object({
    */
   mustChangePassword: z.boolean().optional(),
   createdAt: IsoDateTimeSchema,
+  /**
+   * 更新の版（楽観的な同時実行の制御。ユーザー管理の更新・削除が、読んだときの版を条件にする）。
+   * 版つきの更新（`UserRepository.update`）が 1 ずつ増やす。記録にない（既存のユーザー・登録直後）は、0 と同じ。
+   * ログインの記録（`recordLogin`）は、版を変えない。
+   */
+  version: z.number().int().min(0).optional(),
 });
 export type UserRecord = z.infer<typeof UserRecordSchema>;
 
