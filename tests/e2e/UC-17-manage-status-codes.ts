@@ -571,12 +571,12 @@ test.describe('事後条件: ステータスコードの定義は、観点の評
       await expect(row).toContainText(userLabelText(E2E_USER));
     }
     // 変更前後の定義（列: 日時・操作・対象・操作者・変更前・変更後）。ない側は「—」
-    await expect(audit.nth(0).locator('td').nth(4)).toContainText('"category": "CAUTION"');
+    await expect(audit.nth(0).locator('td').nth(4)).toContainText('カテゴリ: 注意');
     await expect(audit.nth(0).locator('td').nth(5)).toHaveText('—');
-    await expect(audit.nth(1).locator('td').nth(4)).toContainText('"category": "NORMAL"');
-    await expect(audit.nth(1).locator('td').nth(5)).toContainText('"category": "CAUTION"');
+    await expect(audit.nth(1).locator('td').nth(4)).toContainText('カテゴリ: 正常');
+    await expect(audit.nth(1).locator('td').nth(5)).toContainText('カテゴリ: 注意');
     await expect(audit.nth(2).locator('td').nth(4)).toHaveText('—');
-    await expect(audit.nth(2).locator('td').nth(5)).toContainText('"category": "NORMAL"');
+    await expect(audit.nth(2).locator('td').nth(5)).toContainText('カテゴリ: 正常');
     // 内容を開いた状態を、画像で確認する
     for (const summary of await page.locator('[data-testid="audit-row"] summary').all()) {
       await summary.click();
