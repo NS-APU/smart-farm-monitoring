@@ -95,7 +95,7 @@ describe('評価環境のスタック: 画面の配信（S3 + CloudFront）', ()
       },
     });
     template.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
-    // 画面のバケットだけが、中身ごと削除される（ファイルサーバーのモックのバケットは、廃止した。ADR-0025）
+    // 画面のバケットだけが、中身ごと削除される（ファイルサーバー用のバケットは、ない。ADR-0025）
     template.resourceCountIs('Custom::S3AutoDeleteObjects', 1);
     template.hasResourceProperties('AWS::S3::BucketPolicy', {
       PolicyDocument: {
@@ -955,7 +955,7 @@ describe('評価環境のスタック: デモ用の HTTP ファイル配信（AD
     expect(permissions).toHaveLength(1);
   });
 
-  it('ファイルサーバーのモックの S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない', () => {
+  it('ファイルサーバー用の S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない', () => {
     const { template } = plainStack();
     const json = template.toJSON() as {
       Resources: Record<string, { Type: string; Properties?: { Environment?: unknown } }>;

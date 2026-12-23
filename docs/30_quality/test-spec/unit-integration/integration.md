@@ -262,7 +262,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-126 | 認証（UC-13） | ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
 | I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
-| I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
+| I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバー向けのモックの経路（/dev/mocks/file-server）は、ない（404。ADR-0025） |
 | I-api-130 | 開発用 API（ローカル・テストのみ） | ルート表にないハンドラがあれば、組み立て時にエラーにする |
 
 ## `tests/integration/application-services.test.ts`

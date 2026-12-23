@@ -226,7 +226,7 @@ describe('データ入力（SC-06-9）: 入力欄のヘルプヒント', () => {
     expect(screen.getByRole('note').textContent).not.toContain('累計');
   });
 
-  it('故障情報: 故障回数に、故障の定義のヒントがある。復旧に要した時間には、ヒントを付けない（別の Issue で行う）', async () => {
+  it('故障情報: 故障回数に、故障の定義のヒントがある。復旧に要した時間には、ヒントを付けない', async () => {
     await openForm('FAILURE');
 
     fireEvent.click(hint('故障回数（回）の説明'));
@@ -239,7 +239,7 @@ describe('データ入力（SC-06-9）: 入力欄のヘルプヒント', () => {
   });
 
   it.each(['COST', 'OPERABILITY'])(
-    'D-20（コスト）・D-22（操作）の項目（%s）には、ヒントを付けない（別の Issue で行う）',
+    'D-20（コスト）・D-22（操作）の項目（%s）には、ヒントを付けない',
     async (category) => {
       await openForm(category);
 
