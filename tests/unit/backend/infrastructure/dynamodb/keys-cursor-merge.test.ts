@@ -111,4 +111,38 @@ describe('ストリームの併合', () => {
     expect(merged).toEqual([1, 2]);
     expect(closed).toHaveBeenCalledTimes(2);
   });
+
+  it('最初の読みは、同時に出す数を 12 以下に抑える。結果は、同じ（take が小さい場合も）', async () => {
+    let running = 0;
+    let maxRunning = 0;
+    const closed = vi.fn();
+    async function* slow(base: number): AsyncGenerator<number, void, undefined> {
+      try {
+        running += 1;
+        maxRunning = Math.max(maxRunning, running);
+        // 実時間に頼らず、マイクロタスクを数回回して、ほかの読みと重なる余地を作る
+        for (let turn = 0; turn < 5; turn += 1) {
+          await Promise.resolve();
+        }
+        running -= 1;
+        yield base;
+        yield base + 100;
+      } finally {
+        closed();
+      }
+    }
+    const create = (): AsyncGenerator<number, void, undefined>[] =>
+      Array.from({ length: 30 }, (_value, index) => slow(index));
+
+    const all = await mergeStreams(create(), ascending, 60);
+    const few = await mergeStreams(create(), ascending, 3);
+
+    expect(maxRunning).toBeLessThanOrEqual(12);
+    expect(all).toEqual([
+      ...Array.from({ length: 30 }, (_v, i) => i),
+      ...Array.from({ length: 30 }, (_v, i) => i + 100),
+    ]);
+    expect(few).toEqual([0, 1, 2]);
+    expect(closed).toHaveBeenCalledTimes(60);
+  });
 });
