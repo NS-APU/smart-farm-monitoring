@@ -46,7 +46,7 @@ API の経路（手動の取り込み実行・連携の接続テスト）の時�
 
 認可の方針（ロール → 権限）と、認証サービスの単体テスト。認証のポートは、スタブにする（外側の層に依存しない）。describe は 2 つ（認可の方針、認証サービス）。
 
-- 認証サービスのテストは、認証のポート（`login`・`refresh`・`logout`・`verifyAccessToken`）を `vi.fn` のスタブにする。アクセストークンの有効期限は 2026-10-09T03:30:00Z、リフレッシュトークンの有効期限は 2026-10-16T03:00:00Z、利用者は user-1（ロール viewer）。`verifyAccessToken` は、トークンが 'valid' のときだけ利用者を返し、それ以外は null を返す。
+- 認証サービスのテストは、認証のポート（`login`・`refresh`・`logout`・`revokeSessionsOf`・`verifyAccessToken`）を `vi.fn` のスタブにする。アクセストークンの有効期限は 2026-10-09T03:30:00Z、リフレッシュトークンの有効期限は 2026-10-16T03:00:00Z、利用者は user-1（ロール viewer。mustChangePassword は false）。`verifyAccessToken` は、トークンが 'valid' のときだけ利用者を返し、それ以外は null を返す。
 - 時計の固定はない（時計を使う処理は検証しない）。
 
 ### 関連する UC
@@ -69,7 +69,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 
 | ID                     | テスト名                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| U-auth-006 | ログイン・更新の応答に、有効期限（ISO 8601）と、ロールの権限を含める | 前提: ロール viewer（権限 audit:read）の方針。ポートのスタブは、セッション（トークン 'a'・'r'）を返す。操作: `login('user-1','pw','client')` と `refresh('r')` を呼ぶ。期待結果: ログインの応答は、accessToken 'a'、refreshToken 'r'、accessTokenExpiresAt '2026-10-09T03:30:00.000Z'、refreshTokenExpiresAt '2026-10-16T03:00:00.000Z'（Date を ISO 8601 の文字列に変換）、user {userId 'user-1'、userName 'ユーザー'、role 'viewer'、permissions ['audit:read']} と等しい。更新の応答はログインの応答と等しい。ポートの `login` が `{userId:'user-1', password:'pw'}` と 'client' で呼ばれた。 |
+| U-auth-006 | ログイン・更新の応答に、有効期限（ISO 8601）と、ロールの権限を含める | 前提: ロール viewer（権限 audit:read）の方針。ポートのスタブは、セッション（トークン 'a'・'r'）を返す。操作: `login('user-1','pw','client')` と `refresh('r')` を呼ぶ。期待結果: ログインの応答は、accessToken 'a'、refreshToken 'r'、accessTokenExpiresAt '2026-10-09T03:30:00.000Z'、refreshTokenExpiresAt '2026-10-16T03:00:00.000Z'（Date を ISO 8601 の文字列に変換）、user {userId 'user-1'、userName 'ユーザー'、role 'viewer'、permissions ['audit:read']、mustChangePassword false} と等しい。更新の応答はログインの応答と等しい。ポートの `login` が `{userId:'user-1', password:'pw'}` と 'client' で呼ばれた。 |
 | U-auth-007 | 有効なトークンから、権限つきの利用者を返す。無効なトークンは null    | 前提: 同じ。操作: `authenticate('valid')` と `authenticate('invalid')` を呼ぶ。期待結果: 'valid' は、userId 'user-1'、permissions ['audit:read'] を含む。'invalid' は null。                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | U-auth-008 | ログアウトを、認証のポートへ伝える                                   | 前提: 同じ。操作: `logout('a')` を呼ぶ。期待結果: ポートの `logout` が引数 'a' で呼ばれた。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
@@ -104,13 +104,13 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-coverage-equipment-001 | coverageEquipmentOf | ハウスは、配下のロボット・センサーを、設備ごとの基準（既定: 3 分・15 分）で並べる。ハウス自身は含めない |
+| U-coverage-equipment-001 | coverageEquipmentOf | ハウスは、配下のロボット・センサーを、設備ごとの「古い」の基準（既定: 3 分・15 分）で並べる。ハウス自身は含めない |
 | U-coverage-equipment-002 | coverageEquipmentOf | 取得間隔を指定した設備は、その間隔 × 倍数（最低 3 分）にする |
 | U-coverage-equipment-003 | coverageEquipmentOf | 削除済みの配下の設備は、並べない |
-| U-coverage-equipment-004 | coverageEquipmentOf | 自動取り込みを無効にした設備は、並べない |
+| U-coverage-equipment-004 | coverageEquipmentOf | 自動取り込みを無効にした設備は、並べない（手動入力だけの設備） |
 | U-coverage-equipment-005 | coverageEquipmentOf | 配下の設備がすべて無効のハウスは、空 |
 | U-coverage-equipment-006 | coverageEquipmentOf | 設備を直接選んだときは、その設備だけ。無効なら空 |
-| U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは、空 |
+| U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは空（基準のないハウス自身は、除かれる） |
 | U-coverage-equipment-008 | coverageEquipmentOf: 設備の登録日時 | 設備の作成日時を、登録日時として持たせる（設備ごとに別の日時） |
 | U-coverage-equipment-009 | coverageManualSinceOf: 手動入力を数え始める下限 | ハウスは、ハウス自身と配下の設備のうち、最も早い登録日時 |
 | U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
@@ -442,7 +442,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-settings-001 | 取り込み設定の既定 | 保存がなければ、ロボットは robot-json、環境センサーは environment-sensor-json を使う |
 | U-ingestion-settings-002 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | environment-sensor-csv は、environment-sensor-json として読む。ほかの項目は、変えない |
 | U-ingestion-settings-003 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと）。保存し直すと、残らない |
-| U-ingestion-settings-008 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの有効／無効（isEnabled）は、読み込むときに無視する（自動取り込みの有効／無効は、設備ごと）。保存し直すと、残らない |
+| U-ingestion-settings-008 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの有効／無効（isEnabled）は、読み込むときに無視する（自動取り込みの有効／無効は、設備ごと。ADR-0031）。保存し直すと、残らない |
 | U-ingestion-settings-004 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元の共通の接続（connection）・接続設定の参照名（connectionRef）は、読み込むときに無視する（接続は、設備ごと）。保存し直すと、残らない |
 | U-ingestion-settings-005 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 保存がなければ、既定の取り込み元は、接続・接続設定の参照名を持たない |
 | U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
