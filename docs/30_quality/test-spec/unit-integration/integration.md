@@ -776,6 +776,9 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-dynamodb-adapter-047 | 変更履歴・手動入力（DynamoDB） | 手動入力は、計測日時を変えて保存しても、1 件のまま（古い位置を残さない） |
 | I-dynamodb-adapter-048 | テーブルの作成・組み立て（DynamoDB） | テーブルの作成は、すでにあれば、そのまま使う。消すのは、なくても失敗しない |
 | I-dynamodb-adapter-049 | テーブルの作成・組み立て（DynamoDB） | PERSISTENCE=dynamodb（接続先を指定）: 起動時にテーブルを作り、初期データを用意する |
+| I-dynamodb-adapter-050 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | トランザクションの上限（100 件）を超える書き込みは、RangeError で拒否し、一覧・最終の受信日時を進めない |
+| I-dynamodb-adapter-051 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | 一意キーが、ほかの入力と重なる書き込みは、拒否し、一覧・最終の受信日時を進めない |
+| I-dynamodb-adapter-052 | 手動入力の不可分な書き込み（DynamoDB。commitWrite） | 同じ ClientRequestToken・同じ内容の再送は、二重に書かず成功する（応答だけが失われた再送）。別のトークンなら、条件の不成立になる |
 
 ## `tests/integration/equipment-connection-api.test.ts`
 
@@ -3336,7 +3339,7 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-228 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 入力・観測値・連携キューの項目を、まとめて書く（連携の件数・最終の手動入力の日時・一覧にも反映する） |
 | I-repository-contract-229 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない |
 | I-repository-contract-230 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 論理削除済みの観測値の一意キーは、別の入力が使える |
-| I-repository-contract-231 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、入力の位置も移る |
+| I-repository-contract-231 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る |
 
 ## `tests/integration/role-access.test.ts`
 
