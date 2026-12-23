@@ -13,6 +13,6 @@ const STATUS_CODE_REFRESH_MS = 60_000;
 export function useStatusNames(): ReadonlyMap<string, string> {
   const { api } = useAuth();
   const fetchStatusCodes = useCallback(() => getStatusCodes(api), [api]);
-  const statusCodes = usePolling(fetchStatusCodes, STATUS_CODE_REFRESH_MS);
+  const statusCodes = usePolling(fetchStatusCodes, { intervalMs: STATUS_CODE_REFRESH_MS });
   return new Map(statusCodes.data?.items.map((item) => [item.code, item.name]));
 }

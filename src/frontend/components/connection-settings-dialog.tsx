@@ -56,7 +56,7 @@ export function ConnectionSettingsDialog(props: ConnectionSettingsDialogProps): 
   const canRun = usePermission('ingestion:run');
   const submit = useSubmit();
   const fetchIngestion = useCallback(() => getIngestionSettings(api), [api]);
-  const ingestion = usePolling(fetchIngestion, INGESTION_REFRESH_MS);
+  const ingestion = usePolling(fetchIngestion, { intervalMs: INGESTION_REFRESH_MS });
   const [sourceFilePath, setSourceFilePath] = useState(equipment.sourceFilePath ?? '');
   const [interval, setInterval] = useState(
     equipment.intervalMinutes === undefined ? '' : String(equipment.intervalMinutes),

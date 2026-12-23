@@ -213,11 +213,8 @@ export function UsersPage(): ReactNode {
   const { api, user: me } = useAuth();
   const canManage = usePermission('user:manage');
   const submit = useSubmit();
-  const fetchList = useCallback(
-    async () => (canManage ? listUsers(api) : undefined),
-    [api, canManage],
-  );
-  const { data, error, reload } = usePolling(fetchList);
+  const fetchList = useCallback(() => listUsers(api), [api]);
+  const { data, error, reload } = usePolling(fetchList, { enabled: canManage });
   const crud = useCrudNotice<PublicUser>();
   const { editing, deleting, notice } = crud;
   // パスワードの変更のダイアログ（自分の行は、自分のパスワード。ほかの行は、管理者による変更）

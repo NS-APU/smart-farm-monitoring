@@ -51,17 +51,14 @@ export function EquipmentPage(): ReactNode {
   const canManage = usePermission('equipment:manage');
   // 閲覧の割り当て（ハウスごと）は、ユーザーを管理する権限がある利用者だけ（API も、その権限を要求する）
   const canAssign = usePermission('user:manage');
-  const fetchAccess = useCallback(
-    async () => (canAssign ? await getFacilityAccess(api) : undefined),
-    [api, canAssign],
-  );
-  const access = usePolling(fetchAccess);
+  const fetchAccess = useCallback(() => getFacilityAccess(api), [api]);
+  const access = usePolling(fetchAccess, { enabled: canAssign });
   // 削除中の設備（設備を削除すると、設備はすぐ一覧から外れ、データは、ジョブが削除する。D-28）
-  const fetchDeletions = useCallback(
-    async () => (canManage ? await getEquipmentDeletions(api) : undefined),
-    [api, canManage],
-  );
-  const deletions = usePolling(fetchDeletions, DELETIONS_REFRESH_MS);
+  const fetchDeletions = useCallback(() => getEquipmentDeletions(api), [api]);
+  const deletions = usePolling(fetchDeletions, {
+    intervalMs: DELETIONS_REFRESH_MS,
+    enabled: canManage,
+  });
   const { reload: reloadDeletions } = deletions;
   const submit = useSubmit();
   const query = useQueryParams();
