@@ -1,23 +1,27 @@
 /**
  * 変更履歴（SC-08）の、変更前後の値の表示（UC-18）。手動入力は、項目と値（単位つき）と、計測日時・設備・カテゴリ・備考。
- * その他は、内容を開いて確認する。変更前後の両方があるとき（編集）は、**全項目を残したまま**、値が変わった項目に「変更」、
+ * その他は、種類ごとの許可リスト（`lib/audit-fields.ts`）の項目だけを、項目名と整形後の値で示す（内容を開いて確認する。
+ * 許可リストにない項目の値は出さない）。変更前後の両方があるとき（編集）は、**全項目を残したまま**、値が変わった項目に「変更」、
  * 追加された項目に「追加」、なくなった項目に「なし」の印（文字つきのタグ。太字・枠線は CSS。色だけに頼らない）を付ける
  * （SC-08-5。比べ方の規則は `lib/audit-diff.ts`）。登録（変更前なし）・削除（変更後なし）には、印を付けない。
  */
 
 import type { ReactNode } from 'react';
 import { CATEGORY_LABELS, findItemDefinition } from '@smart-farm/shared/constants/items';
-import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import { formatThreshold } from '@smart-farm/shared/criteria-text';
 import {
-  auditFieldsOf,
   diffFields,
   recordOf,
   type AuditField,
   type DiffMark,
   type FieldDiff,
-  type FieldOptions,
 } from '../lib/audit-diff.ts';
+import {
+  hasHiddenDifference,
+  readableAuditValue,
+  type AuditFieldContext,
+  type ReadableAuditValue,
+} from '../lib/audit-fields.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { formatDateTimeJst } from './format.ts';
 
@@ -83,33 +87,18 @@ function entryFieldsOf(
     : { items: entryItemsOf(items), meta: entryMetaOf(record) };
 }
 
-/** 変更点の印を付けない項目（判断基準の版・既定値かどうか・更新日時・更新者。表示は残す）。 */
-const IGNORED_FIELD_KEYS: Readonly<Record<string, readonly string[]>> = {
-  criteria: ['version', 'isDefault', 'updatedAt', 'updatedBy'],
-};
-
-function fieldOptionsOf(targetType: string): FieldOptions {
-  const labels: Readonly<Record<string, string>> = TEXT.fieldLabels;
-  const sourceNames: Readonly<Record<string, string>> = MESSAGES.ingestion.sourceNames;
-  return {
-    ignoredKeys: IGNORED_FIELD_KEYS[targetType] ?? [],
-    labelOf: (key) => labels[key] ?? key,
-    elementLabelOf: (parentKey, id) =>
-      parentKey === 'criteria' ? getMetricMeta(id).label : (sourceNames[id] ?? id),
-  };
-}
-
 /** 変更点の印（文字つきのタグ。太字・枠線は CSS。色だけに頼らない）。 */
 function DiffMarkTag(props: { readonly kind: DiffMark }): ReactNode {
   return <span className={`diff-mark diff-mark-${props.kind}`}>{TEXT.diffMarks[props.kind]}</span>;
 }
 
 /** 閉じた状態でも見える、変わった項目名の 1 行（変更後の側）。 */
-function changeSummaryOf(diff: FieldDiff): string {
+function changeSummaryOf(diff: FieldDiff, hiddenChanged: boolean): string {
   const parts = [
     diff.changedLabels.length > 0 ? TEXT.summaryChanged(diff.changedLabels) : '',
     diff.addedLabels.length > 0 ? TEXT.summaryAdded(diff.addedLabels) : '',
     diff.vanishedLabels.length > 0 ? TEXT.summaryRemoved(diff.vanishedLabels) : '',
+    hiddenChanged ? TEXT.hiddenChanged : '',
   ].filter((part) => part !== '');
   return parts.length === 0 ? TEXT.noChanges : parts.join(TEXT.summarySeparator);
 }
@@ -118,6 +107,10 @@ type Side = 'before' | 'after';
 
 export interface AuditValueProps {
   readonly targetType: string;
+  /** 対象の ID（取り込み設定は、ID の接頭辞ごとに、許可リストが違う）。 */
+  readonly targetId: string;
+  /** 名称の解決（設備名・ユーザー名）。 */
+  readonly context: AuditFieldContext;
   readonly value: unknown;
   /** 反対側（変更前の側なら変更後、変更後の側なら変更前）の値。両方があるときだけ、変更点の印を付ける。 */
   readonly counterpart?: unknown;
@@ -179,45 +172,61 @@ function ManualEntryValue(props: {
   );
 }
 
-function FieldDetails(props: {
-  readonly fields: readonly AuditField[];
-  readonly diff: FieldDiff;
+const NO_DIFF: FieldDiff = {
+  marks: new Map(),
+  vanished: [],
+  changedLabels: [],
+  addedLabels: [],
+  vanishedLabels: [],
+};
+
+/** 許可リストの項目の表示（項目名と整形後の値）。変更前後を比べるときは、印と、変わった項目名の要約を付ける。 */
+function ReadableValue(props: {
+  readonly own: ReadableAuditValue;
+  readonly other: ReadableAuditValue | undefined;
   readonly side: Side;
 }): ReactNode {
-  const { fields, diff, side } = props;
+  const { own, other, side } = props;
+  const diff = other === undefined ? NO_DIFF : diffFields(side, own.fields, other.fields);
+  const showSummary = side === 'after' && other !== undefined;
+  const hiddenChanged = other !== undefined && hasHiddenDifference(other, own);
+  const hasFields = own.fields.length > 0 || diff.vanished.length > 0;
   return (
     <div>
-      {side === 'after' ? <p className="audit-changes">{changeSummaryOf(diff)}</p> : null}
-      <details>
-        <summary>{TEXT.showDetail}</summary>
-        {fields.map((field) => {
-          const kind = diff.marks.get(field.key);
-          return (
-            <div key={field.key} className="audit-field">
-              {kind === undefined ? null : (
+      {showSummary ? <p className="audit-changes">{changeSummaryOf(diff, hiddenChanged)}</p> : null}
+      {hasFields ? (
+        <details>
+          <summary>{TEXT.showDetail}</summary>
+          {own.fields.map((field) => {
+            const kind = diff.marks.get(field.key);
+            return (
+              <div key={field.key} className="audit-field">
                 <p className="audit-field-head">
-                  {field.label}
-                  <DiffMarkTag kind={kind} />
+                  {field.label}: <strong>{field.text}</strong>
+                  {kind === undefined ? null : <DiffMarkTag kind={kind} />}
                 </p>
-              )}
-              <pre className="audit-json">{field.text}</pre>
+              </div>
+            );
+          })}
+          {diff.vanished.map((field) => (
+            <div key={field.key} className="audit-field">
+              <p className="audit-field-head">
+                {field.label}: <DiffMarkTag kind="removed" />
+              </p>
             </div>
-          );
-        })}
-        {diff.vanished.map((field) => (
-          <div key={field.key} className="audit-field">
-            <p className="audit-field-head">
-              {field.label}
-              <DiffMarkTag kind="removed" />
-            </p>
-          </div>
-        ))}
-      </details>
+          ))}
+        </details>
+      ) : showSummary ? null : (
+        <span className="muted">{TEXT.noReadableFields}</span>
+      )}
     </div>
   );
 }
 
-/** 変更前後の値の表示。手動入力は、項目と値（単位つき）。その他は、内容を開いて確認できる。 */
+/**
+ * 変更前後の値の表示。手動入力は、項目と値（単位つき）。その他は、種類ごとの許可リストの項目だけを、項目名と整形後の値で示す
+ * （内容を開いて確認できる。許可リストにない項目の値は、出さない）。
+ */
 export function AuditValue(props: AuditValueProps): ReactNode {
   if (props.value === undefined) {
     return <span className="muted">{MESSAGES.common.missingValue}</span>;
@@ -235,18 +244,20 @@ export function AuditValue(props: AuditValueProps): ReactNode {
         />
       );
     }
-  } else if (compare) {
-    const options = fieldOptionsOf(props.targetType);
-    const own = auditFieldsOf(props.value, options);
-    const other = auditFieldsOf(props.counterpart, options);
-    if (own !== undefined && other !== undefined) {
-      return <FieldDetails fields={own} diff={diffFields(side, own, other)} side={side} />;
-    }
+    return (
+      <details>
+        <summary>{TEXT.showDetail}</summary>
+        <pre className="audit-json">{JSON.stringify(props.value, null, 2)}</pre>
+      </details>
+    );
   }
+  const read = (value: unknown): ReadableAuditValue =>
+    readableAuditValue(props.targetType, props.targetId, value, props.context);
   return (
-    <details>
-      <summary>{TEXT.showDetail}</summary>
-      <pre className="audit-json">{JSON.stringify(props.value, null, 2)}</pre>
-    </details>
+    <ReadableValue
+      own={read(props.value)}
+      other={compare ? read(props.counterpart) : undefined}
+      side={side ?? 'after'}
+    />
   );
 }

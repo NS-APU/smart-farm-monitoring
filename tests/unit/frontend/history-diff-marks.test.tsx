@@ -168,22 +168,21 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
   it('内容の中で、変わった項目に印を付ける。変わらない項目は、通常の表示（全項目が残る）', async () => {
     const { before, after } = cellsOf(at(await renderRows([update]), 0));
 
-    const nameField = lineOf(after, '"name": "収穫ロボット2"');
+    const nameField = lineOf(after, '名称: 収穫ロボット2');
 
     expect(nameField.querySelector('.diff-mark')?.textContent).toBe('変更');
-    expect(lineOf(before, '"name": "収穫ロボット1"').querySelector('.diff-mark')?.textContent).toBe(
+    expect(lineOf(before, '名称: 収穫ロボット1').querySelector('.diff-mark')?.textContent).toBe(
       '変更',
     );
-    expect(lineOf(after, '"intervalMinutes": 5').querySelector('.diff-mark')?.textContent).toBe(
-      '変更',
-    );
-    expect(lineOf(after, '"externalId": "R1"').querySelector('.diff-mark')?.textContent).toBe(
+    expect(lineOf(after, '取得間隔: 5 分').querySelector('.diff-mark')?.textContent).toBe('変更');
+    expect(lineOf(after, 'データ上の識別子: R1').querySelector('.diff-mark')?.textContent).toBe(
       '追加',
     );
-    const unchanged = lineOf(after, '"equipmentId": "ROBOT-01"');
+    const unchanged = lineOf(after, '設備ID: ROBOT-01');
     expect(unchanged.querySelector('.diff-mark')).toBeNull();
-    expect(after.querySelectorAll('.audit-json')).toHaveLength(9);
-    expect(before.querySelectorAll('.audit-json')).toHaveLength(8);
+    expect(after.querySelectorAll('.audit-field')).toHaveLength(9);
+    expect(before.querySelectorAll('.audit-field')).toHaveLength(8);
+    expect(after.querySelector('.audit-json')).toBeNull();
   });
 
   it('なくなった項目は、変更後に「なし」（値は示さない）。要約にも「なし」として示す', async () => {
@@ -211,7 +210,7 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
     expect(marksIn(after)).toEqual([]);
   });
 
-  it('登録・削除、片方だけの記録（認証情報の更新）には、印も要約も付けない。内容は、これまでどおり JSON', async () => {
+  it('登録・削除、片方だけの記録（認証情報の更新）には、印も要約も付けない。内容は、項目名と値で示す', async () => {
     const rows = await renderRows([
       { ...update, auditId: 'c', operation: 'CREATE', before: undefined, after: equipment },
       { ...update, auditId: 'd', operation: 'DELETE', before: equipment, after: undefined },
@@ -219,6 +218,7 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
         ...update,
         auditId: 'e',
         targetType: 'ingestion-settings',
+        targetId: 'credentials/equipment/ROBOT-01',
         before: undefined,
         after: { credentialsUpdated: true, authMethod: 'BASIC' },
       },
@@ -228,10 +228,13 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
       expect(row.querySelector('.diff-mark')).toBeNull();
       expect(row.querySelector('.audit-changes')).toBeNull();
     }
-    expect(at(rows, 0).querySelector('pre')?.textContent).toContain('"name": "収穫ロボット1"');
+    expect(lineOf(at(rows, 0), '名称: 収穫ロボット1')).toBeDefined();
+    expect(at(rows, 0).querySelector('pre')).toBeNull();
+    expect(lineOf(at(rows, 2), '認証情報の更新: はい')).toBeDefined();
+    expect(lineOf(at(rows, 2), '認証方式: Basic 認証（ユーザー名・パスワード）')).toBeDefined();
   });
 
-  it('ステータスコード: カテゴリの変更だけに印。表示の JSON のキーは、そのまま読める', async () => {
+  it('ステータスコード: カテゴリの変更だけに印。項目名と値（表示名）で読める', async () => {
     const code = { code: 'CHARGING', name: '充電中', category: 'NORMAL', isDeleted: false };
     const { before, after } = cellsOf(
       at(
@@ -250,7 +253,8 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
 
     expect(after.querySelector('.audit-changes')?.textContent).toBe('変更: カテゴリ');
     expect(marksIn(before)).toEqual(['変更']);
-    expect(after.textContent).toContain('"category": "CAUTION"');
+    expect(lineOf(after, 'カテゴリ: 注意').querySelector('.diff-mark')?.textContent).toBe('変更');
+    expect(after.textContent).not.toContain('"category"');
   });
 
   it('ユーザー: 名前・ロールの変更とパスワードの変更。閲覧の割り当て: ユーザーの順序違いは、変更にしない', async () => {
@@ -290,15 +294,28 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
     );
   });
 
-  it('取り込み設定: 取り込み元ごと（有効・無効）に印。接続の項目にも印を付ける', async () => {
+  it('取り込み設定: 連携の設定（有効・無効）に印。接続の項目にも印を付ける。許可リストにない形は、値を出さず、その旨だけを示す', async () => {
     const sources = [
       { sourceId: 'robot', kind: 'ROBOT', profileId: 'p1', isEnabled: true },
       { sourceId: 'environment-sensor', kind: 'SENSOR', profileId: 'p2', isEnabled: true },
     ];
+    const settings = {
+      tenant: 't1',
+      contextUrl: 'https://context.example.invalid/c',
+      enabled: true,
+    };
     const rows = await renderRows([
       {
         ...BASE,
         auditId: 's',
+        targetType: 'ingestion-settings',
+        targetId: 'federation/settings',
+        before: settings,
+        after: { ...settings, enabled: false },
+      },
+      {
+        ...BASE,
+        auditId: 'l',
         targetType: 'ingestion-settings',
         before: sources,
         after: [sources[0], { ...sources[1], isEnabled: false }],
@@ -307,6 +324,7 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
         ...BASE,
         auditId: 'c',
         targetType: 'ingestion-settings',
+        targetId: 'equipment-connections/ROBOT-01',
         before: { protocol: 'HTTPS', host: 'files.example.invalid', authMethod: 'NONE' },
         after: {
           protocol: 'HTTPS',
@@ -318,10 +336,15 @@ describe('設備・ステータスコードなど: 内容を開く中の項目�
     ]);
 
     expect(cellsOf(at(rows, 0)).after.querySelector('.audit-changes')?.textContent).toBe(
-      '変更: 環境センサーデータ',
+      '変更: 連携の有効・無効',
     );
     expect(marksIn(cellsOf(at(rows, 0)).after)).toEqual(['変更']);
+    expect(cellsOf(at(rows, 0)).after.textContent).toContain('連携の有効・無効: 無効');
     expect(cellsOf(at(rows, 1)).after.querySelector('.audit-changes')?.textContent).toBe(
+      '表示できない項目も変更されています',
+    );
+    expect(marksIn(cellsOf(at(rows, 1)).after)).toEqual([]);
+    expect(cellsOf(at(rows, 2)).after.querySelector('.audit-changes')?.textContent).toBe(
       '変更: 認証方式　追加: ポート番号',
     );
   });
@@ -369,8 +392,8 @@ describe('判断基準: 指標ごとの閾値を比べる。版・更新日時�
     expect(marksIn(before)).toEqual(['変更']);
     expect(marksIn(after)).toEqual(['変更']);
     // 版の項目は、印はなくても、表示は残る
-    expect(after.textContent).toContain('"version": "CUSTOM-1"');
-    expect(within(after).getAllByText('"version": "CUSTOM-1"')).toHaveLength(1);
+    expect(lineOf(after, '版: CUSTOM-1').querySelector('.diff-mark')).toBeNull();
+    expect(within(after).getAllByText('CUSTOM-1')).toHaveLength(1);
   });
 });
 

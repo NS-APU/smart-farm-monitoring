@@ -1013,14 +1013,14 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await expect(auditRows(page).first()).toContainText('ステータスコード');
     await expect(auditRows(page).first()).toContainText('STANDBY');
     await auditRows(page).first().locator('summary').nth(1).click();
-    // 変更後の列（変更後の内容。項目ごとの区切りに分かれる）
+    // 変更後の列（変更後の内容。項目名と値で示す）
     await expect(
       auditRows(page)
         .first()
         .locator('td')
         .nth(5)
-        .locator('pre')
-        .filter({ hasText: '待機（変更）' }),
+        .locator('.audit-field')
+        .filter({ hasText: '名称: 待機（変更）' }),
     ).toBeVisible();
     await page.getByLabel('対象', { exact: true }).selectOption('equipment');
     await expect(auditRows(page).first()).toContainText('設備');
@@ -1637,13 +1637,13 @@ for (const viewport of VIEWPORTS) {
       await expect(newer.locator('.diff-mark')).toBeHidden();
       await newer.locator('summary').click();
       const mark = newer
-        .locator('.audit-field', { hasText: '"intervalMinutes": 10' })
+        .locator('.audit-field', { hasText: '取得間隔: 10 分' })
         .locator('.diff-mark');
       await expect(mark).toHaveText('変更');
       await expectMarkNotColorOnly(mark);
       await expectInsideViewport(mark);
       // 変わらない項目（設備 ID）には、印を付けない。全項目は残る
-      const unchanged = newer.locator('.audit-field', { hasText: '"equipmentId"' });
+      const unchanged = newer.locator('.audit-field', { hasText: '設備ID' });
       await expect(unchanged).toBeVisible();
       await expect(unchanged.locator('.diff-mark')).toHaveCount(0);
       await shot(page, testInfo, `uc18-history-diff-equipment-${String(viewport.width)}`);
