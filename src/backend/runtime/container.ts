@@ -39,11 +39,8 @@ import { createViewpointQuery } from '../application/query/viewpoint-query.ts';
 import { seedInitialStatusCodes } from '../application/seed/initial-data.ts';
 import type { SeedMode } from '../application/seed/seed-modes.ts';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '../application/settings.ts';
-import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SSMClient } from '@aws-sdk/client-ssm';
-import { createCognitoIdentity } from '../infrastructure/cognito/cognito-identity.ts';
-import type { LoginFailurePolicy } from '../infrastructure/common/auth-policy.ts';
 import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
 import {
   createControllableClock,
@@ -54,9 +51,6 @@ import { createDummyWebPush } from '../infrastructure/local/dummy-web-push.ts';
 import { createFaultController } from '../infrastructure/local/faults.ts';
 import { createUuidGenerator } from '../infrastructure/local/ids.ts';
 import { ensureInitialUser } from '../infrastructure/local/initial-user.ts';
-import { createLocalAuth } from '../infrastructure/local/local-auth.ts';
-import { createLocalCredentials } from '../infrastructure/local/local-credentials.ts';
-import { hashPassword } from '../infrastructure/local/password-hasher.ts';
 import { isBlockedConnectionHost } from '../infrastructure/http/address-guard.ts';
 import { readHttpFile, statHttpFile } from '../infrastructure/http/http-file-reader.ts';
 import { probeHttpFile } from '../infrastructure/http/http-probe.ts';
@@ -87,10 +81,9 @@ import {
 import { createJsonLogger, STDOUT_SINK } from '../infrastructure/logging/json-logger.ts';
 import type { DevApiDeps } from '../presentation/api-deps.ts';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@smart-farm/shared/time';
-import type { AppConfig, CognitoConfig } from './config.ts';
-import type { AuthPort } from '../application/ports/auth-port.ts';
-import type { CredentialPort } from '../application/ports/credential-port.ts';
-import { buildDynamoStorage, buildLocalStorage, type Storage } from './build-storage.ts';
+import type { AppConfig } from './config.ts';
+import { buildDynamoStorage, buildLocalStorage } from './build-storage.ts';
+import { buildIdentity } from './build-identity.ts';
 
 const DEMO_SEED = 20_261_009;
 /** デモの温度の基準（℃）。環境適応性が「注意」になり、通知の例が得られる。 */
@@ -120,34 +113,6 @@ function buildSettings(config: AppConfig, overrides: ContainerOverrides): AppSet
     },
     ...overrides.settings,
   };
-}
-
-/** 認証（誰か）と、資格情報（パスワード）の管理。ローカルは、アプリ内の認証、Cognito は、Amazon Cognito（ADR-0008）。 */
-interface Identity {
-  readonly auth: AuthPort;
-  readonly credentials: CredentialPort;
-}
-
-function buildCognitoIdentity(
-  cognito: CognitoConfig,
-  storage: Storage,
-  clock: ClockPort,
-  overrides: ContainerOverrides,
-  loginFailurePolicy: LoginFailurePolicy,
-): Identity {
-  return createCognitoIdentity({
-    client:
-      overrides.cognitoClient ??
-      new CognitoIdentityProviderClient(
-        cognito.region === undefined ? {} : { region: cognito.region },
-      ),
-    userPoolId: cognito.userPoolId,
-    clientId: cognito.clientId,
-    users: storage.repositories.users,
-    clock,
-    throttle: storage.loginThrottle,
-    loginFailurePolicy,
-  });
 }
 
 /** ローカル・テスト用のアダプタ: Repository、ファイルサーバーと農業情報基盤のモック、Web Push のダミー、認証。 */
@@ -201,17 +166,7 @@ function buildAdapters(
         })
       : mocks.webPush;
   const policy = createAccessPolicy(config.roles);
-  const { auth, credentials }: Identity =
-    config.cognito === undefined
-      ? {
-          auth: createLocalAuth({
-            users: repositories.users,
-            clock,
-            loginFailurePolicy: config.loginFailurePolicy,
-          }),
-          credentials: createLocalCredentials({ hash: hashPassword }),
-        }
-      : buildCognitoIdentity(config.cognito, storage, clock, overrides, config.loginFailurePolicy);
+  const { auth, credentials } = buildIdentity(config, storage, clock, overrides);
   // 取り込みの解釈の仕様（FormatProfile）は、不変のため、取り込みと設定の参照で共有する
   const profiles = createDefaultFormatProfileRegistry();
   // 農業情報基盤への連携: FEDERATION_MODE=ngsi-ld のとき、NGSI-LD のアダプタ（接続先・テナント・context は、設定から読む。ADR-0024）。
