@@ -177,7 +177,7 @@ export function getMetricMeta(metricId: string): MetricMeta {
   return { label: metricId, unit: '', fractionDigits: 1 };
 }
 
-/** 欠損は「—」（ダッシュ）で表示する（functional-specification.md 1.2）。 */
+/** 欠損と非有限値（NaN・Infinity）は「—」（ダッシュ）で表示する（functional-specification.md 1.2）。 */
 export const MISSING_VALUE_TEXT = '—';
 
 /** 整形した値を、数値と単位に分けたもの（欠損は、単位なしの「—」）。画面が、数値を大きく、単位を小さく示すために使う。 */
@@ -190,7 +190,7 @@ export function formatMetricValueParts(
   metricId: string,
   value: number | null | undefined,
 ): MetricValueParts {
-  if (value === null || value === undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
     return { number: MISSING_VALUE_TEXT, unit: '' };
   }
   const meta = getMetricMeta(metricId);

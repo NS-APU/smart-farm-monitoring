@@ -13,14 +13,13 @@ import type { Criterion } from '@smart-farm/shared/schemas/criteria';
 
 /**
  * 1つの指標の値を、判断基準で正常／注意／異常に判定する。
- * 境界の定義は、shared の帯（criteria-bands.ts）。帯に入らない値（NaN のみ）は、従来どおり、上限型・下限型は正常、範囲型は注意とする。
+ * 境界の定義は、shared の帯（criteria-bands.ts）。NaN は、判定の種類で結果が変わらないように、判定せず「不明」を返す。±Infinity は、帯の端（最も悪い／良い側）として判定する。
  */
-export function judgeByCriterion(criterion: Criterion, value: number): JudgedStatus {
-  const status = criterionStatusAt(criterionBands(criterion), value);
-  if (status !== null) {
-    return status;
+export function judgeByCriterion(criterion: Criterion, value: number): JudgedStatus | 'UNKNOWN' {
+  if (Number.isNaN(value)) {
+    return 'UNKNOWN';
   }
-  return criterion.kind === 'RANGE' ? 'CAUTION' : 'NORMAL';
+  return criterionStatusAt(criterionBands(criterion), value) ?? 'UNKNOWN';
 }
 
 /** 複数の判定のうち最も悪いものを返す（異常 → 注意 → 正常）。空の場合は null。 */

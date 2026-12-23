@@ -314,6 +314,7 @@ UC-10（正常・注意・異常の判定の閾値の扱いと、短期・長期
 | U-grading-027 | 分母が 0 のときは null を返し、0 で代用しない | `divideOrNull(1, 0)` が `null`。`percentOrNull(1, 0)` が `null`（分母 0 の境界値）                                         |
 | U-grading-028 | 割り算とパーセントを小数第6位に丸める         | `divideOrNull(1, 3)` が `0.333333`。`percentOrNull(1, 3)` が `33.333333`                                                   |
 | U-grading-029 | 浮動小数点の誤差で境界値が外れないようにする  | `normalizeMetric(100 - (3 / 30) * 100)`（誤差が出うる計算）が `90`。`roundTo(3.96, 1)` が `4`。`roundTo(3.94, 1)` が `3.9` |
+| U-grading-030 | NaN は、判断基準の種類によらず UNKNOWN と判定する。±Infinity は帯の端として判定する | `judgeByCriterion` に NaN を渡すと、上限型・下限型・範囲型のすべてで `UNKNOWN`。上限型の +Infinity が `ERROR`、下限型の -Infinity が `ERROR` |
 
 ## `tests/unit/backend/domain/harvest-summary.test.ts`
 

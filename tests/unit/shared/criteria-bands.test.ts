@@ -78,12 +78,12 @@ describe('判定の境界（以上・未満）', () => {
   );
 });
 
-describe('NaN の判定（従来の結果を保つ）', () => {
+describe('NaN の判定', () => {
   it.each([
-    ['上限型', upper, 'NORMAL'],
-    ['下限型', lower, 'NORMAL'],
-    ['範囲型', range, 'CAUTION'],
-  ] as const)('%s: NaN は %s と判定する', (_name, criterion, expected) => {
-    expect(judgeByCriterion(criterion, Number.NaN)).toBe(expected);
+    ['上限型', upper],
+    ['下限型', lower],
+    ['範囲型', range],
+  ] as const)('%s: NaN は、判定せず UNKNOWN とする', (_name, criterion) => {
+    expect(judgeByCriterion(criterion, Number.NaN)).toBe('UNKNOWN');
   });
 });

@@ -42,6 +42,13 @@ describe('formatThreshold', () => {
   ])('%s は %s', (value, expected) => {
     expect(formatThreshold(value)).toBe(expected);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    '非有限値は「—」（%s）',
+    (value) => {
+      expect(formatThreshold(value)).toBe('—');
+    },
+  );
 });
 
 describe('describeCriterionRows', () => {

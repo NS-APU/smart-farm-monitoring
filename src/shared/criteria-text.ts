@@ -4,7 +4,7 @@
  */
 
 import { criterionBands, type CriterionBand } from './criteria-bands.ts';
-import { getMetricMeta } from './constants/metrics.ts';
+import { getMetricMeta, MISSING_VALUE_TEXT } from './constants/metrics.ts';
 import type { JudgedStatus } from './constants/status.ts';
 import type { Criterion } from './schemas/criteria.ts';
 
@@ -17,8 +17,11 @@ export interface CriterionRow {
   readonly condition: string;
 }
 
-/** 数値を、3桁区切りで表示する（例: 10000 → 10,000）。 */
+/** 数値を、3桁区切りで表示する（例: 10000 → 10,000）。非有限値（NaN・Infinity）は「—」。 */
 export function formatThreshold(value: number): string {
+  if (!Number.isFinite(value)) {
+    return MISSING_VALUE_TEXT;
+  }
   const [integerPart = '', fractionPart] = String(value).split('.');
   const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return fractionPart === undefined ? grouped : `${grouped}.${fractionPart}`;
