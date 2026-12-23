@@ -142,29 +142,6 @@ export interface IngestionServiceDeps {
   readonly logger: Logger;
 }
 
-/** 外部への通信の時間制限・再試行の設定（定期の取り込みと、手動の実行で、別の値を使う）。 */
-interface IoPolicy {
-  readonly ioTimeoutMs: number;
-  readonly maxAttempts: number;
-  readonly retryBaseDelayMs: number;
-}
-
-/**
- * ファイル一覧の取得結果（再試行の回数つき）。`failures` は、再試行しても、一覧を取得できなかった設備のファイル（ADR-0026）。
- * 1 つの設備の接続の失敗は、ほかの設備のファイルを止めない。
- */
-type Listing =
-  | {
-      readonly ok: true;
-      readonly files: readonly FileMeta[];
-      readonly failures: readonly FileListFailure[];
-      readonly attempts: number;
-    }
-  | { readonly ok: false; readonly error: unknown; readonly attempts: number };
-
-/** 時間の予算（期限）に達して、処理できなかった取り込み元・ファイルを、次回へ持ち越したときの、取り込みログの文言。 */
-const CARRY_OVER_MESSAGE = '時間の予算の都合で、次回へ持ち越しました';
-
 type StatusCodeMap = ReadonlyMap<string, StatusCodeDefinition>;
 
 /**
@@ -178,32 +155,43 @@ function hashContent(content: string): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
-export function createIngestionService(deps: IngestionServiceDeps): IngestionService {
-  const { repositories, ingestionSettings, fileSource, profiles, clock, ids, settings, logger } =
-    deps;
-  const failureNotifier = createFailureNotifier({ notifications: deps.notifications, logger });
-  const { notifyFailureSafely, clearRecoveredFailuresSafely } = failureNotifier;
-  const notifyStoppedSources = createStopDetector({
-    repositories,
-    ingestionSettings,
-    notifications: deps.notifications,
-    settings,
-    failureNotifier,
-    logger,
-  });
-  const running = new Set<string>();
-  /** 続けて次の周期に回したファイルの回数（取り込み元・ファイルごと。プロセスの中だけ。プロセスが替わると、数え直す）。 */
-  const deferrals = new Map<string, number>();
+/** 外部への通信の時間制限・再試行の設定（定期の取り込みと、手動の実行で、別の値を使う）。 */
+export interface IoPolicy {
+  readonly ioTimeoutMs: number;
+  readonly maxAttempts: number;
+  readonly retryBaseDelayMs: number;
+}
 
-  async function findSource(sourceId: string): Promise<IngestionSource> {
-    const source = (await ingestionSettings.listSources()).find(
-      (candidate) => candidate.sourceId === sourceId,
-    );
-    if (source === undefined) {
-      throw new AppError('NOT_FOUND', '取り込み元が見つかりません。');
+/**
+ * ファイル一覧の取得結果（再試行の回数つき）。`failures` は、再試行しても、一覧を取得できなかった設備のファイル（ADR-0026）。
+ * 1 つの設備の接続の失敗は、ほかの設備のファイルを止めない。
+ */
+export type Listing =
+  | {
+      readonly ok: true;
+      readonly files: readonly FileMeta[];
+      readonly failures: readonly FileListFailure[];
+      readonly attempts: number;
     }
-    return source;
-  }
+  | { readonly ok: false; readonly error: unknown; readonly attempts: number };
+
+export interface FileListerDeps {
+  readonly fileSource: Pick<FileSourcePort, 'listFiles'>;
+  readonly clock: ClockPort;
+  readonly logger: Logger;
+}
+
+export interface FileLister {
+  listFilesWithRetry: (
+    sourceId: string,
+    paths: readonly string[] | undefined,
+    io: IoPolicy,
+    deadline?: Deadline,
+  ) => Promise<Listing>;
+}
+
+export function createFileLister(deps: FileListerDeps): FileLister {
+  const { fileSource, clock, logger } = deps;
 
   /**
    * 接続・一覧の取得を、間隔を広げながら再試行する（NFR-4.4）。
@@ -312,6 +300,385 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     };
   }
 
+  return { listFilesWithRetry };
+}
+
+/** 時間の予算（期限）に達して、処理できなかった取り込み元・ファイルを、次回へ持ち越したときの、取り込みログの文言。 */
+const CARRY_OVER_MESSAGE = '時間の予算の都合で、次回へ持ち越しました';
+
+/** 取り込みの結果のログ 1 件の内容（ログの識別子・日時・取り込みの版は、書き出し側で付ける）。 */
+export interface RunLogOutcome {
+  readonly result: IngestionLog['result'];
+  readonly filesProcessed: number;
+  readonly recordCount: number;
+  readonly rejectedCount: number;
+  readonly attempts: number;
+  readonly errorMessage?: string;
+  readonly facilities?: readonly FacilityIngestion[];
+  /** ログの設備（設備ごとのログ）。なければ、取り込み元単位のログ。 */
+  readonly equipmentId?: EquipmentId;
+}
+
+export interface IngestionLogWriterDeps {
+  readonly repositories: Pick<Repositories, 'ingestion'>;
+  readonly clock: ClockPort;
+  readonly ids: IdGeneratorPort;
+}
+
+export interface IngestionLogWriter {
+  writeLog: (
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    outcome: RunLogOutcome,
+  ) => Promise<void>;
+  writeCarryOverLog: (
+    source: IngestionSource,
+    startedAt: Date,
+    profile?: FormatProfile,
+  ) => Promise<void>;
+  writeRunLogs: (
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    attempts: number,
+    attribution: ReturnType<typeof attributeOutcomes>,
+    equipmentIndex: EquipmentIndex,
+  ) => Promise<void>;
+  recordEquipmentRuns: (
+    members: readonly Equipment[],
+    startedAt: Date,
+    perEquipment: ReadonlyMap<EquipmentId, Tally> | undefined,
+    failedEquipmentIds?: ReadonlySet<EquipmentId>,
+  ) => Promise<void>;
+  writeEquipmentFailureLogs: (
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    attempts: number,
+    failures: ReadonlyMap<EquipmentId, FileSourceUnavailableError>,
+    equipmentIndex: EquipmentIndex,
+  ) => Promise<void>;
+}
+
+export function createIngestionLogWriter(deps: IngestionLogWriterDeps): IngestionLogWriter {
+  const { repositories, clock, ids } = deps;
+
+  /** 取り込みの結果のログを書く（1回の実行につき1件）。 */
+  async function writeLog(
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    outcome: RunLogOutcome,
+  ): Promise<void> {
+    await repositories.ingestion.addLog({
+      logId: ids.next(),
+      sourceId: source.sourceId,
+      ...(outcome.equipmentId === undefined ? {} : { equipmentId: outcome.equipmentId }),
+      startedAt: startedAt.toISOString(),
+      finishedAt: clock.now().toISOString(),
+      result: outcome.result,
+      filesProcessed: outcome.filesProcessed,
+      recordCount: outcome.recordCount,
+      rejectedCount: outcome.rejectedCount,
+      attempts: outcome.attempts,
+      formatProfileVersion: profile.versionLabel,
+      ...omitUndefined({ errorMessage: outcome.errorMessage }),
+      ...(outcome.facilities !== undefined && outcome.facilities.length > 0
+        ? { facilities: [...outcome.facilities] }
+        : {}),
+    });
+  }
+
+  /** 時間の予算（期限）に達して、処理できなかった分を、次回へ持ち越したことを、取り込みログ（取り込み元単位）に残す。 */
+  async function writeCarryOverLog(
+    source: IngestionSource,
+    startedAt: Date,
+    profile?: FormatProfile,
+  ): Promise<void> {
+    await repositories.ingestion.addLog({
+      logId: ids.next(),
+      sourceId: source.sourceId,
+      startedAt: startedAt.toISOString(),
+      finishedAt: clock.now().toISOString(),
+      result: 'PARTIAL',
+      filesProcessed: 0,
+      recordCount: 0,
+      rejectedCount: 0,
+      attempts: 1,
+      ...(profile === undefined ? {} : { formatProfileVersion: profile.versionLabel }),
+      errorMessage: CARRY_OVER_MESSAGE,
+    });
+  }
+
+  /**
+   * 取り込みのログを書く（ADR-0016 の D-48）。新しいデータがあった設備・取り込めなかった設備ごとに、1 件ずつ。
+   * 設備に結びつかない結果（取り込めなかった記録・ファイル）は、取り込み元単位で、1 件。空振り（新しいデータがない成功）は、残さない。
+   */
+  async function writeRunLogs(
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    attempts: number,
+    attribution: ReturnType<typeof attributeOutcomes>,
+    equipmentIndex: EquipmentIndex,
+  ): Promise<void> {
+    for (const [equipmentId, tally] of attribution.perEquipment) {
+      if (tally.recordCount === 0 && tally.rejectedCount === 0 && tally.failedFiles === 0) {
+        continue;
+      }
+      const facilityId = equipmentIndex.facilityOf.get(equipmentId);
+      await writeLog(source, profile, startedAt, {
+        equipmentId,
+        result: decideResult(tally),
+        filesProcessed: tally.filesProcessed,
+        recordCount: tally.recordCount,
+        rejectedCount: tally.rejectedCount,
+        attempts,
+        ...omitUndefined({ errorMessage: tallyErrorMessage(tally) }),
+        ...(facilityId === undefined
+          ? {}
+          : {
+              facilities: [
+                {
+                  facilityId,
+                  result: tally.failedFiles > 0 ? 'FAILURE' : 'SUCCESS',
+                  recordCount: tally.recordCount,
+                },
+              ],
+            }),
+      });
+    }
+    const { unlinked } = attribution;
+    if (unlinked.rejectedCount > 0 || unlinked.failedFiles > 0) {
+      await writeLog(source, profile, startedAt, {
+        // 取り込めなかったファイルがあれば、失敗。取り込めなかった記録だけなら、一部成功
+        result: unlinked.failedFiles > 0 ? 'FAILURE' : 'PARTIAL',
+        filesProcessed: unlinked.filesProcessed,
+        recordCount: 0,
+        rejectedCount: unlinked.rejectedCount,
+        attempts,
+        ...omitUndefined({ errorMessage: tallyErrorMessage(unlinked) }),
+        facilities: attribution.unlinkedFacilities,
+      });
+    }
+  }
+
+  /**
+   * 設備ごとの最終の実行を記録する（1 回の実行につき、設備ごとに 1 回の書き込み）。`perEquipment` がなければ、失敗。
+   * 設備が 1 つもない取り込み元は、取り込み元ごとの開始日時を、実行の開始のときに記録している。
+   */
+  async function recordEquipmentRuns(
+    members: readonly Equipment[],
+    startedAt: Date,
+    perEquipment: ReadonlyMap<EquipmentId, Tally> | undefined,
+    /** 接続・認証などで、ファイルの一覧を取得できなかった設備。最終の実行は、失敗にする。 */
+    failedEquipmentIds: ReadonlySet<EquipmentId> = new Set(),
+  ): Promise<void> {
+    const finishedAt = clock.now();
+    await repositories.ingestion.recordEquipmentRuns(
+      members.map((member) => {
+        const tally = perEquipment?.get(member.equipmentId);
+        const failed = perEquipment === undefined || failedEquipmentIds.has(member.equipmentId);
+        return {
+          equipmentId: member.equipmentId,
+          startedAt,
+          finishedAt,
+          result: failed ? 'FAILURE' : tally === undefined ? 'SUCCESS' : decideResult(tally),
+          dataIngested: !failed && tally !== undefined && tally.recordCount > 0,
+        };
+      }),
+    );
+  }
+
+  /**
+   * 設備ごとの失敗のログを書く（設備ごとのログ。ADR-0016 の D-48）。理由は、固定の文言（接続先・パス・認証情報を含まない）。
+   * 設備の接続の失敗は、同じ取り込み元の、ほかの設備の取り込みを止めない。
+   */
+  async function writeEquipmentFailureLogs(
+    source: IngestionSource,
+    profile: FormatProfile,
+    startedAt: Date,
+    attempts: number,
+    failures: ReadonlyMap<EquipmentId, FileSourceUnavailableError>,
+    equipmentIndex: EquipmentIndex,
+  ): Promise<void> {
+    for (const [equipmentId, error] of failures) {
+      const facilityId = equipmentIndex.facilityOf.get(equipmentId);
+      await writeLog(source, profile, startedAt, {
+        equipmentId,
+        result: 'FAILURE',
+        filesProcessed: 0,
+        recordCount: 0,
+        rejectedCount: 0,
+        attempts,
+        errorMessage: error.message,
+        ...(facilityId === undefined
+          ? {}
+          : { facilities: [{ facilityId, result: 'FAILURE', recordCount: 0 }] }),
+      });
+    }
+  }
+
+  return {
+    writeLog,
+    writeCarryOverLog,
+    writeRunLogs,
+    recordEquipmentRuns,
+    writeEquipmentFailureLogs,
+  };
+}
+
+/** 設備の対応表（取り込み元の種別と同じ種別の設備のみ）。 */
+export async function loadEquipmentIndex(
+  equipmentRepository: Pick<Repositories['equipment'], 'list'>,
+  source: IngestionSource,
+): Promise<EquipmentIndex> {
+  // 取り込み元の種別（ROBOT・SENSOR）は、対応する設備の種別と同じ文字列
+  const equipmentType: Equipment['equipmentType'] = source.kind;
+  const facilityOf = new Map<EquipmentId, string>();
+  const equipmentByFile = new Map<string, EquipmentId>();
+  const members: Equipment[] = [];
+  // 設備 ID の順に見る（パスの共有が、過去のデータに残っていても、持ち主が決まるように。登録では、重複を許さない）
+  const list = [...(await equipmentRepository.list({ includeDeleted: true }))].sort((left, right) =>
+    left.equipmentId.localeCompare(right.equipmentId),
+  );
+  for (const equipment of list) {
+    // 削除済みの設備は、取得の対象にしない（ファイルのパスで設備を決めるため、削除した設備のファイルは、読まない）
+    if (equipment.equipmentType !== equipmentType || equipment.isDeleted) {
+      continue;
+    }
+    members.push(equipment);
+    // 通知と同じく、閲覧範囲のハウスは、親のハウス（なければ設備自身）
+    facilityOf.set(equipment.equipmentId, equipment.facilityId ?? equipment.equipmentId);
+    if (equipment.sourceFilePath !== undefined && !equipmentByFile.has(equipment.sourceFilePath)) {
+      equipmentByFile.set(equipment.sourceFilePath, equipment.equipmentId);
+    }
+  }
+  return { members, facilityOf, equipmentByFile };
+}
+
+export interface FileInspectorDeps {
+  readonly ingestionSettings: Pick<IngestionSettings, 'listSources'>;
+  readonly profiles: FormatProfileRegistry;
+  readonly clock: ClockPort;
+  readonly settings: Pick<AppSettings['ingestion'], 'lateAfterMinutes' | 'futureToleranceMinutes'>;
+  /** ステータスコードの定義（削除済みを含む）を読む。 */
+  readonly loadStatusCodes: () => Promise<ReadonlyMap<string, StatusCodeDefinition>>;
+}
+
+export type FileInspector = (
+  sourceId: string,
+  equipmentId: EquipmentId,
+  content: string,
+) => Promise<SourceFileInspection>;
+
+export function createFileInspector(deps: FileInspectorDeps): FileInspector {
+  const { ingestionSettings, profiles, clock, settings, loadStatusCodes } = deps;
+
+  return async (sourceId, equipmentId, content) => {
+    const source = (await ingestionSettings.listSources()).find(
+      (candidate) => candidate.sourceId === sourceId,
+    );
+    const profile = source === undefined ? undefined : profiles.get(source.profileId);
+    if (profile === undefined) {
+      throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
+    }
+    const base = {
+      formatLabel: profile.versionLabel,
+      size: Buffer.byteLength(content, 'utf8'),
+      itemCount: 0,
+      warnings: [] as string[],
+    };
+    const unreadable = (problem: string): SourceFileInspection => ({
+      ...base,
+      ok: false,
+      problems: [problem],
+    });
+    if (content.trim() === '') {
+      return unreadable('ファイルが空です');
+    }
+    let parsed;
+    try {
+      parsed = profile.parse(content);
+    } catch (error) {
+      if (error instanceof FormatError) {
+        return unreadable(
+          `ファイルの形式が、取り込みの仕様（${profile.versionLabel}）と異なります`,
+        );
+      }
+      throw error;
+    }
+    const observedAtMs =
+      parsed.record === undefined ? Number.NaN : Date.parse(parsed.record.observedAt);
+    if (Number.isNaN(observedAtMs)) {
+      return unreadable('計測日時が読み取れません');
+    }
+    const { observations } = toObservations(
+      profile,
+      'inspection',
+      content,
+      equipmentId,
+      await loadStatusCodes(),
+      clock.now(),
+      settings,
+    );
+    const warnings = observations.flatMap((observation) => {
+      const label = findItemDefinition(observation.itemKey)?.label ?? observation.itemKey;
+      if (observation.quality === 'MISSING') {
+        return [`${label}: 値がないため、取り込みでは「欠損」として扱われます`];
+      }
+      return isRejectedQuality(observation.quality)
+        ? [
+            `${label}: 値が範囲外・数値でない・未登録のコード値などのため、取り込みでは「不正」として扱われます`,
+          ]
+        : [];
+    });
+    return {
+      ...base,
+      ok: true,
+      observedAt: new Date(observedAtMs).toISOString(),
+      itemCount: observations.length,
+      problems: [],
+      warnings,
+    };
+  };
+}
+
+export function createIngestionService(deps: IngestionServiceDeps): IngestionService {
+  const { repositories, ingestionSettings, fileSource, profiles, clock, ids, settings, logger } =
+    deps;
+  const failureNotifier = createFailureNotifier({ notifications: deps.notifications, logger });
+  const { notifyFailureSafely, clearRecoveredFailuresSafely } = failureNotifier;
+  const notifyStoppedSources = createStopDetector({
+    repositories,
+    ingestionSettings,
+    notifications: deps.notifications,
+    settings,
+    failureNotifier,
+    logger,
+  });
+  const {
+    writeLog,
+    writeCarryOverLog,
+    writeRunLogs,
+    recordEquipmentRuns,
+    writeEquipmentFailureLogs,
+  } = createIngestionLogWriter({ repositories, clock, ids });
+  const { listFilesWithRetry } = createFileLister({ fileSource, clock, logger });
+  const running = new Set<string>();
+  /** 続けて次の周期に回したファイルの回数（取り込み元・ファイルごと。プロセスの中だけ。プロセスが替わると、数え直す）。 */
+  const deferrals = new Map<string, number>();
+
+  async function findSource(sourceId: string): Promise<IngestionSource> {
+    const source = (await ingestionSettings.listSources()).find(
+      (candidate) => candidate.sourceId === sourceId,
+    );
+    if (source === undefined) {
+      throw new AppError('NOT_FOUND', '取り込み元が見つかりません。');
+    }
+    return source;
+  }
   async function loadStatusCodes(): Promise<StatusCodeMap> {
     const list = await repositories.statusCodes.list({ includeDeleted: true });
     return new Map(list.map((definition) => [definition.code, definition]));
@@ -502,167 +869,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
     }
   }
 
-  /** 取り込みの結果のログを書く（1回の実行につき1件）。 */
-  async function writeLog(
-    source: IngestionSource,
-    profile: FormatProfile,
-    startedAt: Date,
-    outcome: Omit<IngestionRunSummary, 'sourceId' | 'deletedEquipmentCount'> & {
-      readonly errorMessage?: string;
-      readonly facilities?: readonly FacilityIngestion[];
-      /** ログの設備（設備ごとのログ）。なければ、取り込み元単位のログ。 */
-      readonly equipmentId?: EquipmentId;
-    },
-  ): Promise<void> {
-    await repositories.ingestion.addLog({
-      logId: ids.next(),
-      sourceId: source.sourceId,
-      ...(outcome.equipmentId === undefined ? {} : { equipmentId: outcome.equipmentId }),
-      startedAt: startedAt.toISOString(),
-      finishedAt: clock.now().toISOString(),
-      result: outcome.result,
-      filesProcessed: outcome.filesProcessed,
-      recordCount: outcome.recordCount,
-      rejectedCount: outcome.rejectedCount,
-      attempts: outcome.attempts,
-      formatProfileVersion: profile.versionLabel,
-      ...omitUndefined({ errorMessage: outcome.errorMessage }),
-      ...(outcome.facilities !== undefined && outcome.facilities.length > 0
-        ? { facilities: [...outcome.facilities] }
-        : {}),
-    });
-  }
-
-  /** 時間の予算（期限）に達して、処理できなかった分を、次回へ持ち越したことを、取り込みログ（取り込み元単位）に残す。 */
-  async function writeCarryOverLog(
-    source: IngestionSource,
-    startedAt: Date,
-    profile?: FormatProfile,
-  ): Promise<void> {
-    await repositories.ingestion.addLog({
-      logId: ids.next(),
-      sourceId: source.sourceId,
-      startedAt: startedAt.toISOString(),
-      finishedAt: clock.now().toISOString(),
-      result: 'PARTIAL',
-      filesProcessed: 0,
-      recordCount: 0,
-      rejectedCount: 0,
-      attempts: 1,
-      ...(profile === undefined ? {} : { formatProfileVersion: profile.versionLabel }),
-      errorMessage: CARRY_OVER_MESSAGE,
-    });
-  }
-
-  /**
-   * 取り込みのログを書く（ADR-0016 の D-48）。新しいデータがあった設備・取り込めなかった設備ごとに、1 件ずつ。
-   * 設備に結びつかない結果（取り込めなかった記録・ファイル）は、取り込み元単位で、1 件。空振り（新しいデータがない成功）は、残さない。
-   */
-  async function writeRunLogs(
-    source: IngestionSource,
-    profile: FormatProfile,
-    startedAt: Date,
-    attempts: number,
-    attribution: ReturnType<typeof attributeOutcomes>,
-    equipmentIndex: EquipmentIndex,
-  ): Promise<void> {
-    for (const [equipmentId, tally] of attribution.perEquipment) {
-      if (tally.recordCount === 0 && tally.rejectedCount === 0 && tally.failedFiles === 0) {
-        continue;
-      }
-      const facilityId = equipmentIndex.facilityOf.get(equipmentId);
-      await writeLog(source, profile, startedAt, {
-        equipmentId,
-        result: decideResult(tally),
-        filesProcessed: tally.filesProcessed,
-        recordCount: tally.recordCount,
-        rejectedCount: tally.rejectedCount,
-        attempts,
-        ...omitUndefined({ errorMessage: tallyErrorMessage(tally) }),
-        ...(facilityId === undefined
-          ? {}
-          : {
-              facilities: [
-                {
-                  facilityId,
-                  result: tally.failedFiles > 0 ? 'FAILURE' : 'SUCCESS',
-                  recordCount: tally.recordCount,
-                },
-              ],
-            }),
-      });
-    }
-    const { unlinked } = attribution;
-    if (unlinked.rejectedCount > 0 || unlinked.failedFiles > 0) {
-      await writeLog(source, profile, startedAt, {
-        // 取り込めなかったファイルがあれば、失敗。取り込めなかった記録だけなら、一部成功
-        result: unlinked.failedFiles > 0 ? 'FAILURE' : 'PARTIAL',
-        filesProcessed: unlinked.filesProcessed,
-        recordCount: 0,
-        rejectedCount: unlinked.rejectedCount,
-        attempts,
-        ...omitUndefined({ errorMessage: tallyErrorMessage(unlinked) }),
-        facilities: attribution.unlinkedFacilities,
-      });
-    }
-  }
-
-  /**
-   * 設備ごとの最終の実行を記録する（1 回の実行につき、設備ごとに 1 回の書き込み）。`perEquipment` がなければ、失敗。
-   * 設備が 1 つもない取り込み元は、取り込み元ごとの開始日時を、実行の開始のときに記録している。
-   */
-  async function recordEquipmentRuns(
-    members: readonly Equipment[],
-    startedAt: Date,
-    perEquipment: ReadonlyMap<EquipmentId, Tally> | undefined,
-    /** 接続・認証などで、ファイルの一覧を取得できなかった設備。最終の実行は、失敗にする。 */
-    failedEquipmentIds: ReadonlySet<EquipmentId> = new Set(),
-  ): Promise<void> {
-    const finishedAt = clock.now();
-    await repositories.ingestion.recordEquipmentRuns(
-      members.map((member) => {
-        const tally = perEquipment?.get(member.equipmentId);
-        const failed = perEquipment === undefined || failedEquipmentIds.has(member.equipmentId);
-        return {
-          equipmentId: member.equipmentId,
-          startedAt,
-          finishedAt,
-          result: failed ? 'FAILURE' : tally === undefined ? 'SUCCESS' : decideResult(tally),
-          dataIngested: !failed && tally !== undefined && tally.recordCount > 0,
-        };
-      }),
-    );
-  }
-
-  /**
-   * 設備ごとの失敗のログを書く（設備ごとのログ。ADR-0016 の D-48）。理由は、固定の文言（接続先・パス・認証情報を含まない）。
-   * 設備の接続の失敗は、同じ取り込み元の、ほかの設備の取り込みを止めない。
-   */
-  async function writeEquipmentFailureLogs(
-    source: IngestionSource,
-    profile: FormatProfile,
-    startedAt: Date,
-    attempts: number,
-    failures: ReadonlyMap<EquipmentId, FileSourceUnavailableError>,
-    equipmentIndex: EquipmentIndex,
-  ): Promise<void> {
-    for (const [equipmentId, error] of failures) {
-      const facilityId = equipmentIndex.facilityOf.get(equipmentId);
-      await writeLog(source, profile, startedAt, {
-        equipmentId,
-        result: 'FAILURE',
-        filesProcessed: 0,
-        recordCount: 0,
-        rejectedCount: 0,
-        attempts,
-        errorMessage: error.message,
-        ...(facilityId === undefined
-          ? {}
-          : { facilities: [{ facilityId, result: 'FAILURE', recordCount: 0 }] }),
-      });
-    }
-  }
-
   /** ファイルの一覧を取得できなかった場合: 失敗のログを書き、取り込み失敗を通知する（UC-24。FR-7.4）。 */
   async function handleListingFailure(
     source: IngestionSource,
@@ -693,35 +899,6 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       fetchedEquipmentIds,
     );
     return summary;
-  }
-
-  /** 設備の対応表（取り込み元の種別と同じ種別の設備のみ）。 */
-  async function loadEquipmentIndex(source: IngestionSource): Promise<EquipmentIndex> {
-    // 取り込み元の種別（ROBOT・SENSOR）は、対応する設備の種別と同じ文字列
-    const equipmentType: Equipment['equipmentType'] = source.kind;
-    const facilityOf = new Map<EquipmentId, string>();
-    const equipmentByFile = new Map<string, EquipmentId>();
-    const members: Equipment[] = [];
-    // 設備 ID の順に見る（パスの共有が、過去のデータに残っていても、持ち主が決まるように。登録では、重複を許さない）
-    const list = [...(await repositories.equipment.list({ includeDeleted: true }))].sort(
-      (left, right) => left.equipmentId.localeCompare(right.equipmentId),
-    );
-    for (const equipment of list) {
-      // 削除済みの設備は、取得の対象にしない（ファイルのパスで設備を決めるため、削除した設備のファイルは、読まない）
-      if (equipment.equipmentType !== equipmentType || equipment.isDeleted) {
-        continue;
-      }
-      members.push(equipment);
-      // 通知と同じく、閲覧範囲のハウスは、親のハウス（なければ設備自身）
-      facilityOf.set(equipment.equipmentId, equipment.facilityId ?? equipment.equipmentId);
-      if (
-        equipment.sourceFilePath !== undefined &&
-        !equipmentByFile.has(equipment.sourceFilePath)
-      ) {
-        equipmentByFile.set(equipment.sourceFilePath, equipment.equipmentId);
-      }
-    }
-    return { members, facilityOf, equipmentByFile };
   }
 
   /** 1 回の取り込みで保存した、未登録のステータスコードの値を集計して、記録する（SC-12-5。失敗は、取り込みに影響させない）。 */
@@ -759,7 +936,7 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
     }
 
-    const equipmentIndex = await loadEquipmentIndex(source);
+    const equipmentIndex = await loadEquipmentIndex(repositories.equipment, source);
     // 取得の対象は、ファイルのパスを持つ設備（設備ごとに 1 ファイル。ADR-0023）。間隔が来た設備に絞る指定もある
     const fetched = equipmentIndex.members.filter(
       (member) =>
@@ -1154,72 +1331,12 @@ export function createIngestionService(deps: IngestionServiceDeps): IngestionSer
       return runConnectionTest(() => fileSource.testEquipment(equipmentId));
     },
 
-    async inspectFile(sourceId, equipmentId, content) {
-      const source = (await ingestionSettings.listSources()).find(
-        (candidate) => candidate.sourceId === sourceId,
-      );
-      const profile = source === undefined ? undefined : profiles.get(source.profileId);
-      if (profile === undefined) {
-        throw new AppError('INTERNAL_ERROR', '取り込みの設定に誤りがあります。');
-      }
-      const base = {
-        formatLabel: profile.versionLabel,
-        size: Buffer.byteLength(content, 'utf8'),
-        itemCount: 0,
-        warnings: [] as string[],
-      };
-      const unreadable = (problem: string): SourceFileInspection => ({
-        ...base,
-        ok: false,
-        problems: [problem],
-      });
-      if (content.trim() === '') {
-        return unreadable('ファイルが空です');
-      }
-      let parsed;
-      try {
-        parsed = profile.parse(content);
-      } catch (error) {
-        if (error instanceof FormatError) {
-          return unreadable(
-            `ファイルの形式が、取り込みの仕様（${profile.versionLabel}）と異なります`,
-          );
-        }
-        throw error;
-      }
-      const observedAtMs =
-        parsed.record === undefined ? Number.NaN : Date.parse(parsed.record.observedAt);
-      if (Number.isNaN(observedAtMs)) {
-        return unreadable('計測日時が読み取れません');
-      }
-      const { observations } = toObservations(
-        profile,
-        'inspection',
-        content,
-        equipmentId,
-        await loadStatusCodes(),
-        clock.now(),
-        settings,
-      );
-      const warnings = observations.flatMap((observation) => {
-        const label = findItemDefinition(observation.itemKey)?.label ?? observation.itemKey;
-        if (observation.quality === 'MISSING') {
-          return [`${label}: 値がないため、取り込みでは「欠損」として扱われます`];
-        }
-        return isRejectedQuality(observation.quality)
-          ? [
-              `${label}: 値が範囲外・数値でない・未登録のコード値などのため、取り込みでは「不正」として扱われます`,
-            ]
-          : [];
-      });
-      return {
-        ...base,
-        ok: true,
-        observedAt: new Date(observedAtMs).toISOString(),
-        itemCount: observations.length,
-        problems: [],
-        warnings,
-      };
-    },
+    inspectFile: createFileInspector({
+      ingestionSettings,
+      profiles,
+      clock,
+      settings,
+      loadStatusCodes,
+    }),
   };
 }
