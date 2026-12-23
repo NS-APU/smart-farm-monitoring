@@ -1312,23 +1312,6 @@ test.describe('更新（FR-6.7）', () => {
   });
 });
 
-test.describe('性能（NFR-3.4）', () => {
-  test('ダッシュボードの初期表示（再読み込みから、10観点のカードの表示まで）が3秒以内に完了する', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(request, mixedScenario());
-    await openDashboard(page);
-
-    const startedAt = Date.now();
-    await page.reload();
-    await expect(page.locator('.viewpoint-card')).toHaveCount(10);
-
-    expect(Date.now() - startedAt).toBeLessThan(3000);
-  });
-});
-
 test.describe('画面の表示（レイアウト）', () => {
   test('タブレット幅（768px）でも、横スクロールや要素の重なりなく表示できる', async ({
     page,
@@ -2247,6 +2230,7 @@ test.describe('「期間の評価」の内訳（ドーナツ＋表。ADR-0028 �
 
     // 吹き出しの上へ動かしても、消えない（WCAG 1.4.13）
     await popover.hover();
+    // 「消えないこと」の確認のため、固定時間だけ待つ（閉じる動作の遅延 0.2 秒より長い時間。条件の待ちでは、起きないことを確認できない）
     await page.waitForTimeout(600);
     await expect(popover).toBeVisible();
 

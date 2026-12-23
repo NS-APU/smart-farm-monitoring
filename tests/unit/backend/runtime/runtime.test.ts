@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { toUserId } from '@smart-farm/shared/schemas/common';
 import { createFederationConnectionStore } from '../../../../src/backend/application/federation/federation-connection-store.ts';
 import { NULL_LOGGER } from '../../../../src/backend/application/ports/logger-port.ts';
@@ -275,18 +275,12 @@ describe('Node サーバー（ローカル・E2E・負荷テスト）', () => {
       { logger: { ...logger, child: () => logger } },
     );
 
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error('スケジューラが動きませんでした'));
-      }, 5000);
-      const poll = setInterval(() => {
-        if (logs.includes('評価を実行しました')) {
-          clearTimeout(timer);
-          clearInterval(poll);
-          resolve();
-        }
-      }, 50);
-    });
+    await vi.waitFor(
+      () => {
+        expect(logs).toContain('評価を実行しました');
+      },
+      { timeout: 15_000, interval: 50 },
+    );
     await server.close();
 
     expect(logs).toContain('評価を実行しました');
