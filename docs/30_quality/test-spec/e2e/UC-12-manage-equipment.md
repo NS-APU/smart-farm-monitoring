@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-005, RQ-019 / FR-2.1〜FR-2.6 / NFR-2.4
-- 関連する単体・結合テスト: `tests/unit/shared/shared.test.ts`、`tests/integration/application-services.test.ts`、`tests/unit/frontend/equipment-page.test.tsx`、`tests/integration/api.test.ts`、`tests/integration/ingestion.test.ts`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/shared.test.ts`、`tests/integration/application-services.test.ts`、`tests/unit/frontend/equipment-page.test.tsx`、`tests/integration/api.test.ts`、`tests/integration/ingestion.test.ts`、`tests/integration/management-equipment.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
