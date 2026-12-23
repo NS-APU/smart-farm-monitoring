@@ -28,6 +28,7 @@
 | U-apps-016 | CDK アプリの組み立て | 本番サイト: 独自ドメインを指定すると、本番用の名前の証明書（us-east-1）のスタックも作る |
 | U-apps-017 | CDK アプリの組み立て | 本番サイトは、デモ用の HTTP 配信の Lambda を作らない。開発サイトは、作る（実データを扱う環境に、合成データを入れない。ADR-0013） |
 | U-apps-018 | CDK アプリの組み立て | サイトの環境の指定が不正なら、エラーにする |
+| U-apps-019 | CDK アプリの組み立て | 評価環境のスタックは、環境ごとの bootstrap の識別子で合成する（証明書の us-east-1 のスタックも同じ） |
 
 ## `infra/test/bundle-lambda.test.ts`
 
@@ -69,6 +70,7 @@
 | U-config-014 | IaC の設定（環境変数） | スタックの名前: 開発サイトの既存の名前は、変えない。本番サイトは、別の名前（削除のコマンドが、*Evaluation* で選ぶため、Evaluation を含む） |
 | U-config-015 | IaC の設定（環境変数） | ドメイン名とホストゾーン名は、片方だけの指定を許さない |
 | U-config-016 | IaC の設定（環境変数） | 独自ドメインには、AWS の認証（アカウントの特定）が必要 |
+| U-config-017 | IaC の設定（環境変数） | bootstrap の識別子: 環境ごとに別。開発サイトは既定のまま。本番サイト用の bootstrap のコマンドは、同じ識別子を使う |
 
 ## `infra/test/data-stack.test.ts`
 
@@ -181,13 +183,14 @@
 | U-github-oidc-stack-001 | GitHub Actions の OIDC のスタック | GitHub の OIDC プロバイダーを作る（クライアント ID は sts.amazonaws.com） |
 | U-github-oidc-stack-002 | GitHub Actions の OIDC のスタック | ロールを引き受けられるのは、指定したリポジトリの Environment のジョブだけ |
 | U-github-oidc-stack-003 | GitHub Actions の OIDC のスタック | 主体（sub）の接頭辞を指定すると、不変の ID の形式（組織・リポジトリの ID を含む）を条件にできる |
-| U-github-oidc-stack-004 | GitHub Actions の OIDC のスタック | ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（既定の識別子） |
+| U-github-oidc-stack-004 | GitHub Actions の OIDC のスタック | ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（開発サイトのロールは、既定の識別子） |
 | U-github-oidc-stack-005 | GitHub Actions の OIDC のスタック | bootstrap の識別子を変えると、引き受け先のロール名も変わる |
 | U-github-oidc-stack-006 | GitHub Actions の OIDC のスタック | プロバイダーが、すでにあるときは、新しく作らず、その ARN を使う |
 | U-github-oidc-stack-007 | GitHub Actions の OIDC のスタック | ロールの ARN を出力する（GitHub のシークレットに設定する） |
 | U-github-oidc-stack-008 | GitHub Actions の OIDC のスタック | ロールは、開発サイトと本番サイトの 2 つ。本番のロールを引き受けられるのは、Environment「production」のジョブだけ |
 | U-github-oidc-stack-009 | GitHub Actions の OIDC のスタック | 開発サイトのロールは、production の Environment を許さず、本番サイトのロールは、development の Environment を許さない |
 | U-github-oidc-stack-010 | GitHub Actions の OIDC のスタック | 開発サイトの既存のロールは、置き換わらない（コンストラクトの ID・ロール名・出力の ID が、これまでと同じ） |
+| U-github-oidc-stack-011 | GitHub Actions の OIDC のスタック | 環境ごとに、引き受けられる bootstrap のロールの識別子が別（開発のロールは、本番の識別子のロールを引き受けられない） |
 
 ## `tests/unit/tooling/e2e-tooling.test.ts`
 

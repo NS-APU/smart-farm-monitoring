@@ -117,6 +117,8 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 | 削除（自前のファイルサーバーのスタック。置かれたファイルを失う。本番サイトは、スタックの削除の保護を外す。バケットは残る〔RETAIN〕。ADR-0027） | `pnpm --filter @smart-farm/infra run destroy:file-server` | あり |
 | 初回の bootstrap（東京） | `pnpm --filter @smart-farm/infra run bootstrap` | あり |
 | 初回の bootstrap（us-east-1。独自ドメインのときだけ） | `pnpm --filter @smart-farm/infra run bootstrap:certificate` | あり |
+| 初回の bootstrap（本番サイト用。識別子 `sfmprod`。東京。operations.md 9.10） | `pnpm --filter @smart-farm/infra run bootstrap:production` | あり |
+| 初回の bootstrap（本番サイト用。us-east-1。独自ドメインのときだけ） | `pnpm --filter @smart-farm/infra run bootstrap:production:certificate` | あり |
 | GitHub Actions 用のロールの作成・削除 | `pnpm --filter @smart-farm/infra run deploy:oidc` ・ `destroy:oidc` | あり |
 
 - **AWS に接続するコマンドは、ユーザーが実行する**（AGENTS.md 12 章。AI エージェントは、AWS への適用をしない）。実行の前に、**対象の AWS アカウントのプロファイルを指定**する（別のアカウントに作らないため。ほかの用途のプロファイルでは、実行しない）。PowerShell: `$env:AWS_PROFILE = '<プロファイル名>'`、Git Bash: `export AWS_PROFILE=<プロファイル名>`。確認: `aws sts get-caller-identity`（出力のアカウント ID は、チャット・Issue・PR に貼らない）
@@ -126,7 +128,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 ### 初回の設定（1 回だけ。ユーザーが手元から行う）
 
 1. **認証**: 上のとおり、`AWS_PROFILE` を指定し、`aws sts get-caller-identity` で、大学のアカウントであることを確認する
-2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）
+2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）。**この bootstrap は、開発サイト用**（識別子は既定の `hnb659fds`）。本番サイトは、別の識別子（`sfmprod`）・別のスタック名（`CDKToolkit-sfmprod`）で bootstrap する（`bootstrap:production`。[operations.md](../40_operations/operations.md) 9.10。開発サイトのジョブが、本番サイトのデプロイ用ロールを引き受けられないようにするため）
 3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
 4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
 5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
