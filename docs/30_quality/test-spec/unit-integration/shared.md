@@ -155,7 +155,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-entry-ranges-001 | データ入力のスライダーの範囲の目安 | 確認の前提: 手動入力できる数値の項目（満足度を除く）が、複数ある |
 | U-entry-ranges-002 | データ入力のスライダーの範囲の目安 | 〈…〉: 範囲の目安があり、保存できる範囲に収まる。整数の項目の目盛りは整数 |
 | U-entry-ranges-003 | データ入力のスライダーの範囲の目安 | 数値でない項目（ステータスコード・満足度）は、範囲の目安を持たない |
-| U-entry-ranges-004 | データ入力のスライダーの範囲の目安 | ステッパーの刻み（ロボット・環境センサーの 27 項目）が、定めた値である |
+| U-entry-ranges-004 | データ入力のスライダーの範囲の目安 | ステッパーの刻み（ロボット・環境センサーの項目）が、定めた値である |
 | U-entry-ranges-005 | データ入力のスライダーの範囲の目安 | 範囲（最小・最大）が、確認の記入で確定した値である（ロボットコスト・人件費は現状の範囲で確定。メンテナンス費・電気代は、単位を円／時間にそろえ、ロボットコストと同じ上限） |
 
 ## `tests/unit/shared/equipment-interval.test.ts`
@@ -304,7 +304,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-file-server-connection-014 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、有効 |
 | U-file-server-connection-015 | 接続設定 HTTP: 認証方式 | API キーのヘッダー名 〈…〉 は、無効 |
 | U-file-server-connection-016 | 接続設定 HTTP: 認証方式 | 認証情報の値（パスワード・トークン・API キー）は、接続設定に持てない（未知の項目は、除かれる） |
-| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（識別子・種別・FormatProfile だけ） |
+| U-file-server-connection-017 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 取り込み元の設定は、接続・接続設定の参照名を持たない（有効／無効だけ） |
 | U-file-server-connection-018 | 取り込み元の設定（共通の接続の廃止。ADR-0026） | 以前に保存された取り込み元の connection（〈…〉）・connectionRef・intervalMinutes は、読み込むときに無視する |
 | U-file-server-connection-021 | 接続先の表示（describeConnectionTarget） | HTTP: プロトコル・ホスト・ポートを組み立てる（パスは、設備ごとのため含めない）。既定のポートは省略する |
 | U-file-server-connection-022 | 接続先の表示（describeConnectionTarget） | 未設定（undefined）は、undefined（接続先を持たない） |
@@ -354,7 +354,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-help-dictionary-005 | 入力項目の説明（findItemHelp） | 説明のある項目は、すべて項目カタログにあり、手動入力で入力できる |
 | U-help-dictionary-006 | 入力項目の説明（findItemHelp） | 環境の項目・1 果実あたりの収穫時間は、意味と入力例を持つ。入力例は、保存できる範囲に収まる |
 | U-help-dictionary-007 | 入力項目の説明（findItemHelp） | ヒヤリハットの説明は、設計の定義（緊急停止を伴う出来事は、数えない）を使う |
-| U-help-dictionary-008 | 入力項目の説明（findItemHelp） | 故障回数の説明は、故障の定義（復旧の作業が必要になった出来事）と、軽微なエラーを数えないこと・1 件の数え方・用途（メンテナンス性の評価）を示す |
+| U-help-dictionary-008 | 入力項目の説明（findItemHelp） | 故障回数の説明は、故障の定義（復旧の作業が必要になった出来事）と、軽微なエラーを数えないことを示す |
 | U-help-dictionary-009 | 入力項目の説明（findItemHelp） | D-20（コスト 4 項目の単位）・D-21（復旧に要した時間）・D-22（操作性）の項目には、説明を付けない（故障回数は、故障の定義の説明がある） |
 | U-help-dictionary-010 | 入力項目の説明（findItemHelp） | D-26 の合計の項目（自動取り込みの 5 項目）は、値の意味（今日これまでの累計）と、自動取り込みの値がある期間の扱いを説明する |
 | U-help-dictionary-011 | 入力項目の説明（findItemHelp） | 満足度の項目・未定義の項目には、説明がない |
@@ -477,7 +477,7 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 
 | ID                 | テスト名                                                      | 検証内容（前提・操作・期待結果）                                                                                                            |
 | ------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-manual-entry-004 | 正しい値は null。不正な値は、項目名と値の説明を含む理由を返す | `operationStepCount` に 3 → null。-1 → 「操作ステップ数は0以上の整数で指定してください」。1.5 → null でない（理由の文字列は確認していない） |
+| U-manual-entry-004 | 正しい値は null。不正な値は、項目名と値の説明を含む理由を返す | `operationStepCount` に 3 → null。-1 → 「操作ステップ数は0以上の整数で指定してください。」。1.5 → null でない（理由の文字列は確認していない） |
 
 #### validateManualEntry（手動入力の検証）
 
@@ -485,10 +485,10 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | ------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | U-manual-entry-005 | 正しい入力は、エラーなし                                                                               | 正しい入力（既定の draft）。期待: 空配列                                                                                                                                                                                                                                                                                                               |
 | U-manual-entry-006 | 必須の項目（設備・カテゴリ・計測日時・項目の値）が空なら、それぞれのエラーを返す                       | 入力: equipmentId = 空白 1 文字（' '）、category = ''、observedAt = ''、items = {}。期待: エラーの項目名をソートすると `['category', 'equipmentId', 'items', 'observedAt']`（空・欠損の同値クラス）                                                                                                                                                    |
-| U-manual-entry-008 | 計測日時: 形式が不正ならエラー。未来は許容（5分）を超えるとエラーで、許容の範囲内なら有効              | observedAt = 'invalid' → `{observedAt, '計測日時の形式が正しくありません'}`。observedAt = NOW + 5 分ちょうど（`FUTURE_TOLERANCE_MINUTES` 分）→ エラーなし（空配列。境界の有効）。NOW + 5 分 + 1 ミリ秒 → `{observedAt, '計測日時に未来の日時は指定できません'}`（境界の無効）                                                                          |
-| U-manual-entry-009 | 項目: カテゴリに含まれない項目・存在しない項目は、エラー。カテゴリが不明な場合は、項目を指定できない旨 | カテゴリ FAILURE に items = {operationStepCount: 1}（他カテゴリの項目）→ `{items.operationStepCount, 'この項目は「故障情報」に含まれません'}` を含む。items = {noSuchItem: 1}（カタログにない項目）→ エラーの項目名がちょうど `['items.noSuchItem']`。category = ''、items = {failureCount: 1} → `{items.failureCount, '項目を指定できません'}` を含む |
+| U-manual-entry-008 | 計測日時: 形式が不正ならエラー。未来は許容（5分）を超えるとエラーで、許容の範囲内なら有効              | observedAt = 'invalid' → `{observedAt, '計測日時の形式が正しくありません。'}`。observedAt = NOW + 5 分ちょうど（`FUTURE_TOLERANCE_MINUTES` 分）→ エラーなし（空配列。境界の有効）。NOW + 5 分 + 1 ミリ秒 → `{observedAt, '計測日時に未来の日時は指定できません。'}`（境界の無効）                                                                          |
+| U-manual-entry-009 | 項目: カテゴリに含まれない項目・存在しない項目は、エラー。カテゴリが不明な場合は、項目を指定できない旨 | カテゴリ FAILURE に items = {operationStepCount: 1}（他カテゴリの項目）→ `{items.operationStepCount, 'この項目は「故障情報」に含まれません。'}` を含む。items = {noSuchItem: 1}（カタログにない項目）→ エラーの項目名がちょうど `['items.noSuchItem']`。category = ''、items = {failureCount: 1} → `{items.failureCount, '項目を指定できません。'}` を含む |
 | U-manual-entry-010 | 項目の値が、型・範囲に合わなければ、項目ごとにエラー                                                   | failureCount = -1 → エラーの項目名がちょうど `['items.failureCount']`。failureCount = 'abc'（文字列）→ エラーが 1 件                                                                                                                                                                                                                                   |
-| U-manual-entry-011 | 備考: 上限の文字数まで有効。超えるとエラー                                                             | 備考が「あ」×2000 文字（`MAX_NOTE_LENGTH`）→ エラーなし（境界の有効）。「あ」×2001 文字 → `{note, '備考は2000文字以内で入力してください'}` を含む（境界の無効）                                                                                                                                                                                        |
+| U-manual-entry-011 | 備考: 上限の文字数まで有効。超えるとエラー                                                             | 備考が「あ」×2000 文字（`MAX_NOTE_LENGTH`）→ エラーなし（境界の有効）。「あ」×2001 文字 → `{note, '備考は2000文字以内で入力してください。'}` を含む（境界の無効）                                                                                                                                                                                        |
 
 ### 詳細を持たないテスト
 
@@ -518,7 +518,7 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-manual-entry-031 | validateManualEntry（手動入力の検証） > 満足度（D-18: 9観点すべてが必須） | 満足度以外のカテゴリには、全項目の必須を課さない |
 | U-manual-entry-032 | 対象の設備の種別ごとの、手動入力のカテゴリ | ハウスは満足度情報だけ、環境センサーは環境情報だけ、ロボットは、環境情報・満足度情報以外（手動入力のカテゴリの順） |
 | U-manual-entry-033 | 対象の設備の種別ごとの、手動入力のカテゴリ | 手動入力のカテゴリは、どれも、いずれかの種別で選べる。1 つのカテゴリは、1 つの種別だけ |
-| U-manual-entry-034 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 成功回数が試行回数以下（同じ値・0 を含む）なら、エラーなし |
+| U-manual-entry-034 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 成功回数が試行回数以下なら、エラーなし（同じ値も可） |
 | U-manual-entry-035 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 成功回数が試行回数より大きければ、収穫成功回数の欄にエラーを返す |
 | U-manual-entry-036 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 片方だけの入力は、比べない |
 | U-manual-entry-037 | validateManualEntry（手動入力の検証） > 項目間の制約: 収穫成功回数は、収穫試行回数以下 | 収穫数など、他の項目とは比べない |
@@ -624,7 +624,7 @@ Web Push の購読の宛先（PushEndpointSchema）の単体テスト。 宛先�
 ### 概要
 
 - Vitest の `node` プロジェクト。フロントエンドとバックエンドで共有する定義・スキーマ・検証の単体テスト。スタブ・時計は使わない。インポートは `@smart-farm/shared/...`。
-- 共通の準備: 判断基準の検証の describe は、正しい入力 `valid`（指標 `a`、種別 UPPER、閾値 cautionFrom 5・errorFrom 10、条件名「条件」）を共有。設備のスキーマの describe は、基本の入力 `base`（equipmentId `ROBOT-1`、名称「ロボット」、isDeleted false、createdAt 2026-10-01T00:00:00Z）を共有。
+- 共通の準備: 判断基準の検証の describe は、正しい入力 `valid`（指標 `mttrHours`、種別 UPPER、閾値 cautionFrom 5・errorFrom 10、条件名「条件」）を共有。設備のスキーマの describe は、基本の入力 `base`（equipmentId `ROBOT-1`、名称「ロボット」、isDeleted false、createdAt 2026-10-01T00:00:00Z）を共有。
 
 ### 関連する UC
 
@@ -663,6 +663,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-shared-015 | temperatureCelsius に NaN を入力すると、有効かどうかは false | temperatureCelsius                 | `Number.NaN`     | false              | 無効（非数）                |
 | U-shared-016 | temperatureCelsius に 20 を入力すると、有効かどうかは false  | temperatureCelsius                 | `'20'`（文字列） | false              | 無効（型が違う）            |
 | U-shared-017 | statusCode に RUNNING を入力すると、有効かどうかは true      | statusCode                         | `'RUNNING'`      | true               | 有効（文字列）              |
+| U-shared-018 | statusCode に  を入力すると、有効かどうかは false | statusCode | `''`（空文字列） | false | 無効（空） |
 | U-shared-019 | statusCode に 1 を入力すると、有効かどうかは false           | statusCode                         | 1（数値）        | false              | 無効（型が違う）            |
 | U-shared-020 | satisfaction.safety に 5 を入力すると、有効かどうかは true   | satisfaction.safety（1〜5 の整数） | 5                | true               | 境界（上限。有効）          |
 | U-shared-021 | satisfaction.safety に 0 を入力すると、有効かどうかは false  | satisfaction.safety                | 0                | false              | 境界（下限の 1 つ下。無効） |
@@ -718,7 +719,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-shared-045 | ロボット・センサーは親のハウスが必須で、ハウスは親を持てない   | `EquipmentSchema.safeParse`: ROBOT で facilityId なし → 失敗。ROBOT で facilityId `HOUSE-1` → 成功。FACILITY で facilityId なし → 成功。FACILITY で facilityId `HOUSE-1` → 失敗（センサーのケースは確認していない） |
 | U-shared-046 | 名称は必須で、前後の空白は除く                                 | FACILITY の名称が空白のみ（' '）→ `safeParse` が失敗。名称「 ハウス 」を `parse` すると、名称が「ハウス」                                                                                                           |
 | U-shared-047 | 識別子は、英数字・ハイフン・アンダースコアのみで、先頭は英数字 | `toEquipmentId('HOUSE_01-a')` がそのまま返る。`toEquipmentId('-bad')`（先頭がハイフン）が例外。`toEquipmentId('日本語')` が例外。`toUserId('')` が例外                                                              |
-| U-shared-048 | 観測値の一意キーは、設備・項目・計測日時・取得元から作る       | `observationKey({equipmentId: ROBOT-1, itemKey: harvestCount, observedAt: 2026-10-09T01:00:00.000Z, source: MANUAL})` が `ROBOT-1#harvestCount6-10-09T01:00:00.000Z#MANUAL`                                     |
+| U-shared-048 | 観測値の一意キーは、設備・項目・計測日時・取得元から作る       | `observationKey({equipmentId: ROBOT-1, itemKey: harvestCount, observedAt: 2026-10-09T01:00:00.000Z, source: MANUAL})` が `ROBOT-1#harvestCount#2026-10-09T01:00:00.000Z#MANUAL`                                     |
 
 #### エラー型とページ分割
 
@@ -831,7 +832,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | ID | グループ | テスト名 |
 | --- | --- | --- |
 | U-tolerant-response-enum-001 | tolerantEnum | 既知の値は、そのまま読む。UNKNOWN も受け入れる |
-| U-tolerant-response-enum-002 | tolerantEnum | 〈未知の文字列・数値・null・未指定〉は、UNKNOWN として読む |
+| U-tolerant-response-enum-002 | tolerantEnum | 〈…〉 は、UNKNOWN として読む |
 | U-tolerant-response-enum-003 | tolerantEnum | nullable と組み合わせると、null は null のまま、未知の値は UNKNOWN |
 | U-tolerant-response-enum-004 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 取り込みのログ: 結果と、ハウスごとの内訳の結果が未知でも、解析でき、UNKNOWN になる。既知の値は保つ |
 | U-tolerant-response-enum-005 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | ハウス別の取り込みの記録: 結果が未知でも、解析でき、UNKNOWN になる |
