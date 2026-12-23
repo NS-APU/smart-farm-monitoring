@@ -206,4 +206,17 @@ describe('generateAutoObservations: 累積の項目（D-26）', () => {
       true,
     );
   });
+
+  it('間隔が 0 以下・数値でないときは、無限ループにせず、入力不正にする', () => {
+    for (const intervalMinutes of [0, -15, Number.NaN]) {
+      expect(() =>
+        generateAutoObservations({
+          ...options,
+          intervalMinutes,
+          from: new Date('2026-10-09T01:00:00.000Z'),
+          to: new Date('2026-10-09T03:00:00.000Z'),
+        }),
+      ).toThrow(AppError);
+    }
+  });
 });
