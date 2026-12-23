@@ -1322,6 +1322,28 @@ UC-12（根拠: describe 名が「設備管理（UC-12。SC-10）」。docs/10_d
 | U-federation-settings-015 | 連携先の設定: 編集中にサーバーの値が変わったとき | 編集中なら、入力を消さず、「最新の内容を読み込む」を示す。選ぶと、最新の値に入れ替わる |
 | U-federation-settings-016 | 連携先の設定: 編集中にサーバーの値が変わったとき | 編集していなければ、通知なしで、最新の値に入れ替わる |
 
+## `tests/unit/frontend/focus-trap.test.ts`
+
+### 概要
+
+Tab の循環（フォーカストラップ。`lib/focus-trap.ts`）の共通処理の単体テスト。ダイアログ・引き出しの 4 か所が共有する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-focus-trap-001 | フォーカスを受けられる要素（FOCUSABLE_SELECTOR・focusableIn） | 無効なボタン・tabindex="-1" は含まず、summary・tabindex="0"・リンク・入力欄は含む |
+| U-focus-trap-002 | Tab の循環（cycleFocusOnTab） | 末尾で Tab を押すと、先頭へ移る |
+| U-focus-trap-003 | Tab の循環（cycleFocusOnTab） | 先頭で Shift+Tab を押すと、末尾へ移る |
+| U-focus-trap-004 | Tab の循環（cycleFocusOnTab） | 途中では、何もしない（ブラウザの移動に任せる） |
+| U-focus-trap-005 | Tab の循環（cycleFocusOnTab） | Tab 以外のキーでは、何もしない |
+| U-focus-trap-006 | Tab の循環（cycleFocusOnTab） | コンテナがない（null）ときは、何もしない |
+| U-focus-trap-007 | Tab の循環（cycleFocusOnTab） | フォーカスを受けられる要素が 0 個なら、何もしない（outsideToFirst でも） |
+| U-focus-trap-008 | Tab の循環（cycleFocusOnTab） | フォーカスがコンテナの外にあるとき: outsideToFirst が真なら先頭へ移し、偽（既定）なら何もしない |
+| U-focus-trap-009 | Tab の循環（cycleFocusOnTab） | 要素が 1 個のときは、Tab も Shift+Tab も、その要素に留まる |
+
 ## `tests/unit/frontend/glossary-wording.test.ts`
 
 ### 概要
@@ -2810,6 +2832,40 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-ui-refinements-003 | 推移のグラフの数値の表 | 値の表は、示さない（グラフの点を選ぶと値を読める） |
 | U-ui-refinements-004 | サービスワーカーの準備の待ち時間 | 準備が完了しない（ready が保留のまま）場合は、時間の上限で、エラーにする（画面が止まらない） |
 
+## `tests/unit/frontend/use-count-announcement.test.tsx`
+
+### 概要
+
+未読が増えたときだけ知らせる文言のフック（useCountAnnouncement）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-count-announcement-001 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 最初の件数・0 件・件数が分からない間は、知らせない |
+| U-use-count-announcement-002 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 前回より増えたときだけ、増えた後の件数で知らせる。減ったときは、空にする |
+| U-use-count-announcement-003 | 未読が増えたときの読み上げ文言（useCountAnnouncement） | 件数が分からない間は直前の件数を保ち、復帰したとき増えていれば知らせる |
+
+## `tests/unit/frontend/use-page-title.test.tsx`
+
+### 概要
+
+画面のタイトルを本文の見出し（h1）に合わせるフック（usePageTitle）の単体テスト。見出しに関係する変化だけを読み直し、同じタイトルは書き込まない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-page-title-001 | 画面のタイトル（usePageTitle） | 見出しがなければアプリ名。見出しが読み込み後に現れたら、そのタイトルにする |
+| U-use-page-title-002 | 画面のタイトル（usePageTitle） | 見出しの文字が変わったら追従する。状態のバッジ（子要素）の文字は含めない |
+| U-use-page-title-003 | 画面のタイトル（usePageTitle） | 読み取った結果が現在のタイトルと同じなら、document.title に書かない |
+| U-use-page-title-004 | 画面のタイトル（usePageTitle） | 見出しと無関係な変化（表の更新など）では、見出しを読み直さない |
+| U-use-page-title-005 | 画面のタイトル（usePageTitle） | アンマウントすると、監視をやめる（その後の変化でタイトルを変えない） |
+
 ## `tests/unit/frontend/use-query-params.test.tsx`
 
 ### 概要
@@ -2839,6 +2895,22 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | --- | --- | --- |
 | U-use-submit-001 | 実行の重なり（useSubmit） | 実行中に run をもう一度呼んでも、2 件目の操作は実行せず、失敗（ok: false）を返す。1 件目が終わるまで busy は true のまま |
 | U-use-submit-002 | 実行の重なり（useSubmit） | 無視された呼び出しの失敗は、エラー表示に出ない。終わった後の run は、また実行できる |
+
+## `tests/unit/frontend/use-unread-count.test.tsx`
+
+### 概要
+
+未読の通知の件数のフック（useUnreadCount）の単体テスト。取得と、合図（`notifyUnreadChanged`）による読み直し。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-unread-count-001 | 未読の件数（useUnreadCount） | 取得できるまでは undefined（0 件とは区別）、取得後は件数を返す |
+| U-use-unread-count-002 | 未読の件数（useUnreadCount） | 0 件は、0 として返す |
+| U-use-unread-count-003 | 未読の件数（useUnreadCount） | 合図（notifyUnreadChanged）で、定期の更新を待たずに読み直す。アンマウント後は読み直さない |
 
 ## `tests/unit/frontend/user-label.test.ts`
 

@@ -11,16 +11,17 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '@smart-farm/shared/constants/permissions';
-import { getUnreadCount } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useNarrowViewport } from '../hooks/use-narrow-viewport.ts';
-import { usePolling } from '../hooks/use-polling.ts';
+import { useCountAnnouncement } from '../hooks/use-count-announcement.ts';
+import { usePageTitle } from '../hooks/use-page-title.ts';
+import { useUnreadCount } from '../hooks/use-unread-count.ts';
+import { cycleFocusOnTab, focusableIn } from '../lib/focus-trap.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link, useLocation } from '../router/router.tsx';
 import { AppStateProvider } from './app-state.tsx';
 import { Icon, type IconName } from './icon.tsx';
-import { subscribeUnreadChanged } from './unread-events.ts';
 import { UserMenu } from './user-menu.tsx';
 
 interface NavItem {
@@ -80,25 +81,9 @@ const UNREAD_BADGE_MAX = 99;
 
 /** 通知のアイコン（ヘッダー）。未読の件数のバッジを重ね、押すと通知の一覧を開く。通知の画面にいる間は、現在の画面を示す。 */
 function NotificationLink(): ReactNode {
-  const { api } = useAuth();
   const { pathname } = useLocation();
-  const fetchUnread = useCallback((signal: AbortSignal) => getUnreadCount(api, signal), [api]);
-  const { data, reload } = usePolling(fetchUnread);
-  // 通知を既読にした直後は、約10秒の更新を待たずに、件数を読み直す
-  useEffect(() => subscribeUnreadChanged(reload), [reload]);
-  // 件数が分からない間（読み込み前・取得の失敗が続いたあと）は undefined。0 件（未読なし）とは区別する
-  const count: number | undefined = data?.unreadCount;
-  // 未読が増えたことを、画面を見ていない利用者（スクリーンリーダー）にも知らせる（V-182）。減った・変わらないときは、知らせない。
-  // 件数が分からない間は、知らせず、直前の件数を保つ（復帰したときに、増えていれば知らせる）
-  const previousCount = useRef(count ?? 0);
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    const increased = count !== undefined && count > previousCount.current;
-    setAnnouncement(increased ? MESSAGES.common.newNotifications(count) : '');
-    if (count !== undefined) {
-      previousCount.current = count;
-    }
-  }, [count]);
+  const { count } = useUnreadCount();
+  const announcement = useCountAnnouncement(count);
   return (
     <>
       <Link
@@ -205,40 +190,6 @@ function NavMenu(props: { readonly rail: boolean }): ReactNode {
   );
 }
 
-/**
- * 画面のタイトル（ブラウザのタブ・履歴・スクリーンリーダー）を、本文の見出し（h1）に合わせる（V-154）。
- * 見出しは、データの読み込み後に変わる画面（観点の名称など）があるため、本文の変化を監視する。
- */
-function usePageTitle(): void {
-  const { pathname } = useLocation();
-  useEffect(() => {
-    const main = document.getElementById('main');
-    if (main === null) {
-      return undefined;
-    }
-    const update = (): void => {
-      const heading = main.querySelector('h1');
-      // 見出しの直下の文字（状態のバッジなどの子要素の文字は含めない）
-      const text = Array.from(heading?.childNodes ?? [])
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent ?? '')
-        .join('')
-        .trim();
-      const title = text === '' ? (heading?.textContent ?? '').trim() : text;
-      document.title = title === '' ? MESSAGES.appName : `${title} - ${MESSAGES.appName}`;
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(main, { childList: true, subtree: true, characterData: true });
-    return () => {
-      observer.disconnect();
-    };
-  }, [pathname]);
-}
-
-/** フォーカスを受けられる要素（引き出しの中で、Tab の移動を閉じ込める範囲を決める）。 */
-const FOCUSABLE = 'a[href], button:not([disabled]), summary, select:not([disabled])';
-
 function AppShell(props: { readonly children: ReactNode }): ReactNode {
   const { pathname } = useLocation();
   const narrow = useNarrowViewport();
@@ -258,7 +209,9 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
       return undefined;
     }
     const sidebar = sidebarRef.current;
-    sidebar?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    if (sidebar !== null) {
+      focusableIn(sidebar).at(0)?.focus();
+    }
     document.body.classList.add('menu-open');
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -267,19 +220,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
         toggleRef.current?.focus();
         return;
       }
-      if (event.key !== 'Tab' || sidebar === null) {
-        return;
-      }
-      const items = Array.from(sidebar.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = items.at(0);
-      const last = items.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
+      cycleFocusOnTab(event, sidebar);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
