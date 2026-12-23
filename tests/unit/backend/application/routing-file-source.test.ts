@@ -16,6 +16,7 @@ import {
   type HttpFileClient,
 } from '../../../../src/backend/application/ingestion/routing-file-source.ts';
 import {
+  createFileSourceRunScope,
   FileSourceFailure,
   FileSourceUnavailableError,
   type FileListFailure,
@@ -1068,5 +1069,96 @@ describe('中止の信号と、認証情報の取得の時間制限', () => {
     await expect(
       port.testEquipment('ROBOT-01', { signal: controller.signal }),
     ).rejects.toBeInstanceOf(OperationTimeoutError);
+  });
+});
+
+describe('1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減）', () => {
+  const NO_AUTH = { ...HTTP_CONNECTION, authMethod: 'NONE' } as const;
+
+  function countingPort(options: { failFirstEquipmentRead?: boolean } = {}) {
+    const reads = { sources: 0, equipment: 0, connections: 0 };
+    let equipmentCalls = 0;
+    const items = [
+      robot('ROBOT-01', '/data/robot-01.json'),
+      robot('ROBOT-02', '/data/robot-02.json'),
+    ];
+    const port = createRoutingFileSource({
+      ingestionSettings: {
+        listSources: () => {
+          reads.sources += 1;
+          return Promise.resolve([source('robot')]);
+        },
+      },
+      equipmentConnections: {
+        list: () => {
+          reads.connections += 1;
+          return Promise.resolve(
+            new Map([
+              ['ROBOT-01', NO_AUTH],
+              ['ROBOT-02', NO_AUTH],
+            ]),
+          );
+        },
+      },
+      equipment: {
+        list: () => {
+          reads.equipment += 1;
+          equipmentCalls += 1;
+          return options.failFirstEquipmentRead === true && equipmentCalls === 1
+            ? Promise.reject(new Error('read failed'))
+            : Promise.resolve(items);
+        },
+      },
+      secrets: createMemorySecretPort(),
+      maxFileBytes: 1000,
+      http: {
+        probe: () => Promise.resolve(),
+        stat: () => Promise.resolve({}),
+        read: () => Promise.resolve('x'),
+      },
+    });
+    return { port, reads };
+  }
+
+  it('同じ範囲の、一覧と取得（ファイルごと）は、設定・設備・接続を 1 回ずつだけ読む', async () => {
+    const { port, reads } = countingPort();
+    const scope = createFileSourceRunScope();
+
+    const files = await port.listFiles('robot', { scope });
+    for (const file of files) {
+      await port.readFile('robot', file.fileId, { scope });
+    }
+
+    expect(files).toHaveLength(2);
+    expect(reads).toEqual({ sources: 1, equipment: 1, connections: 1 });
+  });
+
+  it('範囲を指定しなければ、これまでどおり、呼び出しごとに読む', async () => {
+    const { port, reads } = countingPort();
+
+    await port.listFiles('robot');
+    await port.readFile('robot', '/data/robot-01.json');
+
+    expect(reads).toEqual({ sources: 2, equipment: 2, connections: 2 });
+  });
+
+  it('範囲をまたいでは保たない（次の実行は、読み直す。設定の変更が、次の実行で反映される）', async () => {
+    const { port, reads } = countingPort();
+
+    await port.listFiles('robot', { scope: createFileSourceRunScope() });
+    await port.listFiles('robot', { scope: createFileSourceRunScope() });
+
+    expect(reads).toEqual({ sources: 2, equipment: 2, connections: 2 });
+  });
+
+  it('読み取りに失敗した結果は保たない（同じ範囲の次の呼び出しは、読み直す）', async () => {
+    const { port, reads } = countingPort({ failFirstEquipmentRead: true });
+    const scope = createFileSourceRunScope();
+
+    await expect(port.listFiles('robot', { scope })).rejects.toThrow('read failed');
+    const files = await port.listFiles('robot', { scope });
+
+    expect(files).toHaveLength(2);
+    expect(reads.equipment).toBe(2);
   });
 });

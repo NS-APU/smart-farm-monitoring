@@ -749,7 +749,10 @@ describe('ファイルの大きさの上限（V-057）', () => {
 
     expect(summary).toMatchObject({ result: 'PARTIAL', filesProcessed: 2 });
     expect(readFile).toHaveBeenCalledTimes(1);
-    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json', { signal: expect.any(AbortSignal) });
+    expect(readFile).toHaveBeenCalledWith('robot', 'ok.json', {
+      signal: expect.any(AbortSignal),
+      scope: expect.anything(),
+    });
     const input = notifyIngestionFailure.mock.calls[0]?.[0] as { reason: string };
     expect(input.reason).toBe('ファイルが大きすぎるため、読み込めませんでした');
   });
