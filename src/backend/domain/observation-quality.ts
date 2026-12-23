@@ -1,7 +1,7 @@
 /**
  * 取り込んだ値の品質の判定（FR-1.6。純粋関数）。
  * 欠損・不正・遅延を区別して扱う。扱いの定義は未確定（FR-1.6 の TODO）のため、暫定の規則（ADR-0016 の D-10・D-13、evaluation.md 4 章）:
- * - 項目がカタログにない、型・範囲が合わない、ステータスコードが未定義、計測日時が未来（許容を超える） → INVALID（不正）
+ * - 項目がカタログにない、型・範囲が合わない、ステータスコードが未定義、計測日時が不正（日時として読めない）、計測日時が未来（許容を超える） → INVALID（不正）
  *   （カタログにない項目は、取り込みの側で、判定の前に、保存せず、棄却数に数える。ここの判定は、念のためのもの）
  * - 値がない（null）→ MISSING（欠損）
  * - 受信が計測より一定時間以上遅れた → LATE（遅延）。値は評価に使う
@@ -56,6 +56,9 @@ export function classifyValue(
   const item = findItemDefinition(itemKey);
   if (item === undefined) {
     return { quality: 'INVALID', reason: `未定義の項目です: ${itemKey}` };
+  }
+  if (Number.isNaN(context.observedAt.getTime())) {
+    return { quality: 'INVALID', reason: '計測日時が不正です' };
   }
   const lagMinutes = (context.receivedAt.getTime() - context.observedAt.getTime()) / MS_PER_MINUTE;
   if (lagMinutes < -context.futureToleranceMinutes) {
