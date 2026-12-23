@@ -75,12 +75,17 @@ export function buildDynamoStorage(
   clock: ClockPort,
   loginFailurePolicy: LoginFailurePolicy,
   originVerifySecret: string | undefined,
+  logger?: Logger,
 ): Storage {
   const options = dynamoClientOptions(dynamodb);
   const tables = { observations: dynamodb.observationsTable, main: dynamodb.mainTable };
   const client = createDocumentClient(options);
   return {
-    repositories: createDynamoRepositories({ client, tables }),
+    repositories: createDynamoRepositories({
+      client,
+      tables,
+      ...(logger === undefined ? {} : { logger }),
+    }),
     loginThrottle: createLoginThrottle(
       { client, tables },
       clock,
