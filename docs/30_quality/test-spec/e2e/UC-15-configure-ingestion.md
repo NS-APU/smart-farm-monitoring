@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / RQ-001, RQ-002 / FR-1.3〜FR-1.5、FR-1.7 / NFR-5.4
-- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/ingestion-page.test.tsx`、`tests/integration/ingestion.test.ts`、`tests/integration/management-api.test.ts`
+- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/ingestion-page.test.tsx`、`tests/integration/ingestion.test.ts`、`tests/integration/management-ingestion-settings.test.ts`
 
 ## 対応するテストファイル
 
