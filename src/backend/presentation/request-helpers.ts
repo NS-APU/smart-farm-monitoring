@@ -3,7 +3,12 @@
 import type { Context } from 'hono';
 import { VIEWPOINT_IDS, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import { AppError } from '@smart-farm/shared/errors';
-import type { EquipmentId, UserId } from '@smart-farm/shared/schemas/common';
+import {
+  NotificationIdSchema,
+  type EquipmentId,
+  type NotificationId,
+  type UserId,
+} from '@smart-farm/shared/schemas/common';
 import {
   canViewEquipment,
   filterEquipmentTree,
@@ -11,6 +16,28 @@ import {
 } from '../application/access/facility-scope.ts';
 import { EQUIPMENT_NOT_FOUND_MESSAGE } from '../application/equipment/require-active-equipment.ts';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
+import { clientAddressOf } from './client-address.ts';
+import { parseInput } from './request-parsing.ts';
+
+/**
+ * ログインの試行回数の制限に使う、接続元のキー。
+ * 接続元を取得できない環境では、ユーザー ID 単位で数える（1 人の失敗が、全員のログインを止めない）。
+ */
+export function clientKeyOf(
+  c: Context<AppEnv>,
+  deps: Pick<ApiDeps, 'trustedProxyHops' | 'clientIpHeader'>,
+  fallbackUserId: string,
+): string {
+  return (
+    clientAddressOf(c, deps.trustedProxyHops, deps.clientIpHeader) ??
+    `user-without-address:${fallbackUserId}`
+  );
+}
+
+/** パスの通知 ID。不正な値は VALIDATION_ERROR（400）。 */
+export function notificationIdOf(c: Context<AppEnv>): NotificationId {
+  return parseInput(NotificationIdSchema, c.req.param('notificationId'));
+}
 
 /** 操作者（ログイン中の利用者）。認証は、ルートの宣言（route-table.ts）に従って済んでいる。 */
 export function actorOf(c: Context<AppEnv>): UserId {
