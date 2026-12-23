@@ -1031,9 +1031,13 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     request,
   }) => {
     await prepareApp(request);
+    // サーバーの時計は固定のため、改名の間に時計を進める（同じ時刻だと、どちらが最新の記録か決まらず、名称が揺れる）
     await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットA' });
+    await advanceMinutes(request, 1);
     await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットB' });
+    await advanceMinutes(request, 1);
     await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（A）', category: 'NORMAL' });
+    await advanceMinutes(request, 1);
     await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（B）', category: 'NORMAL' });
 
     await openHistory(page, `?targetType=equipment&targetId=${ROBOT_ID}`);
