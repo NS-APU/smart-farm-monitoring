@@ -548,6 +548,23 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-job-time-budget-006 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | 既定の取り込み元のすべてが、一覧の取得で、最悪の時間（上限 × 試行回数 + 再試行の待ち）を使っても、期限（タイムアウト - 余裕）に収まる |
 | U-job-time-budget-007 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | ファイルの読み取り（1 回の上限 30 秒）まで含めると、取り込み元の数・ファイルの数しだいで、タイムアウトを超えうる。その場合は、期限が救う（余裕は、タイムアウトより十分短い） |
 
+## `tests/unit/backend/application/scheduler-when-idle.test.ts`
+
+### 概要
+
+スケジューラの `whenIdle`（進行中の `tick` の完了を、上限つきで待つ）の単体テスト。ローカルのサーバーの停止処理が、実行中のジョブを待ってからデータを書き出すために使う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-scheduler-when-idle-001 | スケジューラの whenIdle | 進行中の tick がなければ、すぐ true を返す |
+| U-scheduler-when-idle-002 | スケジューラの whenIdle | 進行中の tick が上限内に完了したら、完了を待って true を返す |
+| U-scheduler-when-idle-003 | スケジューラの whenIdle | 進行中の tick が上限を超えても完了しなければ、false を返す |
+| U-scheduler-when-idle-004 | スケジューラの whenIdle | 待っても、stop と tick の動作は変わらない（停止後も tick を呼べる） |
+
 ## `tests/unit/backend/application/notification-delivery-bounds.test.ts`
 
 ### 概要
