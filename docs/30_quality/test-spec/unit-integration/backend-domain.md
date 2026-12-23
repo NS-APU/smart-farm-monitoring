@@ -99,7 +99,7 @@
 - `src/backend/domain/evaluation/scope-evaluator.ts`（`evaluateScope`・`SHORT_HORIZON_HOURS`。評価の単位の全観点・全期間の評価の下書きを作る）、`src/backend/domain/evaluation/viewpoints/registry.ts`（`getViewpointDefinition`）
 - `src/backend/domain/notification-rules.ts`（通知すべき状態の変化の判定、重複抑制のキー・期間、通知メッセージの組み立て）
 - `src/backend/domain/observation-quality.ts`（`classifyValue`・`DEFAULT_LATE_AFTER_MINUTES`。取り込んだ値の品質 VALID・MISSING・INVALID・LATE の判定）
-- 補助: `src/shared/schemas/criteria.ts`（`CriterionSchema`。閾値の大小関係の検証）、`tests/support/builders.ts`（`observation`・`observations`・`statusCodeMap`）
+- 補助: `src/shared/schemas/criteria.ts`（`CriterionSchema`。閾値の大小関係の検証）、`src/shared/constants/limits.ts`（`FUTURE_TOLERANCE_MINUTES`）、`tests/support/builders.ts`（`observation`・`observations`・`statusCodeMap`）
 
 ### 概要
 
@@ -201,6 +201,10 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-073 | 取り込んだ値の品質の判定 | 未来の許容は、設定値で変えられる（既定 5 分。ちょうどは許容。D-13） |
 | U-domain-rules-074 | 通知の規則 | 判断基準の変更による変化の通知は、評価の種類のあとに「判断基準の変更による」を示す（「古いデータ」と併せても示す）。通常の変化には示さない |
 | U-domain-rules-075 | 抑制の期間の開始時刻は、いまから期間を引いた時刻で、ちょうど同じ時刻の通知は期間の外になる | 現在時刻 `2026-10-09T03:00:00Z`、期間 60 分。`suppressionWindowStart` が `02:00:00.000Z`。その時刻の通知は `isWithinSuppression` が false、1 ミリ秒新しい通知は true |
+| U-domain-rules-076 | 取り込んだ値の品質の判定 | 計測日時が不正（日時として読めない）なら、有効な値でも不正にする（理由は「計測日時が不正です」） |
+| U-domain-rules-077 | 取り込んだ値の品質の判定 | 計測日時が不正なら、値がなくても、欠損ではなく不正にする |
+| U-domain-rules-078 | 取り込んだ値の品質の判定 | カタログにない項目は、計測日時が不正でも、項目の理由（未定義の項目です）を返す（判定の優先順位） |
+| U-domain-rules-079 | 取り込んだ値の品質の判定 | 未来の許容の既定は、取り込み（`DEFAULT_FUTURE_TOLERANCE_MINUTES`）と手動入力（`FUTURE_TOLERANCE_MINUTES`）で同じ値（定義は 1 か所） |
 
 ## `tests/unit/backend/domain/federation-payload.test.ts`
 
