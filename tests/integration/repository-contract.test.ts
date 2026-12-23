@@ -15,7 +15,11 @@ import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
 import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
-import type { Repositories } from '../../src/backend/application/ports/repositories.ts';
+import type { FederationItem } from '@smart-farm/shared/schemas/ingestion';
+import {
+  ManualEntryKeyConflictError,
+  type Repositories,
+} from '../../src/backend/application/ports/repositories.ts';
 import { createLocalRepositories } from '../../src/backend/infrastructure/local/local-repositories.ts';
 import {
   equipmentSet,
@@ -2715,6 +2719,138 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       await expect(
         repositories.manualEntries.list({}, { limit: 2, cursor: 'bad' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    describe('入力・観測値・連携キューの不可分な書き込み（commitWrite）', () => {
+      const AT = '2026-10-09T01:00:00.000Z';
+      const manualObservation = (entryId: string, itemKey: string, isDeleted = false) => ({
+        ...observation({
+          itemKey,
+          value: 5,
+          observedAt: AT,
+          source: 'MANUAL',
+          enteredBy: USER,
+          isDeleted,
+        }),
+        manualEntryId: entryId,
+      });
+      const federationItem = (id: string): FederationItem => ({
+        federationItemId: id,
+        targetType: 'OBSERVATION',
+        targetRef: `manual-entry#${id}`,
+        payload: { entryId: id },
+        status: 'PENDING',
+        attempts: 0,
+        enqueuedAt: AT,
+        updatedAt: AT,
+        nextAttemptAt: AT,
+      });
+      const lookup = (repositories: Repositories, itemKey = 'operationMinutes') =>
+        repositories.observations.findByKey(ROBOT_ID, itemKey, AT, 'MANUAL');
+
+      it('入力・観測値・連携キューの項目を、まとめて書く（連携の件数・最終の手動入力の日時・一覧にも反映する）', async () => {
+        const { repositories } = create();
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [federationItem('f-1'), federationItem('f-2')],
+        });
+
+        expect((await repositories.manualEntries.get('e-1'))?.entryId).toBe('e-1');
+        expect(await lookup(repositories)).toMatchObject({
+          manualEntryId: 'e-1',
+          isDeleted: false,
+        });
+        expect((await repositories.federation.countByStatus()).PENDING).toBe(2);
+        expect(
+          (
+            await repositories.observations.findForEvaluation(
+              [ROBOT_ID],
+              new Date(AT),
+              new Date(AT),
+            )
+          ).length,
+        ).toBe(1);
+        expect(
+          await repositories.observations.latestReceivedAt([ROBOT_ID], { manualOnly: true }),
+        ).not.toBeNull();
+      });
+
+      it('ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [federationItem('f-1')],
+        });
+
+        await expect(
+          repositories.manualEntries.commitWrite({
+            entry: entry('e-2', { observedAt: AT }),
+            observations: [
+              manualObservation('e-2', 'operationStepCount'),
+              manualObservation('e-2', 'operationMinutes'),
+            ],
+            federationItems: [federationItem('f-2')],
+          }),
+        ).rejects.toBeInstanceOf(ManualEntryKeyConflictError);
+
+        expect(await repositories.manualEntries.get('e-2')).toBeUndefined();
+        expect(await lookup(repositories, 'operationStepCount')).toBeUndefined();
+        expect(await lookup(repositories)).toMatchObject({ manualEntryId: 'e-1' });
+        expect((await repositories.federation.countByStatus()).PENDING).toBe(1);
+      });
+
+      it('論理削除済みの観測値の一意キーは、別の入力が使える', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT, isDeleted: true }),
+          observations: [manualObservation('e-1', 'operationMinutes', true)],
+          federationItems: [],
+        });
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-2', { observedAt: AT }),
+          observations: [manualObservation('e-2', 'operationMinutes')],
+          federationItems: [],
+        });
+
+        expect(await lookup(repositories)).toMatchObject({
+          manualEntryId: 'e-2',
+          isDeleted: false,
+        });
+      });
+
+      it('修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、入力の位置も移る', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [],
+        });
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT, note: '修正後' }),
+          observations: [
+            manualObservation('e-1', 'operationMinutes', true),
+            { ...manualObservation('e-1', 'operationMinutes'), note: '修正後' },
+          ],
+          federationItems: [federationItem('f-1')],
+        });
+        const later = '2026-10-09T03:00:00.000Z';
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: later }),
+          observations: [manualObservation('e-1', 'operationMinutes', true)],
+          federationItems: [],
+        });
+
+        expect(await lookup(repositories)).toMatchObject({ isDeleted: true });
+        const listed = await repositories.manualEntries.list({}, { limit: 10 });
+        expect(listed.items.map((item) => [item.entryId, item.observedAt])).toEqual([
+          ['e-1', later],
+        ]);
+      });
     });
   });
 

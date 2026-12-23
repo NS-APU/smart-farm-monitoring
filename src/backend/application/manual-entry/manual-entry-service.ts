@@ -55,11 +55,11 @@ import type { EvaluationService } from '../evaluation/evaluation-service.ts';
 import type { EvaluationOnWrite } from '../evaluation/evaluation-on-write.ts';
 import { reevaluateAffectedOnWrite } from '../evaluation/reevaluate-safely.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
-import type { FederationService } from '../federation/federation-service.ts';
+import type { FederationItemPreparer } from '../federation/federation-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { IdGeneratorPort } from '../ports/id-generator-port.ts';
 import type { Logger } from '../ports/logger-port.ts';
-import type { Repositories } from '../ports/repositories.ts';
+import { ManualEntryKeyConflictError, type Repositories } from '../ports/repositories.ts';
 
 const MANUAL_ENTRY_TARGET_TYPE = 'manual-entry' satisfies AuditTargetType;
 
@@ -111,7 +111,8 @@ export interface ManualEntryServiceDeps {
   readonly evaluation: EvaluationService;
   /** 保存・修正・削除の応答の前に、評価を再計算するか（ADR-0014）。 */
   readonly evaluationOnWrite: EvaluationOnWrite;
-  readonly federation: FederationService;
+  /** 連携キューに積む項目を作る（入力・観測値と、1 回の不可分な書き込みで保存するため。書くのは、`commitWrite`）。 */
+  readonly federationItems: FederationItemPreparer;
   readonly clock: ClockPort;
   readonly ids: IdGeneratorPort;
   readonly logger: Logger;
@@ -156,8 +157,16 @@ function entryMatchesKeyword(
 }
 
 export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEntryService {
-  const { repositories, audit, evaluation, evaluationOnWrite, federation, clock, ids, logger } =
-    deps;
+  const {
+    repositories,
+    audit,
+    evaluation,
+    evaluationOnWrite,
+    federationItems: federationItemPreparer,
+    clock,
+    ids,
+    logger,
+  } = deps;
   const auditLog = createAuditRecorder(audit, MANUAL_ENTRY_TARGET_TYPE);
 
   const findActiveEquipment = (equipmentId: EquipmentId): Promise<Equipment> =>
@@ -258,13 +267,29 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     }
   }
 
-  /** 手動入力のデータ（生データ）を、農業情報基盤への連携キューに積む（FR-8.1）。削除は、削除済みの観測値として送る。 */
-  async function enqueueFederation(entry: ManualEntry, observations: Observation[]): Promise<void> {
-    await federation.enqueue({
+  /**
+   * 入力・観測値・連携キューの項目（FR-8.1。手動入力のデータ〔生データ〕を、農業情報基盤へ送る。削除は、削除済みの観測値として送る）を、
+   * 1 回の不可分な書き込みで保存する。途中で失敗しても、一部だけが残らない（再送で、保存できる）。
+   * 確認（`assertNoConflict`）の後に、別の保存が、同じ一意キーを書いていたとき（同時の保存）は、書き込みが拒否される。
+   * その場合も、確認と同じ、項目ごとの CONFLICT を返す。
+   */
+  async function commitEntry(entry: ManualEntry, observations: Observation[]): Promise<void> {
+    const federationItems = await federationItemPreparer.prepare({
       targetType: 'OBSERVATION',
       targetRef: `manual-entry#${entry.entryId}`,
       payload: { entryId: entry.entryId, observations },
     });
+    try {
+      await repositories.manualEntries.commitWrite({ entry, observations, federationItems });
+    } catch (error) {
+      if (!(error instanceof ManualEntryKeyConflictError)) {
+        throw error;
+      }
+      if (!entry.isDeleted) {
+        await assertNoConflict(entry, entry.entryId);
+      }
+      throw new AppError('CONFLICT', '同じ計測日時の入力がすでにあります。');
+    }
   }
 
   /** 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す（ADR-0014）。 */
@@ -378,9 +403,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         isDeleted: false,
       };
       const observations = toObservations(entry, false);
-      await repositories.manualEntries.save(entry);
-      await repositories.observations.saveMany(observations);
-      await enqueueFederation(entry, observations);
+      await commitEntry(entry, observations);
       await auditLog.created(entryId, actor, entry);
       return await savedResponse(entry, await reevaluate([entry.equipmentId]));
     },
@@ -408,9 +431,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       };
       // 修正前の観測値は削除済みにしてから、修正後の観測値を保存する（同じキーは、後者が残る）
       const observations = [...toObservations(before, true), ...toObservations(entry, false)];
-      await repositories.observations.saveMany(observations);
-      await repositories.manualEntries.save(entry);
-      await enqueueFederation(entry, observations);
+      await commitEntry(entry, observations);
       await auditLog.updated(entryId, actor, before, entry);
       // 設備を変更した修正は、変更前の設備も評価し直す
       return await savedResponse(entry, await reevaluate([before.equipmentId, entry.equipmentId]));
@@ -424,9 +445,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         updatedAt: clock.now().toISOString(),
       };
       const observations = toObservations(before, true);
-      await repositories.manualEntries.save(deleted);
-      await repositories.observations.saveMany(observations);
-      await enqueueFederation(deleted, observations);
+      await commitEntry(deleted, observations);
       await auditLog.deleted(entryId, actor, before);
       const evaluationState = await reevaluate([before.equipmentId]);
       return {

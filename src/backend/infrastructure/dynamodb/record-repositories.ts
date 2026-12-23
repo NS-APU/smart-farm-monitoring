@@ -8,18 +8,22 @@
 
 import { AuditLogEntrySchema } from '@smart-farm/shared/schemas/audit';
 import { ManualEntrySchema, type ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
-import type {
-  AuditLogRepository,
-  ManualEntryRepository,
+import {
+  ManualEntryKeyConflictError,
+  type AuditLogRepository,
+  type ManualEntryRepository,
 } from '../../application/ports/repositories.ts';
 import { compareManualEntries, matchesManualEntry } from '../common/manual-entry-rules.ts';
 import { paginated } from '../common/pagination.ts';
 import { instantKey, timedSortKey, upperBoundOf } from './keys.ts';
+import { federationEnqueueOperations } from './ingestion-repositories.ts';
 import { mainAggregate } from './main-table.ts';
+import { manualEntryObservationPuts } from './observation-repository.ts';
 import {
   batchWriteItems,
   getItem,
   queryItems,
+  retryOnTransactionConflict,
   transactWrite,
   type Database,
   type TransactItem,
@@ -31,6 +35,23 @@ const AUDIT = 'AUDIT';
 
 const pointerPartition = (entryId: string): string => `MEID#${entryId}`;
 
+/** 1 回のトランザクションに入れられる操作の数の上限（DynamoDB の TransactWriteItems）。 */
+const TRANSACTION_LIMIT = 100;
+
+/** トランザクションが、指定した位置の操作の条件の不成立（`ConditionalCheckFailed`）で取り消されたか。 */
+function cancelledByConditionAt(error: unknown, indexes: ReadonlySet<number>): boolean {
+  if ((error as { name?: string }).name !== 'TransactionCanceledException') {
+    return false;
+  }
+  const reasons = (error as { CancellationReasons?: readonly { Code?: string }[] })
+    .CancellationReasons;
+  return (
+    reasons?.some(
+      (reason, index) => reason.Code === 'ConditionalCheckFailed' && indexes.has(index),
+    ) ?? false
+  );
+}
+
 export function createManualEntryRepository(db: Database): ManualEntryRepository {
   const table = db.tables.main;
   const entries = mainAggregate(db, ManualEntrySchema);
@@ -40,28 +61,59 @@ export function createManualEntryRepository(db: Database): ManualEntryRepository
     return pointer === undefined ? undefined : String(pointer.nsk);
   }
 
+  /** 入力の保存の操作（入力本体・ID から引くポインタ・計測日時が変わったときの古い位置の削除）。 */
+  async function saveOperations(entry: ManualEntry): Promise<TransactItem[]> {
+    const sortKey = timedSortKey(entry.observedAt, entry.entryId);
+    const previous = await pointedSortKey(entry.entryId);
+    const operations: TransactItem[] = [
+      entries.putOperation(MANUAL_ENTRY, sortKey, entry),
+      {
+        Put: {
+          TableName: table,
+          Item: { pk: pointerPartition(entry.entryId), sk: 'P', nsk: sortKey },
+        },
+      },
+    ];
+    if (previous !== undefined && previous !== sortKey) {
+      // 計測日時が変わったときは、古い位置の項目を消す
+      operations.push({ Delete: { TableName: table, Key: { pk: MANUAL_ENTRY, sk: previous } } });
+    }
+    return operations;
+  }
+
   return {
     async get(entryId) {
       const sortKey = await pointedSortKey(entryId);
       return sortKey === undefined ? undefined : entries.get(MANUAL_ENTRY, sortKey);
     },
     async save(entry) {
-      const sortKey = timedSortKey(entry.observedAt, entry.entryId);
-      const previous = await pointedSortKey(entry.entryId);
-      const operations: TransactItem[] = [
-        entries.putOperation(MANUAL_ENTRY, sortKey, entry),
-        {
-          Put: {
-            TableName: table,
-            Item: { pk: pointerPartition(entry.entryId), sk: 'P', nsk: sortKey },
-          },
-        },
+      await transactWrite(db, await saveOperations(entry));
+    },
+    async commitWrite(write) {
+      const { entry } = write;
+      const own = await saveOperations(entry);
+      const observations = await manualEntryObservationPuts(db, entry.entryId, write.observations);
+      const operations = [
+        ...own,
+        ...observations.operations,
+        ...federationEnqueueOperations(db, write.federationItems),
       ];
-      if (previous !== undefined && previous !== sortKey) {
-        // 計測日時が変わったときは、古い位置の項目を消す
-        operations.push({ Delete: { TableName: table, Key: { pk: MANUAL_ENTRY, sk: previous } } });
+      if (operations.length > TRANSACTION_LIMIT) {
+        // 分割すると、原子性が崩れるため、拒否する（通常は、約 25 件に収まる）
+        throw new RangeError(
+          `手動入力の書き込みが、トランザクションの上限（${String(TRANSACTION_LIMIT)} 件）を超えています`,
+        );
       }
-      await transactWrite(db, operations);
+      // 観測値の Put の位置は、入力の操作の後ろ
+      const guarded = new Set(observations.guardedIndexes.map((index) => own.length + index));
+      try {
+        await retryOnTransactionConflict(() => transactWrite(db, operations));
+      } catch (error) {
+        if (cancelledByConditionAt(error, guarded)) {
+          throw new ManualEntryKeyConflictError();
+        }
+        throw error;
+      }
     },
     async deleteByEquipment(equipmentId) {
       // 手動入力は、全設備で 1 つのパーティションのため、全件を読んで、設備で絞る（件数は少ない前提）

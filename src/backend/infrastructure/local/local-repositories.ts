@@ -69,7 +69,7 @@ export function createLocalRepositories(options: LocalRepositoriesOptions = {}):
     ingestion: ingestion.repository,
     federation: createFederationRepository(store, options.clock),
     auditLogs: createAuditLogRepository(store),
-    manualEntries: createManualEntryRepository(store),
+    manualEntries: createManualEntryRepository(store, () => repositories),
     users: createUserRepository(store),
     facilityAccess: createFacilityAccessRepository(store),
     equipmentDeletions: createEquipmentDeletionRepository(store),
