@@ -288,6 +288,88 @@ describe('取り込み（UC-15・UC-16。SC-11）', () => {
     expect(screen.getByTestId('queue-EXPIRED').textContent).toContain('5');
   });
 
+  it('連携の記録の結果が、画面の知らない値でも、応答全体の解析に失敗せず、「不明」と表示する（ほかの行は、そのまま）', async () => {
+    renderApp(
+      FEDERATION_PATH,
+      baseRoutes({
+        'GET /federation/logs': () =>
+          jsonResponse({
+            items: [
+              federationLog({ logId: 'f-new', result: 'NEW_RESULT', itemCount: 1 }),
+              federationLog({ logId: 'f-ok', result: 'SENT', itemCount: 2 }),
+            ],
+            nextCursor: null,
+            queue: { ...QUEUE, NEW_STATUS: 9 },
+          }),
+      }),
+    );
+
+    const rows = await screen.findAllByTestId('federation-log-row');
+
+    expect(rows[0]?.getAttribute('data-result')).toBe('UNKNOWN');
+    expect(rows[0]?.textContent).toContain('不明');
+    expect(rows[1]?.textContent).toContain('送信済み');
+    // 未知の状態の件数は、キューの集計の対象外（既知の 5 件だけを示す）
+    expect(screen.getByTestId('federation-queue').querySelectorAll('li')).toHaveLength(5);
+  });
+
+  it('取り込みのログの結果が、画面の知らない値でも、「不明」と表示する。ハウスごとの結果の内訳が未知でも、解析に失敗しない', async () => {
+    renderApp(
+      LOGS_PATH,
+      baseRoutes({
+        'GET /ingestion/logs': () =>
+          jsonResponse({
+            items: [
+              ingestionLog({
+                logId: 'l-new',
+                result: 'NEW_RESULT',
+                facilities: [{ facilityId: 'HOUSE-01', result: 'NEW_RESULT', recordCount: 1 }],
+              }),
+            ],
+            nextCursor: null,
+          }),
+      }),
+    );
+
+    const [row] = await screen.findAllByTestId('ingestion-log-row');
+
+    expect(row?.getAttribute('data-result')).toBe('UNKNOWN');
+    expect(row?.textContent).toContain('不明');
+  });
+
+  it('設備ごとの最終の実行結果が、画面の知らない値でも、「不明」と表示する', async () => {
+    renderApp(
+      '/settings/ingestion',
+      settingsRoutes([equipmentStatus({ lastResult: 'NEW_RESULT', lastStartedAt: minutesAgo(1) })]),
+    );
+
+    expect((await screen.findByTestId('equipment-result-ROBOT-01')).textContent).toBe('不明');
+  });
+
+  it('即時取得の結果が、画面の知らない値でも、「不明」と示す（成功の表示にはしない）', async () => {
+    renderApp(
+      '/settings/ingestion',
+      baseRoutes({
+        'POST /ingestion/robot/run': () =>
+          jsonResponse({
+            sourceId: 'robot',
+            result: 'NEW_RESULT',
+            filesProcessed: 2,
+            recordCount: 10,
+            rejectedCount: 3,
+            attempts: 1,
+          }),
+      }),
+    );
+    const robot = await screen.findByTestId('source-robot');
+
+    fireEvent.click(within(robot).getByRole('button', { name: 'すべての設備を即時取得' }));
+
+    const message = await screen.findByTestId('result-robot');
+    expect(message.textContent).toContain('（不明）');
+    expect(message.className).toContain('form-error');
+  });
+
   it('取り込みのログ（日時・取り込み元・結果・件数・エラー内容）を表示する', async () => {
     renderApp(LOGS_PATH, baseRoutes());
 

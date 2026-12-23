@@ -760,3 +760,28 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-stress-observed-at-002 | createObservedAtSource | 基準の時刻の、開始の分数 + 1 分前から、呼ぶたびに、1分ずつ遡る |
 | U-stress-observed-at-003 | createObservedAtSource | 呼び出しの間に、ちょうど1分経っても、前の呼び出しと同じ日時にならない（現在の時刻を読み直さない） |
 | U-stress-observed-at-004 | createObservedAtSource | 利用者ごとに開始を 30 分離せば、2ラウンドで、利用者の間でも重複しない |
+
+## `tests/unit/shared/tolerant-response-enum.test.ts`
+
+### 概要
+
+応答の列挙値の、未知の値への耐性（版ずれ）の単体テスト（`src/shared/schemas/common.ts` の `tolerantEnum`・各応答のスキーマ）。応答専用のスキーマだけが、画面の知らない値を UNKNOWN として読む。保存する記録・要求のスキーマは、閉じた列挙のまま。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-tolerant-response-enum-001 | tolerantEnum | 既知の値は、そのまま読む。UNKNOWN も受け入れる |
+| U-tolerant-response-enum-002 | tolerantEnum | 〈未知の文字列・数値・null・未指定〉は、UNKNOWN として読む |
+| U-tolerant-response-enum-003 | tolerantEnum | nullable と組み合わせると、null は null のまま、未知の値は UNKNOWN |
+| U-tolerant-response-enum-004 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 取り込みのログ: 結果と、ハウスごとの内訳の結果が未知でも、解析でき、UNKNOWN になる。既知の値は保つ |
+| U-tolerant-response-enum-005 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | ハウス別の取り込みの記録: 結果が未知でも、解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-006 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 設備ごとの最終の結果: 未知でも解析でき、UNKNOWN になる。null は null |
+| U-tolerant-response-enum-007 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 即時取得の結果: 未知でも解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-008 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 連携のログ: 結果が未知でも、解析でき、UNKNOWN になる。連携キューの未知の状態の件数は、集計に含めない |
+| U-tolerant-response-enum-009 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | ハウス別の連携の記録: 結果が未知でも、解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-010 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 保存する記録のスキーマは、閉じた列挙のまま（未知の結果・状態を拒否する） |
+| U-tolerant-response-enum-011 | 収穫の情報の、見込みを出せない理由（未知の値は UNKNOWN） | 未知の理由でも、解析でき、UNKNOWN になる。既知の理由・null は保つ |
+| U-tolerant-response-enum-012 | 手動入力の保存後の観点のステータス（未知の値は UNKNOWN） | ステータス・現在・期間の評価が未知でも、解析でき、UNKNOWN になる。null・既知の値は保つ |
