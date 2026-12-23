@@ -21,7 +21,7 @@ import {
   type FileOutcome,
   type RejectionKind,
   type Tally,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+} from '../../../../src/backend/domain/ingestion/outcome-tally.ts';
 
 const R1 = toEquipmentId('ROBOT-1');
 const R2 = toEquipmentId('ROBOT-2');

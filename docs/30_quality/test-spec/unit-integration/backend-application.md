@@ -260,6 +260,50 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-hosted-file-server-021 | 保管先の応答・失敗の形 | 保管先が ETag を返さなければ、ETag のヘッダーを付けない（Last-Modified は付ける） |
 | U-hosted-file-server-022 | 保管先の応答・失敗の形 | Error でない値が投げられても、503（ログには、種類が分からない旨だけを出す。値は出さない） |
 
+## `tests/unit/backend/application/ingestion-due-scope.test.ts`
+
+### 概要
+
+設備ごとの取得間隔の判定（`application/ingestion/due-scope.ts`。ADR-0016 の D-11）の単体テスト。 取得間隔は、設備の最終の開始から数える。記録のない設備は、間隔が来ている。定期の起動の時刻のずれ（5 秒）は、間隔が来たものとして扱う。自動取り込みの対象でない設備は、実行の対象にしない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-due-scope-001 | isIntervalDue: 取得間隔が来ているか | 最終の開始の記録がなければ、来ている |
+| U-ingestion-due-scope-002 | isIntervalDue: 取得間隔が来ているか | 間隔に満たなければ、来ていない |
+| U-ingestion-due-scope-003 | isIntervalDue: 取得間隔が来ているか | 間隔の許容（5 秒）の境界: 5 秒前までは来ているとし、それより前は来ていない |
+| U-ingestion-due-scope-004 | isIntervalDue: 取得間隔が来ているか | 間隔を過ぎていれば、来ている |
+| U-ingestion-due-scope-005 | isIntervalDue: 取得間隔が来ているか | 取得間隔の未設定は、種別の既定（ロボット 1 分・センサー 5 分）で判定する |
+| U-ingestion-due-scope-006 | isIntervalDue: 取得間隔が来ているか | 間隔のないハウスは、1 分として判定する |
+| U-ingestion-due-scope-007 | dueScopeOf: 取得間隔が来た設備 | 間隔が来た設備だけの識別子を返す |
+| U-ingestion-due-scope-008 | dueScopeOf: 取得間隔が来た設備 | 記録のない設備は、来ているとして含める |
+| U-ingestion-due-scope-009 | dueScopeOf: 取得間隔が来た設備 | 間隔が来た設備がなければ、undefined（実行しない） |
+| U-ingestion-due-scope-010 | dueScopeOf: 取得間隔が来た設備 | 自動取り込みの対象でない設備（無効・ファイルパスなし・ハウス）は、間隔が来ていても含めない |
+
+## `tests/unit/backend/application/ingestion-equipment-failures.test.ts`
+
+### 概要
+
+一覧を取得できなかったファイルの、設備ごとの失敗（`application/ingestion/equipment-failures.ts`。ADR-0026）の単体テスト。 失敗を、ファイルのパスの持ち主（設備）に結びつけ（`failuresByEquipment`）、通知の理由の文言にする（`equipmentFailureReason`）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-equipment-failures-001 | failuresByEquipment: 設備ごとの失敗 | ファイルのパスの持ち主の設備に結びつけ、設備 ID の順に並べる |
+| U-ingestion-equipment-failures-002 | failuresByEquipment: 設備ごとの失敗 | 持ち主のいないパスの失敗は、含めない |
+| U-ingestion-equipment-failures-003 | failuresByEquipment: 設備ごとの失敗 | 失敗がなければ空 |
+| U-ingestion-equipment-failures-004 | failuresByEquipment: 設備ごとの失敗 | 同じ設備の失敗が重なれば、後のものを残す |
+| U-ingestion-equipment-failures-005 | equipmentFailureReason: 通知の理由 | 設備の名前と、固定の理由を並べる |
+| U-ingestion-equipment-failures-006 | equipmentFailureReason: 通知の理由 | 3 件までは、すべて表示する |
+| U-ingestion-equipment-failures-007 | equipmentFailureReason: 通知の理由 | 3 件を超えた分は、「ほか N 件」にする |
+| U-ingestion-equipment-failures-008 | equipmentFailureReason: 通知の理由 | 名前が分からない設備は、設備 ID を表示する |
+
 ## `tests/unit/backend/application/ingestion-settings.test.ts`
 
 ### 概要

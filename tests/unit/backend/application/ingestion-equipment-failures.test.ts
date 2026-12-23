@@ -9,11 +9,11 @@ import {
   FileSourceUnavailableError,
   type FileListFailure,
 } from '../../../../src/backend/application/ports/file-source-port.ts';
+import type { EquipmentIndex } from '../../../../src/backend/domain/ingestion/outcome-tally.ts';
 import {
   equipmentFailureReason,
   failuresByEquipment,
-  type EquipmentIndex,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+} from '../../../../src/backend/application/ingestion/equipment-failures.ts';
 
 const IDS = ['E-1', 'E-2', 'E-3', 'E-4', 'E-5'].map(toEquipmentId);
 

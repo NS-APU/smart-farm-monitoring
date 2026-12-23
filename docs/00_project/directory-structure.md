@@ -10,7 +10,7 @@ smart-farm-monitoring/
 ├── docs/          # ドキュメント
 ├── src/
 │   ├── backend/   # バックエンド（Hono）
-│   │   ├── domain/          # ドメイン層（評価エンジン・通知の規則・日ごとの収穫数〔harvest/〕など。純粋なロジック）
+│   │   ├── domain/          # ドメイン層（評価エンジン・通知の規則・日ごとの収穫数〔harvest/〕・取り込みの結果の集計〔ingestion/〕など。純粋なロジック）
 │   │   ├── application/     # アプリケーション層（ユースケース）とポート（ports/）。simulation/ は、シミュレーション（一日を通して変化するデータの生成）
 │   │   ├── infrastructure/  # インフラ層（ポートのアダプタ。common/（アダプタ共通の規則: 観測値・手動入力の絞り込みと並べ替え、ページ分割）・local/（repositories/ に集約ごとの Repository）・dynamodb/（DynamoDB の Repository。ADR-0007）・cognito/（Cognito の認証と資格情報。ADR-0008）・ssm/（パラメータストアの秘密情報。ADR-0016 の D-55）・http/（ファイルサーバー〔HTTP〕の接続先の検査と接続テスト。ADR-0022）・s3/（自前のファイルサーバーの保管先〔S3〕。ADR-0027）・web-push/（Web Push の実配信。送信の関数とライブラリの型の宣言を含む。ADR-0019 の D-36）・format-profiles/・logging/）
 │   │   ├── presentation/    # 提示層（Hono アプリ・ルート・領域ごとのハンドラ・認証認可・共通エラー）

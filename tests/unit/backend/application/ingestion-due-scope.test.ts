@@ -10,7 +10,7 @@ import {
   DUE_TOLERANCE_MS,
   dueScopeOf,
   isIntervalDue,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+} from '../../../../src/backend/application/ingestion/due-scope.ts';
 
 const MINUTE = 60_000;
 const NOW = Date.parse('2026-01-01T12:00:00.000Z');

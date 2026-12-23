@@ -379,6 +379,49 @@ UC-10（正常・注意・異常の判定の閾値の扱いと、短期・長期
 | U-ingestion-failure-keys-008 | 回復した失敗の項目（記録から消す） | すべて回復すると、空になる（記録を削除できる） |
 | U-ingestion-failure-keys-009 | 設備の項目のキーから、設備の ID を取り出す | 設備ごとの失敗・停止の項目から、設備の ID を取り出す。それ以外の項目は、undefined |
 
+## `tests/unit/backend/domain/ingestion-outcome-tally.test.ts`
+
+### 概要
+
+取り込みの、ファイルごとの結果の集計・判定（`domain/ingestion/outcome-tally.ts`。副作用なし）の単体テスト。 ファイルごとの結果を、設備ごと・取り込み元単位の結果に帰属させ（`attributeOutcomes`）、全体の件数に集計し（`tallyOutcomes`）、実行の結果（成功・一部成功・失敗）を決める（`decideResult`）。ハウスごとの結果の統合、取り込みログの「エラー内容」の文言も扱う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-outcome-tally-001 | attributeOutcomes: ファイルの結果の帰属 | ファイルの持ち主の設備の記録だけのファイルは、結果のすべてを、その設備の結果にする |
+| U-ingestion-outcome-tally-002 | attributeOutcomes: ファイルの結果の帰属 | 持ち主のファイルに、ほかの設備の記録が入るときは、設備ごとの記録の数だけを、それぞれの設備の結果にする |
+| U-ingestion-outcome-tally-003 | attributeOutcomes: ファイルの結果の帰属 | 保存した設備が 1 つだけのファイルは、結びつかない記録も、その設備に数える（取り込み元単位の結果にしない） |
+| U-ingestion-outcome-tally-004 | attributeOutcomes: ファイルの結果の帰属 | 新しい記録を保存していない設備の結びつかない記録は、その設備に数えず、取り込み元単位の結果にする |
+| U-ingestion-outcome-tally-005 | attributeOutcomes: ファイルの結果の帰属 | 持ち主のいるファイルの失敗は、その設備の失敗にする |
+| U-ingestion-outcome-tally-006 | attributeOutcomes: ファイルの結果の帰属 | 設備が分からないファイルの失敗は、取り込み元単位の結果にする（ハウスごとの失敗も、そちらに載せる） |
+| U-ingestion-outcome-tally-007 | attributeOutcomes: ファイルの結果の帰属 | 結果が null（取り込み済みで対象外）のファイルは、読み飛ばす |
+| U-ingestion-outcome-tally-008 | attributeOutcomes: ファイルの結果の帰属 | 同じ設備の複数のファイルの結果は、合計する |
+| U-ingestion-outcome-tally-009 | tallyOutcomes: ファイルごとの結果の集計 | null を除き、件数を合計する |
+| U-ingestion-outcome-tally-010 | tallyOutcomes: ファイルごとの結果の集計 | 結果がなければ、すべて 0 |
+| U-ingestion-outcome-tally-011 | tallyOutcomes: ファイルごとの結果の集計 | 失敗したファイルを数え、最初の失敗の理由を残す |
+| U-ingestion-outcome-tally-012 | tallyOutcomes: ファイルごとの結果の集計 | 影響した設備は、重複を除き、現れた順に返す |
+| U-ingestion-outcome-tally-013 | tallyOutcomes: ファイルごとの結果の集計 | ハウスごとの結果は、同じハウスを統合する |
+| U-ingestion-outcome-tally-014 | decideResult: 実行の結果 | 処理したファイルが 0 件 → SUCCESS |
+| U-ingestion-outcome-tally-015 | decideResult: 実行の結果 | 失敗も不正もない → SUCCESS |
+| U-ingestion-outcome-tally-016 | decideResult: 実行の結果 | 記録を保存して、不正がある → PARTIAL |
+| U-ingestion-outcome-tally-017 | decideResult: 実行の結果 | 記録を保存して、失敗したファイルがある → PARTIAL |
+| U-ingestion-outcome-tally-018 | decideResult: 実行の結果 | 記録を保存できず、不正がある → FAILURE |
+| U-ingestion-outcome-tally-019 | decideResult: 実行の結果 | 記録を保存できず、失敗したファイルがある → FAILURE |
+| U-ingestion-outcome-tally-020 | mergeFacilities: ハウスごとの結果の統合 | 空なら空 |
+| U-ingestion-outcome-tally-021 | mergeFacilities: ハウスごとの結果の統合 | 同じハウスを 1 つにする（件数は合計。失敗が 1 つでもあれば失敗） |
+| U-ingestion-outcome-tally-022 | mergeFacilities: ハウスごとの結果の統合 | すべて成功なら成功。ハウス ID の順に並べる |
+| U-ingestion-outcome-tally-023 | tallyErrorMessage: 取り込みログの「エラー内容」 | どれもなければ、なし |
+| U-ingestion-outcome-tally-024 | tallyErrorMessage: 取り込みログの「エラー内容」 | 失敗したファイルだけ |
+| U-ingestion-outcome-tally-025 | tallyErrorMessage: 取り込みログの「エラー内容」 | 理由の種類の件数だけ（表示順。件数 0 は載せない） |
+| U-ingestion-outcome-tally-026 | tallyErrorMessage: 取り込みログの「エラー内容」 | 見つからない項目だけ（項目名のみ） |
+| U-ingestion-outcome-tally-027 | tallyErrorMessage: 取り込みログの「エラー内容」 | すべてあれば、「。」でつなぐ |
+| U-ingestion-outcome-tally-028 | facilityResultsOf: 保存した観測値からの、ハウスごとの結果 | 観測値がなければ、なし |
+| U-ingestion-outcome-tally-029 | facilityResultsOf: 保存した観測値からの、ハウスごとの結果 | 評価に使える品質（正常・遅延）だけを、件数に数える。成功として、ハウスごとにまとめる |
+| U-ingestion-outcome-tally-030 | facilityResultsOf: 保存した観測値からの、ハウスごとの結果 | ハウスが分からない設備の観測値は、含めない |
+
 ## `tests/unit/backend/domain/manual-usage.test.ts`
 
 ### 概要
