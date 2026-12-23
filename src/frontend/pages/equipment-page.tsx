@@ -43,6 +43,7 @@ import { Icon } from '../components/icon.tsx';
 import { Modal } from '../components/modal.tsx';
 import { FacilityAccessPanel } from './facility-access-panel.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
+import { EquipmentTable } from './equipment/equipment-table.tsx';
 
 const TEXT = MESSAGES.equipment;
 const CHILD_TYPES = EQUIPMENT_TYPES.filter((type) => type !== 'FACILITY');
@@ -540,79 +541,6 @@ export function EquipmentPage(): ReactNode {
     setNextStep(next);
   }
 
-  function row(equipment: Equipment, isChild: boolean): ReactNode {
-    return (
-      <tr
-        key={equipment.equipmentId}
-        data-testid="equipment-row"
-        data-equipment-id={equipment.equipmentId}
-      >
-        <td className={isChild ? 'tree-child' : 'tree-parent'} data-label={TEXT.type}>
-          {TEXT.typeLabels[equipment.equipmentType]}
-        </td>
-        <td data-label={TEXT.id}>{equipment.equipmentId}</td>
-        <td data-label={TEXT.name}>{equipment.name}</td>
-        <td data-label={TEXT.externalId}>{equipment.externalId ?? MESSAGES.common.missingValue}</td>
-        {canManage || canAssign || canReadIngestion ? (
-          <td data-label={TEXT.actions}>
-            <div className="row-actions">
-              {canManage ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  onClick={() => {
-                    setNextStep(undefined);
-                    crud.edit(equipment);
-                  }}
-                >
-                  {TEXT.edit}
-                </button>
-              ) : null}
-              {canReadIngestion && equipment.equipmentType !== 'FACILITY' ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  aria-label={TEXT.connectionDialog.openLabel(equipment.name)}
-                  data-testid={`equipment-connect-${equipment.equipmentId}`}
-                  onClick={() => {
-                    crud.clearNotice();
-                    setNextStep(undefined);
-                    setConnectingChosen(equipment);
-                  }}
-                >
-                  {TEXT.connectionDialog.open}
-                </button>
-              ) : null}
-              {canAssign && equipment.equipmentType === 'FACILITY' ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  onClick={() => {
-                    crud.clearNotice();
-                    setAssigning(equipment);
-                  }}
-                >
-                  {TEXT.facilityAccess.assign}
-                </button>
-              ) : null}
-              {canManage ? (
-                <button
-                  type="button"
-                  className="button-danger-outline"
-                  onClick={() => {
-                    crud.remove(equipment);
-                  }}
-                >
-                  {MESSAGES.form.delete}
-                </button>
-              ) : null}
-            </div>
-          </td>
-        ) : null}
-      </tr>
-    );
-  }
-
   let body: ReactNode;
   if (equipmentError !== undefined) {
     body = <ErrorView error={equipmentError} onRetry={reloadEquipment} />;
@@ -626,22 +554,26 @@ export function EquipmentPage(): ReactNode {
     );
   } else {
     body = (
-      <div className="table-scroll">
-        <table className="data-table card-table equipment-table">
-          <thead>
-            <tr>
-              <th scope="col">{TEXT.type}</th>
-              <th scope="col">{TEXT.id}</th>
-              <th scope="col">{TEXT.name}</th>
-              <th scope="col">{TEXT.externalId}</th>
-              {canManage || canAssign || canReadIngestion ? (
-                <th scope="col">{TEXT.actions}</th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>{equipmentList.map((item) => row(item, item.equipmentType !== 'FACILITY'))}</tbody>
-        </table>
-      </div>
+      <EquipmentTable
+        items={equipmentList}
+        canManage={canManage}
+        canAssign={canAssign}
+        canReadIngestion={canReadIngestion}
+        onEdit={(equipment) => {
+          setNextStep(undefined);
+          crud.edit(equipment);
+        }}
+        onConnect={(equipment) => {
+          crud.clearNotice();
+          setNextStep(undefined);
+          setConnectingChosen(equipment);
+        }}
+        onAssign={(equipment) => {
+          crud.clearNotice();
+          setAssigning(equipment);
+        }}
+        onDelete={crud.remove}
+      />
     );
   }
 
