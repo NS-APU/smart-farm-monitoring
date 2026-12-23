@@ -20,7 +20,7 @@
 - ローカル実行用のアダプタ（ポートの実装）の振る舞いを、ポートの契約に沿って検証する単体テスト。Repository 以外のアダプタの契約は、本ファイルで検証する（Repository は `repository-contract.test.ts`）。
 - 共通の準備: 固定の現在時刻 `NOW`（2026-10-09T03:00:00Z）で `createControllableClock(NOW)` を作り、時刻を進める操作はこの時計で行う（実時間は待たない）。メモリ上のリポジトリは `createLocalRepositories`。FormatProfile のテストは、`tests/fixtures/file-server/` の合成データ（`robot/robot-sample-001.json`・`robot-sample-002-partial.json`・`robot-sample-003-broken.json`・`robot-sample-004-no-timestamp.json`、`environment-sensor/sensor-sample-001.json`・`sensor-sample-002-invalid.json`・`sensor-sample-003-bad-structure.json`）を読む。ロボット ID・センサー ID は `tests/support/builders.ts` の `ROBOT_ID`・`SENSOR_ID`。
 - パスワード・秘密情報には、明らかにダミーの値（`Dummy-Passw0rd-a`・`dummy-secret` など）を使う。
-- 実時間に依存するテストは、システム時計（U-adapters-001。5ms 待つ）と、固定を解除した時計（U-adapters-005・006。20ms 待つ）のみ。
+- 実時間に依存するテストは、システム時計（U-adapters-001。5ms 待つ）と、固定を解除した時計（U-adapters-005。20ms 待つ。U-adapters-006 は待たず、実時間との差を 2000ms 未満の許容で検証する）のみ。
 
 ### 関連する UC
 
@@ -32,7 +32,7 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 
 | ID             | テスト名                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                  |
 | -------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-adapters-001 | システム時計は、現在時刻を返し、指定した時間だけ待つ                   | `createSystemClock`。操作前に `Date.now` を記録し、`sleep(5)`（実際に待つ）の後、`now.getTime` が記録値以上であること（待った時間の長さは検証していない） |
+| U-adapters-001 | システム時計は、現在時刻を返し、指定した時間だけ待つ                   | `createSystemClock`。操作前に `Date.now()` を記録し、`sleep(5)`（実際に待つ）の後、`now().getTime()` が記録値以上であること（待った時間の長さは検証していない） |
 | U-adapters-002 | 固定した時計は、時刻が進まず、sleep は待たずに時刻だけを進める         | `createControllableClock(NOW)`（既定で固定）に `sleep(60_000)`。`isFrozen` が true、`now` が NOW の1分後（2026-10-09T03:01:00Z）                              |
 | U-adapters-003 | 固定中は、時刻の設定・進行が、固定した時刻に反映される                 | 固定中の時計に `set(2026-12-31T00:00:00Z)`、`advance(30分)`。`now` が 2026-12-31T00:30:00Z                                                                      |
 | U-adapters-004 | 日時を省略して固定すると、その時点の時刻で固定する                     | 引数なしで時計を作り、`freeze` 後に `now` を2回呼ぶ。2回の値が等しい                                                                                          |
@@ -70,7 +70,7 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 
 | ID             | テスト名                                                                                    | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-adapters-016 | 正しいユーザーIDとパスワードでログインでき、有効期限（アクセス30分・リフレッシュ7日）を返す | `login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1')`。`principal` が `{ userId: 'user-a', userName: 'ユーザーA', role: 'worker' }`。アクセストークンの期限が NOW+30分、リフレッシュトークンの期限が NOW+7日。`verifyAccessToken(accessToken)` が principal と等しい |
+| U-adapters-016 | 正しいユーザーIDとパスワードでログインでき、有効期限（アクセス30分・リフレッシュ7日）を返す | `login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1')`。`principal` が `{ userId: 'user-a', userName: 'ユーザーA', role: 'worker', mustChangePassword: false }`。アクセストークンの期限が NOW+30分、リフレッシュトークンの期限が NOW+7日。`verifyAccessToken(accessToken)` が principal と等しい |
 | U-adapters-017 | ログインすると、最終ログイン日時を記録する                                                  | ログイン後、リポジトリのユーザーの `lastLoginAt` が NOW の ISO 文字列                                                                                                                                                                                                                  |
 | U-adapters-018 | パスワードが違う場合は、原因を特定できない同じメッセージで失敗する                          | （`it.each` の1件目）ユーザーID `user-a`・パスワード `wrong-Passw0rd`。`login` が `code: 'UNAUTHENTICATED'`・メッセージ「ユーザーIDまたはパスワードが正しくありません。」で失敗                                                                                                          |
 | U-adapters-019 | ユーザーIDが存在しない場合は、原因を特定できない同じメッセージで失敗する                    | （2件目）ユーザーID `nobody`・パスワード `Dummy-Passw0rd-a`。018 と同じコード・メッセージで失敗                                                                                                                                                                                        |
@@ -99,8 +99,8 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 
 | ID             | テスト名                                                             | 検証内容（前提・操作・期待結果）                                                                                                                    |
 | -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-adapters-039 | 配信した内容を記録する。リセットで消える                             | `deliver(notification, subscription)` が `'DELIVERED'`。`delivered` が `[{ notificationId: 'n-1', subscriptionId: 's-1' }]`。`reset` 後は空配列 |
-| U-adapters-040 | 停止中は配信に失敗し、拒否中は購読が無効（解除・期限切れ）として扱う | `DOWN` で `deliver` が `NotificationDeliveryError`。`REJECT` で `deliver` が `'SUBSCRIPTION_GONE'`。`delivered` が空配列                          |
+| U-adapters-039 | 配信した内容を記録する。リセットで消える                             | `deliver(notification, subscription, { ttlSeconds: 3600 })` が `'DELIVERED'`。`delivered` が `[{ notificationId: 'n-1', subscriptionId: 's-1' }]`。`reset` 後は空配列 |
+| U-adapters-040 | 停止中は配信に失敗し、拒否中は購読が無効（解除・期限切れ）として扱う | `DOWN` で `deliver`（配信の有効時間 `{ ttlSeconds: 3600 }` つき）が `NotificationDeliveryError`。`REJECT` で `deliver` が `'SUBSCRIPTION_GONE'`。`delivered` が空配列                          |
 
 #### FormatProfile（ロボット JSON・環境センサー JSON）
 
@@ -115,8 +115,21 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-adapters-048 | ロボットデータ: 旧構造（設備の識別子 + 記録の配列。読まない） ファイルは、形式違いとして扱う | （5件目）値 `{"robotId":"R","records":[{"timestamp":"2026-10-09T01:00:00Z","harvestCount":1}]}`。`parse` が `FormatError` |
 | U-adapters-052 | 環境センサー: JSON として読み取れない ファイルは、形式違いとして扱う | （`it.each` 1件目）値 `header,only\n1,2\n`。`parse` が `FormatError` |
 | U-adapters-053 | 環境センサー: 空の ファイルは、形式違いとして扱う | （2件目）値 空文字。`parse` が `FormatError` |
+| U-adapters-100 | 環境センサー: 構造が仕様と異なる（計測日時も項目もない） ファイルは、形式違いとして扱う | （3件目）値 `sensor-sample-003-bad-structure.json`（`id`・`data` 配列の構造）。`parse` が `FormatError` |
+| U-adapters-101 | 環境センサー: 旧構造（設備の識別子 sensorId + 記録の配列。読まない） ファイルは、形式違いとして扱う | （4件目）値 `{"sensorId":"S","records":[{"timestamp":"2026-10-09T01:00:00Z","temperature":20}]}`。`parse` が `FormatError` |
 | U-adapters-055 | 設定が不正な FormatProfile は作れない                                                                  | `createDeclarativeProfile({ profileId: 'x' })`（他の設定なし）が例外を投げる                                                                                                                                                                                                           |
 | U-adapters-056 | 設定から FormatProfile の一覧を作り、識別子で引ける                                                    | `createFormatProfileRegistry([robot]).get('robot-json')` が `robot` と同一のオブジェクト                                                                                                                                                                                               |
+
+#### FormatProfile: 設定した項目のうち、ファイルに見つからなかったもの（missingFields）
+
+前提: 上の FormatProfile と同じ。
+
+| ID | テスト名 | 検証内容（前提・操作・期待結果） |
+| --- | --- | --- |
+| U-adapters-096 | すべて見つかれば、missingFields は持たない | `robot/robot-sample-001.json` を読む。`missingFields` が undefined。 |
+| U-adapters-097 | 一部だけ見つからなければ、その項目の識別子（itemKey）を、設定の順に返す。値は含めない | ロボットの `harvestCount` だけのファイルを読む。`record.fields` が `{harvestCount: 12}`、`missingFields` が、残り 6 項目の itemKey（設定の順）。 |
+| U-adapters-098 | 値が null の項目は、見つかったものとして扱う（欠損は、取り込みの検証で扱う） | 環境センサーの `temperature` が null のファイルを読む。`missingFields` が、湿度・照度・CO2 の itemKey のみ。 |
+| U-adapters-099 | 全項目が見つからなければ、従来どおり形式違い（項目名が仕様と異なる）として扱う | ロボットの項目が 1 つもないファイルを読む。FormatError を投げる。 |
 
 #### 構造化ログ
 
@@ -124,7 +137,7 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 
 | ID             | テスト名                                                           | 検証内容（前提・操作・期待結果）                                                                                                                                                                                |
 | -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-adapters-057 | 1行1イベントの JSON で、時刻・レベル・メッセージ・項目を出力する   | `createJsonLogger({ sink, now:  => NOW })` で `info('開始', { jobId: 'JB-01' })`。出力を JSON として読むと `{ time: NOW の ISO 文字列, level: 'info', message: '開始', jobId: 'JB-01' }` に等しい。行末が改行 |
+| U-adapters-057 | 1行1イベントの JSON で、時刻・レベル・メッセージ・項目を出力する   | `createJsonLogger({ sink, now: () => NOW })` で `info('開始', { jobId: 'JB-01' })`。出力を JSON として読むと `{ time: NOW の ISO 文字列, level: 'info', message: '開始', jobId: 'JB-01' }` に等しい。行末が改行 |
 | U-adapters-058 | 最小のレベルより低いレベルは、出力しない                           | `minimumLevel: 'warn'` で debug・info・warn・error を出力。出力されたレベルが `['warn', 'error']`                                                                                                               |
 | U-adapters-059 | デバッグのレベルも出力できる                                       | `minimumLevel: 'debug'` で `debug('d')`。出力が1行                                                                                                                                                              |
 | U-adapters-060 | 子ロガーは、固定の項目を引き継ぐ                                   | `child({ requestId: 'r-1' })` で `info('x', { extra: 1 })`。出力の JSON が `requestId: 'r-1'`・`extra: 1` を含む                                                                                                |
@@ -175,10 +188,6 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-adapters-093 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | JSON: 設定した項目が 1 つも読み取れなければ（項目名が変わった）、形式違いにする |
 | U-adapters-094 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | JSON: 一部の項目だけがあるファイルは、読める |
 | U-adapters-095 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 構造の変更の検出 | 環境センサー: 設定した項目が 1 つも読み取れなければ（項目名が変わった）、形式違いにする |
-| U-adapters-096 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | すべて見つかれば、missingFields は持たない | `robot/robot-sample-001.json` を読む。`missingFields` が undefined。 |
-| U-adapters-097 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 一部だけ見つからなければ、その項目の識別子（itemKey）を、設定の順に返す。値は含めない | ロボットの `harvestCount` だけのファイルを読む。`record.fields` が `{harvestCount: 12}`、`missingFields` が、残り 6 項目の itemKey（設定の順）。 |
-| U-adapters-098 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 値が null の項目は、見つかったものとして扱う（欠損は、取り込みの検証で扱う） | 環境センサーの `temperature` が null のファイルを読む。`missingFields` が、湿度・照度・CO2 の itemKey のみ。 |
-| U-adapters-099 | FormatProfile（確定のロボット JSON・確定の環境センサー JSON。1 つのファイルは、その時点のスナップショット 1 つ。設備は、ファイルの中の識別子ではなく、ファイルのパスで決める） > 設定した項目のうち、ファイルに見つからなかったもの（missingFields） | 全項目が見つからなければ、従来どおり形式違い（項目名が仕様と異なる）として扱う | ロボットの項目が 1 つもないファイルを読む。FormatError を投げる。 |
 
 ## `tests/unit/backend/infrastructure/address-guard.test.ts`
 
@@ -653,7 +662,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-performance-structures-002 | paginatedSorted（上位の件数だけを選ぶページ分割） | 次のページがなければ nextCursor は null。空の入力でも動く。不正なカーソルは拒否する |
 | U-performance-structures-003 | 観測値の Repository（索引・キャッシュ） | findByKey: 一意キー（設備・項目・計測日時・取得元）で直接引く。論理削除済みも返し、キーが違えば undefined |
 | U-performance-structures-004 | 観測値の Repository（索引・キャッシュ） | latestReceivedAt: 結果を再利用するが、書き込み・全消去・読み込みの後は、最新の値を返す |
-| U-performance-structures-005 | 取り込み済みファイルの記録（ファイルごとに最新の 1 件。以前は、内容のハッシュの索引〔〕） | 記録したファイルを、見つける。同じ識別子・同じ内容のときだけ一致し（失敗の記録も同じ）、全消去で、なくなる |
+| U-performance-structures-005 | 取り込み済みファイルの記録（ファイルごとに最新の 1 件。以前は、内容のハッシュの索引） | 記録したファイルを、見つける。同じ識別子・同じ内容のときだけ一致し（失敗の記録も同じ）、全消去で、なくなる |
 | U-performance-structures-006 | キーワード検索 | キーワード「〈…〉」: 期待した観測値だけに一致する（項目・設備・値・ステータスコード名・大文字小文字・空白） |
 | U-performance-structures-007 | 日時の文字列の比較 | 表記の長さが違っても（ミリ秒の有無）、同じ時刻は 0、前後は正しく返す |
 | U-performance-structures-008 | 日時の文字列の比較 | ミリ秒のない計測日時の観測値が、期間の境界（同じ時刻）で、除かれない |
@@ -713,7 +722,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 
 ### 対象のコード
 
-- `src/backend/infrastructure/local/synthetic-data.ts`（開発用 API・E2E のデータ投入のための観測値の生成。`buildSeededObservation`、`expandSeededSeries`、上限 `MAX_EXPANDED_OBSERVATIONS`＝200000）
+- `src/backend/infrastructure/local/synthetic-data.ts`（開発用 API・E2E のデータ投入のための観測値の生成。`buildSeededObservation`、`expandSeededSeries`、`generateAutoObservations`、上限 `MAX_EXPANDED_OBSERVATIONS`＝200000）
 - `src/backend/application/query/observation-query.ts`（計測データ一覧のキーワード検索。`createKeywordMatcher`）
 
 ### 概要
@@ -740,7 +749,7 @@ UC-20（根拠: `createKeywordMatcher` は、計測データの一覧（UC-20）
 
 | ID                | テスト名                                              | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                       |
 | ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| U-seeded-data-004 | from 以上 to 以下を、一定の間隔で並べる（両端を含む） | 前提: from AT（01:00）、to AT の60分後（02:00）、間隔 15 分。操作: `expandSeededSeries`。期待結果: observedAt は 2026-10-09T01:00・01:15・01:30・01:45・02:00（いずれも :00.000Z）の5件（両端を含む）。すべての要素の値が 0.25。                       |
+| U-seeded-data-004 | from 以上 to 以下を、一定の間隔で並べる（両端を含む） | 前提: from AT（01:00）、to AT の60分後（02:00）、間隔 15 分。操作: `expandSeededSeries`。期待結果: observedAt は 2026-10-09T01:00・01:15・01:30・01:45・02:00（いずれも :00.000Z）の5件（両端を含む）。累積の項目（稼働時間）のため、value は 1 件ごとの増分として積み上がり、各要素の値は [0.25, 0.5, 0.75, 1, 1.25]。                       |
 | U-seeded-data-005 | from と to が同じなら1件。to が from より前なら、空   | 前提: (a) from＝to＝AT。(b) from AT、to が AT の1分前。間隔 15 分。操作: `expandSeededSeries`。期待結果: (a) 長さ 1（境界: 同じ日時）。(b) 空配列（無効: 範囲が逆）。                                                                                  |
 | U-seeded-data-006 | 展開すると上限を超える指定は、入力不正                | 前提: 間隔 1 分、from AT、to が AT の (MAX_EXPANDED_OBSERVATIONS+1) 分後（展開すると 200002 件になる指定）。操作: `expandSeededSeries`。期待結果: `AppError` を投げる（上限を1件超える無効なケース。ちょうど上限の件数のケースは、このテストにない）。 |
 
