@@ -45,7 +45,7 @@ API の堅牢化の結合テスト。
 
 ### 対象のコード
 
-- `src/backend/presentation/create-app.ts`（Hono アプリの組み立て。共通ミドルウェア・ルートの登録。ルート表のすべてにハンドラがなければ、組み立て時にエラー）
+- `src/backend/presentation/create-app.ts`（Hono アプリの組み立て。共通ミドルウェア・ルートの登録。ルート表のすべてにハンドラがなければ、またルート表にないハンドラがあれば、組み立て時にエラー）
 - `src/backend/presentation/route-table.ts`（`/api/v1` のルート一覧 ROUTE_TABLE。ルートごとの認可の要件 PUBLIC / LOGIN / 権限、対応する UC を宣言）
 - `src/backend/presentation/middleware.ts`・`errors.ts`（リクエスト識別子・キャッシュ禁止ヘッダー・認証・認可・共通エラー形式）
 - `src/backend/presentation/handlers.ts`・`dev-routes.ts`（各ルートのハンドラ。開発用 API `/dev/*`）
@@ -263,6 +263,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025） |
+| I-api-130 | 開発用 API（ローカル・テストのみ） | ルート表にないハンドラがあれば、組み立て時にエラーにする |
 
 ## `tests/integration/application-services.test.ts`
 
