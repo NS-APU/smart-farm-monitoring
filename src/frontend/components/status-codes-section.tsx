@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
@@ -50,8 +51,7 @@ function StatusCodeForm(props: StatusCodeFormProps): ReactNode {
   const [name, setName] = useState(definition?.name ?? '');
   const [description, setDescription] = useState(definition?.description ?? '');
   const [category, setCategory] = useState<string>(definition?.category ?? 'NORMAL');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();

@@ -44,6 +44,7 @@ import { withEvaluationNote } from '../lib/evaluation-note.ts';
 import { userLabel } from '../lib/user-label.ts';
 import { normalizeNumberText } from '../components/number-text.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
@@ -194,11 +195,11 @@ function CriteriaEditor(props: EditorProps): ReactNode {
   const previewSubmit = useSubmit();
   const [impact, setImpact] = useState<CriteriaPreviewResponse | undefined>(undefined);
   const [rows, setRows] = useState<readonly Row[]>(() => rowsOf(props.criteria));
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
+  const { errors: formErrors, setClientErrors } = useFormErrors(submit);
   const [confirmingReset, setConfirmingReset] = useState(false);
   /** 保存・既定値へ戻す・読み込み直すを選んだ後。入力は、もう守る対象ではない。 */
   const [settled, setSettled] = useState(false);
-  const errors = { ...clientErrors, ...submit.fieldErrors, ...previewSubmit.fieldErrors };
+  const errors = { ...formErrors, ...previewSubmit.fieldErrors };
   const edited =
     !settled &&
     JSON.stringify(rows.map(({ label, values }) => [label, values])) !==

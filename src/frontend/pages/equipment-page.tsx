@@ -32,6 +32,7 @@ import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useQueryParams } from '../hooks/use-query-params.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
@@ -64,8 +65,7 @@ function FacilityForm(
   const submit = useSubmit();
   const [equipmentId, setEquipmentId] = useState('');
   const [name, setName] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
@@ -147,8 +147,7 @@ function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactN
   const [equipmentId, setEquipmentId] = useState('');
   const [name, setName] = useState('');
   const [externalId, setExternalId] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
@@ -299,11 +298,10 @@ function EditForm(
   const [name, setName] = useState(equipment.name);
   const [facilityId, setFacilityId] = useState(equipment.facilityId ?? '');
   const [externalId, setExternalId] = useState(equipment.externalId ?? '');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
+  const { errors, setClientErrors } = useFormErrors(submit);
   const [pendingParentChange, setPendingParentChange] = useState<PendingSave | undefined>(
     undefined,
   );
-  const errors = { ...clientErrors, ...submit.fieldErrors };
   const isFacility = equipment.equipmentType === 'FACILITY';
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {

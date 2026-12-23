@@ -23,6 +23,7 @@ import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { Modal } from '../components/modal.tsx';
@@ -52,8 +53,7 @@ function UserForm(props: UserFormProps): ReactNode {
     ? GENERAL_ROLE_ID
     : '';
   const [role, setRole] = useState(user?.role ?? defaultRole);
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
   // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
   const confirmMismatch =
     user === undefined && confirmPassword !== '' && password !== confirmPassword;
