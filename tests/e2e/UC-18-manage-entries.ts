@@ -520,7 +520,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(notice(page)).toHaveCount(0);
   });
 
-  test('修正の後も、評価の更新（ローカル: 関連する観点のステータス）を示す（D-27）。修正前の MTTR 10 時間（異常）→ 修正後 1.5 時間（正常）', async ({
+  test('修正の後も、評価の更新（ローカル: 関連する観点のステータス）を示す（D-27）。修正後の MTTR 1.5 時間は、正常', async ({
     page,
     request,
   }, testInfo) => {
@@ -779,7 +779,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(auditRows(page).first()).toContainText('緊急停止回数');
   });
 
-  test('削除すると、評価を更新し、集計から外れる（削除したデータの項目は、観点の詳細のメトリクスで「—」になる）', async ({
+  test('削除すると、削除したデータの項目は、観点の詳細のメトリクスで「—」になる（集計から外れる）', async ({
     page,
     request,
   }) => {
@@ -1498,7 +1498,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 for (const viewport of VIEWPORTS.filter((item) => !item.fits)) {
-  test(`${viewport.name}: 表の枠の中を横にスクロールすると、修正・削除の操作ができ、修正の欄・削除の確認も、画面に収まる`, async ({
+  test(`${viewport.name}: 表の枠の中を横にスクロールすると、修正・削除の操作ができ、修正の欄は画面に収まり、削除の確認は表示される`, async ({
     page,
     request,
   }, testInfo) => {

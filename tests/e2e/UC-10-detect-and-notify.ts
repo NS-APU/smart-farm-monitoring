@@ -262,7 +262,7 @@ test.describe('ステータスの変化と通知（変化したときだけ通�
 });
 
 test.describe('代替フロー: データの欠損・異常値・遅延は、異常の判定と区別して扱う', () => {
-  test('不正な値（品質 INVALID）と欠損（MISSING）は、評価に使わず、異常として通知しない', async ({
+  test('不正な値（品質 INVALID）と欠損（MISSING）だけのときは、異常として通知しない', async ({
     request,
   }) => {
     await prepareApp(request);

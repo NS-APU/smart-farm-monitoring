@@ -7,7 +7,7 @@
  *               3. 農作業者が、対象のハウス・ロボット・センサーを選んで状態を確認する
  *   代替フロー  データがまだ取り込まれていない・古い場合は、その旨を表示する
  *
- * 値の同値分割: ステータス（正常・注意・異常・不明）、視点（短期・長期）、期間（直近 24 時間・7・30・60・90日）、
+ * 値の同値分割: ステータス（正常・注意・異常・不明）、評価の種類（現在・期間の評価）、期間（直近 24 時間・7・30・60・90日）、
  * 設備の種別（ハウス・ロボット・センサー）、データの状態（なし・古い・新しい・欠損・不正・遅延）、境界値（古いの基準 45分）。
  */
 
@@ -516,7 +516,7 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     request,
   }) => {
     await prepare(request);
-    // 直近24時間の外（2日前）が正常な温度 20℃、直近が異常な温度 40℃ → 短期は異常、長期（7日）の平均 30℃ は注意
+    // 直近24時間の外（2日前）が正常な温度 20℃、直近が異常な温度 40℃ → 短期は異常、長期（既定の 30 日）の平均 30℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -551,7 +551,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     request,
   }, testInfo) => {
     await prepare(request);
-    // 2日前: 温度 20℃、1時間前: 温度 30℃ → 短期（最新）30℃、長期（7日の平均）25℃
+    // 2日前: 温度 20℃、1時間前: 温度 30℃ → 短期（最新）30℃、長期（既定の 30 日の平均）25℃
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 30 }, 1)),
@@ -589,7 +589,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     request,
   }) => {
     await prepare(request);
-    // 2日前: 温度 20℃（正常）、直近: 温度 40℃（異常）→ 現在（短期）は異常、期間（7日）の平均 30℃ は注意
+    // 2日前: 温度 20℃（正常）、直近: 温度 40℃（異常）→ 現在（短期）は異常、期間（既定の 30 日）の平均 30℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -717,7 +717,7 @@ test.describe('代替フロー: データがまだ取り込まれていない・
     );
   });
 
-  test('データが1件もない（未取得）とき、その旨と、データ入力・取り込み設定への導線を表示し、観点は評価前の「不明」', async ({
+  test('データが1件もない（未取得）とき、その旨と、データ入力・取り込み設定への導線を表示し、観点は、データ不足の「不明」', async ({
     page,
     request,
   }, testInfo) => {
@@ -2445,7 +2445,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     request,
   }) => {
     await prepare(request);
-    // 2日前: 36℃、直近: 20℃ → 現在は正常、期間（7日）の平均 28℃ は注意
+    // 2日前: 36℃、直近: 20℃ → 現在は正常、期間（既定の 30 日）の平均 28℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 36 }, 48), environmentData({ temperature: 20 }, 1)),

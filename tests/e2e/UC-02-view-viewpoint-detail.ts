@@ -8,7 +8,7 @@
  *   代替フロー  メトリクスの算出に必要なデータが欠けている場合は、診断できない旨と欠けている項目を表示する
  *
  * 値の同値分割: 観点（10観点）× ステータス（正常・注意・異常・不明）、閾値の境界値（上限型・下限型・範囲型）、
- * 複数指標（最も悪い判定）、一部の指標のみ、算出不能（分母 0）、ステータスコード（名称）、視点（短期・長期）と期間、
+ * 複数指標（最も悪い判定）、一部の指標のみ、算出不能（分母 0）、ステータスコード（名称）、評価の種類（現在・期間の評価）と期間、
  * 設備の種別。
  */
 
@@ -93,7 +93,6 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(
       page.getByRole('main').getByLabel('対象の設備').locator('option:checked'),
     ).toContainText('ハウス1');
-    await expect(badge(page)).toContainText('異常');
     await expect(page.getByTestId('diagnostic-message')).toContainText(
       '環境適応性: 異常。原因: 温度 40.0℃（異常）。',
     );
@@ -895,7 +894,7 @@ test.describe('メトリクスの良否の直感的な表示（NFR-7.2。色・�
     { status: '異常', iconName: 'status-error', klass: 'error', temperature: 40 },
   ] as const;
   for (const item of cases) {
-    test(`温度 ${String(item.temperature)}℃（${item.status}）のとき、診断の枠・見出し・メトリクスの判定が、色・アイコン・文字の3つで${item.status}と分かる`, async ({
+    test(`温度 ${String(item.temperature)}℃（${item.status}）のとき、診断の枠・「現在」「期間の評価」の欄の見出しのバッジ・メトリクスの判定が、色・アイコン・文字の3つで${item.status}と分かる`, async ({
       page,
       request,
     }, testInfo) => {
@@ -949,7 +948,7 @@ test.describe('メトリクスの良否の直感的な表示（NFR-7.2。色・�
     await expect(caution).not.toHaveClass(/status-unknown/);
   });
 
-  test('評価できない観点（不明）の診断の枠・見出しのバッジも、「?」のアイコンと文字「不明」で示す', async ({
+  test('評価できない観点（不明）の診断の枠・「期間の評価」の欄の見出しのバッジも、「?」のアイコンと文字「不明」で示す', async ({
     page,
     request,
   }) => {

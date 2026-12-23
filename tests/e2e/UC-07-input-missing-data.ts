@@ -922,7 +922,7 @@ test.describe('代替フロー: 入力内容が不正な場合は、エラーを
     await expect(page.getByTestId('entry-row')).toHaveCount(0);
   });
 
-  test('満足度のスターは、キーボードだけで選べる（Tab でグループへ、矢印キーでスターを選ぶ）', async ({
+  test('満足度のスターは、キーボードで選べる（先頭のスターにフォーカスを置いて、矢印キーでスターを選ぶ）', async ({
     page,
     request,
   }) => {
