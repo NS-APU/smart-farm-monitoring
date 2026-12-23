@@ -109,7 +109,7 @@ use-cases.md の各 UC の「関連する要求」に挙げられた FR・NFR �
 | NFR-2.3 | UC-08・UC-09 | `UC-08-import-robot-data.ts`、`UC-09-import-sensor-data.ts` |
 | NFR-2.4 | UC-12 | `UC-12-manage-equipment.ts` |
 | NFR-3.3 | UC-01 | `UC-01-view-dashboard.ts` |
-| NFR-3.4 | UC-01 | `UC-01-view-dashboard.ts` |
+| NFR-3.4 | UC-01 | `stress-01-single-user.ts`、`smoke-02-performance.ts`（負荷・スモーク。E2E では判定しない） |
 | NFR-4.4 | UC-08・UC-09 | `UC-08-import-robot-data.ts`、`UC-09-import-sensor-data.ts` |
 | NFR-5.1 | UC-13・UC-14 | `UC-13-login-logout.ts`、`UC-14-manage-users.ts` |
 | NFR-5.4 | UC-15 | `UC-15-configure-file-server-connection.ts`、`UC-15-configure-ingestion.ts`、`UC-15-place-source-file.ts` |
