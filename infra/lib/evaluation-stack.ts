@@ -448,7 +448,8 @@ export class EvaluationStack extends Stack {
           preload: false,
           override: true,
         },
-        xssProtection: { protection: true, modeBlock: true, override: true },
+        // 非推奨のヘッダー。有効にすると、かえって脆弱性になりうるため、無効（0）にする（CSP で守る）
+        xssProtection: { protection: false, override: true },
       },
     });
     const distribution = new Distribution(this, 'Distribution', {

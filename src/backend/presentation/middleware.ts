@@ -30,8 +30,8 @@ export function requestContext(logger: Logger): MiddlewareHandler<AppEnv> {
     c.header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
     c.header('x-frame-options', 'DENY');
     c.header('referrer-policy', 'no-referrer');
-    // HTTPS での配信を前提とする（HTTP の応答では、ブラウザは無視する）
-    c.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    // HTTPS での配信を前提とする（HTTP の応答では、ブラウザは無視する）。画面（CloudFront）と同じく、サブドメインには広げない
+    c.header('strict-transport-security', 'max-age=31536000');
     // 操作者（認証後にコンテキストへ設定される。未認証・公開ルートでは、ない）と、対象の設備を残す（本文・クエリの全体は残さない。V-099）
     // 認証前（公開ルート・認証の失敗）は、設定されていない。型は、認証後の前提のため、未設定の可能性を明示する
     const user = c.get('user') as AuthenticatedUser | undefined;

@@ -30,7 +30,7 @@ describe('セキュリティヘッダー（V-015）', () => {
       );
       expect(response.headers.get('x-frame-options')).toBe('DENY');
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-      expect(response.headers.get('strict-transport-security')).toContain('max-age=');
+      expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     }
   });
