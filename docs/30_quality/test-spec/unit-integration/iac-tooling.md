@@ -42,6 +42,8 @@
 | U-bundle-lambda-003 | ジョブの Lambda のハンドラ（まとめた結果） | AWS SDK を含む 1 ファイルになり、そのまま実行できる（EventBridge の入力で、ジョブを実行する） |
 | U-bundle-lambda-004 | API とジョブの Lambda を、1 つの合成に入れたとき | それぞれが、別のコードにまとめられる（CDK がまとめを使い回して、ジョブの Lambda が API のコードで動かない） |
 | U-bundle-lambda-005 | 自前のファイルサーバーの Lambda のハンドラ（まとめた結果） | S3・パラメータストアの SDK を含む 1 ファイルになり、そのまま読み込める。DynamoDB・Cognito のコードは含まない |
+| U-bundle-lambda-006 | Lambda のコードのソースマップ | index.js のそばに index.js.map があり、index.js から参照される（スタックを元のソースの位置で読める） |
+| U-bundle-lambda-007 | Lambda のコードのソースマップ | ランタイムでマップを使うための環境変数は、NODE_OPTIONS=--enable-source-maps |
 
 ## `infra/test/config.test.ts`
 
@@ -127,7 +129,7 @@
 | U-evaluation-stack-031 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | EventBridge のルールは、既定の実行間隔（4 種）ごと。入力は、jobId。再試行はせず、古いイベントは捨てる |
 | U-evaluation-stack-032 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | IAM は最小権限: DynamoDB の 2 テーブル（インデックスを含む）への、必要な操作と、秘密情報（パラメータストア）の読み取り・復号だけ。Cognito の権限・ワイルドカードのリソースはない |
 | U-evaluation-stack-033 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | ジョブの Lambda の関数名を出力する（動作の確認で、ログを探すため） |
-| U-evaluation-stack-034 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | 関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数を持たない（S3・DynamoDB・秘密情報を、使わない） |
+| U-evaluation-stack-034 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | 関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数は NODE_OPTIONS（ソースマップ）だけ（S3・DynamoDB・秘密情報を、使わない） |
 | U-evaluation-stack-035 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | IAM は、基本の実行ロールだけ: 追加の権限（S3・DynamoDB・Secrets Manager・パラメータストアなど）を、付けない |
 | U-evaluation-stack-036 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | Function URL は、認証なし（公開の URL）で、この関数だけに向く。呼び出しの許可も、この関数だけ |
 | U-evaluation-stack-037 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | ファイルサーバー用の S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない |
@@ -140,6 +142,7 @@
 | U-evaluation-stack-044 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | API の Lambda の権限は、バケットの `files/` の下への PutObject だけ（読み取り・削除・一覧は、付けない）。ジョブの Lambda には、S3 の権限がない |
 | U-evaluation-stack-045 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | バケットを渡さなければ、環境変数も S3 の権限も、付けない（本番で、バケットが未設定の状態に当たる） |
 | U-evaluation-stack-046 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | 評価環境のスタックが、ファイルサーバーのスタックに依存する（逆は、ない。ファイルサーバーは、独立のまま） |
+| U-evaluation-stack-047 | 評価環境のスタック: ソースマップ | API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ |
 
 ## `infra/test/file-server-stack.test.ts`
 
@@ -165,6 +168,7 @@
 | U-file-server-stack-010 | 自前のファイルサーバーのスタック: 権限（最小権限） | 削除・書き込み以外の S3 の操作・DynamoDB・Cognito・Secrets Manager の権限を、付けない。「すべて」のリソース（*）は、暗号化の鍵（パラメータストア経由に限る）だけ |
 | U-file-server-stack-011 | 自前のファイルサーバーのスタック: 独立と出力 | 評価環境・データのリソース（CloudFront・DynamoDB・Cognito・EventBridge）を、持たない（独立したスタック） |
 | U-file-server-stack-012 | 自前のファイルサーバーのスタック: 独立と出力 | URL・バケット名・関数名を出力する（運用者が、ロボットの設定・手動の配置・ログの確認に使う）。URL の値は、テンプレートに書かない（デプロイ時に決まる） |
+| U-file-server-stack-013 | 自前のファイルサーバーのスタック: ソースマップ | Lambda が、スタックを元のソースの位置で出す（NODE_OPTIONS=--enable-source-maps） |
 
 ## `infra/test/github-oidc-stack.test.ts`
 

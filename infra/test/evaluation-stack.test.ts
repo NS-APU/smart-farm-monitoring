@@ -912,14 +912,16 @@ describe('評価環境のスタック: デモ用の HTTP ファイル配信（AD
     return { logicalId: entry[0], json: entry[1] };
   }
 
-  it('関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数を持たない（S3・DynamoDB・秘密情報を、使わない）', () => {
+  it('関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数は NODE_OPTIONS（ソースマップ）だけ（S3・DynamoDB・秘密情報を、使わない）', () => {
     const { template } = plainStack();
 
     const { json } = demoFeedHttpFunction(template);
 
     expect(json.Properties.Handler).toBe('index.handler');
     expect(json.Properties.Timeout).toBe(DEMO_FEED_HTTP_TIMEOUT_SECONDS);
-    expect(json.Properties.Environment).toBeUndefined();
+    expect(json.Properties.Environment).toEqual({
+      Variables: { NODE_OPTIONS: '--enable-source-maps' },
+    });
     template.hasResourceProperties('AWS::Lambda::Function', {
       Runtime: 'nodejs24.x',
       Architectures: ['arm64'],
@@ -1119,5 +1121,35 @@ describe('評価環境のスタック: 画面から置くファイルの保管�
 
     expect(JSON.stringify(template.toJSON())).toContain('Fn::ImportValue');
     expect(fileServer.dependencies).toEqual([]);
+  });
+});
+
+describe('評価環境のスタック: ソースマップ', () => {
+  it('API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ', () => {
+    const { template } = plainStack();
+    const resources = template.toJSON().Resources as Record<
+      string,
+      {
+        Type: string;
+        Properties: {
+          Handler?: string;
+          Environment?: { Variables: Record<string, unknown> };
+        };
+      }
+    >;
+    const bundled = Object.entries(resources)
+      .filter(
+        ([logicalId, resource]) =>
+          resource.Type === 'AWS::Lambda::Function' &&
+          ['ApiFunction', 'JobFunction', 'DemoFeedHttpFunction'].some((prefix) =>
+            logicalId.startsWith(prefix),
+          ),
+      )
+      .map(([, resource]) => resource);
+
+    expect(bundled).toHaveLength(3);
+    for (const resource of bundled) {
+      expect(resource.Properties.Environment?.Variables.NODE_OPTIONS).toBe('--enable-source-maps');
+    }
   });
 });
