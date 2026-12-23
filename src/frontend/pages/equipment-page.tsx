@@ -18,7 +18,7 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { ConnectionSettingsDialog } from '../components/connection-settings-dialog.tsx';
-import { ConfirmDialog, FormError, PermissionNotice } from '../components/form-controls.tsx';
+import { FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -33,11 +33,10 @@ import { Icon } from '../components/icon.tsx';
 import { Modal } from '../components/modal.tsx';
 import { FacilityAccessPanel } from './facility-access-panel.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
-import { ChildForm } from './equipment/child-form.tsx';
+import { EquipmentAddDialog, EquipmentDeleteDialog } from './equipment/equipment-dialogs.tsx';
 import { EditForm } from './equipment/edit-form.tsx';
 import { EquipmentDeletions } from './equipment/equipment-deletions.tsx';
 import { EquipmentTable } from './equipment/equipment-table.tsx';
-import { FacilityForm } from './equipment/facility-form.tsx';
 import type { NextStep } from './equipment/types.ts';
 
 const TEXT = MESSAGES.equipment;
@@ -287,49 +286,19 @@ export function EquipmentPage(): ReactNode {
         </Modal>
       )}
       {canManage && adding !== undefined ? (
-        <Modal
-          title={adding === 'facility' ? TEXT.dialogTitles.addFacility : TEXT.dialogTitles.addChild}
-          testId="equipment-add-dialog"
+        <EquipmentAddDialog
+          adding={adding}
+          facilities={facilities}
+          onDone={done}
           onClose={() => {
             setAdding(undefined);
           }}
-        >
-          {adding === 'facility' ? (
-            <FacilityForm
-              onDone={done}
-              onCancel={() => {
-                setAdding(undefined);
-              }}
-            />
-          ) : (
-            <ChildForm
-              facilities={facilities}
-              onDone={done}
-              onCancel={() => {
-                setAdding(undefined);
-              }}
-            />
-          )}
-        </Modal>
+        />
       ) : null}
       {deleting === undefined ? null : (
-        <ConfirmDialog
-          title={TEXT.dialogTitles.delete[deleting.equipmentType]}
-          question={TEXT.deleteQuestion[deleting.equipmentType]}
-          message={
-            deleting.equipmentType === 'FACILITY' ? TEXT.deleteFacilityMessage : TEXT.deleteMessage
-          }
-          details={[{ label: TEXT.name, value: deleting.name }]}
-          notes={
-            deleting.equipmentType === 'FACILITY'
-              ? [TEXT.deleteTargetsNote(childNamesOf(deleting)), ...TEXT.deleteNotes]
-              : TEXT.deleteNotes
-          }
-          typedConfirmation={{
-            label: TEXT.deleteTyped[deleting.equipmentType],
-            expected: deleting.name,
-          }}
-          confirmLabel={MESSAGES.form.delete}
+        <EquipmentDeleteDialog
+          target={deleting}
+          childNames={childNamesOf(deleting)}
           busy={submit.busy}
           onConfirm={() => {
             void confirmDelete(deleting);
