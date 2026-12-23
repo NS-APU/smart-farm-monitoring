@@ -13,6 +13,8 @@
     "destroy:file-server": "cdk destroy \"*FileServer\" --force",
     "bootstrap": "cdk bootstrap aws://unknown-account/ap-northeast-1",
     "bootstrap:certificate": "cdk bootstrap aws://unknown-account/us-east-1",
+    "bootstrap:production": "cdk bootstrap aws://unknown-account/ap-northeast-1 --qualifier sfmprod --toolkit-stack-name CDKToolkit-sfmprod",
+    "bootstrap:production:certificate": "cdk bootstrap aws://unknown-account/us-east-1 --qualifier sfmprod --toolkit-stack-name CDKToolkit-sfmprod",
     "deploy:oidc": "cdk -a \"node --disable-warning=ExperimentalWarning bin/github-oidc.ts\" deploy --all --require-approval never",
     "destroy:oidc": "cdk -a \"node --disable-warning=ExperimentalWarning bin/github-oidc.ts\" destroy --all --force"
   },

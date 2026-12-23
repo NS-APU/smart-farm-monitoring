@@ -6,7 +6,8 @@
  *   対応する GitHub の Environment（development・production）で動くジョブだけ（開発サイトのジョブは、本番のロールを引き受けられない）。
  *   Environment に、承認者・ブランチの制限を設定すると、デプロイを、さらに絞れる
  * - ロールの権限は、CDK のデプロイ用ロール（cdk bootstrap が作る `cdk-<qualifier>-*`）を、引き受けることだけ
- *   （リソースの作成・変更は、CDK のデプロイ用ロールの権限で行う）
+ *   （リソースの作成・変更は、CDK のデプロイ用ロールの権限で行う）。**qualifier は、環境ごとに別**（config.ts の BOOTSTRAP_QUALIFIERS）。
+ *   各ロールは、自分の環境の qualifier のロールしか引き受けられない（開発サイトのロールは、本番サイトの bootstrap のロールを引き受けられない）
  * - このスタックは、ユーザーが 1 回だけ、手元から実行する（`bin/github-oidc.ts`）。GitHub Actions からは、実行しない
  */
 
@@ -19,6 +20,7 @@ import {
   WebIdentityPrincipal,
 } from 'aws-cdk-lib/aws-iam';
 import { type Construct } from 'constructs';
+import { BOOTSTRAP_QUALIFIERS } from './config.ts';
 
 const GITHUB_OIDC_HOST = 'token.actions.githubusercontent.com';
 /** 開発サイトのロールの名前（変えない）。 */
@@ -34,6 +36,8 @@ export interface DeployRoleSpec {
   readonly environmentName: string;
   /** ロールの ARN の出力の ID。 */
   readonly outputId: string;
+  /** このロールが引き受けられる、CDK のデプロイ用ロールの識別子（`cdk bootstrap --qualifier`。環境ごとに別）。 */
+  readonly bootstrapQualifier: string;
 }
 
 /** 既定のロール: 開発サイト（既存）と、本番サイト。 */
@@ -43,16 +47,16 @@ export const DEFAULT_DEPLOY_ROLES: readonly DeployRoleSpec[] = [
     roleName: DEPLOY_ROLE_NAME,
     environmentName: 'development',
     outputId: 'DeployRoleArn',
+    bootstrapQualifier: BOOTSTRAP_QUALIFIERS.development,
   },
   {
     id: 'ProductionDeployRole',
     roleName: PRODUCTION_DEPLOY_ROLE_NAME,
     environmentName: 'production',
     outputId: 'ProductionDeployRoleArn',
+    bootstrapQualifier: BOOTSTRAP_QUALIFIERS.production,
   },
 ];
-/** `cdk bootstrap` の既定の識別子。 */
-export const DEFAULT_BOOTSTRAP_QUALIFIER = 'hnb659fds';
 
 export interface GithubOidcStackProps extends StackProps {
   /** デプロイを許可するリポジトリ（例: NS-APU/smart-farm-monitoring）。 */
@@ -61,8 +65,6 @@ export interface GithubOidcStackProps extends StackProps {
   readonly deployRoles: readonly DeployRoleSpec[];
   /** アカウントに、GitHub の OIDC プロバイダーが、すでにある場合の ARN（1 つのアカウントに 1 つしか作れない）。 */
   readonly existingProviderArn?: string;
-  /** `cdk bootstrap` の識別子。 */
-  readonly bootstrapQualifier?: string;
   /**
    * GitHub の OIDC トークンの `sub` の接頭辞。GitHub の新しい既定（不変の ID の形式）では、
    * `repo:<組織>@<組織の ID>/<リポジトリ>@<リポジトリの ID>` になる（リポジトリの設定 `use_immutable_subject`）。
@@ -77,7 +79,6 @@ export class GithubOidcStack extends Stack {
 
   constructor(scope: Construct, id: string, props: GithubOidcStackProps) {
     super(scope, id, props);
-    const qualifier = props.bootstrapQualifier ?? DEFAULT_BOOTSTRAP_QUALIFIER;
     const subjectPrefix = props.subjectPrefix ?? `repo:${props.repository}`;
     const providerArn =
       props.existingProviderArn ??
@@ -103,7 +104,9 @@ export class GithubOidcStack extends Stack {
             statements: [
               new PolicyStatement({
                 actions: ['sts:AssumeRole'],
-                resources: [`arn:${this.partition}:iam::${this.account}:role/cdk-${qualifier}-*`],
+                resources: [
+                  `arn:${this.partition}:iam::${this.account}:role/cdk-${spec.bootstrapQualifier}-*`,
+                ],
               }),
             ],
           }),
