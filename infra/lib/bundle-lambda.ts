@@ -5,6 +5,8 @@
  * テストでは、CDK のコンテキスト `aws:cdk:bundling-stacks` を空にして、バンドルを省く。
  *
  * - AWS SDK も、まとめに含める（Lambda の実行環境の SDK の版は、変わりうる。テストした版を、そのまま動かすため）
+ * - ソースマップ（index.js.map。`sourcesContent` は含めない）を同梱する。minify 後のスタックの行・桁を、元のソースの位置に読み替えるため。
+ *   読み替えは、Lambda の環境変数 `SOURCE_MAP_ENVIRONMENT`（NODE_OPTIONS=--enable-source-maps）で有効になる
  * - 資産のハッシュは、まとめた出力で決める（既定のソースのディレクトリのハッシュでは、ディレクトリの外のコード（application・
  *   infrastructure など）だけが変わったとき、デプロイしても、Lambda のコードが更新されない）
  */
@@ -13,6 +15,12 @@ import { basename, dirname, join } from 'node:path';
 import { AssetHashType, DockerImage } from 'aws-cdk-lib';
 import { Code } from 'aws-cdk-lib/aws-lambda';
 import { buildSync } from 'esbuild';
+
+/**
+ * バンドルのソースマップを、Node が使うための環境変数（バンドルする Lambda のすべてに付ける）。
+ * コールドスタートへの影響は未計測。遅い場合は、この環境変数だけを外せば戻せる（マップは残る）。
+ */
+export const SOURCE_MAP_ENVIRONMENT = { NODE_OPTIONS: '--enable-source-maps' } as const;
 
 /** `entry`（TypeScript）を、同じディレクトリを資産のもとにして、`index.js` にまとめた Code を返す。 */
 export function bundledLambdaCode(entry: string): Code {
@@ -34,6 +42,8 @@ export function bundledLambdaCode(entry: string): Code {
             target: 'node24',
             format: 'cjs',
             minify: true,
+            sourcemap: 'linked',
+            sourcesContent: false,
             legalComments: 'none',
             outfile: join(outputDir, 'index.js'),
             logLevel: 'silent',

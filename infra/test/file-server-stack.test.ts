@@ -125,6 +125,7 @@ describe('自前のファイルサーバーのスタック: Lambda と Function 
       'CREDENTIAL_PATH_PREFIX',
       'HOSTED_FILE_SERVER_BUCKET',
       'LOG_LEVEL',
+      'NODE_OPTIONS',
     ]);
     expect(variables.CREDENTIAL_PATH_PREFIX).toBe('/sfm/development/');
     expect(JSON.stringify(variables.HOSTED_FILE_SERVER_BUCKET)).toContain('Ref');
@@ -245,5 +246,15 @@ describe('自前のファイルサーバーのスタック: 独立と出力', ()
     template.hasOutput('HostedFileServerFunctionName', {});
     const outputs = (template.toJSON() as { Outputs: Record<string, { Value: unknown }> }).Outputs;
     expect(JSON.stringify(outputs.HostedFileServerUrl?.Value)).toContain('FunctionUrl');
+  });
+});
+
+describe('自前のファイルサーバーのスタック: ソースマップ', () => {
+  it('Lambda が、スタックを元のソースの位置で出す（NODE_OPTIONS=--enable-source-maps）', () => {
+    const { template } = build();
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ NODE_OPTIONS: '--enable-source-maps' }) },
+    });
   });
 });
