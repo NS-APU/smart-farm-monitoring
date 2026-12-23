@@ -5,6 +5,7 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import {
   EquipmentTable,
@@ -12,17 +13,17 @@ import {
 } from '../../../src/frontend/pages/equipment/equipment-table.tsx';
 
 const HOUSE: Equipment = {
-  equipmentId: 'HOUSE-01',
+  equipmentId: toEquipmentId('HOUSE-01'),
   equipmentType: 'FACILITY',
   name: 'ハウス1',
   isDeleted: false,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const ROBOT: Equipment = {
-  equipmentId: 'ROBOT-01',
+  equipmentId: toEquipmentId('ROBOT-01'),
   equipmentType: 'ROBOT',
   name: 'ロボット1',
-  facilityId: 'HOUSE-01',
+  facilityId: toEquipmentId('HOUSE-01'),
   externalId: 'R-001',
   isDeleted: false,
   createdAt: '2026-01-01T00:00:00.000Z',
