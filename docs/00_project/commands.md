@@ -59,7 +59,7 @@ pnpm test:e2e:parallel [--shards N] [Playwright の引数]   # E2E を、複数�
 # データファイル（PERSISTENCE=file）のバックアップ・復元（手順は docs/40_operations/backup-restore.md）
 pnpm data:backup backup [--keep N]
 pnpm data:backup list
-pnpm data:backup restore store-<日時>.json
+pnpm data:backup restore store-<日時>.json   # 日時はミリ秒を含む（store-YYYYMMDDTHHMMSSmmmZ.json。以前の秒単位の名前も使える）
 
 # 最初のユーザー（管理者）の作成（Cognito。手元で 1 回だけ。環境変数と手順は「最初のユーザー（Cognito）」の節）
 pnpm initial-user
@@ -205,6 +205,7 @@ pnpm demo-data seed --days 30   # 合成データを 30 日分にする（1 か�
 pnpm demo-data use-http-feed --url "<DemoFeedUrl の値>"   # 取り込みを、デモ用の HTTP 配信に向ける（ADR-0025）。環境変数 DEMO_FEED_URL でも指定できる。seed にも --url を付けられる。値は、チャット・Issue・PR に貼らない
 pnpm demo-data reset         # 何も消さず、消す対象の件数を示す
 pnpm demo-data reset --yes   # 消す（ユーザー・ログイン失敗の記録・ジョブのロックは、残す）
+pnpm demo-data reset --yes --confirm-table "<Main テーブル名>"   # 取り違えの防止（任意）: 環境変数の指す Main テーブルの名前と違えば、何も消さずに失敗する
 
 # 終わったら、必ず消す（同じターミナルで、手元のバックエンドを起動したとき、AWS に向いてしまうため）
 Remove-Item Env:PERSISTENCE, Env:DYNAMODB_OBSERVATIONS_TABLE, Env:DYNAMODB_MAIN_TABLE, Env:DEMO_FEED_URL -ErrorAction SilentlyContinue

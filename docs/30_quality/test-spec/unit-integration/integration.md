@@ -540,6 +540,10 @@ Cognito の認証の組み立て（build-identity.ts）・最初のユーザー�
 | I-demo-data-cli-016 | pnpm demo-data reset | 日ごとの収穫数（HARVDAY）も、消す（投入の評価が書いたものが、コードの変更なしで、消える） |
 | I-demo-data-cli-017 | pnpm demo-data reset | リセットのあとに、もう一度、投入できる |
 | I-demo-data-cli-018 | pnpm demo-data reset | AWS のエラーは、名前だけを出力する（メッセージの、アカウント ID・ARN・接続先を、出力しない）。到達できない接続先の DynamoDB で、reset が失敗しても、同じ |
+| I-demo-data-cli-019 | pnpm demo-data reset | --confirm-table が、対象の Main テーブルの名前と違えば、--yes があっても、何も消さずに失敗する |
+| I-demo-data-cli-020 | pnpm demo-data reset | --confirm-table が、対象の Main テーブルの名前と同じなら、消す。値がなければ、エラー |
+| I-demo-data-cli-021 | pnpm demo-data reset | --yes がないときは、対象の Main テーブルの名前を示す（取り違えの確認のため） |
+| I-demo-data-cli-022 | pnpm demo-data reset | resetData は、dryRun を指定しなければ、消さない（既定は、件数を数えるだけ）。確認の名前が違えば、失敗する |
 
 ## `tests/integration/demo-feed-connection.test.ts`
 

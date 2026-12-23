@@ -13,6 +13,14 @@ import { batchWriteItems, type Database, type Item } from './operations.ts';
 /** リセットで、残すパーティション（Main テーブル）。 */
 export const KEPT_PARTITIONS = ['USER', 'FACACC', 'LOGINFAIL', 'JOBLOCK'] as const;
 
+/** 確認のテーブル名が、消す対象のテーブルと違う。何も消さずに、失敗させる。 */
+export class ResetTargetMismatchError extends Error {
+  constructor() {
+    super('確認のテーブル名が、消す対象の Main テーブルの名前と一致しません。何も消していません');
+    this.name = 'ResetTargetMismatchError';
+  }
+}
+
 export interface ResetResult {
   readonly observations: number;
   readonly main: number;
@@ -53,14 +61,18 @@ async function deleteAll(
 }
 
 /**
- * デモデータを消す。`dryRun` なら、消さずに、消す対象の件数だけを数える。
+ * デモデータを消す。`dryRun` なら、消さずに、消す対象の件数だけを数える。**`dryRun` の既定は true**（消すには、`dryRun: false` を明示する）。
+ * `confirmTable` を指定したときは、消す対象の Main テーブルの名前と一致しなければ、何も消さずに、失敗する（取り違えの防止）。
  * Scan を使う（全項目を読む）。評価環境の規模（デモデータ）を前提にした、運用者の手元の操作。
  */
 export async function resetData(
   db: Database,
-  options: { readonly dryRun?: boolean } = {},
+  options: { readonly dryRun?: boolean; readonly confirmTable?: string } = {},
 ): Promise<ResetResult> {
-  const dryRun = options.dryRun ?? false;
+  const dryRun = options.dryRun ?? true;
+  if (options.confirmTable !== undefined && options.confirmTable !== db.tables.main) {
+    throw new ResetTargetMismatchError();
+  }
   return {
     observations: await deleteAll(db, db.tables.observations, [], dryRun),
     main: await deleteAll(db, db.tables.main, KEPT_PARTITIONS, dryRun),
