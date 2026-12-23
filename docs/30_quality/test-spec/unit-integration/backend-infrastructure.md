@@ -299,6 +299,7 @@ U-data-backup-009 は、ファイルの権限（モード）を確かめるた�
 | U-keys-cursor-merge-008 | ストリームの併合 | 順序のついた複数のストリームを、1 つの順序に併合し、先頭から必要な件数だけ返す |
 | U-keys-cursor-merge-009 | ストリームの併合 | すべて読み終えたら、件数に満たなくても終わる。ストリームがなくても、空 |
 | U-keys-cursor-merge-010 | ストリームの併合 | 必要な分だけ読み、終わったら、残りのストリームを閉じる |
+| U-keys-cursor-merge-011 | ストリームの併合 | 最初の読みは、同時に出す数を 12 以下に抑える。結果は、同じ（take が小さい場合も） |
 
 ## `tests/unit/backend/infrastructure/dynamodb/observation-mapping.test.ts`
 
