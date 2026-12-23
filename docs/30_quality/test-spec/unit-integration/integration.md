@@ -3745,14 +3745,15 @@ Web Push の実配信（ADR-0019 の D-36・D-38）の結合テスト。 設定�
 | I-web-push-delivery-002 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 購読ごとに送る（2 つの端末へ、それぞれの宛先で） |
 | I-web-push-delivery-003 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | プッシュサービスが 410 を返した購読は、無効にする（以降の配信先から除く） |
 | I-web-push-delivery-004 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | プッシュサービスが 503 を返したら、失敗として記録し、再送の対象にする（次の試行の日時を持つ） |
-| I-web-push-delivery-005 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 秘密鍵が未設定なら、送らずに、失敗として記録する（設定後の再送で届く）。記録に、設定の場所を示す |
-| I-web-push-delivery-006 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 失敗の理由（プッシュサービスの HTTP の状態コード・設定の不足）を、ログに残す（運用で、原因を切り分けるため。秘密情報は含まない） |
-| I-web-push-delivery-007 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | ログに、秘密鍵・購読の鍵・宛先を出さない |
-| I-web-push-delivery-008 | 購読の登録: 暗号鍵（keys）の保存 | PUT /push-subscription は、鍵（p256dh・auth）を購読の記録に保存する。鍵は、状態の応答に出さない |
-| I-web-push-delivery-009 | 購読の登録: 暗号鍵（keys）の保存 | 鍵なしの登録も受け付ける（以前の画面からの登録）。その購読は、本文なしで送る |
-| I-web-push-delivery-010 | 購読の登録: 暗号鍵（keys）の保存 | 不正な鍵（〈…〉）は、400。保存しない |
-| I-web-push-delivery-011 | 購読の登録: 暗号鍵（keys）の保存 | 同じ端末の再登録は、鍵を上書きする（購読の鍵が変わった場合） |
-| I-web-push-delivery-012 | 既定（WEB_PUSH_DELIVERY=dummy） | ダミーに配信する（実際には送らない）。送信の関数は、使われない |
-| I-web-push-delivery-013 | テスト通知（POST /push-subscription/test。SC-15-2） | 実配信（vapid）では、この端末の宛先・鍵へ、テスト通知の本文を、短い有効期限で送る。通知の記録は作らない。ダミーには、送らない |
-| I-web-push-delivery-014 | テスト通知（POST /push-subscription/test。SC-15-2） | プッシュサービスが 410 を返したら、409 で、購読を無効にする。503 を返したら、503（内部の情報・宛先を含まない） |
-| I-web-push-delivery-015 | テスト通知（POST /push-subscription/test。SC-15-2） | 1 分以内の再送は、プッシュサービスへ送らずに、429 |
+| I-web-push-delivery-005 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | プッシュサービスが 413 を返したら、再送せずに、その購読の配信を断念する（購読は無効にしない・次の試行を持たない） |
+| I-web-push-delivery-006 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 413 で断念した購読があっても、ほかの購読の配信は続く |
+| I-web-push-delivery-007 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 秘密鍵が未設定なら、送らずに、失敗として記録する（設定後の再送で届く）。記録に、設定の場所を示す |
+| I-web-push-delivery-008 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | 失敗の理由（プッシュサービスの HTTP の状態コード・設定の不足）を、ログに残す（運用で、原因を切り分けるため。秘密情報は含まない） |
+| I-web-push-delivery-009 | Web Push の実配信（WEB_PUSH_DELIVERY=vapid） | ログに、秘密鍵・購読の鍵・宛先を出さない |
+| I-web-push-delivery-010 | 購読の登録: 暗号鍵（keys）の保存 | PUT /push-subscription は、鍵（p256dh・auth）を購読の記録に保存する。鍵は、状態の応答に出さない |
+| I-web-push-delivery-011 | 購読の登録: 暗号鍵（keys）の保存 | 鍵なしの登録も受け付ける（以前の画面からの登録）。その購読は、本文なしで送る |
+| I-web-push-delivery-012 | 購読の登録: 暗号鍵（keys）の保存 | 同じ端末の再登録は、鍵を上書きする（購読の鍵が変わった場合） |
+| I-web-push-delivery-013 | 既定（WEB_PUSH_DELIVERY=dummy） | ダミーに配信する（実際には送らない）。送信の関数は、使われない |
+| I-web-push-delivery-014 | テスト通知（POST /push-subscription/test。SC-15-2） | 実配信（vapid）では、この端末の宛先・鍵へ、テスト通知の本文を、短い有効期限で送る。通知の記録は作らない。ダミーには、送らない |
+| I-web-push-delivery-015 | テスト通知（POST /push-subscription/test。SC-15-2） | プッシュサービスが 410 を返したら、409 で、購読を無効にする。503 を返したら、503（内部の情報・宛先を含まない） |
+| I-web-push-delivery-016 | テスト通知（POST /push-subscription/test。SC-15-2） | 1 分以内の再送は、プッシュサービスへ送らずに、429 |
