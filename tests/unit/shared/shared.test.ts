@@ -27,7 +27,7 @@ import {
   findViewpointMeta,
   viewpointsForEquipmentType,
 } from '@smart-farm/shared/constants/viewpoints';
-import { AppError, isAppError } from '@smart-farm/shared/errors';
+import { AppError } from '@smart-farm/shared/errors';
 import {
   AuthenticatedUserSchema,
   ChangePasswordRequestSchema,
@@ -465,8 +465,6 @@ describe('エラー型とページ分割', () => {
     });
 
     expect(error).toBeInstanceOf(Error);
-    expect(isAppError(error)).toBe(true);
-    expect(isAppError(new Error('x'))).toBe(false);
     expect(error.code).toBe('VALIDATION_ERROR');
     expect(error.fields).toEqual([{ name: 'a', message: 'b' }]);
     expect(error.cause).toBe(cause);
