@@ -28,7 +28,7 @@ import { createNotificationService } from '../application/notification/notificat
 import type { ClockPort } from '../application/ports/clock-port.ts';
 import type { IdGeneratorPort } from '../application/ports/id-generator-port.ts';
 import type { Logger } from '../application/ports/logger-port.ts';
-import { type AppSettings } from '../application/settings.ts';
+import type { AppSettings } from '../application/settings.ts';
 import { isBlockedConnectionHost } from '../infrastructure/http/address-guard.ts';
 import { readHttpFile, statHttpFile } from '../infrastructure/http/http-file-reader.ts';
 import { probeHttpFile } from '../infrastructure/http/http-probe.ts';
