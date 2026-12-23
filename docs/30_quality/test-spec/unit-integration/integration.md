@@ -3197,44 +3197,44 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-036 / I-repository-contract-074 | 手動入力（1回の入力） > 計測日時・カテゴリ・入力者で並べ替えられる（同じ値は、計測日時の新しい順）                       | 計測日時の昇順は `['e-1','e-2','e-3']`。カテゴリの昇順は `['e-2','e-3','e-1']`（FAILURE、同じ OPERABILITY の e-3 と e-1 は新しい順）。カテゴリの降順は `['e-3','e-1','e-2']`。入力者の昇順は `['e-3','e-1','e-2']`（user-1 の e-3・e-1 は新しい順、次に user-2） |
 | I-repository-contract-037 / I-repository-contract-075 | 手動入力（1回の入力） > ページ分割し、不正なカーソルは入力不正にする                                                     | `limit: 2` の 1 ページ目が `['e-3','e-2']`。その `nextCursor` で 2 ページ目が `['e-1']` で、`nextCursor` が null。`cursor: 'bad'` は `code` が `VALIDATION_ERROR` で reject                                                                                      |
 | I-repository-contract-038 / I-repository-contract-076 | 設定: キーごとに値を保存・取得できる。未設定は undefined | `settings.get('a')` は最初は undefined。`set('a', { nested: [1, 2] })` の後、`get('a')` が `{ nested: [1, 2] }` と等しい |
-| I-repository-contract-039 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
-| I-repository-contract-040 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
-| I-repository-contract-041 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
-| I-repository-contract-042 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
-| I-repository-contract-043 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
-| I-repository-contract-044 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
-| I-repository-contract-045 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
-| I-repository-contract-046 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
-| I-repository-contract-047 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
-| I-repository-contract-048 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
-| I-repository-contract-049 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
-| I-repository-contract-050 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
-| I-repository-contract-051 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
-| I-repository-contract-052 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
-| I-repository-contract-053 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
-| I-repository-contract-054 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
-| I-repository-contract-055 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
-| I-repository-contract-056 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
-| I-repository-contract-057 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
-| I-repository-contract-058 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
-| I-repository-contract-059 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
-| I-repository-contract-060 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
-| I-repository-contract-061 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
-| I-repository-contract-062 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
-| I-repository-contract-063 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
-| I-repository-contract-064 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
-| I-repository-contract-065 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
-| I-repository-contract-066 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
-| I-repository-contract-067 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
-| I-repository-contract-068 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
-| I-repository-contract-069 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
-| I-repository-contract-070 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
-| I-repository-contract-071 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-072 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
-| I-repository-contract-073 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
-| I-repository-contract-074 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
-| I-repository-contract-075 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
-| I-repository-contract-076 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
+| I-repository-contract-187 | 保存したデータを、再起動（新しいインスタンスの読み込み）後も保持する                   | 操作: 1 つ目のインスタンス（`{ filePath }`）に、設備（ハウス）、観測値（harvestCount 3）、設定（k=v）を保存して `store.flush`。2 つ目のインスタンス（同じ `filePath`）で `store.load`。期待: 設備一覧が 1 件、観測値の一覧が 1 件、設定 `k` が `v`。読み込み後に harvestCount 4（02:30）を追加し、`findForEvaluation([ROBOT_ID], 00:00, 04:00)` が 2 件（設備ごとの索引に反映される） |
+| I-repository-contract-188 | 変更は、少し待ってからまとめてファイルへ書く                                           | 操作: `flushDelayMs: 10` で、`settings.set('k','v')` するだけ（`flush` は呼ばない）。`vi.waitFor` で、ファイルが書かれるまで待つ。期待: ファイルを JSON として読んで、`version: 1` を含む                                                                                                                                                                                                 |
+| I-repository-contract-189 | ファイルがなければ、空の状態で始める                                                   | ファイルのない `filePath` で `store.load` した後、`equipment.list` が `[]` と等しい（`resolves`）                                                                                                                                                                                                                                                                                     |
+| I-repository-contract-190 | ファイルの内容がスキーマに合わなければ、読み込みを失敗させる（壊れたデータを使わない） | 前提: ファイルに `{ version: 1, collections: { equipment: [{ equipmentId: 'X' }] } }`（設備のスキーマに足りない項目がある）を書く。操作: `store.load`。期待: 例外を投げる（メッセージは指定しない）                                                                                                                                                                                     |
+| I-repository-contract-191 | リセットすると、すべてのデータを消す                                                   | ファイルなし（メモリ）で `settings.set('k','v')`。`store.clear` 後、`settings.get('k')` が undefined                                                                                                                                                                                                                                                                                    |
+| I-repository-contract-192 | 同じ名前のコレクションを重複して登録できない                                           | ファイルなし（メモリ）で、すでにある名前 `equipment` で `store.collection('equipment', z.string, …)` を呼ぶと、メッセージに `重複` を含む例外を投げる                                                                                                                                                                                                                                   |
+| I-repository-contract-193 | Repository の契約（$name） | 設備: 保存・取得でき、論理削除は一覧から除く（指定すれば含める） |
+| I-repository-contract-194 | Repository の契約（$name） | 設備: ファイルパス（sourceFilePath）も、保存・取得できる |
+| I-repository-contract-195 | Repository の契約（$name） | ステータスコード: 保存・取得でき、論理削除は一覧から除く |
+| I-repository-contract-196 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 記録がなければ、空 |
+| I-repository-contract-197 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 件数を加え、最終の日時を更新する（なければ作る）。コード値ごとに 1 件 |
+| I-repository-contract-198 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 同時の加算でも、件数を取りこぼさない |
+| I-repository-contract-199 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | 登録できない形式・日本語・100 文字の値も、そのまま記録でき、大文字・小文字は別の値 |
+| I-repository-contract-200 | Repository の契約（$name） > 未登録のコード値（SC-12-5） | ステータスコードの定義（登録）とは別の記録（定義の一覧に、現れない） |
+| I-repository-contract-201 | Repository の契約（$name） | 判断基準: 変更後の値を保存・取得・削除できる |
+| I-repository-contract-202 | Repository の契約（$name） > 観測値 | 同じ一意キー（設備・項目・計測日時・取得元）の値は、上書きする |
+| I-repository-contract-203 | Repository の契約（$name） > 観測値 | 評価の入力: 指定した設備・期間の、論理削除でない観測値を返す |
+| I-repository-contract-204 | Repository の契約（$name） > 観測値 | 期間の直前の値（累積の項目の基準。D-26）: 設備・項目ごとに、指定した日時より前の、論理削除でない最新の観測値を返す |
+| I-repository-contract-205 | Repository の契約（$name） > 観測値 | 期間の直前の値: 手動入力と自動取り込みが混在していても、計測日時が最も新しいものを返す |
+| I-repository-contract-206 | Repository の契約（$name） > 観測値 | 期間の直前の値: 対象がなければ、空を返す |
+| I-repository-contract-207 | Repository の契約（$name） > 観測値 | 一覧: 〈…〉 で絞り込める |
+| I-repository-contract-208 | Repository の契約（$name） > 観測値 | 一覧: 期間の開始と終了が同じ日時なら、その日時の観測値だけを返す（両端を含む。計測単位の一覧が使う） |
+| I-repository-contract-209 | Repository の契約（$name） > 観測値 | 一覧: 複数の項目（itemKeys）と、アプリ側の追加の条件（matches）で絞り込める |
+| I-repository-contract-210 | Repository の契約（$name） > 観測値 | 一覧: 設備・項目・取得元（自動取り込み）・期間（終了を含む）・使える値（matches）で絞り、新しい順に 1 件だけ読める（保存の応答の「評価に使われるか」） |
+| I-repository-contract-211 | Repository の契約（$name） > 観測値 | 一覧: 「問題あり」（有効でない: 欠損・遅延・不正）だけに絞り込める。計測日時の順・値の順のどちらでも。ほかの条件とも組み合わせられる（SC-09-3） |
+| I-repository-contract-212 | Repository の契約（$name） > 観測値 | 一覧: 計測日時・カテゴリ・値で並べ替えられる（既定は計測日時の新しい順） |
+| I-repository-contract-213 | Repository の契約（$name） > 観測値 | 一覧: ページ分割し、次のページのカーソルを返す |
+| I-repository-contract-214 | Repository の契約（$name） > 観測値 | 一覧: 不正なカーソルは、入力不正（VALIDATION_ERROR）にする |
+| I-repository-contract-215 | Repository の契約（$name） > 観測値 | 最終のデータ取得日時: 受信日時の最大（設備を指定すればその設備のみ）。1件もなければ null |
+| I-repository-contract-216 | Repository の契約（$name） > 観測値 | 設備ごとの最終の手動入力の日時: 手動入力（論理削除を除く）だけの、受信日時の最大。自動取り込みは含めない。なければ、含めない |
+| I-repository-contract-217 | Repository の契約（$name） > 観測値 | 設備ごとの最終のデータ取得日時: データのある設備だけを返す。自動取り込みのみ（手動入力・論理削除を除く）と、全体を、選べる |
+| I-repository-contract-218 | Repository の契約（$name） | 評価結果: 評価の日時が古い結果は、新しい結果を上書きしない（同じ日時は上書きする。別の視点・期間は独立） |
+| I-repository-contract-219 | Repository の契約（$name） | 評価結果: 悪い設備の名前（worstEquipmentName）を、保存・読み取りで往復する。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-220 | Repository の契約（$name） | 評価結果: 古いデータで判定したか（basisStale）を、保存・読み取りで往復する（true・false）。項目がない以前の保存も、そのまま読める |
+| I-repository-contract-221 | Repository の契約（$name） | 評価結果: 観点・視点・期間ごとの最新を上書き保存し、状態の変化を記録できる |
+| I-repository-contract-222 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 保存・取得でき、保存のない設備は undefined（評価結果の一覧には、含まれない） |
+| I-repository-contract-223 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時が古い保存は、新しい保存を上書きしない。同じ日時・新しい日時は、上書きする |
+| I-repository-contract-224 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 更新日時は、ミリ秒の違い（同じ秒の中）でも、時刻の順で比べる |
 | I-repository-contract-077 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 一覧: 指定した設備のうち、保存のあるものだけを、指定した順に返す（重複・保存のない設備・空の指定も扱える） |
 | I-repository-contract-078 | Repository の契約（$name） > 日ごとの収穫数（ADR-0028 の D-4） | 設備の削除（deleteByEquipment）で、その設備の項目も消える。ほかの設備は残る |
 | I-repository-contract-079 | Repository の契約（$name） > 通知 | 取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除） |
