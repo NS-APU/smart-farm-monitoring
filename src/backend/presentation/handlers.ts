@@ -62,7 +62,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
     async 'POST /auth/logout'(c) {
       const token = bearerTokenOf(c);
       if (token !== undefined) {
-        await deps.authService.logout(token);
+        await deps.authService.logout(token, actorOf(c));
       }
       return c.body(null, 204);
     },
