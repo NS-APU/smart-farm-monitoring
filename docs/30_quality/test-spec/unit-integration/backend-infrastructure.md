@@ -654,7 +654,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-performance-structures-003 | 観測値の Repository（索引・キャッシュ） | findByKey: 一意キー（設備・項目・計測日時・取得元）で直接引く。論理削除済みも返し、キーが違えば undefined |
 | U-performance-structures-004 | 観測値の Repository（索引・キャッシュ） | latestReceivedAt: 結果を再利用するが、書き込み・全消去・読み込みの後は、最新の値を返す |
 | U-performance-structures-005 | 取り込み済みファイルの記録（ファイルごとに最新の 1 件。以前は、内容のハッシュの索引〔〕） | 記録したファイルを、見つける。同じ識別子・同じ内容のときだけ一致し（失敗の記録も同じ）、全消去で、なくなる |
-| U-performance-structures-006 | キーワード検索 | キーワード「〈…〉」: 従来の判定（observationMatchesKeyword）と、すべての観測値で同じ結果になる |
+| U-performance-structures-006 | キーワード検索 | キーワード「〈…〉」: 期待した観測値だけに一致する（項目・設備・値・ステータスコード名・大文字小文字・空白） |
 | U-performance-structures-007 | 日時の文字列の比較 | 表記の長さが違っても（ミリ秒の有無）、同じ時刻は 0、前後は正しく返す |
 | U-performance-structures-008 | 日時の文字列の比較 | ミリ秒のない計測日時の観測値が、期間の境界（同じ時刻）で、除かれない |
 | U-performance-structures-009 | 計測日時の順の比較（表記の長さが混在するとき） | compareIso: 表記の長さが違っても（ミリ秒の有無）、時刻の順で比べる |
@@ -714,7 +714,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 ### 対象のコード
 
 - `src/backend/infrastructure/local/synthetic-data.ts`（開発用 API・E2E のデータ投入のための観測値の生成。`buildSeededObservation`、`expandSeededSeries`、上限 `MAX_EXPANDED_OBSERVATIONS`＝200000）
-- `src/backend/application/query/observation-query.ts`（計測データ一覧のキーワード検索。`observationMatchesKeyword`）
+- `src/backend/application/query/observation-query.ts`（計測データ一覧のキーワード検索。`createKeywordMatcher`）
 
 ### 概要
 
@@ -722,7 +722,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 
 ### 関連する UC
 
-UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-20）のキーワード検索の判定。U-seeded-data-007〜009）。データ投入の関数（U-seeded-data-001〜006）は、（UC に直接対応しない基盤: 開発用 API・E2E のデータ投入）。
+UC-20（根拠: `createKeywordMatcher` は、計測データの一覧（UC-20）のキーワード検索の判定。U-seeded-data-007〜009）。データ投入の関数（U-seeded-data-001〜006）は、（UC に直接対応しない基盤: 開発用 API・E2E のデータ投入）。
 
 ### テスト詳細
 
@@ -744,9 +744,9 @@ UC-20（根拠: `observationMatchesKeyword` は、計測データの一覧（UC-
 | U-seeded-data-005 | from と to が同じなら1件。to が from より前なら、空   | 前提: (a) from＝to＝AT。(b) from AT、to が AT の1分前。間隔 15 分。操作: `expandSeededSeries`。期待結果: (a) 長さ 1（境界: 同じ日時）。(b) 空配列（無効: 範囲が逆）。                                                                                  |
 | U-seeded-data-006 | 展開すると上限を超える指定は、入力不正                | 前提: 間隔 1 分、from AT、to が AT の (MAX_EXPANDED_OBSERVATIONS+1) 分後（展開すると 200002 件になる指定）。操作: `expandSeededSeries`。期待結果: `AppError` を投げる（上限を1件超える無効なケース。ちょうど上限の件数のケースは、このテストにない）。 |
 
-#### observationMatchesKeyword
+#### createKeywordMatcher
 
-共通の前提: 設備名の対応表 {ROBOT-T1: 'テストロボット'}、ステータスコード名の対応表 {HARVESTING: '収穫中'}。
+共通の前提（判定関数は `createKeywordMatcher(キーワード, 対応表)(観測値)`）: 設備名の対応表 {ROBOT-T1: 'テストロボット'}、ステータスコード名の対応表 {HARVESTING: '収穫中'}。
 
 | ID                | テスト名                                                                 | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -96,34 +96,10 @@ export interface ObservationNames {
   readonly statusCodes: ReadonlyMap<string, string>;
 }
 
-/** キーワードに一致するか（大文字・小文字を区別しない部分一致）。 */
-export function observationMatchesKeyword(
-  observation: Observation,
-  keyword: string,
-  names: ObservationNames,
-): boolean {
-  const needle = keyword.trim().toLowerCase();
-  if (needle === '') {
-    return true;
-  }
-  const value = observation.value === null ? '' : String(observation.value);
-  const haystacks = [
-    observation.itemKey,
-    findItemDefinition(observation.itemKey)?.label ?? '',
-    CATEGORY_LABELS[observation.category],
-    names.equipment.get(observation.equipmentId) ?? '',
-    OBSERVATION_SOURCE_LABELS[observation.source],
-    OBSERVATION_QUALITY_LABELS[observation.quality],
-    value,
-    names.statusCodes.get(value) ?? '',
-  ];
-  return haystacks.some((text) => text.toLowerCase().includes(needle));
-}
-
 /**
- * キーワードの判定関数を作る。観測値ごとに変わらない部分（項目・カテゴリ・設備・取得元・状態の表示名）は、
+ * キーワードの判定関数を作る（大文字・小文字を区別しない部分一致。空のキーワードはすべてに一致する）。
+ * 観測値ごとに変わらない部分（項目・カテゴリ・設備・取得元・状態の表示名）は、
  * 項目・設備・取得元・状態の組ごとに、小文字にした文字列を1度だけ作って使い回す（観測値ごとに配列・文字列を作り直さない。V-189）。
- * 判定の結果は、observationMatchesKeyword と同じ。
  */
 export function createKeywordMatcher(
   keyword: string,

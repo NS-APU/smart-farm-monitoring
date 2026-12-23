@@ -10,7 +10,7 @@ import {
   generateAutoObservations,
 } from '../../../../src/backend/infrastructure/local/synthetic-data.ts';
 import {
-  observationMatchesKeyword,
+  createKeywordMatcher,
   type ObservationNames,
 } from '../../../../src/backend/application/query/observation-query.ts';
 import { observation, ROBOT_ID } from '../../../support/builders.ts';
@@ -134,7 +134,7 @@ describe('expandSeededSeries', () => {
   });
 });
 
-describe('observationMatchesKeyword', () => {
+describe('createKeywordMatcher', () => {
   const names: ObservationNames = {
     equipment: new Map([[ROBOT_ID, 'テストロボット']]),
     statusCodes: new Map([['HARVESTING', '収穫中']]),
@@ -143,16 +143,16 @@ describe('observationMatchesKeyword', () => {
   it('空のキーワード（空白のみを含む）は、すべてに一致する', () => {
     const item = observation({ itemKey: 'harvestCount', value: 1 });
 
-    expect(observationMatchesKeyword(item, '', names)).toBe(true);
-    expect(observationMatchesKeyword(item, '   ', names)).toBe(true);
+    expect(createKeywordMatcher('', names)(item)).toBe(true);
+    expect(createKeywordMatcher('   ', names)(item)).toBe(true);
   });
 
   it('値が欠損（null）の観測値は、値では一致せず、他の表示名では一致する', () => {
     const item = observation({ itemKey: 'harvestCount', value: null, quality: 'MISSING' });
 
-    expect(observationMatchesKeyword(item, '収穫数', names)).toBe(true);
-    expect(observationMatchesKeyword(item, '欠損', names)).toBe(true);
-    expect(observationMatchesKeyword(item, 'null', names)).toBe(false);
+    expect(createKeywordMatcher('収穫数', names)(item)).toBe(true);
+    expect(createKeywordMatcher('欠損', names)(item)).toBe(true);
+    expect(createKeywordMatcher('null', names)(item)).toBe(false);
   });
 
   it('登録のない設備・ステータスコードでも、一致しないだけで、エラーにならない', () => {
@@ -162,8 +162,8 @@ describe('observationMatchesKeyword', () => {
       value: 'UNKNOWN_CODE',
     });
 
-    expect(observationMatchesKeyword(item, 'ロボット', names)).toBe(false);
-    expect(observationMatchesKeyword(item, 'unknown_code', names)).toBe(true);
+    expect(createKeywordMatcher('ロボット', names)(item)).toBe(false);
+    expect(createKeywordMatcher('unknown_code', names)(item)).toBe(true);
   });
 });
 
