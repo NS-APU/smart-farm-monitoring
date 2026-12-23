@@ -34,6 +34,7 @@ function loadServiceWorker(
     fetch: extras.fetch,
     caches: extras.caches,
     Response,
+    URL,
     Uint8Array,
     atob,
   });
