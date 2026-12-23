@@ -27,6 +27,7 @@ import {
   USER_B,
   accessToken,
   addUser,
+  advanceMinutes,
   alignBrowserClock,
   api,
   apiOk,
@@ -45,7 +46,6 @@ import {
   seedAbnormalEnvironment,
   seedNormalEnvironmentPast,
 } from './support/notifications.ts';
-import { advanceMinutes } from './support/app.ts';
 import {
   environmentData,
   harvestAccuracyData,
@@ -256,7 +256,7 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
 });
 
 test.describe('基本フロー 4: 通知を個別に、または一括で既読にする', () => {
-  test('通知を個別に既読にすると、その通知だけが既読になり、ヘッダーの未読件数に反映され、再読み込みしても保持される', async ({
+  test('通知を個別に既読にすると、その通知が既読になり、ヘッダーの未読件数が 1 件減り、再読み込みしても保持される', async ({
     page,
     request,
   }) => {

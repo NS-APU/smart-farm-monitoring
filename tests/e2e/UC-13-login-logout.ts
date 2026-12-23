@@ -314,7 +314,7 @@ test.describe('代替フロー: 認証に失敗した場合は、原因を特定
     await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
   });
 
-  test('失敗した後に、正しい認証情報でログインできる（エラー表示は消える）', async ({ page }) => {
+  test('失敗した後に、正しい認証情報でログインでき、ダッシュボードへ移る', async ({ page }) => {
     await useClient(page, '203.0.113.30');
     await page.goto('/login');
     await submitLogin(page, E2E_USER.userId, 'Wrong-Passw0rd');
