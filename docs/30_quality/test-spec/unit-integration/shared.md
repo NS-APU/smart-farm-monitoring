@@ -31,11 +31,37 @@
 | U-criteria-indicators-003 | 判断基準の指標の構成の検証（観点の既定値と同じ構成） | 同じ指標の重複は、重複のエラーを返す |
 | U-criteria-indicators-004 | 判断基準の指標の構成の検証（観点の既定値と同じ構成） | 指標の不足は、不足の指標を示すエラーを返す |
 
+## `tests/unit/shared/criteria-bands.test.ts`
+
+### 対象のコード
+
+- `src/shared/criteria-bands.ts`（判断基準の区分（帯）と、値が入る区分のステータス `criterionStatusAt`。境界「以上・未満」の定義）
+- `src/backend/domain/evaluation/grading.ts`（`judgeByCriterion`。帯から判定する）
+
+### 概要
+
+- Vitest の `node` プロジェクト。スタブ・時計は使わない。上限型・下限型・範囲型の判断基準（直書き）に対し、閾値の「ちょうど」・直前・直後と ±無限大の値で、期待するステータスの表（直書き）を確かめる。判定（`judgeByCriterion`）と帯（`criterionStatusAt(criterionBands(...))`）の結果が、同じ表と一致することで、2 つの境界の規則が食い違わないことを確かめる。
+
+### 関連する UC
+
+UC-10（正常・注意・異常の判定の閾値の扱い）、UC-03（状態の推移の確認。グラフの点の状態・背景の帯）。根拠: 判定と帯が、同じ境界の定義（以上・未満）から導かれることを検証している。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。表（it.each）の各行が 1 つのケース。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-criteria-bands-001 | 判定の境界（以上・未満） | `judgeByCriterion` が、種類（上限型・下限型・範囲型）ごとの値（閾値のちょうど・直前・直後、±無限大）で、表のステータスを返す |
+| U-criteria-bands-002 | 判定の境界（以上・未満） | 同じ値の帯のステータス（`criterionStatusAt`）は、判定と一致する（+無限大を含む） |
+| U-criteria-bands-003 | NaN の判定（従来の結果を保つ） | NaN は、上限型・下限型で正常、範囲型で注意と判定する |
+
 ## `tests/unit/shared/criteria-text.test.ts`
 
 ### 対象のコード
 
-- `src/shared/criteria-text.ts`（判断基準の表示用の変換。`formatThreshold`（閾値の整形）、`describeCriterionRows`（正常・注意・異常の条件の文言）、`criterionBands`（グラフの背景の帯））
+- `src/shared/criteria-text.ts`（判断基準の表示用の変換。`formatThreshold`（閾値の整形）、`describeCriterionRows`（正常・注意・異常の条件の文言。帯から作る）。`criterionBands`（グラフの背景の帯）・`criterionStatusAt` は、`criteria-bands.ts` の再エクスポート）
+- `src/shared/criteria-bands.ts`（帯の定義 `criterionBands`・`criterionStatusAt`）
 - `src/shared/constants/default-criteria.ts`（`getDefaultCriteria`。テストの入力に使う判断基準の既定値）
 - `src/shared/constants/observation-labels.ts`（観測値の取得元・状態の表示名 `OBSERVATION_SOURCE_LABELS`・`OBSERVATION_QUALITY_LABELS`）
 
