@@ -18,6 +18,23 @@ API の経路（手動の取り込み実行・連携の接続テスト）の時�
 | U-api-route-time-limit-002 | API の経路の時間制限 | 連携の接続テストの通信のタイムアウトは、画面の上限（20 秒）より短い |
 | U-api-route-time-limit-003 | API の経路の時間制限 | ジョブの経路の設定（30 秒・3 回・待ち 1 秒の基準）は、API の経路と別に、変えずに持つ |
 
+## `tests/unit/backend/application/audit-recorder.test.ts`
+
+### 概要
+
+変更履歴の記録の補助（`createAuditRecorder`）の単体テスト。作成・修正・削除の 3 つの操作が、正しい操作・対象の種類・対象の ID・変更者・変更前後で、`record` を呼ぶ。作成は変更前を、削除は変更後を、持たない（キーごと渡さない）。対象のコード: `src/backend/application/audit/audit-recorder.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-audit-recorder-001 | createAuditRecorder | 作成を、変更後だけで記録する（変更前のキーを持たない） |
+| U-audit-recorder-002 | createAuditRecorder | 修正を、変更前と変更後で記録する |
+| U-audit-recorder-003 | createAuditRecorder | 削除を、変更前だけで記録する（変更後のキーを持たない） |
+| U-audit-recorder-004 | createAuditRecorder | 対象の種類は、作成時に指定したものを使う |
+
 ## `tests/unit/backend/application/auth.test.ts`
 
 ### 対象のコード
@@ -358,6 +375,23 @@ Web Push の購読のユースケース（UC-23。SC-15）の単体テスト。 
 | U-push-subscription-service-011 | テスト通知（sendTest。SC-15-2） | 配信サービスが購読を無効（解除・期限切れ）と返したら、購読を無効にし、CONFLICT（もう一度有効にするよう促す） |
 | U-push-subscription-service-012 | テスト通知（sendTest。SC-15-2） | 配信に失敗したら SERVICE_UNAVAILABLE（内部の情報を含まない）。失敗でも、1 分の制限に数える（配信サービスへ連打しない） |
 | U-push-subscription-service-013 | テスト通知（sendTest。SC-15-2） | 応答がなければ（タイムアウト）、SERVICE_UNAVAILABLE |
+
+## `tests/unit/backend/application/reevaluate-affected-on-write.test.ts`
+
+### 概要
+
+手動入力の保存の後の評価の更新（`reevaluateAffectedOnWrite`。ADR-0014）の単体テスト。`sync` は影響した設備を評価して `DONE`、`deferred` は「現在」だけを評価して `CURRENT`。失敗しても例外にせず、ログに残す（`sync` は `DONE`、`deferred` は `DEFERRED`）。対象のコード: `src/backend/application/evaluation/reevaluate-safely.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-reevaluate-affected-on-write-001 | reevaluateAffectedOnWrite | sync: 影響した設備を評価し、DONE を返す |
+| U-reevaluate-affected-on-write-002 | reevaluateAffectedOnWrite | sync: 評価に失敗しても、ログに残して DONE を返す |
+| U-reevaluate-affected-on-write-003 | reevaluateAffectedOnWrite | deferred: 「現在」だけを評価し、CURRENT を返す |
+| U-reevaluate-affected-on-write-004 | reevaluateAffectedOnWrite | deferred: 「現在」の評価に失敗したら、ログに残して DEFERRED を返す |
 
 ## `tests/unit/backend/application/routing-file-source.test.ts`
 
