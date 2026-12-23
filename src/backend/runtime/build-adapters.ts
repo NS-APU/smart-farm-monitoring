@@ -6,7 +6,7 @@
 import { createAccessPolicy } from '../application/auth/access-policy.ts';
 import type { ClockPort } from '../application/ports/clock-port.ts';
 import type { Logger } from '../application/ports/logger-port.ts';
-import { DEFAULT_APP_SETTINGS } from '../application/settings.ts';
+import type { AppSettings } from '../application/settings.ts';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
@@ -34,6 +34,7 @@ import { buildIdentity } from './build-identity.ts';
 /** アダプタ（ポートの実装）: Repository、秘密情報の保管先、Web Push、農業情報基盤、ファイルの保管先、開発用のモック、認証。設定に応じて選ぶ。 */
 export function buildAdapters(
   config: AppConfig,
+  settings: AppSettings,
   clock: ClockPort,
   logger: Logger,
   overrides: ContainerOverrides,
@@ -113,7 +114,7 @@ export function buildAdapters(
           connection: () => federationConnection.get(),
           transport: federationTransport,
           equipment: repositories.equipment,
-          timeoutMs: DEFAULT_APP_SETTINGS.federation.ioTimeoutMs,
+          timeoutMs: settings.federation.ioTimeoutMs,
         })
       : mocks.federation;
   return {

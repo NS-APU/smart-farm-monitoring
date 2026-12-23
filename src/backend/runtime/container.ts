@@ -58,7 +58,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
   const ids = overrides.ids ?? createUuidGenerator();
   const settings = buildSettings(config, overrides);
 
-  const adapters = buildAdapters(config, clock, logger, overrides);
+  const adapters = buildAdapters(config, settings, clock, logger, overrides);
   const services = buildServices({ config, settings, adapters, logger, clock, ids });
   const { repositories, store, policy } = adapters;
 
