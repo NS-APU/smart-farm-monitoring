@@ -30,7 +30,7 @@ API の堅牢化の結合テスト。
 | --- | --- | --- |
 | I-api-hardening-001 | セキュリティヘッダー | API・ヘルスチェックの応答に、CSP・フレーム禁止・参照元なし・HSTS・nosniff を付ける |
 | I-api-hardening-002 | Web Push の購読の宛先 | 〈…〉 の宛先は、400 で拒否する |
-| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ（POST /push-subscription/status の本文）・解除の endpoint も、同じ検証をする |
+| I-api-hardening-003 | Web Push の購読の宛先 | https のドメイン名の宛先は受け付ける。状態の問い合わせ・解除の endpoint も、同じ検証をする |
 | I-api-hardening-004 | 対象の種類の検証 | 変更履歴の対象の種類は、定義にあるものだけ指定できる |
 | I-api-hardening-005 | 対象の種類の検証 | 変更履歴の対象の ID は、空・長すぎる値を 400 で拒否する |
 | I-api-hardening-006 | ユーザー管理の権限を持つ最後の利用者 | ユーザー管理の権限を持つ唯一の利用者を、権限のないロールへ変更することは、409 で拒否する |
@@ -337,6 +337,7 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 | I-application-services-002 | 設備の階層は、ハウスごとに配下を並べ、論理削除した設備を除く          | 前提: 次の5件を、この順で保存する。2番目のハウス HOUSE-T2（作成日時 2026-10-02）、センサー SENSOR-T1、ロボット ROBOT-T1（isDeleted true）、ハウス HOUSE-T1、センサー SENSOR-T0（SENSOR-T1 と同じ作成日時）。操作: `getTree` を呼ぶ。期待結果: ハウスの並びは HOUSE-T1、HOUSE-T2（作成日時の順）。HOUSE-T1 の配下は SENSOR-T0、SENSOR-T1（作成日時が同じなので設備IDの順）。HOUSE-T2 の配下は []。全ハウスの配下のどれにも ROBOT-T1（論理削除）が含まれない。 |
 | I-application-services-003 | ステータスコードは、コード値の順に返し、論理削除を除く                | 前提: コード 'B'・'A_X'・'A'（いずれもカテゴリ NORMAL、isDeleted false）と、'C'（isDeleted true）を、この順で保存する。操作: `list` を呼ぶ。期待結果: items のコードは ['A','A_X','B']（コード値の昇順。論理削除の 'C' を含まない）。                                                                                                                                                                                                                        |
 | I-application-services-004 | ステータスコードの初期の定義は、1件もなければ投入し、あれば何もしない | 前提: 空のメモリのリポジトリ。操作: `seedInitialStatusCodes` を2回呼ぶ。期待結果: 1回目の戻り値は `INITIAL_STATUS_CODES.length`（投入した件数）。2回目は 0。`INITIAL_STATUS_CODES` のコードは、STANDBY・RUNNING・HARVESTING・STOPPED・LOW_BATTERY・RUNNING_ERROR・HARVEST_ERROR・FALLEN の8件、この順。                                                                                                                                                        |
+| I-application-services-006 | ステータスコードの初期の定義（プリセット）は、すべて、説明を持つ（一覧に、説明を示す） | 前提: 空のメモリのリポジトリ。操作: `seedInitialStatusCodes` を呼び、`statusCodes.list({includeDeleted: false})` で読む。期待結果: 保存された件数が `INITIAL_STATUS_CODES.length`。すべての定義の description が、「。」で終わる |
 
 ## `tests/integration/auth-contract.test.ts`
 
@@ -666,8 +667,8 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 
 ### 概要
 
-- 開発用 API のうち、E2E で状態ごと（正常・注意・異常・不明）の値を用意するために使う、データ投入（`POST /dev/observations`、`POST /dev/reset` の seed=EQUIPMENT）と、リセット時のスケジューラの状態を、Hono アプリに `context.request` で直接リクエストして検証する結合テスト（11 件）。
-- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）のコンテナと Hono アプリを作る。`POST /dev/observations` の describe では、`POST /dev/reset`（seed='EQUIPMENT'）でデモの設備（HOUSE-01・ROBOT-01・SENSOR-01）だけを入れた状態にする。`HOUR_ISO(h)` は、TEST_NOW の h 時間前の ISO 文字列。
+- 開発用 API のうち、E2E で状態ごと（正常・注意・異常・不明）の値を用意するために使う、データ投入（`POST /dev/observations`、`POST /dev/reset` の seed=EQUIPMENT）と、リセット時のスケジューラの状態を、Hono アプリに `context.request` で直接リクエストして検証する結合テスト。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）のコンテナと Hono アプリを作る。`POST /dev/observations` の describe では、`POST /dev/reset`（seed='EQUIPMENT'）でデモの設備（HOUSE-01・ROBOT-01・SENSOR-01）だけを入れた状態にする。リセットは時計を実時間に戻すため、続けて `PUT /dev/clock`（at=TEST_NOW・mode='FREEZE'）で時計を TEST_NOW に固定する。`HOUR_ISO(h)` は、TEST_NOW の h 時間前の ISO 文字列。
 - 開発用 API は、`context.request` が既定でログインして取得したトークンを付ける（トークンを明示する場合は `context.login`）。
 
 ### 関連する UC
@@ -686,7 +687,7 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 
 | ID             | テスト名                                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-dev-seed-002 | リセットすると、スケジューラの「前回の実行」も消し、同じ時刻でも、次の tick で全ジョブを実行する | 前提: `createTestContext`。ログインし、`PUT /dev/clock`（at=TEST_NOW・mode='FREEZE'）で時計を固定する。操作: `POST /dev/scheduler/tick` を 2 回。`POST /dev/reset`（{seed:'NONE'}）。再度ログインし（`afterReset` のトークンを使う）、`PUT /dev/clock` で同じ時刻（TEST_NOW）に固定して、`POST /dev/scheduler/tick`。期待結果: 1 回目の応答が {executed: ['JB-01', 'JB-02', 'JB-03', 'JB-04']} と一致。2 回目（同じ時刻）が {executed: []}。リセット後の tick が {executed: ['JB-01', 'JB-02', 'JB-03', 'JB-04']} と一致（同じ時刻でも全ジョブを実行する）。 |
+| I-dev-seed-002 | リセットすると、スケジューラの「前回の実行」も消し、同じ時刻でも、次の tick で全ジョブを実行する | 前提: `createTestContext`。ログインし、`PUT /dev/clock`（at=TEST_NOW・mode='FREEZE'）で時計を固定する。操作: `POST /dev/scheduler/tick` を 2 回。`POST /dev/reset`（{seed:'NONE'}）。再度ログインし（`afterReset` のトークンを使う）、`PUT /dev/clock` で同じ時刻（TEST_NOW）に固定して、`POST /dev/scheduler/tick`。期待結果: 1 回目の応答が {executed: ['JB-01', 'JB-02', 'JB-03', 'JB-04', 'JB-05']} と一致。2 回目（同じ時刻）が {executed: []}。リセット後の tick が {executed: ['JB-01', 'JB-02', 'JB-03', 'JB-04', 'JB-05']} と一致（同じ時刻でも全ジョブを実行する）。 |
 
 #### POST /dev/observations
 
@@ -712,7 +713,7 @@ Cognito の認証の組み立て（container.ts）・最初のユーザーを作
 | I-dev-seed-010 | 複数の系列を合わせて上限を超える場合は 400 | 操作: `POST /dev/observations` に、同じ内容の系列 3 本（ROBOT-01・harvestCount・from=TEST_NOW の 100,000 分前・to=TEST_NOW・intervalMinutes=1・value=1。1 本あたり約 100,001 点で、単独では上限 200,000 以内、3 本の合計は約 300,003 点で上限を超える）を指定。期待結果: 400。（`error.code` の確認はない） |
 | I-dev-seed-011 | 認証なしでは使えない                       | 操作: トークンなしで `POST /api/v1/dev/observations`（content-type: application/json・本文 '{}'）。期待結果: 401。                                                                                                                                                                                          |
 | I-dev-seed-012 | equipmentCreatedAt を指定すると、デモの設備の登録日時にする（省略は時計の現在時刻） | 前提: `createTestContext`。操作: `POST /dev/reset`（{seed:'EQUIPMENT', equipmentCreatedAt: TEST_NOW の 23 時間前}）。期待結果: 設備 3 件のすべての `createdAt` が、指定した日時。 |
-| I-dev-seed-013 | alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま） | 前提: `POST /dev/reset`（EQUIPMENT）・時計を TEST_NOW に固定。操作: `POST /dev/observations`（alignEquipmentRegistration=true。計測日時 5 時間前・1 時間前）、続けて、2 時間前の 1 件。期待結果: 設備 3 件の `createdAt` が、5 時間前のまま（遅い方には動かさない）。 |
+| I-dev-seed-013 | alignEquipmentRegistration を指定すると、設備の登録日時を、最も早い計測日時まで早める（すでに早い設備は、そのまま） | 前提: `POST /dev/reset`（EQUIPMENT）・時計を TEST_NOW に固定。操作: 設備の登録日時（createdAt）に 5 時間前のものがないことを確かめる。`POST /dev/observations`（alignEquipmentRegistration=true。SENSOR-01・temperatureCelsius・value=20。計測日時 5 時間前・1 時間前）、続けて、2 時間前の 1 件（同じ指定）。期待結果: 最初の投入のあと、設備 3 件の `createdAt` が、すべて 5 時間前。2 回目のあとも、設備 3 件の `createdAt` が、5 時間前のまま（遅い方には動かさない）。 |
 
 ## `tests/integration/dynamodb-adapter.test.ts`
 
@@ -858,7 +859,7 @@ DynamoDB アダプタ固有の振る舞い（ADR-0007）のテスト。契約テ
 | I-equipment-connection-ingestion-014 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | すべての設備が失敗なら、取り込み結果は失敗（取り込み元全体の失敗として、取り込み元のログ・通知）。設備ごとの最終の実行は、すべて失敗 |
 | I-equipment-connection-ingestion-015 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | 取り込める設備が 1 つもなく、一部が失敗（残りは、ファイルがまだない）のときも、取り込み結果は失敗。失敗した設備に、設備ごとのログ |
 | I-equipment-connection-ingestion-016 | 失敗の分離（1 台の接続の失敗が、ほかの設備の取り込みを止めない） | 失敗がなければ、これまでどおり（設備ごとの失敗のログ・通知は、ない） |
-| I-equipment-connection-ingestion-017 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 成功: その設備の接続先に接続して、「接続できました。」。ほかの設備のサーバーには、接続しない |
+| I-equipment-connection-ingestion-017 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 成功: その設備の接続先に接続して、「接続できました」。ほかの設備のサーバーには、接続しない |
 | I-equipment-connection-ingestion-018 | 設備の接続テスト（testEquipment・testEquipmentConnection） | ファイルパスのない設備は、NO_FILE_PATH の文言で失敗する（接続しない） |
 | I-equipment-connection-ingestion-019 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 接続が解決できない設備は、NOT_CONFIGURED の文言で失敗する |
 | I-equipment-connection-ingestion-020 | 設備の接続テスト（testEquipment・testEquipmentConnection） | 認証に失敗すれば、AUTH_FAILED の文言で失敗する（認証情報・接続先を含めない）。認証情報が正しければ、成功する |
@@ -1173,7 +1174,7 @@ UC-01（ダッシュボードのテスト）、UC-05・UC-22（通知の一覧�
 | I-evaluation-notification-070 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | ロボット・センサーとも自動取り込みが有効でなければ、警告せず（古い・未取得にしない）、最終の手動入力の日時を返す。以前の自動取り込みのデータが古くても、警告しない |
 | I-evaluation-notification-071 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 手動入力がまだなければ、最終の手動入力は、なし（null）。論理削除した手動入力は、数えない。警告はしない |
 | I-evaluation-notification-072 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 一部の種別だけ有効なら、有効な設備だけで、従来どおり判定する（無効な種別の設備は、判定しない）。無効な種別の設備を選べば、手動のみ |
-| I-evaluation-notification-073 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | HTTP は、設備ごとのファイルパスがない設備は、自動取り込みが有効でも、手動のみ（取得されないため）。パスがある設備は、従来どおり |
+| I-evaluation-notification-073 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | HTTP は、設備ごとのファイルパスがない設備は、取り込み元が有効でも、手動のみ（取得されないため）。パスがある設備は、従来どおり |
 | I-evaluation-notification-074 | ダッシュボード（UC-01） > 手動のみの運用（自動取り込みが有効でない間。ADR-0016 の D-12） | 自動取り込みが有効な間は、従来どおり（手動入力は、判定に含めない。最終の手動入力は、なし） |
 | I-evaluation-notification-075 | ダッシュボード（UC-01） > 設備ごとの「古い」の基準（ADR-0016 の D-12） | 設備ごとに、その設備の取得間隔 × 3（既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）で判定する。ハウスは、配下のいずれかが古ければ、古い |
 | I-evaluation-notification-076 | ダッシュボード（UC-01） > 設備ごとの「古い」の基準（ADR-0016 の D-12） | 設備の取得間隔を変えると、その設備の基準が変わる（ロボットを 1 時間にすると 180 分） |
