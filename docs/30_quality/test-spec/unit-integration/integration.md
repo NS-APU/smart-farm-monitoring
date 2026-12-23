@@ -1812,6 +1812,7 @@ FileSourcePort の契約テストを、HTTP のファイルサーバー（手元
 - `src/backend/application/ingestion/ingestion-service.ts`（取り込みのユースケース。取得・取り込み済みの判定・解釈・検証・保存・ログ・評価の更新・再試行・失敗通知・二重実行の防止・スケジューラ用の実行）
 - `src/backend/domain/ingestion/outcome-tally.ts`（ファイルごとの結果の集計・判定）、`src/backend/application/ingestion/due-scope.ts`（設備ごとの取得間隔の判定）・`equipment-failures.ts`（設備ごとの一覧取得の失敗）。`ingestion-service.ts` から呼ぶ、副作用のない関数
 - `src/backend/application/ingestion/observation-mapper.ts`（パース結果から観測値への変換）・`ingestion-failure-notifier.ts`（失敗の通知と、回復した項目の消去）・`ingestion-stop-detector.ts`（データ取得の停止の検知）。`ingestion-service.ts` から呼ぶ
+- `src/backend/application/ingestion/file-listing.ts`（ファイル一覧の取得と再試行）・`ingestion-log-writer.ts`（取り込みログ・設備ごとの最終の実行の記録）・`equipment-index.ts`（設備の対応表）・`file-inspection.ts`（取り込み用ファイルの検査）・`source-order.ts`（取り込み元の実行順）・`equipment-scope.ts`（設備指定の対象の検査）・`connection-test.ts`（接続テスト）。`ingestion-service.ts` から呼ぶ
 - `src/backend/application/ingestion/ingestion-settings.ts`（取り込み元の設定。保存がなければ既定の取り込み元を返す。表示名）
 - `src/backend/infrastructure/format-profiles/declarative-profile.ts` とプロファイル定義 `robot-json.profile.json`・`environment-sensor-json.profile.json`（ファイルの解釈。版の表記は `robot-json@1.0.0(CONFIRMED)` など）
 - `src/backend/domain/observation-quality.ts`（値の品質の分類。VALID・LATE・MISSING・INVALID。遅延は 60 分）

@@ -321,6 +321,87 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-equipment-failures-007 | equipmentFailureReason: 通知の理由 | 3 件を超えた分は、「ほか N 件」にする |
 | U-ingestion-equipment-failures-008 | equipmentFailureReason: 通知の理由 | 名前が分からない設備は、設備 ID を表示する |
 
+## `tests/unit/backend/application/ingestion-equipment-index.test.ts`
+
+### 概要
+
+設備の対応表の読み出し（`application/ingestion/equipment-index.ts`）の単体テスト。 取り込み元と同じ種別・削除されていない設備だけを対象に、ハウスの決め方と、ファイルのパスの持ち主を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-equipment-index-001 | loadEquipmentIndex: 設備の対応表 | 取り込み元と同じ種別で、削除されていない設備だけを対象にする（削除済みも読んだうえで除く） |
+| U-ingestion-equipment-index-002 | loadEquipmentIndex: 設備の対応表 | センサーの取り込み元では、センサーだけを対象にする |
+| U-ingestion-equipment-index-003 | loadEquipmentIndex: 設備の対応表 | ハウスは、親のハウスがあればそれ、なければ設備自身 |
+| U-ingestion-equipment-index-004 | loadEquipmentIndex: 設備の対応表 | 設備 ID の順に見て、同じパスを共有する設備は、先の設備を持ち主にする。パスのない設備は、含めない |
+
+## `tests/unit/backend/application/ingestion-file-inspection.test.ts`
+
+### 概要
+
+取り込み用ファイルの検査（`application/ingestion/file-inspection.ts`。何も保存しない）の単体テスト。 読めない理由（空・形式違い・計測日時なし）と、取り込みで「欠損」「不正」になる項目の警告を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-file-inspection-001 | createFileInspector: ファイルの検査 | 空のファイルは、置けない理由「ファイルが空です」にする（読み取りも、定義の読み出しもしない） |
+| U-ingestion-file-inspection-002 | createFileInspector: ファイルの検査 | 形式が仕様と異なれば、版を示して、置けない理由にする。形式の違い以外のエラーは、そのまま投げる |
+| U-ingestion-file-inspection-003 | createFileInspector: ファイルの検査 | 計測日時が読み取れなければ（記録なし・日時が不正）、置けない理由にする |
+| U-ingestion-file-inspection-004 | createFileInspector: ファイルの検査 | 読み取れたら、計測日時と項目数を返す。警告はなし |
+| U-ingestion-file-inspection-005 | createFileInspector: ファイルの検査 | 値がない項目・範囲外の項目は、項目名つきの警告にする（値は載せない） |
+| U-ingestion-file-inspection-006 | createFileInspector: ファイルの検査 | 取り込み元がない・取り込みの定義がないときは、設定の誤りとして投げる |
+
+## `tests/unit/backend/application/ingestion-file-listing.test.ts`
+
+### 概要
+
+ファイル一覧の取得と再試行（`application/ingestion/file-listing.ts`。NFR-4.4、ADR-0026）の単体テスト。 間隔を広げた再試行・設備ごとの失敗の再試行・上限と期限による打ち切り・想定外のエラーの扱いを確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-file-listing-001 | createFileLister: listFilesWithRetry | 取得できたら、更新日時の古い順（同じなら ID の順）に並べて、再試行しない |
+| U-ingestion-file-listing-002 | createFileLister: listFilesWithRetry | 接続できないときは、間隔を倍にしながら再試行し、取得できたら成功にする |
+| U-ingestion-file-listing-003 | createFileLister: listFilesWithRetry | 試行の回数を使い切っても取得できなければ、失敗（最後のエラーと試行回数）にする |
+| U-ingestion-file-listing-004 | createFileLister: listFilesWithRetry | 一部の設備のパスだけ失敗したときは、失敗したパスだけを再試行し、前の結果に足す |
+| U-ingestion-file-listing-005 | createFileLister: listFilesWithRetry | 再試行しても失敗が続く設備は、失敗として返す（取得できたファイルは残す） |
+| U-ingestion-file-listing-006 | createFileLister: listFilesWithRetry | 一部の設備の再試行が、一覧そのものの失敗になったときは、再試行したパスを失敗のままにする |
+| U-ingestion-file-listing-007 | createFileLister: listFilesWithRetry | 取得できたあとの想定外のエラー（接続の失敗以外）は、全体の失敗として伝える |
+| U-ingestion-file-listing-008 | createFileLister: listFilesWithRetry | 期限に達していれば、一度も試行せずに、失敗（接続できない）にする |
+| U-ingestion-file-listing-009 | createFileLister: listFilesWithRetry | 期限が再試行の待ちの途中に来たら、そこで再試行をやめる |
+| U-ingestion-file-listing-010 | createFileLister: listFilesWithRetry | 通信の上限（ioTimeoutMs）を超えて応答がなければ、接続できなかったものとして扱う |
+
+## `tests/unit/backend/application/ingestion-log-writer.test.ts`
+
+### 概要
+
+取り込みログの書き出しと、設備ごとの最終の実行の記録（`application/ingestion/ingestion-log-writer.ts`。ADR-0016 の D-48）の単体テスト。 ログの形（設備ごと・取り込み元単位・持ち越し・設備ごとの失敗）と、最終の実行の結果を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-log-writer-001 | createIngestionLogWriter: writeLog | 識別子・開始と終了の日時・版を付けて 1 件書く。設備・エラー内容・ハウスがなければ、項目ごと省く |
+| U-ingestion-log-writer-002 | createIngestionLogWriter: writeLog | 設備・エラー内容・ハウスごとの結果があれば、そのまま残す |
+| U-ingestion-log-writer-003 | createIngestionLogWriter: writeCarryOverLog | 取り込み元単位の一部成功として、持ち越したことを残す。版は、取り込みの定義があるときだけ付ける |
+| U-ingestion-log-writer-004 | createIngestionLogWriter: writeRunLogs | 新しいデータがあった設備・取り込めなかった設備ごとに 1 件。空振りの設備は残さない |
+| U-ingestion-log-writer-005 | createIngestionLogWriter: writeRunLogs | 失敗したファイルがある設備は、失敗のハウスの結果にする。ハウスが分からない設備は、ハウスの項目を持たない |
+| U-ingestion-log-writer-006 | createIngestionLogWriter: writeRunLogs | 設備に結びつかない結果は、取り込み元単位で 1 件（失敗したファイルがあれば失敗、なければ一部成功）。なければ書かない |
+| U-ingestion-log-writer-007 | createIngestionLogWriter: recordEquipmentRuns | 設備ごとに、結果と、新しいデータの有無を、1 回の書き込みで記録する |
+| U-ingestion-log-writer-008 | createIngestionLogWriter: recordEquipmentRuns | 集計がない（実行そのものの失敗）・一覧を取得できなかった設備は、失敗にする |
+| U-ingestion-log-writer-009 | createIngestionLogWriter: writeEquipmentFailureLogs | 設備ごとに、失敗のログを 1 件ずつ。理由は、エラーの文言。ハウスが分かれば、ハウスの結果も付ける |
+
 ## `tests/unit/backend/application/ingestion-observation-mapper.test.ts`
 
 ### 概要
@@ -366,6 +447,29 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-settings-005 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 保存がなければ、既定の取り込み元は、接続・接続設定の参照名を持たない |
 | U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
 | U-ingestion-settings-007 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 未知の識別子は、そのまま（読み替えない） |
+
+## `tests/unit/backend/application/ingestion-source-order.test.ts`
+
+### 概要
+
+取り込み元の実行順（`application/ingestion/source-order.ts`）・設備指定の対象の検査（`equipment-scope.ts`）・接続テスト（`connection-test.ts`）の単体テスト。 取り込み元は、最後の開始が古い順（未取得の設備を持つものが最優先、自動取り込みの対象がないものは最後）に並べる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-source-order-001 | orderByOldestStart: 取り込み元の実行順 | 最後の開始が古い取り込み元を先にする |
+| U-ingestion-source-order-002 | orderByOldestStart: 取り込み元の実行順 | 一度も開始していない設備を持つ取り込み元が、最優先。同じなら、元の順 |
+| U-ingestion-source-order-003 | orderByOldestStart: 取り込み元の実行順 | 自動取り込みの対象の設備（ファイルのパスあり）を持たない取り込み元は、最後にする |
+| U-ingestion-source-order-004 | orderByOldestStart: 取り込み元の実行順 | 読み出しに失敗したときは、並べ替えず、元の順を返す |
+| U-ingestion-source-order-005 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と同じ種別で、ファイルのパスがある設備は、その設備だけの集合にする |
+| U-ingestion-source-order-006 | singleEquipmentScope: 設備を指定した取り込みの対象 | 設備がない・削除済みなら、NOT_FOUND |
+| U-ingestion-source-order-007 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と違う種別・ファイルのパスなしは、入力の誤り |
+| U-ingestion-source-order-008 | runConnectionTest: 接続テスト | 成功したら、接続できたと返す |
+| U-ingestion-source-order-009 | runConnectionTest: 接続テスト | 理由が分かる失敗は、理由を示す。それ以外の失敗は、理由なし |
+| U-ingestion-source-order-010 | runConnectionTest: 接続テスト | 時間切れも、失敗として返す（内部の文言は載せない） |
 
 ## `tests/unit/backend/application/ingestion-stop-detector.test.ts`
 
