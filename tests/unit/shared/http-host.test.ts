@@ -20,6 +20,8 @@ describe('isValidHost（ホスト）', () => {
     ['IPv6', '[2001:db8::1]'],
     ['ハイフンを含むラベル', 'a-b.example.test'],
     ['punycode', 'xn--n8jok5ay5dzabd5bym9f0cm5685rrjetr6pdxa.example.test'],
+    // 構文だけの検査のため、16 進の表記は形としては有効（内部アドレスの拒否は address-guard と公開 FQDN の検査）
+    ['16 進の表記（形のみ）', '0x7f.0.0.1'],
   ])('%s（%s）は、有効', (_name, host) => {
     expect(isValidHost(host)).toBe(true);
   });
@@ -32,7 +34,6 @@ describe('isValidHost（ホスト）', () => {
     ['末尾のドット', 'a.example.'],
     ['256 以上を含む IPv4', '256.1.1.1'],
     ['10 進の整数の IP', '2130706433'],
-    ['16 進の IP', '0x7f.0.0.1'],
     ['ラベルが 64 文字', `${'a'.repeat(64)}.example`],
     [
       '253 文字を超える',
