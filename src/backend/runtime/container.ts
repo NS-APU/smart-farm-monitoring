@@ -6,7 +6,6 @@
  * モック、Web Push のダミー、アプリ内の認証、操作できる時計を使う（AWS なしで E2E・負荷テストを動かす）。
  */
 
-import { createAccessPolicy } from '../application/auth/access-policy.ts';
 import { createAuthService } from '../application/auth/auth-service.ts';
 import { createNotificationRecipients } from '../application/access/notification-recipients.ts';
 import { createUserService } from '../application/auth/user-service.ts';
@@ -39,16 +38,11 @@ import { createViewpointQuery } from '../application/query/viewpoint-query.ts';
 import { seedInitialStatusCodes } from '../application/seed/initial-data.ts';
 import type { SeedMode } from '../application/seed/seed-modes.ts';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '../application/settings.ts';
-import { S3Client } from '@aws-sdk/client-s3';
-import { SSMClient } from '@aws-sdk/client-ssm';
-import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
 import {
   createControllableClock,
   createSystemClock,
   type ControllableClock,
 } from '../infrastructure/local/clocks.ts';
-import { createDummyWebPush } from '../infrastructure/local/dummy-web-push.ts';
-import { createFaultController } from '../infrastructure/local/faults.ts';
 import { createUuidGenerator } from '../infrastructure/local/ids.ts';
 import { ensureInitialUser } from '../infrastructure/local/initial-user.ts';
 import { isBlockedConnectionHost } from '../infrastructure/http/address-guard.ts';
@@ -56,21 +50,8 @@ import { readHttpFile, statHttpFile } from '../infrastructure/http/http-file-rea
 import { probeHttpFile } from '../infrastructure/http/http-probe.ts';
 import { createEquipmentConnections } from '../application/ingestion/equipment-connections.ts';
 import { createRoutingFileSource } from '../application/ingestion/routing-file-source.ts';
-import { createMemorySecretPort } from '../infrastructure/local/env-secret.ts';
-import { createSsmSecretPort } from '../infrastructure/ssm/ssm-secret.ts';
-import { createS3HostedFileStore } from '../infrastructure/s3/s3-hosted-file-store.ts';
-import { createMemoryHostedFileStore } from '../infrastructure/local/memory-hosted-file-store.ts';
-import type { HostedFileStorePort } from '../application/ports/hosted-file-store-port.ts';
-import { createLibrarySender } from '../infrastructure/web-push/library-sender.ts';
-import { createWebPushNotifier } from '../infrastructure/web-push/web-push-notifier.ts';
-import type { NotifierPort } from '../application/ports/notifier-port.ts';
-import type { SecretPort } from '../application/ports/secret-port.ts';
-import { createMockFederation } from '../infrastructure/local/mock-federation.ts';
-import { createNgsiLdFederation, probeNgsiLd } from '../infrastructure/http/ngsi-ld-federation.ts';
+import { probeNgsiLd } from '../infrastructure/http/ngsi-ld-federation.ts';
 import { createFederationAdminService } from '../application/federation/federation-admin-service.ts';
-import { createHttpNgsiLdTransport } from '../infrastructure/http/ngsi-ld-http-transport.ts';
-import { createFederationConnectionStore } from '../application/federation/federation-connection-store.ts';
-import type { FederationPort } from '../application/ports/federation-port.ts';
 import {
   DEMO_ROBOT_ID,
   DEMO_SENSOR_ID,
@@ -82,8 +63,7 @@ import { createJsonLogger, STDOUT_SINK } from '../infrastructure/logging/json-lo
 import type { DevApiDeps } from '../presentation/api-deps.ts';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@smart-farm/shared/time';
 import type { AppConfig } from './config.ts';
-import { buildDynamoStorage, buildLocalStorage } from './build-storage.ts';
-import { buildIdentity } from './build-identity.ts';
+import { buildAdapters, type Adapters } from './build-adapters.ts';
 
 const DEMO_SEED = 20_261_009;
 /** デモの温度の基準（℃）。環境適応性が「注意」になり、通知の例が得られる。 */
@@ -114,114 +94,6 @@ function buildSettings(config: AppConfig, overrides: ContainerOverrides): AppSet
     ...overrides.settings,
   };
 }
-
-/** ローカル・テスト用のアダプタ: Repository、ファイルサーバーと農業情報基盤のモック、Web Push のダミー、認証。 */
-function buildAdapters(
-  config: AppConfig,
-  clock: ClockPort,
-  logger: Logger,
-  overrides: ContainerOverrides,
-) {
-  const storage =
-    config.dynamodb === undefined
-      ? buildLocalStorage(config, logger, clock)
-      : buildDynamoStorage(
-          config.dynamodb,
-          clock,
-          config.loginFailurePolicy,
-          config.originVerifySecret,
-        );
-  const { repositories, store, prepare } = storage;
-
-  const faults = {
-    federation: createFaultController(),
-    webPush: createFaultController(),
-  };
-  const mocks = {
-    federation: createMockFederation({ faults: faults.federation, clock }),
-    webPush: createDummyWebPush({ faults: faults.webPush }),
-  };
-  // 秘密情報の保管先: パラメータストア（本番・開発サイト）、または、メモリ（ローカル・テスト）。使う場所は、HTTP の取り込み・認証情報の登録・Web Push など
-  // メモリの保管先は、開発用のリセットで消すため、変数に持つ（パラメータストアのときは、使わない）
-  const memorySecrets = createMemorySecretPort();
-  const secrets: SecretPort =
-    config.secrets.provider === 'ssm' && config.secrets.pathPrefix !== undefined
-      ? createSsmSecretPort({
-          client: overrides.ssmClient ?? new SSMClient({}),
-          pathPrefix: config.secrets.pathPrefix,
-          logger,
-        })
-      : memorySecrets;
-  // Web Push の配信: vapid なら、プッシュサービスへ実際に送る（秘密鍵は、秘密情報から読む）。それ以外は、ダミー（記録だけ）
-  const webPush: NotifierPort =
-    config.webPushDelivery === 'vapid' &&
-    config.webPushPublicKey !== undefined &&
-    config.webPushSubject !== undefined
-      ? createWebPushNotifier({
-          secrets,
-          publicKey: config.webPushPublicKey,
-          subject: config.webPushSubject,
-          send: overrides.webPushSender ?? createLibrarySender(),
-          logger,
-        })
-      : mocks.webPush;
-  const policy = createAccessPolicy(config.roles);
-  const { auth, credentials } = buildIdentity(config, storage, clock, overrides);
-  // 取り込みの解釈の仕様（FormatProfile）は、不変のため、取り込みと設定の参照で共有する
-  const profiles = createDefaultFormatProfileRegistry();
-  // 農業情報基盤への連携: FEDERATION_MODE=ngsi-ld のとき、NGSI-LD のアダプタ（接続先・テナント・context は、設定から読む。ADR-0024）。
-  // 既定は、モック（ローカル・テスト）。アダプタでは、接続先が未設定のあいだ、連携は保留になる（モックのように、受け取ったことにしない）
-  const federationConnection = createFederationConnectionStore({
-    settings: repositories.settings,
-    secrets,
-  });
-  const federationTransport =
-    overrides.federationTransport ??
-    createHttpNgsiLdTransport({ allowPrivateAddresses: config.httpFileSourceAllowPrivate });
-  // 画面から置くファイルの保管先: バケットがあれば S3、なければ、本番は機能なし・それ以外はメモリ。テストの差し替えが優先
-  const hostedFileStore: HostedFileStorePort | undefined =
-    overrides.hostedFileStore === null
-      ? undefined
-      : (overrides.hostedFileStore ??
-        (config.hostedFileServerBucket !== undefined
-          ? createS3HostedFileStore({
-              client: new S3Client({}),
-              bucket: config.hostedFileServerBucket,
-            })
-          : config.mode === 'production'
-            ? undefined
-            : createMemoryHostedFileStore(clock)));
-  const federationPort: FederationPort =
-    config.federationMode === 'ngsi-ld'
-      ? createNgsiLdFederation({
-          connection: () => federationConnection.get(),
-          transport: federationTransport,
-          equipment: repositories.equipment,
-          timeoutMs: DEFAULT_APP_SETTINGS.federation.ioTimeoutMs,
-        })
-      : mocks.federation;
-  return {
-    repositories,
-    store,
-    prepare,
-    jobLock: storage.jobLock,
-    faults,
-    mocks,
-    memorySecrets,
-    federationPort,
-    federationTransport,
-    federationConnection,
-    webPush,
-    secrets,
-    hostedFileStore,
-    policy,
-    auth,
-    credentials,
-    profiles,
-  };
-}
-
-type Adapters = ReturnType<typeof buildAdapters>;
 
 interface ServiceDeps {
   readonly config: AppConfig;
