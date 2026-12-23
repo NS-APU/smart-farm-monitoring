@@ -4,17 +4,12 @@
  * - 内部のアドレスには、接続しない。名前は、接続の直前の名前の解決の結果で検査する（DNS リバインディングの対策）
  * - リダイレクトには、従わない
  * - 失敗の理由は、固定の文言にする。接続先・本文を、エラー・ログに出さない（原因の詳細も、残さない）
+ * 接続先・名前の解決の検査・タイムアウト・本文の上限は、共通の下位関数（http-client.ts の guardedRequest）が行う。このファイルは、NGSI-LD の指定（ヘッダー・本文の上限）と、失敗の理由の変換だけを持つ。
  * 依存は、追加しない（Node の http・https）。
  */
 
-import { lookup as dnsLookup } from 'node:dns';
-import http from 'node:http';
-import https from 'node:https';
-import { isIP } from 'node:net';
 import { FileSourceFailure } from '../../application/ports/file-source-port.ts';
-import { abortedError } from '../../application/with-timeout.ts';
-import { isBlockedConnectionHost } from './address-guard.ts';
-import { classifyNetworkError, createGuardedLookup, type HostResolver } from './http-client.ts';
+import { guardedRequest, type HostResolver } from './http-client.ts';
 
 export type NgsiLdTransportFailureReason =
   'UNREACHABLE' | 'TIMEOUT' | 'TLS' | 'CERTIFICATE' | 'ADDRESS_BLOCKED' | 'TOO_LARGE';
@@ -69,14 +64,19 @@ export const DEFAULT_NGSI_LD_TIMEOUT_MS = 20_000;
 /** 読む本文の大きさの上限（バイト）。 */
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
+/** 共通の送信（http-client.ts の guardedRequest）の失敗を、NGSI-LD の失敗の理由に変換する。 */
 function reasonOf(error: unknown): NgsiLdTransportFailureReason {
-  if (error instanceof FileSourceFailure && error.reason === 'ADDRESS_BLOCKED') {
-    return 'ADDRESS_BLOCKED';
+  if (error instanceof FileSourceFailure) {
+    const { reason } = error;
+    return reason === 'ADDRESS_BLOCKED' ||
+      reason === 'TIMEOUT' ||
+      reason === 'TLS' ||
+      reason === 'CERTIFICATE' ||
+      reason === 'TOO_LARGE'
+      ? reason
+      : 'UNREACHABLE';
   }
-  const reason = classifyNetworkError(error);
-  return reason === 'TIMEOUT' || reason === 'TLS' || reason === 'CERTIFICATE'
-    ? reason
-    : 'UNREACHABLE';
+  return 'UNREACHABLE';
 }
 
 export function createHttpNgsiLdTransport(
@@ -86,104 +86,39 @@ export function createHttpNgsiLdTransport(
     readonly resolver?: HostResolver;
   } = {},
 ): NgsiLdTransport {
-  const allowPrivate = options.allowPrivateAddresses === true;
-
-  return (request) => {
-    const hostname = request.host.startsWith('[') ? request.host.slice(1, -1) : request.host;
-    if (!allowPrivate && isBlockedConnectionHost(request.host)) {
-      return Promise.reject(new NgsiLdTransportError('ADDRESS_BLOCKED'));
-    }
-    // IP アドレスの直接の指定は、名前の解決がないため、上で検査済み。名前は、接続の直前に、解決の結果を検査する
-    const lookup =
-      allowPrivate || isIP(hostname) !== 0
-        ? undefined
-        : createGuardedLookup(options.resolver ?? dnsLookup);
-    const { signal } = request;
-    if (signal?.aborted === true) {
-      return Promise.reject(abortedError('農業情報基盤への要求'));
-    }
-    const timeoutMs = request.timeoutMs ?? DEFAULT_NGSI_LD_TIMEOUT_MS;
+  return async (request) => {
     const method = request.method ?? 'POST';
     const payload = Buffer.from(request.body ?? '', 'utf8');
-
-    return new Promise<NgsiLdResponse>((resolve, reject) => {
-      const transport = request.protocol === 'HTTPS' ? https : http;
-      let settled = false;
-      const onAbort = (): void => {
-        finish(() => {
-          reject(abortedError('農業情報基盤への要求'));
-        });
-        outgoing.destroy();
-      };
-      const finish = (action: () => void): void => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', onAbort);
-          action();
-        }
-      };
-      const fail = (reason: NgsiLdTransportFailureReason): void => {
-        finish(() => {
-          reject(new NgsiLdTransportError(reason));
-        });
-      };
-      const outgoing = transport.request(
-        {
-          method,
-          hostname,
-          port: request.port ?? (request.protocol === 'HTTPS' ? 443 : 80),
-          path: request.path,
-          headers: {
-            'User-Agent': 'smart-farm-monitoring',
-            Accept: 'application/json',
-            ...request.headers,
-            ...(method === 'POST' ? { 'Content-Length': String(payload.length) } : {}),
-          },
-          agent: false,
-          ...(lookup === undefined ? {} : { lookup }),
+    try {
+      const response = await guardedRequest({
+        protocol: request.protocol,
+        host: request.host,
+        port: request.port ?? (request.protocol === 'HTTPS' ? 443 : 80),
+        method,
+        path: request.path,
+        headers: {
+          'User-Agent': 'smart-farm-monitoring',
+          Accept: 'application/json',
+          ...request.headers,
+          ...(method === 'POST' ? { 'Content-Length': String(payload.length) } : {}),
         },
-        (response) => {
-          const status = response.statusCode ?? 0;
-          const chunks: Buffer[] = [];
-          let received = 0;
-          response.on('data', (chunk: Buffer) => {
-            received += chunk.length;
-            if (received > MAX_RESPONSE_BYTES) {
-              response.destroy();
-              outgoing.destroy();
-              fail('TOO_LARGE');
-              return;
-            }
-            chunks.push(chunk);
-          });
-          response.on('end', () => {
-            finish(() => {
-              resolve({ status, body: Buffer.concat(chunks).toString('utf8') });
-            });
-          });
-          // 本文を読み終える前に、接続が切れた場合（読み終えたあとの close は、finish が済んでいるため、無視される）
-          response.on('error', () => {
-            fail('UNREACHABLE');
-          });
-          response.on('close', () => {
-            fail('UNREACHABLE');
-          });
-        },
-      );
-      const timer = setTimeout(() => {
-        fail('TIMEOUT');
-        outgoing.destroy();
-      }, timeoutMs);
-      outgoing.on('error', (error) => {
-        fail(reasonOf(error));
+        ...(method === 'POST' ? { body: payload } : {}),
+        timeoutMs: request.timeoutMs ?? DEFAULT_NGSI_LD_TIMEOUT_MS,
+        ...(options.allowPrivateAddresses === undefined
+          ? {}
+          : { allowPrivateAddresses: options.allowPrivateAddresses }),
+        resolver: options.resolver,
+        signal: request.signal,
+        abortLabel: '農業情報基盤への要求',
+        readBody: { maxBytes: MAX_RESPONSE_BYTES, when: 'ALWAYS', checkDeclaredLength: false },
+        responseErrorReason: 'UNREACHABLE',
       });
-      signal?.addEventListener('abort', onAbort, { once: true });
-      if (method === 'POST') {
-        outgoing.end(payload);
-      } else {
-        outgoing.end();
+      return { status: response.status, body: response.body };
+    } catch (error) {
+      if (error instanceof FileSourceFailure) {
+        throw new NgsiLdTransportError(reasonOf(error));
       }
-    });
+      throw error;
+    }
   };
 }
