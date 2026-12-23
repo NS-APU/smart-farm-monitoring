@@ -1621,6 +1621,10 @@ Tab の循環（フォーカストラップ。`lib/focus-trap.ts`）の共通処
 | U-history-links-021 | 変更履歴（SC-08）: 対象を絞った表示は、自動で更新せず、手動の「更新」で取り直す | 対象を絞らない表示は、これまでどおり、定期に取得する |
 | U-history-links-022 | 定期的な取得（usePolling）: 間隔に null を指定すると、自動の取得をしない | 最初の取得と、reload だけで取得する（定期・タブへ戻ったときの取得はしない） |
 | U-history-links-023 | 定期的な取得（usePolling）: 間隔に null を指定すると、自動の取得をしない | 間隔が null から数値へ変わると、定期の取得を始める |
+| U-history-links-024 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | 取得せず、読み込み中にもならず、データも持たない（定期・タブへ戻ったときも取得しない） |
+| U-history-links-025 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | reload を呼んでも、取得しない |
+| U-history-links-026 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | false から true へ変わると取得を始め、true から false へ戻すと、データを捨てて止まる。再び有効にすると、読み込み中からやり直す |
+| U-history-links-027 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | オプションを省略すると、有効で、既定の間隔で取得する |
 
 ## `tests/unit/frontend/illustration.test.tsx`
 

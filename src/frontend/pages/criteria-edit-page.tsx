@@ -56,7 +56,10 @@ import { thresholdSliderRange } from '../components/threshold-slider.ts';
 import { ResultNotice } from '../components/result-notice.tsx';
 
 const TEXT = MESSAGES.criteria;
-/** 1時間ごとの再取得は不要（編集中の入力を、更新で壊さないため、読み込みは保存・リセットのときだけ行う）。 */
+/**
+ * 定期の再取得は事実上しない（編集中の入力を、更新で壊さないため、読み込みは保存・リセットのときだけ行う）。
+ * null にしないのは、タブへ戻ったときの取得（サーバー側で版が変わったことの検知）を残すため。
+ */
 const NO_POLLING_MS = 24 * MS_PER_HOUR;
 /** 率（%）の閾値の範囲（保存の検証と同じ）。ステッパーは、この範囲の外へ出さない。 */
 const PERCENT_LIMITS = { min: PERCENT_MIN, max: PERCENT_MAX } as const;
@@ -491,11 +494,16 @@ function CriteriaEditPageBody(props: { readonly viewpointId: string }): ReactNod
   const canReadAudit = usePermission('audit:read');
   const meta = findViewpointMeta(viewpointId);
   const [notice, setNotice] = useState<string | undefined>(undefined);
-  const fetchCriteria = useCallback(
-    async () => (meta === undefined ? undefined : getCriteria(api, viewpointId)),
-    [api, viewpointId, meta],
-  );
-  const { data: latest, error, reload } = usePolling(fetchCriteria, NO_POLLING_MS);
+  const fetchCriteria = useCallback(() => getCriteria(api, viewpointId), [api, viewpointId]);
+  // 観点が見つからないときは取得しない
+  const {
+    data: latest,
+    error,
+    reload,
+  } = usePolling(fetchCriteria, {
+    intervalMs: NO_POLLING_MS,
+    enabled: meta !== undefined,
+  });
   // 入力欄の初期値にしている判断基準と、作り直しの回数（入力を消すのは、編集していないときと、利用者が選んだときだけ）
   const [applied, setApplied] = useState<{
     readonly loaded: LoadedCriteria;

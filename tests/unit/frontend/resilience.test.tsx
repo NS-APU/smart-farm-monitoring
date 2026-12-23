@@ -679,7 +679,7 @@ describe('定期的な取得: 連続失敗での間隔の延長', () => {
 
   it('間隔を null にしたときは、失敗が続いても、自動で取得し直さない', async () => {
     const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
-    renderHook(() => usePolling(fetcher, null));
+    renderHook(() => usePolling(fetcher, { intervalMs: null }));
 
     await advance(10 * 60_000);
 

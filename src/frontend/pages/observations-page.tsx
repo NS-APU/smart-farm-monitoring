@@ -108,8 +108,6 @@ type ListResult =
       readonly nextCursor: string | null;
     };
 
-const EMPTY_RESULT: ListResult = { mode: 'items', items: [], nextCursor: null };
-
 /** 値の表示（単位つき。ステータスコードは名称。欠損は「—」）。 */
 function formatObservationValue(
   observation: Pick<Observation, 'itemKey' | 'value'>,
@@ -245,9 +243,6 @@ export function ObservationsPage(): ReactNode {
   // 日時順は、1 回の計測ごとの一覧。カテゴリ・値の順は、項目ごとの一覧
   const measurementMode = sort === 'observedAt';
   const fetchPage = useCallback(async (): Promise<ListResult> => {
-    if (periodMissing || periodReversed) {
-      return EMPTY_RESULT;
-    }
     const conditions = {
       ...(keyword === '' ? {} : { q: keyword }),
       ...(category === '' ? {} : { category }),
@@ -268,8 +263,6 @@ export function ObservationsPage(): ReactNode {
     return { mode: 'items', ...(await listObservations(api, { ...conditions, sort })) };
   }, [
     api,
-    periodMissing,
-    periodReversed,
     measurementMode,
     keyword,
     category,
@@ -283,10 +276,10 @@ export function ObservationsPage(): ReactNode {
     cursor,
   ]);
   // 期間が必須の操作（キーワード・値/カテゴリの順の並べ替え・「問題あり」）は、読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
-  const { data, error, reload, version } = usePolling(
-    fetchPage,
-    manualRefresh ? null : POLLING_INTERVAL_MS,
-  );
+  const { data, error, reload, version } = usePolling(fetchPage, {
+    intervalMs: manualRefresh ? null : POLLING_INTERVAL_MS,
+    enabled: !periodMissing && !periodReversed,
+  });
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const refreshing = refreshFrom !== null && refreshFrom === version;
   const refresh = (): void => {

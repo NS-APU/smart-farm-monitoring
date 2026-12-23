@@ -133,7 +133,7 @@ function StatusCodeField(props: {
 }): ReactNode {
   const { api } = useAuth();
   const fetchStatusCodes = useCallback(() => getStatusCodes(api), [api]);
-  const statusCodes = usePolling(fetchStatusCodes, STATUS_CODE_REFRESH_MS);
+  const statusCodes = usePolling(fetchStatusCodes, { intervalMs: STATUS_CODE_REFRESH_MS });
   const registered = (statusCodes.data?.items ?? []).filter((definition) => !definition.isDeleted);
   const missing =
     props.value !== '' && !registered.some((definition) => definition.code === props.value);
