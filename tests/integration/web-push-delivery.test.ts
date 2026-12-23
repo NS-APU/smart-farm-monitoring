@@ -158,9 +158,11 @@ describe('Web Push の実配信（WEB_PUSH_DELIVERY=vapid）', () => {
     const subscriptionId = await subscribe(context);
     const created = await createNotification(context);
 
-    await context.container.notificationService.deliverPending();
+    const first = await context.container.notificationService.deliverPending();
     const second = await context.container.notificationService.deliverPending();
 
+    // 断念は、配信の失敗として数える（購読が無効になった 410 の GONE は、数えない）
+    expect(first).toMatchObject({ delivered: 0, failed: 1 });
     expect(requests).toHaveLength(1);
     expect(second).toMatchObject({ notificationsProcessed: 0 });
     const stored = await context.container.repositories.notifications.get(

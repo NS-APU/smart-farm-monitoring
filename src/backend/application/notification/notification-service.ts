@@ -774,6 +774,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
             if (attempt.outcome === 'DELIVERED') {
               delivered += 1;
             } else if (attempt.outcome === 'FAILED' || attempt.outcome === 'ABANDONED') {
+              // 再送しない断念（413 など）も、配信の失敗として数える。購読が無効になった GONE は、失敗に数えない
               failed += 1;
             } else {
               subscriptions = subscriptions.filter(
