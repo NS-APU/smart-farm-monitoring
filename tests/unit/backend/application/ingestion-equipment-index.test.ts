@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
-import { loadEquipmentIndex } from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { loadEquipmentIndex } from '../../../../src/backend/application/ingestion/equipment-index.ts';
 
 const ROBOT_SOURCE: IngestionSource = { sourceId: 'robot', kind: 'ROBOT', profileId: 'robot-json' };
 

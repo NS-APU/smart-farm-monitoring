@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import type { IngestionSource } from '@smart-farm/shared/schemas/ingestion';
-import { createFileInspector } from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { createFileInspector } from '../../../../src/backend/application/ingestion/file-inspection.ts';
 import {
   FormatError,
   type FormatProfile,

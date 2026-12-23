@@ -11,7 +11,7 @@ import type {
   EquipmentIndex,
   Tally,
 } from '../../../../src/backend/domain/ingestion/outcome-tally.ts';
-import { createIngestionLogWriter } from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+import { createIngestionLogWriter } from '../../../../src/backend/application/ingestion/ingestion-log-writer.ts';
 import { FileSourceUnavailableError } from '../../../../src/backend/application/ports/file-source-port.ts';
 import type { FormatProfile } from '../../../../src/backend/application/ports/format-profile.ts';
 import type { EquipmentRunRecord } from '../../../../src/backend/application/ports/repositories.ts';

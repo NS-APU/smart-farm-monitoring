@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createFileLister,
   type IoPolicy,
-} from '../../../../src/backend/application/ingestion/ingestion-service.ts';
+} from '../../../../src/backend/application/ingestion/file-listing.ts';
 import {
   FileSourceUnavailableError,
   type FileMeta,
