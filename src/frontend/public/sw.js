@@ -1,6 +1,6 @@
 /*
  * サービスワーカー（Web Push の受信。FR-7.2）。サーバーから push を受け取ったら、通知を表示する。
- * 通知を選ぶと、通知の画面（/notifications）を開く。
+ * 通知を選ぶと、通知の画面（/notifications）を開く。開いているウィンドウがあれば、それを通知の画面へ移動して前面に出し、なければ新しく開く。
  * push の本文の形式は、`src/shared/schemas/notification.ts` の PushPayloadSchema（title・message・notificationId）。
  * このファイルは、TypeScript でなく、ビルドを通さずに配信するため、スキーマを import できない。形式を変えるときは、双方を更新する。
  */
@@ -30,9 +30,51 @@ self.addEventListener('push', (event) => {
   );
 });
 
+const NOTIFICATIONS_PATH = '/notifications';
+
+/** 使うウィンドウを 1 つ選ぶ。フォーカス中、表示中、先頭の順。 */
+function pickWindow(windows) {
+  return (
+    windows.find((client) => client.focused) ??
+    windows.find((client) => client.visibilityState === 'visible') ??
+    windows[0]
+  );
+}
+
+/** 失敗（拒否を含む）を、例外にしない。通知を選んだ操作を、失敗で止めないため。 */
+async function focusQuietly(client) {
+  try {
+    await client.focus();
+  } catch {
+    // 前面に出せなくても、できることがない
+  }
+}
+
+/**
+ * 通知を選んだときの動き。開いているウィンドウがあれば、それを使い、なければ新しく開く。
+ * 注意: 使うウィンドウが通知の画面でなければ、移動する。そのウィンドウで入力途中の内容は、失われうる（承認済みの仕様）。
+ * navigate は、このサービスワーカーが制御していないウィンドウでは拒否される。その場合は、移動せず、前面に出すだけにする。
+ */
+async function openNotifications() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const target = pickWindow(windows);
+  if (target === undefined) {
+    return self.clients.openWindow(NOTIFICATIONS_PATH);
+  }
+  if (new URL(target.url).pathname === NOTIFICATIONS_PATH) {
+    return focusQuietly(target);
+  }
+  try {
+    const navigated = await target.navigate(NOTIFICATIONS_PATH);
+    return focusQuietly(navigated ?? target);
+  } catch {
+    return focusQuietly(target);
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow('/notifications'));
+  event.waitUntil(openNotifications());
 });
 
 /*
