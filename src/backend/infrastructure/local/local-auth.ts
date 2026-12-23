@@ -32,6 +32,10 @@ import {
   SESSION_INVALID_MESSAGE,
   type LoginFailurePolicy,
 } from '../common/auth-policy.ts';
+import {
+  createInMemoryLoginThrottle,
+  DEFAULT_MAX_TRACKED_CLIENTS,
+} from './in-memory-login-throttle.ts';
 import { hashPassword, verifyPassword } from './password-hasher.ts';
 
 export {
@@ -40,8 +44,7 @@ export {
   LOGIN_FAILURE_WINDOW_MINUTES,
   REFRESH_TOKEN_TTL_DAYS,
 };
-/** 失敗の記録を保持する接続元の数の上限。超えたら、古い順に捨てる（キーの偽装によるメモリの消費を防ぐ。V-009）。 */
-export const DEFAULT_MAX_TRACKED_CLIENTS = 10_000;
+export { DEFAULT_MAX_TRACKED_CLIENTS };
 
 const TOKEN_BYTES = 32;
 
@@ -78,20 +81,9 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
   const failurePolicy = deps.loginFailurePolicy ?? DEFAULT_LOGIN_FAILURE_POLICY;
   const sessionsByAccess = new Map<string, Session>();
   const sessionsByRefresh = new Map<string, Session>();
-  const failures = new Map<string, number[]>();
+  const throttle = createInMemoryLoginThrottle(clock, failurePolicy, maxTrackedClients);
   // ユーザーが存在しない場合も、同じ時間をかけて検証し、処理時間の差から存在を推測されないようにする
   const dummyHash = hashPassword(randomBytes(TOKEN_BYTES).toString('hex'));
-
-  function recentFailures(clientKey: string): number[] {
-    const threshold = clock.now().getTime() - failurePolicy.windowMinutes * MS_PER_MINUTE;
-    const recent = (failures.get(clientKey) ?? []).filter((at) => at > threshold);
-    if (recent.length === 0) {
-      failures.delete(clientKey);
-    } else {
-      failures.set(clientKey, recent);
-    }
-    return recent;
-  }
 
   function removeSession(session: Session): void {
     sessionsByAccess.delete(session.accessHash);
@@ -105,20 +97,6 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
       if (nowMs >= session.refreshExpiresAt) {
         removeSession(session);
       }
-    }
-  }
-
-  function recordFailure(clientKey: string): void {
-    const recent = recentFailures(clientKey);
-    // 追跡する接続元の数に上限を設ける。Map は挿入順のため、先頭が最も古い
-    failures.delete(clientKey);
-    failures.set(clientKey, [...recent, clock.now().getTime()]);
-    while (failures.size > maxTrackedClients) {
-      const oldest = failures.keys().next();
-      if (oldest.done === true) {
-        break;
-      }
-      failures.delete(oldest.value);
     }
   }
 
@@ -163,14 +141,14 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
 
   return {
     async login(credentials, clientKey) {
-      if (recentFailures(clientKey).length >= failurePolicy.limit) {
+      if (await throttle.isLocked(clientKey)) {
         throw new AppError('RATE_LIMITED', loginLockedMessage(failurePolicy));
       }
       const parsedUserId = UserIdSchema.safeParse(credentials.userId);
       const user = parsedUserId.success ? await users.get(parsedUserId.data) : undefined;
       const passwordMatches = verifyPassword(credentials.password, user?.passwordHash ?? dummyHash);
       if (user === undefined || !passwordMatches) {
-        recordFailure(clientKey);
+        await throttle.recordFailure(clientKey);
         throw new AppError('UNAUTHENTICATED', LOGIN_FAILED_MESSAGE);
       }
       await users.recordLogin(user.userId, clock.now().toISOString());

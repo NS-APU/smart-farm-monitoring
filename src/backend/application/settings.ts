@@ -67,6 +67,10 @@ export interface AppSettings {
     readonly webPushRetryMaxMinutes: number;
     /** Web Push の配信を断念する期限（通知を作ってからの分）。Web Push の有効期限（TTL）も、この期限にそろえる。 */
     readonly webPushExpiryMinutes: number;
+    /** JB-04 の 1 回の実行で、Web Push の配信を試みる通知の上限（件）。残りは、次の周期（1 分）で配信する。 */
+    readonly deliveryBatchLimit: number;
+    /** 1 つの通知を、購読へ同時に配信する数の上限。 */
+    readonly deliveryConcurrency: number;
     /** Web Push への1回の配信のタイムアウト（ミリ秒）。 */
     readonly ioTimeoutMs: number;
   };
@@ -124,6 +128,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     webPushRetryBaseMinutes: DEFAULT_RETRY_BASE_MINUTES,
     webPushRetryMaxMinutes: DEFAULT_RETRY_MAX_MINUTES,
     webPushExpiryMinutes: DEFAULT_DELIVERY_EXPIRY_MINUTES,
+    // 1 通知の最悪の所要時間は、購読数 / 並列数 × 30 秒。50 通知 × 全購読の最悪でも、期限（job-schedule.ts）が、実行を打ち切る
+    deliveryBatchLimit: 50,
+    deliveryConcurrency: 5,
     ioTimeoutMs: DEFAULT_IO_TIMEOUT_MS,
   },
   federation: {

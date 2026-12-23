@@ -37,7 +37,7 @@ const EQUIPMENT_REFRESH_MS = 60_000;
 export function AppStateProvider(props: { readonly children: ReactNode }): ReactNode {
   const { api } = useAuth();
   const fetchTree = useCallback(() => getEquipmentTree(api), [api]);
-  const tree = usePolling(fetchTree, EQUIPMENT_REFRESH_MS);
+  const tree = usePolling(fetchTree, { intervalMs: EQUIPMENT_REFRESH_MS });
   const [chosenId, setChosenId] = useState<EquipmentId | undefined>(undefined);
 
   const value = useMemo<AppState>(() => {

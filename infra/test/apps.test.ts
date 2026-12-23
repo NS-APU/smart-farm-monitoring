@@ -1,11 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type App, Stack } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEvaluationApp, createGithubOidcApp } from '../lib/apps.ts';
-import { GITHUB_SUBJECT_PREFIX } from '../lib/config.ts';
+import { BOOTSTRAP_QUALIFIERS, GITHUB_SUBJECT_PREFIX } from '../lib/config.ts';
 
 // スタックの名前だけを確かめるテスト。Lambda のコードのまとめ（esbuild）は、スタックを作るたびに走り、CPU を使う。
 // まとめの確認は、bundle-lambda.test.ts で行うため、ここでは省く（CDK のコンテキストを、環境変数で渡す）。
@@ -384,5 +384,47 @@ describe('CDK アプリの組み立て', () => {
     expect(() => createEvaluationApp({ SFM_ENVIRONMENT: 'staging' }, assets())).toThrow(
       'SFM_ENVIRONMENT',
     );
+  });
+
+  it('評価環境のスタックは、環境ごとの bootstrap の識別子で合成する（証明書の us-east-1 のスタックも同じ）', () => {
+    for (const environment of ['development', 'production'] as const) {
+      const app = createEvaluationApp(
+        {
+          SFM_ENVIRONMENT: environment,
+          CDK_DEFAULT_ACCOUNT: '111111111111',
+          SFM_DOMAIN_NAME: 'www.example.com',
+          SFM_HOSTED_ZONE_NAME: 'example.com',
+        },
+        assets(),
+      );
+      const stacks = app.synth().stacks;
+      expect(stacks.length).toBeGreaterThanOrEqual(4);
+      const qualifier = BOOTSTRAP_QUALIFIERS[environment];
+      for (const stack of stacks) {
+        const parameters = (stack.template as { Parameters?: Record<string, { Default?: string }> })
+          .Parameters;
+        expect(parameters?.BootstrapVersion?.Default).toBe(`/cdk-bootstrap/${qualifier}/version`);
+        // 資産の公開・デプロイに使う bootstrap のロールの識別子も、同じ
+        expect(JSON.stringify(stack.assumeRoleArn ?? '')).toContain(`cdk-${qualifier}-`);
+        expect(stack.cloudFormationExecutionRoleArn ?? '').toContain(`cdk-${qualifier}-`);
+        // ホストゾーンの検索などに使う、ルックアップ用のロールも、同じ識別子
+        expect(stack.lookupRole?.arn ?? '').toContain(`cdk-${qualifier}-lookup-role-`);
+      }
+      // 資産の公開用のロール（ファイル・イメージ）も、同じ識別子
+      const assetManifests = app
+        .synth()
+        .artifacts.filter((artifact) => artifact.constructor.name === 'AssetManifestArtifact');
+      expect(assetManifests.length).toBeGreaterThan(0);
+      for (const manifest of assetManifests) {
+        const file = (manifest as unknown as { file: string }).file;
+        const roles = [...readFileSync(file, 'utf8').matchAll(/"assumeRoleArn":\s*"([^"]+)"/g)].map(
+          (match) => match[1] ?? '',
+        );
+        expect(roles.length).toBeGreaterThan(0);
+        for (const role of roles) {
+          expect(role).toContain(`cdk-${qualifier}-file-publishing-role-`);
+        }
+      }
+    }
   });
 });

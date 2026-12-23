@@ -54,7 +54,7 @@ UC-10（正常・注意・異常の判定の閾値の扱い）、UC-03（状態�
 | --- | --- | --- |
 | U-criteria-bands-001 | 判定の境界（以上・未満） | `judgeByCriterion` が、種類（上限型・下限型・範囲型）ごとの値（閾値のちょうど・直前・直後、±無限大）で、表のステータスを返す |
 | U-criteria-bands-002 | 判定の境界（以上・未満） | 同じ値の帯のステータス（`criterionStatusAt`）は、判定と一致する（+無限大を含む） |
-| U-criteria-bands-003 | NaN の判定（従来の結果を保つ） | NaN は、上限型・下限型で正常、範囲型で注意と判定する |
+| U-criteria-bands-003 | NaN の判定 | NaN は、判断基準の種類によらず、判定せず「不明」（UNKNOWN）とする |
 
 ## `tests/unit/shared/criteria-text.test.ts`
 
@@ -92,6 +92,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-criteria-text-008 | 1.5 は 1.5           | `formatThreshold(1.5)` が `'1.5'`                                        |
 | U-criteria-text-009 | -1200 は -1,200      | `formatThreshold(-1200)` が `'-1,200'`（負の値）                         |
 | U-criteria-text-010 | -0.5 は -0.5         | `formatThreshold(-0.5)` が `'-0.5'`                                      |
+| U-criteria-text-021 | NaN・±Infinity は 欠損と同じ「—」 | `formatThreshold(NaN)`・`(Infinity)`・`(-Infinity)` が `MISSING_VALUE_TEXT`（`—`）。不正な数値を、「NaN」や指数表記で表示しない |
 
 #### describeCriterionRows
 
@@ -609,6 +610,27 @@ Web Push の購読の宛先（PushEndpointSchema）の単体テスト。 宛先�
 | U-push-endpoint-001 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、受け付ける |
 | U-push-endpoint-002 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、拒否する |
 
+## `tests/unit/shared/request-limits.test.ts`
+
+### 概要
+
+リクエスト用スキーマの上限の単体テスト。巨大な入力を API の入口で拒否する（手動入力の項目数・識別子・文字列の値、カーソル、ロール ID）。保存済みのデータの読み込み（`ManualEntrySchema`）は、上限を超える形も読めること。閲覧の割り当ての `userIds` は、スキーマで重複を除く。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-request-limits-001 | リクエスト用スキーマの上限 | 手動入力のリクエスト: 項目数は 50 件まで |
+| U-request-limits-002 | リクエスト用スキーマの上限 | 手動入力のリクエスト: 項目の識別子は 100 文字まで |
+| U-request-limits-003 | リクエスト用スキーマの上限 | 手動入力のリクエスト: 文字列の値は 100 文字まで |
+| U-request-limits-004 | リクエスト用スキーマの上限 | 保存済みの手動入力の読み込みは、上限を超える形も読める（保存側は緩い） |
+| U-request-limits-005 | リクエスト用スキーマの上限 | カーソルは 1000 文字まで |
+| U-request-limits-006 | リクエスト用スキーマの上限 | 正常なカーソルの最大の長さは、上限に収まる（観測値の 4 要素。各要素は最長） |
+| U-request-limits-007 | リクエスト用スキーマの上限 | ロール ID は 100 文字まで（作成・更新） |
+| U-request-limits-008 | リクエスト用スキーマの上限 | 閲覧の割り当て: userIds の重複を除く（初出の順）。件数の上限は除く前の件数 |
+
 ## `tests/unit/shared/shared.test.ts`
 
 ### 対象のコード
@@ -675,6 +697,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | ------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | U-shared-023 | 単位つきで、定義された桁数に整形する             | `formatMetricValue('marketableFruitRatePercent', 90)` が「90.0%」。`('economicProductivity', 1.234)` が「1.23」。`('harvestCount', 12)` が「12個」 |
 | U-shared-024 | 欠損は「—」で表示する                            | `formatMetricValue('mttrHours', null)` と `('mttrHours', undefined)` が、どちらも `MISSING_VALUE_TEXT` と一致                                      |
+| U-shared-060 | 非有限値（NaN・±Infinity）は欠損と同じ「—」で表示する | `formatMetricValue` と `formatMetricValueParts` が、NaN・±Infinity で `MISSING_VALUE_TEXT`（単位なし） |
 | U-shared-025 | 定義にない識別子は、識別子をそのままラベルにする | `getMetricMeta('totallyUnknown')` が `{label: 'totallyUnknown', unit: '', fractionDigits: 1}` と一致                                               |
 | U-shared-026 | 小数の項目は、カタログの単位から補う             | `getMetricMeta('temperatureCelsius')` が label「温度」、unit「℃」、fractionDigits 1 を含む                                                         |
 

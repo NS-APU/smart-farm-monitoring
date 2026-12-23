@@ -540,6 +540,10 @@ Cognito の認証の組み立て（build-identity.ts）・最初のユーザー�
 | I-demo-data-cli-016 | pnpm demo-data reset | 日ごとの収穫数（HARVDAY）も、消す（投入の評価が書いたものが、コードの変更なしで、消える） |
 | I-demo-data-cli-017 | pnpm demo-data reset | リセットのあとに、もう一度、投入できる |
 | I-demo-data-cli-018 | pnpm demo-data reset | AWS のエラーは、名前だけを出力する（メッセージの、アカウント ID・ARN・接続先を、出力しない）。到達できない接続先の DynamoDB で、reset が失敗しても、同じ |
+| I-demo-data-cli-019 | pnpm demo-data reset | --confirm-table が、対象の Main テーブルの名前と違えば、--yes があっても、何も消さずに失敗する |
+| I-demo-data-cli-020 | pnpm demo-data reset | --confirm-table が、対象の Main テーブルの名前と同じなら、消す。値がなければ、エラー |
+| I-demo-data-cli-021 | pnpm demo-data reset | --yes がないときは、対象の Main テーブルの名前を示す（取り違えの確認のため） |
+| I-demo-data-cli-022 | pnpm demo-data reset | resetData は、dryRun を指定しなければ、消さない（既定は、件数を数えるだけ）。確認の名前が違えば、失敗する |
 
 ## `tests/integration/demo-feed-connection.test.ts`
 
@@ -2957,6 +2961,8 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-notification-memo-010 | 権限（手動入力と同じ） | ログインしていなければ、追記も一覧も、401 |
 | I-notification-memo-011 | 通知一覧のメモの件数 | 通知一覧の各項目に、メモの件数（memoCount）を返す。メモがなければ 0 |
 | I-notification-memo-012 | 農業情報基盤には送らない | メモを追記しても、連携キューに積まない |
+| I-notification-memo-013 | メモの件数の上限（1 通知） | 上限ちょうどまでは追記でき、超えると 400（VALIDATION_ERROR）。保存せず、一覧は上限の件数のまま |
+| I-notification-memo-014 | メモの件数の上限（1 通知） | 上限は、通知ごと。ほかの通知には、影響しない |
 
 ## `tests/integration/notification-read-all.test.ts`
 
@@ -3340,6 +3346,23 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-229 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない |
 | I-repository-contract-230 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 論理削除済みの観測値の一意キーは、別の入力が使える |
 | I-repository-contract-231 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る |
+
+## `tests/integration/request-limits.test.ts`
+
+### 概要
+
+リクエストの入力の上限の結合テスト。巨大な入力を、API の入口で 400（VALIDATION_ERROR）にする（手動入力の項目数、一覧のカーソルの長さ）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-request-limits-001 | リクエストの入力の上限 | 手動入力の項目が 51 件なら、400（VALIDATION_ERROR）。fields に items を含み、何も保存しない |
+| I-request-limits-002 | リクエストの入力の上限 | 手動入力の項目が 50 件でも、項目の検証（カテゴリに属さない項目）で 400 になる（上限の検査は通る） |
+| I-request-limits-003 | リクエストの入力の上限 | 修正（PUT）も、項目が 51 件なら 400 |
+| I-request-limits-004 | リクエストの入力の上限 | カーソルが 1001 文字なら 400（VALIDATION_ERROR） |
 
 ## `tests/integration/role-access.test.ts`
 

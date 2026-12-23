@@ -25,9 +25,11 @@ describe('農業情報基盤の連携の context', () => {
   });
 
   it('設定の context URL の既定は、この context を指す（リポジトリの docs の、同じパス）', () => {
-    expect(DEFAULT_FEDERATION_CONTEXT_URL).toBe(
-      `https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/develop/${CONTEXT_PATH}`,
-    );
+    const prefix = 'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/';
+    expect(DEFAULT_FEDERATION_CONTEXT_URL.startsWith(prefix)).toBe(true);
+    const [tag, ...path] = DEFAULT_FEDERATION_CONTEXT_URL.slice(prefix.length).split('/');
+    expect(tag).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(path.join('/')).toBe(CONTEXT_PATH);
   });
 
   it('接続先・認証情報・ホスト名（基盤のホスト）を、含まない', () => {

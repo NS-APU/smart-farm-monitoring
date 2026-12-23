@@ -8,7 +8,7 @@
 
 - `src/backend/infrastructure/local/clocks.ts`（`createSystemClock`・`createControllableClock`。システム時計と、固定・設定・進行ができる時計）
 - `src/backend/infrastructure/local/ids.ts`（`createSequentialIdGenerator`・`createUuidGenerator`。識別子の生成）、`env-secret.ts`（`createEnvSecretPort`。環境変数 `SECRET_<参照名>` から秘密情報を読む）、`faults.ts`（`createFaultController`。停止・遅延・拒否の再現の設定）
-- `src/backend/infrastructure/local/password-hasher.ts`（`hashPassword`・`verifyPassword`。ソルトつきハッシュ）、`initial-user.ts`（`ensureInitialUser`。最初のユーザーの作成）、`local-auth.ts`（`createLocalAuth`。ローカルの認証（AuthPort）。ログイン・トークン・リフレッシュ・ログアウト・失敗回数の制限）
+- `src/backend/infrastructure/local/password-hasher.ts`（`hashPassword`・`verifyPassword`。ソルトつきハッシュ）、`initial-user.ts`（`ensureInitialUser`。最初のユーザーの作成）、`local-auth.ts`（`createLocalAuth`。ローカルの認証（AuthPort）。ログイン・トークン・リフレッシュ・ログアウト・失敗回数の制限。制限は `in-memory-login-throttle.ts` を使う）
 - `src/backend/infrastructure/local/mock-federation.ts`（`createMockFederation`。農業情報基盤のモック）、`dummy-web-push.ts`（`createDummyWebPush`。Web Push のダミー）
 - `src/backend/infrastructure/local/local-repositories.ts`（`createLocalRepositories`。メモリ上のリポジトリ。認証・最初のユーザーのテストの準備に使う）
 - `src/backend/infrastructure/format-profiles/declarative-profile.ts`（`createDefaultFormatProfileRegistry`・`createDeclarativeProfile`・`createFormatProfileRegistry`。ロボット JSON・環境センサー JSON の読み取り）
@@ -258,6 +258,10 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-data-backup-004 | データファイルのバックアップ・復元 | 復元: 現在のファイルを退避してから、バックアップで置き換える。現在のファイルがなければ、退避なし |
 | U-data-backup-005 | データファイルのバックアップ・復元 | 復元: 壊れたバックアップでは、現在のファイルに触れない |
 | U-data-backup-009 | データファイルのバックアップ・復元 | バックアップは、所有者のみが読み書きできる権限で作る |
+| U-data-backup-010 | データファイルのバックアップ・復元 | バックアップ名にミリ秒を含め、同じ秒の 2 回目が、1 回目を上書きしない。同じミリ秒なら、上書きせず失敗する |
+| U-data-backup-011 | データファイルのバックアップ・復元 | 秒単位の名前の既存のバックアップも、一覧・復元の対象にし、日時の順に並べる |
+| U-data-backup-012 | データファイルのバックアップ・復元 | 復元: 途中で失敗しても、現在のファイルは壊れず、一時ファイルも残さない（一時ファイル経由で置き換える） |
+| U-data-backup-013 | データファイルのバックアップ・復元 | 復元: 置き換えは、一時ファイルのあと、名前の変更で行う（復元のあとに一時ファイルが残らない） |
 | U-data-backup-006 | コマンド（pnpm data:backup） | backup・list・restore の一連の操作ができる |
 | U-data-backup-007 | コマンド（pnpm data:backup） | 使い方の誤り（コマンドなし・不正な keep・復元のファイル名の不正）は、終了コード 2。失敗は、終了コード 1 |
 | U-data-backup-008 | コマンド（pnpm data:backup） | 環境変数がなければ、既定の場所（.local-data）を使う |
@@ -299,6 +303,7 @@ U-data-backup-009 は、ファイルの権限（モード）を確かめるた�
 | U-keys-cursor-merge-008 | ストリームの併合 | 順序のついた複数のストリームを、1 つの順序に併合し、先頭から必要な件数だけ返す |
 | U-keys-cursor-merge-009 | ストリームの併合 | すべて読み終えたら、件数に満たなくても終わる。ストリームがなくても、空 |
 | U-keys-cursor-merge-010 | ストリームの併合 | 必要な分だけ読み、終わったら、残りのストリームを閉じる |
+| U-keys-cursor-merge-011 | ストリームの併合 | 最初の読みは、同時に出す数を 12 以下に抑える。結果は、同じ（take が小さい場合も） |
 
 ## `tests/unit/backend/infrastructure/dynamodb/observation-mapping.test.ts`
 
@@ -443,6 +448,21 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-http-probe-014 | 内部のアドレスの拒否（SSRF の対策） | 名前を、解決できないときは、UNREACHABLE |
 | U-http-probe-015 | ネットワークのエラーの分類 | 〈…〉 は、〈…〉 |
 | U-http-probe-016 | ネットワークのエラーの分類 | コードのないエラーは、UNREACHABLE |
+
+## `tests/unit/backend/infrastructure/in-memory-login-throttle.test.ts`
+
+### 概要
+
+ログインの試行回数の制限のメモリ実装（`src/backend/infrastructure/local/in-memory-login-throttle.ts`。ローカルの認証 `local-auth.ts` も、これを使う）の単体テスト。時計は `createControllableClock`（2026-10-09T03:00:00Z）で、時刻を進めて検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-in-memory-login-throttle-001 | ログインの試行回数の制限（メモリ実装） | 追跡する接続元の数に上限があり、超えたら、最も古い接続元の失敗の記録を捨てる |
+| U-in-memory-login-throttle-002 | ログインの試行回数の制限（メモリ実装） | 制限の時間が過ぎたら、再び試行できる |
 
 ## `tests/unit/backend/infrastructure/ingestion-rules.test.ts`
 
@@ -772,6 +792,7 @@ UC-20（根拠: `createKeywordMatcher` は、計測データの一覧（UC-20）
 | U-seeded-data-010 | expandSeededSeries | 累積でない項目（状態値）は、同じ値を並べる |
 | U-seeded-data-011 | generateAutoObservations: 累積の項目（D-26） | 収穫数・稼働時間などは、「今日（日本時間）これまでの累計」。日本時間の 0 時に、リセット（減る） |
 | U-seeded-data-012 | generateAutoObservations: 累積の項目（D-26） | 状態値（温度など）は、累積にしない |
+| U-seeded-data-013 | generateAutoObservations: 累積の項目（D-26） | 間隔が 0 以下・数値でないときは、無限ループにせず、入力不正にする |
 
 ## `tests/unit/backend/infrastructure/ssm-secret.test.ts`
 

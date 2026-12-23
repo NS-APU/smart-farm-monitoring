@@ -215,6 +215,10 @@ export function japanDayOf(ms: number): number {
  * 1 回ごとの増分（generateAutoSample）の合計と同じになる。
  */
 export function generateAutoObservations(options: SyntheticOptions): Observation[] {
+  // 間隔が 0 以下だと、ループが進まず、止まらない
+  if (!(options.intervalMinutes > 0)) {
+    throw new AppError('VALIDATION_ERROR', '間隔は、0 より大きい値にしてください');
+  }
   const random = createRandom(options.seed);
   const result: Observation[] = [];
   const stepMs = options.intervalMinutes * MS_PER_MINUTE;

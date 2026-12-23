@@ -287,6 +287,16 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
           {TEXT.plaintextWarning}
         </p>
       ) : null}
+      {draft.protocol === 'HTTP' && draft.authMethod !== 'NONE' ? (
+        <p
+          role="alert"
+          className="notice notice-warning"
+          data-testid="equipment-connection-plaintext-auth-warning"
+        >
+          <Icon name="status-caution" size={18} />
+          {TEXT.plaintextAuthWarning}
+        </p>
+      ) : null}
       {draft.authMethod !== 'NONE' && savedAuthMethod === undefined ? (
         <p className="muted" data-testid="equipment-connection-credentials-note">
           {TEXT.credentialsAfterSave}

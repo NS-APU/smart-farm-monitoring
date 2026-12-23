@@ -107,9 +107,6 @@ export function EntryHistoryPage(): ReactNode {
   const periodReversed =
     checkDateRange({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   const fetchPage = useCallback(async () => {
-    if (!canRead || periodReversed) {
-      return undefined;
-    }
     return listAuditLogs(api, {
       ...(operation === '' ? {} : { operation }),
       ...(targetType === '' ? {} : { targetType }),
@@ -121,33 +118,17 @@ export function EntryHistoryPage(): ReactNode {
       limit: PAGE_SIZE,
       ...omitUndefined({ cursor }),
     });
-  }, [
-    api,
-    canRead,
-    periodReversed,
-    operation,
-    targetType,
-    targetId,
-    hasTarget,
-    actor,
-    fromIso,
-    toIso,
-    direction,
-    cursor,
-  ]);
+  }, [api, operation, targetType, targetId, hasTarget, actor, fromIso, toIso, direction, cursor]);
   // 変更者の選択肢。ユーザーの一覧を読む権限（user:manage）があるときだけ、一覧から選ぶ（一度だけ読む）。ないときは、ID を入力する
   const canListUsers = usePermission('user:manage');
-  const fetchUsers = useCallback(
-    async () => (canListUsers ? listUsers(api) : undefined),
-    [api, canListUsers],
-  );
-  const { data: userList } = usePolling(fetchUsers, null);
+  const fetchUsers = useCallback(() => listUsers(api), [api]);
+  const { data: userList } = usePolling(fetchUsers, { intervalMs: null, enabled: canListUsers });
   const actorOptions = actorOptionsOf(userList?.items, actor);
   // 対象を絞った表示は、期間内の履歴を読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
-  const { data, error, reload, version } = usePolling(
-    fetchPage,
-    hasTarget ? null : POLLING_INTERVAL_MS,
-  );
+  const { data, error, reload, version } = usePolling(fetchPage, {
+    intervalMs: hasTarget ? null : POLLING_INTERVAL_MS,
+    enabled: canRead && !periodReversed,
+  });
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const refreshing = refreshFrom !== null && refreshFrom === version;
   const refresh = (): void => {

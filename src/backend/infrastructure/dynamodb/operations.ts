@@ -17,6 +17,7 @@ import {
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
 import { AppError } from '@smart-farm/shared/errors';
+import type { Logger } from '../../application/ports/logger-port.ts';
 import type { TableNames } from './table-schema.ts';
 
 /** DynamoDB のアイテム（属性の名前 → 値）。 */
@@ -26,6 +27,8 @@ export type Item = Record<string, unknown>;
 export interface Database {
   readonly client: DynamoDBDocumentClient;
   readonly tables: TableNames;
+  /** 再送（処理されなかった分）の警告・失敗のログ先。省略すると、ログを出さない。 */
+  readonly logger?: Pick<Logger, 'warn' | 'error'>;
 }
 
 export type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
@@ -37,6 +40,41 @@ const BATCH_GET_LIMIT = 100;
 /** 処理されなかった分を、再び送る回数の上限（待ち時間は、回ごとに倍にする）。 */
 const MAX_UNPROCESSED_ATTEMPTS = 8;
 const UNPROCESSED_BASE_DELAY_MS = 25;
+/** この回数目の再送から、警告のログを出す（スロットリングの兆候）。 */
+const UNPROCESSED_WARN_FROM_ATTEMPT = 3;
+
+/** 再送の前の待ち。フルジッター（0 以上、基準 × 2^回数 未満の乱数）で、同時の再送が重ならないようにする。 */
+async function waitBeforeResend(
+  db: Database,
+  operation: string,
+  table: string,
+  attempt: number,
+  unprocessed: number,
+): Promise<void> {
+  if (attempt >= UNPROCESSED_WARN_FROM_ATTEMPT) {
+    db.logger?.warn('DynamoDB で、処理されなかった分を再送しています', {
+      operation,
+      table,
+      attempt,
+      unprocessed,
+    });
+  }
+  await sleep(Math.floor(Math.random() * UNPROCESSED_BASE_DELAY_MS * 2 ** attempt));
+}
+
+function logResendExhausted(
+  db: Database,
+  operation: string,
+  table: string,
+  unprocessed: number,
+): void {
+  db.logger?.error('DynamoDB で、再送を使い切っても、処理されなかった分が残りました', {
+    operation,
+    table,
+    attempts: MAX_UNPROCESSED_ATTEMPTS,
+    unprocessed,
+  });
+}
 /** 並列に出す、リクエストの数の上限。 */
 const CONCURRENCY = 8;
 
@@ -407,10 +445,11 @@ export async function batchGetItems(
     let pending: Item[] = chunk;
     for (let attempt = 0; pending.length > 0; attempt += 1) {
       if (attempt >= MAX_UNPROCESSED_ATTEMPTS) {
+        logResendExhausted(db, 'BatchGetItem', table, pending.length);
         throw new AppError('SERVICE_UNAVAILABLE', 'データの取得を完了できませんでした。');
       }
       if (attempt > 0) {
-        await sleep(UNPROCESSED_BASE_DELAY_MS * 2 ** attempt);
+        await waitBeforeResend(db, 'BatchGetItem', table, attempt, pending.length);
       }
       const result = await db.client.send(
         new BatchGetCommand({
@@ -442,10 +481,11 @@ export async function batchWriteItems(
     );
     for (let attempt = 0; pending.length > 0; attempt += 1) {
       if (attempt >= MAX_UNPROCESSED_ATTEMPTS) {
+        logResendExhausted(db, 'BatchWriteItem', table, pending.length);
         throw new AppError('SERVICE_UNAVAILABLE', 'データの書き込みを完了できませんでした。');
       }
       if (attempt > 0) {
-        await sleep(UNPROCESSED_BASE_DELAY_MS * 2 ** attempt);
+        await waitBeforeResend(db, 'BatchWriteItem', table, attempt, pending.length);
       }
       const result = await db.client.send(
         new BatchWriteCommand({ RequestItems: { [table]: pending } }),

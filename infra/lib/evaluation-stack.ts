@@ -68,7 +68,7 @@ import {
 } from '../../src/backend/infrastructure/common/auth-policy.ts';
 import { ORIGIN_SECRET_HEADER } from '../../src/backend/presentation/origin-guard.ts';
 import { DEFAULT_SITE_ENVIRONMENT, type SiteEnvironment } from './config.ts';
-import { bundledLambdaCode } from './bundle-lambda.ts';
+import { SOURCE_MAP_ENVIRONMENT, bundledLambdaCode } from './bundle-lambda.ts';
 import { STATIC_CONTENT_SECURITY_POLICY } from './content-security-policy.ts';
 
 /** ファイルの拡張子がないパス（SPA の画面のパス）を、index.html に書き換える。API のパスには、付けない。 */
@@ -226,6 +226,7 @@ export class EvaluationStack extends Stack {
     // API とジョブの Lambda が共有する、バックエンドの環境変数。秘密情報ではない（ID・テーブル名）。
     // 値は、データのスタックの出力から取る（リポジトリに ID を書かない）
     const backendEnvironment = {
+      ...SOURCE_MAP_ENVIRONMENT,
       APP_MODE: 'production',
       PERSISTENCE: 'dynamodb',
       AUTH_PROVIDER: 'cognito',
@@ -447,7 +448,8 @@ export class EvaluationStack extends Stack {
           preload: false,
           override: true,
         },
-        xssProtection: { protection: true, modeBlock: true, override: true },
+        // 非推奨のヘッダー。有効にすると、かえって脆弱性になりうるため、無効（0）にする（CSP で守る）
+        xssProtection: { protection: false, override: true },
       },
     });
     const distribution = new Distribution(this, 'Distribution', {
@@ -546,6 +548,7 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(DEMO_FEED_HTTP_TIMEOUT_SECONDS),
+      environment: { ...SOURCE_MAP_ENVIRONMENT },
       logGroup: new LogGroup(this, 'DemoFeedHttpLogGroup', {
         retention: RetentionDays.ONE_MONTH,
         removalPolicy: RemovalPolicy.DESTROY,

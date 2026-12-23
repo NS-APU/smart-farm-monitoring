@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { App, Stack } from 'aws-cdk-lib';
 import { Function as LambdaFunction, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { describe, expect, it } from 'vitest';
-import { bundledLambdaCode } from '../lib/bundle-lambda.ts';
+import { SOURCE_MAP_ENVIRONMENT, bundledLambdaCode } from '../lib/bundle-lambda.ts';
 
 const BACKEND_HANDLER = join(import.meta.dirname, '../../src/backend/runtime/lambda.ts');
 const JOB_HANDLER = join(import.meta.dirname, '../../src/backend/runtime/job-lambda.ts');
@@ -215,5 +215,26 @@ describe('自前のファイルサーバーの Lambda のハンドラ（まと�
 
     expect(output).toContain('rejected:');
     expect(output).toContain('HOSTED_FILE_SERVER_BUCKET');
+  });
+});
+
+describe('Lambda のコードのソースマップ', () => {
+  it('index.js のそばに index.js.map があり、index.js から参照される（スタックを元のソースの位置で読める）', () => {
+    const bundlePath = bundleBackendHandler(JOB_HANDLER);
+    const mapPath = `${bundlePath}.map`;
+
+    expect(existsSync(mapPath)).toBe(true);
+    const map = JSON.parse(readFileSync(mapPath, 'utf8')) as {
+      sources?: unknown;
+      mappings?: unknown;
+    };
+    expect(Array.isArray(map.sources)).toBe(true);
+    expect((map.sources as unknown[]).length).toBeGreaterThan(0);
+    expect(typeof map.mappings).toBe('string');
+    expect(readFileSync(bundlePath, 'utf8')).toMatch(/\/\/# sourceMappingURL=index\.js\.map\s*$/);
+  });
+
+  it('ランタイムでマップを使うための環境変数は、NODE_OPTIONS=--enable-source-maps', () => {
+    expect(SOURCE_MAP_ENVIRONMENT).toEqual({ NODE_OPTIONS: '--enable-source-maps' });
   });
 });

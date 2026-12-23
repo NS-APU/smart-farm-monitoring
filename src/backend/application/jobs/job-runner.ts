@@ -27,7 +27,7 @@ export type JobResult =
   | { readonly jobId: 'JB-04'; readonly summary: DeliveryRunSummary }
   | { readonly jobId: 'JB-05'; readonly summary: EquipmentDeletionRunSummary };
 
-/** ジョブの実行の指定。`deadline`（時間の予算）は、JB-01（取り込み）だけが使う。省略は、期限なし。 */
+/** ジョブの実行の指定。`deadline`（時間の予算）は、JB-01（取り込み）・JB-04（Web Push の配信）が使う。省略は、期限なし。 */
 export interface JobRunOptions {
   readonly deadline?: Deadline;
 }
@@ -64,7 +64,12 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
         case 'JB-03':
           return { jobId, summary: await deps.federation.runPending() };
         case 'JB-04':
-          return { jobId, summary: await deps.notifications.deliverPending() };
+          return {
+            jobId,
+            summary: await deps.notifications.deliverPending(
+              options?.deadline === undefined ? undefined : { deadline: options.deadline },
+            ),
+          };
         case 'JB-05':
           return { jobId, summary: await deps.equipmentDeletion.run() };
       }

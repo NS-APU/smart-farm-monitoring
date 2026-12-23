@@ -30,12 +30,18 @@ import {
 export interface DynamoRepositoriesOptions {
   readonly client: DynamoDBDocumentClient;
   readonly tables: TableNames;
+  /** 再送の警告・失敗のログ先（省略するとログなし）。 */
+  readonly logger?: Database['logger'];
   /** 1 回の操作で読む観測値の上限（既定は 50,000 件）。テストで、下げる。 */
   readonly observationReadLimit?: number;
 }
 
 export function createDynamoRepositories(options: DynamoRepositoriesOptions): Repositories {
-  const db: Database = { client: options.client, tables: options.tables };
+  const db: Database = {
+    client: options.client,
+    tables: options.tables,
+    ...(options.logger === undefined ? {} : { logger: options.logger }),
+  };
   return {
     equipment: createEquipmentRepository(db),
     statusCodes: createStatusCodeRepository(db),

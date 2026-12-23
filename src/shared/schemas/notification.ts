@@ -46,6 +46,7 @@ export const WebPushDeliverySchema = z.object({
 });
 export type WebPushDelivery = z.infer<typeof WebPushDeliverySchema>;
 
+/** 保存・応答用のスキーマ（リクエストではない）。サーバーが作る値で、保存済みの通知を読めなくしないよう、文字列の長さの上限は設けない。 */
 export const NotificationSchema = z.object({
   notificationId: NotificationIdSchema,
   kind: NotificationKindSchema,

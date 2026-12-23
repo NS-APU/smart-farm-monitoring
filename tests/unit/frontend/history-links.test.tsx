@@ -408,7 +408,7 @@ describe('定期的な取得（usePolling）: 間隔に null を指定すると�
 
   it('最初の取得と、reload だけで取得する（定期・タブへ戻ったときの取得はしない）', async () => {
     const fetcher = vi.fn<() => Promise<string>>().mockResolvedValue('x');
-    const { result } = renderHook(() => usePolling(fetcher, null));
+    const { result } = renderHook(() => usePolling(fetcher, { intervalMs: null }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -437,7 +437,7 @@ describe('定期的な取得（usePolling）: 間隔に null を指定すると�
       ({ interval }: { interval: number | null }) =>
         usePolling(
           useCallback(() => fetcher(), []),
-          interval,
+          { intervalMs: interval },
         ),
       { initialProps: { interval: null as number | null } },
     );
@@ -447,6 +447,94 @@ describe('定期的な取得（usePolling）: 間隔に null を指定すると�
     expect(fetcher).toHaveBeenCalledTimes(1);
 
     rerender({ interval: POLLING_INTERVAL_MS });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLLING_INTERVAL_MS);
+    });
+
+    expect(fetcher.mock.calls.length).toBeGreaterThan(1);
+  });
+});
+
+describe('定期的な取得（usePolling）: enabled を false にすると、取得しない', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('取得せず、読み込み中にもならず、データも持たない（定期・タブへ戻ったときも取得しない）', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockResolvedValue('x');
+    const { result } = renderHook(() => usePolling(fetcher, { enabled: false }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLLING_INTERVAL_MS * 3);
+    });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.error).toBeUndefined();
+  });
+
+  it('reload を呼んでも、取得しない', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockResolvedValue('x');
+    const { result } = renderHook(() => usePolling(fetcher, { enabled: false }));
+    act(() => {
+      result.current.reload();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('false から true へ変わると取得を始め、true から false へ戻すと、データを捨てて止まる', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockResolvedValue('x');
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        usePolling(
+          useCallback(() => fetcher(), []),
+          { enabled },
+        ),
+      { initialProps: { enabled: false } },
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    expect(result.current.isLoading).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toBe('x');
+
+    rerender({ enabled: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLLING_INTERVAL_MS * 3);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.data).toBeUndefined();
+
+    // 再び有効にすると、前のデータを見せず、読み込み中からやり直す
+    rerender({ enabled: true });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('オプションを省略すると、有効で、既定の間隔で取得する', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockResolvedValue('x');
+    renderHook(() =>
+      usePolling(
+        useCallback(() => fetcher(), []),
+        {},
+      ),
+    );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLLING_INTERVAL_MS);
     });

@@ -47,6 +47,7 @@ export function buildAdapters(
           clock,
           config.loginFailurePolicy,
           config.originVerifySecret,
+          logger,
         );
   const { repositories, store, prepare } = storage;
 

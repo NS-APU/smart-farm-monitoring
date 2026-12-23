@@ -27,6 +27,10 @@ export type FacilityAccessResponse = z.infer<typeof FacilityAccessResponseSchema
 
 /** PUT /facility-access/{facilityId}: そのハウスを閲覧できるユーザーの置き換え。 */
 export const FacilityAccessUpdateRequestSchema = z.object({
-  userIds: z.array(UserIdSchema).max(1000, 'ユーザーが多すぎます。'),
+  // 件数の上限は、重複を除く前の件数。重複は、ここで除く（初出の順）
+  userIds: z
+    .array(UserIdSchema)
+    .max(1000, 'ユーザーが多すぎます。')
+    .transform((userIds) => [...new Set(userIds)]),
 });
 export type FacilityAccessUpdateRequest = z.infer<typeof FacilityAccessUpdateRequestSchema>;

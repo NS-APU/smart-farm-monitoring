@@ -59,7 +59,7 @@ pnpm test:e2e:parallel [--shards N] [Playwright の引数]   # E2E を、複数�
 # データファイル（PERSISTENCE=file）のバックアップ・復元（手順は docs/40_operations/backup-restore.md）
 pnpm data:backup backup [--keep N]
 pnpm data:backup list
-pnpm data:backup restore store-<日時>.json
+pnpm data:backup restore store-<日時>.json   # 日時はミリ秒を含む（store-YYYYMMDDTHHMMSSmmmZ.json。以前の秒単位の名前も使える）
 
 # 最初のユーザー（管理者）の作成（Cognito。手元で 1 回だけ。環境変数と手順は「最初のユーザー（Cognito）」の節）
 pnpm initial-user
@@ -117,6 +117,8 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 | 削除（自前のファイルサーバーのスタック。置かれたファイルを失う。本番サイトは、スタックの削除の保護を外す。バケットは残る〔RETAIN〕。ADR-0027） | `pnpm --filter @smart-farm/infra run destroy:file-server` | あり |
 | 初回の bootstrap（東京） | `pnpm --filter @smart-farm/infra run bootstrap` | あり |
 | 初回の bootstrap（us-east-1。独自ドメインのときだけ） | `pnpm --filter @smart-farm/infra run bootstrap:certificate` | あり |
+| 初回の bootstrap（本番サイト用。識別子 `sfmprod`。東京。operations.md 9.10） | `pnpm --filter @smart-farm/infra run bootstrap:production` | あり |
+| 初回の bootstrap（本番サイト用。us-east-1。独自ドメインのときだけ） | `pnpm --filter @smart-farm/infra run bootstrap:production:certificate` | あり |
 | GitHub Actions 用のロールの作成・削除 | `pnpm --filter @smart-farm/infra run deploy:oidc` ・ `destroy:oidc` | あり |
 
 - **AWS に接続するコマンドは、ユーザーが実行する**（AGENTS.md 12 章。AI エージェントは、AWS への適用をしない）。実行の前に、**対象の AWS アカウントのプロファイルを指定**する（別のアカウントに作らないため。ほかの用途のプロファイルでは、実行しない）。PowerShell: `$env:AWS_PROFILE = '<プロファイル名>'`、Git Bash: `export AWS_PROFILE=<プロファイル名>`。確認: `aws sts get-caller-identity`（出力のアカウント ID は、チャット・Issue・PR に貼らない）
@@ -126,7 +128,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 ### 初回の設定（1 回だけ。ユーザーが手元から行う）
 
 1. **認証**: 上のとおり、`AWS_PROFILE` を指定し、`aws sts get-caller-identity` で、大学のアカウントであることを確認する
-2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）
+2. **bootstrap**: `pnpm --filter @smart-farm/infra run bootstrap`。アカウントに、`CDKToolkit` のスタック（デプロイ用のロール・S3 バケットなど）を作る。既定の実行ポリシーは `AdministratorAccess` のため、IAM の権限で拒否されたら、`cdk bootstrap` の `--cloudformation-execution-policies` で、権限を絞ったポリシーを指定する（絞り込みは、未検討）。独自ドメインを使うときは、`bootstrap:certificate` も実行する（証明書は us-east-1）。**この bootstrap は、開発サイト用**（識別子は既定の `hnb659fds`）。本番サイトは、別の識別子（`sfmprod`）・別のスタック名（`CDKToolkit-sfmprod`）で bootstrap する（`bootstrap:production`。[operations.md](../40_operations/operations.md) 9.10。開発サイトのジョブが、本番サイトのデプロイ用ロールを引き受けられないようにするため）
 3. **GitHub Actions 用のロール**: `pnpm --filter @smart-farm/infra run deploy:oidc`。GitHub の OIDC プロバイダーと、環境ごとのロール（開発サイト: `sfm-github-actions-deploy`、本番サイト: `sfm-github-actions-deploy-production`）を作る。出力の `DeployRoleArn`（開発）・`ProductionDeployRoleArn`（本番）を控える。ロールを引き受けられる条件（信頼ポリシーの `sub`）は、このリポジトリの GitHub のトークンの形式（不変の ID の形式。`infra/lib/config.ts` の `GITHUB_SUBJECT_PREFIX`）で書かれている。**すでに作成済みのときは、同じコマンドを実行すると、信頼ポリシーが更新される**（スタックの更新）。アカウントに、GitHub の OIDC プロバイダーが、すでにある場合は、環境変数 `SFM_GITHUB_OIDC_PROVIDER_ARN` に、その ARN を指定して実行する（1 つのアカウントに 1 つしか作れない）
 4. **GitHub の設定**（リポジトリの Settings → Environments）: Environment `development`（開発サイト）を作り、デプロイできるブランチ（`develop`・`feature/*`・`release/*`・`hotfix/*`。PR の前の動作確認のため）と、必要なら承認者を設定する。Environment のシークレット `AWS_DEPLOY_ROLE_ARN` に、手順 3 の `DeployRoleArn` を設定する（ARN にアカウント ID が含まれるため、シークレットにする）。独自ドメインを使うときは、Environment の変数 `SFM_DOMAIN_NAME`・`SFM_HOSTED_ZONE_NAME` を設定する
 5. **デプロイ**: GitHub の Actions → 「Deploy development」→ Run workflow（`develop` への push で、自動で始まる。手動実行も使える）。ログに出力される `SiteUrl` が、評価環境の URL
@@ -205,6 +207,7 @@ pnpm demo-data seed --days 30   # 合成データを 30 日分にする（1 か�
 pnpm demo-data use-http-feed --url "<DemoFeedUrl の値>"   # 取り込みを、デモ用の HTTP 配信に向ける（ADR-0025）。環境変数 DEMO_FEED_URL でも指定できる。seed にも --url を付けられる。値は、チャット・Issue・PR に貼らない
 pnpm demo-data reset         # 何も消さず、消す対象の件数を示す
 pnpm demo-data reset --yes   # 消す（ユーザー・ログイン失敗の記録・ジョブのロックは、残す）
+pnpm demo-data reset --yes --confirm-table "<Main テーブル名>"   # 取り違えの防止（任意）: 環境変数の指す Main テーブルの名前と違えば、何も消さずに失敗する
 
 # 終わったら、必ず消す（同じターミナルで、手元のバックエンドを起動したとき、AWS に向いてしまうため）
 Remove-Item Env:PERSISTENCE, Env:DYNAMODB_OBSERVATIONS_TABLE, Env:DYNAMODB_MAIN_TABLE, Env:DEMO_FEED_URL -ErrorAction SilentlyContinue

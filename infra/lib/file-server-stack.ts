@@ -25,7 +25,7 @@ import {
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { type Construct } from 'constructs';
-import { bundledLambdaCode } from './bundle-lambda.ts';
+import { SOURCE_MAP_ENVIRONMENT, bundledLambdaCode } from './bundle-lambda.ts';
 import { DEFAULT_SITE_ENVIRONMENT, type SiteEnvironment } from './config.ts';
 import { KMS_SSM_JOB_ACTIONS, SSM_JOB_ACTIONS } from './evaluation-stack.ts';
 
@@ -79,6 +79,7 @@ export class FileServerStack extends Stack {
       reservedConcurrentExecutions: reservedConcurrency ?? FILE_SERVER_DEFAULT_RESERVED_CONCURRENCY,
       // 値は、バケット名・パスの名前で、秘密情報ではない。トークンの値は、環境変数に持たない（パラメータストアから読む）
       environment: {
+        ...SOURCE_MAP_ENVIRONMENT,
         HOSTED_FILE_SERVER_BUCKET: this.bucket.bucketName,
         CREDENTIAL_PATH_PREFIX: credentialPathPrefix,
         LOG_LEVEL: 'info',

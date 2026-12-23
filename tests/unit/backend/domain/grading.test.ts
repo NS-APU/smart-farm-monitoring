@@ -57,6 +57,19 @@ describe('下限型の判定', () => {
   });
 });
 
+describe('NaN の判定', () => {
+  it('判断基準の種類によらず UNKNOWN と判定する', () => {
+    expect(judgeByCriterion(upper, Number.NaN)).toBe('UNKNOWN');
+    expect(judgeByCriterion(lower, Number.NaN)).toBe('UNKNOWN');
+    expect(judgeByCriterion(range, Number.NaN)).toBe('UNKNOWN');
+  });
+
+  it('±Infinity は、帯の端として判定する（上限型の +Infinity は異常）', () => {
+    expect(judgeByCriterion(upper, Number.POSITIVE_INFINITY)).toBe('ERROR');
+    expect(judgeByCriterion(lower, Number.NEGATIVE_INFINITY)).toBe('ERROR');
+  });
+});
+
 describe('範囲型の判定', () => {
   it.each([
     [-0.1, 'ERROR'],

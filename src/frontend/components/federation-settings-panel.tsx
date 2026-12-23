@@ -270,7 +270,7 @@ export function FederationSettingsDialog(props: {
 }): ReactNode {
   const { api } = useAuth();
   const fetchSettings = useCallback(() => getFederationSettings(api), [api]);
-  const settings = usePolling(fetchSettings, SETTINGS_REFRESH_MS);
+  const settings = usePolling(fetchSettings, { intervalMs: SETTINGS_REFRESH_MS });
   // フォームに入力欄の初期値として渡している設定と、作り直しの回数（入力を消すのは、利用者が選んだときだけ）
   const [applied, setApplied] = useState<{
     readonly data: FederationSettingsResponse;

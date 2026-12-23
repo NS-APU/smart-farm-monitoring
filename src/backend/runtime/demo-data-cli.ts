@@ -9,8 +9,9 @@
  * - `use-http-feed [--url URL]`: 取り込みを、デモ用の HTTP 配信（ADR-0025）に向ける。デモの設備（ロボット・環境センサー）ごとの接続を HTTP にし、
  *   デモの設備に、取得するファイルのパスを設定する（何度実行しても、同じ。デモの設備がなければ、先に seed）。URL は、SfmEvaluation の出力 `DemoFeedUrl`
  *   （`--url` または環境変数 `DEMO_FEED_URL`）。`seed` も、`--url`・`DEMO_FEED_URL` があれば、投入のあとに、同じことをする
- * - `reset`: ユーザー・ログインの試行回数の記録・ジョブのロック以外の、すべてのデータ（DynamoDB の観測値・設備・評価・通知・設定など）と、
- *   **元に戻せない**ため、`--yes` を付けないと、何も消さずに、対象の件数を示す
+ * - `reset [--yes] [--confirm-table 名前]`: ユーザー・ログインの試行回数の記録・ジョブのロック以外の、すべてのデータ（DynamoDB の観測値・設備・評価・通知・設定など）と、
+ *   **元に戻せない**ため、`--yes` を付けないと、何も消さずに、対象のテーブル名と件数を示す。
+ *   `--confirm-table` に、消す対象の Main テーブルの名前を指定すると、環境変数の指す先と一致しないときは、何も消さずに、失敗する（取り違えの防止。任意）
  * - AWS のエラーは、名前だけを出力する（メッセージに、アカウント ID・ARN が含まれることがあり、チャット・Issue・PR に貼らないため）
  *
  * **開発サイト専用**。本番サイト（ADR-0013）には、使わない（合成データを入れない。`reset` は、実データを消す）。
@@ -22,7 +23,11 @@
 
 import { AppError } from '@smart-farm/shared/errors';
 import { createDocumentClient } from '../infrastructure/dynamodb/client.ts';
-import { KEPT_PARTITIONS, resetData } from '../infrastructure/dynamodb/data-reset.ts';
+import {
+  KEPT_PARTITIONS,
+  ResetTargetMismatchError,
+  resetData,
+} from '../infrastructure/dynamodb/data-reset.ts';
 import { ConfigError, MAX_DEMO_SEED_DAYS, parseConfig, type AppConfig } from './config.ts';
 import { createContainer, dynamoClientOptions, type ContainerOverrides } from './container.ts';
 import { applyDemoFeed, parseDemoFeedUrl } from './demo-feed-connection.ts';
@@ -40,7 +45,7 @@ const INITIAL_USER_KEYS = [
   'INITIAL_USER_ROLE',
 ] as const;
 const USAGE =
-  '使い方: pnpm demo-data seed [--days 日数] [--url 配信の URL] ／ pnpm demo-data use-http-feed [--url 配信の URL] ／ pnpm demo-data reset [--yes]';
+  '使い方: pnpm demo-data seed [--days 日数] [--url 配信の URL] ／ pnpm demo-data use-http-feed [--url 配信の URL] ／ pnpm demo-data reset [--yes] [--confirm-table Main テーブル名]';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -51,7 +56,11 @@ function withoutInitialUser(env: Env): Env {
 }
 
 function describeFailure(error: unknown): string {
-  if (error instanceof ConfigError || error instanceof AppError) {
+  if (
+    error instanceof ConfigError ||
+    error instanceof AppError ||
+    error instanceof ResetTargetMismatchError
+  ) {
     return error.message;
   }
   return `AWS の操作に失敗しました（${error instanceof Error ? error.name : '不明なエラー'}）。権限・プロファイル・リージョン・テーブル名・バケット名の設定を確認してください`;
@@ -169,6 +178,19 @@ async function seed(
   }
 }
 
+/** `--confirm-table <名前>` の値（指定がなければ、undefined）。値がなければ、黙って無視せず、エラーにする。 */
+function parseConfirmTable(args: readonly string[]): string | undefined {
+  const index = args.indexOf('--confirm-table');
+  if (index < 0) {
+    return undefined;
+  }
+  const value = args[index + 1];
+  if (value === undefined || value.startsWith('--')) {
+    throw new ConfigError('--confirm-table には、消す対象の Main テーブルの名前を指定してください');
+  }
+  return value;
+}
+
 async function reset(
   args: readonly string[],
   env: Env,
@@ -177,6 +199,7 @@ async function reset(
 ): Promise<void> {
   const config = loadConfig(env, 'NONE');
   const confirmed = args.includes('--yes');
+  const confirmTable = parseConfirmTable(args);
   const db = {
     client: createDocumentClient(dynamoClientOptions(config.dynamodb)),
     tables: {
@@ -185,11 +208,14 @@ async function reset(
     },
   };
   try {
-    const result = await resetData(db, { dryRun: !confirmed });
+    const result = await resetData(db, {
+      dryRun: !confirmed,
+      ...(confirmTable === undefined ? {} : { confirmTable }),
+    });
     const summary = `観測値 ${String(result.observations)} 件・そのほかのデータ ${String(result.main)} 件（${KEPT_PARTITIONS.join('・')} を除く）`;
     if (!confirmed) {
       output.info(
-        `reset は、${summary}を削除します。元に戻せません（必要なら、先に、バックアップを取ります）。実行するには、--yes を付けます`,
+        `reset は、Main テーブル ${db.tables.main} の、${summary}を削除します。元に戻せません（必要なら、先に、バックアップを取ります）。対象のテーブルを確認し、実行するには、--yes を付けます（取り違えを防ぐには、--confirm-table <Main テーブル名> も付けます）`,
       );
       return;
     }

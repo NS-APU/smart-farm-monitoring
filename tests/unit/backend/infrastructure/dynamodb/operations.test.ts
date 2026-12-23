@@ -1,7 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // 再送の待ち時間は、実際には待たない（待ち時間を、倍にする再送を、速く検証するため）
-vi.mock('node:timers/promises', () => ({ setTimeout: () => Promise.resolve() }));
+const sleepCalls: number[] = [];
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => {
+    sleepCalls.push(milliseconds);
+    return Promise.resolve();
+  },
+}));
 
 import { AppError } from '../../../../../src/shared/errors.ts';
 import {
@@ -20,7 +26,10 @@ interface SentCommand {
 }
 
 /** 返す結果を、順に決める、偽のクライアント（実際の DynamoDB を使わない）。 */
-function fakeDatabase(responses: readonly unknown[]): { db: Database; sent: SentCommand[] } {
+function fakeDatabase(
+  responses: readonly unknown[],
+  logger?: Database['logger'],
+): { db: Database; sent: SentCommand[] } {
   const sent: SentCommand[] = [];
   let index = 0;
   const client = {
@@ -35,6 +44,7 @@ function fakeDatabase(responses: readonly unknown[]): { db: Database; sent: Sent
     db: {
       client: client as unknown as Database['client'],
       tables: { observations: 'o', main: 'm' },
+      ...(logger === undefined ? {} : { logger }),
     },
     sent,
   };
@@ -202,5 +212,102 @@ describe('並列数を制限した処理', () => {
     expect(results).toEqual([10, 20, 30, 40, 50, 60]);
     expect(peak).toBe(2);
     expect(await mapConcurrent([], 4, (value: number) => Promise.resolve(value))).toEqual([]);
+  });
+});
+
+function fakeLogger() {
+  return { warn: vi.fn(), error: vi.fn() };
+}
+
+describe('DynamoDB の操作（再送の待ち時間とログ）', () => {
+  beforeEach(() => {
+    sleepCalls.length = 0;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const unprocessedWrite = {
+    UnprocessedItems: { m: [{ PutRequest: { Item: { pk: 'p', sk: '0' } } }] },
+  };
+
+  it('待ち時間は、フルジッター（0 以上、25ms × 2^回数 未満の乱数）にする', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { db } = fakeDatabase([unprocessedWrite, unprocessedWrite, unprocessedWrite, {}]);
+
+    await batchWriteItems(db, 'm', [{ put: { pk: 'p', sk: '0' } }]);
+
+    // 回数 1・2・3 の上限は 50・100・200ms。乱数 0.5 → その半分
+    expect(sleepCalls).toEqual([25, 50, 100]);
+  });
+
+  it('待ち時間の乱数が 0 に近いときも、負にならず、上限を超えない', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+    const { db } = fakeDatabase([unprocessedWrite, {}]);
+
+    await batchWriteItems(db, 'm', [{ put: { pk: 'p', sk: '0' } }]);
+
+    expect(sleepCalls[0]).toBeGreaterThanOrEqual(0);
+    expect(sleepCalls[0]).toBeLessThan(50);
+  });
+
+  it('書き込み: 再送が 3 回目以降に入ったら、警告のログを出す（1・2 回目は出さない）', async () => {
+    const logger = fakeLogger();
+    const { db } = fakeDatabase([unprocessedWrite, unprocessedWrite, unprocessedWrite, {}], logger);
+
+    await batchWriteItems(db, 'm', [{ put: { pk: 'p', sk: '0' } }]);
+
+    // 再送は 3 回（1・2・3 回目）。警告は、3 回目だけ
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        operation: 'BatchWriteItem',
+        table: 'm',
+        attempt: 3,
+        unprocessed: 1,
+      }),
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('"sk"');
+  });
+
+  it('書き込み: 再送を使い切ったら、エラーのログを出して、サービス利用不可にする', async () => {
+    const logger = fakeLogger();
+    const { db } = fakeDatabase([unprocessedWrite], logger);
+
+    await expect(batchWriteItems(db, 'm', [{ put: { pk: 'p', sk: '0' } }])).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ operation: 'BatchWriteItem', table: 'm', unprocessed: 1 }),
+    );
+  });
+
+  it('取得: 再送が 3 回目以降に入ったら警告、使い切ったらエラーのログを出す', async () => {
+    const logger = fakeLogger();
+    const { db } = fakeDatabase(
+      [{ UnprocessedKeys: { m: { Keys: [{ pk: 'p', sk: '1' }] } } }],
+      logger,
+    );
+
+    await expect(batchGetItems(db, 'm', [{ pk: 'p', sk: '1' }])).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ operation: 'BatchGetItem', table: 'm', unprocessed: 1 }),
+    );
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('ロガーがなくても、再送できる', async () => {
+    const { db } = fakeDatabase([unprocessedWrite, unprocessedWrite, unprocessedWrite, {}]);
+
+    await expect(
+      batchWriteItems(db, 'm', [{ put: { pk: 'p', sk: '0' } }]),
+    ).resolves.toBeUndefined();
   });
 });

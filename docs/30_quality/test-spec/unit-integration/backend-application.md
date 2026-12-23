@@ -217,6 +217,23 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-federation-connection-store-005 | 連携先の設定の保管 | 不正な接続先・設定は、保存しない（検証エラー） |
 | U-federation-connection-store-006 | 連携先の設定の保管 | 保管した接続先が読めない形（壊れている）なら、接続なし（undefined）として扱う |
 | U-federation-connection-store-007 | 連携先の設定の保管 | 保管した設定が読めない形なら、既定に戻して扱う |
+| U-federation-connection-store-008 | 連携先の設定の保管 | context の URL の既定は、ブランチではなく、リリースのタグ（vX.Y.Z）の URL |
+| U-federation-connection-store-009 | 連携先の設定の保管 | context の URL の既定のタグは、package.json のバージョンと同じ（リリースで、一緒に更新する） |
+
+## `tests/unit/backend/application/federation-enqueue-roundtrips.test.ts`
+
+### 概要
+
+連携キューに積むときの、設備の取得の往復の削減の単体テスト。 同じ設備は 1 回だけ取得し、全設備を積むときは、読んだ設備を使って、設備ごとの取得をしない。 結果（項目に付くハウス）は、変えない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-enqueue-roundtrips-001 | 連携に積むときの設備の取得 | 同じ設備の観測値は、1 回の取得で、ハウスを決める（観測値が複数あっても、設備ごとに 1 回） |
+| U-federation-enqueue-roundtrips-002 | 連携に積むときの設備の取得 | 全設備を積むときは、読んだ設備を使い、設備ごとの取得をしない。設備を取り出す呼び出しは分割代入でも動く |
 
 ## `tests/unit/backend/application/file-server-credentials.test.ts`
 
@@ -531,6 +548,22 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-job-time-budget-006 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | 既定の取り込み元のすべてが、一覧の取得で、最悪の時間（上限 × 試行回数 + 再試行の待ち）を使っても、期限（タイムアウト - 余裕）に収まる |
 | U-job-time-budget-007 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | ファイルの読み取り（1 回の上限 30 秒）まで含めると、取り込み元の数・ファイルの数しだいで、タイムアウトを超えうる。その場合は、期限が救う（余裕は、タイムアウトより十分短い） |
 
+## `tests/unit/backend/application/notification-delivery-bounds.test.ts`
+
+### 概要
+
+Web Push の配信ジョブ（JB-04）の上限の単体テスト。1 回の実行で配信を試みる通知の件数の上限・ジョブの期限・購読ごとの配信の並列数の上限を確かめる。上限・期限で残した通知は、欠落せず、次の実行で、古い順に配信される。
+
+### 詳細を持たないテスト
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-notification-delivery-bounds-001 | 配信ジョブの上限（JB-04） | 配信を試みる通知の件数の上限を超えた分は、次の実行に回し、何回かの実行で、すべて 1 回ずつ配信する（欠落・重複なし） |
+| U-notification-delivery-bounds-002 | 配信ジョブの上限（JB-04） | ジョブの期限に達していたら、配信せずに終わる（通知は残り、期限のない次の実行で配信する） |
+| U-notification-delivery-bounds-003 | 配信ジョブの上限（JB-04） | 期限に余裕があれば、すべて配信する |
+| U-notification-delivery-bounds-004 | 配信ジョブの上限（JB-04） | 再送を待っている通知（次の試行の前）は、件数の上限に数えない。新しい通知の配信が、止まらない |
+| U-notification-delivery-bounds-005 | 配信ジョブの上限（JB-04） | 1 つの通知の購読ごとの配信は、並列（上限つき）。すべての購読に、1 回ずつ配信する |
+
 ## `tests/unit/backend/application/push-payload.test.ts`
 
 ### 概要
@@ -647,6 +680,10 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-routing-file-source-042 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する |
 | U-routing-file-source-043 | 中止の信号と、認証情報の取得の時間制限 | 認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない |
 | U-routing-file-source-044 | 中止の信号と、認証情報の取得の時間制限 | 呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する |
+| U-routing-file-source-045 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 同じ範囲の、一覧と取得（ファイルごと）は、設定・設備・接続を 1 回ずつだけ読む |
+| U-routing-file-source-046 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲を指定しなければ、これまでどおり、呼び出しごとに読む |
+| U-routing-file-source-047 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲をまたいでは保たない（次の実行は、読み直す。設定の変更が、次の実行で反映される） |
+| U-routing-file-source-048 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 読み取りに失敗した結果は保たない（同じ範囲の次の呼び出しは、読み直す） |
 
 ## `tests/unit/backend/application/scope-member-order.test.ts`
 

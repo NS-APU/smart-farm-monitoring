@@ -1,6 +1,9 @@
 /**
  * 定期的に取得し直すフック。画面の更新は約10秒間隔で、タブが表示されているときだけ行う
  * （FR-6.7、coding-standards.md「フロントエンド」）。タブが非表示から表示に戻ったときは、次の間隔を待たず、すぐに取得し直す。
+ * 第 2 引数のオプションで、間隔（intervalMs）と有効・無効（enabled）を指定する。
+ * enabled を false にすると、取得しない（最初の取得・reload・定期・タブへ戻ったときのいずれも）。isLoading は false、data は undefined になる。
+ * 有効に戻すと、前のデータを見せず、読み込み中から取得し直す。取得を要しない条件（権限がない・入力が足りない）は、取得関数の中ではなく、これで表す。
  * 間隔に null を指定すると、自動の再取得（定期・タブへ戻ったとき）をしない。最初の取得と、reload（手動の更新）だけで取得する
  * （読み取りの量が大きい画面で、読み取りを増やさないため。変更履歴の、対象を絞った表示）。
  * 取得が連続して失敗したら、次の取得までの間隔を延ばす（10 → 20 → 40 → 60 秒。上限 60 秒）。成功すれば、通常の間隔に戻る。
@@ -72,15 +75,32 @@ function afterFailure<Data>(
   return { fetcher, error, failures: 0 };
 }
 
+export interface PollingOptions {
+  /** 取得の間隔（ミリ秒）。null は、自動の再取得をしない。省略は、約 10 秒。 */
+  readonly intervalMs?: number | null;
+  /** false なら、取得しない。省略は、有効。 */
+  readonly enabled?: boolean;
+}
+
 export function usePolling<Data>(
   fetcher: (signal: AbortSignal) => Promise<Data>,
-  intervalMs: number | null = POLLING_INTERVAL_MS,
+  options: PollingOptions = {},
 ): PollingState<Data> {
+  const { intervalMs = POLLING_INTERVAL_MS, enabled = true } = options;
   const [result, setResult] = useState<Result<Data> | undefined>(undefined);
   const [reloadCount, setReloadCount] = useState(0);
   const [version, setVersion] = useState(0);
+  // 有効・無効が切り替わったら、取得済みのデータを捨てる（無効の間はデータを持たず、有効に戻したとき、古い値を見せない）
+  const [previousEnabled, setPreviousEnabled] = useState(enabled);
+  if (previousEnabled !== enabled) {
+    setPreviousEnabled(enabled);
+    setResult(undefined);
+  }
 
   useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
     let cancelled = false;
     /** 発行した要求の連番。最新より古い要求の応答は捨てる。 */
     let issued = 0;
@@ -157,18 +177,18 @@ export function usePolling<Data>(
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [fetcher, intervalMs, reloadCount]);
+  }, [fetcher, intervalMs, enabled, reloadCount]);
 
   const reload = useCallback(() => {
     setReloadCount((count) => count + 1);
   }, []);
 
-  const current = result?.fetcher === fetcher ? result : undefined;
+  const current = enabled && result?.fetcher === fetcher ? result : undefined;
   return {
     data: current?.data,
     error: current?.error,
     refreshError: current?.refreshError,
-    isLoading: current === undefined,
+    isLoading: enabled && current === undefined,
     reload,
     version,
   };

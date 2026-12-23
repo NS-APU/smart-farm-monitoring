@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STACK_NAMES, readConfig } from '../lib/config.ts';
+import { BOOTSTRAP_QUALIFIERS, STACK_NAMES, readConfig } from '../lib/config.ts';
 
 describe('IaC の設定（環境変数）', () => {
   it('何も指定しなければ、アカウントにもドメインにも依存しない', () => {
@@ -168,5 +170,28 @@ describe('IaC の設定（環境変数）', () => {
     expect(() =>
       readConfig({ SFM_DOMAIN_NAME: 'eval.example.com', SFM_HOSTED_ZONE_NAME: 'example.com' }),
     ).toThrow('アカウントの特定');
+  });
+
+  it('bootstrap の識別子: 環境ごとに別。開発サイトは既定のまま。本番サイト用の bootstrap のコマンドは、同じ識別子を使う', () => {
+    expect(BOOTSTRAP_QUALIFIERS.development).toBe('hnb659fds');
+    expect(BOOTSTRAP_QUALIFIERS.production).not.toBe(BOOTSTRAP_QUALIFIERS.development);
+    // `cdk bootstrap --qualifier` の制約: 英数字のみ・10 文字以下
+    for (const qualifier of Object.values(BOOTSTRAP_QUALIFIERS)) {
+      expect(qualifier).toMatch(/^[a-z0-9]{1,10}$/);
+    }
+    const scripts = (
+      JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
+    for (const name of ['bootstrap:production', 'bootstrap:production:certificate']) {
+      expect(scripts[name]).toContain(`--qualifier ${BOOTSTRAP_QUALIFIERS.production} `);
+      expect(scripts[name]).toContain(
+        `--toolkit-stack-name CDKToolkit-${BOOTSTRAP_QUALIFIERS.production}`,
+      );
+    }
+    // 既存の bootstrap（開発サイト）は、識別子を指定しない（既定のまま）
+    expect(scripts.bootstrap).not.toContain('--qualifier');
+    expect(scripts['bootstrap:certificate']).not.toContain('--qualifier');
   });
 });

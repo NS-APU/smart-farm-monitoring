@@ -508,6 +508,8 @@ export const MANAGEMENT_MESSAGES = {
       protocolLabels: { HTTPS: 'HTTPS（推奨）', HTTP: 'HTTP（暗号化なし）' },
       plaintextWarning:
         'HTTP は、通信が暗号化されません。認証情報（パスワード・トークン・API キー）と取得するデータが、そのままネットワークを流れます。可能なら HTTPS を使ってください。',
+      plaintextAuthWarning:
+        'HTTP のまま認証情報を使うと、パスワード・トークン・API キーが、暗号化されずに送られます。ネットワーク上で盗み見られるおそれがあるため、HTTPS を使ってください。この設定のまま保存することもできます。',
       host: 'ホスト名（FQDN・IP アドレス）',
       hostHint:
         'スキーム（https://）・ポート・パスは含めません。内部のアドレスは、指定できません。',

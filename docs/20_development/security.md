@@ -65,7 +65,7 @@
 
 顧客評価環境のデプロイ（`infra/`。[ADR-0006](../10_design/adr/0006-iac-cdk-and-same-origin-delivery.md)）には、次の決まりを適用する。具体的な設計は、[security-design.md](../10_design/architecture/security-design.md) の「デプロイの認証」。
 
-- **長期のアクセスキーを、GitHub にも、リポジトリにも、CI の設定にも置かない**。GitHub Actions は、OIDC の一時的な認証で、AWS のロールを引き受ける。ロールは、環境（開発サイト・本番サイト）ごとに分ける
+- **長期のアクセスキーを、GitHub にも、リポジトリにも、CI の設定にも置かない**。GitHub Actions は、OIDC の一時的な認証で、AWS のロールを引き受ける。ロールは、環境（開発サイト・本番サイト）ごとに分ける。CDK の bootstrap の識別子（qualifier）も環境ごとに分け、各ロールは、自分の環境の識別子の CDK のロールだけを引き受けられる。ただし、防げるのは誤操作・環境変数の書き換えだけで、完全な分離ではない（実行ポリシーの絞り込みは未着手。operations.md 9.10）
 - ロールの ARN・アカウント ID・ドメイン名・ホストゾーン名は、リポジトリ（公開）に書かない（GitHub の Environment のシークレット・環境変数で渡す）
 - AWS に接続するコマンド（`cdk bootstrap`・`deploy`・`destroy` など）は、**ユーザーが、対象のアカウントのプロファイルを指定して実行する**。AI エージェントは、AWS への適用をしない（AGENTS.md 12 章）。実行ログ・出力のアカウント ID・ARN は、チャット・Issue・PR に貼らない
 - 認証・認可は、アプリ側で必ず行う（API の Lambda の関数の URL は、認証なしで公開されるため）

@@ -3,6 +3,7 @@
  * 接続先は、秘密情報（SecretPort）。状態には、URL を含める。テナント名・context の URL・有効／無効は、通常の設定。
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FEDERATION_CONTEXT_URL,
@@ -112,5 +113,16 @@ describe('連携先の設定の保管', () => {
       contextUrl: DEFAULT_FEDERATION_CONTEXT_URL,
       enabled: false,
     });
+  });
+
+  it('context の URL の既定は、ブランチではなく、リリースのタグ（vX.Y.Z）の URL', () => {
+    expect(DEFAULT_FEDERATION_CONTEXT_URL).toMatch(
+      /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/v\d+\.\d+\.\d+\/docs\/10_design\/data\/ngsi-ld-context\.jsonld$/,
+    );
+  });
+
+  it('context の URL の既定のタグは、package.json のバージョンと同じ（リリースで、一緒に更新する）', () => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf-8')) as { version: string };
+    expect(DEFAULT_FEDERATION_CONTEXT_URL).toContain(`/v${version}/`);
   });
 });

@@ -26,7 +26,7 @@
 | `SecretPort` | 秘密情報の読み取り（任意の `signal` で中止できる）・書き込み・状態（非同期） | `ssm/ssm-secret.ts`: パラメータストア（SecureString。5 分のキャッシュ。`get` の `refresh` で取り直す）。`local/env-secret.ts`: メモリ・環境変数 `SECRET_<参照名>`（ローカル・テスト） | Secrets Manager（自動のローテーションが要るとき） |
 | `PasswordHasherPort` | パスワードのハッシュ化（ローカルの資格情報が使う） | `password-hasher.ts`: scrypt（ソルトつき） | Cognito では、使わない（ユーザーのパスワードを持たない） |
 | `CredentialPort` | 資格情報（パスワード）の管理（作成・再設定・削除）。ユーザー管理（UC-14）・最初のユーザーが使う | `local-credentials.ts`: ハッシュを、ユーザーの記録に持つ | `cognito/cognito-identity.ts`: Cognito（`AdminCreateUser`・`AdminSetUserPassword`・`AdminDeleteUser`） |
-| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（ローカルの認証は、`local-auth.ts` が自前で持つ） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。接続元は、オリジンの秘密から導いた鍵の HMAC-SHA256 でキーにする。失敗は、UpdateItem で原子的に数える。TTL で自動削除） |
+| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（接続元の数に上限あり。ローカルの認証 `local-auth.ts` も、これを使う） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。接続元は、オリジンの秘密から導いた鍵の HMAC-SHA256 でキーにする。失敗は、UpdateItem で原子的に数える。TTL で自動削除） |
 | `IdGeneratorPort` | 識別子の生成 | `ids.ts`: UUID、連番（テスト用） | （同じ） |
 | `Logger` | 構造化ログ（JSON） | `logging/json-logger.ts`: 標準出力、秘密情報らしい名前の項目をマスク | Powertools の Logger 等への差し替え可 |
 
@@ -1254,6 +1254,7 @@ sequenceDiagram
   UI->>UI: notifyUnreadChanged<br>で未読件数を読み直す
 ```
 
+- 配信（JB-04）の 1 回の実行は、通知を作成日時の古い順に処理し、配信を試みる通知を、設定（`notification.deliveryBatchLimit`。既定 50 件）まで、ジョブの期限（ADR-0011。Lambda の残り時間から余裕を引いた時刻）の前までに限る。配信 1 回のタイムアウト（30 秒）の間に期限を過ぎる見込みなら、新しい通知には進まない。残りは、次の周期（1 分）で配信する（欠落しない）。再送を待っている通知（次の試行の日時の前）は、件数に数えない。1 つの通知の購読ごとの配信は、設定（`notification.deliveryConcurrency`。既定 5）まで同時に行う
 - 通知の単位は設備（ロボット・センサー）。ハウスの結果のうち、ロボットの観点・環境適応性は配下の設備の集約で、設備の通知と二重になるため通知しない。運用面の観点（データ活用度合い・満足度）は、ハウス単位の評価なので、ハウスの結果そのものを通知する。通知しない変化も、状態の変化の履歴と連携キューには残す（ADR-0019）
 - 通知するのは「注意」「異常」への悪化だけ。「不明」は通知せず、状態の変化とみなさない。正常が 15 分以上続いたあとの悪化は新しい出来事として通知し、同じ出来事の中では、それまでより重くなるときだけ通知する（短い行き来を繰り返し通知しないため）。改善・回復は通知しない。時間による抑制はしない（ADR-0019 の D-37・D-38・D-42）
 - 通知のもとにする評価は、通知するステータスと同じ悪さの「現在」があれば「現在」、なければ「期間の評価」（ADR-0028）

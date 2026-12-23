@@ -42,6 +42,19 @@ export type SiteEnvironment = (typeof SITE_ENVIRONMENTS)[number];
 export const DEFAULT_SITE_ENVIRONMENT: SiteEnvironment = 'development';
 
 /**
+ * 環境ごとの `cdk bootstrap` の識別子（qualifier）。環境ごとに、bootstrap のロール（`cdk-<識別子>-*`）・バケットが別になる。
+ * - 各環境のデプロイ用の GitHub のロールは、自分の環境の識別子のロールしか引き受けられない（開発サイトのジョブは、本番サイトの
+ *   bootstrap のロールを引き受けられない）。IaC のアプリ（apps.ts）も、同じ識別子で、スタックを合成する
+ * - 開発サイトは、すでに bootstrap 済みの既定の識別子（変えない。変えると、開発サイトのデプロイが、いったん止まる）。
+ *   本番サイトは、別の識別子（bootstrap を、本番用に、別のスタック名で 1 回行う。手順は operations.md 9.10）
+ * - 識別子は、英数字のみ・10 文字以下（`cdk bootstrap --qualifier` の制約）
+ */
+export const BOOTSTRAP_QUALIFIERS: Readonly<Record<SiteEnvironment, string>> = {
+  development: 'hnb659fds',
+  production: 'sfmprod',
+};
+
+/**
  * 環境ごとのスタックの名前。**開発サイトの名前は、変えない**（スタックの名前を変えると、リソースが置き換わる）。
  * 本番サイトは、別の名前にして、同じアカウントでも、データ・ユーザー・URL を共有しない。
  * 評価環境の名前に、`Evaluation` を含める（削除のコマンドが、環境を問わず、`*Evaluation*` で選ぶ）。
