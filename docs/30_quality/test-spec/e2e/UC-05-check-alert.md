@@ -35,7 +35,7 @@
 **E05-002 ダッシュボードの異常のカードからも、同じ観点の詳細（根拠・推奨アクション）を開ける**
 
 - 検証内容: 通知を使わず、ダッシュボードのカードから、観点の詳細の根拠と推奨アクションを開ける。
-- 前提: `prepareApp`、`seedAbnormalEnvironment`（`seed(environmentData({ temperature: 40 }))`。温度 40℃ の環境データを 1 時間前に投入し、評価する）、ブラウザの時計を固定。
+- 前提: `prepareApp`、`seedAbnormalEnvironment`（「期間の評価」を正常に保つ過去の環境の値〔48〜77 時間前の正常な値 30 回分〕を入れたあと、温度 40℃ の環境データを 1 時間前に投入し、評価する。ADR-0033）、ブラウザの時計を固定。
 - 操作: `/` を開き、環境適応性のカード（`period-environmentalAdaptability`）の見出しのリンクをクリックする。
 - 期待結果: `recommended-action` が表示される。`metric-temperatureCelsius` が表示される。
 - 観点: 通常ケース（異常のカード）。

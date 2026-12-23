@@ -519,17 +519,31 @@ sequenceDiagram
     opt ロボット
       EV->>REP: evaluations.saveDailyHarvest<br>日ごとの収穫数を 窓の全体で作り直す<br>失敗は評価の失敗にしない
     end
-    EV->>REP: evaluations.getLastStatusChange<br>観点ごとの直前の変化を並列に読む
+    EV->>REP: evaluations.getLastStatusChange<br>観点ごとの直前の変化を並列に読む<br>重点 2 観点の設備は 評価の種類ごとの直前の変化も
     loop 観点ごと 最終ステータスの基準の期間の結果
+      opt 重点 2 観点 かつ 通知の単位の設備 ADR-0033
+        loop 現在 と 期間の評価
+          opt 直前の変化から変わった
+            opt 注意・異常へ変わった
+              EV->>REP: evaluations.listStatusChanges<br>評価の種類の履歴<br>まだなければ 最終ステータスの履歴
+              EV->>NR: isNotifiableStatusChange
+              opt 通知する
+                EV->>NS: notifyStatusChange 9.10<br>その評価の種類と診断
+              end
+            end
+            EV->>REP: evaluations.appendStatusChange 評価の種類つき<br>完了の印として最後に記録
+          end
+        end
+      end
       EV->>DOM: combineHorizonStatuses(現在,<br>期間の評価) 不明を除く悪い方
       alt 直前の変化と同じ
         Note over EV: 何もしない
       else 変わった
-        opt 通知の単位の観点で 注意・異常へ変わった
+        opt 重点 2 観点以外 かつ 通知の単位の観点で 注意・異常へ変わった
           EV->>REP: evaluations.listStatusChanges
           EV->>NR: isNotifiableStatusChange<br>履歴から 新しい出来事か<br>より重い重大度かを判定
           opt 通知する
-            EV->>NS: notifyStatusChange 9.10<br>同じ悪さのときは 現在 の診断を選ぶ
+            EV->>NS: notifyStatusChange 9.10<br>期間の評価
           end
         end
         EV->>FS: enqueue EVALUATION 設備と観点<br>同じ悪さのときは 期間の評価 を送る
@@ -590,12 +604,12 @@ sequenceDiagram
 - 評価の単位は設備（ADR-0017 D-19）。ハウスのロボットの観点・環境適応性は、配下の設備の最も悪い結果にする（「不明」を除く）。運用面の観点（データ活用度合い・満足度）は、ハウスと配下の観測値で評価する。ハウスは配下の評価のあとに評価する
 - 「現在」を持つのは、重点観点（収穫速度・環境適応性）だけ（ADR-0028 D-1）。ほかの観点は「期間の評価」だけを評価する
   - 古さの上限（設備の「データが古い」の基準）を超えた値も、本日（JST の 0 時から）の記録なら使って判定し、古いことを `basisStale` に持つ。手動入力だけの設備と、ハウス自身の観測値は、直近 24 時間の窓
-- 最終ステータスは、「現在」と「期間の評価」のうち「不明」を除く悪い方。その基準の期間は 7 日（満足度は 30 日）で、表示の既定の期間（30 日）とは別（ADR-0028）。通知・連携・変化の記録は、この最終ステータスが、直前に記録した変化から変わったときに行う
+- 最終ステータスは、「現在」と「期間の評価」のうち「不明」を除く悪い方。その基準の期間は 7 日（満足度は 30 日）で、表示の既定の期間（30 日）とは別（ADR-0028）。連携・変化の記録は、この最終ステータスが、直前に記録した変化から変わったときに行う。通知は、「現在」を持たない観点はこの最終ステータスで、重点 2 観点は「現在」と「期間の評価」のそれぞれの変化で判定する（評価の種類ごとの変化も、別に記録する。ADR-0033）
 - 通知（ADR-0019）
   - 通知の単位は設備。ハウスの集約の結果は通知しない（運用面の観点はハウスの結果を通知する）
   - 「不明」は通知せず、状態の変化とみなさない。注意・異常への悪化で、新しい出来事（正常が一定時間続いたあと）か、それまでより重い重大度のときだけ通知する
   - 通知しない変化も、連携キューへの積み込みと、変化の記録は行う
-  - 通知は、同じ悪さのとき「現在」の診断を選ぶ。連携は、指標の意味を変えないため「期間の評価」を送る
+  - 重点 2 観点の通知は、評価の種類ごとに出し、その評価の診断を示す（ADR-0033）。連携は、同じ悪さのとき、指標の意味を変えないため「期間の評価」を送る
 - 変化の記録を最後に行うのは、完了の印にするため。通知か連携が失敗したら記録せず、次の評価が同じ変化として再試行する（通知・連携の重複は許容する。ADR-0016 の D-06・ADR-0024）
 - 1 つの設備の失敗は、残りの設備の評価を止めない。失敗した設備はすべてログに残し、最初の失敗を呼び出し元へ伝える
 - 評価結果と日ごとの収穫数の保存は、保存済みより新しい日時のときだけ。同時に動く別の評価が遅れて終わっても、新しい結果を上書きしない
@@ -1141,7 +1155,7 @@ sequenceDiagram
   participant NS as NotificationService
   participant NR as NotificationRepository
 
-  EV->>ER: getLastStatusChange 観点ごとの直前の状態<br>最終ステータスは短期と長期のうち 不明を除く悪い方
+  EV->>ER: getLastStatusChange 観点ごとの直前の状態<br>最終ステータスは短期と長期のうち 不明を除く悪い方<br>重点 2 観点は 評価の種類ごとにも 同じ流れ ADR-0033
   alt 直前と同じ状態
     EV->>EV: 何もしない
   else 状態が変わった
@@ -1150,7 +1164,7 @@ sequenceDiagram
       EV->>EV: isNotifiableStatusChange(履歴, 次, now, 15)<br>不明は通知しない 正常が 15 分以上続いたあとの<br>悪化は新しい出来事 同じ出来事は重くなるときだけ<br>改善は通知しない
     end
     alt 通知する
-      EV->>NS: notifyStatusChange 同じ悪さのときは 現在の評価を選ぶ<br>古いデータで判定した現在には その旨を添える
+      EV->>NS: notifyStatusChange 評価の種類を保存<br>古いデータで判定した現在には その旨を添える
       NS->>NR: add 時間による抑制はしない<br>配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
     else 通知しない ハウスの集約の結果を含む
       EV->>EV: 通知は作らない
@@ -1236,7 +1250,7 @@ sequenceDiagram
 
   UI->>NS: API 経由で GET<br>/notifications/unread-count を約<br>10 秒ごと
   UI->>NS: GET /notifications<br>絞り込みとカーソル 閲覧できるハウスの通知だけ<br>応答に asOf 読み込んだ時点
-  NS->>NR: 状態変化の通知は listStatusChangeTimes で<br>次の通知を探し 状態変化の履歴から<br>経過と回復日時 progress を導出<br>memoCounts で メモの件数 memoCount
+  NS->>NR: 状態変化の通知は listStatusChangeTimes で<br>次の通知を探し 状態変化の履歴から<br>経過と回復日時 progress を導出<br>重点 2 観点は 同じ評価の種類の通知と履歴で<br>memoCounts で メモの件数 memoCount
   UI->>NS: POST /notifications/:id/memos<br>メモの追記 追記のみで編集と削除はない
   NS->>NR: addMemo 入力者と日時を記録
   UI->>NS: POST /notifications/:id/read 個別<br>または 一括: GET unread-count?until で件数を確認し<br>POST read-all（until 必須。読み込み時点まで）

@@ -7,7 +7,8 @@ import {
 import { DailyHarvestRecordSchema } from '@smart-farm/shared/schemas/harvest';
 import { StatusChangeEntrySchema } from '../../application/ports/records.ts';
 import type { EvaluationRepository } from '../../application/ports/repositories.ts';
-import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
+import { HORIZONS, type Horizon } from '@smart-farm/shared/constants/status';
+import { KEY_VIEWPOINT_IDS, VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { instantKey } from './keys.ts';
 import { mainAggregate } from './main-table.ts';
 import {
@@ -26,6 +27,22 @@ const evaluationSortKey = (
 const lastChangePartition = (equipmentId: string): string => `SCLAST#${equipmentId}`;
 const historyPartition = (equipmentId: string, viewpointId: string): string =>
   `SCH#${equipmentId}#${viewpointId}`;
+// 評価の種類ごとの変化（ADR-0033）は、最終ステータスの変化と別の PK に置く（最終ステータスの履歴の読み取りに、混ざらない）
+const horizonLastChangePartition = (equipmentId: string): string => `SCHZLAST#${equipmentId}`;
+const horizonHistoryPartition = (equipmentId: string, viewpointId: string, horizon: Horizon) =>
+  `SCHZ#${equipmentId}#${viewpointId}#${horizon}`;
+const lastChangeKey = (equipmentId: string, viewpointId: string, horizon: Horizon | undefined) =>
+  horizon === undefined
+    ? { pk: lastChangePartition(equipmentId), sk: viewpointId }
+    : { pk: horizonLastChangePartition(equipmentId), sk: `${viewpointId}#${horizon}` };
+const changeHistoryPartition = (
+  equipmentId: string,
+  viewpointId: string,
+  horizon: Horizon | undefined,
+): string =>
+  horizon === undefined
+    ? historyPartition(equipmentId, viewpointId)
+    : horizonHistoryPartition(equipmentId, viewpointId, horizon);
 // 日ごとの収穫数は、評価結果の PK（EVAL#）に足さない（`listLatest` が、同じ PK の全項目を評価結果として解釈するため）
 const dailyHarvestPartition = (equipmentId: string): string => `HARVDAY#${equipmentId}`;
 const DAILY_HARVEST_SORT_KEY = 'DAYS';
@@ -100,25 +117,32 @@ export function createEvaluationRepository(db: Database): EvaluationRepository {
     listLatest: (equipmentId) => evaluations.list(evaluationPartition(equipmentId)),
     async appendStatusChange(entry) {
       // 最終の変化と履歴は、同時に書く（片方だけ残らない）
+      const last = lastChangeKey(entry.equipmentId, entry.viewpointId, entry.horizon);
       await transactWrite(db, [
-        changes.putOperation(lastChangePartition(entry.equipmentId), entry.viewpointId, entry),
+        changes.putOperation(last.pk, last.sk, entry),
         changes.putOperation(
-          historyPartition(entry.equipmentId, entry.viewpointId),
+          changeHistoryPartition(entry.equipmentId, entry.viewpointId, entry.horizon),
           instantKey(entry.changedAt),
           entry,
         ),
       ]);
     },
-    getLastStatusChange: (equipmentId, viewpointId) =>
-      changes.get(lastChangePartition(equipmentId), viewpointId),
-    listStatusChanges: (equipmentId, viewpointId) =>
-      changes.list(historyPartition(equipmentId, viewpointId)),
+    getLastStatusChange(equipmentId, viewpointId, horizon) {
+      const last = lastChangeKey(equipmentId, viewpointId, horizon);
+      return changes.get(last.pk, last.sk);
+    },
+    listStatusChanges: (equipmentId, viewpointId, horizon) =>
+      changes.list(changeHistoryPartition(equipmentId, viewpointId, horizon)),
     async deleteByEquipment(equipmentId) {
       // 最新の評価結果・最終の変化・観点ごとの変化の履歴の、すべての項目（キーだけ）を集めて、まとめて削除する
       const partitions = [
         evaluationPartition(equipmentId),
         lastChangePartition(equipmentId),
         ...VIEWPOINT_IDS.map((viewpointId) => historyPartition(equipmentId, viewpointId)),
+        horizonLastChangePartition(equipmentId),
+        ...KEY_VIEWPOINT_IDS.flatMap((viewpointId) =>
+          HORIZONS.map((horizon) => horizonHistoryPartition(equipmentId, viewpointId, horizon)),
+        ),
       ];
       const keys = (
         await Promise.all(partitions.map((partition) => queryAll(db, db.tables.main, partition)))

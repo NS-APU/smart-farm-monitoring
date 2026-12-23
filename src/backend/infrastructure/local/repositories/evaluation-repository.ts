@@ -4,6 +4,7 @@ import {
   EvaluationResultSchema,
   type EvaluationResult,
 } from '@smart-farm/shared/schemas/evaluation';
+import type { Horizon } from '@smart-farm/shared/constants/status';
 import { DailyHarvestRecordSchema } from '@smart-farm/shared/schemas/harvest';
 import {
   StatusChangeEntrySchema,
@@ -14,10 +15,13 @@ import type { LocalStore } from '../local-store.ts';
 
 const evaluationKey = (item: EvaluationResult): string =>
   `${item.equipmentId}#${item.viewpointId}#${item.horizon}#${item.periodDays ?? 0}`;
+/** 観点と評価の種類（最終ステータスの記録は、評価の種類を持たない。ADR-0033）。 */
+const changeScope = (viewpointId: string, horizon: Horizon | undefined): string =>
+  horizon === undefined ? viewpointId : `${viewpointId}#${horizon}`;
 const lastStatusChangeKey = (item: StatusChangeEntry): string =>
-  `${item.equipmentId}#${item.viewpointId}`;
+  `${item.equipmentId}#${changeScope(item.viewpointId, item.horizon)}`;
 const statusChangeHistoryKey = (item: StatusChangeEntry): string =>
-  `${item.equipmentId}#${item.viewpointId}#${item.changedAt}`;
+  `${item.equipmentId}#${changeScope(item.viewpointId, item.horizon)}#${item.changedAt}`;
 
 export function createEvaluationRepository(store: LocalStore): EvaluationRepository {
   const evaluations = store.collection('evaluations', EvaluationResultSchema, evaluationKey);
@@ -70,13 +74,18 @@ export function createEvaluationRepository(store: LocalStore): EvaluationReposit
       statusChangeHistory.put(entry);
       return Promise.resolve();
     },
-    getLastStatusChange: (equipmentId, viewpointId) =>
-      Promise.resolve(lastStatusChanges.get(`${equipmentId}#${viewpointId}`)),
-    listStatusChanges: (equipmentId, viewpointId) =>
+    getLastStatusChange: (equipmentId, viewpointId, horizon) =>
+      Promise.resolve(lastStatusChanges.get(`${equipmentId}#${changeScope(viewpointId, horizon)}`)),
+    listStatusChanges: (equipmentId, viewpointId, horizon) =>
       Promise.resolve(
         statusChangeHistory
           .values()
-          .filter((item) => item.equipmentId === equipmentId && item.viewpointId === viewpointId)
+          .filter(
+            (item) =>
+              item.equipmentId === equipmentId &&
+              item.viewpointId === viewpointId &&
+              item.horizon === horizon,
+          )
           .sort((left, right) => left.changedAt.localeCompare(right.changedAt)),
       ),
     deleteByEquipment(equipmentId) {

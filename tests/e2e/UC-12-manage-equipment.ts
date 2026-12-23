@@ -1520,7 +1520,8 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     const alert = page
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
     await expect(alert).toContainText('異常');
 
     // UC-02・UC-04: 通知から観点の詳細（ダッシュボード上のドロワー）を開き、診断と推奨アクションを確認する（開くと、その通知は既読になる）

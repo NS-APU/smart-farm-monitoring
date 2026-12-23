@@ -152,7 +152,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 
 #### 通知の規則
 
-共通: `src/backend/domain/notification-rules.ts` の、通知の単位（`isStatusChangeNotificationUnit`）・重複抑制のキー（`buildStatusChangeDedupKey`・`buildIngestionFailureDedupKey`）・抑制の期間（`isWithinSuppression`）・通知の文面（`buildStatusChangeMessage`・`buildIngestionFailureMessage`）・評価の種類の選び方（`selectStatusChangeHorizon`）を検証する。状態の変化を通知するかの判定（`isNotifiableStatusChange`）は、`status-change-notification.test.ts` の節で扱う。
+共通: `src/backend/domain/notification-rules.ts` の、通知の単位（`isStatusChangeNotificationUnit`）・重複抑制のキー（`buildStatusChangeDedupKey`・`buildIngestionFailureDedupKey`）・抑制の期間（`isWithinSuppression`）・通知の文面（`buildStatusChangeMessage`・`buildIngestionFailureMessage`）を検証する。状態の変化を通知するかの判定（`isNotifiableStatusChange`）は、`status-change-notification.test.ts` の節で扱う。
 
 | ID                 | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                             |
 | ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -192,10 +192,6 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-domain-rules-064 | 通知の規則 | 通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める。評価の種類は、設備名のあと（本文の先頭近く）に置く |
 | U-domain-rules-065 | 通知の規則 | 「現在」の評価で出た通知は、評価の種類を「現在」と示す |
 | U-domain-rules-066 | 通知の規則 | 古いデータで判定した「現在」で出た通知は、評価の種類の欄に「古いデータ」を添える（評価の種類と同じ位置。本文の先頭近く）。「期間の評価」・古くない「現在」は、今のまま |
-| U-domain-rules-067 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「現在」だけが、通知するステータスなら、「現在」 |
-| U-domain-rules-068 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「期間の評価」だけが、通知するステータスなら、「期間の評価」（「現在」が、より良い・不明のとき） |
-| U-domain-rules-069 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「現在」と「期間の評価」が同じ悪さのときは、「現在」を選ぶ（推奨アクションの帯と同じ） |
-| U-domain-rules-070 | 通知の規則 > 通知の評価の種類の選び方（ADR-0028 の D-1） | 「現在」を持たない観点（短期の結果がない）は、常に「期間の評価」 |
 | U-domain-rules-071 | 取り込んだ値の品質の判定 | 1 果実あたりの収穫時間は、データとしては 3,600 秒まで有効（手動入力の上限 1800 秒より広い） |
 | U-domain-rules-072 | 取り込んだ値の品質の判定 | 範囲の境界値（〈…〉）は有効にする（D-10） |
 | U-domain-rules-073 | 取り込んだ値の品質の判定 | 未来の許容は、設定値で変えられる（既定 5 分。ちょうどは許容。D-13） |

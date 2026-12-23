@@ -52,8 +52,15 @@ import {
 } from './support/viewpoint-scenarios.ts';
 import { expandPanel } from './support/helpers.ts';
 
+/**
+ * 環境適応性の「現在」の通知の行（［現在］と［現在・古いデータ］）。値を入れると、「期間の評価」も同じように変わり、
+ * 「期間の評価」の通知も別に出る（通知は、評価の種類ごと。ADR-0033）。このファイルは、「現在」の通知で、判定・通知の内容を確かめる。
+ */
 const environmentRows = (page: Page) =>
-  page.getByTestId('notification-row').filter({ hasText: '環境適応性' });
+  page
+    .getByTestId('notification-row')
+    .filter({ hasText: '環境適応性' })
+    .filter({ hasText: '［現在' });
 
 /** 温度の手動入力（ほかの指標は正常）。入力した入力の識別子を返す。 */
 async function enterTemperature(
@@ -75,9 +82,10 @@ async function enterTemperature(
   return saved.entry.entryId;
 }
 
+/** 環境適応性の「現在」の通知（API。上の `environmentRows` と同じく、「期間の評価」の通知は数えない。ADR-0033）。 */
 async function environmentNotifications(request: Parameters<typeof prepareApp>[0]) {
   return (await listNotifications(request)).filter(
-    (item) => item.viewpointId === 'environmentalAdaptability',
+    (item) => item.viewpointId === 'environmentalAdaptability' && item.horizon === 'SHORT',
   );
 }
 
@@ -684,8 +692,9 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
 
     await apiOk(request, 'POST', '/ingestion/robot/run');
 
+    // 1 件の記録で、「現在」と「期間の評価」の両方が異常になる。通知は、ロボットの 1 件ずつ（ADR-0033）
     const notifications = await notificationsOfViewpoint(request, 'harvestSpeed');
-    expect(notifications.map((item) => item.equipmentId).sort()).toEqual([ROBOT_ID]);
+    expect(notifications.map((item) => item.equipmentId).sort()).toEqual([ROBOT_ID, ROBOT_ID]);
     expect(notifications.every((item) => item.status === 'ERROR')).toBe(true);
     expect(notifications[0]?.message).toContain('144');
     await alignBrowserClock(page);
@@ -694,8 +703,9 @@ test.describe('入口: 取り込んだデータ（UC-08・UC-09）の判定', ()
       '異常',
     );
     await goToNotifications(page);
+    // 「現在」と「期間の評価」の通知が、1 行ずつ（ADR-0033）
     await expect(page.getByTestId('notification-row').filter({ hasText: '収穫速度' })).toHaveCount(
-      1,
+      2,
     );
     await shot(page, testInfo, 'uc10-ingested-robot');
   });

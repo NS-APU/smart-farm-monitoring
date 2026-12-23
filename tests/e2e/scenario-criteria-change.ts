@@ -158,6 +158,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
       .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' })
       .filter({ hasText: '【異常】' });
     await expect(alert).toHaveAttribute('data-read-state', 'UNREAD');
     await expect(alert).toContainText('判断基準の変更による');

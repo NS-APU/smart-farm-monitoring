@@ -25,7 +25,6 @@ import {
   isStatusChangeNotificationUnit,
   isWithinSuppression,
   suppressionWindowStart,
-  selectStatusChangeHorizon,
 } from '../../../../src/backend/domain/notification-rules.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
 
@@ -292,25 +291,6 @@ describe('通知の規則', () => {
     expect(buildStatusChangeMessage({ ...base, horizon: 'LONG', criteriaChange: false })).toBe(
       '【注意】収穫速度（収穫ロボット1）［期間の評価］: 収穫速度: 注意。',
     );
-  });
-
-  describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
-    it('「現在」だけが、通知するステータスなら、「現在」', () => {
-      expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');
-    });
-
-    it('「期間の評価」だけが、通知するステータスなら、「期間の評価」（「現在」が、より良い・不明のとき）', () => {
-      expect(selectStatusChangeHorizon('ERROR', 'NORMAL')).toBe('LONG');
-      expect(selectStatusChangeHorizon('CAUTION', 'UNKNOWN')).toBe('LONG');
-    });
-
-    it('「現在」と「期間の評価」が同じ悪さのときは、「現在」を選ぶ（推奨アクションの帯と同じ）', () => {
-      expect(selectStatusChangeHorizon('CAUTION', 'CAUTION')).toBe('SHORT');
-    });
-
-    it('「現在」を持たない観点（短期の結果がない）は、常に「期間の評価」', () => {
-      expect(selectStatusChangeHorizon('ERROR', null)).toBe('LONG');
-    });
   });
 });
 

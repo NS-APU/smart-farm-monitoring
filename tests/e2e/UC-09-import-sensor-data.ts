@@ -146,7 +146,8 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     const notification = page
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
     await expect(notification).toContainText('異常');
     await expect(notification).toContainText('温度 40.0℃（異常）');
   });

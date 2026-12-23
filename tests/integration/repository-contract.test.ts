@@ -863,6 +863,43 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.evaluations.listStatusChanges(SENSOR_ID, 'safety')).toEqual([]);
   });
 
+  it('評価の種類ごとのステータスの変化: 最終ステータスの変化とは別に、評価の種類ごとに、最後の変化と古い順の履歴を持つ（ADR-0033）', async () => {
+    const { repositories } = create();
+    const change = (
+      horizon: 'SHORT' | 'LONG' | undefined,
+      status: 'NORMAL' | 'CAUTION',
+      at: string,
+    ) =>
+      repositories.evaluations.appendStatusChange({
+        equipmentId: ROBOT_ID,
+        viewpointId: 'harvestSpeed',
+        ...(horizon === undefined ? {} : { horizon }),
+        status,
+        changedAt: at,
+      });
+    await change(undefined, 'CAUTION', '2026-10-09T01:00:00.000Z');
+    await change('SHORT', 'CAUTION', '2026-10-09T01:00:00.000Z');
+    await change('SHORT', 'NORMAL', '2026-10-09T01:05:00.000Z');
+    await change('LONG', 'CAUTION', '2026-10-09T01:00:00.000Z');
+
+    const statuses = async (horizon?: 'SHORT' | 'LONG') =>
+      (await repositories.evaluations.listStatusChanges(ROBOT_ID, 'harvestSpeed', horizon)).map(
+        (entry) => entry.status,
+      );
+    expect(await statuses()).toEqual(['CAUTION']);
+    expect(await statuses('SHORT')).toEqual(['CAUTION', 'NORMAL']);
+    expect(await statuses('LONG')).toEqual(['CAUTION']);
+    expect(
+      await repositories.evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed', 'SHORT'),
+    ).toMatchObject({ horizon: 'SHORT', status: 'NORMAL', changedAt: '2026-10-09T01:05:00.000Z' });
+    expect(
+      (await repositories.evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed'))?.status,
+    ).toBe('CAUTION');
+    expect(
+      await repositories.evaluations.getLastStatusChange(SENSOR_ID, 'harvestSpeed', 'SHORT'),
+    ).toBeUndefined();
+  });
+
   describe('日ごとの収穫数（ADR-0028 の D-4）', () => {
     const ROBOT_2_ID = toEquipmentId('ROBOT-T2');
     const record = (
@@ -1428,7 +1465,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await repositories.notifications.memoCounts([])).toEqual(new Map());
     });
 
-    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す', async () => {
+    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・評価の種類・作成日時を、古い順に返す', async () => {
       const { repositories } = create();
       await repositories.notifications.add(notification('n-1'));
       await repositories.notifications.add(
@@ -1444,7 +1481,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           status: undefined,
         }),
       );
-      await repositories.notifications.add(notification('n-4'));
+      // 評価の種類を持つ通知（ADR-0033）。以前の通知（n-1・n-2）は、持たない
+      await repositories.notifications.add(notification('n-4', { horizon: 'SHORT' }));
 
       const all = await repositories.notifications.listStatusChangeTimes(
         new Date('2026-10-09T00:00:00.000Z'),
@@ -1461,11 +1499,22 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           viewpointId: 'durability',
           createdAt: '2026-10-09T02:00:00.000Z',
         },
-        { equipmentId: ROBOT_ID, viewpointId: 'safety', createdAt: '2026-10-09T04:00:00.000Z' },
+        {
+          equipmentId: ROBOT_ID,
+          viewpointId: 'safety',
+          horizon: 'SHORT',
+          createdAt: '2026-10-09T04:00:00.000Z',
+        },
       ]);
+      expect(all[0]?.horizon).toBeUndefined();
       // 指定した日時ちょうどの通知は、含めない（より新しいもの）
       expect(afterSecond).toEqual([
-        { equipmentId: ROBOT_ID, viewpointId: 'safety', createdAt: '2026-10-09T04:00:00.000Z' },
+        {
+          equipmentId: ROBOT_ID,
+          viewpointId: 'safety',
+          horizon: 'SHORT',
+          createdAt: '2026-10-09T04:00:00.000Z',
+        },
       ]);
       expect(
         await repositories.notifications.listStatusChangeTimes(

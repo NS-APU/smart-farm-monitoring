@@ -192,15 +192,22 @@ export interface EvaluationRepository {
   ): Promise<EvaluationResult | undefined>;
   /** 設備の、すべての観点・視点・期間の最新の評価結果。 */
   listLatest(equipmentId: EquipmentId): Promise<EvaluationResult[]>;
+  /** ステータスの変化を記録する（`entry.horizon` があれば、その評価の種類の履歴。なければ、最終ステータスの履歴）。 */
   appendStatusChange(entry: StatusChangeEntry): Promise<void>;
+  /** 最後の変化。`horizon` を省略すると最終ステータス、指定するとその評価の種類（ADR-0033）。 */
   getLastStatusChange(
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
+    horizon?: Horizon,
   ): Promise<StatusChangeEntry | undefined>;
-  /** 観点の最終ステータスの変化の履歴（古い順。評価の推移。FR-6.10）。 */
+  /**
+   * 変化の履歴（古い順）。`horizon` を省略すると、最終ステータスの履歴（評価の推移。FR-6.10）。
+   * 指定すると、その評価の種類の履歴（ADR-0033）。
+   */
   listStatusChanges(
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
+    horizon?: Horizon,
   ): Promise<StatusChangeEntry[]>;
   /**
    * ロボットの日ごとの収穫数（ADR-0028 の D-4）を、上書き保存する。保存済みの更新日時（`updatedAt`）が、これより新しいときは、
@@ -235,6 +242,8 @@ export interface NotificationWithReadState {
 export interface StatusChangeNotificationTime {
   readonly equipmentId: EquipmentId;
   readonly viewpointId: ViewpointId;
+  /** どちらの評価で出た通知か。以前の通知は、持たない。 */
+  readonly horizon?: Horizon | undefined;
   readonly createdAt: string;
 }
 

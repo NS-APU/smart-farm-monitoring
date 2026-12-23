@@ -1548,7 +1548,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     const note = within(history).getByTestId('status-history-note').textContent;
     expect(note).toBe(
-      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。連携と同じ履歴で、期間を変えても同じです。',
     );
     expect(within(trend).getByTestId('chart-band-note').textContent).toContain(
       '背景の帯は、現在の基準',
@@ -1562,7 +1562,9 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     const note = within(history).getByTestId('status-history-note-current').textContent;
     expect(note).toContain('「現在」と「期間の評価」のうち、悪い方の履歴');
-    expect(note).toContain('通知・連携の基準と同じ');
+    // 通知は、「現在」と「期間の評価」ごとに判定する（ADR-0033）。この履歴は、通知の基準ではない
+    expect(note).toContain('通知は、「現在」と「期間の評価」のそれぞれで判定するため');
+    expect(note).not.toContain('通知・連携の基準と同じ');
     expect(within(history).getByTestId('status-history-note').textContent).not.toContain(
       '短期と長期の悪いほう',
     );
