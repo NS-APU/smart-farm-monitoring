@@ -287,7 +287,7 @@ describe('評価環境のスタック: 画面の配信ヘッダー（CSP・frame
             Preload: false,
             Override: true,
           },
-          XSSProtection: { Protection: true, ModeBlock: true, Override: true },
+          XSSProtection: { Protection: false, Override: true },
         },
       }),
     });
