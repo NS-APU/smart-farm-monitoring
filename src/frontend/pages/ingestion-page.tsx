@@ -99,7 +99,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
     setOperation(undefined);
     if (ran.ok) {
       setResult({
-        ok: ran.value.result !== 'FAILURE',
+        ok: ran.value.result === 'SUCCESS' || ran.value.result === 'PARTIAL',
         text: `${target === undefined ? TEXT.runDone : TEXT.runEquipmentDone(target.name)}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
           ran.value.filesProcessed,
           ran.value.recordCount,

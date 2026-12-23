@@ -6,6 +6,7 @@
  */
 
 import { isIP, isIPv4, isIPv6 } from 'node:net';
+import { INTERNAL_HOST_NAMES, INTERNAL_HOST_SUFFIXES } from '@smart-farm/shared/schemas/http-host';
 
 /** [開始, 終了] の範囲（IPv4 を、32 ビットの整数にしたもの。両端を含む）。 */
 type Ipv4Range = readonly [number, number];
@@ -129,34 +130,16 @@ export function isBlockedIpAddress(address: string): boolean {
   return true;
 }
 
-/** 内部の名前として拒否するホスト名の、末尾（ドメイン）。 */
-const BLOCKED_HOST_SUFFIXES = [
-  '.localhost',
-  '.internal',
-  '.local',
-  '.lan',
-  '.home.arpa',
-  '.intranet',
-];
-const BLOCKED_HOST_NAMES = new Set([
-  'localhost',
-  'broadcasthost',
-  'ip6-localhost',
-  'ip6-loopback',
-  'ip6-allnodes',
-  'ip6-allrouters',
-]);
-
 /**
  * ホスト名（IP アドレスではない名前）が、内部の名前か。数字だけ・16 進の表記（127.1・2130706433・0x7f.0.0.1）は、
  * 名前の解決で IP アドレスとして解釈されるため、拒否する。通常の名前は、解決後の IP アドレスで、あらためて検査する。
  */
 export function isBlockedHostname(host: string): boolean {
   const name = host.toLowerCase().replace(/\.$/, '');
-  if (BLOCKED_HOST_NAMES.has(name)) {
+  if (INTERNAL_HOST_NAMES.has(name)) {
     return true;
   }
-  if (BLOCKED_HOST_SUFFIXES.some((suffix) => name.endsWith(suffix))) {
+  if (INTERNAL_HOST_SUFFIXES.some((suffix) => name.endsWith(suffix))) {
     return true;
   }
   return name.split('.').every((label) => /^(0x[0-9a-f]+|\d+)$/.test(label));

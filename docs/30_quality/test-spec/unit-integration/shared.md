@@ -150,6 +150,22 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-equipment-interval-004 | 設備の登録・修正・保存の、取得間隔 | 〈…〉 は、無効（登録・修正） |
 | U-equipment-interval-005 | 設備の登録・修正・保存の、取得間隔 | ハウスには、指定できない（登録・保存）。省略は、有効 |
 
+## `tests/unit/shared/equipment-rules.test.ts`
+
+### 概要
+
+設備の検証の共通部（親・ファイルパス・取得間隔・自動取り込みの 4 規則）の単体テスト。 設備のスキーマと、設備の作成の入力のスキーマで、同じ結果（有効・無効、エラー文言、エラーの項目）になることを確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-equipment-rules-001 | 設備の検証の共通部（〈…〉） | 〈…〉 は、有効 |
+| U-equipment-rules-002 | 設備の検証の共通部（〈…〉） | 〈…〉 は、無効（文言と path が一定） |
+| U-equipment-rules-003 | 取得間隔のスキーマ | 候補以外のエラー文言は、候補の一覧から作られる |
+
 ## `tests/unit/shared/equipment-source-file-path.test.ts`
 
 ### 概要
@@ -221,6 +237,7 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | --- | --- | --- |
 | U-federation-connection-001 | parseFederationEndpoint（接続先の URL） | https の URL を、プロトコル・ホスト・ポート・基準のパスに分ける（末尾の / は取り除く） |
 | U-federation-connection-002 | parseFederationEndpoint（接続先の URL） | http・ポートの指定・パスなしも、受け付ける |
+| U-federation-connection-012 | parseFederationEndpoint（接続先の URL） | ホストが 〈…〉 でも、受け付ける |
 | U-federation-connection-003 | parseFederationEndpoint（接続先の URL） | 不正な URL（〈…〉）は、undefined |
 | U-federation-connection-004 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 既定のテナント名は smart_farm_monitoring |
 | U-federation-connection-005 | FederationSettingsSchema（テナント名・context の URL・有効／無効） | 正しい設定を受け付ける |
@@ -314,6 +331,27 @@ UC-02（診断結果と根拠のメトリクスの確認。判断基準の表示
 | U-help-dictionary-010 | 入力項目の説明（findItemHelp） | D-26 の合計の項目（自動取り込みの 5 項目）は、値の意味（今日これまでの累計）と、自動取り込みの値がある期間の扱いを説明する |
 | U-help-dictionary-011 | 入力項目の説明（findItemHelp） | 満足度の項目・未定義の項目には、説明がない |
 | U-help-dictionary-012 | カテゴリの説明（CATEGORY_HELP。data-dictionary.md 4 章） | すべてのカテゴリに、説明がある |
+
+## `tests/unit/shared/http-host.test.ts`
+
+### 概要
+
+http・https の接続先（ホスト・URL）の構文の検査の単体テスト。 ファイルサーバー・農業情報基盤の連携先・Web Push の宛先が、同じ判定を使う。内部のアドレスの拒否は、バックエンドの address-guard が担う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-http-host-001 | isValidHost（ホスト） | 〈…〉（〈…〉）は、有効 |
+| U-http-host-002 | isValidHost（ホスト） | 〈…〉（〈…〉）は、無効 |
+| U-http-host-003 | parseHttpUrl（http・https の URL） | プロトコル・ホスト（小文字）・ポート・パスに分ける |
+| U-http-host-004 | parseHttpUrl（http・https の URL） | ポート・パスなしも、受け付ける |
+| U-http-host-005 | parseHttpUrl（http・https の URL） | ホストが 〈…〉 でも、受け付ける |
+| U-http-host-006 | parseHttpUrl（http・https の URL） | 不正な URL（〈…〉）は、undefined |
+| U-http-host-007 | isPublicFqdn（公開の FQDN の形） | 〈…〉（〈…〉）は、公開の FQDN |
+| U-http-host-008 | isPublicFqdn（公開の FQDN の形） | 〈…〉（〈…〉）は、公開の FQDN ではない |
 
 ## `tests/unit/shared/ingestion-credentials-input.test.ts`
 
@@ -526,6 +564,21 @@ UC-07（取得できないデータを手動で入力・補完する）、UC-18�
 | U-observation-list-period-010 | checkListPeriod（期間の判定） | 案内の文言に、31 日を含む |
 | U-observation-list-period-011 | checkListPeriod（期間の判定） | 開始が終了より後なら、REVERSED（上限の判定より先）。不正な日時は、INVALID |
 
+## `tests/unit/shared/push-endpoint.test.ts`
+
+### 概要
+
+Web Push の購読の宛先（PushEndpointSchema）の単体テスト。 宛先は https のみで、ホストは公開の FQDN の形に限る（接続時の防御はないため、構文の検査が防御）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-push-endpoint-001 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、受け付ける |
+| U-push-endpoint-002 | PushEndpointSchema（Web Push の購読の宛先） | 〈…〉（〈…〉）は、拒否する |
+
 ## `tests/unit/shared/shared.test.ts`
 
 ### 対象のコード
@@ -734,3 +787,28 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 | U-stress-observed-at-002 | createObservedAtSource | 基準の時刻の、開始の分数 + 1 分前から、呼ぶたびに、1分ずつ遡る |
 | U-stress-observed-at-003 | createObservedAtSource | 呼び出しの間に、ちょうど1分経っても、前の呼び出しと同じ日時にならない（現在の時刻を読み直さない） |
 | U-stress-observed-at-004 | createObservedAtSource | 利用者ごとに開始を 30 分離せば、2ラウンドで、利用者の間でも重複しない |
+
+## `tests/unit/shared/tolerant-response-enum.test.ts`
+
+### 概要
+
+応答の列挙値の、未知の値への耐性（版ずれ）の単体テスト（`src/shared/schemas/common.ts` の `tolerantEnum`・各応答のスキーマ）。応答専用のスキーマだけが、画面の知らない値を UNKNOWN として読む。保存する記録・要求のスキーマは、閉じた列挙のまま。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-tolerant-response-enum-001 | tolerantEnum | 既知の値は、そのまま読む。UNKNOWN も受け入れる |
+| U-tolerant-response-enum-002 | tolerantEnum | 〈未知の文字列・数値・null・未指定〉は、UNKNOWN として読む |
+| U-tolerant-response-enum-003 | tolerantEnum | nullable と組み合わせると、null は null のまま、未知の値は UNKNOWN |
+| U-tolerant-response-enum-004 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 取り込みのログ: 結果と、ハウスごとの内訳の結果が未知でも、解析でき、UNKNOWN になる。既知の値は保つ |
+| U-tolerant-response-enum-005 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | ハウス別の取り込みの記録: 結果が未知でも、解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-006 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 設備ごとの最終の結果: 未知でも解析でき、UNKNOWN になる。null は null |
+| U-tolerant-response-enum-007 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 即時取得の結果: 未知でも解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-008 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 連携のログ: 結果が未知でも、解析でき、UNKNOWN になる。連携キューの未知の状態の件数は、集計に含めない |
+| U-tolerant-response-enum-009 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | ハウス別の連携の記録: 結果が未知でも、解析でき、UNKNOWN になる |
+| U-tolerant-response-enum-010 | 取り込み・連携の応答の結果（未知の値は UNKNOWN） | 保存する記録のスキーマは、閉じた列挙のまま（未知の結果・状態を拒否する） |
+| U-tolerant-response-enum-011 | 収穫の情報の、見込みを出せない理由（未知の値は UNKNOWN） | 未知の理由でも、解析でき、UNKNOWN になる。既知の理由・null は保つ |
+| U-tolerant-response-enum-012 | 手動入力の保存後の観点のステータス（未知の値は UNKNOWN） | ステータス・現在・期間の評価が未知でも、解析でき、UNKNOWN になる。null・既知の値は保つ |

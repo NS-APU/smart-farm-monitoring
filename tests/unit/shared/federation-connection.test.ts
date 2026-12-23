@@ -31,6 +31,15 @@ describe('parseFederationEndpoint（接続先の URL）', () => {
   });
 
   it.each([
+    ['IPv4', 'http://192.0.2.10:1026/v1', '192.0.2.10'],
+    ['IPv6', 'http://[2001:db8::1]/v1', '[2001:db8::1]'],
+    ['短い名前', 'http://platform/v1', 'platform'],
+    ['大文字（小文字にする）', 'https://Platform.Example.Test/v1', 'platform.example.test'],
+  ])('ホストが %s でも、受け付ける', (_name, value, host) => {
+    expect(parseFederationEndpoint(value)?.host).toBe(host);
+  });
+
+  it.each([
     ['空', ''],
     ['スキームがない', 'platform.example.test/v1'],
     ['http・https 以外', 'ftp://platform.example.test/v1'],
@@ -40,6 +49,11 @@ describe('parseFederationEndpoint（接続先の URL）', () => {
     ['ホストがない', 'https:///v1'],
     ['空白を含む', 'https://platform.example.test/v 1'],
     ['長すぎる', `https://platform.example.test/${'a'.repeat(2100)}`],
+    ['ホストの空のラベル', 'https://a..b/'],
+    ['ホストの先頭がハイフン', 'https://-a.example/'],
+    ['ホストが 256 以上を含む IPv4', 'https://256.1.1.1/'],
+    ['ホストが 10 進の整数の IP', 'https://2130706433/'],
+    ['ホストが IPv6 でない角括弧', 'https://[abc]/'],
   ])('不正な URL（%s）は、undefined', (_name, value) => {
     expect(parseFederationEndpoint(value)).toBeUndefined();
   });

@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / RQ-007, RQ-018 / FR-1.8、FR-8.3 / NFR-6.4
-- 関連する単体・結合テスト: `tests/unit/frontend/ingestion-page.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/frontend/ingestion-page.test.tsx`、`tests/integration/management-ingestion-settings.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 

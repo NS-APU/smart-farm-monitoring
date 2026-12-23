@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-012, RQ-013 / FR-7.1〜FR-7.3、FR-7.7、FR-4.1.5
-- 関連する単体・結合テスト: `tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/grading.test.ts`、`tests/unit/backend/domain/measures.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/integration/evaluation-notification.test.ts`、`tests/integration/management-api.test.ts`
+- 関連する単体・結合テスト: `tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/grading.test.ts`、`tests/unit/backend/domain/measures.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/integration/evaluation-notification.test.ts`、`tests/integration/management-manual-entry-create.test.ts`
 
 ## 対応するテストファイル
 

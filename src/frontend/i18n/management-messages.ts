@@ -724,7 +724,7 @@ export const MANAGEMENT_MESSAGES = {
     reloaded: (time: string) => `最新の状況を読み込みました（時刻 ${time}）。`,
     reloadFailed: '最新の状況を読み込めませんでした。しばらくしてから、もう一度お試しください。',
     sourceTabs: '取り込み元',
-    runResultLabels: { SUCCESS: '成功', PARTIAL: '一部成功', FAILURE: '失敗' },
+    runResultLabels: { SUCCESS: '成功', PARTIAL: '一部成功', FAILURE: '失敗', UNKNOWN: '不明' },
     runSummary: (files: number, records: number, rejected: number, deletedEquipment = 0) =>
       `ファイル ${String(files)} 件、取り込み ${String(records)} 件、読み取れなかった記録 ${String(rejected)} 件${
         deletedEquipment > 0 ? `、削除済みの設備の記録 ${String(deletedEquipment)} 件` : ''
@@ -866,7 +866,13 @@ export const MANAGEMENT_MESSAGES = {
       EXPIRED:
         '破棄の期限（既定 30 日）を過ぎても送れず、破棄した項目です。以後は送りません。連携のログと通知に残ります。',
     },
-    federationResultLabels: { SENT: '送信済み', FAILED: '失敗', HELD: '保留', EXPIRED: '期限切れ' },
+    federationResultLabels: {
+      SENT: '送信済み',
+      FAILED: '失敗',
+      HELD: '保留',
+      EXPIRED: '期限切れ',
+      UNKNOWN: '不明',
+    },
     federationOccurred: '日時',
     federationResult: '結果',
     federationCount: '件数',
@@ -881,7 +887,7 @@ export const MANAGEMENT_MESSAGES = {
       federationLead:
         '連携の結果（送信済み・失敗・保留・期限切れ）と、ハウスごとの項目数です。保留・失敗は、自動でやり直します。',
       facility: 'ハウス',
-      resultLabels: { SUCCESS: '成功', FAILURE: '失敗' },
+      resultLabels: { SUCCESS: '成功', FAILURE: '失敗', UNKNOWN: '不明' },
       ingestionEmpty: '閲覧できるハウスの取り込みの記録はありません。',
       federationEmpty: '閲覧できるハウスの連携の記録はありません。',
     },

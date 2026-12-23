@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
+import { FUTURE_TOLERANCE_MINUTES } from '@smart-farm/shared/constants/limits';
 import { CriterionSchema } from '@smart-farm/shared/schemas/criteria';
 import {
   getDefaultCriteria,
@@ -414,5 +415,36 @@ describe('取り込んだ値の品質の判定', () => {
 
   it('観測値のテスト用の生成関数は、カタログにない項目を拒否する', () => {
     expect(() => observation({ itemKey: 'notInCatalog', value: 1 })).toThrow('カタログにない項目');
+  });
+
+  it('計測日時が不正（日時として読めない）なら、有効な値でも不正にする', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('humidityPercent', 50, invalidDate)).toEqual({
+      quality: 'INVALID',
+      reason: '計測日時が不正です',
+    });
+  });
+
+  it('計測日時が不正なら、値がなくても、欠損ではなく不正にする', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('humidityPercent', null, invalidDate)).toEqual({
+      quality: 'INVALID',
+      reason: '計測日時が不正です',
+    });
+  });
+
+  it('カタログにない項目は、計測日時が不正でも、項目の理由を返す（判定の優先順位）', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('unknownItem', 1, invalidDate)).toMatchObject({
+      quality: 'INVALID',
+      reason: expect.stringContaining('未定義の項目です'),
+    });
+  });
+
+  it('未来の許容の既定は、取り込みと手動入力で同じ値（定義は 1 か所）', () => {
+    expect(DEFAULT_FUTURE_TOLERANCE_MINUTES).toBe(FUTURE_TOLERANCE_MINUTES);
   });
 });

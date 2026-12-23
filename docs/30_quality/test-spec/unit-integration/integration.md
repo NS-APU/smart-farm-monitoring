@@ -2011,33 +2011,28 @@ Lambda のハンドラを、本番の設定（APP_MODE=production・DynamoDB・C
 | --- | --- | --- |
 | I-log-retention-001 | ログ類の保存期間（組み立て） | 取り込みログ・連携ログは、90 日が過ぎると、API の一覧に出ない |
 
-## `tests/integration/management-api.test.ts`
+## `tests/integration/management-manual-entry-create.test.ts`
 
 ### 対象のコード
 
 - `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
-- `src/backend/application/manual-entry/manual-entry-service.ts`（手動入力の登録・修正・削除・一覧）
-- `src/backend/application/audit/audit-service.ts`（変更履歴）
-- `src/backend/application/equipment/equipment-service.ts`（設備管理）、`status-code-service.ts`（ステータスコード管理）
-- `src/backend/application/evaluation/criteria-admin-service.ts`・`criteria-service.ts`（判断基準の編集・既定値へ戻す）、`evaluation-service.ts`（評価の再計算）
-- `src/backend/application/auth/user-service.ts`・`auth-service.ts`（ユーザー管理）
-- `src/backend/application/ingestion/ingestion-service.ts`・`ingestion-settings.ts`・`ingestion-admin-service.ts`（取り込み設定・接続テスト・即時取得・ログ）、`src/backend/application/federation/federation-service.ts`（連携キューと連携ログ）
-- `src/backend/application/notification/push-subscription-service.ts`・`notification-service.ts`（Web Push の購読と通知の配信）
-- 補助: `tests/support/test-context.ts`、`tests/support/builders.ts`、`tests/fixtures/file-server/`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+- `src/backend/application/manual-entry/manual-entry-service.ts`（手動入力の登録）
+- `src/backend/application/evaluation/evaluation-service.ts`（評価の再計算）、`src/backend/application/notification/notification-service.ts`（通知）、`src/backend/application/federation/federation-service.ts`（連携キュー）
+- 補助: `tests/support/test-context.ts`、`tests/support/builders.ts`、`tests/support/send.ts`、`tests/support/manual-entry-fixtures.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
 
 ### 概要
 
-- 手動入力・変更履歴・設備・ステータスコード・判断基準・ユーザー・取り込み設定と状況・Web Push の購読の API を、Hono アプリに `app.request` で直接リクエストして検証する結合テスト（153 件）。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 手動入力の登録（`POST /manual-entries`。ステータスコード〔文字列の項目〕の手動入力を含む）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
 - 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
-- リクエストは `send(context, メソッド, パス, 本文, トークン)`。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
 - `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
-- `entryBody` の既定: equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=2026-10-09T02:00:00.000Z、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}。`createEntry` は、`POST /manual-entries` が 201 であることと、応答を `ManualEntrySaveResponseSchema` で解釈できることを確認して返す。
+- `entryBody` の既定（`tests/support/manual-entry-fixtures.ts`）: equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=2026-10-09T02:00:00.000Z、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}。`createEntry` は、`POST /manual-entries` が 201 であることと、応答を `ManualEntrySaveResponseSchema` で解釈できることを確認して返す。
 - 「評価が失敗しても、…の保存は成功する」系のテストは、`context.container.evaluationService.evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。
 - 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
 
 ### 関連する UC
 
-UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002）、UC-18（入力済みデータの管理・変更履歴）、UC-12（設備管理）、UC-17（ステータスコード管理）、UC-19（判断基準の編集）、UC-14（ユーザー管理）、UC-15・UC-16（取り込み・ログ）、UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと describe 名。
+UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-manual-entry-create-002）。根拠: ファイル先頭のコメントと describe 名。
 
 ### テスト詳細
 
@@ -2045,34 +2040,73 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID                   | テスト名                                                                           | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-001 | 正しい入力を保存し、入力者・取得元（手動入力）・評価後の関連観点のステータスを返す | 前提: `withEquipment`。操作: `POST /manual-entries`（既定の入力 + note「現場で確認した」）。期待結果: 201。応答の entry が equipmentId=ROBOT-T1・category=OPERABILITY・enteredBy=test-user・note=現場で確認した・isDeleted=false。ROBOT-T1 の観測値（`findForEvaluation`、2026-10-01 から TEST_NOW）が 3 件で、すべて source=MANUAL・manualEntryId=応答の entryId・enteredBy=test-user。viewpointStatuses に viewpointId=operability が含まれ、それが name=操作性・status=NORMAL。 |
-| I-management-api-002 | 注意・異常になる値を保存すると、通知を作成し、ステータスに反映する（UC-10）        | 前提: `withEquipment`。操作: 入力 items={operationStepCount:12, operationMinutes:35, operationErrorCount:2} を `POST /manual-entries` し、`GET /notifications`。期待結果: 応答の operability の status=ERROR。通知の一覧に、viewpointId=operability の通知があり、kind=STATUS_CHANGE・status=ERROR・readState=UNREAD。                                                                                                                                                             |
-| I-management-api-003 | ハウスへの入力（満足度）は、ハウスの観点のステータスを返す                         | 前提: `withEquipment`。操作: equipmentId=HOUSE-T1・category=SATISFACTION・items={'satisfaction.harvestAccuracy': 5} を `POST /manual-entries`。期待結果: 201。応答の viewpointStatuses の viewpointId が ['dataUtilization', 'satisfaction'] と一致。                                                                                                                                                                                                                              |
+| I-management-manual-entry-create-001 | 正しい入力を保存し、入力者・取得元（手動入力）・評価後の関連観点のステータスを返す | 前提: `withEquipment`。操作: `POST /manual-entries`（既定の入力 + note「現場で確認した」）。期待結果: 201。応答の entry が equipmentId=ROBOT-T1・category=OPERABILITY・enteredBy=test-user・note=現場で確認した・isDeleted=false。ROBOT-T1 の観測値（`findForEvaluation`、2026-10-01 から TEST_NOW）が 3 件で、すべて source=MANUAL・manualEntryId=応答の entryId・enteredBy=test-user。viewpointStatuses に viewpointId=operability が含まれ、それが name=操作性・status=NORMAL。 |
+| I-management-manual-entry-create-002 | 注意・異常になる値を保存すると、通知を作成し、ステータスに反映する（UC-10）        | 前提: `withEquipment`。操作: 入力 items={operationStepCount:12, operationMinutes:35, operationErrorCount:2} を `POST /manual-entries` し、`GET /notifications`。期待結果: 応答の operability の status=ERROR。通知の一覧に、viewpointId=operability の通知があり、kind=STATUS_CHANGE・status=ERROR・readState=UNREAD。                                                                                                                                                             |
+| I-management-manual-entry-create-003 | ハウスへの入力（満足度）は、ハウスの観点のステータスを返す                         | 前提: `withEquipment`。操作: equipmentId=HOUSE-T1・category=SATISFACTION・items={'satisfaction.harvestAccuracy': 5} を `POST /manual-entries`。期待結果: 201。応答の viewpointStatuses の viewpointId が ['dataUtilization', 'satisfaction'] と一致。                                                                                                                                                                                                                              |
 
 以下の 10 件は、既定の入力の一部を差し替えて `POST /manual-entries` する（it.each）。各ケースの期待は、すべて、ステータスコード 400、`error.code` が VALIDATION_ERROR、`error.fields` の name に「期待する項目名」を含む。
 
 | ID                   | テスト名                                                                           | 値（ケース）                                                    | 期待結果                                                    |
 | -------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------- |
-| I-management-api-004 | 不正な入力（計測日時が未入力（形式が不正））は、項目ごとのエラーで拒否する         | observedAt='not-a-date'                                         | 400・VALIDATION_ERROR・fields に `observedAt`               |
-| I-management-api-005 | 不正な入力（未来の計測日時（許容の 5 分を超える））は、項目ごとのエラーで拒否する  | observedAt='2026-10-09T03:06:00.000Z'（現在 03:00 + 6 分）      | 400・VALIDATION_ERROR・fields に `observedAt`               |
-| I-management-api-006 | 不正な入力（カテゴリが存在しない）は、項目ごとのエラーで拒否する                   | category='UNKNOWN'                                              | 400・VALIDATION_ERROR・fields に `category`                 |
-| I-management-api-007 | 不正な入力（自動取り込みのみのカテゴリ（稼働情報））は、項目ごとのエラーで拒否する | category='OPERATION'                                            | 400・VALIDATION_ERROR・fields に `category`                 |
-| I-management-api-008 | 不正な入力（項目が空）は、項目ごとのエラーで拒否する                               | items={}                                                        | 400・VALIDATION_ERROR・fields に `items`                    |
-| I-management-api-009 | 不正な入力（カテゴリに属さない項目）は、項目ごとのエラーで拒否する                 | items={temperatureCelsius: 20}（カテゴリは OPERABILITY のまま） | 400・VALIDATION_ERROR・fields に `items.temperatureCelsius` |
-| I-management-api-010 | 不正な入力（整数でない値（操作ステップ数 1.5））は、項目ごとのエラーで拒否する     | items={operationStepCount: 1.5}                                 | 400・VALIDATION_ERROR・fields に `items.operationStepCount` |
-| I-management-api-011 | 不正な入力（範囲外の値（操作時間 -1））は、項目ごとのエラーで拒否する              | items={operationMinutes: -1}                                    | 400・VALIDATION_ERROR・fields に `items.operationMinutes`   |
-| I-management-api-012 | 不正な入力（数値でない値）は、項目ごとのエラーで拒否する                           | items={operationMinutes: '5'}（文字列）                         | 400・VALIDATION_ERROR・fields に `items.operationMinutes`   |
-| I-management-api-013 | 不正な入力（備考が長すぎる）は、項目ごとのエラーで拒否する                         | note='あ' × 2001 文字                                           | 400・VALIDATION_ERROR・fields に `note`                     |
+| I-management-manual-entry-create-004 | 不正な入力（計測日時が未入力（形式が不正））は、項目ごとのエラーで拒否する         | observedAt='not-a-date'                                         | 400・VALIDATION_ERROR・fields に `observedAt`               |
+| I-management-manual-entry-create-005 | 不正な入力（未来の計測日時（許容の 5 分を超える））は、項目ごとのエラーで拒否する  | observedAt='2026-10-09T03:06:00.000Z'（現在 03:00 + 6 分）      | 400・VALIDATION_ERROR・fields に `observedAt`               |
+| I-management-manual-entry-create-006 | 不正な入力（カテゴリが存在しない）は、項目ごとのエラーで拒否する                   | category='UNKNOWN'                                              | 400・VALIDATION_ERROR・fields に `category`                 |
+| I-management-manual-entry-create-007 | 不正な入力（自動取り込みのみのカテゴリ（稼働情報））は、項目ごとのエラーで拒否する | category='OPERATION'                                            | 400・VALIDATION_ERROR・fields に `category`                 |
+| I-management-manual-entry-create-008 | 不正な入力（項目が空）は、項目ごとのエラーで拒否する                               | items={}                                                        | 400・VALIDATION_ERROR・fields に `items`                    |
+| I-management-manual-entry-create-009 | 不正な入力（カテゴリに属さない項目）は、項目ごとのエラーで拒否する                 | items={temperatureCelsius: 20}（カテゴリは OPERABILITY のまま） | 400・VALIDATION_ERROR・fields に `items.temperatureCelsius` |
+| I-management-manual-entry-create-010 | 不正な入力（整数でない値（操作ステップ数 1.5））は、項目ごとのエラーで拒否する     | items={operationStepCount: 1.5}                                 | 400・VALIDATION_ERROR・fields に `items.operationStepCount` |
+| I-management-manual-entry-create-011 | 不正な入力（範囲外の値（操作時間 -1））は、項目ごとのエラーで拒否する              | items={operationMinutes: -1}                                    | 400・VALIDATION_ERROR・fields に `items.operationMinutes`   |
+| I-management-manual-entry-create-012 | 不正な入力（数値でない値）は、項目ごとのエラーで拒否する                           | items={operationMinutes: '5'}（文字列）                         | 400・VALIDATION_ERROR・fields に `items.operationMinutes`   |
+| I-management-manual-entry-create-013 | 不正な入力（備考が長すぎる）は、項目ごとのエラーで拒否する                         | note='あ' × 2001 文字                                           | 400・VALIDATION_ERROR・fields に `note`                     |
 
 | ID                   | テスト名                                                                                 | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-014 | 計測日時の境界値: 計測日時ちょうど現在 + 5分（許容の境界）                               | 値: observedAt='2026-10-09T03:05:00.000Z'（固定の現在 03:00 + 5 分ちょうど）。操作: 既定の入力で `POST /manual-entries`。期待結果: 201（有効。境界の値）。                                                                                                                                                                                                                                                                                 |
-| I-management-api-015 | 計測日時の境界値: 現在の時刻                                                             | 値: observedAt='2026-10-09T03:00:00.000Z'（現在の時刻）。操作: 同上。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                       |
-| I-management-api-016 | 満足度は 1〜5 の整数（境界値: 0 は不正、1 と 5 は正常、6 は不正）                        | 前提: HOUSE-T1・SATISFACTION・計測日時 02:00・項目 'satisfaction.harvestSpeed'。操作: 値を、0、6、1、5 の順に `POST /manual-entries`。期待結果: 0 は 400、6 は 400、1 は 201。5 は 409（同じ設備・項目・計測日時の 2 回目で、競合。コードのコメントにもある）。                                                                                                                                                                            |
-| I-management-api-017 | 存在しない設備・削除済みの設備は 404                                                     | 前提: `withEquipment`。`DELETE /equipment/SENSOR-T1` で、センサーを削除済みにする。操作: equipmentId='NOPE-1' の入力を `POST /manual-entries`。削除済みの SENSOR-T1 に、category=ENVIRONMENT・items={temperatureCelsius: 20} を `POST /manual-entries`。期待結果: どちらも 404。                                                                                                                                                         |
-| I-management-api-018 | 本文が JSON でない・必須項目がない場合は 400                                             | 前提: `withEquipment`。操作: 本文 {category: 'OPERABILITY'}（equipmentId などがない）を `POST /manual-entries`。期待結果: 400。fields の name に `equipmentId` を含む。（本文が JSON でない場合の確認は、コードにはない）                                                                                                                                                                              |
-| I-management-api-019 | 保存・修正・削除のたびに、人手入力データ（生データ）を、農業情報基盤への連携キューに積む | 前提: `withEquipment`。操作: 入力を `POST` → `PUT /manual-entries/{entryId}`（items={operationMinutes: 9}）→ `DELETE /manual-entries/{entryId}`。連携キューから、2027-01-01 時点の期限の項目のうち、targetRef が `manual-entry#` で始まるものを集める。期待結果: 登録直後は 1 件で、その payload の observations が 3 件・すべて isDeleted=false。削除後は 3 件（登録・修正・削除）で、3 件目の observations は、すべて isDeleted=true。 |
-| I-management-api-020 | 評価が失敗しても、入力の保存は成功する                                                   | 前提: `evaluateAll` が reject する。操作: `POST /manual-entries`（既定の入力）。期待結果: 201。応答の viewpointStatuses が空配列。                                                                                                                                                                                                                                                                                                         |
+| I-management-manual-entry-create-014 | 計測日時の境界値: 計測日時ちょうど現在 + 5分（許容の境界）                               | 値: observedAt='2026-10-09T03:05:00.000Z'（固定の現在 03:00 + 5 分ちょうど）。操作: 既定の入力で `POST /manual-entries`。期待結果: 201（有効。境界の値）。                                                                                                                                                                                                                                                                                 |
+| I-management-manual-entry-create-015 | 計測日時の境界値: 現在の時刻                                                             | 値: observedAt='2026-10-09T03:00:00.000Z'（現在の時刻）。操作: 同上。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                       |
+| I-management-manual-entry-create-016 | 満足度は 1〜5 の整数（境界値: 0 は不正、1 と 5 は正常、6 は不正）                        | 前提: HOUSE-T1・SATISFACTION・計測日時 02:00・項目 'satisfaction.harvestSpeed'。操作: 値を、0、6、1、5 の順に `POST /manual-entries`。期待結果: 0 は 400、6 は 400、1 は 201。5 は 409（同じ設備・項目・計測日時の 2 回目で、競合。コードのコメントにもある）。                                                                                                                                                                            |
+| I-management-manual-entry-create-017 | 存在しない設備・削除済みの設備は 404                                                     | 前提: `withEquipment`。`DELETE /equipment/SENSOR-T1` で、センサーを削除済みにする。操作: equipmentId='NOPE-1' の入力を `POST /manual-entries`。削除済みの SENSOR-T1 に、category=ENVIRONMENT・items={temperatureCelsius: 20} を `POST /manual-entries`。期待結果: どちらも 404。                                                                                                                                                         |
+| I-management-manual-entry-create-018 | 本文が JSON でない・必須項目がない場合は 400                                             | 前提: `withEquipment`。操作: 本文 {category: 'OPERABILITY'}（equipmentId などがない）を `POST /manual-entries`。期待結果: 400。fields の name に `equipmentId` を含む。（本文が JSON でない場合の確認は、コードにはない）                                                                                                                                                                              |
+| I-management-manual-entry-create-019 | 保存・修正・削除のたびに、人手入力データ（生データ）を、農業情報基盤への連携キューに積む | 前提: `withEquipment`。操作: 入力を `POST` → `PUT /manual-entries/{entryId}`（items={operationMinutes: 9}）→ `DELETE /manual-entries/{entryId}`。連携キューから、2027-01-01 時点の期限の項目のうち、targetRef が `manual-entry#` で始まるものを集める。期待結果: 登録直後は 1 件で、その payload の observations が 3 件・すべて isDeleted=false。削除後は 3 件（登録・修正・削除）で、3 件目の observations は、すべて isDeleted=true。 |
+| I-management-manual-entry-create-020 | 評価が失敗しても、入力の保存は成功する                                                   | 前提: `evaluateAll` が reject する。操作: `POST /manual-entries`（既定の入力）。期待結果: 201。応答の viewpointStatuses が空配列。                                                                                                                                                                                                                                                                                                         |
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-management-manual-entry-create-021 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 満足度の保存後に返す、関連観点のステータスは、満足度の既定の期間（30 日）で評価した値 |
+| I-management-manual-entry-create-022 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（1800 秒）も保存できる |
+| I-management-manual-entry-create-023 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 登録済みのコードを、手動で入力して保存できる。観測値は、文字列の値の手動入力として保持する |
+| I-management-manual-entry-create-024 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 登録のないコードは、項目のエラーで拒否する（何も保存しない） |
+| I-management-manual-entry-create-025 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 削除済みのコードは、入力できない（新規・修正とも）。数値・空の文字列も、拒否する |
+| I-management-manual-entry-create-026 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 修正で、別の登録済みのコードに変えられる。一覧・キーワード検索は、コードの文字列で引ける |
+| I-management-manual-entry-create-027 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 手動入力のコードは、評価に使われる（異常のコードを入力すると、ステータスの観点が「異常」になる） |
+| I-management-manual-entry-create-028 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 満足度は、9観点が揃わないと保存できない（一部の観点だけの入力は 400。何も保存しない） |
+
+## `tests/integration/management-manual-entry-manage.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/manual-entry/manual-entry-service.ts`（手動入力の修正・削除・一覧）
+- `src/backend/application/audit/audit-service.ts`（変更履歴）
+- 補助: `tests/support/test-context.ts`、`tests/support/builders.ts`、`tests/support/send.ts`、`tests/support/manual-entry-fixtures.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- 入力済みデータの管理（`GET`・`PUT`・`DELETE /manual-entries`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- `entryBody` の既定（`tests/support/manual-entry-fixtures.ts`）: equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=2026-10-09T02:00:00.000Z、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}。`createEntry` は、`POST /manual-entries` が 201 であることと、応答を `ManualEntrySaveResponseSchema` で解釈できることを確認して返す。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-18（入力済みデータの管理）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
 
 #### 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs）
 
@@ -2080,44 +2114,76 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID                   | テスト名                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                |
 | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-021 | 一覧は、計測日時の新しい順（既定）で返し、論理削除したものは含めない | 前提: 3 件登録し、second（FAILURE）を `DELETE`。操作: `GET /manual-entries`。期待結果: items のカテゴリが ['SATISFACTION', 'OPERABILITY']、nextCursor が null。 |
+| I-management-manual-entry-manage-001 | 一覧は、計測日時の新しい順（既定）で返し、論理削除したものは含めない | 前提: 3 件登録し、second（FAILURE）を `DELETE`。操作: `GET /manual-entries`。期待結果: items のカテゴリが ['SATISFACTION', 'OPERABILITY']、nextCursor が null。 |
 
 絞り込み（it.each。3 件登録済みの状態で `GET /manual-entries` + クエリ。期待結果は、items のカテゴリの並び（新しい順）が、表の値と一致）:
 
 | ID                   | テスト名                                                 | 値（クエリ）                                                                                                    | 期待結果（カテゴリの並び）                               |
 | -------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| I-management-api-022 | 絞り込み: カテゴリ                                       | `?category=FAILURE`                                                                                             | ['FAILURE']                                              |
-| I-management-api-023 | 絞り込み: 設備                                           | `?equipmentId=HOUSE-T1`                                                                                         | ['SATISFACTION']                                         |
-| I-management-api-024 | 絞り込み: 期間（開始）                                   | `?from=2026-10-09T02:00:00.000Z`                                                                                | ['SATISFACTION', 'FAILURE']                              |
-| I-management-api-025 | 絞り込み: 期間（終了）                                   | `?to=2026-10-09T01:30:00.000Z`                                                                                  | ['OPERABILITY']                                          |
-| I-management-api-026 | 絞り込み: 期間（開始と終了。両端を含む）                 | `?from=2026-10-09T01:00:00.000Z&to=2026-10-09T02:00:00.000Z`（境界の値が、ちょうど first と second の計測日時） | ['FAILURE', 'OPERABILITY']                               |
-| I-management-api-027 | 絞り込み: キーワード（備考）                             | `?q=朝の`                                                                                                       | ['OPERABILITY']                                          |
-| I-management-api-028 | 絞り込み: キーワード（項目名）                           | `?q=復旧に要`                                                                                                   | ['FAILURE']                                              |
-| I-management-api-029 | 絞り込み: キーワード（値と単位）                         | `?q=90分`                                                                                                       | ['FAILURE']                                              |
-| I-management-api-030 | 絞り込み: キーワード（入力者。大文字小文字を区別しない） | `?q=TEST-USER`（入力者は test-user）                                                                            | ['SATISFACTION', 'FAILURE', 'OPERABILITY']（3 件すべて） |
-| I-management-api-031 | 絞り込み: キーワード（設備名）                           | `?q=テストハウス`                                                                                               | ['SATISFACTION']                                         |
-| I-management-api-032 | 絞り込み: キーワード（カテゴリ名）                       | `?q=故障情報`                                                                                                   | ['FAILURE']                                              |
-| I-management-api-033 | 絞り込み: 該当なし                                       | `?q=zzzz`                                                                                                       | []（空）                                                 |
+| I-management-manual-entry-manage-002 | 絞り込み: カテゴリ                                       | `?category=FAILURE`                                                                                             | ['FAILURE']                                              |
+| I-management-manual-entry-manage-003 | 絞り込み: 設備                                           | `?equipmentId=HOUSE-T1`                                                                                         | ['SATISFACTION']                                         |
+| I-management-manual-entry-manage-004 | 絞り込み: 期間（開始）                                   | `?from=2026-10-09T02:00:00.000Z`                                                                                | ['SATISFACTION', 'FAILURE']                              |
+| I-management-manual-entry-manage-005 | 絞り込み: 期間（終了）                                   | `?to=2026-10-09T01:30:00.000Z`                                                                                  | ['OPERABILITY']                                          |
+| I-management-manual-entry-manage-006 | 絞り込み: 期間（開始と終了。両端を含む）                 | `?from=2026-10-09T01:00:00.000Z&to=2026-10-09T02:00:00.000Z`（境界の値が、ちょうど first と second の計測日時） | ['FAILURE', 'OPERABILITY']                               |
+| I-management-manual-entry-manage-007 | 絞り込み: キーワード（備考）                             | `?q=朝の`                                                                                                       | ['OPERABILITY']                                          |
+| I-management-manual-entry-manage-008 | 絞り込み: キーワード（項目名）                           | `?q=復旧に要`                                                                                                   | ['FAILURE']                                              |
+| I-management-manual-entry-manage-009 | 絞り込み: キーワード（値と単位）                         | `?q=90分`                                                                                                       | ['FAILURE']                                              |
+| I-management-manual-entry-manage-010 | 絞り込み: キーワード（入力者。大文字小文字を区別しない） | `?q=TEST-USER`（入力者は test-user）                                                                            | ['SATISFACTION', 'FAILURE', 'OPERABILITY']（3 件すべて） |
+| I-management-manual-entry-manage-011 | 絞り込み: キーワード（設備名）                           | `?q=テストハウス`                                                                                               | ['SATISFACTION']                                         |
+| I-management-manual-entry-manage-012 | 絞り込み: キーワード（カテゴリ名）                       | `?q=故障情報`                                                                                                   | ['FAILURE']                                              |
+| I-management-manual-entry-manage-013 | 絞り込み: 該当なし                                       | `?q=zzzz`                                                                                                       | []（空）                                                 |
 
 並べ替え（it.each。3 件登録済みの状態。期待結果は、items のカテゴリの並び）:
 
 | ID                   | テスト名                                                 | 値（クエリ）                                                | 期待結果（カテゴリの並び）                                       |
 | -------------------- | -------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
-| I-management-api-034 | 並べ替え: 計測日時の昇順                                 | `?sort=observedAt&direction=asc`                            | ['OPERABILITY', 'FAILURE', 'SATISFACTION']                       |
-| I-management-api-035 | 並べ替え: カテゴリの昇順                                 | `?sort=category&direction=asc`                              | ['FAILURE', 'OPERABILITY', 'SATISFACTION']                       |
-| I-management-api-036 | 並べ替え: カテゴリの降順                                 | `?sort=category&direction=desc`                             | ['SATISFACTION', 'OPERABILITY', 'FAILURE']                       |
-| I-management-api-037 | 並べ替え: 入力者の昇順（同じ入力者は計測日時の新しい順） | `?sort=enteredBy&direction=asc`（入力者はすべて test-user） | ['SATISFACTION', 'FAILURE', 'OPERABILITY']（計測日時の新しい順） |
+| I-management-manual-entry-manage-014 | 並べ替え: 計測日時の昇順                                 | `?sort=observedAt&direction=asc`                            | ['OPERABILITY', 'FAILURE', 'SATISFACTION']                       |
+| I-management-manual-entry-manage-015 | 並べ替え: カテゴリの昇順                                 | `?sort=category&direction=asc`                              | ['FAILURE', 'OPERABILITY', 'SATISFACTION']                       |
+| I-management-manual-entry-manage-016 | 並べ替え: カテゴリの降順                                 | `?sort=category&direction=desc`                             | ['SATISFACTION', 'OPERABILITY', 'FAILURE']                       |
+| I-management-manual-entry-manage-017 | 並べ替え: 入力者の昇順（同じ入力者は計測日時の新しい順） | `?sort=enteredBy&direction=asc`（入力者はすべて test-user） | ['SATISFACTION', 'FAILURE', 'OPERABILITY']（計測日時の新しい順） |
 
 | ID                   | テスト名                                                                              | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-038 | ページ分割: limit ごとに nextCursor を返し、最後のページは null。不正なカーソルは 400 | 前提: 3 件登録。操作: `GET /manual-entries?limit=2`、その nextCursor を付けて `?limit=2&cursor=...`、`?cursor=bad`。期待結果: 1 ページ目は 2 件で nextCursor が null でない。2 ページ目は 1 件で nextCursor が null。`cursor=bad` は 400。                                                                                                                                                                                                                                                                                                                                                                                                             |
-| I-management-api-039 | 修正すると、観測値も修正後の内容になり、評価を更新し、変更履歴に前後を残す            | 前提: ROBOT-T1・OPERABILITY・02:00・items={operationStepCount:12} を登録。操作: `PUT /manual-entries/{entryId}`（observedAt=01:30・items={operationMinutes:8}・note「訂正」）、`GET /audit-logs?operation=UPDATE`。期待結果: 200。entry が entryId 同じ・enteredBy=test-user・note=訂正・createdAt が登録時と同じ。ROBOT-T1 の観測値の itemKey が ['operationMinutes'] だけ（修正前の operationStepCount は残らない）。変更履歴の UPDATE が 1 件で、targetType=manual-entry・targetId=entryId・actor=test-user。before に items.operationStepCount=12、after に items.operationMinutes=8。（評価の更新の確認はない） |
-| I-management-api-040 | 同じ内容のまま修正しても、自分自身とは競合しない。他の入力と重なる修正は 409          | 前提: first（02:00・operationMinutes=5）と、別の入力（01:00・operationMinutes=7）を登録。操作: first を、同じ計測日時 02:00・operationMinutes=6 で `PUT`。first を、計測日時 01:00・operationMinutes=6 に `PUT`（別の入力と、設備・項目・計測日時が重なる）。期待結果: 前者は 200（自分自身とは競合しない）。後者は 409 で、fields の name に `items.operationMinutes` を含む。                                                                                                                                                                                                                                                                        |
-| I-management-api-041 | 修正の入力が不正なら 400。存在しない・削除済みの入力の修正・削除は 404                | 前提: 入力を 1 件登録し、`DELETE` で削除済みにする。操作: 削除済みの入力を、items={} （不正）で `PUT`。削除済みの入力を、正しい入力で `PUT`。削除済みの入力を再度 `DELETE`。`DELETE /manual-entries/none`。期待結果: 4 つとも 404（コードのコメント: 削除済みは、検証より先に、存在を確認する。つまり、不正な入力でも 400 ではなく 404）。                                                                                                                                                                                                                                                                                                             |
-| I-management-api-042 | 修正の入力が不正なら（存在する入力の場合）400、設備が存在しなければ 404               | 前提: 入力を 1 件登録（削除しない）。操作: items={operationMinutes: -5} で `PUT`。equipmentId='NOPE-1' で `PUT`。期待結果: 前者は 400、後者は 404。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| I-management-api-043 | 削除すると、観測値も集計から外れ、評価を更新し、変更履歴に削除前の内容を残す          | 前提: ROBOT-T1・OPERABILITY・items={operationStepCount:12, operationMinutes:35} を登録。操作: `DELETE /manual-entries/{entryId}`、`GET /audit-logs?operation=DELETE`、`GET /dashboard`。期待結果: 204。ROBOT-T1 の評価用の観測値が空配列。変更履歴の先頭の before に entryId があり、after は undefined。ダッシュボードの operability の status が UNKNOWN（評価の更新後、データなしになる）。                                                                                                                                                                                                                                                         |
+| I-management-manual-entry-manage-018 | ページ分割: limit ごとに nextCursor を返し、最後のページは null。不正なカーソルは 400 | 前提: 3 件登録。操作: `GET /manual-entries?limit=2`、その nextCursor を付けて `?limit=2&cursor=...`、`?cursor=bad`。期待結果: 1 ページ目は 2 件で nextCursor が null でない。2 ページ目は 1 件で nextCursor が null。`cursor=bad` は 400。                                                                                                                                                                                                                                                                                                                                                                                                             |
+| I-management-manual-entry-manage-019 | 修正すると、観測値も修正後の内容になり、評価を更新し、変更履歴に前後を残す            | 前提: ROBOT-T1・OPERABILITY・02:00・items={operationStepCount:12} を登録。操作: `PUT /manual-entries/{entryId}`（observedAt=01:30・items={operationMinutes:8}・note「訂正」）、`GET /audit-logs?operation=UPDATE`。期待結果: 200。entry が entryId 同じ・enteredBy=test-user・note=訂正・createdAt が登録時と同じ。ROBOT-T1 の観測値の itemKey が ['operationMinutes'] だけ（修正前の operationStepCount は残らない）。変更履歴の UPDATE が 1 件で、targetType=manual-entry・targetId=entryId・actor=test-user。before に items.operationStepCount=12、after に items.operationMinutes=8。（評価の更新の確認はない） |
+| I-management-manual-entry-manage-020 | 同じ内容のまま修正しても、自分自身とは競合しない。他の入力と重なる修正は 409          | 前提: first（02:00・operationMinutes=5）と、別の入力（01:00・operationMinutes=7）を登録。操作: first を、同じ計測日時 02:00・operationMinutes=6 で `PUT`。first を、計測日時 01:00・operationMinutes=6 に `PUT`（別の入力と、設備・項目・計測日時が重なる）。期待結果: 前者は 200（自分自身とは競合しない）。後者は 409 で、fields の name に `items.operationMinutes` を含む。                                                                                                                                                                                                                                                                        |
+| I-management-manual-entry-manage-021 | 修正の入力が不正なら 400。存在しない・削除済みの入力の修正・削除は 404                | 前提: 入力を 1 件登録し、`DELETE` で削除済みにする。操作: 削除済みの入力を、items={} （不正）で `PUT`。削除済みの入力を、正しい入力で `PUT`。削除済みの入力を再度 `DELETE`。`DELETE /manual-entries/none`。期待結果: 4 つとも 404（コードのコメント: 削除済みは、検証より先に、存在を確認する。つまり、不正な入力でも 400 ではなく 404）。                                                                                                                                                                                                                                                                                                             |
+| I-management-manual-entry-manage-022 | 修正の入力が不正なら（存在する入力の場合）400、設備が存在しなければ 404               | 前提: 入力を 1 件登録（削除しない）。操作: items={operationMinutes: -5} で `PUT`。equipmentId='NOPE-1' で `PUT`。期待結果: 前者は 400、後者は 404。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| I-management-manual-entry-manage-023 | 削除すると、観測値も集計から外れ、評価を更新し、変更履歴に削除前の内容を残す          | 前提: ROBOT-T1・OPERABILITY・items={operationStepCount:12, operationMinutes:35} を登録。操作: `DELETE /manual-entries/{entryId}`、`GET /audit-logs?operation=DELETE`、`GET /dashboard`。期待結果: 204。ROBOT-T1 の評価用の観測値が空配列。変更履歴の先頭の before に entryId があり、after は undefined。ダッシュボードの operability の status が UNKNOWN（評価の更新後、データなしになる）。                                                                                                                                                                                                                                                         |
 
-###### 変更履歴（GET /audit-logs）
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-management-manual-entry-manage-024 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） | 満足度の修正も、9観点が揃った状態を保つ（一部の観点だけにする修正は 400。元の入力は変わらない） |
+| I-management-manual-entry-manage-025 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） | 既存の、一部の観点だけの満足度の入力は、そのまま残る。修正するときは、9観点を揃える |
+
+## `tests/integration/management-audit-log.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/audit/audit-service.ts`（変更履歴）
+- `src/backend/application/manual-entry/manual-entry-service.ts`（変更履歴を残す元の操作）、`status-code-service.ts`（ステータスコードの変更）
+- 補助: `tests/support/test-context.ts`、`tests/support/send.ts`、`tests/support/manual-entry-fixtures.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- 変更履歴（`GET /audit-logs`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `entryBody` の既定（`tests/support/manual-entry-fixtures.ts`）: equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=2026-10-09T02:00:00.000Z、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}。`createEntry` は、`POST /manual-entries` が 201 であることと、応答を `ManualEntrySaveResponseSchema` で解釈できることを確認して返す。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-18（変更履歴）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
+
+#### 変更履歴（GET /audit-logs）
 
 共通の前提: `prepareLogs`。固定の現在 03:00 に、手動入力の登録（CREATE）。1 分進めて `PUT`（UPDATE。03:01）。1 分進めて `DELETE`（DELETE。03:02）。1 分進めて `PUT /status-codes/STANDBY`（UPDATE。03:03。対象の種類は status-code）。合計 4 件。
 
@@ -2129,50 +2195,107 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 | ID                   | テスト名                                                   | 値（クエリ）                                                           | 期待結果（件数） |
 | -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------- |
 
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-management-audit-log-001 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 新しい順（既定）で返し、昇順にもできる |
+| I-management-audit-log-002 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 対象の種類と ID で、その入力の履歴（登録・編集・削除）だけを返す。別の入力の履歴は含めない（SC-07-10） |
+| I-management-audit-log-003 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 対象の ID は、種類を指定せずに単独でも絞り込める。ページ分割でも、対象の履歴だけを返す |
+
+## `tests/integration/management-equipment.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/equipment/equipment-service.ts`（設備管理）
+- `src/backend/application/evaluation/evaluation-service.ts`（評価の再計算）
+- 補助: `tests/support/test-context.ts`、`tests/support/builders.ts`、`tests/support/send.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- 設備管理（`POST`・`PUT`・`DELETE /equipment`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- 「評価が失敗しても、…の保存は成功する」系のテストは、`context.container.evaluationService.evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-12（設備管理）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
+
 #### 設備管理（UC-12。POST・PUT・DELETE /equipment）
 
 共通の前提: `NEW_FACILITY` = {equipmentId:'HOUSE-N1', equipmentType:'FACILITY', name:'新しいハウス'}。特に記載のないテストは `withEquipment`（HOUSE-T1・ROBOT-T1・SENSOR-T1。ROBOT-T1 の externalId は ROBOT-SAMPLE-01）を使う。
 
 | ID                   | テスト名                                                       | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-052 | ハウス・ロボット・センサーを登録し、階層で返す。変更履歴に残す | 前提: `createTestContext`（設備なし）。操作: `POST /equipment` で、ハウス（HOUSE-N1）、ロボット（ROBOT-N1・名称「新しいロボット」・facilityId=HOUSE-N1・externalId=ROBOT-FILE-1）、センサー（SENSOR-N1・名称「新しいセンサー」・facilityId=HOUSE-N1）を順に登録し、`GET /equipment`、`GET /audit-logs?targetType=equipment`。期待結果: 3 件とも 201。ロボットの応答が `EquipmentSchema` に合う。一覧の facilities が 1 件で、その children の名称が ['新しいロボット', '新しいセンサー']。変更履歴が 3 件。 |
+| I-management-equipment-001 | ハウス・ロボット・センサーを登録し、階層で返す。変更履歴に残す | 前提: `createTestContext`（設備なし）。操作: `POST /equipment` で、ハウス（HOUSE-N1）、ロボット（ROBOT-N1・名称「新しいロボット」・facilityId=HOUSE-N1・externalId=ROBOT-FILE-1）、センサー（SENSOR-N1・名称「新しいセンサー」・facilityId=HOUSE-N1）を順に登録し、`GET /equipment`、`GET /audit-logs?targetType=equipment`。期待結果: 3 件とも 201。ロボットの応答が `EquipmentSchema` に合う。一覧の facilities が 1 件で、その children の名称が ['新しいロボット', '新しいセンサー']。変更履歴が 3 件。 |
 
 不正な登録（it.each。`withEquipment` の状態で `POST /equipment`。期待結果は、表のステータスコードで、`error.fields` の name に「期待する項目名」を含む）:
 
 | ID                   | テスト名                                                   | 値（ケース）                                                                                                     | 期待結果                     |
 | -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| I-management-api-053 | 不正な登録（設備IDが重複）は拒否する                       | NEW_FACILITY の equipmentId='HOUSE-T1'（既存と同じ）                                                             | 409・fields に `equipmentId` |
-| I-management-api-054 | 不正な登録（設備IDの形式が不正）は拒否する                 | NEW_FACILITY の equipmentId='bad id!'                                                                            | 400・fields に `equipmentId` |
-| I-management-api-055 | 不正な登録（名称が空）は拒否する                           | NEW_FACILITY の name=' '（空白のみ）                                                                             | 400・fields に `name`        |
-| I-management-api-056 | 不正な登録（名称が長すぎる）は拒否する                     | NEW_FACILITY の name='あ' × 201 文字                                                                             | 400・fields に `name`        |
-| I-management-api-057 | 不正な登録（ロボットに親のハウスがない）は拒否する         | {equipmentId:'R-1', equipmentType:'ROBOT', name:'ロボット'}（facilityId なし）                                   | 400・fields に `facilityId`  |
-| I-management-api-058 | 不正な登録（ハウスに親がある）は拒否する                   | NEW_FACILITY に facilityId='HOUSE-T1' を付ける                                                                   | 400・fields に `facilityId`  |
-| I-management-api-059 | 不正な登録（親のハウスが存在しない）は拒否する             | ROBOT・facilityId='NONE-1'                                                                                       | 400・fields に `facilityId`  |
-| I-management-api-060 | 不正な登録（親がハウスではない）は拒否する                 | ROBOT・facilityId='ROBOT-T1'（ロボットを親に指定）                                                               | 400・fields に `facilityId`  |
-| I-management-api-061 | 不正な登録（データ上の識別子が重複（同じ種別））は拒否する | {equipmentId:'R-2', ROBOT, facilityId:'HOUSE-T1', externalId:'ROBOT-SAMPLE-01'}（既存ロボットと同じ externalId） | 409・fields に `externalId`  |
+| I-management-equipment-002 | 不正な登録（設備IDが重複）は拒否する                       | NEW_FACILITY の equipmentId='HOUSE-T1'（既存と同じ）                                                             | 409・fields に `equipmentId` |
+| I-management-equipment-003 | 不正な登録（設備IDの形式が不正）は拒否する                 | NEW_FACILITY の equipmentId='bad id!'                                                                            | 400・fields に `equipmentId` |
+| I-management-equipment-004 | 不正な登録（名称が空）は拒否する                           | NEW_FACILITY の name=' '（空白のみ）                                                                             | 400・fields に `name`        |
+| I-management-equipment-005 | 不正な登録（名称が長すぎる）は拒否する                     | NEW_FACILITY の name='あ' × 201 文字                                                                             | 400・fields に `name`        |
+| I-management-equipment-006 | 不正な登録（ロボットに親のハウスがない）は拒否する         | {equipmentId:'R-1', equipmentType:'ROBOT', name:'ロボット'}（facilityId なし）                                   | 400・fields に `facilityId`  |
+| I-management-equipment-007 | 不正な登録（ハウスに親がある）は拒否する                   | NEW_FACILITY に facilityId='HOUSE-T1' を付ける                                                                   | 400・fields に `facilityId`  |
+| I-management-equipment-008 | 不正な登録（親のハウスが存在しない）は拒否する             | ROBOT・facilityId='NONE-1'                                                                                       | 400・fields に `facilityId`  |
+| I-management-equipment-009 | 不正な登録（親がハウスではない）は拒否する                 | ROBOT・facilityId='ROBOT-T1'（ロボットを親に指定）                                                               | 400・fields に `facilityId`  |
+| I-management-equipment-010 | 不正な登録（データ上の識別子が重複（同じ種別））は拒否する | {equipmentId:'R-2', ROBOT, facilityId:'HOUSE-T1', externalId:'ROBOT-SAMPLE-01'}（既存ロボットと同じ externalId） | 409・fields に `externalId`  |
 
 | ID                   | テスト名                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-062 | 削除済みの設備と同じ設備IDも、重複として拒否する。データ上の識別子は、別の種別なら重複しない | 前提: `withEquipment`。`DELETE /equipment/SENSOR-T1` で削除済みにする。操作: 同じ設備 ID（SENSOR-T1・SENSOR・facilityId=HOUSE-T1）を `POST`。別の設備 ID（SENSOR-N9・SENSOR）に、ロボットの externalId='ROBOT-SAMPLE-01' を付けて `POST`。期待結果: 前者は 409、後者（種別が違えば externalId は重複しない）は 201。                                                                                                                                                                                                                                                                           |
-| I-management-api-063 | 名称・データ上の識別子・親のハウスを変更できる。設備IDと種別は変更できない                   | 前提: `withEquipment` に HOUSE-N1 を `POST`。操作: `PUT /equipment/ROBOT-T1`（name='移したロボット'・facilityId='HOUSE-N1'・externalId='ROBOT-FILE-2'）、`PUT /equipment/HOUSE-T1`（name='新名称'）、`PUT /equipment/SENSOR-T1`（name='センサー改' だけ）。期待結果: 前 2 つは 200。ロボットの応答が equipmentId=ROBOT-T1・equipmentType=ROBOT・facilityId=HOUSE-N1・externalId=ROBOT-FILE-2。センサーの応答が name=センサー改・facilityId=HOUSE-T1（親は据え置き）で、externalId は undefined。（`PUT` の本文に equipmentId・equipmentType は含めていない） |
+| I-management-equipment-011 | 削除済みの設備と同じ設備IDも、重複として拒否する。データ上の識別子は、別の種別なら重複しない | 前提: `withEquipment`。`DELETE /equipment/SENSOR-T1` で削除済みにする。操作: 同じ設備 ID（SENSOR-T1・SENSOR・facilityId=HOUSE-T1）を `POST`。別の設備 ID（SENSOR-N9・SENSOR）に、ロボットの externalId='ROBOT-SAMPLE-01' を付けて `POST`。期待結果: 前者は 409、後者（種別が違えば externalId は重複しない）は 201。                                                                                                                                                                                                                                                                           |
+| I-management-equipment-012 | 名称・データ上の識別子・親のハウスを変更できる。設備IDと種別は変更できない                   | 前提: `withEquipment` に HOUSE-N1 を `POST`。操作: `PUT /equipment/ROBOT-T1`（name='移したロボット'・facilityId='HOUSE-N1'・externalId='ROBOT-FILE-2'）、`PUT /equipment/HOUSE-T1`（name='新名称'）、`PUT /equipment/SENSOR-T1`（name='センサー改' だけ）。期待結果: 前 2 つは 200。ロボットの応答が equipmentId=ROBOT-T1・equipmentType=ROBOT・facilityId=HOUSE-N1・externalId=ROBOT-FILE-2。センサーの応答が name=センサー改・facilityId=HOUSE-T1（親は据え置き）で、externalId は undefined。（`PUT` の本文に equipmentId・equipmentType は含めていない） |
 
 変更の検証（it.each。`withEquipment` の状態で `PUT`。期待結果はステータスコードのみ）:
 
 | ID                   | テスト名                                                   | 値（ケース）                                                                                         | 期待結果 |
 | -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------- |
-| I-management-api-064 | 変更の検証（名称が空）                                     | `PUT /equipment/ROBOT-T1` {name:''}                                                                  | 400      |
-| I-management-api-065 | 変更の検証（ハウスに親を指定）                             | `PUT /equipment/HOUSE-T1` {name:'x', facilityId:'HOUSE-T1'}                                          | 400      |
-| I-management-api-066 | 変更の検証（親が存在しない）                               | `PUT /equipment/ROBOT-T1` {name:'x', facilityId:'NONE-1'}                                            | 400      |
-| I-management-api-067 | 変更の検証（自分自身と同じデータ上の識別子（重複しない）） | `PUT /equipment/ROBOT-T1` {name:'x', externalId:'ROBOT-SAMPLE-01'}（自分の現在の externalId と同じ） | 200      |
-| I-management-api-068 | 変更の検証（存在しない設備）                               | `PUT /equipment/NONE-1` {name:'x'}                                                                   | 404      |
+| I-management-equipment-013 | 変更の検証（名称が空）                                     | `PUT /equipment/ROBOT-T1` {name:''}                                                                  | 400      |
+| I-management-equipment-014 | 変更の検証（ハウスに親を指定）                             | `PUT /equipment/HOUSE-T1` {name:'x', facilityId:'HOUSE-T1'}                                          | 400      |
+| I-management-equipment-015 | 変更の検証（親が存在しない）                               | `PUT /equipment/ROBOT-T1` {name:'x', facilityId:'NONE-1'}                                            | 400      |
+| I-management-equipment-016 | 変更の検証（自分自身と同じデータ上の識別子（重複しない）） | `PUT /equipment/ROBOT-T1` {name:'x', externalId:'ROBOT-SAMPLE-01'}（自分の現在の externalId と同じ） | 200      |
+| I-management-equipment-017 | 変更の検証（存在しない設備）                               | `PUT /equipment/NONE-1` {name:'x'}                                                                   | 404      |
 
 | ID                   | テスト名                                                                                   | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-069 | 他の設備と同じデータ上の識別子には変更できない                                             | 前提: `withEquipment` に、ロボット R-2（facilityId=HOUSE-T1・externalId=ROBOT-FILE-9）を `POST`。操作: `PUT /equipment/ROBOT-T1`（name='x'・externalId='ROBOT-FILE-9'）。期待結果: 409。                                                                                                                                                                                                                                                                                                                 |
-| I-management-api-070 | ロボットを削除すると（論理削除）、一覧から外れ、ハウスの評価の対象から外れる。データは残る | 前提: `withEquipment`。観測値 1 件（itemKey=operationStepCount・value=12。`observation` の既定の設備）を保存し、`evaluateAll('TEST')`。操作: `DELETE /equipment/ROBOT-T1`、`GET /equipment`、`GET /dashboard?equipmentId=ROBOT-T1`。期待結果: 204。リポジトリの ROBOT-T1 が isDeleted=true で残る。一覧の facilities[0].children が 1 件（センサーのみ）。`/dashboard?equipmentId=ROBOT-T1` が 404。（ハウスの評価結果そのものの確認、観測値が残ることの確認はない） |
-| I-management-api-071 | ハウスを削除すると、配下のロボット・センサーも削除する                                     | 前提: `withEquipment`。操作: `DELETE /equipment/HOUSE-T1`、`GET /equipment`、`GET /audit-logs?operation=DELETE`。期待結果: 204。一覧が {facilities: []}。DELETE の変更履歴が 3 件（ハウス・ロボット・センサー）。                                                                                                                                                                                                                                                                                        |
-| I-management-api-072 | 存在しない・削除済みの設備の削除は 404                                                     | 前提: `withEquipment`、SENSOR-T1 を `DELETE` 済み。操作: 削除済みの SENSOR-T1 の `DELETE`、存在しない NONE-1 の `DELETE`。期待結果: どちらも 404。                                                                                                                                                                                                                                                                                                                                                       |
-| I-management-api-073 | 評価が失敗しても、設備の保存は成功する                                                     | 前提: `createTestContext`。`evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。操作: NEW_FACILITY を `POST /equipment`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                |
+| I-management-equipment-018 | 他の設備と同じデータ上の識別子には変更できない                                             | 前提: `withEquipment` に、ロボット R-2（facilityId=HOUSE-T1・externalId=ROBOT-FILE-9）を `POST`。操作: `PUT /equipment/ROBOT-T1`（name='x'・externalId='ROBOT-FILE-9'）。期待結果: 409。                                                                                                                                                                                                                                                                                                                 |
+| I-management-equipment-019 | ロボットを削除すると（論理削除）、一覧から外れ、ハウスの評価の対象から外れる。データは残る | 前提: `withEquipment`。観測値 1 件（itemKey=operationStepCount・value=12。`observation` の既定の設備）を保存し、`evaluateAll('TEST')`。操作: `DELETE /equipment/ROBOT-T1`、`GET /equipment`、`GET /dashboard?equipmentId=ROBOT-T1`。期待結果: 204。リポジトリの ROBOT-T1 が isDeleted=true で残る。一覧の facilities[0].children が 1 件（センサーのみ）。`/dashboard?equipmentId=ROBOT-T1` が 404。（ハウスの評価結果そのものの確認、観測値が残ることの確認はない） |
+| I-management-equipment-020 | ハウスを削除すると、配下のロボット・センサーも削除する                                     | 前提: `withEquipment`。操作: `DELETE /equipment/HOUSE-T1`、`GET /equipment`、`GET /audit-logs?operation=DELETE`。期待結果: 204。一覧が {facilities: []}。DELETE の変更履歴が 3 件（ハウス・ロボット・センサー）。                                                                                                                                                                                                                                                                                        |
+| I-management-equipment-021 | 存在しない・削除済みの設備の削除は 404                                                     | 前提: `withEquipment`、SENSOR-T1 を `DELETE` 済み。操作: 削除済みの SENSOR-T1 の `DELETE`、存在しない NONE-1 の `DELETE`。期待結果: どちらも 404。                                                                                                                                                                                                                                                                                                                                                       |
+| I-management-equipment-022 | 評価が失敗しても、設備の保存は成功する                                                     | 前提: `createTestContext`。`evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。操作: NEW_FACILITY を `POST /equipment`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                |
+
+## `tests/integration/management-status-code.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/equipment/status-code-service.ts`（ステータスコード管理）
+- 補助: `tests/support/test-context.ts`、`tests/support/send.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- ステータスコード管理（`POST`・`PUT`・`DELETE /status-codes`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- 「評価が失敗しても、…の保存は成功する」系のテストは、`context.container.evaluationService.evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-17（ステータスコード管理）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
 
 #### ステータスコード（UC-17。POST・PUT・DELETE /status-codes）
 
@@ -2180,27 +2303,50 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID                   | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-074 | 登録・編集・削除（論理削除）ができ、コード値順の一覧に反映される | 操作: NEW_CODE を `POST /status-codes`、`PUT /status-codes/CHARGING`（name='充電待ち'・category='CAUTION'。description は指定しない）、`GET /status-codes`、`DELETE /status-codes/CHARGING`、`GET /status-codes`。期待結果: 登録は 201 で、応答が `StatusCodeDefinitionSchema` に合い、code=CHARGING・description=充電している。編集は 200 で、応答の description が undefined（指定しないと空になる）。一覧のコード値の並びが ['CHARGING', 'FALLEN', 'HARVESTING', 'HARVEST_ERROR', 'LOW_BATTERY', 'RUNNING', 'RUNNING_ERROR', 'STANDBY', 'STOPPED']（コード値順）で、先頭の name が「充電待ち」。削除は 204 で、削除後の一覧に CHARGING がない。 |
+| I-management-status-code-001 | 登録・編集・削除（論理削除）ができ、コード値順の一覧に反映される | 操作: NEW_CODE を `POST /status-codes`、`PUT /status-codes/CHARGING`（name='充電待ち'・category='CAUTION'。description は指定しない）、`GET /status-codes`、`DELETE /status-codes/CHARGING`、`GET /status-codes`。期待結果: 登録は 201 で、応答が `StatusCodeDefinitionSchema` に合い、code=CHARGING・description=充電している。編集は 200 で、応答の description が undefined（指定しないと空になる）。一覧のコード値の並びが ['CHARGING', 'FALLEN', 'HARVESTING', 'HARVEST_ERROR', 'LOW_BATTERY', 'RUNNING', 'RUNNING_ERROR', 'STANDBY', 'STOPPED']（コード値順）で、先頭の name が「充電待ち」。削除は 204 で、削除後の一覧に CHARGING がない。 |
 
 不正な登録（it.each。`createTestContext` の状態で `POST /status-codes`。期待結果は、表のステータスコードで、`error.fields` の name に「期待する項目名」を含む）:
 
 | ID                   | テスト名                                                 | 値（ケース）                       | 期待結果                     |
 | -------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------- |
-| I-management-api-075 | 不正な登録（コード値が重複）は拒否する                   | NEW_CODE の code='STANDBY'（既存） | 409・fields に `code`        |
-| I-management-api-076 | 不正な登録（コード値が小文字）は拒否する                 | code='charging'                    | 400・fields に `code`        |
-| I-management-api-077 | 不正な登録（コード値が空）は拒否する                     | code=''                            | 400・fields に `code`        |
-| I-management-api-078 | 不正な登録（名称が空）は拒否する                         | name=' '（空白のみ）               | 400・fields に `name`        |
-| I-management-api-079 | 不正な登録（名称が長すぎる）は拒否する                   | name='あ' × 101 文字               | 400・fields に `name`        |
-| I-management-api-080 | 不正な登録（カテゴリが不正（不明は選べない））は拒否する | category='UNKNOWN'                 | 400・fields に `category`    |
-| I-management-api-081 | 不正な登録（説明が長すぎる）は拒否する                   | description='あ' × 501 文字        | 400・fields に `description` |
+| I-management-status-code-002 | 不正な登録（コード値が重複）は拒否する                   | NEW_CODE の code='STANDBY'（既存） | 409・fields に `code`        |
+| I-management-status-code-003 | 不正な登録（コード値が小文字）は拒否する                 | code='charging'                    | 400・fields に `code`        |
+| I-management-status-code-004 | 不正な登録（コード値が空）は拒否する                     | code=''                            | 400・fields に `code`        |
+| I-management-status-code-005 | 不正な登録（名称が空）は拒否する                         | name=' '（空白のみ）               | 400・fields に `name`        |
+| I-management-status-code-006 | 不正な登録（名称が長すぎる）は拒否する                   | name='あ' × 101 文字               | 400・fields に `name`        |
+| I-management-status-code-007 | 不正な登録（カテゴリが不正（不明は選べない））は拒否する | category='UNKNOWN'                 | 400・fields に `category`    |
+| I-management-status-code-008 | 不正な登録（説明が長すぎる）は拒否する                   | description='あ' × 501 文字        | 400・fields に `description` |
 
 | ID                   | テスト名                                                                                               | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | -------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-082 | 削除済みのコード値を登録し直すと、削除を取り消して、定義を更新する                                     | 前提: `DELETE /status-codes/STOPPED` で削除済み。操作: {code:'STOPPED', name:'停止（再登録）', category:'ERROR'} を `POST`。期待結果: 201。リポジトリの STOPPED が name=停止（再登録）・category=ERROR・isDeleted=false。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| I-management-api-083 | 存在しない・削除済みの編集・削除は 404。編集の入力が不正なら 400                                       | 前提: STOPPED を削除済み。操作: `PUT /status-codes/NONE`（name='x'・category='NORMAL'）、削除済みの `PUT /status-codes/STOPPED`（同じ本文）、削除済みの `DELETE /status-codes/STOPPED`、`PUT /status-codes/STANDBY`（name=''・category='NORMAL'）。期待結果: 順に 404、404、404、400。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| I-management-api-084 | カテゴリを変更すると、観点の判定に反映される（待機中: 正常 → 異常で、収穫速度の「現在」が異常） | 前提: `withEquipment`。観測値 4 件（statusCode='STANDBY'、harvestOperatingHours=1、travelStoppedHours=0.02、harvestCount=100。`observation` の既定の設備）を保存し、`evaluateAll('DEV')`。`GET /dashboard` の viewpoints から viewpointId=harvestSpeed の status を取る関数を用意する。操作: `PUT /status-codes/STANDBY`（name='待機中'・category='ERROR'）の前後で status を取る。期待結果: 変更前は NORMAL、変更後は ERROR（評価の再計算を明示的に呼ばなくても反映される）。                                                                                                                                                                                                                                                                                                                                                          |
-| I-management-api-085 | 評価が失敗しても、定義の保存は成功する                                                                 | 前提: `createTestContext`、`evaluateAll` が reject する。操作: NEW_CODE を `POST /status-codes`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| I-management-api-086 | 登録・編集・削除は、変更履歴に、操作者・変更前後の定義を残す。入力が不正で保存しなかった操作は残さない | 前提: `createTestContext`。操作: CHARGING を `POST`、1 分進めて `PUT`（name='充電待ち'・category='CAUTION'）、1 分進めて `DELETE`。続けて、重複するコード（STANDBY）の `POST`（409 になる）と、存在しない NOT_DEFINED の `DELETE`（404 になる）。`GET /audit-logs?targetType=status-code&direction=asc`。期待結果: [operation, targetId, actor] が [CREATE, CHARGING, test-user]、[UPDATE, CHARGING, test-user]、[DELETE, CHARGING, test-user] の 3 件だけ。CREATE は before が undefined・after に name=充電中・category=NORMAL。UPDATE は before に name=充電中・category=NORMAL、after に name=充電待ち・category=CAUTION。DELETE は before に name=充電待ち・isDeleted=false、after が undefined。（`POST`・`DELETE` の失敗は、入力不正ではなく、重複と存在しないもの） |
+| I-management-status-code-009 | 削除済みのコード値を登録し直すと、削除を取り消して、定義を更新する                                     | 前提: `DELETE /status-codes/STOPPED` で削除済み。操作: {code:'STOPPED', name:'停止（再登録）', category:'ERROR'} を `POST`。期待結果: 201。リポジトリの STOPPED が name=停止（再登録）・category=ERROR・isDeleted=false。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| I-management-status-code-010 | 存在しない・削除済みの編集・削除は 404。編集の入力が不正なら 400                                       | 前提: STOPPED を削除済み。操作: `PUT /status-codes/NONE`（name='x'・category='NORMAL'）、削除済みの `PUT /status-codes/STOPPED`（同じ本文）、削除済みの `DELETE /status-codes/STOPPED`、`PUT /status-codes/STANDBY`（name=''・category='NORMAL'）。期待結果: 順に 404、404、404、400。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| I-management-status-code-011 | カテゴリを変更すると、観点の判定に反映される（待機中: 正常 → 異常で、収穫速度の「現在」が異常） | 前提: `withEquipment`。観測値 4 件（statusCode='STANDBY'、harvestOperatingHours=1、travelStoppedHours=0.02、harvestCount=100。`observation` の既定の設備）を保存し、`evaluateAll('DEV')`。`GET /dashboard` の viewpoints から viewpointId=harvestSpeed の status を取る関数を用意する。操作: `PUT /status-codes/STANDBY`（name='待機中'・category='ERROR'）の前後で status を取る。期待結果: 変更前は NORMAL、変更後は ERROR（評価の再計算を明示的に呼ばなくても反映される）。                                                                                                                                                                                                                                                                                                                                                          |
+| I-management-status-code-012 | 評価が失敗しても、定義の保存は成功する                                                                 | 前提: `createTestContext`、`evaluateAll` が reject する。操作: NEW_CODE を `POST /status-codes`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| I-management-status-code-013 | 登録・編集・削除は、変更履歴に、操作者・変更前後の定義を残す。入力が不正で保存しなかった操作は残さない | 前提: `createTestContext`。操作: CHARGING を `POST`、1 分進めて `PUT`（name='充電待ち'・category='CAUTION'）、1 分進めて `DELETE`。続けて、重複するコード（STANDBY）の `POST`（409 になる）と、存在しない NOT_DEFINED の `DELETE`（404 になる）。`GET /audit-logs?targetType=status-code&direction=asc`。期待結果: [operation, targetId, actor] が [CREATE, CHARGING, test-user]、[UPDATE, CHARGING, test-user]、[DELETE, CHARGING, test-user] の 3 件だけ。CREATE は before が undefined・after に name=充電中・category=NORMAL。UPDATE は before に name=充電中・category=NORMAL、after に name=充電待ち・category=CAUTION。DELETE は before に name=充電待ち・isDeleted=false、after が undefined。（`POST`・`DELETE` の失敗は、入力不正ではなく、重複と存在しないもの） |
+
+## `tests/integration/management-criteria.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/evaluation/criteria-admin-service.ts`・`criteria-service.ts`（判断基準の編集・既定値へ戻す）、`evaluation-service.ts`（評価の再計算）
+- 補助: `tests/support/test-context.ts`、`tests/support/send.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- 判断基準の編集（版つき更新と同時の更新を含む。`GET`・`PUT`・`POST reset /viewpoints/{id}/criteria`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- 「評価が失敗しても、…の保存は成功する」系のテストは、`context.container.evaluationService.evaluateAll` を、Error('評価の失敗') で reject する関数に差し替える。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-19（判断基準の編集）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
 
 #### 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria）
 
@@ -2208,129 +2354,28 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID                   | テスト名                                                                                 | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-087 | 既定値を返し、変更すると変更済み（版・変更者つき）になり、すべての利用者の評価に使われる | 前提: `withEquipment`。SENSOR-T1 の temperatureCelsius=27 の観測値を保存し、`evaluateAll('TEST')`。操作: `GET`（変更前）、`PUT`（`environment({normalUpper: 28})`）、`GET /viewpoints/environmentalAdaptability?equipmentId=SENSOR-T1`、再度 `PUT`（`environment`）。期待結果: 変更前は isDefault=true・version='DEFAULT'。`PUT` は 200 で、isDefault=false・version='CUSTOM-1'・updatedBy=test-user・criteria[0].label='温度（変更後）'。観点の詳細は、selected.isCustomCriteria=true・status=NORMAL。2 回目の `PUT` の version が 'CUSTOM-2'。（利用者を切り替えての確認はない） |
-| I-management-api-088 | 既定値へ戻すと、既定値の判定に戻り、変更履歴に残る                                       | 前提: `withEquipment`。`PUT`（`environment({normalUpper: 28})`）で変更済みにする。操作: `POST .../criteria/reset`、`GET /audit-logs?targetType=criteria`。期待結果: reset は 200 で、isDefault=true・version='DEFAULT'。変更履歴が 2 件（変更と戻し）で、先頭（新しい方）の after に isDefault=true。（戻した後の判定結果の確認はない）                                                                                                                                                                                                                                              |
+| I-management-criteria-001 | 既定値を返し、変更すると変更済み（版・変更者つき）になり、すべての利用者の評価に使われる | 前提: `withEquipment`。SENSOR-T1 の temperatureCelsius=27 の観測値を保存し、`evaluateAll('TEST')`。操作: `GET`（変更前）、`PUT`（`environment({normalUpper: 28})`）、`GET /viewpoints/environmentalAdaptability?equipmentId=SENSOR-T1`、再度 `PUT`（`environment`）。期待結果: 変更前は isDefault=true・version='DEFAULT'。`PUT` は 200 で、isDefault=false・version='CUSTOM-1'・updatedBy=test-user・criteria[0].label='温度（変更後）'。観点の詳細は、selected.isCustomCriteria=true・status=NORMAL。2 回目の `PUT` の version が 'CUSTOM-2'。（利用者を切り替えての確認はない） |
+| I-management-criteria-002 | 既定値へ戻すと、既定値の判定に戻り、変更履歴に残る                                       | 前提: `withEquipment`。`PUT`（`environment({normalUpper: 28})`）で変更済みにする。操作: `POST .../criteria/reset`、`GET /audit-logs?targetType=criteria`。期待結果: reset は 200 で、isDefault=true・version='DEFAULT'。変更履歴が 2 件（変更と戻し）で、先頭（新しい方）の after に isDefault=true。（戻した後の判定結果の確認はない）                                                                                                                                                                                                                                              |
 
 不正な入力（it.each。`withEquipment` の状態で `PUT`（本文 {criteria}）。期待結果は、すべて、400、`error.fields` の name に「期待する項目名」を含む、かつ、その後の `GET` で isDefault=true のまま（保存されない））:
 
 | ID                   | テスト名                                                   | 値（ケース）                                                                    | 期待結果                                                                 |
 | -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| I-management-api-089 | 不正な入力（範囲型の大小関係が逆転）は保存できない         | `environment({normalLower: 30})`（normalLower=30 が normalUpper=25 より大きい） | 400・fields に `criteria.0.thresholds`・isDefault=true のまま            |
-| I-management-api-090 | 不正な入力（条件名が空）は保存できない                     | 1 件目の label=''                                                               | 400・fields に `criteria.0.label`・isDefault=true のまま                 |
-| I-management-api-091 | 不正な入力（条件名が長すぎる）は保存できない               | 1 件目の label='あ' × 201 文字                                                  | 400・fields に `criteria.0.label`・isDefault=true のまま                 |
-| I-management-api-092 | 不正な入力（数値でない閾値）は保存できない                 | 1 件目の thresholds.errorLower='a'（文字列）                                    | 400・fields に `criteria.0.thresholds.errorLower`・isDefault=true のまま |
-| I-management-api-093 | 不正な入力（条件が空）は保存できない                       | criteria=[]                                                                     | 400・fields に `criteria`・isDefault=true のまま                         |
-| I-management-api-094 | 不正な入力（編集できない指標（ステータス））は保存できない | 1 件だけで、indicator='status'                                                  | 400・fields に `criteria.0.indicator`・isDefault=true のまま             |
-| I-management-api-095 | 不正な入力（指標の重複）は保存できない                     | 1 件目（temperatureCelsius）を 2 回 + 残り 3 件                                 | 400・fields に `criteria.1.indicator`・isDefault=true のまま             |
-| I-management-api-096 | 不正な入力（指標の不足）は保存できない                     | 先頭の 3 指標だけ（co2Ppm がない）                                              | 400・fields に `criteria`・isDefault=true のまま                         |
-| I-management-api-097 | 不正な入力（条件が21件）は保存できない                     | 1 件目と同じ条件 × 21 件（上限 20 件を超える）                                  | 400・fields に `criteria`・isDefault=true のまま                         |
+| I-management-criteria-003 | 不正な入力（範囲型の大小関係が逆転）は保存できない         | `environment({normalLower: 30})`（normalLower=30 が normalUpper=25 より大きい） | 400・fields に `criteria.0.thresholds`・isDefault=true のまま            |
+| I-management-criteria-004 | 不正な入力（条件名が空）は保存できない                     | 1 件目の label=''                                                               | 400・fields に `criteria.0.label`・isDefault=true のまま                 |
+| I-management-criteria-005 | 不正な入力（条件名が長すぎる）は保存できない               | 1 件目の label='あ' × 201 文字                                                  | 400・fields に `criteria.0.label`・isDefault=true のまま                 |
+| I-management-criteria-006 | 不正な入力（数値でない閾値）は保存できない                 | 1 件目の thresholds.errorLower='a'（文字列）                                    | 400・fields に `criteria.0.thresholds.errorLower`・isDefault=true のまま |
+| I-management-criteria-007 | 不正な入力（条件が空）は保存できない                       | criteria=[]                                                                     | 400・fields に `criteria`・isDefault=true のまま                         |
+| I-management-criteria-008 | 不正な入力（編集できない指標（ステータス））は保存できない | 1 件だけで、indicator='status'                                                  | 400・fields に `criteria.0.indicator`・isDefault=true のまま             |
+| I-management-criteria-009 | 不正な入力（指標の重複）は保存できない                     | 1 件目（temperatureCelsius）を 2 回 + 残り 3 件                                 | 400・fields に `criteria.1.indicator`・isDefault=true のまま             |
+| I-management-criteria-010 | 不正な入力（指標の不足）は保存できない                     | 先頭の 3 指標だけ（co2Ppm がない）                                              | 400・fields に `criteria`・isDefault=true のまま                         |
+| I-management-criteria-011 | 不正な入力（条件が21件）は保存できない                     | 1 件目と同じ条件 × 21 件（上限 20 件を超える）                                  | 400・fields に `criteria`・isDefault=true のまま                         |
 
 | ID                   | テスト名                                                                | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-098 | 上限型・下限型の大小関係も検証する（収穫速度: 注意開始値 < 異常開始値） | 前提: `withEquipment`。観点 harvestSpeed の判断基準（kind='UPPER'。thresholds={cautionFrom, errorFrom}）。正しい入力 = travelStoppedRatePercent（5, 10）と averageSecondsPerFruit（60, 120）。操作: travelStoppedRatePercent を（cautionFrom=10, errorFrom=10）にして `PUT /viewpoints/harvestSpeed/criteria`、正しい入力で `PUT`。期待結果: 前者は 400、後者は 200。（確認しているのは、上限型（UPPER）で、注意開始値と異常開始値が同じ値の場合。下限型の確認はない） |
-| I-management-api-099 | 存在しない観点は 404                                                    | 前提: `withEquipment`。操作: `GET /viewpoints/nothing/criteria`、`PUT /viewpoints/nothing/criteria`（本文 {}）、`POST /viewpoints/nothing/criteria/reset`。期待結果: すべて 404。                                                                                                                                                                                                                                                                                                                        |
-| I-management-api-100 | 評価が失敗しても、判断基準の保存は成功する                              | 前提: `withEquipment`、`evaluateAll` が reject する。操作: `PUT`（`environment`）。期待結果: 200。                                                                                                                                                                                                                                                                                                                                                                                                     |
-
-#### ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）
-
-共通の前提: `NEW_USER` = {userId:'worker-2', userName:'作業者2', password:'Dummy-Passw0rd-new', role:'general'}。ログインは `POST /api/v1/auth/login`（userId・password）。
-
-| ID                   | テスト名                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                    |
-| -------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-101 | 一覧は、ロールの選択肢つきで、パスワードのハッシュを含めずに返す                 | 前提: `createTestContext`。操作: `GET /users`。期待結果: `UserListResponseSchema` に合う。items が 1 件で userId=test-user・role=admin、lastLoginAt が定義済み。roles が [{roleId:'admin', name:'管理者'}, {roleId:'general', name:'一般'}] と一致。応答の JSON 文字列に 'scrypt' を含まない。 |
-| I-management-api-102 | 登録したユーザーは、そのパスワードでログインでき、変更履歴にパスワードを残さない | 前提: `createTestContext`。操作: NEW_USER を `POST /users`、NEW_USER の userId・password でログイン、`GET /audit-logs`。期待結果: 登録は 201、ログインは 200。変更履歴の JSON 文字列に、パスワード（Dummy-Passw0rd-new）も 'scrypt' も含まない。                  |
-
-不正な登録（it.each。`createTestContext` の状態で `POST /users`。期待結果は、表のステータスコードで、`error.fields` の name に「期待する項目名」を含む）:
-
-| ID                   | テスト名                                            | 値（ケース）                                             | 期待結果                  |
-| -------------------- | --------------------------------------------------- | -------------------------------------------------------- | ------------------------- |
-| I-management-api-103 | 不正な登録（ユーザーIDが重複）は拒否する            | userId='test-user'（既存）                               | 409・fields に `userId`   |
-| I-management-api-104 | 不正な登録（ユーザーIDの形式が不正）は拒否する      | userId='bad id'（空白を含む）                            | 400・fields に `userId`   |
-| I-management-api-105 | 不正な登録（ユーザー名が空）は拒否する              | userName=''                                              | 400・fields に `userName` |
-| I-management-api-106 | 不正な登録（パスワードが7文字（境界値））は拒否する | password='Abcde1x'（7 文字。大文字・小文字・数字は含む） | 400・fields に `password` |
-| I-management-api-107 | 不正な登録（パスワードに数字がない）は拒否する      | password='Abcdefghij'（10 文字）                         | 400・fields に `password` |
-| I-management-api-108 | 不正な登録（パスワードに英大文字がない）は拒否する  | password='abcdefg1'（8 文字）                            | 400・fields に `password` |
-| I-management-api-109 | 不正な登録（パスワードに英小文字がない）は拒否する  | password='ABCDEFG1'（8 文字）                            | 400・fields に `password` |
-| I-management-api-110 | 不正な登録（定義されていないロール）は拒否する      | role='boss'                                              | 400・fields に `role`     |
-
-| ID                   | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-111 | パスワードが8文字（境界値）なら登録できる                        | 前提: `createTestContext`。操作: NEW_USER の password='Abcdef1x'（8 文字）で `POST /users`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| I-management-api-112 | ユーザー名・ロールを変更でき、パスワードは指定したときだけ変わる | 前提: 環境変数 ROLE_DEFINITIONS_JSON で、admin（権限 user:manage）・general・viewer（権限なし）の 3 ロールを定義。NEW_USER を `POST`。操作: `PUT /users/worker-2`（userName='改名'・role='viewer'。パスワードなし）、続けて `PUT`（同じ + password='Dummy-Passw0rd-changed'）。その後、旧パスワードと新パスワードでログイン。期待結果: 2 回の `PUT` とも 200。旧パスワード（Dummy-Passw0rd-new）のログインは 401、新パスワードのログインは 200。（パスワードなしの 1 回目の直後には、ログインを確認していない） |
-
-変更の検証（it.each。`createTestContext` に NEW_USER を `POST` した状態で `PUT /users/worker-2`。期待結果はステータスコードのみ）:
-
-| ID                   | テスト名                                   | 値（ケース）                                    | 期待結果 |
-| -------------------- | ------------------------------------------ | ----------------------------------------------- | -------- |
-| I-management-api-113 | 変更の検証（ユーザー名が空）               | {userName:'', role:'general'}                    | 400      |
-| I-management-api-114 | 変更の検証（定義されていないロール）       | {userName:'x', role:'boss'}                     | 400      |
-| I-management-api-115 | 変更の検証（パスワードが条件を満たさない） | {userName:'x', role:'general', password:'short'} | 400      |
-
-| ID                   | テスト名                                                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| I-management-api-116 | 削除したユーザーは、次のリクエストから使えない。自分自身は削除できない。存在しなければ 404           | 前提: `createTestContext`。NEW_USER を `POST` し、ログインして、そのトークン（otherToken）を取得。操作: `DELETE /users/test-user`（自分自身）、`DELETE /users/worker-2`、同じ `DELETE` をもう一度、otherToken で `GET /equipment`、`PUT /users/nobody`。期待結果: 順に 409、204、404、401（削除後のトークンは使えない）、404。                                                                                                                                                                                                                                                                             |
-| I-management-api-117 | 登録・変更・削除は、変更履歴に、変更したユーザーとともに残り、パスワード（平文・ハッシュ）は残らない | 前提: `createTestContext`。操作: NEW_USER（password='Dummy-Passw0rd-audit'）を `POST`、`PUT`（userName='改名'・role='general'・password='Dummy-Passw0rd-audit2'）、`DELETE`。`GET /audit-logs?targetType=user`。期待結果: operation の集合が CREATE・DELETE・UPDATE（並べ替えて比較）。すべての項目が targetType=user・targetId=worker-2・actor=test-user。UPDATE の before が {userId:'worker-2', userName:'作業者2', role:'general'} と完全一致、after が {userId:'worker-2', userName:'改名', role:'general'} と完全一致。履歴全体の JSON 文字列に 'Dummy-Passw0rd'・'scrypt'・'passwordHash' を含まない。 |
-| I-management-api-118 | ロールを変更すると、そのユーザーの発行済みのトークンにも、次のリクエストから、新しい権限が適用される | 前提: 環境変数 ROLE_DEFINITIONS_JSON で、admin（user:manage）・general・viewer（権限なし）を定義。NEW_USER（role=admin）を `POST` し、ログインしてトークンを取得。操作: そのトークンで `GET /users`（変更前）、`PUT /users/worker-2`（role='viewer'）、同じトークンで `GET /users`（変更後）。期待結果: 変更前は 200、変更後は 403。                                                                                                                                                                                                                                                                                     |
-
-#### 取り込み（UC-15、UC-16）
-
-共通の前提: `settings(context)` は `GET /ingestion/settings` を `IngestionSettingsResponseSchema` で解釈して返す。取り込み元は robot と environment-sensor。既定の設定は、connectionRef='FILE_SERVER_MOCK'・intervalMinutes=15（119・120 の期待値から分かる）。`context.files.placeFixture(取り込み元, フィクスチャのパス)` は、HTTP のテスト用ファイルサーバーに試験用のファイルを置き、その取り込み元の種別の設備のファイルのパスを設定する。
-
-| ID                   | テスト名                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-119 | 取り込み元の設定と状況（解釈に使う仕様の版・状態、最終の取得）を返す。認証情報の値は含めない | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置き、`POST /ingestion/robot/run` で取り込む。操作: `GET /ingestion/settings`。期待結果: sources の sourceId が ['robot', 'environment-sensor']。robot が isRunning=false・formatProfile={versionLabel:'robot-json@0.1.0(PROVISIONAL)', status:'PROVISIONAL'}・lastStartedAt と lastSuccessAt が TEST_NOW の ISO 文字列。environment-sensor は lastStartedAt=null・lastSuccessAt=null。（「認証情報の値は含めない」ことの確認はコードにない） |
-
-設備ごとの取り込みの設定（`PUT /ingestion/equipment/{equipmentId}/settings`。ADR-0031）が不正（it.each。`withEquipment` で、`ROBOT_ID` に、表の本文を送る。期待結果は、すべて、400、`error.fields` の name に「期待する項目名」を含む）:
-
-| ID                   | テスト名                                                | 値（ケース）                                         | 期待結果                              |
-| -------------------- | ------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------- |
-| I-management-api-192 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
-| I-management-api-193 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
-| I-management-api-194 | 取り込み（UC-15、UC-16） | 即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400 |
-| I-management-api-195 | 取り込み（UC-15、UC-16） | 即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する |
-
-| ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-190 | 設備ごとの取り込みの設定: ハウスは、検証エラー（400）。存在しない設備は、404                                 | 前提: `withEquipment`。操作: ハウス（`FACILITY_ID`）と存在しない設備 ID に、`{ autoIngestEnabled: true }` を `PUT /ingestion/equipment/{id}/settings`。期待結果: ハウスは 400、存在しない設備は 404。 |
-| I-management-api-191 | 設備ごとの取り込みの設定: ほかの設備と同じファイルパスは、保存しない（409）                                  | 前提: `withEquipment`。センサーに `/sensors/shared.json` を設定する。操作: ロボットに同じパスを `PUT`。期待結果: 409。                                                                              |
-| I-management-api-135 | 取り込みログは、取り込み元で絞り込め、新しい順に、ページ分割して返す                                       | 前提: `withEquipment`（ファイルは置かない）。操作: `POST /ingestion/robot/run`、1 分進めて environment-sensor を run、1 分進めて robot を run（計 3 回）。`GET /ingestion/logs`、`?sourceId=robot`、`?limit=2`。期待結果: 全体が 3 件。robot だけが sourceId の並び ['robot', 'robot']。`limit=2` は 2 件で、nextCursor が null でない。（「新しい順」の並びの確認は、この `it` にはない）                                                                                                            |
-| I-management-api-136 | 連携の状況: 結果の記録（新しい順）と、連携キューの状態ごとの件数を返す                                     | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='DOWN' にして、ジョブ JB-03 を実行（保留になる）。mode='UP' に戻し、6 分進めて JB-03 を再実行（送信）。操作: `GET /federation/logs`。期待結果: items の result の並びが ['SENT', 'HELD']（新しい順）。queue.SENT が 0 より大きい。queue.HELD が 0。nextCursor が null。                                                                                                                                 |
-| I-management-api-137 | 連携の状況: 農業情報基盤が受け付けない場合は「失敗」、停止中は「保留」を、キューの件数とともに返す         | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='REJECT' にして JB-03 を実行。操作: `GET /federation/logs`。期待結果: items の result が ['FAILED']。items[0].message が「農業情報基盤への連携に失敗しました」。queue.FAILED が 0 より大きく、queue.SENT が 0。（停止中の「保留」は、この `it` では確認していない）                                                                                                   |
-| I-management-api-138 | 連携の状況: 結果の記録は、limit ごとにページ分割して、新しい順に返す                                       | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='DOWN' にし、721 分進めて JB-03 を実行することを 3 回繰り返す（記録が 3 件）。操作: `GET /federation/logs?limit=2`、その nextCursor を付けた `?limit=2&cursor=...`。期待結果: 1 ページ目は 2 件で、nextCursor が null でなく、items[0] の occurredAt が items[1] より新しい（`localeCompare` の結果が 1）。2 ページ目は 1 件で、nextCursor が null。2 ページ目の queue が 1 ページ目の queue と等しい。 |
-| I-management-api-139 | 取り込みログ: 該当する取り込み元がなければ、空の一覧を返す。ページ分割は、取り込み元の絞り込みと併用できる | 前提: `withEquipment`（ファイルなし）。robot を 1 分ずつ進めて 3 回 run、environment-sensor を 1 回 run（計 4 件）。操作: `GET /ingestion/logs?sourceId=unknown`、`?sourceId=robot&limit=2`、その nextCursor を付けた `?sourceId=robot&limit=2&cursor=...`。期待結果: unknown は {items: [], nextCursor: null} と一致。1 ページ目は 2 件。2 ページ目は 1 件で、nextCursor が null。2 ページの全項目の sourceId の集合が {robot} だけ。                                                                |
-| I-management-api-140 | 取り込みログ: 失敗した取り込みは、失敗の内容（内部情報なし）を記録して返す。成功は、失敗の内容を持たない   | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run（成功）。1 分進め、ファイルサーバーの障害を mode='DOWN' にして、robot を run（失敗）。操作: `GET /ingestion/logs`。期待結果: result の並びが ['FAILURE', 'SUCCESS']（新しい順）。失敗の errorMessage が「ファイルサーバーに接続できませんでした」と一致し、ファイルサーバーのフォルダのパスを含まない。成功の errorMessage が undefined で、recordCount が 14。                                                            |
-
-ログの一覧のクエリが不正（it.each。`withEquipment` で `GET` する。期待結果は、すべて、ステータスコード 400、`error.code` が VALIDATION_ERROR）:
-
-| ID                   | テスト名                                                           | 値（パス）                                        | 期待結果              |
-| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------- | --------------------- |
-| I-management-api-141 | ログの一覧のクエリが不正（/ingestion/logs?limit=0）なら 400        | `/ingestion/logs?limit=0`（下限未満）             | 400・VALIDATION_ERROR |
-| I-management-api-142 | ログの一覧のクエリが不正（/ingestion/logs?limit=101）なら 400      | `/ingestion/logs?limit=101`（上限 100 を超える）  | 400・VALIDATION_ERROR |
-| I-management-api-143 | ログの一覧のクエリが不正（/ingestion/logs?cursor=%21%21）なら 400  | `/ingestion/logs?cursor=%21%21`（不正なカーソル） | 400・VALIDATION_ERROR |
-| I-management-api-144 | ログの一覧のクエリが不正（/ingestion/logs?sourceId=）なら 400      | `/ingestion/logs?sourceId=`（sourceId が空）      | 400・VALIDATION_ERROR |
-| I-management-api-145 | ログの一覧のクエリが不正（/federation/logs?limit=0）なら 400       | `/federation/logs?limit=0`                        | 400・VALIDATION_ERROR |
-| I-management-api-146 | ログの一覧のクエリが不正（/federation/logs?limit=101）なら 400     | `/federation/logs?limit=101`                      | 400・VALIDATION_ERROR |
-| I-management-api-147 | ログの一覧のクエリが不正（/federation/logs?cursor=%21%21）なら 400 | `/federation/logs?cursor=%21%21`                  | 400・VALIDATION_ERROR |
-
-#### Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription）
-
-共通の前提: ENDPOINT='https://push.example.invalid/endpoint-1'。公開鍵ありの環境は、環境変数 WEB_PUSH_PUBLIC_KEY='dummy-web-push-public-key' を渡した `withEquipment`。
-
-| ID                   | テスト名                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I-management-api-148 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `POST /push-subscription/status`（購読前。本文なし）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`POST /push-subscription/status`、`DELETE /push-subscription`（本文なし）、`POST /push-subscription/status`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
-| I-management-api-149 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `POST /push-subscription/status`（本文 `{ endpoint }`）で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
-| I-management-api-195 | 旧 GET /push-subscription（宛先をクエリに載せる形）は廃止した。ルートがないものとして、404 を返す | 前提: 公開鍵ありの `withEquipment`。`PUT /push-subscription`（endpoint=ENDPOINT）で購読。操作: `GET /push-subscription?endpoint=...`。期待結果: 404。 |
-| I-management-api-196 | POST /push-subscription/status は、宛先を本文で受けて、その端末の購読の有無を返す。宛先が不正なら 400 | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT を購読。操作: `POST /push-subscription/status`（本文 endpoint=ENDPOINT、`ENDPOINT-other`、`not a url`）。期待結果: ENDPOINT は 200 で isSubscribed=true、`ENDPOINT-other` は isSubscribed=false、`not a url` は 400。 |
-| I-management-api-150 | 購読すると、通知の配信（JB-04）の対象になり、解除すると、配信されない             | 前提: 公開鍵ありの `withEquipment`。ENDPOINT を購読。操作: 注意・異常になる入力（items={operationStepCount:12, operationMinutes:35, operationErrorCount:2}）を `POST /manual-entries` し、ジョブ JB-04 を実行、`GET /notifications`。期待結果: 通知が 1 件以上。Web Push のモックの配信数（`webPush.delivered`）が、通知の件数と同じ。（解除した後に配信されないことの確認はコードにない）                                          |
-| I-management-api-151 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `POST /push-subscription/status`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: 状態の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
-
-不正な購読（it.each。公開鍵ありの `withEquipment` で `PUT /push-subscription`。期待結果は、すべて 400）:
-
-| ID                   | テスト名                                   | 値（ケース）                 | 期待結果 |
-| -------------------- | ------------------------------------------ | ---------------------------- | -------- |
-| I-management-api-152 | 不正な購読（endpoint が URL でない）は 400 | {endpoint:'not a url'}       | 400      |
-| I-management-api-153 | 不正な購読（endpoint がない）は 400        | {}（本文は空のオブジェクト） | 400      |
+| I-management-criteria-012 | 上限型・下限型の大小関係も検証する（収穫速度: 注意開始値 < 異常開始値） | 前提: `withEquipment`。観点 harvestSpeed の判断基準（kind='UPPER'。thresholds={cautionFrom, errorFrom}）。正しい入力 = travelStoppedRatePercent（5, 10）と averageSecondsPerFruit（60, 120）。操作: travelStoppedRatePercent を（cautionFrom=10, errorFrom=10）にして `PUT /viewpoints/harvestSpeed/criteria`、正しい入力で `PUT`。期待結果: 前者は 400、後者は 200。（確認しているのは、上限型（UPPER）で、注意開始値と異常開始値が同じ値の場合。下限型の確認はない） |
+| I-management-criteria-013 | 存在しない観点は 404                                                    | 前提: `withEquipment`。操作: `GET /viewpoints/nothing/criteria`、`PUT /viewpoints/nothing/criteria`（本文 {}）、`POST /viewpoints/nothing/criteria/reset`。期待結果: すべて 404。                                                                                                                                                                                                                                                                                                                        |
+| I-management-criteria-014 | 評価が失敗しても、判断基準の保存は成功する                              | 前提: `withEquipment`、`evaluateAll` が reject する。操作: `PUT`（`environment`）。期待結果: 200。                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### 詳細を持たないテスト
 
@@ -2338,48 +2383,218 @@ UC-06・UC-07（手動入力の登録）、UC-10（通知。I-management-api-002
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| I-management-api-154 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 満足度の保存後に返す、関連観点のステータスは、満足度の既定の期間（30 日）で評価した値 |
-| I-management-api-155 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 自動取り込みの項目（稼働情報の 4 項目・収穫数・1 果実あたりの収穫時間）を、手動で入力して保存できる。手動入力として保持し、境界値（1800 秒）も保存できる |
-| I-management-api-156 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 登録済みのコードを、手動で入力して保存できる。観測値は、文字列の値の手動入力として保持する |
-| I-management-api-157 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 登録のないコードは、項目のエラーで拒否する（何も保存しない） |
-| I-management-api-158 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 削除済みのコードは、入力できない（新規・修正とも）。数値・空の文字列も、拒否する |
-| I-management-api-159 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 修正で、別の登録済みのコードに変えられる。一覧・キーワード検索は、コードの文字列で引ける |
-| I-management-api-160 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） > ステータスコード（文字列の項目）の手動入力（ステータスのカテゴリ） | 手動入力のコードは、評価に使われる（異常のコードを入力すると、ステータスの観点が「異常」になる） |
-| I-management-api-161 | 手動入力の登録（UC-06、UC-07。POST /manual-entries） | 満足度は、9観点が揃わないと保存できない（一部の観点だけの入力は 400。何も保存しない） |
-| I-management-api-162 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） | 満足度の修正も、9観点が揃った状態を保つ（一部の観点だけにする修正は 400。元の入力は変わらない） |
-| I-management-api-163 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） | 既存の、一部の観点だけの満足度の入力は、そのまま残る。修正するときは、9観点を揃える |
-| I-management-api-164 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 新しい順（既定）で返し、昇順にもできる |
-| I-management-api-165 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 対象の種類と ID で、その入力の履歴（登録・編集・削除）だけを返す。別の入力の履歴は含めない（SC-07-10） |
-| I-management-api-166 | 入力済みデータの管理（UC-18。GET・PUT・DELETE /manual-entries、GET /audit-logs） > 変更履歴（GET /audit-logs） | 対象の ID は、種類を指定せずに単独でも絞り込める。ページ分割でも、対象の履歴だけを返す |
-| I-management-api-167 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | GET は、判断基準の版を ETag に付ける。変わっていなければ、If-None-Match に 304 を返す |
-| I-management-api-168 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | If-Match がない更新は 428（PRECONDITION_REQUIRED）。保存しない |
-| I-management-api-169 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 現在の版と一致しない If-Match の更新は 409（CONFLICT）。保存しない |
-| I-management-api-170 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 現在の版と一致する If-Match の更新は成功する。弱い比較の接頭辞（W/）つきでも一致とみなす |
-| I-management-api-171 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | ワイルドカード（*）は、条件として受け付けない（版を確かめない更新はできない） |
-| I-management-api-172 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 更新すると、版（ETag）が変わる。同じ内容で更新し直しても、変わる |
-| I-management-api-173 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻しても、版（ETag）が変わる |
-| I-management-api-174 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | ほかの変更（保存済みの判断基準の書き換え）でも、版（ETag）が変わる |
-| I-management-api-175 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 2 人が同じ版を読み、先に保存すると、後の保存は 409。先の変更は、上書きされない |
-| I-management-api-176 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻す操作も、同じ扱い: If-Match がなければ 428、一致しなければ 409、一致すれば成功 |
-| I-management-api-177 | 取り込み（UC-15、UC-16） | ロボット・環境センサーの形式定義は、ともに「確定」（版 1.0.0）と返す |
-| I-management-api-178 | 取り込み（UC-15、UC-16） | 最終の実行・最終の成功は、設備ごとの最終の実行から求める。ログに残らない空振りでも更新し、失敗では、最終の成功を更新しない |
-| I-management-api-179 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み）を保存し、変更履歴（設備の変更）に残す。取り込みの設定の応答の、設備ごとの項目に、保存した値が出る（ADR-0031） |
-| I-management-api-180 | 取り込み（UC-15、UC-16） | 取り込みの設定の応答に、取り込み元ごとの有効／無効（`isEnabled`）は、ない。設備は、省略のとき、自動取り込みが有効 |
-| I-management-api-181 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定は、省略した項目を、持たない・既定に戻す（置き換え）。名称・ハウスは、変えない |
-| I-management-api-182 | 取り込み（UC-15、UC-16） | 接続テスト（設備ごと）: 接続できれば成功、ファイルサーバーが停止していれば、内部情報を含まない失敗を返す |
-| I-management-api-183 | 取り込み（UC-15、UC-16） | 即時取得: 取り込んだ件数を返し、ログに記録する。同じファイルは、2回目は取り込まない（新しいデータがなければ、ログに残さない） |
-| I-management-api-184 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 設備で絞り込むと、その設備のログと、その設備の取り込み元の、設備に結びつかないログ（接続の失敗）を返す |
-| I-management-api-185 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 結果で絞り込める（成功／失敗）。期間（日時。両端を含む）でも、絞り込める。組み合わせられる |
-| I-management-api-186 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 登録のない設備は、空の一覧（設備に結びつかないログも含めない）。条件が不正なら、400 |
-| I-management-api-187 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 取り込みに、設備ごとの最終の実行（開始・結果・最後の成功・最後にデータが取れた日時）を含める。一度も実行していない設備は、なし |
-| I-management-api-188 | Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
-| I-management-api-189 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末（購読）へだけ送り、204 を返す。通知の記録は作らず、通知の配信の記録にも含めない |
-| I-management-api-190 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は 429（RATE_LIMITED。あと何秒かを示す）。1 分たてば、また送れる |
-| I-management-api-191 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
-| I-management-api-192 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
-| I-management-api-193 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
-| I-management-api-194 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
-| I-management-api-195 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
+| I-management-criteria-015 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | GET は、判断基準の版を ETag に付ける。変わっていなければ、If-None-Match に 304 を返す |
+| I-management-criteria-016 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | If-Match がない更新は 428（PRECONDITION_REQUIRED）。保存しない |
+| I-management-criteria-017 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 現在の版と一致しない If-Match の更新は 409（CONFLICT）。保存しない |
+| I-management-criteria-018 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 現在の版と一致する If-Match の更新は成功する。弱い比較の接頭辞（W/）つきでも一致とみなす |
+| I-management-criteria-019 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | ワイルドカード（*）は、条件として受け付けない（版を確かめない更新はできない） |
+| I-management-criteria-020 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 更新すると、版（ETag）が変わる。同じ内容で更新し直しても、変わる |
+| I-management-criteria-021 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻しても、版（ETag）が変わる |
+| I-management-criteria-022 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | ほかの変更（保存済みの判断基準の書き換え）でも、版（ETag）が変わる |
+| I-management-criteria-023 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 2 人が同じ版を読み、先に保存すると、後の保存は 409。先の変更は、上書きされない |
+| I-management-criteria-024 | 判断基準の編集（UC-19。GET・PUT・POST reset /viewpoints/{id}/criteria） > 版つき更新（SC-13-1。ETag と If-Match） | 既定値へ戻す操作も、同じ扱い: If-Match がなければ 428、一致しなければ 409、一致すれば成功 |
+| I-management-criteria-025 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に保存すると、片方だけが成功し（200）、もう片方は 409。更新が消えず、版は 1 つだけ進む |
+| I-management-criteria-026 | 判断基準の同時の更新（UC-19。PUT・POST reset /viewpoints/{id}/criteria） | 2 人が同じ版で、同時に「既定値へ戻す」と保存をしても、片方だけが成功する |
+
+## `tests/integration/management-users.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/auth/user-service.ts`・`auth-service.ts`（ユーザー管理）
+- 補助: `tests/support/test-context.ts`、`tests/support/send.ts`、`tests/support/auth.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- ユーザー管理（`GET`・`POST`・`PUT`・`DELETE /users`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- ログインは `loginAs`（成功を前提に応答を返す）・`loginRaw`（生の応答を返す）（`tests/support/auth.ts`）。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-14（ユーザー管理）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
+
+#### ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）
+
+共通の前提: `NEW_USER` = {userId:'worker-2', userName:'作業者2', password:'Dummy-Passw0rd-new', role:'general'}。ログインは `POST /api/v1/auth/login`（userId・password）。
+
+| ID                   | テスト名                                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-management-users-001 | 一覧は、ロールの選択肢つきで、パスワードのハッシュを含めずに返す                 | 前提: `createTestContext`。操作: `GET /users`。期待結果: `UserListResponseSchema` に合う。items が 1 件で userId=test-user・role=admin、lastLoginAt が定義済み。roles が [{roleId:'admin', name:'管理者'}, {roleId:'general', name:'一般'}] と一致。応答の JSON 文字列に 'scrypt' を含まない。 |
+| I-management-users-002 | 登録したユーザーは、そのパスワードでログインでき、変更履歴にパスワードを残さない | 前提: `createTestContext`。操作: NEW_USER を `POST /users`、NEW_USER の userId・password でログイン、`GET /audit-logs`。期待結果: 登録は 201、ログインは 200。変更履歴の JSON 文字列に、パスワード（Dummy-Passw0rd-new）も 'scrypt' も含まない。                  |
+
+不正な登録（it.each。`createTestContext` の状態で `POST /users`。期待結果は、表のステータスコードで、`error.fields` の name に「期待する項目名」を含む）:
+
+| ID                   | テスト名                                            | 値（ケース）                                             | 期待結果                  |
+| -------------------- | --------------------------------------------------- | -------------------------------------------------------- | ------------------------- |
+| I-management-users-003 | 不正な登録（ユーザーIDが重複）は拒否する            | userId='test-user'（既存）                               | 409・fields に `userId`   |
+| I-management-users-004 | 不正な登録（ユーザーIDの形式が不正）は拒否する      | userId='bad id'（空白を含む）                            | 400・fields に `userId`   |
+| I-management-users-005 | 不正な登録（ユーザー名が空）は拒否する              | userName=''                                              | 400・fields に `userName` |
+| I-management-users-006 | 不正な登録（パスワードが7文字（境界値））は拒否する | password='Abcde1x'（7 文字。大文字・小文字・数字は含む） | 400・fields に `password` |
+| I-management-users-007 | 不正な登録（パスワードに数字がない）は拒否する      | password='Abcdefghij'（10 文字）                         | 400・fields に `password` |
+| I-management-users-008 | 不正な登録（パスワードに英大文字がない）は拒否する  | password='abcdefg1'（8 文字）                            | 400・fields に `password` |
+| I-management-users-009 | 不正な登録（パスワードに英小文字がない）は拒否する  | password='ABCDEFG1'（8 文字）                            | 400・fields に `password` |
+| I-management-users-010 | 不正な登録（定義されていないロール）は拒否する      | role='boss'                                              | 400・fields に `role`     |
+
+| ID                   | テスト名                                                         | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| I-management-users-011 | パスワードが8文字（境界値）なら登録できる                        | 前提: `createTestContext`。操作: NEW_USER の password='Abcdef1x'（8 文字）で `POST /users`。期待結果: 201。                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| I-management-users-012 | ユーザー名・ロールを変更でき、パスワードは指定したときだけ変わる | 前提: 環境変数 ROLE_DEFINITIONS_JSON で、admin（権限 user:manage）・general・viewer（権限なし）の 3 ロールを定義。NEW_USER を `POST`。操作: `PUT /users/worker-2`（userName='改名'・role='viewer'。パスワードなし）、続けて `PUT`（同じ + password='Dummy-Passw0rd-changed'）。その後、旧パスワードと新パスワードでログイン。期待結果: 2 回の `PUT` とも 200。旧パスワード（Dummy-Passw0rd-new）のログインは 401、新パスワードのログインは 200。（パスワードなしの 1 回目の直後には、ログインを確認していない） |
+
+変更の検証（it.each。`createTestContext` に NEW_USER を `POST` した状態で `PUT /users/worker-2`。期待結果はステータスコードのみ）:
+
+| ID                   | テスト名                                   | 値（ケース）                                    | 期待結果 |
+| -------------------- | ------------------------------------------ | ----------------------------------------------- | -------- |
+| I-management-users-013 | 変更の検証（ユーザー名が空）               | {userName:'', role:'general'}                    | 400      |
+| I-management-users-014 | 変更の検証（定義されていないロール）       | {userName:'x', role:'boss'}                     | 400      |
+| I-management-users-015 | 変更の検証（パスワードが条件を満たさない） | {userName:'x', role:'general', password:'short'} | 400      |
+
+| ID                   | テスト名                                                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| I-management-users-016 | 削除したユーザーは、次のリクエストから使えない。自分自身は削除できない。存在しなければ 404           | 前提: `createTestContext`。NEW_USER を `POST` し、ログインして、そのトークン（otherToken）を取得。操作: `DELETE /users/test-user`（自分自身）、`DELETE /users/worker-2`、同じ `DELETE` をもう一度、otherToken で `GET /equipment`、`PUT /users/nobody`。期待結果: 順に 409、204、404、401（削除後のトークンは使えない）、404。                                                                                                                                                                                                                                                                             |
+| I-management-users-017 | 登録・変更・削除は、変更履歴に、変更したユーザーとともに残り、パスワード（平文・ハッシュ）は残らない | 前提: `createTestContext`。操作: NEW_USER（password='Dummy-Passw0rd-audit'）を `POST`、`PUT`（userName='改名'・role='general'・password='Dummy-Passw0rd-audit2'）、`DELETE`。`GET /audit-logs?targetType=user`。期待結果: operation の集合が CREATE・DELETE・UPDATE（並べ替えて比較）。すべての項目が targetType=user・targetId=worker-2・actor=test-user。UPDATE の before が {userId:'worker-2', userName:'作業者2', role:'general'} と完全一致、after が {userId:'worker-2', userName:'改名', role:'general'} と完全一致。履歴全体の JSON 文字列に 'Dummy-Passw0rd'・'scrypt'・'passwordHash' を含まない。 |
+| I-management-users-018 | ロールを変更すると、そのユーザーの発行済みのトークンにも、次のリクエストから、新しい権限が適用される | 前提: 環境変数 ROLE_DEFINITIONS_JSON で、admin（user:manage）・general・viewer（権限なし）を定義。NEW_USER（role=admin）を `POST` し、ログインしてトークンを取得。操作: そのトークンで `GET /users`（変更前）、`PUT /users/worker-2`（role='viewer'）、同じトークンで `GET /users`（変更後）。期待結果: 変更前は 200、変更後は 403。                                                                                                                                                                                                                                                                                     |
+
+## `tests/integration/management-ingestion-settings.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/ingestion/ingestion-service.ts`・`ingestion-settings.ts`・`ingestion-admin-service.ts`（取り込み設定・接続テスト・即時取得・ログ）、`src/backend/application/federation/federation-service.ts`（連携キューと連携ログ）
+- 補助: `tests/support/test-context.ts`、`tests/support/builders.ts`、`tests/support/send.ts`、`tests/support/http-test-files.ts`、`tests/fixtures/file-server/`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- 取り込みの設定・接続テスト・即時取得・ログの APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-15・UC-16（取り込み・ログ）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
+
+#### 取り込み（UC-15、UC-16）
+
+共通の前提: `settings(context)` は `GET /ingestion/settings` を `IngestionSettingsResponseSchema` で解釈して返す。取り込み元は robot と environment-sensor。既定の設定は、connectionRef='FILE_SERVER_MOCK'・intervalMinutes=15（119・120 の期待値から分かる）。`context.files.placeFixture(取り込み元, フィクスチャのパス)` は、HTTP のテスト用ファイルサーバーに試験用のファイルを置き、その取り込み元の種別の設備のファイルのパスを設定する。
+
+| ID                   | テスト名                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-management-ingestion-settings-001 | 取り込み元の設定と状況（解釈に使う仕様の版・状態、最終の取得）を返す。認証情報の値は含めない | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置き、`POST /ingestion/robot/run` で取り込む。操作: `GET /ingestion/settings`。期待結果: sources の sourceId が ['robot', 'environment-sensor']。robot が isRunning=false・formatProfile={versionLabel:'robot-json@0.1.0(PROVISIONAL)', status:'PROVISIONAL'}・lastStartedAt と lastSuccessAt が TEST_NOW の ISO 文字列。environment-sensor は lastStartedAt=null・lastSuccessAt=null。（「認証情報の値は含めない」ことの確認はコードにない） |
+
+設備ごとの取り込みの設定（`PUT /ingestion/equipment/{equipmentId}/settings`。ADR-0031）が不正（it.each。`withEquipment` で、`ROBOT_ID` に、表の本文を送る。期待結果は、すべて、400、`error.fields` の name に「期待する項目名」を含む）:
+
+| ID                   | テスト名                                                | 値（ケース）                                         | 期待結果                              |
+| -------------------- | ------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------- |
+| I-management-ingestion-settings-002 | 設備ごとの取り込みの設定: 自動取り込みの指定がないとき | `{ sourceFilePath: '/robots/x.json' }`               | 400・fields に `autoIngestEnabled`    |
+| I-management-ingestion-settings-003 | 設備ごとの取り込みの設定: 取得間隔が候補にないとき     | `{ intervalMinutes: 7, autoIngestEnabled: true }`    | 400・fields に `intervalMinutes`      |
+| I-management-ingestion-settings-004 | 取り込み（UC-15、UC-16） | 即時取得（設備を指定）: 本文の equipmentId の設備だけを取り込む。本文なしと空の本文は、取り込み元全体。見つからない設備は 404、種別が違う設備は 400（項目 equipmentId）、不正な本文は 400 |
+| I-management-ingestion-settings-005 | 取り込み（UC-15、UC-16） | 即時取得は、API の経路（短い通信の上限・再試行なし）の指定で、取り込みを実行する |
+
+| ID                   | テスト名                                                                                                     | 検証内容（前提・操作・期待結果）                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-management-ingestion-settings-006 | 設備ごとの取り込みの設定: ハウスは、検証エラー（400）。存在しない設備は、404                                 | 前提: `withEquipment`。操作: ハウス（`FACILITY_ID`）と存在しない設備 ID に、`{ autoIngestEnabled: true }` を `PUT /ingestion/equipment/{id}/settings`。期待結果: ハウスは 400、存在しない設備は 404。 |
+| I-management-ingestion-settings-007 | 設備ごとの取り込みの設定: ほかの設備と同じファイルパスは、保存しない（409）                                  | 前提: `withEquipment`。センサーに `/sensors/shared.json` を設定する。操作: ロボットに同じパスを `PUT`。期待結果: 409。                                                                              |
+| I-management-ingestion-settings-008 | 取り込みログは、取り込み元で絞り込め、新しい順に、ページ分割して返す                                       | 前提: `withEquipment`（ファイルは置かない）。操作: `POST /ingestion/robot/run`、1 分進めて environment-sensor を run、1 分進めて robot を run（計 3 回）。`GET /ingestion/logs`、`?sourceId=robot`、`?limit=2`。期待結果: 全体が 3 件。robot だけが sourceId の並び ['robot', 'robot']。`limit=2` は 2 件で、nextCursor が null でない。（「新しい順」の並びの確認は、この `it` にはない）                                                                                                            |
+| I-management-ingestion-settings-009 | 連携の状況: 結果の記録（新しい順）と、連携キューの状態ごとの件数を返す                                     | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='DOWN' にして、ジョブ JB-03 を実行（保留になる）。mode='UP' に戻し、6 分進めて JB-03 を再実行（送信）。操作: `GET /federation/logs`。期待結果: items の result の並びが ['SENT', 'HELD']（新しい順）。queue.SENT が 0 より大きい。queue.HELD が 0。nextCursor が null。                                                                                                                                 |
+| I-management-ingestion-settings-010 | 連携の状況: 農業情報基盤が受け付けない場合は「失敗」、停止中は「保留」を、キューの件数とともに返す         | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='REJECT' にして JB-03 を実行。操作: `GET /federation/logs`。期待結果: items の result が ['FAILED']。items[0].message が「農業情報基盤への連携に失敗しました」。queue.FAILED が 0 より大きく、queue.SENT が 0。（停止中の「保留」は、この `it` では確認していない）                                                                                                   |
+| I-management-ingestion-settings-011 | 連携の状況: 結果の記録は、limit ごとにページ分割して、新しい順に返す                                       | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run。連携の障害を mode='DOWN' にし、721 分進めて JB-03 を実行することを 3 回繰り返す（記録が 3 件）。操作: `GET /federation/logs?limit=2`、その nextCursor を付けた `?limit=2&cursor=...`。期待結果: 1 ページ目は 2 件で、nextCursor が null でなく、items[0] の occurredAt が items[1] より新しい（`localeCompare` の結果が 1）。2 ページ目は 1 件で、nextCursor が null。2 ページ目の queue が 1 ページ目の queue と等しい。 |
+| I-management-ingestion-settings-012 | 取り込みログ: 該当する取り込み元がなければ、空の一覧を返す。ページ分割は、取り込み元の絞り込みと併用できる | 前提: `withEquipment`（ファイルなし）。robot を 1 分ずつ進めて 3 回 run、environment-sensor を 1 回 run（計 4 件）。操作: `GET /ingestion/logs?sourceId=unknown`、`?sourceId=robot&limit=2`、その nextCursor を付けた `?sourceId=robot&limit=2&cursor=...`。期待結果: unknown は {items: [], nextCursor: null} と一致。1 ページ目は 2 件。2 ページ目は 1 件で、nextCursor が null。2 ページの全項目の sourceId の集合が {robot} だけ。                                                                |
+| I-management-ingestion-settings-013 | 取り込みログ: 失敗した取り込みは、失敗の内容（内部情報なし）を記録して返す。成功は、失敗の内容を持たない   | 前提: `withEquipment`。robot に `robot/robot-sample-001.json` を置いて run（成功）。1 分進め、ファイルサーバーの障害を mode='DOWN' にして、robot を run（失敗）。操作: `GET /ingestion/logs`。期待結果: result の並びが ['FAILURE', 'SUCCESS']（新しい順）。失敗の errorMessage が「ファイルサーバーに接続できませんでした」と一致し、ファイルサーバーのフォルダのパスを含まない。成功の errorMessage が undefined で、recordCount が 14。                                                            |
+
+ログの一覧のクエリが不正（it.each。`withEquipment` で `GET` する。期待結果は、すべて、ステータスコード 400、`error.code` が VALIDATION_ERROR）:
+
+| ID                   | テスト名                                                           | 値（パス）                                        | 期待結果              |
+| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------- | --------------------- |
+| I-management-ingestion-settings-014 | ログの一覧のクエリが不正（/ingestion/logs?limit=0）なら 400        | `/ingestion/logs?limit=0`（下限未満）             | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-015 | ログの一覧のクエリが不正（/ingestion/logs?limit=101）なら 400      | `/ingestion/logs?limit=101`（上限 100 を超える）  | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-016 | ログの一覧のクエリが不正（/ingestion/logs?cursor=%21%21）なら 400  | `/ingestion/logs?cursor=%21%21`（不正なカーソル） | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-017 | ログの一覧のクエリが不正（/ingestion/logs?sourceId=）なら 400      | `/ingestion/logs?sourceId=`（sourceId が空）      | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-018 | ログの一覧のクエリが不正（/federation/logs?limit=0）なら 400       | `/federation/logs?limit=0`                        | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-019 | ログの一覧のクエリが不正（/federation/logs?limit=101）なら 400     | `/federation/logs?limit=101`                      | 400・VALIDATION_ERROR |
+| I-management-ingestion-settings-020 | ログの一覧のクエリが不正（/federation/logs?cursor=%21%21）なら 400 | `/federation/logs?cursor=%21%21`                  | 400・VALIDATION_ERROR |
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-management-ingestion-settings-021 | 取り込み（UC-15、UC-16） | ロボット・環境センサーの形式定義は、ともに「確定」（版 1.0.0）と返す |
+| I-management-ingestion-settings-022 | 取り込み（UC-15、UC-16） | 最終の実行・最終の成功は、設備ごとの最終の実行から求める。ログに残らない空振りでも更新し、失敗では、最終の成功を更新しない |
+| I-management-ingestion-settings-023 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定（ファイルパス・取得間隔・自動取り込み）を保存し、変更履歴（設備の変更）に残す。取り込みの設定の応答の、設備ごとの項目に、保存した値が出る（ADR-0031） |
+| I-management-ingestion-settings-024 | 取り込み（UC-15、UC-16） | 取り込みの設定の応答に、取り込み元ごとの有効／無効（`isEnabled`）は、ない。設備は、省略のとき、自動取り込みが有効 |
+| I-management-ingestion-settings-025 | 取り込み（UC-15、UC-16） | 設備ごとの取り込みの設定は、省略した項目を、持たない・既定に戻す（置き換え）。名称・ハウスは、変えない |
+| I-management-ingestion-settings-026 | 取り込み（UC-15、UC-16） | 接続テスト（設備ごと）: 接続できれば成功、ファイルサーバーが停止していれば、内部情報を含まない失敗を返す |
+| I-management-ingestion-settings-027 | 取り込み（UC-15、UC-16） | 即時取得: 取り込んだ件数を返し、ログに記録する。同じファイルは、2回目は取り込まない（新しいデータがなければ、ログに残さない） |
+| I-management-ingestion-settings-028 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 設備で絞り込むと、その設備のログと、その設備の取り込み元の、設備に結びつかないログ（接続の失敗）を返す |
+| I-management-ingestion-settings-029 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 結果で絞り込める（成功／失敗）。期間（日時。両端を含む）でも、絞り込める。組み合わせられる |
+| I-management-ingestion-settings-030 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 登録のない設備は、空の一覧（設備に結びつかないログも含めない）。条件が不正なら、400 |
+| I-management-ingestion-settings-031 | 取り込み（UC-15、UC-16） > 取り込みログの絞り込み（設備・結果・期間。ADR-0016 の D-48） | 取り込みに、設備ごとの最終の実行（開始・結果・最後の成功・最後にデータが取れた日時）を含める。一度も実行していない設備は、なし |
+
+## `tests/integration/management-push-subscription.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/route-table.ts`・`create-app.ts`・`handlers.ts`・`manual-entry-handlers.ts`・`admin-handlers.ts`・`viewpoint-handlers.ts`（Hono アプリの API。`/api/v1` 配下のルートと認可）
+- `src/backend/application/notification/push-subscription-service.ts`・`notification-service.ts`（Web Push の購読と通知の配信）
+- 補助: `tests/support/test-context.ts`、`tests/support/send.ts`、`src/shared/schemas/*`（応答のスキーマ検証に使う）
+
+### 概要
+
+- Web Push の購読とテスト通知（`/push-subscription`）の APIを、Hono アプリに `app.request` で直接リクエストして検証する結合テスト。ファイル先頭のコメントのとおり、画面と同じ検証を共有するため、入力の同値分割（正常・各項目の不正・境界値）を網羅している。
+- 共通の準備: `createTestContext` で、メモリ上のデータ、固定した時計（TEST_NOW = 2026-10-09T03:00:00Z）、連番の識別子、ログ出力なしのコンテナと Hono アプリを作る。初期ユーザーは test-user（ロール admin）。`withEquipment` は、これに加えて設備 3 件を保存する（ハウス HOUSE-T1、ロボット ROBOT-T1（外部の識別子 ROBOT-SAMPLE-01）、センサー SENSOR-T1（外部の識別子 SENSOR-SAMPLE-01））。設備が不要なテストは `createTestContext` だけを使う。
+- リクエストは `send(context, メソッド, パス, 本文, トークン)`（`tests/support/send.ts`）。トークンを省略すると、test-user でログインして取得したトークンを、`Authorization: Bearer` で付ける。パスは `/api/v1` を除いた形で書く（以降の表のパスも同様）。
+- `errorOf(response)` は、応答を `ErrorResponseSchema` で解釈して `error`（code・fields）を返す。項目ごとのエラーの検証は、`error.fields` の `name` に期待する項目名が含まれることで行う。
+- `entryBody` の既定（`tests/support/manual-entry-fixtures.ts`）: equipmentId=ROBOT-T1、category=OPERABILITY、observedAt=2026-10-09T02:00:00.000Z、items={operationStepCount:4, operationMinutes:8, operationErrorCount:0}。`createEntry` は、`POST /manual-entries` が 201 であることと、応答を `ManualEntrySaveResponseSchema` で解釈できることを確認して返す。
+- 以降の表の「テスト名」は、一覧の ID に対応する展開後の名前。it.each のケースは、ID ごとに 1 行で、入力の値と期待する応答（ステータスコード・エラーコード・項目名）を書く。
+
+### 関連する UC
+
+UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと describe 名。
+
+### テスト詳細
+
+#### Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription）
+
+共通の前提: ENDPOINT='https://push.example.invalid/endpoint-1'。公開鍵ありの環境は、環境変数 WEB_PUSH_PUBLIC_KEY='dummy-web-push-public-key' を渡した `withEquipment`。
+
+| ID                   | テスト名                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I-management-push-subscription-001 | 公開鍵が設定されていれば、購読・状態の確認・解除ができる                          | 前提: 公開鍵ありの `withEquipment`。操作: `POST /push-subscription/status`（購読前。本文なし）、`PUT /push-subscription`（endpoint=ENDPOINT）を 2 回、`POST /push-subscription/status`、`DELETE /push-subscription`（本文なし）、`POST /push-subscription/status`。期待結果: 購読前は {isAvailable:true, publicKey:'dummy-web-push-public-key', isSubscribed:false} と一致。`PUT` は 2 回とも 204。購読後の isSubscribed=true。`DELETE` は 204。解除後の isSubscribed=false で、リポジトリの有効な購読（`listActive`）が 0 件。               |
+| I-management-push-subscription-002 | 端末（endpoint）ごとに購読でき、endpoint を指定した解除は、その端末のみ           | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT と `ENDPOINT-2` を購読。操作: `POST /push-subscription/status`（本文 `{ endpoint }`）で、ENDPOINT・`ENDPOINT-3` の状態を確認、`DELETE /push-subscription`（endpoint=ENDPOINT）、ENDPOINT・`ENDPOINT-2` の状態を確認。期待結果: 購読直後の有効な購読が 2 件。ENDPOINT は isSubscribed=true、未購読の `ENDPOINT-3` は false。解除後は、ENDPOINT が false、`ENDPOINT-2` が true。残った有効な購読の endpoint が [`ENDPOINT-2`] だけ。 |
+| I-management-push-subscription-003 | 旧 GET /push-subscription（宛先をクエリに載せる形）は廃止した。ルートがないものとして、404 を返す | 前提: 公開鍵ありの `withEquipment`。`PUT /push-subscription`（endpoint=ENDPOINT）で購読。操作: `GET /push-subscription?endpoint=...`。期待結果: 404。 |
+| I-management-push-subscription-004 | POST /push-subscription/status は、宛先を本文で受けて、その端末の購読の有無を返す。宛先が不正なら 400 | 前提: 公開鍵ありの `withEquipment`。`PUT` で ENDPOINT を購読。操作: `POST /push-subscription/status`（本文 endpoint=ENDPOINT、`ENDPOINT-other`、`not a url`）。期待結果: ENDPOINT は 200 で isSubscribed=true、`ENDPOINT-other` は isSubscribed=false、`not a url` は 400。 |
+| I-management-push-subscription-005 | 購読すると、通知の配信（JB-04）の対象になり、解除すると、配信されない             | 前提: 公開鍵ありの `withEquipment`。ENDPOINT を購読。操作: 注意・異常になる入力（items={operationStepCount:12, operationMinutes:35, operationErrorCount:2}）を `POST /manual-entries` し、ジョブ JB-04 を実行、`GET /notifications`。期待結果: 通知が 1 件以上。Web Push のモックの配信数（`webPush.delivered`）が、通知の件数と同じ。（解除した後に配信されないことの確認はコードにない）                                          |
+| I-management-push-subscription-006 | 公開鍵が設定されていない環境では、利用できない旨を返し、購読を受け付けない（503） | 前提: 公開鍵なしの `withEquipment`。操作: `POST /push-subscription/status`、`PUT /push-subscription`（endpoint=ENDPOINT）。期待結果: 状態の応答が {isAvailable:false, publicKey:null, isSubscribed:false} と一致。`PUT` は 503。                                                                                                                                                                                                                                              |
+
+不正な購読（it.each。公開鍵ありの `withEquipment` で `PUT /push-subscription`。期待結果は、すべて 400）:
+
+| ID                   | テスト名                                   | 値（ケース）                 | 期待結果 |
+| -------------------- | ------------------------------------------ | ---------------------------- | -------- |
+| I-management-push-subscription-007 | 不正な購読（endpoint が URL でない）は 400 | {endpoint:'not a url'}       | 400      |
+| I-management-push-subscription-008 | 不正な購読（endpoint がない）は 400        | {}（本文は空のオブジェクト） | 400      |
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-management-push-subscription-009 | Web Push の購読（UC-23。POST /push-subscription/status・PUT・DELETE /push-subscription） | 購読が配信の結果で無効にされると、状態の応答の isInvalidated が true になる。もう一度購読すると false に戻る（SC-15-6） |
+| I-management-push-subscription-010 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末（購読）へだけ送り、204 を返す。通知の記録は作らず、通知の配信の記録にも含めない |
+| I-management-push-subscription-011 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 1 分に 1 回まで: 1 分以内の再送は 429（RATE_LIMITED。あと何秒かを示す）。1 分たてば、また送れる |
+| I-management-push-subscription-012 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | この端末が有効でなければ 404。送らない |
+| I-management-push-subscription-013 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 配信サービスの停止は 503。購読が無効と返されたら 409（購読は無効になり、状態の isInvalidated が true） |
+| I-management-push-subscription-014 | Web Push のテスト通知（UC-23。POST /push-subscription/test。SC-15-2） | 不正な入力（〈…〉）は 400 |
 
 ## `tests/integration/management-deferred-evaluation.test.ts`
 

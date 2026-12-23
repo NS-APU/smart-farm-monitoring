@@ -45,7 +45,7 @@ const SOURCE_FILE_PATH_RULE_ISSUE = {
 /** 取得間隔（分）。候補は EQUIPMENT_INTERVAL_MINUTES_OPTIONS（D-11）。 */
 export const EquipmentIntervalSchema = z.union(
   EQUIPMENT_INTERVAL_MINUTES_OPTIONS.map((minutes) => z.literal(minutes)),
-  { error: '取得間隔は、1・5・10・15・30・60 分から選んでください。' },
+  { error: `取得間隔は、${EQUIPMENT_INTERVAL_MINUTES_OPTIONS.join('・')} 分から選んでください。` },
 );
 
 /** 取得間隔は、ロボット・センサーだけが持つ（ハウスは持てない）。 */
@@ -84,8 +84,26 @@ const PARENT_RULE_ISSUE = {
   path: ['facilityId'],
 };
 
-export const EquipmentSchema = z
-  .object({
+/** 設備の検証の共通部（親・ファイルパス・取得間隔・自動取り込みの 4 規則）が見る項目。 */
+interface EquipmentRuleFields {
+  readonly equipmentType: EquipmentType;
+  readonly facilityId?: EquipmentId | undefined;
+  readonly sourceFilePath?: string | undefined;
+  readonly intervalMinutes?: number | undefined;
+  readonly autoIngestEnabled?: boolean | undefined;
+}
+
+/** 設備のスキーマに、共通の 4 規則（親 → ファイルパス → 取得間隔 → 自動取り込みの順）を適用する。型は変わらない。 */
+function withEquipmentRules<S extends z.ZodType<EquipmentRuleFields>>(schema: S): S {
+  return schema
+    .refine(hasConsistentParent, PARENT_RULE_ISSUE)
+    .refine(hasValidSourceFilePath, SOURCE_FILE_PATH_RULE_ISSUE)
+    .refine(hasValidInterval, INTERVAL_RULE_ISSUE)
+    .refine(hasValidAutoIngest, AUTO_INGEST_RULE_ISSUE);
+}
+
+export const EquipmentSchema = withEquipmentRules(
+  z.object({
     equipmentId: EquipmentIdSchema,
     equipmentType: EquipmentTypeSchema,
     name: EquipmentNameSchema,
@@ -104,11 +122,8 @@ export const EquipmentSchema = z
     autoIngestEnabled: z.boolean().optional(),
     isDeleted: z.boolean(),
     createdAt: IsoDateTimeSchema,
-  })
-  .refine(hasConsistentParent, PARENT_RULE_ISSUE)
-  .refine(hasValidSourceFilePath, SOURCE_FILE_PATH_RULE_ISSUE)
-  .refine(hasValidInterval, INTERVAL_RULE_ISSUE)
-  .refine(hasValidAutoIngest, AUTO_INGEST_RULE_ISSUE);
+  }),
+);
 export type Equipment = z.infer<typeof EquipmentSchema>;
 
 /**
@@ -187,8 +202,8 @@ export const EquipmentDeletionListResponseSchema = z.object({
 export type EquipmentDeletionListResponse = z.infer<typeof EquipmentDeletionListResponseSchema>;
 
 /** POST /equipment の入力（FR-2.1、2.2）。ロボット・センサーは、親のハウス（facilityId）が必須。 */
-export const EquipmentCreateRequestSchema = z
-  .object({
+export const EquipmentCreateRequestSchema = withEquipmentRules(
+  z.object({
     equipmentId: EquipmentIdSchema,
     equipmentType: EquipmentTypeSchema,
     name: EquipmentNameSchema,
@@ -197,11 +212,8 @@ export const EquipmentCreateRequestSchema = z
     sourceFilePath: FilePathSchema.optional(),
     intervalMinutes: EquipmentIntervalSchema.optional(),
     autoIngestEnabled: z.boolean().optional(),
-  })
-  .refine(hasConsistentParent, PARENT_RULE_ISSUE)
-  .refine(hasValidSourceFilePath, SOURCE_FILE_PATH_RULE_ISSUE)
-  .refine(hasValidInterval, INTERVAL_RULE_ISSUE)
-  .refine(hasValidAutoIngest, AUTO_INGEST_RULE_ISSUE);
+  }),
+);
 export type EquipmentCreateRequest = z.infer<typeof EquipmentCreateRequestSchema>;
 
 /** PUT /equipment/{id} の入力。設備IDと種別は変更できない。 */

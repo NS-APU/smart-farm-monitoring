@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / FR-3.1〜FR-3.4
-- 関連する単体・結合テスト: `tests/integration/application-services.test.ts`、`tests/unit/frontend/status-codes-section.test.tsx`、`tests/integration/api.test.ts`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/integration/application-services.test.ts`、`tests/unit/frontend/status-codes-section.test.tsx`、`tests/integration/api.test.ts`、`tests/integration/management-status-code.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
