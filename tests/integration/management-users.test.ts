@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
 import { UserListResponseSchema } from '@smart-farm/shared/schemas/auth';
+import { loginAs, loginRaw } from '../support/auth.ts';
 import { send } from '../support/send.ts';
 import { createTestContext, errorOf, markPasswordChanged } from '../support/test-context.ts';
 
@@ -35,11 +36,7 @@ describe('ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）', () 
     const context = await createTestContext();
 
     const response = await send(context, 'POST', '/users', NEW_USER);
-    const login = await context.app.request('/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ userId: NEW_USER.userId, password: NEW_USER.password }),
-    });
+    const login = await loginRaw(context, NEW_USER.userId, NEW_USER.password);
 
     expect(response.status).toBe(201);
     expect(login.status).toBe(200);
@@ -85,12 +82,7 @@ describe('ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）', () 
       },
     });
     await send(context, 'POST', '/users', NEW_USER);
-    const loginAs = (password: string) =>
-      context.app.request('/api/v1/auth/login', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ userId: NEW_USER.userId, password }),
-      });
+    const loginWith = (password: string) => loginRaw(context, NEW_USER.userId, password);
 
     const renamed = await send(context, 'PUT', `/users/${NEW_USER.userId}`, {
       userName: '改名',
@@ -104,8 +96,8 @@ describe('ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）', () 
 
     expect(renamed.status).toBe(200);
     expect(repassworded.status).toBe(200);
-    expect((await loginAs(NEW_USER.password)).status).toBe(401);
-    expect((await loginAs('Dummy-Passw0rd-changed')).status).toBe(200);
+    expect((await loginWith(NEW_USER.password)).status).toBe(401);
+    expect((await loginWith('Dummy-Passw0rd-changed')).status).toBe(200);
   });
 
   it.each([
@@ -122,12 +114,7 @@ describe('ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）', () 
   it('削除したユーザーは、次のリクエストから使えない。自分自身は削除できない。存在しなければ 404', async () => {
     const context = await createTestContext();
     await send(context, 'POST', '/users', NEW_USER);
-    const login = await context.app.request('/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ userId: NEW_USER.userId, password: NEW_USER.password }),
-    });
-    const otherToken = ((await login.json()) as { accessToken: string }).accessToken;
+    const otherToken = (await loginAs(context, NEW_USER.userId, NEW_USER.password)).accessToken;
 
     const self = await send(context, 'DELETE', '/users/test-user');
     const deleted = await send(context, 'DELETE', `/users/${NEW_USER.userId}`);
@@ -197,12 +184,7 @@ describe('ユーザー管理（UC-14。GET・POST・PUT・DELETE /users）', () 
     });
     await send(context, 'POST', '/users', { ...NEW_USER, role: 'admin' });
     await markPasswordChanged(context, NEW_USER.userId);
-    const login = await context.app.request('/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ userId: NEW_USER.userId, password: NEW_USER.password }),
-    });
-    const token = ((await login.json()) as { accessToken: string }).accessToken;
+    const token = (await loginAs(context, NEW_USER.userId, NEW_USER.password)).accessToken;
 
     const before = await send(context, 'GET', '/users', undefined, token);
     await send(context, 'PUT', `/users/${NEW_USER.userId}`, {
