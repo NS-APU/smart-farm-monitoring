@@ -76,6 +76,7 @@ const REJECTED = new Set([
 /** 形式が不正なトークン（利用者の入力）も、受け付けられなかったものとして扱う。 */
 const REJECTED_TOKEN = new Set([...REJECTED, 'InvalidParameterException']);
 /** Cognito の API の呼び出しが、多すぎる。 */
+const TOKEN_CHECK_BUSY_MESSAGE = '混み合っています。しばらくしてから、もう一度お試しください。';
 const THROTTLED = new Set(['TooManyRequestsException', 'LimitExceededException']);
 
 function errorNameOf(error: unknown): string | undefined {
@@ -112,6 +113,10 @@ export function createCognitoIdentity(deps: CognitoIdentityDeps): CognitoIdentit
     } catch (error) {
       if (isOneOf(error, REJECTED_TOKEN)) {
         return null;
+      }
+      if (isOneOf(error, THROTTLED)) {
+        // 呼び出しの制限は、トークンの不正ではない。再試行できるエラーにする（500 にしない）
+        throw new AppError('SERVICE_UNAVAILABLE', TOKEN_CHECK_BUSY_MESSAGE);
       }
       throw error;
     }

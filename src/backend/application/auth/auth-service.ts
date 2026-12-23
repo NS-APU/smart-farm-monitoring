@@ -4,6 +4,7 @@
 
 import { AppError } from '@smart-farm/shared/errors';
 import type { AuthenticatedUser, LoginResponse } from '@smart-farm/shared/schemas/auth';
+import type { UserId } from '@smart-farm/shared/schemas/common';
 import { NULL_LOGGER, type Logger } from '../ports/logger-port.ts';
 import type { AuthPort, AuthPrincipal, AuthSession } from '../ports/auth-port.ts';
 import type { AccessPolicy } from './access-policy.ts';
@@ -11,7 +12,8 @@ import type { AccessPolicy } from './access-policy.ts';
 export interface AuthService {
   login(userId: string, password: string, clientKey: string): Promise<LoginResponse>;
   refresh(refreshToken: string): Promise<LoginResponse>;
-  logout(accessToken: string): Promise<void>;
+  /** ログアウトする。認証はリクエストの入口で済んでいるため、トークンは再検証せず、認証済みの利用者の ID をログに使う。 */
+  logout(accessToken: string, userId: UserId): Promise<void>;
   /** アクセストークンから、認証済みの利用者（権限つき）を返す。無効なトークンは null。 */
   authenticate(accessToken: string): Promise<AuthenticatedUser | null>;
   /** セッション（ポートの結果）を、API の応答の形にする。パスワードの変更後の、新しいセッションの応答に使う。 */
@@ -77,13 +79,9 @@ export function createAuthService(deps: {
         throw error;
       }
     },
-    async logout(accessToken) {
-      const principal = await auth.verifyAccessToken(accessToken);
+    async logout(accessToken, userId) {
       await auth.logout(accessToken);
-      logger.info('ログアウトしました', {
-        event: 'auth.logout',
-        ...(principal === null ? {} : { userId: principal.userId }),
-      });
+      logger.info('ログアウトしました', { event: 'auth.logout', userId });
     },
     async authenticate(accessToken) {
       const principal = await auth.verifyAccessToken(accessToken);

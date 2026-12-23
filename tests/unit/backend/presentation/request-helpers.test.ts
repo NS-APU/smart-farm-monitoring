@@ -1,12 +1,13 @@
 /** リクエストの読み取りの補助（接続元のキー・通知 ID）のテスト。 */
 
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '@smart-farm/shared/errors';
 import type { AppEnv } from '../../../../src/backend/presentation/api-deps.ts';
 import {
   clientKeyOf,
   notificationIdOf,
+  scopeOfRequest,
 } from '../../../../src/backend/presentation/request-helpers.ts';
 
 describe('接続元のキー', () => {
@@ -57,5 +58,43 @@ describe('パスの通知 ID', () => {
     const { error } = await run(`/n/${'a'.repeat(101)}`);
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('リクエストの閲覧範囲', () => {
+  const USER = { userId: 'user-a', permissions: [] };
+
+  async function run(handler: (c: Parameters<typeof scopeOfRequest>[0]) => Promise<void>) {
+    const app = new Hono<AppEnv>();
+    app.use('*', async (c, next) => {
+      // 認証は、リクエストごとに、新しい利用者のオブジェクトを返す
+      c.set('user', { ...USER } as never);
+      await next();
+    });
+    app.get('/x', async (c) => {
+      await handler(c);
+      return c.text('ok');
+    });
+    await app.request('/x');
+  }
+
+  it('同じリクエストの中では、閲覧範囲を 1 回だけ求めて、使い回す', async () => {
+    const scopeOf = vi.fn().mockResolvedValue({ kind: 'all' });
+
+    await run(async (c) => {
+      await scopeOfRequest(c, { facilityScope: { scopeOf } });
+      await scopeOfRequest(c, { facilityScope: { scopeOf } });
+    });
+
+    expect(scopeOf).toHaveBeenCalledTimes(1);
+  });
+
+  it('リクエストをまたいでは、使い回さない（割り当ての変更を、次のリクエストから反映する）', async () => {
+    const scopeOf = vi.fn().mockResolvedValue({ kind: 'all' });
+
+    await run((c) => scopeOfRequest(c, { facilityScope: { scopeOf } }).then(() => undefined));
+    await run((c) => scopeOfRequest(c, { facilityScope: { scopeOf } }).then(() => undefined));
+
+    expect(scopeOf).toHaveBeenCalledTimes(2);
   });
 });

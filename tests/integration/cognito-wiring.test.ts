@@ -251,7 +251,7 @@ describe('Cognito の認証の組み立てと、最初のユーザーを作る�
         undefined,
       ]);
       expect(container.dev).toBeUndefined();
-      await container.authService.logout(login.accessToken);
+      await container.authService.logout(login.accessToken, toUserId('first-user'));
       expect(await container.authService.authenticate(login.accessToken)).toBeNull();
     } finally {
       container.close();
