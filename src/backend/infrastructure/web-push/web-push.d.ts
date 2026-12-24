@@ -4,6 +4,8 @@
  */
 
 declare module 'web-push' {
+  import type { Agent } from 'node:https';
+
   export interface PushSubscription {
     readonly endpoint: string;
     readonly keys?: { readonly p256dh: string; readonly auth: string };
@@ -14,6 +16,8 @@ declare module 'web-push' {
     readonly urgency?: 'very-low' | 'low' | 'normal' | 'high';
     /** 送信の待ち時間の上限（ミリ秒）。 */
     readonly timeout?: number;
+    /** 接続に使う https.Agent（`proxy` を指定すると無視される）。接続の直前のアドレス検査（lookup）に使う。 */
+    readonly agent?: Agent;
     readonly vapidDetails?: {
       readonly subject: string;
       readonly publicKey: string;

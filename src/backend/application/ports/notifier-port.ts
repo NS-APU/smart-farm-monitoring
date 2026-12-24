@@ -6,10 +6,22 @@
 
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { PushSubscriptionRecord } from './records.ts';
-import { namedErrorClass } from '../named-error.ts';
+import { namedErrorClass, type NamedErrorOptions } from '../named-error.ts';
 
-/** 一時的な配信の失敗（再送の対象）。メッセージに秘密情報・内部情報を含めない。 */
-export class NotificationDeliveryError extends namedErrorClass('NotificationDeliveryError') {}
+export interface NotificationDeliveryErrorOptions extends NamedErrorOptions {
+  /** 再送の対象か。既定は true（一時的な失敗）。false は、再送しても成功しない失敗（呼び出し側は、その購読の配信を断念する）。 */
+  readonly retryable?: boolean;
+}
+
+/** 配信の失敗。既定は一時的な失敗（再送の対象）。メッセージに秘密情報・内部情報を含めない。 */
+export class NotificationDeliveryError extends namedErrorClass('NotificationDeliveryError') {
+  readonly retryable: boolean;
+
+  constructor(message: string, options?: NotificationDeliveryErrorOptions) {
+    super(message, options);
+    this.retryable = options?.retryable ?? true;
+  }
+}
 
 export type DeliveryOutcome = 'DELIVERED' | 'SUBSCRIPTION_GONE';
 

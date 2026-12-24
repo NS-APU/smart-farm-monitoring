@@ -5,6 +5,7 @@
  */
 
 import { createECDH, randomBytes } from 'node:crypto';
+import { Agent, request as httpsRequest } from 'node:https';
 import { createRequire } from 'node:module';
 import type WebPushLibraryModule from 'web-push';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,8 @@ import {
   createLibrarySender,
   WEB_PUSH_REQUEST_TIMEOUT_MS,
 } from '../../../../src/backend/infrastructure/web-push/library-sender.ts';
+import { FileSourceFailure } from '../../../../src/backend/application/ports/file-source-port.ts';
+import type { HostResolver } from '../../../../src/backend/infrastructure/http/http-client.ts';
 import type { WebPushRequest } from '../../../../src/backend/infrastructure/web-push/web-push-notifier.ts';
 
 class FakeWebPushError extends Error {
@@ -60,6 +63,7 @@ describe('Web Push の送信（ライブラリの呼び出し）', () => {
         urgency: 'high',
         timeout: WEB_PUSH_REQUEST_TIMEOUT_MS,
         vapidDetails: REQUEST.vapid,
+        agent: expect.any(Agent),
       },
     );
   });
@@ -89,6 +93,71 @@ describe('Web Push の送信（ライブラリの呼び出し）', () => {
     library.sendNotification.mockRejectedValue(failure);
 
     await expect(send(REQUEST)).rejects.toBe(failure);
+  });
+});
+
+/** 名前解決の偽物。指定したアドレスを返す。 */
+function resolverReturning(address: string, family: 4 | 6 = 4): HostResolver {
+  return (_hostname, _options, callback) => {
+    callback(null, [{ address, family }]);
+  };
+}
+
+/** ライブラリに渡された agent で、実際の https.request を行う（接続の直前の検査だけを確かめる。外部には接続しない）。 */
+function requestWithSentAgent(agent: unknown): Promise<unknown> {
+  expect(agent).toBeInstanceOf(Agent);
+  return new Promise((resolve) => {
+    const request = httpsRequest('https://push.example.test/send/dummy', {
+      agent: agent as Agent,
+      method: 'POST',
+    });
+    request.on('error', resolve);
+    request.on('response', resolve);
+    request.end();
+  });
+}
+
+describe('Web Push の送信: 接続の直前のアドレス検査', () => {
+  it.each(['127.0.0.1', '10.0.0.1', '169.254.169.254', '::1'])(
+    '宛先の名前が内部のアドレス（%s）に解決されたら、接続せずに ADDRESS_BLOCKED で失敗する',
+    async (address) => {
+      library.sendNotification.mockResolvedValue({ statusCode: 201 });
+      await createLibrarySender(
+        library,
+        resolverReturning(address, address.includes(':') ? 6 : 4),
+      )(REQUEST);
+      const options = library.sendNotification.mock.calls[0]?.[2] as { agent?: unknown };
+
+      const error = await requestWithSentAgent(options.agent);
+
+      expect(error).toBeInstanceOf(FileSourceFailure);
+      expect((error as FileSourceFailure).reason).toBe('ADDRESS_BLOCKED');
+    },
+  );
+
+  it('名前の解決に失敗したときは、その失敗のまま（ADDRESS_BLOCKED にしない）', async () => {
+    library.sendNotification.mockResolvedValue({ statusCode: 201 });
+    const resolver: HostResolver = (_hostname, _options, callback) => {
+      callback(Object.assign(new Error('not found'), { code: 'ENOTFOUND' }), []);
+    };
+    await createLibrarySender(library, resolver)(REQUEST);
+    const options = library.sendNotification.mock.calls[0]?.[2] as { agent?: unknown };
+
+    const error = await requestWithSentAgent(options.agent);
+
+    expect(error).not.toBeInstanceOf(FileSourceFailure);
+  });
+
+  it('送信のたびに、検査つきの agent を、オプションに渡す', async () => {
+    library.sendNotification.mockResolvedValue({ statusCode: 201 });
+    const guardedSend = createLibrarySender(library, resolverReturning('127.0.0.1'));
+
+    await guardedSend(REQUEST);
+    await guardedSend(REQUEST);
+
+    for (const call of library.sendNotification.mock.calls) {
+      expect((call[2] as { agent?: unknown }).agent).toBeInstanceOf(Agent);
+    }
   });
 });
 
