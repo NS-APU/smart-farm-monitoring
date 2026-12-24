@@ -18,6 +18,23 @@ API の経路（手動の取り込み実行・連携の接続テスト）の時�
 | U-api-route-time-limit-002 | API の経路の時間制限 | 連携の接続テストの通信のタイムアウトは、画面の上限（20 秒）より短い |
 | U-api-route-time-limit-003 | API の経路の時間制限 | ジョブの経路の設定（30 秒・3 回・待ち 1 秒の基準）は、API の経路と別に、変えずに持つ |
 
+## `tests/unit/backend/application/audit-service-failure.test.ts`
+
+### 概要
+
+変更履歴の記録（`AuditService.record`）が失敗したときの単体テスト。失敗は、例外を投げず、`error` ログに 1 回残す。ログには、操作の種類・対象の種類・対象の ID・エラーを含め、変更前後の値を含めない。対象のコード: `src/backend/application/audit/audit-service.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-audit-service-failure-001 | 変更履歴の記録の失敗 | 記録に失敗しても、例外を投げず、ログ（error）に 1 回だけ残す |
+| U-audit-service-failure-002 | 変更履歴の記録の失敗 | ログに、変更前後の値を含めない |
+| U-audit-service-failure-003 | 変更履歴の記録の失敗 | Error でない失敗でも、例外を投げない |
+| U-audit-service-failure-004 | 変更履歴の記録の失敗 | 記録の補助（作成・修正・削除）の経由でも、例外を投げない |
+
 ## `tests/unit/backend/application/audit-recorder.test.ts`
 
 ### 概要
@@ -174,6 +191,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-equipment-deletion-service-004 | 設備の削除ジョブ | ハウスの削除: 配下のロボット・センサーも削除し、ハウスの閲覧の割り当ても削除する |
 | U-equipment-deletion-service-005 | 設備の削除ジョブ | 途中で失敗したら、エラーの種類だけを記録して、次の実行で続きから削除する（再実行できる） |
 | U-equipment-deletion-service-006 | 設備の削除ジョブ | 1 回の実行の時間の上限を超えたら、途中で止め、次の実行で、続きから削除する（観測値が多いとき） |
+| U-equipment-deletion-service-007 | 設備の削除ジョブ | 削除の記録（変更履歴）が失敗しても、削除は完了し、ほかの設備の削除も続く |
 
 ## `tests/unit/backend/application/facility-scope.test.ts`
 

@@ -339,6 +339,23 @@ UC-12（設備の階層）・UC-17（ステータスコードの一覧と初期�
 | I-application-services-004 | ステータスコードの初期の定義は、1件もなければ投入し、あれば何もしない | 前提: 空のメモリのリポジトリ。操作: `seedInitialStatusCodes` を2回呼ぶ。期待結果: 1回目の戻り値は `INITIAL_STATUS_CODES.length`（投入した件数）。2回目は 0。`INITIAL_STATUS_CODES` のコードは、STANDBY・RUNNING・HARVESTING・STOPPED・LOW_BATTERY・RUNNING_ERROR・HARVEST_ERROR・FALLEN の8件、この順。                                                                                                                                                        |
 | I-application-services-006 | ステータスコードの初期の定義（プリセット）は、すべて、説明を持つ（一覧に、説明を示す） | 前提: 空のメモリのリポジトリ。操作: `seedInitialStatusCodes` を呼び、`statusCodes.list({includeDeleted: false})` で読む。期待結果: 保存された件数が `INITIAL_STATUS_CODES.length`。すべての定義の description が、「。」で終わる |
 
+## `tests/integration/audit-failure-tolerance.test.ts`
+
+### 概要
+
+変更履歴の記録が失敗したときの結合テスト。記録の書き込み（`auditLogs.add`）を失敗させても、手動入力の登録・修正・削除、設備・ステータスコードの登録は成功し、データは保存され、手動入力では評価も実行される。失敗は、`error` ログに残る。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-audit-failure-tolerance-001 | 変更履歴の記録の失敗（手動入力） | 登録: 記録に失敗しても 201 を返し、入力を保存し、評価も実行する |
+| I-audit-failure-tolerance-002 | 変更履歴の記録の失敗（手動入力） | 修正: 記録に失敗しても 200 を返し、修正を保存し、評価も実行する |
+| I-audit-failure-tolerance-003 | 変更履歴の記録の失敗（手動入力） | 削除: 記録に失敗しても 200 を返し、入力を削除済みにし、評価も実行する |
+| I-audit-failure-tolerance-004 | 変更履歴の記録の失敗（そのほかの管理操作） | 設備の登録・ステータスコードの登録: 記録に失敗しても、成功を返し、保存する |
+
 ## `tests/integration/auth-contract.test.ts`
 
 ### 概要
