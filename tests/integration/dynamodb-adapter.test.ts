@@ -30,6 +30,7 @@ import { encodeKeyCursor } from '../../src/backend/infrastructure/dynamodb/key-c
 import { createContainer } from '../../src/backend/runtime/container.ts';
 import { parseConfig } from '../../src/backend/runtime/config.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../support/builders.ts';
+import { TEST_NOW } from '../support/test-constants.ts';
 import {
   createDynamoTestDatabase,
   dropDynamoTestTables,
@@ -593,12 +594,12 @@ describe('通知（DynamoDB）', () => {
     await notifications.add(notification('n-2'));
     const id = NotificationIdSchema.parse('n-1');
 
-    expect(await notifications.markRead(id, USER, new Date())).toBe(true);
-    expect(await notifications.markRead(id, USER, new Date())).toBe(true);
+    expect(await notifications.markRead(id, USER, TEST_NOW)).toBe(true);
+    expect(await notifications.markRead(id, USER, TEST_NOW)).toBe(true);
 
     expect(await notifications.unreadCount(USER)).toBe(1);
-    expect(await notifications.markAllRead(USER, { readState: 'READ' }, new Date())).toBe(0);
-    expect(await notifications.markAllRead(OTHER_USER, {}, new Date())).toBe(2);
+    expect(await notifications.markAllRead(USER, { readState: 'READ' }, TEST_NOW)).toBe(0);
+    expect(await notifications.markAllRead(OTHER_USER, {}, TEST_NOW)).toBe(2);
     expect(await notifications.unreadCount(OTHER_USER)).toBe(0);
   });
 
@@ -630,7 +631,7 @@ describe('通知（DynamoDB）', () => {
         );
       }
 
-      const marked = await notifications.markAllRead(USER, {}, new Date());
+      const marked = await notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(marked).toBe(60);
       expect(await notifications.unreadCount(USER)).toBe(0);
@@ -650,7 +651,7 @@ describe('通知（DynamoDB）', () => {
       }
       const before = transactions();
 
-      await notifications.markAllRead(USER, {}, new Date());
+      await notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(transactions() - before).toBeLessThanOrEqual(6);
     });
@@ -661,20 +662,20 @@ describe('通知（DynamoDB）', () => {
       single.failNext(2);
       const id = NotificationIdSchema.parse('n-1');
 
-      expect(await single.notifications.markRead(id, USER, new Date())).toBe(true);
+      expect(await single.notifications.markRead(id, USER, TEST_NOW)).toBe(true);
       expect(await single.notifications.unreadCount(USER)).toBe(0);
 
       const bulk = await conflictingSetup();
       await bulk.notifications.add(notification('n-1'));
       await bulk.notifications.add(notification('n-2'));
       bulk.failNext(2);
-      expect(await bulk.notifications.markAllRead(USER, {}, new Date())).toBe(2);
+      expect(await bulk.notifications.markAllRead(USER, {}, TEST_NOW)).toBe(2);
       expect(await bulk.notifications.unreadCount(USER)).toBe(0);
 
       const stuck = await conflictingSetup();
       await stuck.notifications.add(notification('n-1'));
       stuck.failNext(1000);
-      await expect(stuck.notifications.markAllRead(USER, {}, new Date())).rejects.toMatchObject({
+      await expect(stuck.notifications.markAllRead(USER, {}, TEST_NOW)).rejects.toMatchObject({
         name: 'TransactionCanceledException',
       });
     });
@@ -711,8 +712,8 @@ describe('通知（DynamoDB）', () => {
       }
       const unread = await notifications.countUnread(USER, {});
       // 一括の対象を決めたあとで、別の操作が、1 件を既読にする（二重のタブなど）を、同じ流れで再現する
-      const first = notifications.markAllRead(USER, {}, new Date());
-      const second = notifications.markAllRead(USER, {}, new Date());
+      const first = notifications.markAllRead(USER, {}, TEST_NOW);
+      const second = notifications.markAllRead(USER, {}, TEST_NOW);
       const results = await Promise.all([first, second]);
 
       expect(unread).toBe(30);

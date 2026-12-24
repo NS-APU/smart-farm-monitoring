@@ -892,6 +892,21 @@ UC-19（根拠: describe 名が「判断基準の編集（UC-19。SC-13）」。
 | U-design-tokens-013 | 見出しの帯（ダッシュボードの区画）の色 | 淡い背景（控えめな面）・濃い文字（本文）・枠（操作部品の枠）の、既存のトークンだけを使う。新しい色の値を直接書かない |
 | U-design-tokens-014 | 見出しの帯（ダッシュボードの区画）の色 > %s | 文字は、帯の背景に対して 4.5:1 以上、枠は、帯の背景・ページの背景に対して 3:1 以上のコントラスト |
 
+## `tests/unit/frontend/duplicated-values.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-duplicated-values-001 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | NARROW_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-002 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | WIDE_TABLE_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-003 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | COMPACT_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-004 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | 広い表の境目は、狭い幅の境目の 1px 上 |
+| U-duplicated-values-005 | sw.js の既定の文言: MESSAGES と一致する | 既定の本文が、MESSAGES.push.defaultBody と同じ |
+| U-duplicated-values-006 | sw.js の既定の文言: MESSAGES と一致する | 既定のタイトルが、MESSAGES.appName と同じ |
+
 ## `tests/unit/frontend/entry-pages.test.tsx`
 
 ### 対象のコード
@@ -1910,6 +1925,19 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-message-icons-003 | 通知・エラーの表示のアイコン | 入力欄のエラーは、先頭にアイコンを置き、項目のエラーの文字は、そのまま |
 | U-message-icons-004 | 通知・エラーの表示のアイコン | 権限の案内は、先頭に「案内」のアイコン（状態の 4 つの形とは別の形）を置く |
 | U-message-icons-005 | 通知・エラーの表示のアイコン | 読み込み中の表示には、アイコンを置かない（動かない・待ちの表示は、文字だけ） |
+
+## `tests/unit/frontend/messages-composed.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-messages-composed-001 | MESSAGES の組み立て関数 | 未読の件数・レーダーチャート・折れ線グラフ・判断基準の帯・設備の修正フォーム・設備ごとの接続の表・取り込み元の操作の、文言（表駆動） |
+| U-messages-composed-002 | format の整形 | formatElapsed（1 分未満・分・時間と分・日と時間。表駆動） |
+| U-messages-composed-003 | format の整形 | formatFileSize（バイト・KiB・MiB。表駆動） |
+| U-messages-composed-004 | MESSAGES の組み立て関数 | レーダーチャートの名前が、見出しの文言（`radar`）で始まる（同じ文言の二重管理を防ぐ） |
 
 ## `tests/unit/frontend/modal.test.tsx`
 
@@ -3050,6 +3078,24 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | --- | --- | --- |
 | U-use-query-params-001 | 条件の更新（useQueryParams） | 同じ描画の間に set を続けて呼んでも、後の更新が、前の更新を消さない |
 | U-use-query-params-002 | 条件の更新（useQueryParams） | 古い set（前の描画のもの）を呼んでも、そのときの URL のほかの条件を消さない |
+
+## `tests/unit/frontend/use-status-codes.test.tsx`
+
+### 概要
+
+ステータスコード一覧のフック（useStatusCodes）と、名称の表のフック（useStatusNames）の単体テスト。60 秒ごとの取得と、データが変わらない限り同じ `Map` の参照を返すことを検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-status-codes-001 | ステータスコード一覧の取得（useStatusCodes） | 表示した直後に取得し、60 秒ごとに取得し直す |
+| U-use-status-codes-002 | ステータスコード一覧の取得（useStatusCodes） | アンマウント後は取得しない |
+| U-use-status-codes-003 | ステータスコードの名称の表（useStatusNames） | コード値から名称を引ける。取得前は空 |
+| U-use-status-codes-004 | ステータスコードの名称の表（useStatusNames） | データが変わらない再描画では、同じ Map の参照を返す |
+| U-use-status-codes-005 | ステータスコードの名称の表（useStatusNames） | 取得し直しで内容が変われば、新しい Map を返す |
 
 ## `tests/unit/frontend/use-submit.test.tsx`
 

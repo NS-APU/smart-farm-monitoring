@@ -17,6 +17,11 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** 停止のとき、進行中のジョブの完了を待つ上限（ミリ秒）。超えたら、待たずに停止する（ジョブは、プロセスの終了で打ち切られる）。 */
+export const SCHEDULER_DRAIN_TIMEOUT_MS = 5000;
+/** `server.close()` の完了を待つ上限（ミリ秒）。超えたら、停止の失敗として扱う。 */
+export const SERVER_CLOSE_TIMEOUT_MS = 10_000;
+
 export async function startNodeServer(
   config: AppConfig,
   overrides: ContainerOverrides = {},
@@ -44,20 +49,39 @@ export async function startNodeServer(
   return {
     port: address.port,
     container,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        container.close();
-        server.close((error) => {
-          if (error === undefined) {
-            resolve();
-          } else {
-            reject(error);
-          }
+    close: async () => {
+      // 新しい周期を止めてから、進行中のジョブを上限つきで待ち、そのあとにデータを書き出す
+      container.scheduler.stop();
+      const idle = await container.scheduler.whenIdle(SCHEDULER_DRAIN_TIMEOUT_MS);
+      if (!idle) {
+        container.logger.warn('進行中のジョブの完了を待たずに、停止します', {
+          timeoutMs: SCHEDULER_DRAIN_TIMEOUT_MS,
         });
-        // 待機中の接続（keep-alive）を閉じ、停止を待たせない
-        if ('closeAllConnections' in server) {
-          server.closeAllConnections();
-        }
-      }),
+      }
+      container.close();
+      await closeServer(server);
+    },
   };
+}
+
+/** HTTP サーバーを止める。待機中の接続（keep-alive）を閉じ、上限の時間内に終わらなければ失敗させる。 */
+export function closeServer(
+  server: Pick<ReturnType<typeof serve>, 'close'> & { closeAllConnections?: () => void },
+  timeoutMs: number = SERVER_CLOSE_TIMEOUT_MS,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('サーバーの停止が、時間内に終わりませんでした'));
+    }, timeoutMs);
+    timer.unref();
+    server.close((error) => {
+      clearTimeout(timer);
+      if (error === undefined) {
+        resolve();
+      } else {
+        reject(error);
+      }
+    });
+    server.closeAllConnections?.();
+  });
 }

@@ -91,7 +91,7 @@ export function EditForm(
     <form
       className="inline-form"
       noValidate
-      aria-label={`${equipment.name}を${TEXT.edit}`}
+      aria-label={TEXT.editFormLabel(equipment.name)}
       data-testid="equipment-edit"
       onSubmit={(event) => {
         void handleSubmit(event);
