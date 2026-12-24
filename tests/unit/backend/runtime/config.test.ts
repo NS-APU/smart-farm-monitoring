@@ -547,9 +547,12 @@ describe('実行設定（環境変数）', () => {
   describe('利用者の IP のヘッダー（CLIENT_IP_HEADER）', () => {
     it('既定は指定なし。指定したヘッダー名は、小文字にして読み込む', () => {
       expect(parseConfig({}).clientIpHeader).toBeUndefined();
-      expect(parseConfig({ CLIENT_IP_HEADER: 'X-Sfm-Viewer-Ip' }).clientIpHeader).toBe(
-        'x-sfm-viewer-ip',
-      );
+      expect(
+        parseConfig({
+          CLIENT_IP_HEADER: 'X-Sfm-Viewer-Ip',
+          ORIGIN_VERIFY_SECRET: 'dummyOriginSecret0123456789abcdefABCDEF',
+        }).clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
     });
 
     it.each(['x sfm', 'x-sfm:ip', 'x-sfm\nip'])(
@@ -617,6 +620,84 @@ describe('実行設定（環境変数）', () => {
 
     it.each(['-1', '11', 'abc', '1.5'])('範囲外・不正な値（%s）は、設定エラーにする', (value) => {
       expect(() => parseConfig({ TRUSTED_PROXY_HOPS: value })).toThrow('TRUSTED_PROXY_HOPS');
+    });
+  });
+
+  describe('接続元の識別設定の組み合わせ', () => {
+    const SECRET = 'dummyOriginSecret0123456789abcdefABCDEF';
+    const ARN =
+      'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:dummy-origin-secret-AbCdEf';
+    const lambdaEnv = { APP_MODE: 'production', ...PRODUCTION_ADAPTERS };
+
+    it('CLIENT_IP_HEADER だけ（オリジン秘密なし）は、設定エラーにする（偽装された接続元で、ログインの制限を回避されるため）', () => {
+      expect(() => parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip' })).toThrow(
+        /CLIENT_IP_HEADER.*ORIGIN_VERIFY_SECRET.*ORIGIN_VERIFY_ARN/,
+      );
+    });
+
+    it('CLIENT_IP_HEADER は、ORIGIN_VERIFY_SECRET か ORIGIN_VERIFY_ARN があれば、読み込める', () => {
+      expect(
+        parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: SECRET })
+          .clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
+      expect(
+        parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_ARN: ARN }).clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
+    });
+
+    it('CLIENT_IP_HEADER を指定しなければ、オリジン秘密の有無にかかわらず、従来どおり読み込める', () => {
+      expect(parseConfig({}).clientIpHeader).toBeUndefined();
+      expect(parseConfig({ ORIGIN_VERIFY_SECRET: SECRET }).originVerifySecret).toBe(SECRET);
+      expect(parseConfig({ ORIGIN_VERIFY_ARN: ARN }).originVerifyArn).toBe(ARN);
+    });
+
+    it('エラーのメッセージに、秘密の値・ARN を含めない', () => {
+      const message = (() => {
+        try {
+          parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: 'short' });
+          return '';
+        } catch (error) {
+          return error instanceof Error ? error.message : '';
+        }
+      })();
+      expect(message).not.toContain('short');
+    });
+
+    it.each(['1', '2', '10'])(
+      'Lambda では、TRUSTED_PROXY_HOPS=%s は、設定エラーにする（関数の URL が X-Forwarded-For を切り詰めるため）',
+      (value) => {
+        expect(() => parseLambdaConfig({ ...lambdaEnv, TRUSTED_PROXY_HOPS: value })).toThrow(
+          'TRUSTED_PROXY_HOPS',
+        );
+      },
+    );
+
+    it.each([undefined, '0', ''])(
+      'Lambda では、TRUSTED_PROXY_HOPS が未指定・0・空文字（%j）なら、読み込める',
+      (value) => {
+        const env = value === undefined ? lambdaEnv : { ...lambdaEnv, TRUSTED_PROXY_HOPS: value };
+        expect(parseLambdaConfig(env).trustedProxyHops).toBe(0);
+      },
+    );
+
+    it('Node サーバー（Lambda ではない）の TRUSTED_PROXY_HOPS=1 は、従来どおり読み込める', () => {
+      expect(parseConfig({ TRUSTED_PROXY_HOPS: '1' }).trustedProxyHops).toBe(1);
+    });
+
+    it('評価環境の API の Lambda の設定（CLIENT_IP_HEADER と ORIGIN_VERIFY_ARN の組・TRUSTED_PROXY_HOPS なし）は、読み込める', () => {
+      const config = parseLambdaConfig({
+        ...lambdaEnv,
+        CLIENT_IP_HEADER: 'x-sfm-viewer-ip',
+        ORIGIN_VERIFY_ARN: ARN,
+      });
+      expect(config.clientIpHeader).toBe('x-sfm-viewer-ip');
+      expect(config.trustedProxyHops).toBe(0);
+    });
+
+    it('Lambda でも、CLIENT_IP_HEADER だけ（オリジン秘密なし）は、設定エラーにする', () => {
+      expect(() =>
+        parseLambdaConfig({ ...lambdaEnv, CLIENT_IP_HEADER: 'x-sfm-viewer-ip' }),
+      ).toThrow('CLIENT_IP_HEADER');
     });
   });
 
