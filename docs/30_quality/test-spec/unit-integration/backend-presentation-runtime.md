@@ -417,3 +417,27 @@ Node サーバーの停止処理の単体テスト。進行中のジョブを上
 | U-simulate-cli-034 | 実行（runSimulateCli）: そのほかの経路 | 設定の誤りでない予期しない例外は、握りつぶさず、そのまま投げる |
 | U-simulate-cli-035 | 実行（runSimulateCli）: そのほかの経路 | Error でないものが投げられた通信の失敗も、一時的な失敗として扱う |
 | U-simulate-cli-036 | シナリオの読み込み（loadScenario） | recurrence-check は、内蔵の確認用シナリオ（再発の通知を確かめる。ADR-0033） |
+
+## `tests/unit/backend/runtime/simulate-api.test.ts`
+
+### 概要
+
+シミュレーション（`pnpm simulate`）の、介入記録の API への記録の単体テスト: 環境変数の組み合わせ・試し実行・401 の扱い・トークンを出力しないこと・API の呼び出しの内容。通信は、偽の fetch に差し替える。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-simulate-api-001 | 介入記録の API の指定（環境変数） | どちらも指定がなければ、介入記録の記録先はない（ファイルを置くだけ） |
+| U-simulate-api-002 | 介入記録の API の指定（環境変数） | 両方を、--target development とともに指定すると、記録先になる（URL は、正規化する） |
+| U-simulate-api-003 | 介入記録の API の指定（環境変数） | 片方だけの指定は、設定エラー。メッセージに、足りない項目の名前だけを示し、URL・トークンの値は含めない |
+| U-simulate-api-004 | 介入記録の API の指定（環境変数） | --target development がなければ、設定エラー（本番へは、記録できない）。値は、含めない |
+| U-simulate-api-005 | 介入記録の API の指定（環境変数） | URL は、http・https のスキーム・ホスト（・ポート）だけ。パス・認証情報・クエリ・別のスキームは、設定エラー（値は、含めない） |
+| U-simulate-api-006 | 介入記録の API への記録（runSimulateCli） | 指定があれば、定義の数だけ POST /api/v1/interventions を呼ぶ。ID トークンを Bearer で付け、本文は、介入記録の入力（通知つきは通知に紐づく） |
+| U-simulate-api-007 | 介入記録の API への記録（runSimulateCli） | 指定がなければ、API を呼ばず、ファイルを置くだけ（記録しない旨を案内する） |
+| U-simulate-api-008 | 介入記録の API への記録（runSimulateCli） | --dry-run は、API を呼ばない（記録する予定の件数だけ示す） |
+| U-simulate-api-009 | 介入記録の API への記録（runSimulateCli） | 401 は、記録の失敗として数え、シミュレーションは止めない。最後に、失敗の件数と、トークンの期限切れかもしれない旨を示す（トークンは出さない） |
+| U-simulate-api-010 | 介入記録の API への記録（runSimulateCli） | 通知の取得に失敗（401 以外）しても、紐づけずに記録する。その件数を報告する |
+| U-simulate-api-011 | 介入記録の API への記録（runSimulateCli） | 設備が登録されていない（ファイルパスが合わない）ときは、記録できず、失敗として数える（値は、出さない） |

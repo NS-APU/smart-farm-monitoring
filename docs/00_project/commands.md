@@ -27,7 +27,7 @@ pnpm dev:frontend    # フロントエンド（Vite。http://127.0.0.1:5173。/a
 pnpm dev:demo-feed   # デモ用の合成データの HTTP 配信（ファイルサーバーの代わり。http://127.0.0.1:8790。--port N または DEMO_FEED_PORT でポート指定。ADR-0025）。使い方は「ローカルでの動かし方」
 pnpm dev:file-server # ローカルの自前のファイルサーバー（ロボットと同じ PUT で置ける。http://127.0.0.1:8791。メモリ。ダミーのトークン。--port N または DEV_FILE_SERVER_PORT でポート指定。ADR-0027）
 pnpm federation:subscriptions [--apply]  # 農業情報基盤に、QuantumLeap への購読を作る（ユーザーが実行。既定は確認だけ、--apply で作成。環境変数 FEDERATION_ENDPOINT・QUANTUMLEAP_NOTIFY_URI が必要。ADR-0024。手順は docs/40_operations/federation-platform-setup.md）
-pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境センサーのデータを、PUT で置く（シミュレーション。ローカル以外は --target development と環境変数 SIM_WRITE_TOKEN が必要。本番へは置けない。手順は docs/40_operations/simulation.md）
+pnpm simulate --url <URL>  # 一日を通して変化するロボット・環境センサーのデータを、PUT で置く（シミュレーション。ローカル以外は --target development と環境変数 SIM_WRITE_TOKEN が必要。本番へは置けない。手順は docs/40_operations/simulation.md。介入記録も記録するときは、環境変数 SIM_API_URL・SIM_API_TOKEN（ID トークン）を両方指定する）
 
 # ビルド
 pnpm build           # フロントエンドを dist/frontend へ出力
