@@ -25,6 +25,8 @@ export interface StressScale {
   readonly notifications: number;
   readonly auditLogs: number;
   readonly manualEntries: number;
+  /** 介入記録（人の介入）の数。1 年分（約 10 件/日）の想定。 */
+  readonly interventions: number;
   readonly ingestionLogs: number;
   readonly ingestedFileRecords: number;
   readonly federationItems: number;
@@ -46,6 +48,7 @@ export const STRESS_SCALE: StressScale = {
   notifications: 5000,
   auditLogs: 5000,
   manualEntries: 5000,
+  interventions: 3650,
   ingestionLogs: 5000,
   ingestedFileRecords: 35_000,
   federationItems: 10_000,

@@ -1,5 +1,5 @@
 /**
- * 負荷テスト（単独利用）: 大量データ（1年分・約60万件の観測値ほか。scale.ts）の状態で、ユースケース（UC-01〜UC-24）の
+ * 負荷テスト（単独利用）: 大量データ（1年分・約60万件の観測値ほか。scale.ts）の状態で、ユースケース（UC-01〜UC-26）の
  * すべての利用者の操作を、ブラウザ（Playwright）で順に行い、各操作の応答時間・次の操作が可能になるまでの時間を、
  * 記録する（recorder.ts → test-result/stresstest.result.log）。許容時間は limits.ts（NFR-3.x）。
  *
@@ -1149,6 +1149,187 @@ test('単独利用: 大量データの状態で、全ユースケースの操作
         );
         await expect(page.getByTestId('unread-count')).toHaveText('0');
         await expectListShown(page, 'notification-row');
+      },
+    },
+  );
+
+  // ---------------------------------------------------------------------------------------------
+  // UC-25 通知の行からの、人の介入の記録・修正・削除（紐づく介入の表示を含む）
+  // ---------------------------------------------------------------------------------------------
+  const interventionDialog = page.getByTestId('intervention-dialog');
+  const interventionNotice = page.getByTestId('interventions-notice');
+  await page.getByLabel('種別').selectOption('STATUS_CHANGE');
+  await expectEveryRowContains(notificationRows, '状態の悪化');
+  // 設備が 1 つに決まる通知（「介入を記録」を出す行）の先頭。紐づく介入の表示は、行ごとの読み込み（通知の一覧の表示に含まれる）
+  const interventionTarget = notificationRows
+    .filter({ has: page.getByTestId('notification-intervention-record') })
+    .first();
+  await expect(interventionTarget).toBeVisible();
+  await m(
+    'UC-25',
+    '通知の「介入を記録」を押し、ダイアログを開く',
+    '介入の記録（SC-17）',
+    'screen',
+    {
+      act: () => interventionTarget.getByRole('button', { name: '介入を記録' }).click(),
+      respond: () => expect(interventionDialog).toBeVisible(),
+    },
+  );
+  // 保存の前に、紐づく介入の件数を控える（ダイアログを開いた時点で、読み込みは終わっている）
+  const linkedBefore = await interventionTarget.getByTestId('notification-intervention').count();
+  await interventionDialog
+    .getByLabel('開始日時（日本時間）')
+    .fill(jstInput(new Date(Date.now() - 2 * 3_600_000)));
+  await interventionDialog
+    .getByLabel('終了日時（日本時間）')
+    .fill(jstInput(new Date(Date.now() - 3_600_000)));
+  await interventionDialog.getByLabel('種別').selectOption('UNPLANNED');
+  await interventionDialog.getByLabel('作業内容').selectOption('ADJUSTMENT');
+  // 作業人数 7 人は、合成データ（1〜4 人）にないため、記録した介入を、行の中で見分けられる
+  await interventionDialog.getByLabel('作業人数（人）').fill('7');
+  await interventionDialog.getByLabel('待ち時間（分）').fill('15');
+  await m(
+    'UC-25',
+    '介入を入力して「記録する」を押し、通知の行に紐づく介入を表示する',
+    '通知（SC-05）',
+    'operation',
+    {
+      act: () => interventionDialog.getByRole('button', { name: '記録する' }).click(),
+      respond: async () => {
+        await expect(interventionDialog).toHaveCount(0);
+        await expect(interventionNotice).toContainText('介入を記録しました。');
+        await expect(interventionTarget.getByTestId('notification-intervention')).toHaveCount(
+          linkedBefore + 1,
+        );
+      },
+    },
+  );
+  const recordedItem = interventionTarget
+    .getByTestId('notification-intervention')
+    .filter({ hasText: '7 人' });
+  await m(
+    'UC-25',
+    '紐づく介入の「修正」を押し、ダイアログを開く',
+    '介入の記録（SC-17）',
+    'screen',
+    {
+      act: () => recordedItem.getByRole('button', { name: '修正' }).click(),
+      respond: () =>
+        expect(interventionDialog.getByRole('heading', { name: '介入記録の修正' })).toBeVisible(),
+    },
+  );
+  await interventionDialog.getByLabel('作業人数（人）').fill('8');
+  await m('UC-25', '作業人数を修正して「保存」を押す', '通知（SC-05）', 'operation', {
+    act: () => interventionDialog.getByRole('button', { name: '保存', exact: true }).click(),
+    respond: async () => {
+      await expect(interventionDialog).toHaveCount(0);
+      await expect(interventionNotice).toContainText('介入記録を修正しました。');
+      await expect(
+        interventionTarget.getByTestId('notification-intervention').filter({ hasText: '8 人' }),
+      ).toHaveCount(1);
+    },
+  });
+  await m('UC-25', '紐づく介入の「削除」を押し、確認で削除する', '通知（SC-05）', 'operation', {
+    act: async () => {
+      await interventionTarget
+        .getByTestId('notification-intervention')
+        .filter({ hasText: '8 人' })
+        .getByRole('button', { name: '削除' })
+        .click();
+      await page
+        .getByTestId('confirm-dialog')
+        .getByRole('button', { name: '削除', exact: true })
+        .click();
+    },
+    respond: async () => {
+      await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+      await expect(interventionNotice).toContainText('介入記録を削除しました。');
+      await expect(interventionTarget.getByTestId('notification-intervention')).toHaveCount(
+        linkedBefore,
+      );
+    },
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // UC-26 「人の介入」画面（介入記録 約3,650件）の集計・一覧・絞り込み
+  // ---------------------------------------------------------------------------------------------
+  const interventionRows = rowsOf(page, 'intervention-row');
+  /** 集計（回数）と一覧の先頭の行が表示され、読み込み中の表示がない。 */
+  const expectInterventionsShown = async (): Promise<void> => {
+    await expect(loadingView(page)).toHaveCount(0);
+    await expect(page.getByTestId('intervention-metric-count')).toBeVisible();
+    await expect(interventionRows.first()).toBeVisible();
+  };
+  const interventionScreen = '人の介入（SC-16）';
+  await m(
+    'UC-26',
+    'メニューの「人の介入」を開く（直近30日の集計・一覧）',
+    interventionScreen,
+    'screen',
+    {
+      act: () => menu('人の介入').click(),
+      respond: async () => {
+        await expect(page.getByRole('heading', { name: '人の介入', level: 1 })).toBeVisible();
+        await expectInterventionsShown();
+      },
+    },
+  );
+  await screenshot(page, '15-interventions');
+  await m('UC-26', '期間を「直近90日」に切り替える', interventionScreen, 'screen', {
+    act: () => page.getByLabel('期間', { exact: true }).selectOption('90'),
+    respond: async () => {
+      await expect(page).toHaveURL(/period=90/);
+      await expectInterventionsShown();
+    },
+  });
+  for (const [action, button, expected] of [
+    ['一覧の次のページを開く', '次へ', '2'],
+    ['一覧の前のページへ戻る', '前へ', '1'],
+  ] as const) {
+    await m('UC-26', action, interventionScreen, 'screen', {
+      act: () => page.getByRole('button', { name: button }).click(),
+      respond: async () => {
+        await expect(page.getByTestId('pager-page')).toHaveText(expected);
+        await expectInterventionsShown();
+      },
+    });
+  }
+  await m('UC-26', '種別「計画外」で絞り込む', interventionScreen, 'screen', {
+    act: () => page.getByLabel('種別', { exact: true }).selectOption('UNPLANNED'),
+    respond: () => expectEveryRowContains(interventionRows, '計画外'),
+  });
+  await m('UC-26', '作業内容「故障の復旧」で絞り込む', interventionScreen, 'screen', {
+    act: () => page.getByLabel('作業内容').selectOption('FAILURE_RECOVERY'),
+    respond: () => expectEveryRowContains(interventionRows, '故障の復旧'),
+  });
+  await m('UC-26', '条件のクリアで、初期の条件へ戻す', interventionScreen, 'screen', {
+    act: () => page.getByRole('button', { name: '条件のクリア' }).click(),
+    respond: async () => {
+      await expect(page).not.toHaveURL(/period=90/);
+      await expectInterventionsShown();
+    },
+  });
+  await m('UC-26', '設備「ロボット」で絞り込む', interventionScreen, 'screen', {
+    act: () => page.getByLabel('設備', { exact: true }).selectOption('ROBOT-01'),
+    respond: () => expectEveryRowContains(interventionRows, ROBOT_NAME),
+  });
+  await m('UC-26', '通知の有無「あり」で絞り込む', interventionScreen, 'screen', {
+    act: () => page.getByLabel('通知の有無').selectOption('true'),
+    respond: async () => {
+      await expect(page).toHaveURL(/hasNotification=true/);
+      await expectInterventionsShown();
+    },
+  });
+  await m(
+    'UC-26',
+    '条件のクリアで、初期の条件へ戻す（設備・通知の有無）',
+    interventionScreen,
+    'screen',
+    {
+      act: () => page.getByRole('button', { name: '条件のクリア' }).click(),
+      respond: async () => {
+        await expect(page).not.toHaveURL(/hasNotification=true/);
+        await expectInterventionsShown();
       },
     },
   );

@@ -106,7 +106,7 @@ function datasetLines(dataset: SeedSummary | undefined): string[] {
     '# データ規模（テストの起動時に、合成データを生成して投入。実データ・個人情報は使わない）:',
     `#   設備: ハウス ${String(dataset.equipment.houses)}・ロボット ${String(dataset.equipment.robots)}・センサー ${String(dataset.equipment.sensors)}（${houses}）`,
     `#   観測値: ${dataset.observationsTotal.toLocaleString('en-US')} 件（自動取り込み ${dataset.autoObservations.toLocaleString('en-US')} 件 + 手動入力 ${dataset.manualObservations.toLocaleString('en-US')} 件）、期間 ${formatJst(dataset.historyFrom)} 〜 ${formatJst(dataset.historyTo)}（${String(dataset.scale.historyDays)}日）`,
-    `#   手動入力 ${dataset.manualEntries.toLocaleString('en-US')} 件、通知 ${dataset.notifications.toLocaleString('en-US')} 件（未読 ${dataset.unreadNotifications.toLocaleString('en-US')} 件）、変更履歴 ${dataset.auditLogs.toLocaleString('en-US')} 件、ステータスの変化の履歴 ${dataset.statusChanges.toLocaleString('en-US')} 件`,
+    `#   手動入力 ${dataset.manualEntries.toLocaleString('en-US')} 件、通知 ${dataset.notifications.toLocaleString('en-US')} 件（未読 ${dataset.unreadNotifications.toLocaleString('en-US')} 件）、変更履歴 ${dataset.auditLogs.toLocaleString('en-US')} 件、介入記録 ${dataset.interventions.toLocaleString('en-US')} 件、ステータスの変化の履歴 ${dataset.statusChanges.toLocaleString('en-US')} 件`,
     `#   ステータスコード ${String(dataset.statusCodesTotal)} 件、取り込みログ ${dataset.ingestionLogs.toLocaleString('en-US')} 件、取り込み済みファイルの記録 ${dataset.ingestedFileRecords.toLocaleString('en-US')} 件、連携キュー ${dataset.federationItems.toLocaleString('en-US')} 件、連携ログ ${dataset.federationLogs.toLocaleString('en-US')} 件、利用者 ${String(dataset.users)} 人`,
     `#   投入に要した時間: ${dataset.seedSeconds.toFixed(1)} 秒`,
   ];
