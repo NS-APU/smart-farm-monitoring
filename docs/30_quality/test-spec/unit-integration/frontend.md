@@ -3099,6 +3099,25 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-use-crud-notice-004 | 編集・削除と結果のメッセージ（useCrudNotice） | finish は、編集を閉じて、メッセージを設定する（削除の対象には触れない） |
 | U-use-crud-notice-005 | 編集・削除と結果のメッセージ（useCrudNotice） | clearNotice は、メッセージだけを消す。setNotice で、メッセージを設定・消去できる |
 
+## `tests/unit/frontend/use-cursor-paging.test.tsx`
+
+### 概要
+
+カーソルによるページ分割のフック（useCursorPaging）の単体テスト。次のページへの進行・前のページへの戻り・戻ったあとの積み直し、絞り込み・並べ替えの条件（resetKey）の変更による先頭のページへの復帰を検証する。先頭のページでの goPrevious は、画面から呼べない（前のページがないと無効）ため、検証しない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-cursor-paging-001 | ページ送り（useCursorPaging） | 初期状態は、先頭のページ（カーソルなし・ページ番号 1・前のページなし） |
+| U-use-cursor-paging-002 | ページ送り（useCursorPaging） | goNext で、次のカーソルのページに進み、前のページができる |
+| U-use-cursor-paging-003 | ページ送り（useCursorPaging） | goPrevious で、1 つ前のページに戻り、さらに戻ると先頭のページになる |
+| U-use-cursor-paging-004 | ページ送り（useCursorPaging） | 戻ったあとの goNext は、カーソルを積み直す（戻った先から進み直せる） |
+| U-use-cursor-paging-005 | ページ送り（useCursorPaging） | resetKey が変わると先頭のページに戻る。同じ resetKey のままの再描画では、変わらない |
+| U-use-cursor-paging-006 | ページ送り（useCursorPaging） | resetKey が変わったあとの goNext は、新しい条件の先頭のページから進む |
+
 ## `tests/unit/frontend/use-form-errors.test.tsx`
 
 ### 概要
@@ -3171,7 +3190,7 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 
 ### 概要
 
-保存・削除などの操作の実行と状態を持つフック（useSubmit）の単体テスト。実行中の再呼び出しを無視すること（操作を実行しない・失敗を返す・エラー表示に出さない・`busy` が戻らない）を検証する。
+保存・削除などの操作の実行と状態を持つフック（useSubmit）の単体テスト。実行中の再呼び出しを無視すること（操作を実行しない・失敗を返す・エラー表示に出さない・`busy` が戻らない）を検証する。あわせて、実行中の `busy` の遷移、成功の結果、`ApiError` の変換（項目ごとのエラー・メッセージ・エラーの種類）、`ApiError` 以外のエラーの共通メッセージ化、`clearError`、次の実行の開始時のエラー消去を検証する。
 
 ### 詳細を持たないテスト
 
@@ -3181,6 +3200,12 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | --- | --- | --- |
 | U-use-submit-001 | 実行の重なり（useSubmit） | 実行中に run をもう一度呼んでも、2 件目の操作は実行せず、失敗（ok: false）を返す。1 件目が終わるまで busy は true のまま |
 | U-use-submit-002 | 実行の重なり（useSubmit） | 無視された呼び出しの失敗は、エラー表示に出ない。終わった後の run は、また実行できる |
+| U-use-submit-003 | 実行の状態とエラーの変換（useSubmit） | 実行中は busy が true、完了後は false に戻る |
+| U-use-submit-004 | 実行の状態とエラーの変換（useSubmit） | 成功すると、結果の値を返し、エラーは空のまま |
+| U-use-submit-005 | 実行の状態とエラーの変換（useSubmit） | ApiError で失敗すると、項目ごとのエラー・画面全体のメッセージ・エラーの種類を設定し、失敗を返す |
+| U-use-submit-006 | 実行の状態とエラーの変換（useSubmit） | ApiError 以外で失敗すると、元のエラーの内容を出さず、共通のメッセージにする（エラーの種類はなし） |
+| U-use-submit-007 | 実行の状態とエラーの変換（useSubmit） | clearError で、項目ごとのエラー・画面全体のメッセージ・エラーの種類が消える |
+| U-use-submit-008 | 実行の状態とエラーの変換（useSubmit） | 次の run の開始時に、前のエラーが消える |
 
 ## `tests/unit/frontend/use-unread-count.test.tsx`
 
