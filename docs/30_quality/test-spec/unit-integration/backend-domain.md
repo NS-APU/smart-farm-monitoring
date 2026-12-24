@@ -214,7 +214,7 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 
 ### 概要
 
-連携の項目の分割（1 項目の大きさの上限への対応）の単体テスト。
+連携の項目の分割（1 項目の大きさの上限への対応）と、介入記録の連携の内容（記録者・メモを含めない）の単体テスト。
 
 ### 詳細を持たないテスト
 
@@ -226,6 +226,8 @@ UC-08, UC-09, UC-10, UC-19, UC-24（根拠: UC-08・09 は取り込んだ値の�
 | U-federation-payload-002 | splitObservationPayload（観測値の連携の項目の分割） | 上限を超えたら、上限の件数ごとに分け、順序を保つ。参照に連番を付け、元の項目の情報と、何番目か（part）を持たせる |
 | U-federation-payload-003 | splitObservationPayload（観測値の連携の項目の分割） | 観測値の配列を持たない内容（評価結果など）は、そのまま 1 項目にする |
 | U-federation-payload-004 | splitObservationPayload（観測値の連携の項目の分割） | 境界: 上限ちょうど +1 件は、2 項目（1000 件と 1 件）になる |
+| U-federation-payload-005 | interventionFederationPayload（介入記録の連携の内容） | 完全な最新の状態を持つ。記録者・メモは含めない |
+| U-federation-payload-006 | interventionFederationPayload（介入記録の連携の内容） | 待ち時間の未入力（不明）・通知なしは、持たない。0 は、持つ。削除は isDeleted: true |
 
 ## `tests/unit/backend/domain/grading.test.ts`
 
@@ -686,7 +688,7 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 
 ### 概要
 
-農業情報基盤への連携の変換（NGSI-LD のエンティティ。ADR-0024）の単体テスト。 観測値 → エンティティ（環境は IndoorEnvironmentObserved、ほかは EquipmentObserved）、評価 → ViewpointEvaluation、 要求の分け方（同じエンティティの複数の時刻は、古い順の別の要求）。
+農業情報基盤への連携の変換（NGSI-LD のエンティティ。ADR-0024）の単体テスト。 観測値 → エンティティ（環境は IndoorEnvironmentObserved、ほかは EquipmentObserved）、評価 → ViewpointEvaluation、 要求の分け方（同じエンティティの複数の時刻は、古い順の別の要求）、介入記録 → HumanIntervention（待ち時間の未入力は属性を送らない・記録者とメモは送らない・upsert の方式）。
 
 ### 詳細を持たないテスト
 
@@ -715,6 +717,13 @@ UC-10（`aggregateMeasures` は評価（異常・注意の判定）の入力を�
 | U-ngsi-ld-mapping-019 | 要求の分け方（requestsOf） | 同じエンティティの複数の時刻は、古い順に、別の要求にする（同じ要求に、同じエンティティは 1 つだけ） |
 | U-ngsi-ld-mapping-020 | 要求の分け方（requestsOf） | 1 回の要求のエンティティは、上限（100）まで。超えたら、複数の要求に分ける |
 | U-ngsi-ld-mapping-021 | 要求の分け方（requestsOf） | 断片がなければ、要求もない |
+| U-ngsi-ld-mapping-022 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 型は HumanIntervention、識別子は urn:ngsi-ld:HumanIntervention:{介入 ID}（URN で使えない文字は、パーセントエンコード）。設備は Relationship |
+| U-ngsi-ld-mapping-023 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 日時・種別・作業内容・作業人数（C62）・待ち時間（MIN）・通知の ID（文字列の Property）・削除の印を、属性にする |
+| U-ngsi-ld-mapping-024 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 待ち時間の未入力（不明）は、属性を送らない。0 は、送る。通知なしも、送らない |
+| U-ngsi-ld-mapping-025 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 論理削除は deleted: true で送る（エンティティは、消さない） |
+| U-ngsi-ld-mapping-026 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 記録者・メモ・集計値・経過時間は、送らない（属性は、定めた項目だけ） |
+| U-ngsi-ld-mapping-027 | 介入記録 → HumanIntervention（ADR-0024 7 章） | 設備の種別が分からないときは、refEquipment を付けない。内容が正しくないものは、送らない |
+| U-ngsi-ld-mapping-028 | 介入記録 → HumanIntervention（ADR-0024 7 章） | upsert の方式: 介入記録だけ replace（エンティティ全体の置き換え）。ほかの型は update のまま |
 
 ## `tests/unit/backend/domain/notification-delivery.test.ts`
 

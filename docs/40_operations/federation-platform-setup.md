@@ -18,7 +18,7 @@
 
 接続先が未設定のあいだ、連携は「保留」のまま溜まる（破棄の期限は、既定 30 日）。
 
-## 2. 基盤側の確認（5 点）
+## 2. 基盤側の確認（6 点）
 
 テナント名は、画面の設定と同じにする。`Link` ヘッダーの context は、画面の context URL と同じにする。
 
@@ -109,6 +109,21 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 3. 期待: 状態コードが `207` で、本文の `errors` に、不正な項目の識別子（`entityId`）が **`urn:ngsi-ld:EquipmentObserved:CHECK-BAD` と同じ文字列**で入り、`success` に正常な項目が入る。
 4. 結果（状態コードと、`errors` の形。識別子は、確認用のものだけ）を、確認を行う Issue に記録する。`400` などで、全体が失敗する場合や、識別子の形が違う場合も、その形を記録する（本システムの対応づけの見直しにつなげる）。
 5. 確認用のエンティティ（`CHECK-GOOD`）は、削除する（3 章）。
+
+### 2.6 介入記録（`HumanIntervention`）を、`options=replace` で送れること
+
+介入記録は、この型だけ、エンティティ全体の置き換え（`options=replace`）で送る（ADR-0024 の 7）。基盤が受け付けるか（この機能は、**実基盤で未確認**）と、送らなかった属性が消えることを確かめる。
+
+1. 2.1 と同じヘッダーで、`POST <接続先>/entityOperations/upsert?options=replace` に、確認用のエンティティを送る。
+
+```bash
+curl -i -X POST '<接続先>/entityOperations/upsert?options=replace'   -H 'Content-Type: application/json'   -H 'NGSILD-Tenant: smart_farm_monitoring'   -H 'Link: <<context の URL>>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"'   --data-raw '[{"id":"urn:ngsi-ld:HumanIntervention:CHECK-01","type":"HumanIntervention","kind":{"type":"Property","value":"UNPLANNED"},"workerCount":{"type":"Property","value":2,"unitCode":"C62"},"waitMinutes":{"type":"Property","value":10,"unitCode":"MIN"},"deleted":{"type":"Property","value":false}}]'
+```
+
+2. 期待: `201` または `204`。
+3. `waitMinutes` を含めず、同じ `id` で、もう一度送る。`GET <接続先>/entities/urn:ngsi-ld:HumanIntervention:CHECK-01`（同じヘッダー）で、**`waitMinutes` が消えている**ことを確かめる（`options=update` では、消えない）。
+4. QuantumLeap の購読の対象に、`HumanIntervention` を加える必要があるかを、確認を行う Issue に記録する（購読の作成スクリプト `pnpm federation:subscriptions` の型の一覧には、現時点では加えていない）。
+5. 確認用のエンティティ（`CHECK-01`）は、削除する（3 章）。
 
 ## 3. 結果の記録
 

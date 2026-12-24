@@ -2099,7 +2099,7 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 
 ### 概要
 
-介入記録の DynamoDB 実装に固有の振る舞い（保存の形・全件の走査を使わないこと・期間のキー条件・同時の保存）を、DynamoDB Local で検証する。振る舞いの共通部分（契約）は、次の節のテストが、ローカルの実装と同じ内容で検証する。DynamoDB Local は、`DYNAMODB_ENDPOINT`（起動済み）または `DYNAMODB_LOCAL_DIR`（jar から起動）で用意する。データは合成データ。
+介入記録の DynamoDB 実装に固有の振る舞い（保存の形・全件の走査を使わないこと・期間のキー条件・同時の保存・連携キューへの追加と同じ書き込み）を、DynamoDB Local で検証する。振る舞いの共通部分（契約）は、次の節のテストが、ローカルの実装と同じ内容で検証する。DynamoDB Local は、`DYNAMODB_ENDPOINT`（起動済み）または `DYNAMODB_LOCAL_DIR`（jar から起動）で用意する。データは合成データ。
 
 ### 詳細を持たないテスト
 
@@ -2114,6 +2114,32 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-intervention-dynamodb-005 | 介入記録の DynamoDB 実装 | 期間を指定した一覧・集計は、期間の外の記録を読まない（キー条件で範囲を絞る） |
 | I-intervention-dynamodb-006 | 介入記録の DynamoDB 実装 | 同じ記録への同時の保存（通知の付け替え）でも、記録と通知別の参照が食い違わない |
 | I-intervention-dynamodb-007 | 介入記録の DynamoDB 実装 | 新しい記録の同時の保存（同じ ID）でも、1 件のまま |
+| I-intervention-dynamodb-008 | 介入記録の DynamoDB 実装 | 連携キューの項目を渡すと、記録と同じ書き込み（1 回のトランザクション）で、キューに積む。積めなければ、記録も保存しない |
+
+## `tests/integration/intervention-federation.test.ts`
+
+### 対象のコード
+
+- `src/backend/application/intervention/intervention-service.ts`（保存のたびに、連携キューの項目を作って、記録と同じ書き込みで保存する）
+- `src/backend/domain/federation-payload.ts`・`ngsi-ld-mapping.ts`、`src/backend/infrastructure/http/ngsi-ld-federation.ts`（連携の内容・変換・送信）
+- `src/backend/infrastructure/local/mock-federation.ts`（モックの連携）
+
+### 概要
+
+介入記録の連携（ADR-0024 7 章）の結合テスト。登録・修正・削除（論理）のたびに、完全な最新の状態を連携キューに積み、NGSI-LD では型 HumanIntervention を `options=replace` で送る（既存の型は `options=update` のまま）。モックの連携でも、項目を受け取る。送信は、偽の transport で確かめる（実際の接続先に依存しない）。基盤が `replace` を受け付けるかは、実基盤で未確認。データは合成データ。ローカルと DynamoDB の両方の保存は、intervention-service-contract.test.ts・intervention-dynamodb.test.ts が検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-intervention-federation-001 | 介入記録の連携（連携キュー） | 登録・修正・削除のたびに、介入記録の完全な最新の状態を、連携キューに積む。記録者・メモは含めない |
+| I-intervention-federation-002 | 介入記録の連携（連携キュー） | 保存に失敗したときは、連携キューにも積まない |
+| I-intervention-federation-003 | 介入記録の連携（連携キュー） | 記録の保存と同じ書き込み（save）に、連携キューの項目を渡す（保存のたびに 1 件） |
+| I-intervention-federation-004 | 介入記録の連携（NGSI-LD の送信） | HumanIntervention を、options=replace で送る。記録者・メモは送らない |
+| I-intervention-federation-005 | 介入記録の連携（NGSI-LD の送信） | 修正・削除も、同じエンティティの識別子で、古い順に replace で送る。待ち時間を未入力に戻すと、属性を送らない。削除は deleted: true |
+| I-intervention-federation-006 | 介入記録の連携（モックの連携） | FEDERATION_MODE を指定しなければ、モックが、介入記録の項目を受け取る |
 
 ## `tests/integration/intervention-repository-contract.test.ts`
 
@@ -2165,7 +2191,7 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 
 ### 概要
 
-介入記録のサービスを、`describe.each` で、3 つの Repository の実装（`メモリ`・`ファイル永続化`・`DynamoDB`）に、同じテストを適用して検証する契約テスト。1 つのテストが、実装ごとの 3 つのテストになる。ローカルと AWS（DynamoDB Local。`DYNAMODB_ENDPOINT` または `DYNAMODB_LOCAL_DIR`）の両方で、通知の付け替え・解除、論理削除、閲覧範囲、集計が同じ結果になることを確かめる。データは合成データ（利用者 `user-1`）。
+介入記録のサービスを、`describe.each` で、3 つの Repository の実装（`メモリ`・`ファイル永続化`・`DynamoDB`）に、同じテストを適用して検証する契約テスト。1 つのテストが、実装ごとの 3 つのテストになる。ローカルと AWS（DynamoDB Local。`DYNAMODB_ENDPOINT` または `DYNAMODB_LOCAL_DIR`）の両方で、通知の付け替え・解除、論理削除、連携キューへの追加、閲覧範囲、集計が同じ結果になることを確かめる。データは合成データ（利用者 `user-1`）。
 
 ### 詳細を持たないテスト
 
@@ -2176,10 +2202,11 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-intervention-service-contract-001 | 介入記録のサービス（$name の Repository） | 記録すると、一覧・通知別の取得・集計に現れる。記録者は応答に含めず、変更履歴に残す |
 | I-intervention-service-contract-002 | 介入記録のサービス（$name の Repository） | 修正で、通知を付け替え・解除できる。通知別の取得が、食い違わない |
 | I-intervention-service-contract-003 | 介入記録のサービス（$name の Repository） | 論理削除すると、一覧・通知別・集計から外れ、記録は残る。再度の修正・削除は NOT_FOUND |
-| I-intervention-service-contract-004 | 介入記録のサービス（$name の Repository） | 通知との整合: 通知がない・範囲外は NOT_FOUND、設備が違う・設備を決められない通知は VALIDATION_ERROR |
-| I-intervention-service-contract-005 | 介入記録のサービス（$name の Repository） | 閲覧範囲: 一覧・集計は範囲内の設備の記録だけ。範囲外の設備の指定・記録の修正・削除は NOT_FOUND |
-| I-intervention-service-contract-006 | 介入記録のサービス（$name の Repository） | ハウスを指定すると、配下の設備の記録を含める。削除中の設備の記録は、含めない |
-| I-intervention-service-contract-007 | 介入記録のサービス（$name の Repository） | 集計: 待ち時間の不明は作業時間に混ぜず、検知から着手までの負の値は除いて件数を示す |
+| I-intervention-service-contract-004 | 介入記録のサービス（$name の Repository） | 登録・修正・削除のたびに、完全な最新の状態を、連携キューに積む（記録者・メモは含めない。待ち時間を不明に戻すと、持たない） |
+| I-intervention-service-contract-005 | 介入記録のサービス（$name の Repository） | 通知との整合: 通知がない・範囲外は NOT_FOUND、設備が違う・設備を決められない通知は VALIDATION_ERROR |
+| I-intervention-service-contract-006 | 介入記録のサービス（$name の Repository） | 閲覧範囲: 一覧・集計は範囲内の設備の記録だけ。範囲外の設備の指定・記録の修正・削除は NOT_FOUND |
+| I-intervention-service-contract-007 | 介入記録のサービス（$name の Repository） | ハウスを指定すると、配下の設備の記録を含める。削除中の設備の記録は、含めない |
+| I-intervention-service-contract-008 | 介入記録のサービス（$name の Repository） | 集計: 待ち時間の不明は作業時間に混ぜず、検知から着手までの負の値は除いて件数を示す |
 
 ## `tests/integration/job-lambda.test.ts`
 

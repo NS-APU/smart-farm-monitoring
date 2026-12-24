@@ -296,7 +296,7 @@
 | 日本語名 | 識別子 | 型 | 内容 |
 |----------|--------|----|------|
 | 連携項目ID | `federationItemId` | 文字列（一意） | 連携キューの項目 |
-| 対象 | `target` | 参照（観測値／評価結果／介入記録） | 送るデータ。生データ・派生データ・介入記録（FR-8.1、FR-10.9）。観測値が 1,000 件を超えるファイルは、複数の項目に分け（参照に `#part-{番号}-of-{総数}` を付ける）、1 項目の大きさの上限（約 400 KB）に収める |
+| 対象 | `target` | 参照（観測値／評価結果／設備／介入記録）。キューの項目の種別は、`OBSERVATION`・`EVALUATION`・`EQUIPMENT`・`INTERVENTION` | 送るデータ。生データ・派生データ・設備・介入記録（FR-8.1、FR-10.9）。介入記録の項目は、保存した時点の完全な最新の状態（記録者・メモを含めない）を持つ。観測値が 1,000 件を超えるファイルは、複数の項目に分け（参照に `#part-{番号}-of-{総数}` を付ける）、1 項目の大きさの上限（約 400 KB）に収める |
 | 状態 | `federationStatus` | 列挙: `PENDING`（待機）／`SENT`（送信済）／`FAILED`（失敗）／`HELD`（保留）／`EXPIRED`（期限切れ。積んでから破棄の期限（設定値。既定 30 日）を過ぎても送れず、破棄した。内容（payload）は消す。以後は、送信の対象にしない。ADR-0016 の D-06） | キューの状態 |
 | 試行回数 | `attempts` | 整数 | 再試行の回数 |
 | 結果 | `result` | 文字列 | 送信の結果・エラー内容（秘密情報・個人情報を含めない） |
@@ -396,8 +396,22 @@
 
 ### 11.2 農業情報基盤へ送る項目
 
-介入記録は、連携の対象（FR-10.9。方式は [ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md)）。
+介入記録は、連携の対象（FR-10.9。方式は [ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md) の 7）。
 
 | 送る | 送らない |
 |------|----------|
 | 設備、開始・終了の日時、種別、作業内容、作業人数、待ち時間（未入力は「不明」のまま）、関連する通知の識別子、削除済みの印 | 記録者、メモ、集計値（人時・作業時間などの導出値） |
+
+NGSI-LD では、介入記録 1 件を、独自の型 `HumanIntervention`（識別子 `urn:ngsi-ld:HumanIntervention:{介入記録ID}`）の 1 つのエンティティにする。登録・修正・削除のたびに、完全な最新の状態を、**エンティティ全体の置き換え**（`options=replace`。この型だけ。ほかの型は `options=update`）で送る。
+
+| 項目 | NGSI-LD の属性 | 形 |
+|------|----------------|----|
+| 設備 | `refEquipment` | Relationship（設備のエンティティ。`urn:ngsi-ld:{Greenhouse／HarvestRobot／EnvironmentSensor}:{設備ID}`） |
+| 開始・終了の日時 | `startedAt`・`endedAt` | Property（`DateTime`） |
+| 種別・作業内容 | `kind`・`workType` | Property（識別子の文字列） |
+| 作業人数 | `workerCount` | Property（`unitCode` `C62`） |
+| 待ち時間 | `waitMinutes` | Property（`unitCode` `MIN`）。**未入力は、属性を送らない**（不明。0 とは区別する） |
+| 関連する通知の識別子 | `notificationId` | Property（文字列。通知は基盤に送らないため、Relationship にしない）。通知なしは送らない |
+| 削除済みの印 | `deleted` | Property（真偽値。論理削除は `true`、それ以外は `false`）。基盤のエンティティは、消さない |
+
+基盤が `options=replace` を受け付けるかは、実基盤で未確認。
