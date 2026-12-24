@@ -528,6 +528,22 @@ function assertProductionAdapters(
   }
 }
 
+/**
+ * 接続元のヘッダー（CLIENT_IP_HEADER）は、オリジン秘密の検証（CloudFront を経由しない呼び出しの拒否）と一緒でなければ、
+ * 呼び出し元が任意の値を付けられ、接続元ごとのログインの試行回数の制限を回避できる。組み合わせの欠けを、起動時に拒否する。
+ */
+function assertClientIpHeaderIsProtected(parsed: z.infer<typeof EnvSchema>): void {
+  if (
+    parsed.CLIENT_IP_HEADER !== undefined &&
+    parsed.ORIGIN_VERIFY_SECRET === undefined &&
+    parsed.ORIGIN_VERIFY_ARN === undefined
+  ) {
+    throw new ConfigError(
+      'CLIENT_IP_HEADER を使うには、ORIGIN_VERIFY_SECRET か ORIGIN_VERIFY_ARN が必要です（CloudFront を経由しない呼び出しで、接続元のヘッダーを偽装されないため）',
+    );
+  }
+}
+
 export function parseConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
   const parsed = parseEnv(env);
   const roles = parseRoles(parsed.ROLE_DEFINITIONS_JSON);
@@ -535,6 +551,7 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
   const cognito = parseCognito(parsed);
   assertProductionAdapters(parsed.APP_MODE, cognito, dynamodb);
   assertWebPushDelivery(parsed);
+  assertClientIpHeaderIsProtected(parsed);
   assertDevApiHost(parsed.DEV_API_ENABLED && parsed.APP_MODE !== 'production', parsed.HOST);
   return {
     mode: parsed.APP_MODE,
@@ -612,6 +629,12 @@ export function parseLambdaConfig(env: Readonly<Record<string, string | undefine
   if (config.originVerifySecret !== undefined) {
     throw new ConfigError(
       'Lambda では、ORIGIN_VERIFY_SECRET は使えません（秘密の値は、ORIGIN_VERIFY_ARN の Secrets Manager から、実行時に読みます）',
+    );
+  }
+  // 関数の URL は、X-Forwarded-For を最初の 1 つ（クライアントが付けられる値）に切り詰める。段数では接続元を識別できず、1 以上は偽装を許す（ADR-0010）
+  if (config.trustedProxyHops !== 0) {
+    throw new ConfigError(
+      'Lambda では、TRUSTED_PROXY_HOPS は使えません（関数の URL が X-Forwarded-For を切り詰めるため、段数では接続元を識別できません。CLIENT_IP_HEADER を使います）',
     );
   }
   // ジョブは、EventBridge から起動する。Lambda の中で、タイマーによるスケジューラを動かさない
