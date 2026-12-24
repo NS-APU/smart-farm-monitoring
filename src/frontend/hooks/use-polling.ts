@@ -6,6 +6,10 @@
  * 有効に戻すと、前のデータを見せず、読み込み中から取得し直す。取得を要しない条件（権限がない・入力が足りない）は、取得関数の中ではなく、これで表す。
  * 間隔に null を指定すると、自動の再取得（定期・タブへ戻ったとき）をしない。最初の取得と、reload（手動の更新）だけで取得する
  * （読み取りの量が大きい画面で、読み取りを増やさないため。変更履歴の、対象を絞った表示）。
+ * 間隔が null のとき、refetchOnVisible を true にすると、定期の取得はせず、タブが非表示から表示に戻ったときだけ、取得し直す
+ * （編集中の入力を更新で壊さないが、サーバー側の変更は、戻ったときに検知したい画面。判断基準の編集）。このとき、失敗が続いても、
+ * 戻ったときは常に取得する（間隔を延ばさない）。重なり・応答の順序・中止・リスナーの解除は、数値の間隔と同じ。
+ * 数値の間隔のときは、もともとタブへ戻ったときに取得するため、refetchOnVisible は無視する。
  * 取得が連続して失敗したら、次の取得までの間隔を延ばす（10 → 20 → 40 → 60 秒。上限 60 秒）。成功すれば、通常の間隔に戻る。
  * エラーにする規則（連続 3 回の失敗）は、間隔によらない。
  * 応答を待っている要求があるあいだは、定期・タブへ戻ったときの取得を行わない（要求を重ねない）。
@@ -80,13 +84,18 @@ export interface PollingOptions {
   readonly intervalMs?: number | null;
   /** false なら、取得しない。省略は、有効。 */
   readonly enabled?: boolean;
+  /**
+   * intervalMs が null のとき、true なら、タブが表示に戻ったときだけ取得し直す（定期の取得はしない）。省略は false。
+   * 数値の intervalMs のときは無視する（タブへ戻ったときの取得は、常に行う）。
+   */
+  readonly refetchOnVisible?: boolean;
 }
 
 export function usePolling<Data>(
   fetcher: (signal: AbortSignal) => Promise<Data>,
   options: PollingOptions = {},
 ): PollingState<Data> {
-  const { intervalMs = POLLING_INTERVAL_MS, enabled = true } = options;
+  const { intervalMs = POLLING_INTERVAL_MS, enabled = true, refetchOnVisible = false } = options;
   const [result, setResult] = useState<Result<Data> | undefined>(undefined);
   const [reloadCount, setReloadCount] = useState(0);
   const [version, setVersion] = useState(0);
@@ -148,10 +157,21 @@ export function usePolling<Data>(
       );
     };
     load();
+    // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す（延びた間隔も待たない）
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') {
+        load();
+      }
+    };
     if (intervalMs === null) {
+      // 定期の取得はしない。refetchOnVisible のときだけ、タブへ戻ったときに取得する（ticksToSkip は 0 のままで、失敗が続いても常に取得する）
+      if (refetchOnVisible) {
+        document.addEventListener('visibilitychange', onVisibilityChange);
+      }
       return () => {
         cancelled = true;
         controller.abort();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
       };
     }
     const timer = setInterval(() => {
@@ -164,12 +184,6 @@ export function usePolling<Data>(
       }
       load();
     }, intervalMs);
-    // 別のタブから戻ったときに、古い内容を見せ続けないよう、すぐに取得し直す（延びた間隔も待たない）
-    const onVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible') {
-        load();
-      }
-    };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
@@ -177,7 +191,7 @@ export function usePolling<Data>(
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [fetcher, intervalMs, enabled, reloadCount]);
+  }, [fetcher, intervalMs, enabled, refetchOnVisible, reloadCount]);
 
   const reload = useCallback(() => {
     setReloadCount((count) => count + 1);
