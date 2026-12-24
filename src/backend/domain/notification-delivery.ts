@@ -69,7 +69,7 @@ export function summarizeWebPushDeliveries(deliveries: readonly WebPushDelivery[
 
 /**
  * Web Push の配信が必要な通知か（配信が未完了の通知を引く索引・一覧の条件）。
- * まとめの状態が PENDING の通知。購読ごとの状態を持たない、以前の形式の失敗（FAILURE）も、購読ごとの形式で終了させるため、対象にする。
+ * まとめの状態が PENDING の通知。
  */
 export function needsWebPushDelivery(
   notification: Pick<Notification, 'deliveries' | 'webPushDeliveries'>,
@@ -80,8 +80,5 @@ export function needsWebPushDelivery(
   if (webPush === undefined) {
     return false;
   }
-  return (
-    webPush.result === 'PENDING' ||
-    (webPush.result === 'FAILURE' && notification.webPushDeliveries === undefined)
-  );
+  return webPush.result === 'PENDING';
 }

@@ -441,6 +441,29 @@ function parseCognito(parsed: z.infer<typeof EnvSchema>): CognitoConfig | undefi
   };
 }
 
+const IPV4_LOOPBACK = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/** ループバックのアドレスか（localhost・127.0.0.0/8・::1）。それ以外の表記（::ffff:127.0.0.1 など）は、安全側で、ループバックと見なさない。 */
+function isLoopbackHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  if (lower === 'localhost' || lower === '::1' || lower === '[::1]') {
+    return true;
+  }
+  const match = IPV4_LOOPBACK.exec(host);
+  return match?.slice(1).every((octet) => Number(octet) <= 255) === true;
+}
+
+/**
+ * 開発用 API（全データの消去を含む）は、ループバック以外の HOST では使えない（外部から消せてしまうため。例外はなし）。
+ */
+function assertDevApiHost(devApiEnabled: boolean, host: string): void {
+  if (devApiEnabled && !isLoopbackHost(host)) {
+    throw new ConfigError(
+      `開発用 API（DEV_API_ENABLED）は、ループバック（127.0.0.1・localhost・::1）以外の HOST（${host}）では使えません。外部から全データを消せるためです`,
+    );
+  }
+}
+
 /** Web Push を実際に送る（vapid）には、公開鍵と連絡先が要る（足りないまま、起動しない）。 */
 function assertWebPushDelivery(parsed: z.infer<typeof EnvSchema>): void {
   if (parsed.WEB_PUSH_DELIVERY !== 'vapid') {
@@ -512,6 +535,7 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
   const cognito = parseCognito(parsed);
   assertProductionAdapters(parsed.APP_MODE, cognito, dynamodb);
   assertWebPushDelivery(parsed);
+  assertDevApiHost(parsed.DEV_API_ENABLED && parsed.APP_MODE !== 'production', parsed.HOST);
   return {
     mode: parsed.APP_MODE,
     host: parsed.HOST,
