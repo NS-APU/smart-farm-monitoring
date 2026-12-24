@@ -26,7 +26,7 @@ export const environmentalAdaptability = defineViewpoint({
     'ハウスの環境を現場で確認し、調整してください（本システムは環境を自動では制御しません）',
   computeMetrics(values) {
     return {
-      ...passThrough(values, ['temperatureCelsius', 'humidityPercent', 'illuminanceLux', 'co2Ppm']),
+      ...passThrough(values, ENVIRONMENT_ITEMS),
     };
   },
 });

@@ -10,6 +10,7 @@
 
 import {
   STATUS_LABELS,
+  STATUS_SEVERITY,
   type EquipmentType,
   type EvaluationStatus,
   type Horizon,
@@ -42,14 +43,6 @@ export interface StatusChangeDecisionInput {
   readonly recurrenceMinutes?: number;
 }
 
-/** 重大度（通知するかの比較に使う）。「注意」より「異常」が重い。 */
-const SEVERITY: Readonly<Record<EvaluationStatus, number>> = {
-  UNKNOWN: 0,
-  NORMAL: 0,
-  CAUTION: 1,
-  ERROR: 2,
-};
-
 /**
  * 状態の変化を、通知するか（D-37・D-38・D-42）。履歴から、「不明」を除いた時系列で判定する。
  * - 通知の対象は、新しいステータスが「注意」「異常」で、直前（「不明」を除く）より悪化したときだけ。履歴がなければ、通知する
@@ -65,8 +58,9 @@ export function isNotifiableStatusChange(input: StatusChangeDecisionInput): bool
   const recurrenceMs =
     (input.recurrenceMinutes ?? DEFAULT_RECURRENCE_AFTER_NORMAL_MINUTES) * MS_PER_MINUTE;
   const timeline = input.history
-    .filter((entry) => entry.status !== 'UNKNOWN')
-    .map((entry) => ({ status: entry.status, at: Date.parse(entry.changedAt) }))
+    .flatMap((entry) =>
+      entry.status === 'UNKNOWN' ? [] : [{ status: entry.status, at: Date.parse(entry.changedAt) }],
+    )
     .sort((left, right) => left.at - right.at);
   const last = timeline.at(-1);
   if (last === undefined) {
@@ -91,9 +85,9 @@ export function isNotifiableStatusChange(input: StatusChangeDecisionInput): bool
       }
       continue;
     }
-    reached = Math.max(reached, SEVERITY[entry.status]);
+    reached = Math.max(reached, STATUS_SEVERITY[entry.status]);
   }
-  return SEVERITY[next] > reached;
+  return STATUS_SEVERITY[next] > reached;
 }
 
 /**
