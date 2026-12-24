@@ -16,6 +16,13 @@ describe('API のパスの組み立て', () => {
   });
 });
 
+describe('介入記録の API のパス', () => {
+  it('介入記録の識別子を符号化する（通常の識別子は、そのまま）', () => {
+    expect(API_PATHS.intervention('i-1')).toBe('/interventions/i-1');
+    expect(API_PATHS.intervention(SPECIAL)).toBe(`/interventions/${ENCODED}`);
+  });
+});
+
 describe('画面のパスの組み立て', () => {
   it('観点の詳細・判断基準の編集のパスは、観点の識別子を符号化する（通常の識別子は、そのまま）', () => {
     expect(PATHS.viewpoint('safety')).toBe('/viewpoints/safety');

@@ -16,6 +16,7 @@ export const API_PATHS = {
   notificationRead: (notificationId: string) => `/notifications/${segment(notificationId)}/read`,
   notificationMemos: (notificationId: string) => `/notifications/${segment(notificationId)}/memos`,
   manualEntry: (entryId: string) => `/manual-entries/${segment(entryId)}`,
+  intervention: (interventionId: string) => `/interventions/${segment(interventionId)}`,
   equipment: (equipmentId: string) => `/equipment/${segment(equipmentId)}`,
   statusCode: (code: string) => `/status-codes/${segment(code)}`,
   facilityAccess: (facilityId: string) => `/facility-access/${segment(facilityId)}`,
