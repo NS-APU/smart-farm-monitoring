@@ -116,6 +116,29 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
 | U-coverage-equipment-011 | coverageManualSinceOf: 手動入力を数え始める下限 | 設備を直接選んだときは、その設備の登録日時 |
 
+## `tests/unit/backend/application/criteria-admin-service.test.ts`
+
+### 概要
+
+判断基準の編集サービス（UC-19。FR-5.7・FR-5.8）の単体テスト。ローカルのリポジトリで直接組み立て、検証・版の進み方・変更履歴・評価の状態（ADR-0014）・最終変更者の表示名を確かめる。変更履歴・評価は記録するスタブ。時計は固定。版の条件（同時の更新の検出）は、`criteria-admin-service-version.test.ts` が検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-criteria-admin-service-001 | 判断基準の編集サービス: 更新 | 指標の違反（不足・未知・重複）は、検証エラー。保存・変更履歴・評価のいずれもしない |
+| U-criteria-admin-service-002 | 判断基準の編集サービス: 更新 | 版が DEFAULT → CUSTOM-1 → CUSTOM-2 と進み、変更者・日時が付く |
+| U-criteria-admin-service-003 | 判断基準の編集サービス: 更新 | 変更履歴に、変更前（既定値）と変更後を残す |
+| U-criteria-admin-service-004 | 判断基準の編集サービス: 更新 | 評価の状態: 同期では、評価して DONE。後回し（deferred）では、評価せず DEFERRED |
+| U-criteria-admin-service-005 | 判断基準の編集サービス: 更新 | 評価に失敗しても、保存の結果は変わらない（失敗はログに残す） |
+| U-criteria-admin-service-006 | 判断基準の編集サービス: 既定値へ戻す | 変更後の判断基準を消して既定値へ戻し、変更履歴に、変更前後を残す |
+| U-criteria-admin-service-007 | 判断基準の編集サービス: 既定値へ戻す | 後回し（deferred）では、評価せず DEFERRED |
+| U-criteria-admin-service-008 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 現在のユーザー名を付ける。改名すると、新しい名前で出る |
+| U-criteria-admin-service-009 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 削除済みの利用者は、表示名の項目を出さない（ユーザー ID は残る） |
+| U-criteria-admin-service-010 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 最終変更者がいない（既定値）ときは、利用者の一覧を読まない |
+
 ## `tests/unit/backend/application/criteria-admin-service-version.test.ts`
 
 ### 概要
