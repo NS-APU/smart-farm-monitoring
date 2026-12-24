@@ -94,16 +94,24 @@ export function buildInterventionInput(
   };
 }
 
-export interface InterventionRecorderDeps {
-  readonly interventions: Pick<InterventionService, 'create'>;
-  /** 記録者（合成データのため、シミュレーション用の利用者）。 */
-  readonly actor: UserId;
+export interface InterventionRecorderCore {
+  /** 介入記録を 1 件作る（サービス、または、API）。失敗は、例外で返す。 */
+  readonly create: (input: InterventionInput) => Promise<unknown>;
   /** シナリオの設備（種別・順番）の設備 ID。なければ undefined（記録しない）。 */
-  readonly equipmentIdOf: (kind: 'robot' | 'sensor', index: number) => EquipmentId | undefined;
+  readonly equipmentIdOf: (
+    kind: 'robot' | 'sensor',
+    index: number,
+  ) => EquipmentId | undefined | Promise<EquipmentId | undefined>;
   /** 設備の通知のうち、紐づけに使うもの（設備が 1 つに決まる、最新の通知）。なければ undefined。 */
   readonly findNotification: (
     equipmentId: EquipmentId,
   ) => Promise<NotificationCandidate | undefined>;
+}
+
+export interface InterventionRecorderDeps extends Omit<InterventionRecorderCore, 'create'> {
+  readonly interventions: Pick<InterventionService, 'create'>;
+  /** 記録者（合成データのため、シミュレーション用の利用者）。 */
+  readonly actor: UserId;
 }
 
 export interface InterventionRecordOutcome {
@@ -115,28 +123,31 @@ export interface InterventionRecordOutcome {
 }
 
 /**
- * 記録する時刻が来た定義を、記録する。通常の記録と同じ、介入記録のサービスを通す（検証・連携キュー・変更履歴）。
+ * 記録する時刻が来た定義を、記録する（組み立て・検証・結果の数え方は、サービス経由と API 経由で共通）。
  * 例外は投げず、結果で返す（記録の失敗で、シミュレーション全体を止めない）。
  */
-export function createInterventionRecorder(deps: InterventionRecorderDeps) {
+export function createRecorder(core: InterventionRecorderCore) {
   return async (
     definition: InterventionDefinition,
     now: Date,
   ): Promise<InterventionRecordOutcome> => {
-    const equipmentId = deps.equipmentIdOf(definition.equipment.kind, definition.equipment.index);
+    const equipmentId = await core.equipmentIdOf(
+      definition.equipment.kind,
+      definition.equipment.index,
+    );
     if (equipmentId === undefined) {
       return { recorded: false, linked: false, reason: '対象の設備が、登録されていない' };
     }
     try {
       const notification = definition.notification
-        ? await deps.findNotification(equipmentId)
+        ? await core.findNotification(equipmentId)
         : undefined;
       const input = buildInterventionInput(definition, equipmentId, now, notification);
       const errors = validateIntervention(input, now);
       if (errors.length > 0) {
         return { recorded: false, linked: false, reason: '入力の検証に失敗した' };
       }
-      await deps.interventions.create(input, deps.actor);
+      await core.create(input);
       return { recorded: true, linked: input.notificationId !== undefined };
     } catch (error) {
       return {
@@ -146,4 +157,13 @@ export function createInterventionRecorder(deps: InterventionRecorderDeps) {
       };
     }
   };
+}
+
+/** 介入記録のサービスを通して記録する（通常の記録と同じ経路。検証・連携キュー・変更履歴）。 */
+export function createInterventionRecorder(deps: InterventionRecorderDeps) {
+  return createRecorder({
+    create: (input) => deps.interventions.create(input, deps.actor),
+    equipmentIdOf: deps.equipmentIdOf,
+    findNotification: deps.findNotification,
+  });
 }
