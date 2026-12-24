@@ -485,6 +485,12 @@ UC-03（トレンドの確認。LineChart が推移を表示）、UC-04（観点
 | U-charts-041 | 真下の軸は、軸の先の下に置く。2行（未入力の注記）は、行の分だけ高くなる              | 真下 (0,1)。1行 `['安全性']` と2行 `['安全性','（未入力）']` を比較。期待結果: どちらも rect.top≈168。2行の高さ（bottom-top）が1行の高さの2倍。2行の `secondY` が `y` より大きい                                                                                        |
 | U-charts-042 | 範囲を、すべて含む1つの範囲にまとめる                                                | `unionRects([{left:-1,right:2,top:0,bottom:5},{left:0,right:3,top:-4,bottom:1}])` が `{left:-1, right:3, top:-4, bottom:5}`                                                                                                                                             |
 
+#### RadarChart の再測定
+
+| ID           | テスト名                                                                  | 検証内容（前提・操作・期待結果）                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| U-charts-055 | 同じ内容の新しい axes で再描画しても再測定せず、得点が変われば再測定する | 前提: `getBBox` を呼び出し回数を数えるスパイに差し替え、軸3本（収穫精度 5・耐久性 null・操作性 3）で描画。操作: 同じ内容の新しい配列で再描画 → 収穫精度の得点を 4 にして再描画。期待結果: 同じ内容の再描画では呼び出し回数が増えない。得点を変えると増える |
+
 #### RadarChart の表示の範囲（viewBox）と画面の幅
 
 共通: 軸3本（収穫精度 5・データ活用度合い null・耐久性 3）、最大 5。viewBox を `x y width height` の数値配列として取り出す。
@@ -1293,6 +1299,23 @@ UC-12（設備管理。画面は SC-10）
 | U-equipment-table-005 | 設備の一覧表: 表示と操作の列 | ユーザーを管理する権限だけなら、ハウスの行にだけ「閲覧設定」を出す |
 | U-equipment-table-006 | 設備の一覧表: ボタンは、対象の設備つきでハンドラを呼ぶ | 修正・削除・接続設定・閲覧設定のそれぞれが、対応するハンドラを、その行の設備で 1 回呼ぶ |
 
+## `tests/unit/frontend/etag-cache.test.ts`
+
+### 概要
+
+GET の ETag のキャッシュ（`api/etag-cache.ts`）の単体テスト。最近使った順に、上限（100 件。仮の値）まで保持する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-etag-cache.test-001 | ETag のキャッシュ（createEtagCache） | 同じアクセストークンのときだけ ETag を返し、本文を保持する |
+| U-etag-cache.test-002 | ETag のキャッシュ（createEtagCache） | 上限を超えて保存すると、最も古い項目から捨てる |
+| U-etag-cache.test-003 | ETag のキャッシュ（createEtagCache） | 参照した項目は最近使ったものとして残り、参照しなかった古い項目が先に捨てられる |
+| U-etag-cache.test-004 | ETag のキャッシュ（createEtagCache） | 同じ URL を保存し直しても、項目は増えない |
+
 ## `tests/unit/frontend/facility-access-panel.test.tsx`
 
 ### 概要
@@ -1390,6 +1413,21 @@ Tab の循環（フォーカストラップ。`lib/focus-trap.ts`）の共通処
 | U-focus-trap-007 | Tab の循環（cycleFocusOnTab） | フォーカスを受けられる要素が 0 個なら、何もしない（outsideToFirst でも） |
 | U-focus-trap-008 | Tab の循環（cycleFocusOnTab） | フォーカスがコンテナの外にあるとき: outsideToFirst が真なら先頭へ移し、偽（既定）なら何もしない |
 | U-focus-trap-009 | Tab の循環（cycleFocusOnTab） | 要素が 1 個のときは、Tab も Shift+Tab も、その要素に留まる |
+
+## `tests/unit/frontend/form-field-required.test.tsx`
+
+### 概要
+
+Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` のまま、入力に `aria-required` を付けて支援技術に伝える。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-form-field-required.test-001 | Field の必須の指定 | required のとき、入力に aria-required="true" を付け、ラベルの * は支援技術に読ませない |
+| U-form-field-required.test-002 | Field の必須の指定 | required の指定がなければ、aria-required を付けない |
 
 ## `tests/unit/frontend/glossary-wording.test.ts`
 
@@ -1956,6 +1994,25 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-modal-007 | フォームを入れるダイアログ（Modal） | Tab の移動を、ダイアログの中に閉じ込める（最後の次は最初、最初の前は最後） |
 | U-modal-008 | フォームを入れるダイアログ（Modal） | Tab・Esc 以外のキーは、何もしない（フォーカスは、そのまま。ダイアログは、開いたまま） |
 | U-modal-009 | フォームを入れるダイアログ（Modal） | wide は、広い幅のクラスを付ける。testId を指定できる |
+
+## `tests/unit/frontend/navigation-focus.test.tsx`
+
+### 概要
+
+画面遷移でのスクロールの先頭戻しと本文（`#main`）へのフォーカス移動（`useNavigationFocus`）の単体テスト。`window.scrollTo` はスパイで差し替える（jsdom は未実装）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-navigation-focus.test-001 | 画面遷移後のフォーカス（useNavigationFocus） | 初回の表示では、スクロールもフォーカスの移動もしない |
+| U-navigation-focus.test-002 | 画面遷移後のフォーカス（useNavigationFocus） | パス名が変わる遷移では、スクロールを先頭に戻し、#main にフォーカスを移す |
+| U-navigation-focus.test-003 | 画面遷移後のフォーカス（useNavigationFocus） | リンクのクリックによる遷移でも、#main にフォーカスを移す |
+| U-navigation-focus.test-004 | 画面遷移後のフォーカス（useNavigationFocus） | クエリだけの変更では、動かさない |
+| U-navigation-focus.test-005 | 画面遷移後のフォーカス（useNavigationFocus） | 置き換え（リダイレクト）では、動かさない |
+| U-navigation-focus.test-006 | 画面遷移後のフォーカス（useNavigationFocus） | ブラウザの戻る・進む（popstate）では、動かさない |
 
 ## `tests/unit/frontend/no-facility-screens.test.tsx`
 
