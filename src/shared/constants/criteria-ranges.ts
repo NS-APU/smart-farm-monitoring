@@ -5,6 +5,7 @@
  * 数値は、確認の記入をもとに確定した。次の指標だけは、仮の値（既定の閾値の約 4 倍を目安に、単位〔回/100稼働時間〕に合わせた）: 緊急停止頻度・ヒヤリハット頻度。
  */
 
+import { OVERALL_SATISFACTION_METRIC_ID } from './metrics.ts';
 import { requireInputStep } from './input-steps.ts';
 
 export interface ThresholdSliderRange {
@@ -45,7 +46,7 @@ const SLIDER_RANGES: Readonly<Record<string, ThresholdSliderRange>> = {
   nearMissPerHour: range('nearMissPerHour', 0, 100),
   // 経済生産性・満足度
   economicProductivity: range('economicProductivity', 0, 3),
-  overallSatisfaction: range('overallSatisfaction', 1, 5),
+  [OVERALL_SATISFACTION_METRIC_ID]: range(OVERALL_SATISFACTION_METRIC_ID, 1, 5),
   // 環境の値
   temperatureCelsius: range('temperatureCelsius', -10, 50),
   illuminanceLux: range('illuminanceLux', 0, 100000),

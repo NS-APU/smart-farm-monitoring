@@ -10,6 +10,14 @@ import { defineViewpoint } from '../definition.ts';
 import { normalizeMetric, percentOrNull, roundTo } from '../numbers.ts';
 import { optionalValue, passThrough, pickAll } from './helpers.ts';
 
+/** データ活用度合いの、データ数の項目（算出の入力と、そのまま示す詳細のメトリクス）。 */
+const DATA_COUNT_KEYS = [
+  'robotDataCount',
+  'sensorDataCount',
+  'manualDataCount',
+  'totalDataCount',
+] as const;
+
 export const dataUtilization = defineViewpoint({
   id: 'dataUtilization',
   // 取得できたデータの割合は、一定の期間で見る指標のため、短期評価（shortWindow）を持たない
@@ -17,21 +25,10 @@ export const dataUtilization = defineViewpoint({
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
   requiredInputs: ['totalDataCount'],
-  detailMetrics: [
-    'dataCoveragePercent',
-    'robotDataCount',
-    'sensorDataCount',
-    'manualDataCount',
-    'totalDataCount',
-  ],
+  detailMetrics: ['dataCoveragePercent', ...DATA_COUNT_KEYS],
   attentionAction: '取り込みの失敗や入力の漏れを確認し、データを補ってください',
   computeMetrics(values) {
-    const picked = pickAll(values, [
-      'robotDataCount',
-      'sensorDataCount',
-      'manualDataCount',
-      'totalDataCount',
-    ]);
+    const picked = pickAll(values, DATA_COUNT_KEYS);
     return {
       dataCoveragePercent:
         picked === null
@@ -40,12 +37,7 @@ export const dataUtilization = defineViewpoint({
               picked.robotDataCount + picked.sensorDataCount + picked.manualDataCount,
               picked.totalDataCount,
             ),
-      ...passThrough(values, [
-        'robotDataCount',
-        'sensorDataCount',
-        'manualDataCount',
-        'totalDataCount',
-      ]),
+      ...passThrough(values, DATA_COUNT_KEYS),
     };
   },
 });

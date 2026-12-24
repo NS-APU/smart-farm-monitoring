@@ -5,7 +5,10 @@
  * ステータス（ステータスコードのカテゴリ）で判定する指標は、判断基準の対象外。
  */
 
-import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
+import {
+  getMetricMeta,
+  OVERALL_SATISFACTION_METRIC_ID,
+} from '@smart-farm/shared/constants/metrics';
 import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import type { Criterion, ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 
@@ -75,7 +78,7 @@ const CRITERIA_BY_VIEWPOINT: Readonly<Record<ViewpointId, readonly Criterion[]>>
   safety: [upper('emergencyStopPerHour', 1, 5), upper('nearMissPerHour', 5, 20)],
   dataUtilization: [lower('dataCoveragePercent', 90, 70)],
   durability: [lower('mtbfHours', 500, 100), lower('availabilityPercent', 95, 90)],
-  satisfaction: [lower('overallSatisfaction', 4, 3)],
+  satisfaction: [lower(OVERALL_SATISFACTION_METRIC_ID, 4, 3)],
 };
 
 /** 判断基準の複製（呼び出し側が閾値を書き換えても、既定値の定義に影響しないように。共通コードは、structuredClone の型を持たない）。 */

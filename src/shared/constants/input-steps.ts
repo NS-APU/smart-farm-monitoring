@@ -8,6 +8,8 @@
  * 判断基準だけの指標の刻みは、既存の表示の小数桁数（`metrics.ts`）と、既定の閾値（`default-criteria.ts`）の桁から決めた。
  */
 
+import { OVERALL_SATISFACTION_METRIC_ID } from './metrics.ts';
+
 const STEPS = {
   // データ入力の項目と、判断基準の指標で共通
   operationMinutes: 1,
@@ -54,7 +56,7 @@ const STEPS = {
   emergencyStopPerHour: 0.1,
   nearMissPerHour: 1,
   economicProductivity: 0.1,
-  overallSatisfaction: 0.1,
+  [OVERALL_SATISFACTION_METRIC_ID]: 0.1,
 } as const satisfies Readonly<Record<string, number>>;
 
 /** データ入力の項目キー・判断基準の指標が、別の名前で同じ刻みを使うもの（キー → STEPS のキー）。 */
