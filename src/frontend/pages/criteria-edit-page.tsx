@@ -25,7 +25,6 @@ import {
   type CriteriaUpdateRequest,
   type CriteriaView,
 } from '@smart-farm/shared/schemas/criteria';
-import { MS_PER_HOUR } from '@smart-farm/shared/time';
 import {
   getCriteria,
   previewCriteria,
@@ -56,11 +55,6 @@ import { thresholdSliderRange } from '../components/threshold-slider.ts';
 import { ResultNotice } from '../components/result-notice.tsx';
 
 const TEXT = MESSAGES.criteria;
-/**
- * 定期の再取得は事実上しない（編集中の入力を、更新で壊さないため、読み込みは保存・リセットのときだけ行う）。
- * null にしないのは、タブへ戻ったときの取得（サーバー側で版が変わったことの検知）を残すため。
- */
-const NO_POLLING_MS = 24 * MS_PER_HOUR;
 /** 率（%）の閾値の範囲（保存の検証と同じ）。ステッパーは、この範囲の外へ出さない。 */
 const PERCENT_LIMITS = { min: PERCENT_MIN, max: PERCENT_MAX } as const;
 
@@ -495,13 +489,15 @@ function CriteriaEditPageBody(props: { readonly viewpointId: string }): ReactNod
   const meta = findViewpointMeta(viewpointId);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const fetchCriteria = useCallback(() => getCriteria(api, viewpointId), [api, viewpointId]);
-  // 観点が見つからないときは取得しない
+  // 観点が見つからないときは取得しない。定期の再取得はしない（編集中の入力を、更新で壊さないため。読み込みは保存・リセットのときだけ）が、
+  // タブへ戻ったときは取得する（サーバー側で版が変わったことの検知）
   const {
     data: latest,
     error,
     reload,
   } = usePolling(fetchCriteria, {
-    intervalMs: NO_POLLING_MS,
+    intervalMs: null,
+    refetchOnVisible: true,
     enabled: meta !== undefined,
   });
   // 入力欄の初期値にしている判断基準と、作り直しの回数（入力を消すのは、編集していないときと、利用者が選んだときだけ）

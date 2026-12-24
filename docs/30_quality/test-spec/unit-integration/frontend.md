@@ -1644,7 +1644,7 @@ Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` の
 
 ### 概要
 
-変更履歴への導線（SC-07-10・SC-09-5・SC-13-6、SC-08-4）。 入力済みデータの各行・計測データの手動入力の行・判断基準の編集画面から、対象を指定して変更履歴を開く。 変更履歴は、対象の絞り込みのチップを示し、対象を絞った表示では、自動の更新を止める（手動の「更新」）。
+変更履歴への導線（SC-07-10・SC-09-5・SC-13-6、SC-08-4）。 入力済みデータの各行・計測データの手動入力の行・判断基準の編集画面から、対象を指定して変更履歴を開く。 変更履歴は、対象の絞り込みのチップを示し、対象を絞った表示では、自動の更新を止める（手動の「更新」）。 usePolling の、間隔 null・enabled・refetchOnVisible（タブへ戻ったときだけ取得）の挙動も検証する。
 
 ### 詳細を持たないテスト
 
@@ -1679,6 +1679,14 @@ Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` の
 | U-history-links-025 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | reload を呼んでも、取得しない |
 | U-history-links-026 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | false から true へ変わると取得を始め、true から false へ戻すと、データを捨てて止まる。再び有効にすると、読み込み中からやり直す |
 | U-history-links-027 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | オプションを省略すると、有効で、既定の間隔で取得する |
+| U-history-links-028 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 最初の取得を 1 回行い、時間が経っても定期の取得はしない |
+| U-history-links-029 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | タブが表示に戻ったとき、取得し直す |
+| U-history-links-030 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | タブが非表示のままなら、取得しない |
+| U-history-links-031 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 応答を待っている間は、取得を重ねない |
+| U-history-links-032 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 画面を離れると（アンマウント）、リスナーを外す |
+| U-history-links-033 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 失敗が続いても、タブへ戻ったときは、そのつど取得する（間隔を延ばさない） |
+| U-history-links-034 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | enabled が false なら、何も登録せず、取得しない |
+| U-history-links-035 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 数値の間隔では、refetchOnVisible の有無によらず、これまでどおり（定期の取得とタブへ戻ったときの取得） |
 
 ## `tests/unit/frontend/illustration.test.tsx`
 
