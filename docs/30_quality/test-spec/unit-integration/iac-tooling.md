@@ -145,6 +145,7 @@
 | U-evaluation-stack-045 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | バケットを渡さなければ、環境変数も S3 の権限も、付けない（本番で、バケットが未設定の状態に当たる） |
 | U-evaluation-stack-046 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | 評価環境のスタックが、ファイルサーバーのスタックに依存する（逆は、ない。ファイルサーバーは、独立のまま） |
 | U-evaluation-stack-047 | 評価環境のスタック: ソースマップ | API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ |
+| U-evaluation-stack-048 | 評価環境のスタック: 失敗のアラーム（ADR-0034） | ジョブの Lambda の Errors・Throttles のアラームが各 1 件（計 2 件。5 分の合計が 1 以上・欠測は正常）で、通知の行動（AlarmActions）を持たない |
 
 ## `infra/test/file-server-stack.test.ts`
 

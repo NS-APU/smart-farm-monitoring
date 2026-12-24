@@ -49,7 +49,7 @@ export function EquipmentIngestionTable(props: EquipmentIngestionTableProps): Re
     <ListTableFrame testId={`equipment-table-${source.sourceId}`}>
       <table
         className="data-table card-table equipment-runs"
-        aria-label={`${props.sourceLabel}の${TEXT.equipmentRuns}`}
+        aria-label={TEXT.equipmentRunsLabel(props.sourceLabel)}
       >
         <thead>
           <tr>

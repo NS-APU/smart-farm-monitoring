@@ -7,7 +7,10 @@
  * 結果の扱い:
  * - 2xx: 配信できた。
  * - 404・410: 購読が無効（解除・期限切れ）。呼び出し側が、購読を無効にする。
- * - ほか（429・5xx・400 台の設定の問題・接続できない）: 一時的な失敗として、NotificationDeliveryError を投げる（再送の対象。D-38）。
+ * - 413（本文が大きすぎる）: 再送しても成功しないため、再送しない失敗（retryable: false）の NotificationDeliveryError を投げる
+ *   （呼び出し側が、その購読の配信を断念する。購読は無効にしない）。
+ * - ほか（429・5xx・400 台の設定の問題・接続できない・内部のアドレスに解決されて止めた送信）: 一時的な失敗として、
+ *   NotificationDeliveryError を投げる（再送の対象。D-38）。
  */
 
 import type { PushPayload } from '@smart-farm/shared/schemas/notification';
@@ -15,6 +18,7 @@ import {
   buildPushPayload,
   buildTestPushPayload,
 } from '../../application/notification/push-payload.ts';
+import { FileSourceFailure } from '../../application/ports/file-source-port.ts';
 import { NULL_LOGGER, type Logger } from '../../application/ports/logger-port.ts';
 import {
   NotificationDeliveryError,
@@ -67,6 +71,12 @@ function outcomeOf(statusCode: number): DeliveryOutcome {
   if (statusCode === 404 || statusCode === 410) {
     return 'SUBSCRIPTION_GONE';
   }
+  if (statusCode === 413) {
+    throw new NotificationDeliveryError(
+      'Web Push の本文が大きすぎるため、配信を断念しました（HTTP 413）',
+      { retryable: false },
+    );
+  }
   throw new NotificationDeliveryError(
     CONFIGURATION_STATUS_CODES.has(statusCode)
       ? `Web Push の配信サービスが、送信を拒否しました（HTTP ${String(statusCode)}）。VAPID の鍵・連絡先の設定を確認してください`
@@ -114,8 +124,10 @@ export function createWebPushNotifier(deps: WebPushNotifierDeps): NotifierPort {
       ({ statusCode } = await send(request));
     } catch (error) {
       // 例外の内容（宛先・内部の情報を含みうる）は、メッセージに含めない。種類だけを記録する
+      // （接続の直前の検査で止めた送信は、理由の種類 ADDRESS_BLOCKED も記録する。再送の扱いは、ほかの接続の失敗と同じ）
       logger.warn('Web Push の送信で例外が起きました', {
         errorName: error instanceof Error ? error.name : 'unknown',
+        ...(error instanceof FileSourceFailure ? { reason: error.reason } : {}),
       });
       throw new NotificationDeliveryError('Web Push の配信サービスに接続できません');
     }
