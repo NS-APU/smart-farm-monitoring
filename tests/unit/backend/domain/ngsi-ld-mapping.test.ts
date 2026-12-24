@@ -15,6 +15,7 @@ import {
   fragmentsOfItem,
   requestsOf,
   unitCodeOf,
+  upsertModeOf,
   type NgsiLdFragment,
 } from '../../../../src/backend/domain/ngsi-ld-mapping.ts';
 import { FACILITY_ID, ROBOT_ID, SENSOR_ID, observation } from '../../../support/builders.ts';
@@ -492,3 +493,141 @@ function property(
     source: { type: 'Property', value: source },
   };
 }
+
+describe('介入記録 → HumanIntervention（ADR-0024 7 章）', () => {
+  const PAYLOAD = {
+    interventionId: 'intv/1',
+    equipmentId: ROBOT_ID,
+    startedAt: '2026-10-09T01:00:00.000Z',
+    endedAt: '2026-10-09T02:00:00.000Z',
+    kind: 'UNPLANNED',
+    workType: 'FAILURE_RECOVERY',
+    workerCount: 2,
+    waitMinutes: 10,
+    notificationId: 'n-1',
+    isDeleted: false,
+    changedAt: '2026-10-09T03:00:00.000Z',
+  };
+
+  function interventionItem(payload: Record<string, unknown>): FederationItem {
+    return {
+      ...observationItem([]),
+      targetType: 'INTERVENTION',
+      targetRef: `intervention#${String(payload.interventionId)}`,
+      payload,
+    };
+  }
+
+  it('型は HumanIntervention、識別子は urn:ngsi-ld:HumanIntervention:{介入 ID}（URN で使えない文字は、パーセントエンコード）。設備は Relationship', () => {
+    const fragments = fragmentsOfItem(interventionItem(PAYLOAD), typeOf);
+
+    expect(fragments).toHaveLength(1);
+    expect(fragments[0]?.at).toBe('2026-10-09T03:00:00.000Z');
+    expect(fragments[0]?.entity).toMatchObject({
+      id: 'urn:ngsi-ld:HumanIntervention:intv%2F1',
+      type: 'HumanIntervention',
+      refEquipment: { type: 'Relationship', object: `urn:ngsi-ld:HarvestRobot:${ROBOT_ID}` },
+    });
+  });
+
+  it('日時・種別・作業内容・作業人数（C62）・待ち時間（MIN）・通知の ID（文字列の Property）・削除の印を、属性にする', () => {
+    const entity = fragmentsOfItem(interventionItem(PAYLOAD), typeOf)[0]?.entity;
+
+    expect(entity).toMatchObject({
+      startedAt: {
+        type: 'Property',
+        value: { '@type': 'DateTime', '@value': '2026-10-09T01:00:00.000Z' },
+      },
+      endedAt: {
+        type: 'Property',
+        value: { '@type': 'DateTime', '@value': '2026-10-09T02:00:00.000Z' },
+      },
+      kind: { type: 'Property', value: 'UNPLANNED' },
+      workType: { type: 'Property', value: 'FAILURE_RECOVERY' },
+      workerCount: { type: 'Property', value: 2, unitCode: 'C62' },
+      waitMinutes: { type: 'Property', value: 10, unitCode: 'MIN' },
+      notificationId: { type: 'Property', value: 'n-1' },
+      deleted: { type: 'Property', value: false },
+    });
+    expect(entity).not.toHaveProperty('refNotification');
+  });
+
+  it('待ち時間の未入力（不明）は、属性を送らない。0 は、送る。通知なしも、送らない', () => {
+    const base = Object.fromEntries(
+      Object.entries(PAYLOAD).filter(([key]) => key !== 'waitMinutes' && key !== 'notificationId'),
+    );
+
+    const unknown = fragmentsOfItem(interventionItem(base), typeOf)[0]?.entity;
+    const zero = fragmentsOfItem(interventionItem({ ...base, waitMinutes: 0 }), typeOf)[0]?.entity;
+
+    expect(unknown).not.toHaveProperty('waitMinutes');
+    expect(unknown).not.toHaveProperty('notificationId');
+    expect(zero).toMatchObject({ waitMinutes: { value: 0, unitCode: 'MIN' } });
+  });
+
+  it('論理削除は deleted: true で送る（エンティティは、消さない）', () => {
+    const entity = fragmentsOfItem(interventionItem({ ...PAYLOAD, isDeleted: true }), typeOf)[0]
+      ?.entity;
+
+    expect(entity).toMatchObject({ deleted: { type: 'Property', value: true } });
+  });
+
+  it('記録者・メモ・集計値・経過時間は、送らない（属性は、定めた項目だけ）', () => {
+    const entity = fragmentsOfItem(
+      interventionItem({
+        ...PAYLOAD,
+        recordedBy: 'dummy-user',
+        note: 'dummy-note-text',
+        workerHours: 2,
+        elapsedMinutes: 60,
+      }),
+      typeOf,
+    )[0]?.entity;
+
+    const text = JSON.stringify(entity);
+    expect(text).not.toContain('dummy-user');
+    expect(text).not.toContain('dummy-note-text');
+    expect(Object.keys(entity ?? {}).sort()).toEqual(
+      [
+        'id',
+        'type',
+        'refEquipment',
+        'startedAt',
+        'endedAt',
+        'kind',
+        'workType',
+        'workerCount',
+        'waitMinutes',
+        'notificationId',
+        'deleted',
+      ].sort(),
+    );
+  });
+
+  it('設備の種別が分からないときは、refEquipment を付けない。内容が正しくないものは、送らない', () => {
+    const unknownEquipment = fragmentsOfItem(
+      interventionItem({ ...PAYLOAD, equipmentId: 'unknown-equipment' }),
+      typeOf,
+    )[0]?.entity;
+
+    expect(unknownEquipment).not.toHaveProperty('refEquipment');
+    expect(fragmentsOfItem(interventionItem({ ...PAYLOAD, isDeleted: undefined }), typeOf)).toEqual(
+      [],
+    );
+    expect(fragmentsOfItem(interventionItem({ interventionId: 'intv-1' }), typeOf)).toEqual([]);
+  });
+
+  it('upsert の方式: 介入記録だけ replace（エンティティ全体の置き換え）。ほかの型は update のまま', () => {
+    expect(upsertModeOf({ type: 'HumanIntervention' })).toBe('replace');
+    for (const type of [
+      'IndoorEnvironmentObserved',
+      'EquipmentObserved',
+      'ViewpointEvaluation',
+      'Greenhouse',
+      'HarvestRobot',
+      'EnvironmentSensor',
+    ]) {
+      expect(upsertModeOf({ type })).toBe('update');
+    }
+  });
+});

@@ -537,10 +537,12 @@ export interface InterventionFilter {
  * 介入記録。論理削除したものは、一覧・集計・通知別の取得に含めない（取得 `get` は返す）。
  * 保存は、記録の位置（開始日時）・ID から引くポインタ・通知別の参照を、1 回の不可分な操作で更新する
  * （開始日時の変更・通知の付け替え・解除・論理削除でも、一覧と通知別の参照が、食い違わない）。
+ * 連携キューの項目（農業情報基盤へ送る、介入記録の最新の状態。ADR-0004・ADR-0024）を渡すと、同じ不可分な操作で、キューに積む
+ * （記録の保存と、連携キューへの追加は、どちらかだけが残らない）。DynamoDB の連携キューへの追加は、保存と同じトランザクション。
  */
 export interface InterventionRepository {
   get(interventionId: string): Promise<Intervention | undefined>;
-  save(intervention: Intervention): Promise<void>;
+  save(intervention: Intervention, federationItems?: readonly FederationItem[]): Promise<void>;
   /** 一覧（AP-14）。開始日時の新しい順（同じ日時は、ID の新しい順）。ページ送り。 */
   list(filter: InterventionFilter, page: PageRequest): Promise<Page<Intervention>>;
   /**

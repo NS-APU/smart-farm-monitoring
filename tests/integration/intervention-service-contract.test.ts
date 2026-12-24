@@ -14,6 +14,7 @@ import type { InterventionInput } from '@smart-farm/shared/schemas/intervention'
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { EquipmentScope } from '../../src/backend/application/access/facility-scope.ts';
 import { createAuditService } from '../../src/backend/application/audit/audit-service.ts';
+import { createFederationItemPreparer } from '../../src/backend/application/federation/federation-service.ts';
 import { createInterventionService } from '../../src/backend/application/intervention/intervention-service.ts';
 import { NULL_LOGGER } from '../../src/backend/application/ports/logger-port.ts';
 import type { Repositories } from '../../src/backend/application/ports/repositories.ts';
@@ -93,7 +94,17 @@ async function setup(create: () => Repositories) {
     ids: createSequentialIdGenerator('audit'),
     logger: NULL_LOGGER,
   });
-  const service = createInterventionService({ repositories, audit, clock, ids });
+  const service = createInterventionService({
+    repositories,
+    audit,
+    federationItems: createFederationItemPreparer({
+      equipment: repositories.equipment,
+      clock,
+      ids: createSequentialIdGenerator('fed'),
+    }),
+    clock,
+    ids,
+  });
   return { repositories, service, audit };
 }
 
@@ -177,6 +188,34 @@ describe.each(FACTORIES)('介入記録のサービス（$name の Repository）'
     expect((await repositories.interventions.get(created.interventionId))?.isDeleted).toBe(true);
     expect(await codeOf(service.delete(created.interventionId, ACTOR))).toBe('NOT_FOUND');
     expect(await codeOf(service.update(created.interventionId, input(), ACTOR))).toBe('NOT_FOUND');
+  });
+
+  it('登録・修正・削除のたびに、完全な最新の状態を、連携キューに積む（記録者・メモは含めない。待ち時間を不明に戻すと、持たない）', async () => {
+    const { repositories, service } = await setup(create);
+    const queued = async () =>
+      (await repositories.federation.listDue(new Date('2100-01-01T00:00:00Z'), 100))
+        .filter((item) => item.targetType === 'INTERVENTION')
+        .sort((left, right) => left.federationItemId.localeCompare(right.federationItemId));
+
+    const created = await service.create(
+      input({ waitMinutes: 10, note: 'dummy-note-text' }),
+      ACTOR,
+    );
+    await service.update(created.interventionId, input({ workerCount: 3 }), ACTOR);
+    await service.delete(created.interventionId, ACTOR);
+
+    const items = await queued();
+    expect(items.map((item) => item.targetRef)).toEqual(
+      Array.from({ length: 3 }, () => `intervention#${created.interventionId}`),
+    );
+    expect(items.map((item) => item.status)).toEqual(['PENDING', 'PENDING', 'PENDING']);
+    expect(items[0]?.payload).toMatchObject({ workerCount: 2, waitMinutes: 10, isDeleted: false });
+    expect(items[1]?.payload).toMatchObject({ workerCount: 3, isDeleted: false });
+    expect(items[1]?.payload).not.toHaveProperty('waitMinutes');
+    expect(items[2]?.payload).toMatchObject({ isDeleted: true });
+    expect(JSON.stringify(items.map((item) => item.payload))).not.toContain('dummy-note-text');
+    expect(JSON.stringify(items.map((item) => item.payload))).not.toContain('user-1');
+    expect(await repositories.federation.countByStatus()).toMatchObject({ PENDING: 3 });
   });
 
   it('通知との整合: 通知がない・範囲外は NOT_FOUND、設備が違う・設備を決められない通知は VALIDATION_ERROR', async () => {

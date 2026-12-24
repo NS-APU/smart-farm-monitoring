@@ -593,7 +593,7 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 
 ### 概要
 
-農業情報基盤への連携のアダプタ（NGSI-LD の upsert。ADR-0024）の単体テスト。 送信は、差し替えた transport で確かめる（実際の接続先に依存しない）。
+農業情報基盤への連携のアダプタ（NGSI-LD の upsert。ADR-0024）の単体テスト。 送信は、差し替えた transport で確かめる（実際の接続先に依存しない）。介入記録（HumanIntervention）だけ、エンティティ全体の置き換え（options=replace）で送る。基盤が replace を受け付けるかは、実基盤で未確認。
 
 ### 詳細を持たないテスト
 
@@ -623,6 +623,13 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-federation-020 | NGSI-LD の接続の確認（probeNgsiLd） | テナント・context つきで、読み取り（GET /entities?type=Greenhouse&limit=1）だけを送る（書き込みは、しない） |
 | U-ngsi-ld-federation-021 | NGSI-LD の接続の確認（probeNgsiLd） | 状態コード 〈…〉 は、成功ではない（理由だけを示し、本文・接続先を含めない） |
 | U-ngsi-ld-federation-022 | NGSI-LD の接続の確認（probeNgsiLd） | 送信の失敗 〈…〉 は、固定の文言で示す（接続先を含めない） |
+| U-ngsi-ld-federation-023 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 介入記録は options=replace で送る。型の異なるエンティティは、方式ごとに、別の要求にする |
+| U-ngsi-ld-federation-024 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 既存の型だけの送信は、options=update のまま。介入記録だけの送信は、replace の 1 回だけ |
+| U-ngsi-ld-federation-025 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 同じ介入記録の複数の状態は、古い順の別の要求にし、いずれも replace で送る |
+| U-ngsi-ld-federation-026 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 207 で、介入記録だけが失敗したときは、その項目だけを失敗にする（update の項目は成功のまま） |
+| U-ngsi-ld-federation-027 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | replace の要求が 4xx で全体失敗: 先に送った update の項目は送信済みのまま、介入記録の項目だけを失敗にする |
+| U-ngsi-ld-federation-028 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | replace の要求が 5xx・接続の失敗で全体失敗: 介入記録の項目だけを保留（HELD）にする |
+| U-ngsi-ld-federation-029 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | 介入記録だけの送信（最初の要求）が全体失敗したら、バッチ全体の失敗（例外）にする |
 
 ## `tests/unit/backend/infrastructure/ngsi-ld-http-transport.test.ts`
 

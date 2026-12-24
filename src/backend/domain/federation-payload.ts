@@ -5,6 +5,7 @@
  */
 
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import type { Intervention } from '@smart-farm/shared/schemas/intervention';
 
 /**
  * 1 項目に入れる観測値の件数の上限。観測値 1 件は、約 300 バイト（JSON）で、1,000 件で約 300 KB（上限の約 400 KB の 3/4）。
@@ -59,6 +60,29 @@ export function equipmentFederationPayload(
     name: equipment.name,
     ...(equipment.facilityId === undefined ? {} : { facilityId: equipment.facilityId }),
     changedAt,
+  };
+}
+
+/**
+ * 介入記録の連携の内容（ADR-0024 7 章）。保存した時点の、完全な最新の状態（削除は、`isDeleted: true`）。
+ * 記録者・メモは、含めない（利用者のデータ。D-35 の範囲外）。経過時間・人時などの導出値は、もともと持たない。
+ * 待ち時間・通知の ID は、なければ持たない（不明・通知なし）。
+ */
+export function interventionFederationPayload(intervention: Intervention): Record<string, unknown> {
+  return {
+    interventionId: intervention.interventionId,
+    equipmentId: intervention.equipmentId,
+    startedAt: intervention.startedAt,
+    endedAt: intervention.endedAt,
+    kind: intervention.kind,
+    workType: intervention.workType,
+    workerCount: intervention.workerCount,
+    ...(intervention.waitMinutes === undefined ? {} : { waitMinutes: intervention.waitMinutes }),
+    ...(intervention.notificationId === undefined
+      ? {}
+      : { notificationId: intervention.notificationId }),
+    isDeleted: intervention.isDeleted,
+    changedAt: intervention.updatedAt,
   };
 }
 

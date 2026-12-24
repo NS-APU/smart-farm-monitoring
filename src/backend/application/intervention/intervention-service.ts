@@ -3,6 +3,8 @@
  * 入力 → 検証 → 保存 → 変更履歴。修正・削除は、論理削除を基本とする。権限・閲覧範囲・変更履歴は、手動入力と同じ扱い。
  * 介入記録は、評価の入力にしない（保存・修正・削除で、評価・通知を更新しない）。
  * 記録者は、変更履歴にだけ残し、応答（一覧・集計）には含めない。
+ * 登録・修正・削除のたびに、介入記録の最新の状態を、記録の保存と同じ不可分な書き込みで、連携キューに積む
+ * （農業情報基盤へ送る。記録者・メモは含めない。削除は、削除済みの状態で送る。ADR-0024 7 章）。
  */
 
 import { DEFAULT_PERIOD_DAYS, type PeriodDays } from '@smart-farm/shared/constants/status';
@@ -24,6 +26,7 @@ import {
   type InterventionView,
 } from '@smart-farm/shared/schemas/intervention-api';
 import { JST_OFFSET_MINUTES } from '@smart-farm/shared/time';
+import { interventionFederationPayload } from '../../domain/federation-payload.ts';
 import { planBuckets } from '../../domain/evaluation/series.ts';
 import { summarizeInterventions } from '../../domain/intervention-summary.ts';
 import {
@@ -39,6 +42,7 @@ import {
   requireActiveEquipment,
 } from '../equipment/require-active-equipment.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
+import type { FederationItemPreparer } from '../federation/federation-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { IdGeneratorPort } from '../ports/id-generator-port.ts';
 import type { InterventionFilter, Repositories } from '../ports/repositories.ts';
@@ -102,6 +106,8 @@ export interface InterventionService {
 export interface InterventionServiceDeps {
   readonly repositories: Pick<Repositories, 'interventions' | 'equipment' | 'notifications'>;
   readonly audit: AuditService;
+  /** 連携キューに積む項目を作る（記録と、1 回の不可分な書き込みで保存するため。書くのは、記録の保存）。 */
+  readonly federationItems: FederationItemPreparer;
   readonly clock: ClockPort;
   readonly ids: IdGeneratorPort;
 }
@@ -113,7 +119,7 @@ export function toInterventionView(intervention: Intervention): InterventionView
 }
 
 export function createInterventionService(deps: InterventionServiceDeps): InterventionService {
-  const { repositories, audit, clock, ids } = deps;
+  const { repositories, audit, clock, ids, federationItems: federationItemPreparer } = deps;
   const auditLog = createAuditRecorder(audit, INTERVENTION_TARGET_TYPE);
 
   function assertInScope(scope: EquipmentScope, equipmentId: EquipmentId): void {
@@ -140,6 +146,16 @@ export function createInterventionService(deps: InterventionServiceDeps): Interv
       startedAt: new Date(input.startedAt).toISOString(),
       endedAt: new Date(input.endedAt).toISOString(),
     };
+  }
+
+  /** 記録の保存（連携キューに積む項目も、同じ不可分な書き込みで保存する）。 */
+  async function commitIntervention(intervention: Intervention): Promise<void> {
+    const federationItems = await federationItemPreparer.prepare({
+      targetType: 'INTERVENTION',
+      targetRef: `intervention#${intervention.interventionId}`,
+      payload: interventionFederationPayload(intervention),
+    });
+    await repositories.interventions.save(intervention, federationItems);
   }
 
   /** 関連する通知の確認（なければ、何もしない）。通知の設備と、記録の設備は、同じでなければならない。 */
@@ -278,7 +294,7 @@ export function createInterventionService(deps: InterventionServiceDeps): Interv
         updatedAt: now,
         isDeleted: false,
       };
-      await repositories.interventions.save(intervention);
+      await commitIntervention(intervention);
       await auditLog.created(intervention.interventionId, actor, intervention);
       return toInterventionView(intervention);
     },
@@ -300,7 +316,7 @@ export function createInterventionService(deps: InterventionServiceDeps): Interv
         updatedAt: clock.now().toISOString(),
         isDeleted: false,
       };
-      await repositories.interventions.save(intervention);
+      await commitIntervention(intervention);
       await auditLog.updated(interventionId, actor, before, intervention);
       return toInterventionView(intervention);
     },
@@ -312,7 +328,7 @@ export function createInterventionService(deps: InterventionServiceDeps): Interv
         isDeleted: true,
         updatedAt: clock.now().toISOString(),
       };
-      await repositories.interventions.save(deleted);
+      await commitIntervention(deleted);
       await auditLog.deleted(interventionId, actor, before);
       return toInterventionView(deleted);
     },

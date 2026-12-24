@@ -2,6 +2,8 @@
  * 農業情報基盤への連携のアダプタ（FederationPort。NGSI-LD の upsert。ADR-0024）。
  * 連携キューの項目を、NGSI-LD のエンティティに変換し（domain/ngsi-ld-mapping.ts）、
  * `POST {接続先}/entityOperations/upsert?options=update` で送る（送った属性だけを更新し、ほかの属性を消さない）。
+ * 介入記録（HumanIntervention）だけは、`options=replace`（エンティティ全体の置き換え。待ち時間を「不明」に戻したとき、古い値を残さない）。
+ * 型の違うエンティティは、方式ごとに、別の要求にする。基盤が `replace` を受け付けるかは、実基盤で未確認（ADR-0024 7 章）。
  * 認証は、設けない（ADR-0024）。接続先・テナント・context の URL は、設定（federation-connection-store.ts）から読む。
  *
  * 結果の対応:
@@ -18,9 +20,11 @@
 import {
   fragmentsOfItem,
   requestsOf,
+  upsertModeOf,
   type EquipmentTypeLookup,
   type NgsiLdEntity,
   type NgsiLdFragment,
+  type UpsertMode,
 } from '../../domain/ngsi-ld-mapping.ts';
 import {
   FederationRejectedError,
@@ -173,7 +177,15 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
           fragments.push(fragment);
         }
       }
-      const requests = requestsOf(fragments, MAX_ENTITIES_PER_REQUEST);
+      // 方式（update・replace）ごとに、要求を分ける（方式は、エンティティの型で決まる。同じ方式の中の分け方は、従来どおり）
+      const requests: { readonly mode: UpsertMode; readonly entities: NgsiLdEntity[] }[] = (
+        ['update', 'replace'] as const
+      ).flatMap((mode) =>
+        requestsOf(
+          fragments.filter((fragment) => upsertModeOf(fragment.entity) === mode),
+          MAX_ENTITIES_PER_REQUEST,
+        ).map((entities) => ({ mode, entities })),
+      );
       const { endpoint } = connection;
       const headers = {
         'Content-Type': 'application/json',
@@ -184,6 +196,7 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
       /** 1 回の要求を送る。成功なら undefined。一部のエンティティだけが失敗したときは、その項目の ID も返す。 */
       async function sendRequest(
         entities: readonly NgsiLdEntity[],
+        mode: UpsertMode,
       ): Promise<RequestFailure | undefined> {
         let response;
         try {
@@ -191,7 +204,7 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
             protocol: endpoint.protocol,
             host: endpoint.host,
             ...(endpoint.port === undefined ? {} : { port: endpoint.port }),
-            path: `${endpoint.basePath}/entityOperations/upsert?options=update`,
+            path: `${endpoint.basePath}/entityOperations/upsert?options=${mode}`,
             headers,
             body: JSON.stringify(entities),
             ...(timeoutMs === undefined ? {} : { timeoutMs }),
@@ -249,12 +262,12 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
       }
 
       const failedItems = new Map<string, FederationItemFailure>();
-      for (const [index, entities] of requests.entries()) {
+      for (const [index, { mode, entities }] of requests.entries()) {
         // 中止されたら、残りの要求を送らない
         if (signal?.aborted === true) {
           throw abortedError('農業情報基盤への送信');
         }
-        const failure = await sendRequest(entities);
+        const failure = await sendRequest(entities, mode);
         if (failure === undefined) {
           continue;
         }
@@ -271,7 +284,7 @@ export function createNgsiLdFederation(deps: NgsiLdFederationDeps): FederationPo
         }
         const outcome = failure.error instanceof FederationUnavailableError ? 'HELD' : 'FAILED';
         for (const rest of requests.slice(index)) {
-          for (const entity of rest) {
+          for (const entity of rest.entities) {
             const itemId = itemIdOfEntity.get(entity);
             if (itemId !== undefined && !failedItems.has(itemId)) {
               failedItems.set(itemId, { outcome, message: failure.error.message });

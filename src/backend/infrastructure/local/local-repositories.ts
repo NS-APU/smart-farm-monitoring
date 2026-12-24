@@ -71,7 +71,7 @@ export function createLocalRepositories(options: LocalRepositoriesOptions = {}):
     federation: createFederationRepository(store, options.clock),
     auditLogs: createAuditLogRepository(store),
     manualEntries: createManualEntryRepository(store, () => repositories),
-    interventions: createInterventionRepository(store),
+    interventions: createInterventionRepository(store, () => repositories.federation),
     users: createUserRepository(store),
     facilityAccess: createFacilityAccessRepository(store),
     equipmentDeletions: createEquipmentDeletionRepository(store),
