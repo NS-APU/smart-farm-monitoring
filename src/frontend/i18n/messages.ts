@@ -141,6 +141,7 @@ export const MESSAGES = {
     entryList: '入力済みデータ一覧',
     history: '変更履歴',
     observations: '計測データ',
+    interventions: '人の介入',
     settings: '設定',
     equipment: 'ハウス・設備',
     ingestionStatus: '取り込み状況',

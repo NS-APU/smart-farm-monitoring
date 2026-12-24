@@ -54,6 +54,7 @@ import {
 } from '@smart-farm/shared/schemas/ingestion';
 import {
   InterventionListResponseSchema,
+  InterventionSummaryResponseSchema,
   InterventionViewSchema,
 } from '@smart-farm/shared/schemas/intervention-api';
 import type { InterventionInput } from '@smart-farm/shared/schemas/intervention';
@@ -234,9 +235,17 @@ export function listManualEntries(api: ApiClient, params: ManualEntryListParams)
   });
 }
 
-// 介入記録（SC-05・SC-17。集計は「人の介入」の画面で追加する）
+// 介入記録（SC-05・SC-16・SC-17）
 export interface InterventionListParams {
+  /** 設備。ハウスを指定すると、配下の設備を含む。 */
   readonly equipmentId?: string;
+  readonly kind?: string;
+  readonly workType?: string;
+  /** `'true'`: 通知つきだけ／`'false'`: 通知なしだけ。 */
+  readonly hasNotification?: 'true' | 'false';
+  /** 開始日時の範囲（UTC の日時）。 */
+  readonly from?: string;
+  readonly to?: string;
   /** 指定すると、その通知に紐づく記録を、すべて返す（ページ送りなし）。 */
   readonly notificationId?: string;
   readonly limit?: number;
@@ -251,6 +260,27 @@ export function listInterventions(
   return api.request('/interventions', {
     query: { ...params },
     schema: InterventionListResponseSchema,
+    ...omitUndefined({ signal }),
+  });
+}
+
+/** 介入の集計の条件（期間は、日。1 は直近 24 時間）。 */
+export interface InterventionSummaryParams {
+  readonly period?: number;
+  readonly equipmentId?: string;
+  readonly kind?: string;
+  readonly workType?: string;
+  readonly hasNotification?: 'true' | 'false';
+}
+
+export function getInterventionSummary(
+  api: ApiClient,
+  params: InterventionSummaryParams,
+  signal?: AbortSignal,
+) {
+  return api.request('/interventions/summary', {
+    query: { ...params },
+    schema: InterventionSummaryResponseSchema,
     ...omitUndefined({ signal }),
   });
 }

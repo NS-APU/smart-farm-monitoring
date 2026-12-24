@@ -15,6 +15,8 @@ import { ApiError } from '../api/client.ts';
 import { listInterventions } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { MESSAGES } from '../i18n/messages.ts';
+import { PATHS } from '../router/paths.ts';
+import { Link } from '../router/router.tsx';
 import { formatDateTimeJst, formatElapsed } from './format.ts';
 
 const TEXT = MESSAGES.intervention;
@@ -94,7 +96,15 @@ export function NotificationInterventions(props: NotificationInterventionsProps)
     <div className="notification-interventions" data-testid="notification-interventions">
       {linked.length > 0 ? (
         <div data-testid="notification-interventions-linked">
-          <p className="notification-interventions-title">{TEXT.linkedSummary(linked.length)}</p>
+          <p className="notification-interventions-title">
+            {TEXT.linkedSummary(linked.length)}{' '}
+            <Link
+              to={PATHS.interventionsOfNotification(item.notificationId)}
+              data-testid="notification-interventions-open"
+            >
+              {TEXT.linkedOpen}
+            </Link>
+          </p>
           <ul className="notification-intervention-list">
             {linked.map((intervention) => (
               <li key={intervention.interventionId} data-testid="notification-intervention">

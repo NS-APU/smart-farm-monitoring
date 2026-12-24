@@ -1846,3 +1846,76 @@ textarea {
   min-height: 40px;
   font-weight: 400;
 }
+
+/* 人の介入（SC-16）: 集計の指標・内訳・推移。判定をしないため、状態の色は使わず、中立の面と文字の色にする */
+.page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.intervention-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.intervention-metric {
+  min-width: 0;
+  padding: 12px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.intervention-metric dt {
+  margin: 0 0 4px;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.intervention-metric dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.intervention-metric-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.intervention-metric-label {
+  color: var(--color-muted);
+}
+
+.intervention-metric-value {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.intervention-metric-hint {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.intervention-breakdowns,
+.intervention-trend {
+  display: grid;
+  gap: var(--space);
+}
+
+.intervention-breakdown h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.intervention-table td {
+  overflow-wrap: anywhere;
+}

@@ -76,7 +76,7 @@ describe('共通のレイアウト', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     // メニューの中のリンクは、8 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「ステータスコード」は、収穫速度の判断基準の編集の中へ移した。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
-    expect(within(menu).getAllByRole('link')).toHaveLength(10);
+    expect(within(menu).getAllByRole('link')).toHaveLength(11);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
     const main = must(document.getElementById('main'));
@@ -243,6 +243,7 @@ describe('共通のレイアウト', () => {
     ['/data-entry/list', '入力済みデータ一覧'],
     ['/data-entry/history', '変更履歴'],
     ['/observations', '計測データ'],
+    ['/interventions', '人の介入'],
     ['/settings/equipment', 'ハウス・設備'],
     ['/settings/ingestion', '取り込み状況'],
     ['/settings/ingestion/logs', '取り込みのログ'],
@@ -466,7 +467,7 @@ describe('広い幅の、サイドメニューの開閉', () => {
 });
 
 describe('メニューの項目', () => {
-  it('「データ入力」の次に、「入力済みデータ一覧」が並ぶ（ダッシュボード・データ入力・入力済みデータ一覧・計測データ・設定）。それぞれ、既存のページを開く', async () => {
+  it('「データ入力」の次に、「入力済みデータ一覧」が並び、「計測データ」の次に「人の介入」が並ぶ（ダッシュボード・データ入力・入力済みデータ一覧・計測データ・人の介入・設定）。それぞれ、既存のページを開く', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -476,12 +477,14 @@ describe('メニューの項目', () => {
       'データ入力',
       '入力済みデータ一覧',
       '計測データ',
+      '人の介入',
     ]);
     expect(topLevel.map((link) => link.getAttribute('href'))).toEqual([
       '/',
       '/data-entry',
       '/data-entry/list',
       '/observations',
+      '/interventions',
     ]);
     expect(within(menu).getByRole('link', { name: '変更履歴' }).getAttribute('href')).toBe(
       '/data-entry/history',
@@ -513,7 +516,7 @@ describe('広い幅: サイドメニューを閉じたときの、アイコン�
     expect(menu.querySelector('details')).toBeNull();
     expect(menu.querySelector('.nav-rail-heading')?.getAttribute('title')).toBe('設定');
     const links = within(menu).getAllByRole('link');
-    expect(links).toHaveLength(10);
+    expect(links).toHaveLength(11);
     for (const link of links) {
       expect(link.getAttribute('title')).toBe(link.textContent);
     }

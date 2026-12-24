@@ -267,6 +267,7 @@ export const MANAGEMENT_MESSAGES = {
     deleted: '介入記録を削除しました。',
     // 通知の行: 紐づく介入
     linkedSummary: (count: number) => `この通知に紐づく介入（${String(count)} 件）`,
+    linkedOpen: '「人の介入」で見る',
     linkedLoadFailed: '紐づく介入を読み込めませんでした。',
     linkedItem: (
       startedAt: string,
@@ -280,6 +281,100 @@ export const MANAGEMENT_MESSAGES = {
     deleteMessage:
       'この介入記録を削除します。削除した記録は、一覧と集計の対象から外れます（変更履歴には残ります）。',
     deleteStartedAt: '開始日時',
+  },
+  // 人の介入（SC-16）。判定（正常・注意・異常）はしない
+  interventions: {
+    title: '人の介入',
+    lead: '復旧・調整・点検などの作業の、回数・時間・内容を示します。正常・注意・異常の判定はしません。',
+    manualRefreshNote:
+      '自動では更新しません。最新の内容は、「更新」を押して読み込みます（記録・修正・削除のあとは、自動で読み込み直します）。',
+    refresh: '更新',
+    refreshing: '更新中…',
+    // 絞り込み
+    period: '期間',
+    equipment: '設備',
+    kind: '種別',
+    workType: '作業内容',
+    hasNotification: '通知の有無',
+    hasNotificationOptions: { true: '通知あり', false: '通知なし' },
+    notificationChip: '通知',
+    notificationChipText: 'この通知に紐づく介入だけ',
+    clearNotification: '解除',
+    clearNotificationLabel: '通知の絞り込みを解除する',
+    notificationFilterNote:
+      '通知で絞り込んでいます。期間は指定せず、通知に紐づくすべての介入を示します。集計は、通知では絞り込まず、ほかの条件の範囲を示します。',
+    // 集計
+    summaryTitle: '集計',
+    summaryHint: (periodLabel: string) => `${periodLabel}に開始した介入の集計です。`,
+    count: '回数',
+    countValue: (count: number) => `${String(count)} 回`,
+    elapsed: '経過時間',
+    elapsedTotal: '合計',
+    elapsedAverage: '平均',
+    workerHours: '人時',
+    workerHoursValue: (hours: string) => `${hours} 人時`,
+    workerHoursHint: '作業人数 × 経過時間の合計です。',
+    workTime: '作業時間',
+    workTimeHint: (target: number, unknown: number) =>
+      unknown === 0
+        ? `待ち時間が入力された ${String(target)} 件が対象です。`
+        : `待ち時間が入力された ${String(target)} 件が対象です。待ち時間が未入力の ${String(unknown)} 件は「不明」として、含めていません。`,
+    detection: '検知から着手までの時間',
+    detectionAverage: '平均',
+    detectionHint: (target: number, excluded: number) =>
+      excluded === 0
+        ? `通知つきの ${String(target)} 件が対象です。`
+        : `通知つきの ${String(target)} 件が対象です。開始が通知の作成より前などの ${String(excluded)} 件は、除いています。`,
+    // 内訳
+    breakdownTitle: '内訳',
+    breakdownByKind: '種別ごと',
+    breakdownByWorkType: '作業内容ごと',
+    breakdownByEquipment: '設備ごと',
+    breakdownName: { kind: '種別', workType: '作業内容', equipment: '設備' },
+    breakdownCount: '回数',
+    breakdownElapsedTotal: '経過時間（合計）',
+    breakdownElapsedAverage: '経過時間（平均）',
+    breakdownWorkerHours: '人時',
+    breakdownWorkTime: '作業時間（平均）',
+    breakdownDetection: '検知から着手まで（平均）',
+    breakdownWithTarget: (value: string, target: number) => `${value}（${String(target)} 件）`,
+    breakdownEmpty: '内訳に示す介入はありません。',
+    // 推移
+    trendTitle: '推移',
+    trendBucket: { HOUR: '1 時間ごと', DAY: '日ごと' },
+    trendLead: (bucketLabel: string) =>
+      `開始日時で、${bucketLabel}に数えます（日ごとは、日本時間の暦日）。`,
+    trendMetrics: { count: '回数', elapsed: '経過時間（合計）', workerHours: '人時' },
+    trendNoData: 'この期間に、介入の記録はありません。',
+    trendReadoutHint: '点を選ぶと、日時・値を表示します（キーボードは、矢印キー）。',
+    trendTable: '推移の表',
+    trendTableTime: '区間の開始（日本時間）',
+    // 一覧
+    listTitle: '介入記録',
+    listNote: '開始日時の新しい順に示します。',
+    startedAt: '開始日時',
+    equipmentColumn: '設備',
+    kindColumn: '種別',
+    workTypeColumn: '作業内容',
+    workerCount: '作業人数',
+    workerCountValue: (count: number) => `${String(count)} 人`,
+    elapsedColumn: '経過時間',
+    waitMinutes: '待ち時間',
+    workTimeColumn: '作業時間',
+    unknown: '不明',
+    notification: '関連する通知',
+    notificationLink: '通知一覧で見る',
+    noNotification: 'なし',
+    note: 'メモ',
+    actions: '操作',
+    history: '履歴',
+    // 状態
+    emptyNone: (periodLabel: string) => `${periodLabel}の介入記録は、まだありません。`,
+    emptyRecordHint:
+      '通知一覧の通知の「介入を記録」から、または、このページの「介入を記録」から記録します。',
+    emptyFiltered: '条件に合う介入記録はありません。',
+    emptyToNotifications: '通知一覧へ',
+    summaryUnavailable: '集計を読み込めないため、一覧を示せません。',
   },
   entries: {
     title: '入力済みデータ',
