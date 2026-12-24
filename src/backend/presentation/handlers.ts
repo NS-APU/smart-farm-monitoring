@@ -26,6 +26,7 @@ import type { ApiDeps } from './api-deps.ts';
 import { createAdminHandlers } from './admin-handlers.ts';
 import { bearerTokenOf } from './auth-guards.ts';
 import { jsonWithEtag } from './etag.ts';
+import { createInterventionHandlers } from './intervention-handlers.ts';
 import { createManualEntryHandlers } from './manual-entry-handlers.ts';
 import { HorizonQuerySchema, NotificationFilterSchema, toOptionalDate } from './query-schemas.ts';
 import {
@@ -46,6 +47,7 @@ export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHand
   return {
     ...createViewpointHandlers(deps),
     ...createManualEntryHandlers(deps),
+    ...createInterventionHandlers(deps),
     ...createAdminHandlers(deps),
 
     async 'POST /auth/login'(c) {

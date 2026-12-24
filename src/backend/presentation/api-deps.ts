@@ -18,6 +18,7 @@ import type { FacilityLogService } from '../application/ingestion/facility-log-s
 import type { FederationAdminService } from '../application/federation/federation-admin-service.ts';
 import type { IngestionAdminService } from '../application/ingestion/ingestion-admin-service.ts';
 import type { IngestionService } from '../application/ingestion/ingestion-service.ts';
+import type { InterventionService } from '../application/intervention/intervention-service.ts';
 import type { ManualEntryService } from '../application/manual-entry/manual-entry-service.ts';
 import type { PushSubscriptionService } from '../application/notification/push-subscription-service.ts';
 import type { EquipmentDeletionService } from '../application/equipment/equipment-deletion-service.ts';
@@ -64,6 +65,7 @@ export interface ApiDeps {
   readonly statusCodeService: StatusCodeService;
   readonly auditService: AuditService;
   readonly manualEntryService: ManualEntryService;
+  readonly interventionService: InterventionService;
   readonly criteriaAdminService: CriteriaAdminService;
   readonly criteriaPreviewService: CriteriaPreviewService;
   readonly userService: UserService;
