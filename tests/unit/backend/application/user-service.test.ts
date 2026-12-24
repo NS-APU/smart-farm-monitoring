@@ -6,6 +6,7 @@ import {
 } from '../../../../src/backend/application/auth/access-policy.ts';
 import { createUserService } from '../../../../src/backend/application/auth/user-service.ts';
 import { createAuditService } from '../../../../src/backend/application/audit/audit-service.ts';
+import { NULL_LOGGER } from '../../../../src/backend/application/ports/logger-port.ts';
 import type { CredentialPort } from '../../../../src/backend/application/ports/credential-port.ts';
 import type { UserRepository } from '../../../../src/backend/application/ports/repositories.ts';
 import { createControllableClock } from '../../../../src/backend/infrastructure/local/clocks.ts';
@@ -53,6 +54,7 @@ function build(users: (original: UserRepository) => UserRepository, credentials:
     users: repositories.users,
     clock,
     ids: createSequentialIdGenerator('audit'),
+    logger: NULL_LOGGER,
   });
   const service = createUserService({
     users: wrapped,
