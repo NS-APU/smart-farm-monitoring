@@ -5,6 +5,7 @@
 # - トリガ: main への push（自動。承認されるまで、ジョブは始まらない）と、手動実行（workflow_dispatch）。
 #   main には、PR の CI（E2E・負荷テストを含む必須チェック）が成功した内容だけが入るため、CI の完了は待たず、push で動かす。
 #   承認者は、承認の前に、CI の成功を確認する。承認待ちは、30 日で期限切れになる（手動実行で、やり直せる）
+#   デプロイ後の確認は、自動では行わない（ADR-0021）。手順は docs/40_operations/operations.md の 7.2・9 章
 # - AWS へは、OIDC の一時的な認証で入る（長期のアクセスキーを使わない）。ロールの ARN は、Environment「production」の
 #   シークレット AWS_DEPLOY_ROLE_ARN に設定する（本番用のロール sfm-github-actions-deploy-production。infra/lib/github-oidc-stack.ts）。
 #   このロールを引き受けられるのは、Environment「production」のジョブだけ（開発サイトのジョブは、引き受けられない）。

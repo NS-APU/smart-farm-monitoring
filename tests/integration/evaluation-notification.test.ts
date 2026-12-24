@@ -1328,7 +1328,7 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
     });
   });
 
-  it('購読ごとの状態を持たない、以前の形式の通知: 未完了なら、購読ごとの形式で配信する。失敗は、配信せずに終了させる', async () => {
+  it('購読ごとの状態を持たない通知（新しい通知の、最初の配信）: 購読ごとの形式で配信する', async () => {
     const context = await setup();
     const repository = context.container.repositories.notifications;
     await context.container.repositories.pushSubscriptions.save({
@@ -1338,7 +1338,7 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
       isActive: true,
       createdAt: TEST_NOW.toISOString(),
     });
-    const legacy = (id: string, result: 'PENDING' | 'FAILURE') => ({
+    const initial = (id: string, result: 'PENDING' | 'FAILURE') => ({
       notificationId: NotificationIdSchema.parse(id),
       kind: 'INGESTION_FAILURE' as const,
       sourceId: 'robot',
@@ -1354,16 +1354,51 @@ describe('Web Push の配信と再送（FR-7.2, FR-7.7。JB-04。ADR-0019 の D-
         },
       ],
     });
-    await repository.add(legacy('n-pending', 'PENDING'));
-    await repository.add(legacy('n-failure', 'FAILURE'));
+    await repository.add(initial('n-pending', 'PENDING'));
 
     const summary = await deliver(context);
 
-    expect(summary).toMatchObject({ notificationsProcessed: 2, delivered: 1, failed: 0 });
+    expect(summary).toMatchObject({ notificationsProcessed: 1, delivered: 1, failed: 0 });
     expect(context.container.dev?.mocks.webPush.delivered()).toMatchObject([
       { notificationId: 'n-pending', subscriptionId: 's-1' },
     ]);
     expect(await repository.listUndelivered()).toEqual([]);
+  });
+
+  it('購読ごとの状態を持たない、以前の形式の失敗: 再送・変更されず、無視される', async () => {
+    const context = await setup();
+    const repository = context.container.repositories.notifications;
+    await context.container.repositories.pushSubscriptions.save({
+      subscriptionId: 's-1',
+      userId: USER,
+      endpoint: 'https://push.invalid/1',
+      isActive: true,
+      createdAt: TEST_NOW.toISOString(),
+    });
+    const legacyFailure = {
+      notificationId: NotificationIdSchema.parse('n-failure'),
+      kind: 'INGESTION_FAILURE' as const,
+      sourceId: 'robot',
+      message: '【データ取得失敗】ロボットデータ: 接続できません',
+      createdAt: TEST_NOW.toISOString(),
+      dedupKey: 'INGESTION_FAILURE#n-failure',
+      deliveries: [
+        {
+          channel: 'WEB_PUSH' as const,
+          result: 'FAILURE' as const,
+          attempts: 3,
+          updatedAt: TEST_NOW.toISOString(),
+        },
+      ],
+    };
+    await repository.add(legacyFailure);
+
+    const summary = await deliver(context);
+
+    expect(await repository.listUndelivered()).toEqual([]);
+    expect(summary).toMatchObject({ notificationsProcessed: 0, delivered: 0, failed: 0 });
+    expect(context.container.dev?.mocks.webPush.delivered()).toEqual([]);
+    expect(await repository.get(legacyFailure.notificationId)).toEqual(legacyFailure);
   });
 });
 

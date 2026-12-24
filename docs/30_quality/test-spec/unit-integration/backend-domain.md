@@ -711,7 +711,7 @@ Web Push の配信の規則（ADR-0019 の D-38）の単体テスト。 配信�
 | U-notification-delivery-010 | 通知の Web Push の、まとめの状態 | 未完了がなく、断念（ABANDONED）があれば、失敗（終了） |
 | U-notification-delivery-011 | 配信が必要な通知（配信が未完了の通知を引く索引・一覧の条件） | Web Push が未完了（PENDING）の通知は、必要 |
 | U-notification-delivery-012 | 配信が必要な通知（配信が未完了の通知を引く索引・一覧の条件） | 成功、または、断念して終了した失敗（購読ごとの状態がある）は、不要 |
-| U-notification-delivery-013 | 配信が必要な通知（配信が未完了の通知を引く索引・一覧の条件） | 購読ごとの状態がない、以前の形式の失敗（FAILURE）は、必要（購読ごとの形式で、終了させる） |
+| U-notification-delivery-013 | 配信が必要な通知（配信が未完了の通知を引く索引・一覧の条件） | 購読ごとの状態がない、以前の形式の失敗（FAILURE）は、不要（互換を廃止したため、無視する） |
 | U-notification-delivery-014 | 配信が必要な通知（配信が未完了の通知を引く索引・一覧の条件） | Web Push の配信の記録がない通知（取り込みの通知などで、配信を持たない）は、不要 |
 
 ## `tests/unit/backend/domain/notification-progress.test.ts`
