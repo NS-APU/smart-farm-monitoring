@@ -15,6 +15,12 @@ export interface FileMeta {
   readonly sizeBytes: number;
 }
 
+/** HTTP のファイルのメタデータ。サーバーが示さない項目は、undefined。 */
+export interface HttpFileStat {
+  readonly sizeBytes?: number;
+  readonly modifiedAt?: Date;
+}
+
 /** 接続先が利用できない（停止・接続不可・認証失敗など）。再試行の対象。 */
 export class FileSourceUnavailableError extends namedErrorClass('FileSourceUnavailableError') {}
 

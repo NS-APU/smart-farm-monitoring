@@ -1,7 +1,7 @@
 /**
  * Repository のローカル実装（インメモリ＋ファイル永続化）の組み立て。ポートは application/ports/repositories.ts。
  * 集約ごとの実装は repositories/ にある。検索・絞り込み・ページ分割は、サーバー側（そこ）で行う（FR-4.2.1, FR-6.8）。
- * DynamoDB の実装は、同じ契約テスト（tests/integration/repository-contract）を通す形で後から追加する。
+ * DynamoDB の実装（infrastructure/dynamodb）も、同じ契約テスト（tests/integration/repository-contract）を通す。
  */
 
 import { ObservationSchema, observationKey } from '@smart-farm/shared/schemas/observation';

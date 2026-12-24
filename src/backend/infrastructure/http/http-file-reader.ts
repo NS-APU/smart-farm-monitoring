@@ -3,8 +3,7 @@
  * 内部のアドレスの拒否・リダイレクトに従わない・理由だけを出す、は、http-client.ts のとおり。
  */
 
-import type { HttpFileStat } from '../../application/ingestion/routing-file-source.ts';
-import { FileSourceFailure } from '../../application/ports/file-source-port.ts';
+import { FileSourceFailure, type HttpFileStat } from '../../application/ports/file-source-port.ts';
 import { reasonOfStatus, sendHttpRequest, type HttpTarget } from './http-client.ts';
 import { isHeadUnsupported } from './http-probe.ts';
 

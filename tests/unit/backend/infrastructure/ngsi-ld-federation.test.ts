@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FederationRejectedError,
   FederationUnavailableError,
+  type FederationConnection,
 } from '../../../../src/backend/application/ports/federation-port.ts';
-import type { FederationConnection } from '../../../../src/backend/application/federation/federation-connection-store.ts';
 import {
   NgsiLdTransportError,
   type NgsiLdRequest,

@@ -40,7 +40,7 @@ import {
 } from './bulk-entry.ts';
 import { ConfirmDialog, Field, FormError } from './form-controls.tsx';
 import { isoToJstDateTimeInput, jstDateTimeToIso } from './jst.ts';
-import { notifyUnreadChanged } from './unread-events.ts';
+import { notifyUnreadChanged } from '../lib/unread-events.ts';
 import { Icon } from './icon.tsx';
 import { EntryValueInput } from './entry-value-input.tsx';
 import { StarRating } from './star-rating.tsx';

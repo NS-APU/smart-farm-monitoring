@@ -23,7 +23,7 @@ import { ReloadButton } from '../components/reload-button.tsx';
 import { SourceFileDialog } from '../components/source-file-dialog.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { Tabs } from '../components/tabs.tsx';
-import { notifyUnreadChanged } from '../components/unread-events.ts';
+import { notifyUnreadChanged } from '../lib/unread-events.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';

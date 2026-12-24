@@ -11,9 +11,9 @@ import {
   FederationEndpointInputSchema,
   FederationSettingsSchema,
   parseFederationEndpoint,
-  type FederationEndpoint,
   type FederationSettings,
 } from '@smart-farm/shared/schemas/federation-connection';
+import type { FederationConnection } from '../ports/federation-port.ts';
 import type { SecretPort, SecretStatus } from '../ports/secret-port.ts';
 import type { SettingsRepository } from '../ports/repositories.ts';
 
@@ -29,11 +29,6 @@ const DEFAULT_SETTINGS: FederationSettings = {
   contextUrl: DEFAULT_FEDERATION_CONTEXT_URL,
   enabled: false,
 };
-
-/** 連携に使う接続（接続先と設定がそろったもの）。 */
-export interface FederationConnection extends FederationSettings {
-  readonly endpoint: FederationEndpoint;
-}
 
 export interface FederationConnectionDescription {
   readonly settings: FederationSettings;

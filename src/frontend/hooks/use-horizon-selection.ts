@@ -5,7 +5,7 @@
 
 import { useCallback } from 'react';
 import { DEFAULT_PERIOD_DAYS, type PeriodDays } from '@smart-farm/shared/constants/status';
-import { readPeriodQuery } from '../components/horizon-controls.tsx';
+import { readPeriodQuery } from '../lib/period-query.ts';
 import { navigate, useLocation } from '../router/router.tsx';
 
 /**

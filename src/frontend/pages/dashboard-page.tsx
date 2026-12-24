@@ -64,11 +64,7 @@ import {
   formatDateTimeMinutesJst,
   formatMonthDay,
 } from '../components/format.ts';
-import {
-  HorizonControls,
-  periodQueryString,
-  readPeriodQuery,
-} from '../components/horizon-controls.tsx';
+import { HorizonControls, periodQueryString } from '../components/horizon-controls.tsx';
 import { monthPoints, recentPoints } from '../components/harvest-chart-model.ts';
 import { HarvestMiniChart } from '../components/harvest-mini-chart.tsx';
 import { Icon, STATUS_ICON, ViewpointIcon, type IconName } from '../components/icon.tsx';
@@ -83,6 +79,7 @@ import { NoFacilityNotice } from '../components/no-facility-notice.tsx';
 import { ViewpointDrawer } from '../components/viewpoint-drawer.tsx';
 import { usePeriodSelection } from '../hooks/use-horizon-selection.ts';
 import { POLLING_INTERVAL_MS, usePolling } from '../hooks/use-polling.ts';
+import { readPeriodQuery } from '../lib/period-query.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS, viewpointDrawerPath } from '../router/paths.ts';
 import { Link, navigate, useLocation } from '../router/router.tsx';
@@ -94,7 +91,7 @@ const DASHBOARD_HORIZON: Horizon = 'LONG';
  * 観点の詳細へのパス。満足度は、専用の詳細（SC-04）へ。満足度は、期間を選んでいなければ、期間を付けない
  * （満足度の既定の 30 日で開く）。
  */
-export function viewpointPath(
+function viewpointPath(
   viewpointId: string,
   periodDays: PeriodDays,
   selectedPeriodDays: PeriodDays | undefined,
