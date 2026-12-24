@@ -814,6 +814,9 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-simulation-scenario-024 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 時間帯が見つからない時刻は、電源なし（待機のコード・収穫なし）として扱う |
 | U-simulation-scenario-025 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 収穫中でも、1 果実あたりの収穫時間の指定がなければ、null |
 | U-simulation-scenario-026 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 点のない項目は 0。最後の点より後の時刻は、最後の値のまま |
+| U-simulation-scenario-027 | 介入記録の定義（interventions） | 内蔵の標準シナリオは、介入記録を持ち、計画外・計画的・通知つき・待ち時間の不明を、すべて含む |
+| U-simulation-scenario-028 | 介入記録の定義（interventions） | 省略した作業人数は 1、通知との紐づけは なし になる。定義を持たないシナリオも通る |
+| U-simulation-scenario-029 | 介入記録の定義（interventions） | 開始が終了以降・作業内容が種別に合わない・待ち時間が経過時間を超える・人数が範囲外・余分な項目は、エラー |
 
 ## `tests/unit/backend/application/simulation-simulator.test.ts`
 
@@ -845,6 +848,33 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-simulation-simulator-016 | 実行（runSimulation）: 停止・再開・失敗 | 1 回でも成功すれば、連続の失敗の数は、数え直す |
 | U-simulation-simulator-017 | ファイルの生成（buildRobotFile・buildSensorFile） | ロボット: スナップショット 1 つ（設備の識別子・記録の配列なし）。累積は小数の誤差を丸める |
 | U-simulation-simulator-018 | ファイルの生成（buildRobotFile・buildSensorFile） | センサー: 4 項目。ばらつきは、種で決まる（同じ種は、同じ値）。値は、範囲の内側に収める |
+
+## `tests/unit/backend/application/simulation-interventions.test.ts`
+
+### 概要
+
+シミュレーションの介入記録の単体テスト。記録する時刻が来た定義の求め方・定義から介入記録の入力への変換・介入記録のサービスでの記録・実行（runSimulation）での記録を確かめる。合成データだけ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-simulation-interventions-001 | 記録する時刻が来た定義（dueInterventions） | 終了の時刻（to）が、前の回（含まない）から今の回（含む）の間にある定義だけを返す |
+| U-simulation-interventions-002 | 記録する時刻が来た定義（dueInterventions） | 最初の回（前の回と同じ時刻）や、時刻が戻るときは、何も返さない。介入記録のないシナリオも、何も返さない |
+| U-simulation-interventions-003 | 記録する時刻が来た定義（dueInterventions） | 一日を通すと、すべての定義が 1 回ずつ。二日を通すと、2 回ずつ（日ごと） |
+| U-simulation-interventions-004 | 記録する時刻が来た定義（dueInterventions） | 回を分けて進めても、同じ定義を 2 回返さない（再開しても、二重に記録しない） |
+| U-simulation-interventions-005 | 定義から介入記録の入力への変換（buildInterventionInput） | 終了は記録した時刻・開始は、作業の長さ（to − from）だけ前。種別・作業内容・人数・待ち時間は、定義のとおり |
+| U-simulation-interventions-006 | 定義から介入記録の入力への変換（buildInterventionInput） | 待ち時間が不明（省略）の定義は、待ち時間を入力に含めない（0 とは区別する） |
+| U-simulation-interventions-007 | 定義から介入記録の入力への変換（buildInterventionInput） | 通知つきの定義は、通知があれば紐づける。通知の作成が開始より後なら、開始を通知の作成に合わせる（検知から着手までが、負にならない） |
+| U-simulation-interventions-008 | 定義から介入記録の入力への変換（buildInterventionInput） | 通知がない・通知なしの定義・通知の作成が終了以降のときは、紐づけない。待ち時間は、経過時間を超えない |
+| U-simulation-interventions-009 | 定義から介入記録の入力への変換（buildInterventionInput） | 標準シナリオのすべての定義が、介入記録の検証（validateIntervention）を通る（通知つきも、なしも） |
+| U-simulation-interventions-010 | 記録（createInterventionRecorder） | 通知つきの定義は、その設備の通知に紐づけて、サービスで記録する |
+| U-simulation-interventions-011 | 記録（createInterventionRecorder） | 通知がなければ、紐づけずに記録する。環境センサーの定義は、センサーの設備に記録する |
+| U-simulation-interventions-012 | 記録（createInterventionRecorder） | 設備が登録されていない・サービスが失敗したときは、例外を投げず、記録しなかった結果を返す（理由に値を含めない） |
+| U-simulation-interventions-013 | 実行での記録（runSimulation の recordIntervention） | 一日を通すと、定義の数だけ、終了の時刻が来た回で記録する。記録した時刻（実際の時計）は、時間順に進む |
+| U-simulation-interventions-014 | 実行での記録（runSimulation の recordIntervention） | 記録に失敗した定義は、失敗として数えて、続ける。記録先がなければ、記録しない（0 件） |
 
 ## `tests/unit/backend/application/user-service-password.test.ts`
 

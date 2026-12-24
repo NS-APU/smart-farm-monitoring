@@ -405,3 +405,50 @@ describe('安全のための既定（検証を通っていないシナリオを�
     expect(sensorValuesAt(early, at('09:00')).temperature).toBe(15);
   });
 });
+
+describe('介入記録の定義（interventions）', () => {
+  const definition = {
+    equipment: { kind: 'robot', index: 1 },
+    from: '13:05',
+    to: '13:30',
+    kind: 'UNPLANNED',
+    workType: 'FAILURE_RECOVERY',
+  };
+
+  it('内蔵の標準シナリオは、介入記録を持ち、計画外・計画的・通知つき・待ち時間の不明を、すべて含む', () => {
+    const items = parseScenario(STANDARD_DAY_SCENARIO).interventions ?? [];
+
+    expect(items.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(items.map((item) => item.kind))).toEqual(new Set(['UNPLANNED', 'PLANNED']));
+    expect(items.some((item) => item.notification)).toBe(true);
+    expect(items.some((item) => !item.notification)).toBe(true);
+    expect(items.some((item) => item.waitMinutes === undefined)).toBe(true);
+    expect(items.some((item) => item.waitMinutes !== undefined)).toBe(true);
+  });
+
+  it('省略した作業人数は 1、通知との紐づけは なし になる。定義を持たないシナリオも通る', () => {
+    const parsed = parseScenario(minimal({ interventions: [definition] }));
+
+    expect(parsed.interventions?.[0]).toMatchObject({ workerCount: 1, notification: false });
+    expect(parseScenario(minimal()).interventions).toBeUndefined();
+  });
+
+  it('開始が終了以降・作業内容が種別に合わない・待ち時間が経過時間を超える・人数が範囲外・余分な項目は、エラー', () => {
+    const invalid = [
+      { ...definition, from: '13:30', to: '13:30' },
+      { ...definition, workType: 'INSPECTION' },
+      { ...definition, waitMinutes: 26 },
+      { ...definition, workerCount: 0 },
+      { ...definition, workerCount: 101 },
+      { ...definition, equipment: { kind: 'robot', index: 0 } },
+      { ...definition, extra: 1 },
+    ];
+
+    for (const item of invalid) {
+      expect(() => parseScenario(minimal({ interventions: [item] }))).toThrow();
+    }
+    expect(() =>
+      parseScenario(minimal({ interventions: [{ ...definition, waitMinutes: 25 }] })),
+    ).not.toThrow();
+  });
+});
