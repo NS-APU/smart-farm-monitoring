@@ -122,18 +122,17 @@ describe('通知一覧の「介入を記録」の入口（SC-05。UC-25）', () 
     expect(callsOf(calls, 'GET', '/interventions')).toHaveLength(0);
   });
 
-  it('設備の一覧にない設備（削除・閲覧範囲外）の通知には、入口を出さない', async () => {
-    renderApp(
+  it('設備の一覧にない設備（削除・閲覧範囲外）の通知には、入口を出さず、紐づく介入も読み込まない', async () => {
+    const { calls } = renderApp(
       '/notifications',
       notificationRoutes([notification({ equipmentId: 'ROBOT-99' as never })]),
     );
 
     await screen.findByTestId('notification-row');
-    await waitFor(() => {
-      expect(screen.getByTestId('notification-interventions')).toBeTruthy();
-    });
 
     expect(screen.queryByRole('button', { name: '介入を記録' })).toBeNull();
+    expect(screen.queryByTestId('notification-interventions')).toBeNull();
+    expect(callsOf(calls, 'GET', '/interventions')).toHaveLength(0);
   });
 
   it('記録の権限がない利用者には、入口・修正・削除を出さない（紐づく介入は読める）', async () => {
@@ -192,6 +191,49 @@ describe('通知に紐づく介入の表示（SC-05）', () => {
 
     expect(screen.queryByTestId('notification-interventions-linked')).toBeNull();
     expect(screen.getByRole('button', { name: '介入を記録' })).toBeTruthy();
+  });
+});
+
+describe('紐づく介入の読み込みの失敗（SC-05）', () => {
+  it('読み込みが 404 のときは、「なし」として扱い、エラーにしない', async () => {
+    renderApp('/notifications', {
+      ...notificationRoutes(),
+      'GET /interventions': () => errorBody(404, 'NOT_FOUND', '見つかりません。'),
+    });
+
+    await screen.findByRole('button', { name: '介入を記録' });
+
+    expect(screen.queryByTestId('notification-interventions-error')).toBeNull();
+    expect(screen.queryByTestId('notification-interventions-linked')).toBeNull();
+  });
+
+  it('読み直しが失敗したら、古い一覧を残さず、エラー（alert）と「再読み込み」を示す。再読み込みで、一覧に戻る', async () => {
+    let failing = false;
+    const store = interventionStore([intervention({ notificationId: 'n-1' as never })]);
+    renderApp('/notifications', {
+      ...notificationRoutes(),
+      ...store.routes,
+      'GET /interventions': (request) =>
+        failing
+          ? errorBody(500, 'INTERNAL_ERROR', 'エラー')
+          : store.routes['GET /interventions']?.(request),
+    });
+    await screen.findByTestId('notification-intervention');
+    failing = true;
+    await openRecordDialog();
+    fillRequired();
+    fireEvent.click(within(dialog()).getByRole('button', { name: '記録する' }));
+
+    const error = await screen.findByTestId('notification-interventions-error');
+
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(screen.queryByTestId('notification-intervention')).toBeNull();
+    failing = false;
+    fireEvent.click(within(error).getByRole('button', { name: '再読み込み' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('notification-intervention').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByTestId('notification-interventions-error')).toBeNull();
   });
 });
 
@@ -434,6 +476,75 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
     await waitFor(() => {
       expect(screen.getByTestId('notification-intervention').textContent).toContain('3 人');
     });
+  });
+
+  it('修正で、日時を変えなければ、元の開始・終了の日時（秒以下を含む）のまま送る。変えたら、入力の値にする', async () => {
+    const store = interventionStore([
+      intervention({
+        notificationId: 'n-1' as never,
+        startedAt: '2026-10-09T01:00:30.500Z',
+        endedAt: '2026-10-09T02:30:45.250Z',
+      }),
+    ]);
+    const { calls } = renderApp('/notifications', { ...notificationRoutes(), ...store.routes });
+    fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+    await screen.findByTestId('intervention-dialog');
+
+    fireEvent.change(field('終了日時'), { target: { value: '2026-10-09T11:45' } });
+    fireEvent.click(within(dialog()).getByRole('button', { name: '保存' }));
+
+    await screen.findByText('介入記録を修正しました。');
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+      startedAt: '2026-10-09T01:00:30.500Z',
+      endedAt: '2026-10-09T02:45:00.000Z',
+    });
+  });
+
+  it('修正で、記録の設備が設備の一覧にないとき、設備の選択欄に、その設備の ID を示す（空欄に見せない）', async () => {
+    const store = interventionStore([
+      intervention({ equipmentId: 'ROBOT-99' as never, notificationId: 'n-1' as never }),
+    ]);
+    renderApp('/notifications', { ...notificationRoutes(), ...store.routes });
+    fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+    await screen.findByTestId('intervention-dialog');
+
+    fireEvent.click(within(dialog()).getByLabelText('この通知との紐づけを解除する'));
+
+    expect((field('設備') as HTMLSelectElement).value).toBe('ROBOT-99');
+    expect(within(dialog()).getByRole('option', { name: 'ROBOT-99' })).toBeTruthy();
+  });
+
+  it('紐づけの解除のチェックは、ヒントと関連づける（aria-describedby）', async () => {
+    const store = interventionStore([intervention({ notificationId: 'n-1' as never })]);
+    renderApp('/notifications', { ...notificationRoutes(), ...store.routes });
+    fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+    await screen.findByTestId('intervention-dialog');
+
+    const checkbox = within(dialog()).getByLabelText('この通知との紐づけを解除する');
+    const hint = document.getElementById(checkbox.getAttribute('aria-describedby') ?? '');
+
+    expect(hint?.textContent).toContain('通知の状態（未読・既読）は変わりません');
+  });
+
+  it('削除が 404（他の人が先に削除）で失敗したら、その通知の紐づく介入を読み直す', async () => {
+    const store = interventionStore([intervention({ notificationId: 'n-1' as never })]);
+    const { calls } = renderApp('/notifications', {
+      ...notificationRoutes(),
+      ...store.routes,
+      'DELETE /interventions/i-1': () => {
+        store.state.items = [];
+        return errorBody(404, 'NOT_FOUND', '介入記録が見つかりません。');
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '削除' }));
+    const confirm = await screen.findByTestId('confirm-dialog');
+
+    fireEvent.click(within(confirm).getByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('notification-intervention')).toBeNull();
+    });
+    expect(callsOf(calls, 'GET', '/interventions').length).toBeGreaterThanOrEqual(2);
   });
 
   it('修正で、通知との紐づけを解除できる。解除すると、設備を選び直せ、本文に通知を含めない', async () => {
