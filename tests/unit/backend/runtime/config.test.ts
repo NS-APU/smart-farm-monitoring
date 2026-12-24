@@ -513,6 +513,35 @@ describe('実行設定（環境変数）', () => {
     it('真偽値でない指定は、設定エラーにする', () => {
       expect(() => parseConfig({ DEV_API_ENABLED: 'yes' })).toThrow('DEV_API_ENABLED');
     });
+
+    it.each(['0.0.0.0', '::', '192.168.0.10', 'example.test', '::ffff:127.0.0.1', '127.0.0.256'])(
+      '開発用 API が有効なとき、ループバック以外の HOST（%s）は、設定エラーにする',
+      (host) => {
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow(ConfigError);
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow('HOST');
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow(
+          'DEV_API_ENABLED',
+        );
+      },
+    );
+
+    it.each(['127.0.0.1', 'localhost', 'LOCALHOST', '::1', '[::1]', '127.0.0.2'])(
+      '開発用 API が有効なとき、ループバックの HOST（%s）は、読み込める',
+      (host) => {
+        expect(parseConfig({ DEV_API_ENABLED: 'true', HOST: host }).host).toBe(host);
+      },
+    );
+
+    it('開発用 API が無効なら、HOST は何でもよい（従来どおり）', () => {
+      expect(parseConfig({ HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+      expect(parseConfig({ DEV_API_ENABLED: 'false', HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+    });
+
+    it('本番では、HOST が公開用でも、従来どおり DEV_API_ENABLED 未指定なら読み込める', () => {
+      expect(
+        parseConfig({ APP_MODE: 'production', ...PRODUCTION_ADAPTERS, HOST: '0.0.0.0' }).host,
+      ).toBe('0.0.0.0');
+    });
   });
 
   describe('利用者の IP のヘッダー（CLIENT_IP_HEADER）', () => {

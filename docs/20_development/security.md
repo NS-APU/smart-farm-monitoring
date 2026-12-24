@@ -47,6 +47,7 @@
 ### 公開の範囲
 
 - 認証なしで公開するのは、ヘルスチェック（`/health`）やログインなど、安全な範囲に限る。デモ用の HTTP 配信など、認証なしで公開するものは、合成データだけを返す（[ADR-0025](../10_design/adr/0025-demo-http-file-feed.md)）
+- 開発用 API（全データの消去を含む）は、ループバック以外の `HOST` では、起動を拒否する（`DEV_API_ENABLED` かつ `HOST` が `127.0.0.1`・`localhost`・`::1` 以外。例外なし。`security-design.md`）
 - Lambda の関数の URL の直接の呼び出しは、拒否する（[ADR-0010](../10_design/adr/0010-client-ip-from-cloudfront-function.md)）
 - 管理者が設定する接続先（ファイルサーバー・農業情報基盤）は、内部のアドレスへの接続を拒否して、SSRF を防ぐ（[ADR-0022](../10_design/adr/0022-file-server-http-connection-provisional.md)・[ADR-0024](../10_design/adr/0024-agri-platform-federation-ngsi-ld.md)）
 - 接続先・宛先の防御は、次の 3 つの層で行う。構文の検査は、1 か所（`src/shared/schemas/http-host.ts`）に集約し、ファイルサーバー・農業情報基盤・Web Push の宛先が使う。内部のアドレスの拒否は、バックエンドの `address-guard` が担う（`ALLOW_PRIVATE` の設定と関わるため、shared には入れない）。Web Push の宛先は、構文の検査（公開の FQDN の形に限る）に加え、送信のたびに接続の直前の検査（名前の解決の結果）を行う
