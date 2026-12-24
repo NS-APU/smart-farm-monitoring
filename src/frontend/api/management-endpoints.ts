@@ -66,6 +66,7 @@ import {
   ReadAllResponseSchema,
   UnreadCountResponseSchema,
   type NotificationMemoInput,
+  type PushSubscriptionRequest,
   type ReadAllRequest,
 } from '@smart-farm/shared/schemas/notification';
 import {
@@ -73,7 +74,6 @@ import {
   type StatusCodeCreateRequest,
   type StatusCodeUpdateRequest,
 } from '@smart-farm/shared/schemas/status-code';
-import type { PushSubscriptionDetails } from '../push/browser-push.ts';
 import type { ApiClient } from './client.ts';
 import { API_PATHS } from './paths.ts';
 
@@ -157,7 +157,7 @@ export function getPushStatus(api: ApiClient, endpoint?: string) {
 }
 
 /** 購読を登録する。暗号鍵（keys）は、サーバーが本文つきで配信するために保存する（なければ、本文なし）。 */
-export function subscribePush(api: ApiClient, subscription: PushSubscriptionDetails) {
+export function subscribePush(api: ApiClient, subscription: PushSubscriptionRequest) {
   return api.command('/push-subscription', { method: 'PUT', body: subscription });
 }
 
@@ -350,7 +350,7 @@ export function getFacilityAccess(api: ApiClient) {
 }
 
 export function setFacilityAccess(api: ApiClient, facilityId: string, userIds: readonly string[]) {
-  return api.request(`/facility-access/${encodeURIComponent(facilityId)}`, {
+  return api.request(API_PATHS.facilityAccess(facilityId), {
     method: 'PUT',
     body: { userIds },
     schema: FacilityAccessEntrySchema,

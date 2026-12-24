@@ -6,7 +6,7 @@
 import { useCallback, useEffect } from 'react';
 import { getUnreadCount } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import { subscribeUnreadChanged } from '../components/unread-events.ts';
+import { subscribeUnreadChanged } from '../lib/unread-events.ts';
 import { usePolling } from './use-polling.ts';
 
 export interface UnreadCount {

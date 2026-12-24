@@ -177,6 +177,11 @@ CloudFront を経由しない、関数の URL への直接の呼び出しは、4
    | sort @timestamp desc
    | limit 50
 
+   # 変更履歴の記録の失敗（操作は成功しているが、変更履歴が欠けている。ADR-0035）
+   fields @timestamp, operation, targetType, targetId, errorMessage
+   | filter message like /変更履歴の記録に失敗しました/
+   | sort @timestamp desc
+
    # ログインの失敗・制限（接続元ごとの件数）
    fields @timestamp, event, userId, clientKey
    | filter event = "auth.login.failed" or event = "auth.login.locked"

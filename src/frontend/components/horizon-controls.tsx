@@ -50,8 +50,3 @@ export function periodQueryString(periodDays: PeriodDays | undefined): string {
     ? ''
     : new URLSearchParams({ periodDays: String(periodDays) }).toString();
 }
-
-/** URL のクエリから、選んだ期間だけを読む（不正な値・指定なしは undefined）。 */
-export function readPeriodQuery(search: URLSearchParams): PeriodDays | undefined {
-  return PERIOD_DAYS_OPTIONS.find((days) => days === Number(search.get('periodDays')));
-}

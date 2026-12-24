@@ -1644,7 +1644,7 @@ Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` の
 
 ### 概要
 
-変更履歴への導線（SC-07-10・SC-09-5・SC-13-6、SC-08-4）。 入力済みデータの各行・計測データの手動入力の行・判断基準の編集画面から、対象を指定して変更履歴を開く。 変更履歴は、対象の絞り込みのチップを示し、対象を絞った表示では、自動の更新を止める（手動の「更新」）。
+変更履歴への導線（SC-07-10・SC-09-5・SC-13-6、SC-08-4）。 入力済みデータの各行・計測データの手動入力の行・判断基準の編集画面から、対象を指定して変更履歴を開く。 変更履歴は、対象の絞り込みのチップを示し、対象を絞った表示では、自動の更新を止める（手動の「更新」）。 usePolling の、間隔 null・enabled・refetchOnVisible（タブへ戻ったときだけ取得）の挙動も検証する。
 
 ### 詳細を持たないテスト
 
@@ -1679,6 +1679,14 @@ Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` の
 | U-history-links-025 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | reload を呼んでも、取得しない |
 | U-history-links-026 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | false から true へ変わると取得を始め、true から false へ戻すと、データを捨てて止まる。再び有効にすると、読み込み中からやり直す |
 | U-history-links-027 | 定期的な取得（usePolling）: enabled を false にすると、取得しない | オプションを省略すると、有効で、既定の間隔で取得する |
+| U-history-links-028 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 最初の取得を 1 回行い、時間が経っても定期の取得はしない |
+| U-history-links-029 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | タブが表示に戻ったとき、取得し直す |
+| U-history-links-030 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | タブが非表示のままなら、取得しない |
+| U-history-links-031 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 応答を待っている間は、取得を重ねない |
+| U-history-links-032 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 画面を離れると（アンマウント）、リスナーを外す |
+| U-history-links-033 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 失敗が続いても、タブへ戻ったときは、そのつど取得する（間隔を延ばさない） |
+| U-history-links-034 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | enabled が false なら、何も登録せず、取得しない |
+| U-history-links-035 | 定期的な取得（usePolling）: 間隔が null で refetchOnVisible が true なら、タブへ戻ったときだけ取得する | 数値の間隔では、refetchOnVisible の有無によらず、これまでどおり（定期の取得とタブへ戻ったときの取得） |
 
 ## `tests/unit/frontend/illustration.test.tsx`
 
@@ -2379,6 +2387,17 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | U-password-input-015 | パスワード欄の部品: Caps Lock の注意 | パスワードを表示にしているときも、注意を示す |
 | U-password-input-016 | パスワード欄の部品: Caps Lock の注意 | 注意は、文字で示す（色だけに頼らない） |
 | U-password-input-017 | パスワード欄の部品: Caps Lock の注意 | 呼び出し側が渡した onKeyDown・onBlur も、実行する |
+
+## `tests/unit/frontend/paths.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-paths-001 | API のパスの組み立て | ハウスの閲覧の割り当てのパスは、ハウスの識別子を符号化する |
+| U-paths-002 | 画面のパスの組み立て | 観点の詳細・判断基準の編集のパスは、観点の識別子を符号化する（通常の識別子は、そのまま） |
 
 ## `tests/unit/frontend/period-order.test.tsx`
 

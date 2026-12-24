@@ -34,7 +34,7 @@ import { formatDateTimeJst } from '../components/format.ts';
 import { FilterPanel, SelectFilter } from '../components/filter-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
-import { notifyUnreadChanged } from '../components/unread-events.ts';
+import { notifyUnreadChanged } from '../lib/unread-events.ts';
 import { ListTableFrame } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { useHoldNewItems } from '../hooks/use-hold-new-items.ts';

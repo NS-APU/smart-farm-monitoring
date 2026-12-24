@@ -1,7 +1,7 @@
 /**
  * Repository のポート（ADR-0001）。ドメイン・アプリケーションのコードに DB の型を出さない。
- * 実装: infrastructure/local（インメモリ＋ファイル永続化）。DynamoDB の実装は後で追加する
- * （物理設計は data-model.md 2章。同じ契約テストを適用する）。
+ * 実装: infrastructure/local（インメモリ＋ファイル永続化）。DynamoDB の実装は infrastructure/dynamodb
+ * （物理設計は data-model.md 2章。ローカル実装と同じ契約テストを通す）。
  */
 
 import type { Category } from '@smart-farm/shared/constants/items';

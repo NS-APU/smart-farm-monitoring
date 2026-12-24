@@ -18,6 +18,7 @@ export const API_PATHS = {
   manualEntry: (entryId: string) => `/manual-entries/${segment(entryId)}`,
   equipment: (equipmentId: string) => `/equipment/${segment(equipmentId)}`,
   statusCode: (code: string) => `/status-codes/${segment(code)}`,
+  facilityAccess: (facilityId: string) => `/facility-access/${segment(facilityId)}`,
   user: (userId: string) => `/users/${segment(userId)}`,
   ingestionRun: (sourceId: string) => `/ingestion/${segment(sourceId)}/run`,
   /** 設備ごとの接続（ADR-0026）。 */

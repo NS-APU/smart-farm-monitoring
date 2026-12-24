@@ -9,7 +9,7 @@
 
 import { GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { namedErrorClass } from '../../application/named-error.ts';
-import { ORIGIN_SECRET_PATTERN } from '../../presentation/origin-guard.ts';
+import { ORIGIN_SECRET_PATTERN } from '../../application/origin-secret.ts';
 
 /** Secrets Manager のクライアントの、必要な部分（SDK の `SecretsManagerClient` が満たす。テストでは、偽物に差し替える）。 */
 export interface SecretsManagerSender {

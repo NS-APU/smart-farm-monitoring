@@ -17,6 +17,7 @@ import {
   type UserService,
 } from '../../src/backend/application/auth/user-service.ts';
 import { createAuditService } from '../../src/backend/application/audit/audit-service.ts';
+import { NULL_LOGGER } from '../../src/backend/application/ports/logger-port.ts';
 import type { AuthPort } from '../../src/backend/application/ports/auth-port.ts';
 import type { CredentialPort } from '../../src/backend/application/ports/credential-port.ts';
 import type { UserRepository } from '../../src/backend/application/ports/repositories.ts';
@@ -82,6 +83,7 @@ function build(
       users: repositories.users,
       clock,
       ids: createSequentialIdGenerator('audit'),
+      logger: NULL_LOGGER,
     }),
     clock,
     sessions: auth,

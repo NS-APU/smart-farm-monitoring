@@ -28,9 +28,9 @@ export const PATHS = {
   settingsStatusCodes: '/settings/status-codes',
   settingsUsers: '/settings/users',
   /** 観点の詳細。 */
-  viewpoint: (viewpointId: string) => `/viewpoints/${viewpointId}`,
+  viewpoint: (viewpointId: string) => `/viewpoints/${encodeURIComponent(viewpointId)}`,
   /** 判断基準の編集。 */
-  criteria: (viewpointId: string) => `/viewpoints/${viewpointId}/criteria`,
+  criteria: (viewpointId: string) => `/viewpoints/${encodeURIComponent(viewpointId)}/criteria`,
 } as const;
 
 /** ルート表で使う、パラメータつきのパターン（`:名前` がパラメータ）。 */
