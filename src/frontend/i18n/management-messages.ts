@@ -102,6 +102,8 @@ export const MANAGEMENT_MESSAGES = {
     emptyFiltered: '条件に合う通知はありません。',
   },
   push: {
+    /** Service Worker（public/sw.js）の、本文がない push の既定の本文。sw.js と同じ文言にする（tests/unit/frontend/duplicated-values.test.ts が検査）。 */
+    defaultBody: '新しい通知があります',
     title: '通知の設定',
     lead: '画面を開いていないときも、通知に気づけるよう、Web Push 通知を設定します。有効にしない場合は、画面内の通知のみです。',
     state: 'Web Push 通知の状態',
@@ -414,6 +416,7 @@ export const MANAGEMENT_MESSAGES = {
     openAddChild: 'ロボット・環境センサーの登録',
     addSubmit: '登録する',
     edit: '修正',
+    editFormLabel: (equipmentName: string) => `${equipmentName}を修正`,
     actions: '操作',
     empty: '設備が登録されていません。ハウスを登録してください。',
     /** ダイアログのタイトル（登録・修正・削除。ロボット・環境センサーの修正・削除は、種別で切り替える）。 */
@@ -778,6 +781,8 @@ export const MANAGEMENT_MESSAGES = {
     logFilePathNone: 'ファイルのパスは未設定です',
     logResultFilterLabels: { SUCCESS: '成功', FAILURE: '失敗' },
     equipmentRuns: '設備ごとの接続と状況',
+    equipmentRunsLabel: (sourceLabel: string) => `${sourceLabel}の設備ごとの接続と状況`,
+    sourceOperationsLabel: (sourceName: string) => `${sourceName}の操作`,
     equipmentRunData: '最後にデータが取れた日時',
     equipmentLastRun: '最終の実行（結果）',
     equipmentStopped: '停止中',

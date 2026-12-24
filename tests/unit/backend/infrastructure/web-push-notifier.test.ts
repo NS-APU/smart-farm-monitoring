@@ -6,6 +6,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
+import { FileSourceFailure } from '../../../../src/backend/application/ports/file-source-port.ts';
+import type { Logger } from '../../../../src/backend/application/ports/logger-port.ts';
 import { NotificationDeliveryError } from '../../../../src/backend/application/ports/notifier-port.ts';
 import type { PushSubscriptionRecord } from '../../../../src/backend/application/ports/records.ts';
 import { createMemorySecretPort } from '../../../../src/backend/infrastructure/local/env-secret.ts';
@@ -171,8 +173,8 @@ describe('Web Push の実配信: 結果の扱い', () => {
     await expect(failure).rejects.toThrow(`HTTP ${String(statusCode)}`);
   });
 
-  it.each([400, 401, 403, 413])(
-    'HTTP %i（鍵・連絡先・本文の問題）も、失敗として扱う。メッセージに、設定の確認を促す',
+  it.each([400, 401, 403])(
+    'HTTP %i（鍵・連絡先の問題）も、失敗として扱う。メッセージに、設定の確認を促す',
     async (statusCode) => {
       const { notifier } = setup({ respond: respondWith(statusCode) });
 
@@ -182,6 +184,70 @@ describe('Web Push の実配信: 結果の扱い', () => {
       await expect(failure).rejects.toThrow(`HTTP ${String(statusCode)}`);
     },
   );
+
+  it.each([400, 401, 403, 429, 500, 502, 503])(
+    'HTTP %i は、再送する失敗（retryable）',
+    async (statusCode) => {
+      const { notifier } = setup({ respond: respondWith(statusCode) });
+
+      const failure = await notifier
+        .deliver(notification(), subscription(), { ttlSeconds: 60 })
+        .catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(NotificationDeliveryError);
+      expect((failure as NotificationDeliveryError).retryable).toBe(true);
+    },
+  );
+
+  it('HTTP 413（本文が大きすぎる）は、再送しない失敗。メッセージは、状態コードだけで、宛先・内部の情報を含めない', async () => {
+    const { notifier } = setup({ respond: respondWith(413) });
+
+    const failure = await notifier
+      .deliver(notification(), subscription(), { ttlSeconds: 60 })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(NotificationDeliveryError);
+    expect((failure as NotificationDeliveryError).retryable).toBe(false);
+    expect((failure as Error).message).toContain('HTTP 413');
+    expect((failure as Error).message).not.toContain('push.example.test');
+  });
+
+  it('接続できない・タイムアウトなどの例外は、再送する失敗（retryable）', async () => {
+    const { notifier } = setup({ respond: () => Promise.reject(new Error('connect ETIMEDOUT')) });
+
+    const failure = await notifier
+      .deliver(notification(), subscription(), { ttlSeconds: 60 })
+      .catch((error: unknown) => error);
+
+    expect((failure as NotificationDeliveryError).retryable).toBe(true);
+  });
+
+  it('内部のアドレスに解決されて止めた送信は、一時的な失敗（再送）のまま。ログに、理由の種類（ADDRESS_BLOCKED）を記録し、宛先は含めない', async () => {
+    const lines: string[] = [];
+    const logger: Logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: (message, fields) => lines.push(JSON.stringify({ message, fields })),
+      error: () => undefined,
+      child: () => logger,
+    };
+    const notifier = createWebPushNotifier({
+      secrets: createMemorySecretPort({ [VAPID_PRIVATE_KEY_REFERENCE]: DUMMY_PRIVATE_KEY }),
+      publicKey: PUBLIC_KEY,
+      subject: SUBJECT,
+      send: () => Promise.reject(new FileSourceFailure('ADDRESS_BLOCKED')),
+      logger,
+    });
+
+    const failure = await notifier
+      .deliver(notification(), subscription(), { ttlSeconds: 60 })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(NotificationDeliveryError);
+    expect((failure as NotificationDeliveryError).retryable).toBe(true);
+    expect(lines.join('')).toContain('ADDRESS_BLOCKED');
+    expect(lines.join('')).not.toContain('push.example.test');
+  });
 
   it('接続できない・タイムアウトなどの例外は、一時的な失敗。メッセージに、例外の内容・宛先を含めない', async () => {
     const { notifier } = setup({

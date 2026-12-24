@@ -27,10 +27,10 @@ import { usePolling } from '../hooks/use-polling.ts';
 import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { sourceName } from '../lib/ingestion-source-name.ts';
+import { PAGE_SIZES } from '../config.ts';
 
 const TEXT = MESSAGES.ingestion;
 const VIEW = TEXT.facilityView;
-const LOG_PAGE_SIZE = 10;
 
 function ResultLabel(props: { readonly result: string; readonly label: string }): ReactNode {
   return (
@@ -92,7 +92,7 @@ function IngestionTable(props: {
       <PagedFooter
         paging={paging}
         nextCursor={data.nextCursor}
-        pageSize={LOG_PAGE_SIZE}
+        pageSize={PAGE_SIZES.facilityLog}
         itemCount={data.items.length}
       />
     </>
@@ -154,7 +154,7 @@ function FederationTable(props: {
       <PagedFooter
         paging={paging}
         nextCursor={data.nextCursor}
-        pageSize={LOG_PAGE_SIZE}
+        pageSize={PAGE_SIZES.facilityLog}
         itemCount={data.items.length}
       />
     </>
@@ -175,7 +175,7 @@ export function FacilityIngestionLogsView(): ReactNode {
   const fetchIngestion = useCallback(
     () =>
       listFacilityIngestionLogs(api, {
-        limit: LOG_PAGE_SIZE,
+        limit: PAGE_SIZES.facilityLog,
         ...omitUndefined({ cursor: ingestionCursor }),
       }),
     [api, ingestionCursor],
@@ -233,7 +233,7 @@ export function FacilityFederationView(): ReactNode {
   const fetchFederation = useCallback(
     () =>
       listFacilityFederationLogs(api, {
-        limit: LOG_PAGE_SIZE,
+        limit: PAGE_SIZES.facilityLog,
         ...omitUndefined({ cursor: federationCursor }),
       }),
     [api, federationCursor],

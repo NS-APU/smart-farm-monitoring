@@ -221,6 +221,12 @@ ROLE_DEFINITIONS_JSON が不正なケース（it.each）。共通の操作と期
 | U-config-068 | 実行設定（環境変数） > 秘密のヘッダーの検証（ORIGIN_VERIFY_SECRET） | 短すぎる・英数字以外を含む・空の値は、設定エラーにする（エラーの内容に、値を含めない） |
 | U-config-069 | 実行設定（環境変数） > 信頼するプロキシの段数 | 既定は 0（X-Forwarded-For を信頼しない）。指定した段数を読み込む |
 | U-config-070 | 実行設定（環境変数） > 信頼するプロキシの段数 | 範囲外・不正な値（〈…〉）は、設定エラーにする |
+| U-config-073 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | PORT・DEMO_SEED_DAYS・SCHEDULER_TICK_SECONDS・DEFAULT_INGESTION_INTERVAL_MINUTES・STALE_AFTER_INTERVALS・INGESTION_RETRY_BASE_DELAY_MS・TRUSTED_PROXY_HOPS は、空文字・空白のみなら、未指定として既定を使う（it.each。既定は 8787・3・30・15・3・1000・0） |
+| U-config-074 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | FEDERATION_EXPIRY_DAYS・INGESTION_FUTURE_TOLERANCE_MINUTES・LOGIN_FAILURE_LIMIT・LOGIN_FAILURE_WINDOW_MINUTES も、空文字なら既定を使う（何も指定しない場合と同じ値になる） |
+| U-config-075 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | 明示の 0 は、0 として読む（PORT・INGESTION_RETRY_BASE_DELAY_MS。空文字とは区別する） |
+| U-config-076 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | SCHEDULER_TICK_SECONDS の範囲は 1〜600（境界: 600 は可、601 は設定エラー） |
+| U-config-077 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | INGESTION_RETRY_BASE_DELAY_MS の範囲は 0〜60000（境界: 60000 は可、60001 は設定エラー） |
+| U-config-078 | 実行設定（環境変数） > 数値の環境変数の空文字と範囲 | 範囲外のエラーは、変数名だけを示し、値を含めない（SCHEDULER_TICK_SECONDS に 98765 を指定） |
 | U-config-071 | 実行設定（環境変数） > ロール定義（設定でロールと権限を割り当てる） | 初期ユーザーのロールの既定は、ユーザー管理の権限を持つ最初のロール（記述の順序で、管理できない初期ユーザーにならない） |
 | U-config-072 | 実行設定（環境変数） > ロール定義（設定でロールと権限を割り当てる） | ユーザー管理の権限を持つロールがなく、INITIAL_USER_ROLE も指定しなければ、設定エラーにする |
 
@@ -331,6 +337,25 @@ UC-13（U-runtime-002: 起動時に作成。U-runtime-006: 初期ユーザーの
 | U-runtime-023 | Lambda のハンドラ（関数の URL） | 初期化の非同期処理が失敗した場合も、次の呼び出しで再試行する |
 | U-runtime-024 | 組み立て（コンポジションルート） | 組み立ての結果（コンテナ）は、決まった項目だけを返す（公開の形を固定する） |
 | U-runtime-025 | 組み立て（コンポジションルート） | 農業情報基盤への送信のタイムアウトは、上書きした動作設定（federation.ioTimeoutMs）に従う |
+
+## `tests/unit/backend/runtime/node-server-shutdown.test.ts`
+
+### 概要
+
+Node サーバーの停止処理の単体テスト。進行中のジョブを上限つきで待ってからサーバーを止めること、`server.close()` に上限があることを検査する（上限の待ちは、フェイクタイマーで、実時間を待たない）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-runtime-026 | Node サーバーの停止処理 | 進行中のジョブの完了を待ってから、サーバーを止める |
+| U-runtime-027 | Node サーバーの停止処理 | ジョブが上限を超えても終わらなければ、警告のログを出して、停止を続ける |
+| U-runtime-028 | Node サーバーの停止処理 | ジョブが動いていなければ、警告なしで、すぐ停止する |
+| U-runtime-029 | サーバーを止める処理（closeServer） | close のコールバックが上限内に呼ばれれば、成功する。待機中の接続も閉じる |
+| U-runtime-030 | サーバーを止める処理（closeServer） | close の失敗は、そのまま reject する |
+| U-runtime-031 | サーバーを止める処理（closeServer） | close のコールバックが上限内に呼ばれなければ、reject する |
 
 ## `tests/unit/backend/runtime/simulate-cli.test.ts`
 
