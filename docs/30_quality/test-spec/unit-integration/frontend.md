@@ -3051,6 +3051,24 @@ UC-17（ステータスコードを管理する）（根拠: describe 名が「�
 | U-use-query-params-001 | 条件の更新（useQueryParams） | 同じ描画の間に set を続けて呼んでも、後の更新が、前の更新を消さない |
 | U-use-query-params-002 | 条件の更新（useQueryParams） | 古い set（前の描画のもの）を呼んでも、そのときの URL のほかの条件を消さない |
 
+## `tests/unit/frontend/use-status-codes.test.tsx`
+
+### 概要
+
+ステータスコード一覧のフック（useStatusCodes）と、名称の表のフック（useStatusNames）の単体テスト。60 秒ごとの取得と、データが変わらない限り同じ `Map` の参照を返すことを検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-use-status-codes-001 | ステータスコード一覧の取得（useStatusCodes） | 表示した直後に取得し、60 秒ごとに取得し直す |
+| U-use-status-codes-002 | ステータスコード一覧の取得（useStatusCodes） | アンマウント後は取得しない |
+| U-use-status-codes-003 | ステータスコードの名称の表（useStatusNames） | コード値から名称を引ける。取得前は空 |
+| U-use-status-codes-004 | ステータスコードの名称の表（useStatusNames） | データが変わらない再描画では、同じ Map の参照を返す |
+| U-use-status-codes-005 | ステータスコードの名称の表（useStatusNames） | 取得し直しで内容が変われば、新しい Map を返す |
+
 ## `tests/unit/frontend/use-submit.test.tsx`
 
 ### 概要
