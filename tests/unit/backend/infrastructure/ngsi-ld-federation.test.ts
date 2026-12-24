@@ -573,3 +573,57 @@ describe('NGSI-LD のアダプタ: 介入記録の送り方（options=replace）
     expect([...result.failedItems.keys()]).toEqual(['intv-1']);
   });
 });
+
+describe('NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗', () => {
+  const replaceFails = (status: number) => (request: NgsiLdRequest) =>
+    request.path.endsWith('options=replace') ? { status, body: '' } : { status: 204, body: '' };
+
+  it('replace の要求が 4xx で全体失敗: 先に送った update の項目は送信済みのまま、介入記録の項目だけを失敗にする', async () => {
+    const { port, requests } = build(replaceFails(400));
+
+    const result = await port.send([
+      item(SENSOR_OBSERVATIONS, 'obs-1'),
+      interventionItem('intv-1'),
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect([...result.failedItems]).toEqual([
+      ['intv-1', expect.objectContaining({ outcome: 'FAILED' })],
+    ]);
+  });
+
+  it('replace の要求が 5xx・接続の失敗で全体失敗: 介入記録の項目だけを保留（HELD）にする', async () => {
+    for (const respond of [
+      replaceFails(503),
+      (request: NgsiLdRequest): NgsiLdResponse => {
+        if (request.path.endsWith('options=replace')) {
+          throw new NgsiLdTransportError('UNREACHABLE');
+        }
+        return { status: 204, body: '' };
+      },
+    ]) {
+      const { port } = build(respond);
+
+      const result = await port.send([
+        item(SENSOR_OBSERVATIONS, 'obs-1'),
+        interventionItem('intv-1'),
+      ]);
+
+      expect([...result.failedItems]).toEqual([
+        ['intv-1', expect.objectContaining({ outcome: 'HELD' })],
+      ]);
+    }
+  });
+
+  it('介入記録だけの送信（最初の要求）が全体失敗したら、バッチ全体の失敗（例外）にする', async () => {
+    const rejected = build(replaceFails(400));
+    const unavailable = build(replaceFails(503));
+
+    await expect(rejected.port.send([interventionItem('intv-1')])).rejects.toBeInstanceOf(
+      FederationRejectedError,
+    );
+    await expect(unavailable.port.send([interventionItem('intv-1')])).rejects.toBeInstanceOf(
+      FederationUnavailableError,
+    );
+  });
+});

@@ -117,7 +117,11 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 1. 2.1 と同じヘッダーで、`POST <接続先>/entityOperations/upsert?options=replace` に、確認用のエンティティを送る。
 
 ```bash
-curl -i -X POST '<接続先>/entityOperations/upsert?options=replace'   -H 'Content-Type: application/json'   -H 'NGSILD-Tenant: smart_farm_monitoring'   -H 'Link: <<context の URL>>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"'   --data-raw '[{"id":"urn:ngsi-ld:HumanIntervention:CHECK-01","type":"HumanIntervention","kind":{"type":"Property","value":"UNPLANNED"},"workerCount":{"type":"Property","value":2,"unitCode":"C62"},"waitMinutes":{"type":"Property","value":10,"unitCode":"MIN"},"deleted":{"type":"Property","value":false}}]'
+curl -i -X POST '<接続先>/entityOperations/upsert?options=replace' \
+  -H 'Content-Type: application/json' \
+  -H 'NGSILD-Tenant: smart_farm_monitoring' \
+  -H 'Link: <<context の URL>>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"' \
+  --data-raw '[{"id":"urn:ngsi-ld:HumanIntervention:CHECK-01","type":"HumanIntervention","kind":{"type":"Property","value":"UNPLANNED"},"workerCount":{"type":"Property","value":2,"unitCode":"C62"},"waitMinutes":{"type":"Property","value":10,"unitCode":"MIN"},"deleted":{"type":"Property","value":false}}]'
 ```
 
 2. 期待: `201` または `204`。

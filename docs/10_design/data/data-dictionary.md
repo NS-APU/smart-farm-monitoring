@@ -414,4 +414,6 @@ NGSI-LD では、介入記録 1 件を、独自の型 `HumanIntervention`（識�
 | 関連する通知の識別子 | `notificationId` | Property（文字列。通知は基盤に送らないため、Relationship にしない）。通知なしは送らない |
 | 削除済みの印 | `deleted` | Property（真偽値。論理削除は `true`、それ以外は `false`）。基盤のエンティティは、消さない |
 
+この型は `options=replace` のため、設備の種別が分からないとき（設備の削除との競合）は、`refEquipment` が付かず、基盤の参照が消える。許容する。
+
 基盤が `options=replace` を受け付けるかは、実基盤で未確認。

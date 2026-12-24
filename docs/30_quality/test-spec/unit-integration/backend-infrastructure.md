@@ -627,6 +627,9 @@ HTTP のファイルの接続テスト（ADR-0022）の単体テスト。 手元
 | U-ngsi-ld-federation-024 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 既存の型だけの送信は、options=update のまま。介入記録だけの送信は、replace の 1 回だけ |
 | U-ngsi-ld-federation-025 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 同じ介入記録の複数の状態は、古い順の別の要求にし、いずれも replace で送る |
 | U-ngsi-ld-federation-026 | NGSI-LD のアダプタ: 介入記録の送り方（options=replace） | 207 で、介入記録だけが失敗したときは、その項目だけを失敗にする（update の項目は成功のまま） |
+| U-ngsi-ld-federation-027 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | replace の要求が 4xx で全体失敗: 先に送った update の項目は送信済みのまま、介入記録の項目だけを失敗にする |
+| U-ngsi-ld-federation-028 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | replace の要求が 5xx・接続の失敗で全体失敗: 介入記録の項目だけを保留（HELD）にする |
+| U-ngsi-ld-federation-029 | NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗 | 介入記録だけの送信（最初の要求）が全体失敗したら、バッチ全体の失敗（例外）にする |
 
 ## `tests/unit/backend/infrastructure/ngsi-ld-http-transport.test.ts`
 
