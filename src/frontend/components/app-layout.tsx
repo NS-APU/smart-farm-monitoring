@@ -41,6 +41,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: PATHS.dataEntry, label: MESSAGES.nav.dataEntry, icon: 'nav-entry', exact: true },
   { to: PATHS.dataEntryList, label: MESSAGES.nav.entryList, icon: 'nav-entry-list' },
   { to: PATHS.observations, label: MESSAGES.nav.observations, icon: 'nav-observations' },
+  { to: PATHS.interventions, label: MESSAGES.nav.interventions, icon: 'nav-interventions' },
 ];
 
 /** 「設定」の下にまとめる項目（機能仕様書 2.3）。 */

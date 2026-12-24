@@ -11,6 +11,7 @@ import { ErrorBoundary } from './components/error-boundary.tsx';
 import { ChangePasswordPage } from './pages/change-password-page.tsx';
 import { LoadingView } from './components/state-views.tsx';
 import { DashboardPage } from './pages/dashboard-page.tsx';
+import { InterventionsPage } from './pages/interventions-page.tsx';
 import { LoginPage, loginRedirectPath } from './pages/login-page.tsx';
 import { NotFoundPage } from './pages/not-found-page.tsx';
 import { NotificationsPage } from './pages/notifications-page.tsx';
@@ -72,6 +73,7 @@ export const SCREEN_ROUTES: readonly RouteDefinition[] = [
   { path: PATHS.dataEntryList, render: () => <EntryListPage /> },
   { path: PATHS.dataEntryHistory, render: () => <EntryHistoryPage /> },
   { path: PATHS.observations, render: () => <ObservationsPage /> },
+  { path: PATHS.interventions, render: () => <InterventionsPage /> },
   { path: PATHS.settingsEquipment, render: () => <EquipmentPage /> },
   { path: PATHS.settingsIngestion, render: () => <IngestionPage /> },
   { path: PATHS.settingsIngestionLogs, render: () => <IngestionLogsPage /> },
