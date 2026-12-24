@@ -256,7 +256,11 @@ export function NotificationsPage(): ReactNode {
     }
   }
 
-  /** 通知を選ぶと、通知を既読にして、対象の画面へ移る（移動は、リンクが行う）。 */
+  /**
+   * 通知を選ぶと、通知を既読にして、対象の画面へ移る（移動は、リンクが行う）。
+   * 修飾キーつきのクリック（新しいタブで開く）でも、既読化と設備の選択は行う（開く操作として扱う）。
+   * 設備の選択は、メモリ上の状態のため、新しいタブには引き継がれず、ドロワーは、既定の設備で開く（URL に設備を持たない設計の限界）。
+   */
   function open(notification: NotificationItem): void {
     const target = drawerTargetEquipmentId(notification, equipmentList);
     if (target !== undefined) {
@@ -267,6 +271,7 @@ export function NotificationsPage(): ReactNode {
         () => {
           notifyUnreadChanged();
         },
+        // 既読化の失敗は通知しない: 遷移の直後で、通知を出す場所がない。失敗すると、その通知は未読のままで、データは失われない
         () => undefined,
       );
     }

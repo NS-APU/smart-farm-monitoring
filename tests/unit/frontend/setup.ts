@@ -34,6 +34,12 @@ beforeEach(() => {
     configurable: true,
     writable: true,
   });
+  // jsdom は window.scrollTo を実装していない（画面遷移のたびに警告が出る）ため、何もしない関数に差し替える
+  Object.defineProperty(window, 'scrollTo', {
+    value: () => undefined,
+    configurable: true,
+    writable: true,
+  });
 });
 
 // コンポーネントのテストごとに、描画した内容を片付ける（テストを互いに独立させる）

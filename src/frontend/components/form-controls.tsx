@@ -13,6 +13,8 @@ export interface FieldControlProps {
   readonly id: string;
   readonly 'aria-invalid': boolean;
   readonly 'aria-describedby': string | undefined;
+  /** 必須の項目のときだけ true（見た目の * は aria-hidden のため、支援技術には、この属性で伝える）。 */
+  readonly 'aria-required'?: true | undefined;
 }
 
 export interface FieldProps {
@@ -59,6 +61,7 @@ export function Field(props: FieldProps): ReactNode {
         id,
         'aria-invalid': props.error !== undefined,
         'aria-describedby': hasMessage ? messageId : undefined,
+        'aria-required': props.required === true ? true : undefined,
       })}
       {props.error === undefined ? null : (
         <p id={messageId} className="field-error">

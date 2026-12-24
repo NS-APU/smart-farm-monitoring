@@ -28,7 +28,34 @@ function getSnapshot(): string {
   return `${window.location.pathname}${window.location.search}`;
 }
 
+/**
+ * 「パス名が変わる、置き換えでない遷移」の直後に、本文へフォーカスを移すための印。
+ * ブラウザの戻る・進む（popstate）では、スクロール位置をブラウザが復元するため、印を下ろす。
+ */
+let focusAfterNavigation = false;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    focusAfterNavigation = false;
+  });
+}
+
+/** 遷移後のフォーカス移動の印を読んで下ろす（印があれば true）。 */
+export function consumeFocusAfterNavigation(): boolean {
+  const pending = focusAfterNavigation;
+  focusAfterNavigation = false;
+  return pending;
+}
+
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
+  // パス名が変わるときだけ印を立てる。変わらないとき（クエリだけの変更など）は触らない
+  // （連続した遷移で、先に立てた印を消さない）
+  if (
+    options.replace !== true &&
+    new URL(to, window.location.href).pathname !== window.location.pathname
+  ) {
+    focusAfterNavigation = true;
+  }
   if (options.replace === true) {
     window.history.replaceState(null, '', to);
   } else {

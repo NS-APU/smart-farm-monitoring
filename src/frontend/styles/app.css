@@ -774,6 +774,11 @@ html {
   display: none;
 }
 
+/* 画面遷移後に、プログラムで本文へフォーカスを移す（tabIndex=-1）ため、枠は出さない */
+.app-main:focus {
+  outline: none;
+}
+
 .app-main {
   width: 100%;
   max-width: 1200px;

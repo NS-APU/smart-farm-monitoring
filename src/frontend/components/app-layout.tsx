@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '@smart-farm/shared/constants/permissions';
 import { useAuth } from '../auth/auth-context.tsx';
+import { useNavigationFocus } from '../hooks/use-navigation-focus.ts';
 import { useNarrowViewport } from '../hooks/use-narrow-viewport.ts';
 import { useCountAnnouncement } from '../hooks/use-count-announcement.ts';
 import { usePageTitle } from '../hooks/use-page-title.ts';
@@ -201,6 +202,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
   const sidebarRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   usePageTitle();
+  useNavigationFocus();
 
   // 引き出しを開いている間: フォーカスを中へ移し、Esc で閉じ（☰ にフォーカスを戻す）、Tab の移動を中に閉じ込める
   const drawerOpen = narrow && opened?.pathname === pathname && opened.narrow;
@@ -333,7 +335,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
               <UserMenu />
             </div>
           </header>
-          <main id="main" className="app-main">
+          <main id="main" className="app-main" tabIndex={-1}>
             {props.children}
           </main>
         </div>
