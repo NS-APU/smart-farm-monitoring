@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { toUserId } from '@smart-farm/shared/schemas/common';
 import { LOGIN_FAILURE_LIMIT } from '../../src/backend/infrastructure/local/local-auth.ts';
+import { ORIGIN_SECRET_HEADER } from '../../src/backend/presentation/origin-guard.ts';
 import { loginAs, loginRaw } from '../support/auth.ts';
 import {
   createTestContext,
@@ -22,6 +23,9 @@ const NEW_USER = {
   role: 'general',
 };
 const JSON_HEADERS = { 'content-type': 'application/json' };
+// CLIENT_IP_HEADER は、オリジン秘密の検証と一緒に使う。CloudFront が付ける秘密のヘッダーを、呼び出しに付ける
+const ORIGIN_SECRET = 'dummyOriginSecret0123456789abcdefABCDEF';
+const FROM_CDN = { [ORIGIN_SECRET_HEADER]: ORIGIN_SECRET };
 
 async function createWorker(context: TestContext) {
   await context.request('/users', { method: 'POST', body: NEW_USER });
@@ -223,19 +227,26 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
 
   it('接続元のヘッダー（CLIENT_IP_HEADER）を指定したとき、そのヘッダーの IP を接続元にする。X-Forwarded-For が変わっても、回避できない', async () => {
     const context = await createTestContext({
-      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', TRUSTED_PROXY_HOPS: '1' },
+      env: {
+        CLIENT_IP_HEADER: 'x-sfm-viewer-ip',
+        TRUSTED_PROXY_HOPS: '1',
+        ORIGIN_VERIFY_SECRET: ORIGIN_SECRET,
+      },
     });
 
     await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '203.0.113.10',
       'x-forwarded-for': `198.51.100.${String(index + 1)}`,
     }));
 
     const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '203.0.113.10',
       'x-forwarded-for': '198.51.100.200',
     });
     const otherClient = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '2001:db8::11',
       'x-forwarded-for': '198.51.100.1',
     });
@@ -244,16 +255,21 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
   });
 
   it('接続元が IPv6 のとき、同じ /64 の別のアドレスや表記を使っても、制限を回避できない。別の /64 は、影響を受けない', async () => {
-    const context = await createTestContext({ env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip' } });
+    const context = await createTestContext({
+      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: ORIGIN_SECRET },
+    });
 
     await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
       'x-sfm-viewer-ip': `2001:db8:1:2::${(index + 1).toString(16)}`,
     }));
 
     const sameSubnet = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '2001:DB8:1:2:abcd:0:0:1',
     });
     const otherSubnet = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '2001:db8:1:3::1',
     });
     expect(sameSubnet.status).toBe(429);
@@ -261,13 +277,17 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
   });
 
   it('接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない）', async () => {
-    const context = await createTestContext({ env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip' } });
+    const context = await createTestContext({
+      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: ORIGIN_SECRET },
+    });
 
     await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
       'x-sfm-viewer-ip': `not-an-ip-${String(index)}`,
     }));
 
     const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': 'not-an-ip-other',
     });
     expect(blocked.status).toBe(429);
