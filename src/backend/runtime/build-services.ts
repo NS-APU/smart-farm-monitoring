@@ -142,6 +142,11 @@ export function buildServices({ config, settings, adapters, logger, clock, ids }
   const interventionService = createInterventionService({
     repositories,
     audit: auditService,
+    federationItems: createFederationItemPreparer({
+      equipment: repositories.equipment,
+      clock,
+      ids,
+    }),
     clock,
     ids,
   });

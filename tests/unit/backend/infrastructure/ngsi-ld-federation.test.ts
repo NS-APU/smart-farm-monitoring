@@ -71,6 +71,29 @@ function build(
   return { port, requests, list };
 }
 
+function interventionItem(
+  federationItemId: string,
+  overrides: Record<string, unknown> = {},
+): FederationItem {
+  return {
+    ...item([], federationItemId),
+    targetType: 'INTERVENTION',
+    targetRef: `intervention#${federationItemId}`,
+    payload: {
+      interventionId: federationItemId,
+      equipmentId: ROBOT_ID,
+      startedAt: '2026-10-09T01:00:00.000Z',
+      endedAt: '2026-10-09T02:00:00.000Z',
+      kind: 'UNPLANNED',
+      workType: 'FAILURE_RECOVERY',
+      workerCount: 1,
+      isDeleted: false,
+      changedAt: '2026-10-09T03:00:00.000Z',
+      ...overrides,
+    },
+  };
+}
+
 describe('NGSI-LD のアダプタ（FederationPort）', () => {
   it('upsert（options=update）に、設備ごとのエンティティを POST する。テナント・context・内容の形式のヘッダーを付ける', async () => {
     const { port, requests, list } = build();
@@ -477,4 +500,130 @@ describe('NGSI-LD の接続の確認（probeNgsiLd）', () => {
       expect(result.message).toBe(new NgsiLdTransportError(reason).message);
     },
   );
+});
+
+describe('NGSI-LD のアダプタ: 介入記録の送り方（options=replace）', () => {
+  it('介入記録は options=replace で送る。型の異なるエンティティは、方式ごとに、別の要求にする', async () => {
+    const { port, requests } = build();
+
+    await port.send([item(SENSOR_OBSERVATIONS), interventionItem('intv-1')]);
+
+    expect(requests.map((request) => request.path).sort()).toEqual([
+      '/api/orion/ngsi-ld/v1/entityOperations/upsert?options=replace',
+      '/api/orion/ngsi-ld/v1/entityOperations/upsert?options=update',
+    ]);
+    const typesByMode = Object.fromEntries(
+      requests.map((request) => [
+        request.path.split('options=')[1],
+        (JSON.parse(request.body ?? '[]') as { type: string }[]).map((entity) => entity.type),
+      ]),
+    );
+    expect(typesByMode).toEqual({
+      update: ['IndoorEnvironmentObserved'],
+      replace: ['HumanIntervention'],
+    });
+  });
+
+  it('既存の型だけの送信は、options=update のまま。介入記録だけの送信は、replace の 1 回だけ', async () => {
+    const { port, requests } = build();
+
+    await port.send([item(SENSOR_OBSERVATIONS)]);
+    await port.send([interventionItem('intv-1')]);
+
+    expect(requests.map((request) => request.path.split('options=')[1])).toEqual([
+      'update',
+      'replace',
+    ]);
+  });
+
+  it('同じ介入記録の複数の状態は、古い順の別の要求にし、いずれも replace で送る', async () => {
+    const { port, requests } = build();
+
+    await port.send([
+      interventionItem('intv-1', { changedAt: '2026-10-09T04:00:00.000Z', isDeleted: true }),
+      interventionItem('intv-1', { changedAt: '2026-10-09T03:00:00.000Z' }),
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect(requests.every((request) => request.path.endsWith('options=replace'))).toBe(true);
+    const deleted = requests.map(
+      (request) =>
+        (JSON.parse(request.body ?? '[]') as { deleted: { value: boolean } }[])[0]?.deleted.value,
+    );
+    expect(deleted).toEqual([false, true]);
+  });
+
+  it('207 で、介入記録だけが失敗したときは、その項目だけを失敗にする（update の項目は成功のまま）', async () => {
+    const { port } = build((request) =>
+      request.path.endsWith('options=replace')
+        ? {
+            status: 207,
+            body: JSON.stringify({
+              errors: [{ entityId: 'urn:ngsi-ld:HumanIntervention:intv-1' }],
+            }),
+          }
+        : { status: 204, body: '' },
+    );
+
+    const result = await port.send([
+      item(SENSOR_OBSERVATIONS, 'obs-1'),
+      interventionItem('intv-1'),
+    ]);
+
+    expect([...result.failedItems.keys()]).toEqual(['intv-1']);
+  });
+});
+
+describe('NGSI-LD のアダプタ: update と replace が混在するときの、要求の全体の失敗', () => {
+  const replaceFails = (status: number) => (request: NgsiLdRequest) =>
+    request.path.endsWith('options=replace') ? { status, body: '' } : { status: 204, body: '' };
+
+  it('replace の要求が 4xx で全体失敗: 先に送った update の項目は送信済みのまま、介入記録の項目だけを失敗にする', async () => {
+    const { port, requests } = build(replaceFails(400));
+
+    const result = await port.send([
+      item(SENSOR_OBSERVATIONS, 'obs-1'),
+      interventionItem('intv-1'),
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect([...result.failedItems]).toEqual([
+      ['intv-1', expect.objectContaining({ outcome: 'FAILED' })],
+    ]);
+  });
+
+  it('replace の要求が 5xx・接続の失敗で全体失敗: 介入記録の項目だけを保留（HELD）にする', async () => {
+    for (const respond of [
+      replaceFails(503),
+      (request: NgsiLdRequest): NgsiLdResponse => {
+        if (request.path.endsWith('options=replace')) {
+          throw new NgsiLdTransportError('UNREACHABLE');
+        }
+        return { status: 204, body: '' };
+      },
+    ]) {
+      const { port } = build(respond);
+
+      const result = await port.send([
+        item(SENSOR_OBSERVATIONS, 'obs-1'),
+        interventionItem('intv-1'),
+      ]);
+
+      expect([...result.failedItems]).toEqual([
+        ['intv-1', expect.objectContaining({ outcome: 'HELD' })],
+      ]);
+    }
+  });
+
+  it('介入記録だけの送信（最初の要求）が全体失敗したら、バッチ全体の失敗（例外）にする', async () => {
+    const rejected = build(replaceFails(400));
+    const unavailable = build(replaceFails(503));
+
+    await expect(rejected.port.send([interventionItem('intv-1')])).rejects.toBeInstanceOf(
+      FederationRejectedError,
+    );
+    await expect(unavailable.port.send([interventionItem('intv-1')])).rejects.toBeInstanceOf(
+      FederationUnavailableError,
+    );
+  });
 });
