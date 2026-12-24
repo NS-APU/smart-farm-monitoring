@@ -1791,3 +1791,58 @@ textarea {
   color: var(--color-primary-ink);
   font-weight: 700;
 }
+
+/* 通知の行の、介入記録（SC-05。紐づく介入の一覧と「介入を記録」の入口） */
+.notification-interventions {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 0 0 4px;
+  font-weight: 400;
+}
+
+.notification-interventions-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.notification-intervention-list {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notification-intervention-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.notification-intervention-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* 介入を記録のダイアログ（SC-17）: 固定の項目（通知の設備・関連する通知）の表示と、紐づけの解除 */
+.field-static-label {
+  font-weight: 600;
+}
+
+.intervention-notification-label,
+.intervention-equipment-fixed {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.intervention-form .checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 400;
+}

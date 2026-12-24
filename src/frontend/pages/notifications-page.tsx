@@ -17,6 +17,7 @@ import {
 import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import type { InterventionView } from '@smart-farm/shared/schemas/intervention-api';
 import type { NotificationItem, ReadAllRequest } from '@smart-farm/shared/schemas/notification';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import {
@@ -28,6 +29,11 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { ConfirmDialog, FormError } from '../components/form-controls.tsx';
+import {
+  InterventionDeleteDialog,
+  InterventionDialog,
+} from '../components/intervention-dialog.tsx';
+import { NotificationInterventions } from '../components/notification-interventions.tsx';
 import { PagedFooter } from '../components/paged-footer.tsx';
 import { NotificationDetails, NotificationRecovery } from '../components/notification-details.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
@@ -40,6 +46,7 @@ import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { useHoldNewItems } from '../hooks/use-hold-new-items.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { countActiveConditions, useQueryParams } from '../hooks/use-query-params.ts';
+import { usePermission } from '../hooks/use-permission.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS, viewpointDrawerPath } from '../router/paths.ts';
@@ -48,6 +55,7 @@ import { ResultNotice } from '../components/result-notice.tsx';
 import { PAGE_SIZES } from '../config.ts';
 
 const TEXT = MESSAGES.notifications;
+const INTERVENTION_TEXT = MESSAGES.intervention;
 /** 条件のクリアで、初期値に戻す条件（URL のクエリ）。 */
 const CONDITION_NAMES = ['kind', 'readState'];
 /** 既読状態の絞り込みで、「すべて」を示す URL のクエリの値（クエリがないときの既定は、未読）。 */
@@ -151,11 +159,27 @@ export function drawerTargetEquipmentId(
   return belongs ? equipmentId : facilityId;
 }
 
+/** 介入のダイアログに渡す、通知の情報（設備は、通知の設備に固定する）。設備が決まらない通知は、記録の入口を出さないため、渡さない。 */
+function notificationContextOf(item: NotificationItem) {
+  return item.equipmentId === undefined
+    ? undefined
+    : { notificationId: item.notificationId, equipmentId: item.equipmentId, label: item.message };
+}
+
 /** 確認待ちの一括既読: 確認で示した件数と、実行する範囲（読み込んだ時点まで）。 */
 interface PendingMark {
   readonly count: number;
   readonly request: ReadAllRequest;
 }
+
+/** 開いている介入のダイアログ（記録: 通知から。修正: 通知に紐づく記録）。 */
+type InterventionDialogState =
+  | { readonly mode: 'record'; readonly item: NotificationItem }
+  | {
+      readonly mode: 'edit';
+      readonly item: NotificationItem;
+      readonly intervention: InterventionView;
+    };
 
 export function NotificationsPage(): ReactNode {
   const { api } = useAuth();
@@ -173,6 +197,27 @@ export function NotificationsPage(): ReactNode {
   const submit = useSubmit();
   const [pending, setPending] = useState<PendingMark | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  // 介入の記録・修正・削除（SC-17）。通知の状態（未読・既読）は変えない
+  const canWriteIntervention = usePermission('manual-entry:write');
+  const [interventionDialog, setInterventionDialog] = useState<InterventionDialogState | undefined>(
+    undefined,
+  );
+  const [interventionDeleting, setInterventionDeleting] = useState<
+    { readonly item: NotificationItem; readonly intervention: InterventionView } | undefined
+  >(undefined);
+  const [interventionNotice, setInterventionNotice] = useState<string | undefined>(undefined);
+  const [interventionFailure, setInterventionFailure] = useState<string | undefined>(undefined);
+  // 通知ごとの、紐づく介入を読み直す版（記録・修正・削除のあとに、その通知の分だけ進める）
+  const [interventionVersions, setInterventionVersions] = useState<
+    Readonly<Record<string, number>>
+  >({});
+
+  function bumpInterventions(notificationId: string): void {
+    setInterventionVersions((previous) => ({
+      ...previous,
+      [notificationId]: (previous[notificationId] ?? 0) + 1,
+    }));
+  }
 
   const { cursor } = paging;
   const fetchPage = useCallback(
@@ -353,6 +398,36 @@ export function NotificationsPage(): ReactNode {
                       <p>{item.message}</p>
                       <NotificationRecovery item={item} />
                       <NotificationDetails item={item} onMemoAdded={reload} />
+                      <NotificationInterventions
+                        item={item}
+                        equipmentKnown={equipmentList.some(
+                          (equipment) => equipment.equipmentId === item.equipmentId,
+                        )}
+                        // 設備が 1 つに決まる通知（設備があり、設備の一覧にある）だけ、記録の入口を出す
+                        canRecord={
+                          canWriteIntervention &&
+                          equipmentList.some(
+                            (equipment) => equipment.equipmentId === item.equipmentId,
+                          )
+                        }
+                        canEdit={canWriteIntervention}
+                        version={interventionVersions[item.notificationId] ?? 0}
+                        onRecord={() => {
+                          setInterventionNotice(undefined);
+                          setInterventionFailure(undefined);
+                          setInterventionDialog({ mode: 'record', item });
+                        }}
+                        onEdit={(intervention) => {
+                          setInterventionNotice(undefined);
+                          setInterventionFailure(undefined);
+                          setInterventionDialog({ mode: 'edit', item, intervention });
+                        }}
+                        onDelete={(intervention) => {
+                          setInterventionNotice(undefined);
+                          setInterventionFailure(undefined);
+                          setInterventionDeleting({ item, intervention });
+                        }}
+                      />
                       {item.kind === 'STATUS_CHANGE' && item.viewpointId !== undefined ? (
                         <Link
                           to={viewpointDrawerPath(item.viewpointId, undefined)}
@@ -474,6 +549,8 @@ export function NotificationsPage(): ReactNode {
         <div className="notification-action-results">
           <FormError message={submit.formMessage} />
           <ResultNotice message={notice} testId="notifications-notice" />
+          <ResultNotice message={interventionNotice} testId="interventions-notice" />
+          <FormError message={interventionFailure} />
         </div>
       </section>
       <section className="panel" aria-label={TEXT.title}>
@@ -486,6 +563,49 @@ export function NotificationsPage(): ReactNode {
         )}
         {body}
       </section>
+      {interventionDialog === undefined ? null : (
+        <InterventionDialog
+          // 通知を選んだ記録は、設備を通知の設備に固定する
+          notification={notificationContextOf(interventionDialog.item)}
+          intervention={
+            interventionDialog.mode === 'edit' ? interventionDialog.intervention : undefined
+          }
+          onSaved={(_saved, mode) => {
+            const { item } = interventionDialog;
+            setInterventionDialog(undefined);
+            setInterventionNotice(
+              mode === 'created' ? INTERVENTION_TEXT.recorded : INTERVENTION_TEXT.updated,
+            );
+            bumpInterventions(item.notificationId);
+          }}
+          onClose={() => {
+            setInterventionDialog(undefined);
+          }}
+        />
+      )}
+      {interventionDeleting === undefined ? null : (
+        <InterventionDeleteDialog
+          intervention={interventionDeleting.intervention}
+          onDeleted={() => {
+            const { item } = interventionDeleting;
+            setInterventionDeleting(undefined);
+            setInterventionNotice(INTERVENTION_TEXT.deleted);
+            bumpInterventions(item.notificationId);
+          }}
+          onFailed={(message, status) => {
+            const { item } = interventionDeleting;
+            setInterventionDeleting(undefined);
+            setInterventionFailure(message);
+            // 他の人が先に削除したとき（404）も、その通知の行を読み直す
+            if (status === 404) {
+              bumpInterventions(item.notificationId);
+            }
+          }}
+          onCancel={() => {
+            setInterventionDeleting(undefined);
+          }}
+        />
+      )}
       {pending === undefined ? null : (
         <ConfirmDialog
           title={TEXT.confirmMarkTitle}

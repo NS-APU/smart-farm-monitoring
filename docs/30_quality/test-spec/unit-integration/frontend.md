@@ -1826,6 +1826,46 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-input-assist-002 | データ入力: 全角の数字 | 全角の数字・符号・小数点で入力しても、数値として保存できる |
 | U-input-assist-003 | データ入力: 検証エラーのとき | 最初のエラーの項目へフォーカスを移し、エラーの件数を、通知（role=alert）で示す |
 
+## `tests/unit/frontend/intervention-form-model.test.ts`
+
+### 対象のコード
+
+- `src/frontend/components/intervention-form-model.ts`（介入記録のフォーム SC-17 の入力の検証と変換。副作用なし）
+- 共通の検証: `src/shared/schemas/intervention.ts`（`InterventionInputSchema`・`validateIntervention`。画面と API で共有）
+
+### 概要
+
+介入記録のフォームの、入力欄の文字（日本時間の日時・数値の文字）から、API の本文への変換と、検証（必須・形式・作業人数・待ち時間・日時の前後・未来の日時・作業内容と種別の組み合わせ）の単体テスト。検証の基準の時刻は固定（2026-10-09 12:00 JST）。データは合成データ。
+
+### 関連する UC
+
+UC-25（人の介入を記録する）
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-intervention-form-model-001 | 介入記録のフォームの検証と変換 | 入力が正しければ、日本時間の日時を UTC にして、本文にする。空欄の待ち時間・メモは、含めない |
+| U-intervention-form-model-002 | 介入記録のフォームの検証と変換 | 待ち時間 0 は、本文に含める（未入力の「不明」と区別する）。関連する通知・メモも含める |
+| U-intervention-form-model-003 | 介入記録のフォームの検証と変換 | 全角の数字も、数値として読む |
+| U-intervention-form-model-004 | 介入記録のフォームの検証と変換 | 必須の欄が空なら、項目ごとに、未入力のエラーにする（開始日時は、空のままでは通らない） |
+| U-intervention-form-model-005 | 介入記録のフォームの検証と変換 | 日時の形式が不正なら、エラーにする |
+| U-intervention-form-model-006 | 介入記録のフォームの検証と変換 | 作業人数「0」は、エラーにする |
+| U-intervention-form-model-007 | 介入記録のフォームの検証と変換 | 作業人数「101」は、エラーにする |
+| U-intervention-form-model-008 | 介入記録のフォームの検証と変換 | 作業人数「1.5」は、エラーにする |
+| U-intervention-form-model-009 | 介入記録のフォームの検証と変換 | 作業人数「abc」は、エラーにする |
+| U-intervention-form-model-010 | 介入記録のフォームの検証と変換 | 作業人数 100 は、境界で、保存できる |
+| U-intervention-form-model-011 | 介入記録のフォームの検証と変換 | 待ち時間は、0 以上の数値。経過時間以下（経過時間と同じは、境界で保存できる） |
+| U-intervention-form-model-012 | 介入記録のフォームの検証と変換 | 終了が開始より後でなければ、終了のエラー（開始と同じ日時も不可） |
+| U-intervention-form-model-013 | 介入記録のフォームの検証と変換 | 未来の日時は、開始・終了とも不可（時計のずれの許容は 5 分） |
+| U-intervention-form-model-014 | 介入記録のフォームの検証と変換 | 作業人数などの誤りと、日時の前後・作業内容と種別の誤りを、同時に示す（直すたびに、別の誤りが出ない） |
+| U-intervention-form-model-015 | 介入記録のフォームの検証と変換 | 作業内容は、種別に合うものだけ |
+| U-intervention-form-model-016 | 介入記録のフォームの検証と変換 | メモが上限（2000 文字）を超えると、エラーにする |
+| U-intervention-form-model-017 | 種別ごとの作業内容と経過時間 | 作業内容は、種別ごとの固定の選択（どちらも「その他」を含む）。種別が未選択なら、空 |
+| U-intervention-form-model-018 | 種別ごとの作業内容と経過時間 | 経過時間は、終了 − 開始（分）。読めない・終了が開始より後でないときは、なし |
+
 ## `tests/unit/frontend/jst.test.ts`
 
 ### 詳細を持たないテスト
@@ -2097,6 +2137,57 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-not-applicable-notice-007 | 評価しない設備の案内: 観点の詳細（SC-03-1） | ハウスを選んでいて、観点が見つからないとき（切り替え先がない）は、ボタンを出さず、設備の選び直しを案内する |
 | U-not-applicable-notice-008 | 評価しない設備の案内: ダッシュボードのドロワー | ドロワーの中で、ロボットを選んだときも、同じ案内を示し、ハウスへ切り替えられる |
 
+## `tests/unit/frontend/notification-interventions.test.tsx`
+
+### 対象のコード
+
+- `src/frontend/components/intervention-dialog.tsx`（「介入を記録」のダイアログ SC-17、介入記録の削除の確認）
+- `src/frontend/components/notification-interventions.tsx`（通知の行の、「介入を記録」の入口と、紐づく介入の表示・修正・削除）
+- `src/frontend/pages/notifications-page.tsx`（通知一覧 SC-05。ダイアログの開閉・結果の通知）
+- 補助: `tests/support/management-frontend.ts`（`renderApp`・`notification`・`intervention`・`callsOf`・`errorBody`・`confirmDetailsOf`）
+
+### 概要
+
+通知一覧（`/notifications`）を `App` として描画し、API を fetch のスタブで差し替えて、通知の行の介入記録（入口の表示条件・紐づく介入の表示）と、ダイアログ（初期値・固定の設備・検証のエラー・保存の本文・修正・紐づけの解除・削除の確認）を検証する。介入記録のスタブ（`GET`・`POST`・`PUT`・`DELETE /interventions`）は、記録・修正・削除の結果を、次の一覧の取得に反映する。データは合成データ。
+
+### 関連する UC
+
+UC-25（人の介入を記録する）、UC-22（通知を一覧で確認し、既読にする）
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-notification-interventions-001 | 通知一覧の「介入を記録」の入口（SC-05。UC-25） | 設備が決まる通知の行に、「介入を記録」を出す |
+| U-notification-interventions-002 | 通知一覧の「介入を記録」の入口（SC-05。UC-25） | 設備が決まらない通知（取り込みの失敗・連携の期限切れ）には、入口を出さず、紐づく介入も読み込まない |
+| U-notification-interventions-003 | 通知一覧の「介入を記録」の入口（SC-05。UC-25） | 設備の一覧にない設備（削除・閲覧範囲外）の通知には、入口を出さず、紐づく介入も読み込まない |
+| U-notification-interventions-004 | 通知一覧の「介入を記録」の入口（SC-05。UC-25） | 記録の権限がない利用者には、入口・修正・削除を出さない（紐づく介入は読める） |
+| U-notification-interventions-005 | 通知に紐づく介入の表示（SC-05） | その通知に紐づく介入の件数と、各介入の開始日時・種別・作業内容・経過時間・作業人数を示す |
+| U-notification-interventions-006 | 通知に紐づく介入の表示（SC-05） | 紐づく介入がなければ、件数の表示は出さない。読み込めなければ、その旨を示し、入口は残す |
+| U-notification-interventions-007 | 介入を記録のダイアログ（SC-17。通知から開く） | 設備と関連する通知が選ばれた状態で開く。設備は固定。開始は空欄、終了はいま、作業人数は 1、種別は未選択 |
+| U-notification-interventions-008 | 介入を記録のダイアログ（SC-17。通知から開く） | 1 回の作業を複数の通知に分けて記録すると、人時が二重に数えられる注意を示す |
+| U-notification-interventions-009 | 介入を記録のダイアログ（SC-17。通知から開く） | 種別を変えると、作業内容の選択肢が、種別に合うものに変わる。合わなくなった作業内容は、空に戻る |
+| U-notification-interventions-010 | 介入を記録のダイアログ（SC-17。通知から開く） | 開始・終了の日時を入力すると、経過時間を入力欄の近くに示す |
+| U-notification-interventions-011 | 介入を記録のダイアログ（SC-17。通知から開く） | 必須の欄が空のまま記録すると、項目ごとにエラーを示し、API を呼ばず、最初のエラーの項目へフォーカスを移す |
+| U-notification-interventions-012 | 介入を記録のダイアログ（SC-17。通知から開く） | 作業人数・待ち時間・日時の前後の誤りを、共通の検証で、項目ごとに示す |
+| U-notification-interventions-013 | 介入を記録のダイアログ（SC-17。通知から開く） | 記録すると、設備・通知を指定して保存し、ダイアログを閉じ、結果を示し、紐づく介入を読み直す。通知は、既読にしない |
+| U-notification-interventions-014 | 介入を記録のダイアログ（SC-17。通知から開く） | 待ち時間が空欄なら、本文に含めない（「不明」） |
+| U-notification-interventions-015 | 介入を記録のダイアログ（SC-17。通知から開く） | API が項目ごとのエラーを返したら、その項目に示す。ダイアログは開いたまま |
+| U-notification-interventions-016 | 介入を記録のダイアログ（SC-17。通知から開く） | キャンセルで閉じる（保存しない）。閉じたら、開いたボタンへフォーカスを戻す |
+| U-notification-interventions-017 | 介入記録の修正・削除（SC-05 の通知の行から） | 修正: 記録の内容を入力欄に示し、保存すると、更新して、紐づく介入を読み直す |
+| U-notification-interventions-018 | 介入記録の修正・削除（SC-05 の通知の行から） | 修正で、通知との紐づけを解除できる。解除すると、設備を選び直せ、本文に通知を含めない |
+| U-notification-interventions-019 | 介入記録の修正・削除（SC-05 の通知の行から） | 削除: 確認で、設備・開始日時・種別・作業内容を示す。キャンセルすれば、削除しない |
+| U-notification-interventions-020 | 介入記録の修正・削除（SC-05 の通知の行から） | 削除: 確認すると、削除して、結果を示し、紐づく介入を読み直す（一覧から消える） |
+| U-notification-interventions-021 | 介入記録の修正・削除（SC-05 の通知の行から） | 削除に失敗したら、確認を閉じて、エラーを示す |
+| U-notification-interventions-022 | 紐づく介入の読み込みの失敗（SC-05） | 読み込みが 404 のときは、「なし」として扱い、エラーにしない |
+| U-notification-interventions-023 | 紐づく介入の読み込みの失敗（SC-05） | 読み直しが失敗したら、古い一覧を残さず、エラー（alert）と「再読み込み」を示す。再読み込みで、一覧に戻る |
+| U-notification-interventions-024 | 介入記録の修正・削除（SC-05 の通知の行から） | 修正で、日時を変えなければ、元の開始・終了の日時（秒以下を含む）のまま送る。変えたら、入力の値にする |
+| U-notification-interventions-025 | 介入記録の修正・削除（SC-05 の通知の行から） | 修正で、記録の設備が設備の一覧にないとき、設備の選択欄に、その設備の ID を示す（空欄に見せない） |
+| U-notification-interventions-026 | 介入記録の修正・削除（SC-05 の通知の行から） | 紐づけの解除のチェックは、ヒントと関連づける（aria-describedby） |
+| U-notification-interventions-027 | 介入記録の修正・削除（SC-05 の通知の行から） | 削除が 404（他の人が先に削除）で失敗したら、その通知の紐づく介入を読み直す |
+
 ## `tests/unit/frontend/notification-progress.test.tsx`
 
 ### 概要
@@ -2140,7 +2231,7 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 ### 概要
 
 - 通知一覧の画面（`/notifications`）を `App` として描画し、API を fetch のスタブで差し替えて、表示・絞り込み（URL と API のクエリ）・既読にする操作・詳細・取り込みの状況への移動・ページ分割・取得失敗・読み込み中を検証する単体（コンポーネント）テスト。
-- 共通の準備: 各テストの前に `window.history.pushState(null, '', '/')`。`renderApp` は全権限の農作業者で描画する。共通ルートの `GET /notifications/unread-count`（0）、`GET /equipment`（HOUSE-01 ハウス1・ROBOT-01 収穫ロボット1・SENSOR-01 環境センサー1）がある。通知は、`notification`（n-1。種別 STATUS_CHANGE・観点 environmentalAdaptability・対象 HOUSE-01・ステータス ERROR・未読）を基に作る合成データ。`FAILURE` は、n-2（種別 INGESTION_FAILURE・取り込み元 `robot`・既読・メッセージ「【データ取得失敗】ロボットデータ: …」）。`listOf(items, nextCursor)` で `GET /notifications` の応答を作る。
+- 共通の準備: 各テストの前に `window.history.pushState(null, '', '/')`。`renderApp` は全権限の農作業者で描画する。共通ルートの `GET /notifications/unread-count`（0）、`GET /interventions`（紐づく介入 0 件）、`GET /equipment`（HOUSE-01 ハウス1・ROBOT-01 収穫ロボット1・SENSOR-01 環境センサー1）がある。通知は、`notification`（n-1。種別 STATUS_CHANGE・観点 environmentalAdaptability・対象 HOUSE-01・ステータス ERROR・未読）を基に作る合成データ。`FAILURE` は、n-2（種別 INGESTION_FAILURE・取り込み元 `robot`・既読・メッセージ「【データ取得失敗】ロボットデータ: …」）。`listOf(items, nextCursor)` で `GET /notifications` の応答を作る。
 
 ### 関連する UC
 
@@ -2398,6 +2489,7 @@ UC-20（取り込み済みデータを一覧で確認する）（根拠: describ
 | --- | --- | --- |
 | U-paths-001 | API のパスの組み立て | ハウスの閲覧の割り当てのパスは、ハウスの識別子を符号化する |
 | U-paths-002 | 画面のパスの組み立て | 観点の詳細・判断基準の編集のパスは、観点の識別子を符号化する（通常の識別子は、そのまま） |
+| U-paths-003 | 介入記録の API のパス | 介入記録の識別子を符号化する（通常の識別子は、そのまま） |
 
 ## `tests/unit/frontend/period-order.test.tsx`
 

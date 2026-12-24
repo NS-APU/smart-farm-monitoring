@@ -53,6 +53,11 @@ import {
   type IngestionCredentialsInput,
 } from '@smart-farm/shared/schemas/ingestion';
 import {
+  InterventionListResponseSchema,
+  InterventionViewSchema,
+} from '@smart-farm/shared/schemas/intervention-api';
+import type { InterventionInput } from '@smart-farm/shared/schemas/intervention';
+import {
   ManualEntryListResponseSchema,
   ManualEntrySaveResponseSchema,
   type ManualEntryInput,
@@ -226,6 +231,55 @@ export function listManualEntries(api: ApiClient, params: ManualEntryListParams)
   return api.request('/manual-entries', {
     query: { ...params },
     schema: ManualEntryListResponseSchema,
+  });
+}
+
+// 介入記録（SC-05・SC-17。集計は「人の介入」の画面で追加する）
+export interface InterventionListParams {
+  readonly equipmentId?: string;
+  /** 指定すると、その通知に紐づく記録を、すべて返す（ページ送りなし）。 */
+  readonly notificationId?: string;
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
+export function listInterventions(
+  api: ApiClient,
+  params: InterventionListParams,
+  signal?: AbortSignal,
+) {
+  return api.request('/interventions', {
+    query: { ...params },
+    schema: InterventionListResponseSchema,
+    ...omitUndefined({ signal }),
+  });
+}
+
+export function createIntervention(api: ApiClient, input: InterventionInput) {
+  return api.request('/interventions', {
+    method: 'POST',
+    body: input,
+    schema: InterventionViewSchema,
+  });
+}
+
+export function updateIntervention(
+  api: ApiClient,
+  interventionId: string,
+  input: InterventionInput,
+) {
+  return api.request(API_PATHS.intervention(interventionId), {
+    method: 'PUT',
+    body: input,
+    schema: InterventionViewSchema,
+  });
+}
+
+/** 削除（論理削除）。応答は、削除済みの記録。 */
+export function deleteIntervention(api: ApiClient, interventionId: string) {
+  return api.request(API_PATHS.intervention(interventionId), {
+    method: 'DELETE',
+    schema: InterventionViewSchema,
   });
 }
 
