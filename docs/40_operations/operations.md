@@ -109,6 +109,9 @@ CloudFront を経由しない、関数の URL への直接の呼び出しは、4
 2. データの構造に関わる変更（`SfmData`・テーブルのキー・インデックス）を含む場合は、先に、DynamoDB のオンデマンドバックアップを取る（[backup-restore.md](./backup-restore.md)）
 3. GitHub の Actions → 「Deploy development」→ Run workflow（ブランチ: `develop`。PR の前の動作確認では、`feature/*` などを選べる。8.3）。画面のビルド（`pnpm build`）のあと、`cdk deploy --all` が動く。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
 4. 確認: ワークフローのログの `SiteUrl` を開く。`<SiteUrl>/health` が `{"status":"ok",…}` を返す。ログインできる。API のログに、起動時の警告（1 章）が出ていない（7.6）
+   - デプロイ後の確認は、**自動では行わない**（デプロイは `push` で起動し、CI の完了を待たない設計。確認は人が行う。ADR-0021）
+   - 開発サイトは、必要に応じて、手元で `pnpm test:smoke`（流れの確認。デモデータへ書き込む）を実行する（手順は [commands.md](../00_project/commands.md) の「サーバーレス環境のスモークテスト」）
+   - **本番は、`pnpm test:smoke smoke-04` だけ**（読み取りのみ。引数なしの全件は、本番では実行しない。8.9）。設備が未登録の本番では、`smoke-04` の 3 つ目（ダッシュボード）が失敗する（8.9 の「本番サイトの確認の注意」）
 
 手元から行う場合（検証用）と、差分の確認は、[commands.md](../00_project/commands.md) の「評価環境（IaC）」。
 
@@ -348,6 +351,16 @@ filter @type = "REPORT" and ispresent(@initDuration)
 - **ジョブ（JB-05）の IAM**: ジョブの Lambda は、設備ごとの認証情報（パラメータストアの `file-server/equipment/` の下）だけ、削除できる。IaC（`SfmEvaluation`）を、デプロイして、反映する（GitHub Actions の「Deploy development」）
 - **未確認**: AWS（DynamoDB の実データでの削除の時間・ジョブの IAM・パラメータストアの削除）での確認は、まだ行っていない
 
+### 8.15 配信が未完了の通知の確認（旧形式の失敗が残っていないか。任意。ユーザーが実行）
+
+Web Push の配信の記録の旧形式（購読ごとの状態を持たない失敗）の互換コードは、廃止した（ADR-0019 の D-38 の更新）。旧形式の失敗が、保存データに残っていても、**再送・更新されず、無視されるだけ**で、表示・配信には影響しない。この確認は、残りがないことを知りたいときだけ行う（読み取りだけ）。
+
+**前提**: 8.6 の前提と同じ（プロファイル・リージョンの設定。`aws sts get-caller-identity` で対象を確認する）。メインのテーブル名（`DYNAMODB_MAIN_TABLE` の値。`SfmData` のスタックの出力）を、`$table` に設定する。
+
+1. 値のファイル（引用符の扱いを避けるため、ファイルで渡す。リポジトリの外の一時のディレクトリに作る）を用意する: `Set-Content -Path $env:TEMPalues.json -Value '{":p":{"S":"UNDELIVERED"}}'`。配信が未完了の通知の索引（`gsi1`。`gsi1pk` が `UNDELIVERED`。`gsi1sk` は、`{作成日時}#{通知ID}`）を読む。件数: `aws dynamodb query --table-name $table --index-name gsi1 --key-condition-expression "gsi1pk = :p" --expression-attribute-values file://$env:TEMPalues.json --select COUNT`。一覧（作成日時の古い順）: `--select COUNT` を、`--projection-expression "gsi1sk"` に替える
+2. 結果の見方: 通常は、直近の未完了の通知だけ（作成から 60 分以内。配信の期限を過ぎた通知は、ジョブ（JB-04）が終了させ、索引から外れる）。**作成日時が 60 分より古いエントリが残っていれば、旧形式の失敗の可能性がある**（互換コードの廃止の前から残っていたもの。無視されるだけで、害はない）。削除や書き換えは、不要
+3. 結果（件数・古いエントリの有無）は、作業の Issue・PR のコメントに残す（この文書には、確認の記録を書かない）
+
 ## 9. 本番サイトの運用手順（ADR-0013）
 
 本番サイトは、現場での実証実験に使う環境（実データ可。個人情報は不可）。開発サイト（7 章・8 章）とは、**データ・ユーザー・URL を共有しない**。`main` から、承認つきでデプロイする（9.2）。AWS に接続する操作は、**ユーザーが実行する**（AGENTS.md 13 章）。
@@ -394,7 +407,7 @@ filter @type = "REPORT" and ispresent(@initDuration)
 ### 9.3 デプロイ（更新）
 
 1. 変更が、PR の CI を通り、`develop` → `release/*` → `main` にマージされていることを確認する
-2. 「Deploy production」→ Run workflow（Branch: `main`）→ 承認者が承認する。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
+2. 「Deploy production」→ Run workflow（Branch: `main`）→ 承認者が承認する（**承認の前に、PR の CI の成功を確認する**。下の段落）。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
 3. 確認は、7.2 の 4 と同じ（本番の `SiteUrl`）。`pnpm test:smoke` は、**本番では、`smoke-04` だけ**（8.9 の「本番サイトの確認の注意」。引数なしの全件は、デモデータへ書き込むため、実行しない）
 
 `main` への push（リリース・hotfix のマージ）でも、「Deploy production」が始まり、承認を待つ。**承認は、必須**。承認の前に、`main` の CI（PR の E2E・負荷テストを含む）が成功していることを確認する。承認待ちは、30 日で期限切れになる（承認しなければ、デプロイされない。手動実行で、やり直せる）。

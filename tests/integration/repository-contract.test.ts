@@ -1512,7 +1512,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ).toEqual([]);
     });
 
-    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す', async () => {
+    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知だけを返す', async () => {
       const { repositories } = create();
       const delivery = (result: 'PENDING' | 'SUCCESS' | 'FAILURE', attempts: number) => [
         { channel: 'WEB_PUSH' as const, result, attempts, updatedAt: '2026-10-09T00:00:00.000Z' },
@@ -1531,7 +1531,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       await repositories.notifications.add(
         notification('n-2', { deliveries: delivery('SUCCESS', 1) }),
       );
-      // 以前の形式の失敗（購読ごとの状態がない）は、購読ごとの形式で終了させるため、返す
+      // 購読ごとの状態を持たない失敗は、再送の対象ではないため、返さない
       await repositories.notifications.add(
         notification('n-3', { deliveries: delivery('FAILURE', 2) }),
       );
@@ -1557,8 +1557,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       );
       const afterUpdate = await repositories.notifications.listUndelivered();
 
-      expect(undelivered.map((item) => item.notificationId).sort()).toEqual(['n-1', 'n-3', 'n-6']);
-      expect(afterUpdate.map((item) => item.notificationId).sort()).toEqual(['n-3', 'n-6']);
+      expect(undelivered.map((item) => item.notificationId).sort()).toEqual(['n-1', 'n-6']);
+      expect(afterUpdate.map((item) => item.notificationId).sort()).toEqual(['n-6']);
       // 購読ごとの状態は、保存・取得できる
       expect(undelivered.find((item) => item.notificationId === 'n-6')?.webPushDeliveries).toEqual(
         perSubscription('FAILURE'),
