@@ -301,7 +301,7 @@ export function InterventionTrend(props: {
         <summary>
           <span className="trend-title">{TEXT.trendTable}</span>
         </summary>
-        <table className="data-table">
+        <table className="data-table card-table">
           <thead>
             <tr>
               <th scope="col">{TEXT.trendTableTime}</th>
@@ -313,10 +313,16 @@ export function InterventionTrend(props: {
           <tbody>
             {summary.trend.map((item) => (
               <tr key={item.startsAt}>
-                <th scope="row">{formatBucketFullLabel(item.startsAt, bucket)}</th>
-                <td>{String(item.count)}</td>
-                <td>{formatMinutes(item.elapsedMinutes.total)}</td>
-                <td>{formatWorkerHours(item.workerHours)}</td>
+                <th scope="row" data-label={TEXT.trendTableTime}>
+                  {formatBucketFullLabel(item.startsAt, bucket)}
+                </th>
+                <td data-label={TEXT.trendMetrics.count}>{String(item.count)}</td>
+                <td data-label={TEXT.trendMetrics.elapsed}>
+                  {formatMinutes(item.elapsedMinutes.total)}
+                </td>
+                <td data-label={TEXT.trendMetrics.workerHours}>
+                  {formatWorkerHours(item.workerHours)}
+                </td>
               </tr>
             ))}
           </tbody>

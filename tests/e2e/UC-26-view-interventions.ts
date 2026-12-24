@@ -313,8 +313,8 @@ test.describe('代替フロー: 一覧から記録・修正・削除する（記
     const dialog = dialogOf(page);
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('設備').selectOption(SENSOR_ID);
-    await dialog.getByLabel('開始日時（日本時間）').fill('2026-10-09T09:00');
-    await dialog.getByLabel('終了日時（日本時間）').fill('2026-10-09T09:30');
+    await dialog.getByLabel('開始日時（日本時間）').fill('2026-10-09T11:00');
+    await dialog.getByLabel('終了日時（日本時間）').fill('2026-10-09T11:30');
     await dialog.getByLabel('種別').selectOption('PLANNED');
     await dialog.getByLabel('作業内容').selectOption('CALIBRATION');
     await dialog.getByRole('button', { name: '記録する' }).click();
