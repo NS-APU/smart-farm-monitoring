@@ -69,6 +69,7 @@
 | | [0031-per-equipment-auto-ingestion.md](../10_design/adr/0031-per-equipment-auto-ingestion.md) | ADR-0031 自動取り込みの有効・無効を、取り込み元ごとから設備ごとにする（設備ごとの「接続設定」ダイアログで、ファイルパス・取得間隔・自動取り込み・接続を設定する） |
 | | [0032-status-trend-final-status.md](../10_design/adr/0032-status-trend-final-status.md) | ADR-0032 ステータスの推移は、最終ステータス（通知・連携と同じ履歴）のままにする（「現在」の評価を持つ観点は、その旨を注記する） |
 | | [0033-notify-per-current-and-period.md](../10_design/adr/0033-notify-per-current-and-period.md) | ADR-0033 通知は、「現在」と「期間の評価」のそれぞれの悪化で判定する（評価の種類ごとの履歴・通知に評価の種類を保存・連携と評価の推移は最終ステータスのまま・確認用シナリオ） |
+| | [0034-job-failure-alarms.md](../10_design/adr/0034-job-failure-alarms.md) | ADR-0034 ジョブの Lambda の失敗を、CloudWatch のアラームで記録する（Errors・Throttles の各 1 件・通知なし・コンソールで確認・費用の見込み・見直しの条件） |
 | | （今後追加） | 設計判断の記録（ADR） |
 | [20_development](../20_development/) | [coding-standards.md](../20_development/coding-standards.md) | コーディング規約 |
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |

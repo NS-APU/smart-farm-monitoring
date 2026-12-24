@@ -9,7 +9,7 @@ import { INGESTION_RESULTS } from './ingestion-logs.ts';
 
 export const INGESTION_SOURCE_KINDS = ['ROBOT', 'SENSOR'] as const;
 
-/** 取得間隔（分）。候補は INGESTION_INTERVAL_MINUTES_OPTIONS（FR-1.5）。 */
+/** 全体の既定の取得間隔（分）の検証。候補は INGESTION_INTERVAL_MINUTES_OPTIONS（FR-1.5）。 */
 export const IngestionIntervalSchema = z.union(
   INGESTION_INTERVAL_MINUTES_OPTIONS.map((minutes) => z.literal(minutes)),
 );

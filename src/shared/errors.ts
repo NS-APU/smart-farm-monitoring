@@ -63,11 +63,6 @@ export class ConcurrencyConflictError extends AppError {
   }
 }
 
-/** 型の絞り込み。現在は、テストでのみ使う（本番のコードは、`instanceof AppError` で判定する）。 */
-export function isAppError(value: unknown): value is AppError {
-  return value instanceof AppError;
-}
-
 /** 入力の検証エラー（VALIDATION_ERROR）。 */
 export function validationError(fields: readonly FieldError[]): AppError {
   return new AppError('VALIDATION_ERROR', VALIDATION_ERROR_MESSAGE, { fields });

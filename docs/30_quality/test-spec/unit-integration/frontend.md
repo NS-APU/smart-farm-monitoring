@@ -892,6 +892,21 @@ UC-19（根拠: describe 名が「判断基準の編集（UC-19。SC-13）」。
 | U-design-tokens-013 | 見出しの帯（ダッシュボードの区画）の色 | 淡い背景（控えめな面）・濃い文字（本文）・枠（操作部品の枠）の、既存のトークンだけを使う。新しい色の値を直接書かない |
 | U-design-tokens-014 | 見出しの帯（ダッシュボードの区画）の色 > %s | 文字は、帯の背景に対して 4.5:1 以上、枠は、帯の背景・ページの背景に対して 3:1 以上のコントラスト |
 
+## `tests/unit/frontend/duplicated-values.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-duplicated-values-001 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | NARROW_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-002 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | WIDE_TABLE_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-003 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | COMPACT_QUERY の値が、CSS の @media にある |
+| U-duplicated-values-004 | 画面幅の境目: TypeScript の定数と CSS の @media が一致する | 広い表の境目は、狭い幅の境目の 1px 上 |
+| U-duplicated-values-005 | sw.js の既定の文言: MESSAGES と一致する | 既定の本文が、MESSAGES.push.defaultBody と同じ |
+| U-duplicated-values-006 | sw.js の既定の文言: MESSAGES と一致する | 既定のタイトルが、MESSAGES.appName と同じ |
+
 ## `tests/unit/frontend/entry-pages.test.tsx`
 
 ### 対象のコード
@@ -1910,6 +1925,19 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 | U-message-icons-003 | 通知・エラーの表示のアイコン | 入力欄のエラーは、先頭にアイコンを置き、項目のエラーの文字は、そのまま |
 | U-message-icons-004 | 通知・エラーの表示のアイコン | 権限の案内は、先頭に「案内」のアイコン（状態の 4 つの形とは別の形）を置く |
 | U-message-icons-005 | 通知・エラーの表示のアイコン | 読み込み中の表示には、アイコンを置かない（動かない・待ちの表示は、文字だけ） |
+
+## `tests/unit/frontend/messages-composed.test.ts`
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-messages-composed-001 | MESSAGES の組み立て関数 | 未読の件数・レーダーチャート・折れ線グラフ・判断基準の帯・設備の修正フォーム・設備ごとの接続の表・取り込み元の操作の、文言（表駆動） |
+| U-messages-composed-002 | format の整形 | formatElapsed（1 分未満・分・時間と分・日と時間。表駆動） |
+| U-messages-composed-003 | format の整形 | formatFileSize（バイト・KiB・MiB。表駆動） |
+| U-messages-composed-004 | MESSAGES の組み立て関数 | レーダーチャートの名前が、見出しの文言（`radar`）で始まる（同じ文言の二重管理を防ぐ） |
 
 ## `tests/unit/frontend/modal.test.tsx`
 

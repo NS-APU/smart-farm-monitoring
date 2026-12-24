@@ -32,10 +32,9 @@ import { Link } from '../router/router.tsx';
 
 import { sourceName } from '../lib/ingestion-source-name.ts';
 import { FacilityIngestionLogsView } from './facility-ingestion-view.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
 const TEXT = MESSAGES.ingestion;
-/** 一覧の 1 ページの件数（共通の一覧のルール。ADR-0016 の D-48）。 */
-const LOG_PAGE_SIZE = 20;
 /** ログの条件のクリアで、初期値に戻す条件（URL のクエリ。ほかのクエリは残す）。 */
 const LOG_CONDITION_NAMES = ['equipment', 'result', 'from', 'to'];
 
@@ -168,7 +167,7 @@ function LogTable(props: {
       <PagedFooter
         paging={paging}
         nextCursor={data.nextCursor}
-        pageSize={LOG_PAGE_SIZE}
+        pageSize={PAGE_SIZES.list}
         itemCount={data.items.length}
       />
     </>
@@ -233,7 +232,7 @@ function IngestionLogsContent(): ReactNode {
               : {}),
             ...(logFromIso === null ? {} : { from: logFromIso }),
             ...(logToIso === null ? {} : { to: logToIso }),
-            limit: LOG_PAGE_SIZE,
+            limit: PAGE_SIZES.list,
             ...omitUndefined({ cursor: logCursor }),
           }),
     [api, logPeriodReversed, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
