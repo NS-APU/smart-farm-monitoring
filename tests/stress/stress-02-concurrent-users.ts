@@ -213,6 +213,36 @@ test(`同時接続: ${String(CONCURRENT_USERS)} 人が同時に、表示・入�
           },
         },
       );
+      await m(
+        'UC-26',
+        '「人の介入」を開く（全員が同時。介入記録 約3,650件）',
+        '人の介入（SC-16）',
+        'screen',
+        {
+          act: () => menu('人の介入').click(),
+          respond: async () => {
+            await expect(page.getByRole('heading', { name: '人の介入', level: 1 })).toBeVisible();
+            await expect(loadingView(page)).toHaveCount(0);
+            await expect(page.getByTestId('intervention-metric-count')).toBeVisible();
+            await expect(page.getByTestId('intervention-row').first()).toBeVisible();
+          },
+        },
+      );
+      await m(
+        'UC-26',
+        '「人の介入」の期間を「直近90日」に切り替える（全員が同時）',
+        '人の介入（SC-16）',
+        'screen',
+        {
+          act: () => page.getByLabel('期間', { exact: true }).selectOption('90'),
+          respond: async () => {
+            await expect(page).toHaveURL(/period=90/);
+            await expect(loadingView(page)).toHaveCount(0);
+            await expect(page.getByTestId('intervention-metric-count')).toBeVisible();
+            await expect(page.getByTestId('intervention-row').first()).toBeVisible();
+          },
+        },
+      );
       // データ入力（全員が同時に保存。保存のたびに、評価を更新する）
       await m(
         'UC-06',

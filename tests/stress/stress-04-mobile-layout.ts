@@ -14,6 +14,7 @@ const SCREENS = [
   { name: 'satisfaction', path: '/satisfaction', heading: '満足度' },
   { name: 'observations', path: '/observations', heading: '計測データ' },
   { name: 'notifications', path: '/notifications', heading: '通知' },
+  { name: 'interventions', path: '/interventions', heading: '人の介入' },
   { name: 'entry-list', path: '/data-entry/list', heading: '入力済みデータ' },
   { name: 'equipment', path: '/settings/equipment', heading: 'ハウス・設備' },
   { name: 'status-codes', path: '/viewpoints/harvestSpeed/criteria', heading: '判断基準の編集' },
