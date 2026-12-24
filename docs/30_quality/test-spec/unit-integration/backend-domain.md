@@ -315,6 +315,10 @@ UC-10（正常・注意・異常の判定の閾値の扱いと、短期・長期
 | U-grading-028 | 割り算とパーセントを小数第6位に丸める         | `divideOrNull(1, 3)` が `0.333333`。`percentOrNull(1, 3)` が `33.333333`                                                   |
 | U-grading-029 | 浮動小数点の誤差で境界値が外れないようにする  | `normalizeMetric(100 - (3 / 30) * 100)`（誤差が出うる計算）が `90`。`roundTo(3.96, 1)` が `4`。`roundTo(3.94, 1)` が `3.9` |
 | U-grading-030 | NaN は、判断基準の種類によらず UNKNOWN と判定する。±Infinity は帯の端として判定する | `judgeByCriterion` に NaN を渡すと、上限型・下限型・範囲型のすべてで `UNKNOWN`。上限型の +Infinity が `ERROR`、下限型の -Infinity が `ERROR` |
+| U-grading-031 | 数値の補助関数 > 満足度の丸め: `roundTo($value, 1)` は `$expected`（境界の値） | `roundTo(3.95, 1)` が `4`（満足度は、小数第 1 位に丸めてから判定する。x.x5 ちょうどは切り上げ、そのすぐ下は切り捨て） |
+| U-grading-032 | 数値の補助関数 > 満足度の丸め: `roundTo($value, 1)` は `$expected`（境界の値） | `roundTo(2.95, 1)` が `3`（満足度は、小数第 1 位に丸めてから判定する。x.x5 ちょうどは切り上げ、そのすぐ下は切り捨て） |
+| U-grading-033 | 数値の補助関数 > 満足度の丸め: `roundTo($value, 1)` は `$expected`（境界の値） | `roundTo(3.949999, 1)` が `3.9`（満足度は、小数第 1 位に丸めてから判定する。x.x5 ちょうどは切り上げ、そのすぐ下は切り捨て） |
+| U-grading-034 | 数値の補助関数 > 満足度の丸め: `roundTo($value, 1)` は `$expected`（境界の値） | `roundTo((4 * 8 + 3.55) / 9（浮動小数点で 3.9499999999999997）, 1)` が `4`（満足度は、小数第 1 位に丸めてから判定する。x.x5 ちょうどは切り上げ、そのすぐ下は切り捨て） |
 
 ## `tests/unit/backend/domain/harvest-summary.test.ts`
 

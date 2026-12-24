@@ -2738,6 +2738,8 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-manual-entry-atomic-write-002 | 手動入力の書き込みの原子性 | 書き込みが失敗したら、入力・観測値・連携キューのどれも残さず、再送で保存できる |
 | I-manual-entry-atomic-write-003 | 手動入力の書き込みの原子性 | 同じ設備・項目・計測日時の保存を同時に行うと、片方だけが成功し、もう片方は 409（CONFLICT）で、観測値は 1 組だけ |
 | I-manual-entry-atomic-write-004 | 手動入力の書き込みの原子性 | 計測日時を変えない修正は、修正前の観測値と同じ一意キーを書き直しても成功する |
+| I-manual-entry-atomic-write-005 | 手動入力の書き込みの原子性 | 修正の書き込みが失敗したら、元の入力・観測値・連携キューのまま変わらず、再送で修正できる |
+| I-manual-entry-atomic-write-006 | 手動入力の書き込みの原子性 | 削除の書き込みが失敗したら、入力・観測値・連携キューは残り、再送で削除できる |
 
 ## `tests/integration/manual-entry-category-by-equipment.test.ts`
 
@@ -3347,6 +3349,18 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-229 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない |
 | I-repository-contract-230 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 論理削除済みの観測値の一意キーは、別の入力が使える |
 | I-repository-contract-231 | Repository の契約（$name） > 手動入力（1回の入力） > 入力・観測値・連携キューの不可分な書き込み（commitWrite） | 修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る |
+| I-repository-contract-232 | Repository の契約（メモリ） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | ハウスのない通知にハウスを補い、ハウス別の未読の件数に反映する。求められない通知は、補わない。前提: ハウスのない通知 4 件（ハウス 1 の設備 2 件・ハウス 2 の設備 1 件・ハウスを求められない 1 件。user-1 が 1 件を既読）。操作: `rebuildFacilityIndex`（`dryRun: false`、利用者 2 人）。期待: 補う前は、ハウス別の未読が 0。結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読が、[1, 1, 2, 1]。求められない通知は、ハウスを補わない |
+| I-repository-contract-233 | Repository の契約（メモリ） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | dryRun: 書き込まず、補う件数と、確認した件数だけを返す。操作: 同じ前提で `dryRun: true`。期待: 結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読は 0 のまま。通知にハウスを補わない |
+| I-repository-contract-234 | Repository の契約（メモリ） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 2 回続けて実行しても同じ（2 回目は、補う通知がない）。操作: `dryRun: false` を 2 回。期待: 2 回目の結果は、確認 4・補った 0・ハウス 2・利用者 2。ハウス別の未読が、1 回目の後と同じ |
+| I-repository-contract-235 | Repository の契約（メモリ） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 通知がない・利用者がいなくても動く（件数は 0）。操作: 通知なしで実行 → 件数がすべて 0。利用者 0 人で実行 → 確認 4・補った 3・利用者 0 |
+| I-repository-contract-236 | Repository の契約（ファイル永続化） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | ハウスのない通知にハウスを補い、ハウス別の未読の件数に反映する。求められない通知は、補わない。前提: ハウスのない通知 4 件（ハウス 1 の設備 2 件・ハウス 2 の設備 1 件・ハウスを求められない 1 件。user-1 が 1 件を既読）。操作: `rebuildFacilityIndex`（`dryRun: false`、利用者 2 人）。期待: 補う前は、ハウス別の未読が 0。結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読が、[1, 1, 2, 1]。求められない通知は、ハウスを補わない |
+| I-repository-contract-237 | Repository の契約（ファイル永続化） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | dryRun: 書き込まず、補う件数と、確認した件数だけを返す。操作: 同じ前提で `dryRun: true`。期待: 結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読は 0 のまま。通知にハウスを補わない |
+| I-repository-contract-238 | Repository の契約（ファイル永続化） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 2 回続けて実行しても同じ（2 回目は、補う通知がない）。操作: `dryRun: false` を 2 回。期待: 2 回目の結果は、確認 4・補った 0・ハウス 2・利用者 2。ハウス別の未読が、1 回目の後と同じ |
+| I-repository-contract-239 | Repository の契約（ファイル永続化） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 通知がない・利用者がいなくても動く（件数は 0）。操作: 通知なしで実行 → 件数がすべて 0。利用者 0 人で実行 → 確認 4・補った 3・利用者 0 |
+| I-repository-contract-240 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | ハウスのない通知にハウスを補い、ハウス別の未読の件数に反映する。求められない通知は、補わない。前提: ハウスのない通知 4 件（ハウス 1 の設備 2 件・ハウス 2 の設備 1 件・ハウスを求められない 1 件。user-1 が 1 件を既読）。操作: `rebuildFacilityIndex`（`dryRun: false`、利用者 2 人）。期待: 補う前は、ハウス別の未読が 0。結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読が、[1, 1, 2, 1]。求められない通知は、ハウスを補わない |
+| I-repository-contract-241 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | dryRun: 書き込まず、補う件数と、確認した件数だけを返す。操作: 同じ前提で `dryRun: true`。期待: 結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読は 0 のまま。通知にハウスを補わない |
+| I-repository-contract-242 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 2 回続けて実行しても同じ（2 回目は、補う通知がない）。操作: `dryRun: false` を 2 回。期待: 2 回目の結果は、確認 4・補った 0・ハウス 2・利用者 2。ハウス別の未読が、1 回目の後と同じ |
+| I-repository-contract-243 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 通知がない・利用者がいなくても動く（件数は 0）。操作: 通知なしで実行 → 件数がすべて 0。利用者 0 人で実行 → 確認 4・補った 3・利用者 0 |
 
 ## `tests/integration/request-limits.test.ts`
 

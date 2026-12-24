@@ -96,6 +96,57 @@ describe('手動入力の書き込みの原子性', () => {
     expect((await stored(context)).observations).toHaveLength(3);
   });
 
+  /** 次の 1 回の書き込み（commitWrite）だけを失敗させる。 */
+  function failNextCommit(context: TestContext): void {
+    const { manualEntries } = context.container.repositories;
+    const original = manualEntries.commitWrite.bind(manualEntries);
+    let failNext = true;
+    manualEntries.commitWrite = (write) => {
+      if (failNext) {
+        failNext = false;
+        return Promise.reject(new Error('書き込みの失敗（テスト）'));
+      }
+      return original(write);
+    };
+  }
+
+  it('修正の書き込みが失敗したら、元の入力・観測値・連携キューのまま変わらず、再送で修正できる', async () => {
+    const context = await withEquipment();
+    const saved = await createEntry(context, entryBody({ note: '元' }));
+    const beforeFailure = await stored(context);
+    failNextCommit(context);
+    const url = `/manual-entries/${saved.entry.entryId}`;
+    const body = entryBody({ items: { operationStepCount: 9 }, note: '修正' });
+
+    const failed = await send(context, 'PUT', url, body);
+    const afterFailure = await stored(context);
+    const retried = await send(context, 'PUT', url, body);
+
+    expect(failed.status).toBe(500);
+    expect(afterFailure).toEqual(beforeFailure);
+    expect(afterFailure.entries[0]).toMatchObject({ note: '元', isDeleted: false });
+    expect(retried.status).toBe(200);
+    expect((await stored(context)).entries[0]).toMatchObject({ note: '修正' });
+  });
+
+  it('削除の書き込みが失敗したら、入力・観測値・連携キューは残り、再送で削除できる', async () => {
+    const context = await withEquipment();
+    const saved = await createEntry(context, entryBody());
+    const beforeFailure = await stored(context);
+    failNextCommit(context);
+    const url = `/manual-entries/${saved.entry.entryId}`;
+
+    const failed = await send(context, 'DELETE', url);
+    const afterFailure = await stored(context);
+    const retried = await send(context, 'DELETE', url);
+
+    expect(failed.status).toBe(500);
+    expect(afterFailure).toEqual(beforeFailure);
+    expect(afterFailure.entries).toHaveLength(1);
+    expect(retried.status).toBe(200);
+    expect((await stored(context)).entries).toHaveLength(0);
+  });
+
   it('同じ設備・項目・計測日時の保存を同時に行うと、片方だけが成功し、もう片方は 409（CONFLICT）で、観測値は 1 組だけ', async () => {
     const context = await withEquipment();
     const before = (await stored(context)).federation;

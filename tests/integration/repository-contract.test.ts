@@ -1304,6 +1304,111 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ]);
     });
 
+    describe('ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う）', () => {
+      const HOUSE_1 = toEquipmentId('HOUSE-1');
+      const HOUSE_2 = toEquipmentId('HOUSE-2');
+      const ROBOT_1 = toEquipmentId('ROBOT-1');
+      const ROBOT_2 = toEquipmentId('ROBOT-2');
+      const facilityOf = (item: Notification) =>
+        item.equipmentId === ROBOT_1 ? HOUSE_1 : item.equipmentId === ROBOT_2 ? HOUSE_2 : undefined;
+
+      /** ハウスのない通知 n-1・n-2（ハウス 1）、n-3（ハウス 2）、n-4（ハウスを求められない）。user-1 は n-1 を既読にしている。 */
+      async function legacySeed() {
+        const { repositories } = create();
+        const { notifications } = repositories;
+        await notifications.add(notification('n-1', { equipmentId: ROBOT_1 }));
+        await notifications.add(notification('n-2', { equipmentId: ROBOT_1 }));
+        await notifications.add(notification('n-3', { equipmentId: ROBOT_2 }));
+        await notifications.add(
+          notification('n-4', { equipmentId: toEquipmentId('GONE-ROBOT'), dedupKey: 'gone' }),
+        );
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
+        return notifications;
+      }
+
+      const unreadByHouse = async (notifications: Repositories['notifications']) => [
+        await notifications.unreadCount(USER, [HOUSE_1]),
+        await notifications.unreadCount(USER, [HOUSE_2]),
+        await notifications.unreadCount(OTHER_USER, [HOUSE_1]),
+        await notifications.unreadCount(OTHER_USER, [HOUSE_2]),
+      ];
+
+      it('ハウスのない通知にハウスを補い、ハウス別の未読の件数に反映する。求められない通知は、補わない', async () => {
+        const notifications = await legacySeed();
+
+        // 補う前は、ハウスで絞ると、どの通知も該当しない
+        expect(await unreadByHouse(notifications)).toEqual([0, 0, 0, 0]);
+
+        const result = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [USER, OTHER_USER],
+          dryRun: false,
+        });
+
+        expect(result).toMatchObject({ notifications: 4, assigned: 3, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual([1, 1, 2, 1]);
+        expect((await notifications.get(NotificationIdSchema.parse('n-3')))?.facilityId).toBe(
+          HOUSE_2,
+        );
+        expect(
+          (await notifications.get(NotificationIdSchema.parse('n-4')))?.facilityId,
+        ).toBeUndefined();
+      });
+
+      it('dryRun: 書き込まず、補う件数と、確認した件数だけを返す', async () => {
+        const notifications = await legacySeed();
+
+        const result = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [USER, OTHER_USER],
+          dryRun: true,
+        });
+
+        expect(result).toMatchObject({ notifications: 4, assigned: 3, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual([0, 0, 0, 0]);
+        expect(
+          (await notifications.get(NotificationIdSchema.parse('n-1')))?.facilityId,
+        ).toBeUndefined();
+      });
+
+      it('2 回続けて実行しても同じ（2 回目は、補う通知がない）', async () => {
+        const notifications = await legacySeed();
+        const options = { facilityOf, userIds: [USER, OTHER_USER], dryRun: false };
+        await notifications.rebuildFacilityIndex(options);
+        const before = await unreadByHouse(notifications);
+
+        const second = await notifications.rebuildFacilityIndex(options);
+
+        expect(second).toMatchObject({ notifications: 4, assigned: 0, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual(before);
+      });
+
+      it('通知がない・利用者がいなくても動く（件数は 0）', async () => {
+        const { repositories } = create();
+
+        const empty = await repositories.notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [],
+          dryRun: false,
+        });
+        expect(empty).toMatchObject({
+          notifications: 0,
+          assigned: 0,
+          counters: 0,
+          facilities: 0,
+          users: 0,
+        });
+
+        const notifications = await legacySeed();
+        const withoutUsers = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [],
+          dryRun: false,
+        });
+        expect(withoutUsers).toMatchObject({ notifications: 4, assigned: 3, users: 0 });
+      });
+    });
+
     describe('閲覧範囲（ハウス）', () => {
       const HOUSE_1 = toEquipmentId('HOUSE-1');
       const HOUSE_2 = toEquipmentId('HOUSE-2');
