@@ -35,7 +35,7 @@
 | UC-22 | 通知を一覧で確認し、既読にする | `UC-22-manage-notifications.ts` | `unit/backend/infrastructure/adapters.test.ts`、`unit/frontend/notifications-page.test.tsx`、`integration/api.test.ts`、`integration/evaluation-notification.test.ts`、`integration/repository-contract.test.ts` |
 | UC-23 | Web Push 通知を設定する | `UC-23-configure-web-push.ts` | `unit/backend/infrastructure/adapters.test.ts`、`unit/frontend/push.test.tsx`、`integration/management-push-subscription.test.ts`、`integration/repository-contract.test.ts` |
 | UC-24 | データ取り込みの失敗を通知する | `UC-24-notify-ingestion-failure.ts` | `unit/backend/domain/domain-rules.test.ts`、`unit/backend/infrastructure/adapters.test.ts`、`integration/api.test.ts`、`integration/ingestion.test.ts` |
-| UC-25 | 人の介入を記録する（記録・修正・削除） | — | `unit/shared/intervention.test.ts`、`integration/intervention-api.test.ts`、`integration/intervention-service-contract.test.ts` |
+| UC-25 | 人の介入を記録する（記録・修正・削除） | `UC-25-record-intervention.ts` | `unit/frontend/intervention-form-model.test.ts`、`unit/frontend/notification-interventions.test.tsx`、`unit/shared/intervention.test.ts`、`integration/intervention-api.test.ts`、`integration/intervention-service-contract.test.ts` |
 | UC-26 | 人の介入を一覧・集計で確認する | — | `unit/backend/domain/intervention-summary.test.ts`、`integration/intervention-api.test.ts`、`integration/intervention-service-contract.test.ts` |
 
 人の介入（UC-25・UC-26）のテストは、下の「人の介入のテストの方針」に沿って追加し、追加したら、この表の E2E・単体・結合の欄を埋める（「—」は、対応するテストを、この表に挙げていないことを示す）。
@@ -108,12 +108,12 @@ use-cases.md の各 UC の「関連する要求」に挙げられた FR・NFR �
 | FR-9.4 | UC-14 | `UC-14-manage-users.ts` |
 | FR-9.5 | UC-14 | `UC-14-manage-users.ts` |
 | FR-9.6 | UC-14 | `UC-14-manage-users.ts` |
-| FR-10.1 | UC-25 | — |
-| FR-10.2 | UC-22・UC-25 | — |
-| FR-10.3 | UC-25・UC-26 | — |
+| FR-10.1 | UC-25 | `UC-25-record-intervention.ts` |
+| FR-10.2 | UC-22・UC-25 | `UC-25-record-intervention.ts` |
+| FR-10.3 | UC-25・UC-26 | `UC-25-record-intervention.ts` |
 | FR-10.4 | UC-26 | — |
 | FR-10.5 | UC-26 | — |
-| FR-10.6 | UC-25・UC-26 | — |
+| FR-10.6 | UC-25・UC-26 | `UC-25-record-intervention.ts` |
 | FR-10.7 | UC-12 | — |
 | FR-10.8 | UC-06 | — |
 | FR-10.9 | UC-11・UC-25 | — |
