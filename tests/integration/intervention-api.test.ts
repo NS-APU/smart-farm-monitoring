@@ -832,4 +832,45 @@ describe('閲覧範囲（割り当てたハウスと配下の設備だけ。範�
 
     expect(response.status).toBe(404);
   });
+
+  it('割り当てたハウスを equipmentId に指定すると、配下の設備の記録だけが含まれる（一覧・集計）', async () => {
+    const { context, assigned, inside } = await setup();
+    const sensor = await record(context, { equipmentId: SENSOR_ID });
+
+    const body = await list(context, `?equipmentId=${FACILITY_ID}`, assigned);
+    const total = await summary(context, `?equipmentId=${FACILITY_ID}`, assigned);
+
+    expect(body.items.map((item) => item.interventionId).sort()).toEqual(
+      [inside.interventionId, sensor.interventionId].sort(),
+    );
+    expect(total.total.count).toBe(2);
+    expect(total.byEquipment.map((row) => row.equipmentId).sort()).toEqual([ROBOT_ID, SENSOR_ID]);
+  });
+
+  it('割り当てのないハウスを equipmentId に指定すると 404（一覧・集計）', async () => {
+    const { context, assigned } = await setup();
+
+    for (const path of ['/interventions', '/interventions/summary']) {
+      const response = await send(
+        context,
+        'GET',
+        `${path}?equipmentId=${FACILITY_2_ID}`,
+        undefined,
+        assigned,
+      );
+      expect(response.status).toBe(404);
+    }
+  });
+
+  it('割り当てたハウスの配下でも、論理削除した記録は、ハウスを指定した一覧・集計に含まれない', async () => {
+    const { context, assigned, inside } = await setup();
+    const removed = await record(context, { equipmentId: SENSOR_ID });
+    await send(context, 'DELETE', `/interventions/${removed.interventionId}`);
+
+    const body = await list(context, `?equipmentId=${FACILITY_ID}`, assigned);
+    const total = await summary(context, `?equipmentId=${FACILITY_ID}`, assigned);
+
+    expect(body.items.map((item) => item.interventionId)).toEqual([inside.interventionId]);
+    expect(total.total.count).toBe(1);
+  });
 });
