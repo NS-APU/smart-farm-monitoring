@@ -119,6 +119,13 @@ export interface LineChartProps {
   readonly equipmentSeries?: readonly EquipmentSeries[];
   /** 値の表示（点の説明）に使う整形。 */
   readonly formatValue: (value: number) => string;
+  /**
+   * 読み出しに「状態」（判断基準の区分）を示すか。既定は true。判定をしないグラフ（人の介入の推移）は、false にして、
+   * 状態の行を出さない（判断基準の帯・期間の値の線も、渡さない）。
+   */
+  readonly showStatus?: boolean;
+  /** 点を選ぶ前の、読み出しの案内。既定は、状態を含む案内。 */
+  readonly readoutHint?: string;
 }
 
 export function LineChart(props: LineChartProps): ReactNode {
@@ -196,6 +203,7 @@ export function LineChart(props: LineChartProps): ReactNode {
   const selectedPoint = shown === null ? undefined : points[shown];
   const selectedValue = selectedPoint?.value ?? null;
   const selectedStatus = selectedValue === null ? null : criterionStatusAt(bands, selectedValue);
+  const showStatus = props.showStatus ?? true;
 
   return (
     <>
@@ -377,7 +385,7 @@ export function LineChart(props: LineChartProps): ReactNode {
       </svg>
       <div className="chart-readout" data-testid="chart-readout" aria-live="polite">
         {selectedPoint === undefined || selectedValue === null ? (
-          <p className="muted">{MESSAGES.viewpoint.chartReadoutHint}</p>
+          <p className="muted">{props.readoutHint ?? MESSAGES.viewpoint.chartReadoutHint}</p>
         ) : (
           <dl>
             <div>
@@ -388,14 +396,16 @@ export function LineChart(props: LineChartProps): ReactNode {
               <dt>{MESSAGES.viewpoint.chartReadoutValue}</dt>
               <dd>{props.formatValue(selectedValue)}</dd>
             </div>
-            <div>
-              <dt>{MESSAGES.viewpoint.chartReadoutStatus}</dt>
-              <dd>
-                {selectedStatus === null
-                  ? MESSAGES.viewpoint.noJudgement
-                  : STATUS_LABELS[selectedStatus]}
-              </dd>
-            </div>
+            {showStatus ? (
+              <div>
+                <dt>{MESSAGES.viewpoint.chartReadoutStatus}</dt>
+                <dd>
+                  {selectedStatus === null
+                    ? MESSAGES.viewpoint.noJudgement
+                    : STATUS_LABELS[selectedStatus]}
+                </dd>
+              </div>
+            ) : null}
           </dl>
         )}
         {hasEquipmentSeries && shown !== null && selectedValue !== null ? (
