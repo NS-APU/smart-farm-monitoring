@@ -1,6 +1,6 @@
 /**
  * Web Push の購読の宛先（PushEndpointSchema）の単体テスト。
- * 宛先は https のみで、ホストは公開の FQDN の形に限る（接続時の防御はないため、構文の検査が防御）。
+ * 宛先は https のみで、ホストは公開の FQDN の形に限る（接続の直前の検査は、送信側が行う。ここは構文の検査）。
  */
 
 import { describe, expect, it } from 'vitest';

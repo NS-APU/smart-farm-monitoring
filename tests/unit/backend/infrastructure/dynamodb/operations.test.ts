@@ -155,6 +155,22 @@ describe('DynamoDB の操作（まとめての取得・書き込み）', () => {
     expect(sent).toHaveLength(3);
   });
 
+  it('取得: 同じキーが複数あっても、1 回だけ読む（キーの重複は、DynamoDB が、エラーにする）', async () => {
+    const { db, sent } = fakeDatabase([{ Responses: { m: [{ sk: '1' }, { sk: '2' }] } }]);
+
+    await batchGetItems(db, 'm', [
+      { pk: 'p', sk: '1' },
+      { sk: '2', pk: 'p' },
+      { pk: 'p', sk: '1' },
+    ]);
+
+    const request = sent[0]?.input.RequestItems as { m: { Keys: unknown[] } };
+    expect(request.m.Keys).toEqual([
+      { pk: 'p', sk: '1' },
+      { sk: '2', pk: 'p' },
+    ]);
+  });
+
   it('取得: 応答が空（テーブルの項目なし）でも、空を返す', async () => {
     expect(await batchGetItems(fakeDatabase([{}]).db, 'm', [{ pk: 'p', sk: '1' }])).toEqual([]);
   });
@@ -212,6 +228,24 @@ describe('並列数を制限した処理', () => {
     expect(results).toEqual([10, 20, 30, 40, 50, 60]);
     expect(peak).toBe(2);
     expect(await mapConcurrent([], 4, (value: number) => Promise.resolve(value))).toEqual([]);
+  });
+
+  it('1 つが失敗したら、新しい項目の処理は始めず、最初のエラーを投げる', async () => {
+    const started: number[] = [];
+
+    await expect(
+      mapConcurrent([1, 2, 3, 4, 5, 6], 2, async (value) => {
+        started.push(value);
+        await Promise.resolve();
+        if (value === 2) {
+          throw new Error('failed');
+        }
+        await Promise.resolve();
+        return value;
+      }),
+    ).rejects.toThrow('failed');
+
+    expect(started).toEqual([1, 2]);
   });
 });
 

@@ -874,7 +874,10 @@ Web Push の送信（ライブラリ web-push の呼び出し）の単体テス�
 | U-web-push-library-sender-002 | Web Push の送信（ライブラリの呼び出し） | 鍵・本文がない（以前の購読）ときは、宛先だけの購読と、本文なし（null）を渡す |
 | U-web-push-library-sender-003 | Web Push の送信（ライブラリの呼び出し） | プッシュサービスが 2xx 以外を返した（ライブラリが WebPushError を投げた）ときは、例外にせず、状態コードを返す |
 | U-web-push-library-sender-004 | Web Push の送信（ライブラリの呼び出し） | 接続できない・設定の誤り（WebPushError 以外の例外）は、そのまま投げる |
-| U-web-push-library-sender-005 | ライブラリ（実物）に渡す値の形式 | 実在の形式の VAPID 鍵・購読の鍵で、本文を暗号化し、VAPID の署名・有効期限・緊急度つきのリクエストを組み立てられる（送信はしない） |
+| U-web-push-library-sender-005 | Web Push の送信: 接続の直前のアドレス検査 | 宛先の名前が内部のアドレス（〈…〉）に解決されたら、接続せずに ADDRESS_BLOCKED で失敗する |
+| U-web-push-library-sender-006 | Web Push の送信: 接続の直前のアドレス検査 | 名前の解決に失敗したときは、その失敗のまま（ADDRESS_BLOCKED にしない） |
+| U-web-push-library-sender-007 | Web Push の送信: 接続の直前のアドレス検査 | 送信のたびに、検査つきの agent を、オプションに渡す |
+| U-web-push-library-sender-008 | ライブラリ（実物）に渡す値の形式 | 実在の形式の VAPID 鍵・購読の鍵で、本文を暗号化し、VAPID の署名・有効期限・緊急度つきのリクエストを組み立てられる（送信はしない） |
 
 ## `tests/unit/backend/infrastructure/web-push-notifier.test.ts`
 
@@ -896,12 +899,31 @@ Web Push の実配信（NotifierPort の実装。ADR-0019 の D-36・D-38）の�
 | U-web-push-notifier-006 | Web Push の実配信: 結果の扱い | HTTP 〈…〉 は、配信できた |
 | U-web-push-notifier-007 | Web Push の実配信: 結果の扱い | HTTP 〈…〉（購読の解除・期限切れ）は、購読が無効（SUBSCRIPTION_GONE） |
 | U-web-push-notifier-008 | Web Push の実配信: 結果の扱い | HTTP 〈…〉 は、一時的な失敗（再送の対象） |
-| U-web-push-notifier-009 | Web Push の実配信: 結果の扱い | HTTP 〈…〉（鍵・連絡先・本文の問題）も、失敗として扱う。メッセージに、設定の確認を促す |
-| U-web-push-notifier-010 | Web Push の実配信: 結果の扱い | 接続できない・タイムアウトなどの例外は、一時的な失敗。メッセージに、例外の内容・宛先を含めない |
-| U-web-push-notifier-011 | Web Push の実配信: 秘密鍵 | 秘密鍵が未設定なら、送らずに、一時的な失敗にする（設定後の再送で、届く）。メッセージに、設定の場所を示す |
-| U-web-push-notifier-012 | Web Push の実配信: 秘密鍵 | 秘密鍵の読み取りに失敗したら、一時的な失敗にする。メッセージに、読み取りの例外の内容を含めない |
-| U-web-push-notifier-013 | Web Push の実配信: 秘密鍵 | エラーのメッセージに、秘密鍵・購読の鍵を含めない |
-| U-web-push-notifier-014 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | 購読の宛先・鍵へ、テスト通知の本文を送る。通知の記録（通知の識別子）は、持たない。VAPID と有効期限を付ける |
-| U-web-push-notifier-015 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | 鍵を持たない購読には、本文なしで送る |
-| U-web-push-notifier-016 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 〈…〉 は、購読が無効（SUBSCRIPTION_GONE） |
-| U-web-push-notifier-017 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 503・例外・秘密鍵の未設定は、配信の失敗（NotificationDeliveryError）。メッセージに、宛先・鍵を含めない |
+| U-web-push-notifier-009 | Web Push の実配信: 結果の扱い | HTTP 〈…〉（鍵・連絡先の問題）も、失敗として扱う。メッセージに、設定の確認を促す |
+| U-web-push-notifier-010 | Web Push の実配信: 結果の扱い | HTTP 〈…〉 は、再送する失敗（retryable） |
+| U-web-push-notifier-011 | Web Push の実配信: 結果の扱い | HTTP 413（本文が大きすぎる）は、再送しない失敗。メッセージは、状態コードだけで、宛先・内部の情報を含めない |
+| U-web-push-notifier-012 | Web Push の実配信: 結果の扱い | 接続できない・タイムアウトなどの例外は、再送する失敗（retryable） |
+| U-web-push-notifier-013 | Web Push の実配信: 結果の扱い | 内部のアドレスに解決されて止めた送信は、一時的な失敗（再送）のまま。ログに、理由の種類（ADDRESS_BLOCKED）を記録し、宛先は含めない |
+| U-web-push-notifier-014 | Web Push の実配信: 結果の扱い | 接続できない・タイムアウトなどの例外は、一時的な失敗。メッセージに、例外の内容・宛先を含めない |
+| U-web-push-notifier-015 | Web Push の実配信: 秘密鍵 | 秘密鍵が未設定なら、送らずに、一時的な失敗にする（設定後の再送で、届く）。メッセージに、設定の場所を示す |
+| U-web-push-notifier-016 | Web Push の実配信: 秘密鍵 | 秘密鍵の読み取りに失敗したら、一時的な失敗にする。メッセージに、読み取りの例外の内容を含めない |
+| U-web-push-notifier-017 | Web Push の実配信: 秘密鍵 | エラーのメッセージに、秘密鍵・購読の鍵を含めない |
+| U-web-push-notifier-018 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | 購読の宛先・鍵へ、テスト通知の本文を送る。通知の記録（通知の識別子）は、持たない。VAPID と有効期限を付ける |
+| U-web-push-notifier-019 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | 鍵を持たない購読には、本文なしで送る |
+| U-web-push-notifier-020 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 〈…〉 は、購読が無効（SUBSCRIPTION_GONE） |
+| U-web-push-notifier-021 | Web Push の実配信: テスト通知（deliverTest。SC-15-2） | HTTP 503・例外・秘密鍵の未設定は、配信の失敗（NotificationDeliveryError）。メッセージに、宛先・鍵を含めない |
+
+## `tests/unit/backend/infrastructure/web-push-timeout-order.test.ts`
+
+### 概要
+
+Web Push の時間切れの順序の単体テスト。 web-push ライブラリは中止の信号（AbortSignal）を受けないため、進行中の通信は、ライブラリの時間切れが止める。 外側の時間切れが先に来て、通信が残らないよう、ライブラリの時間切れが短いことを確かめる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-web-push-timeout-order-001 | Web Push の時間切れの順序 | ライブラリの時間切れ（送信 1 回）は、配信全体の時間切れ（通知サービスの ioTimeoutMs）より短い |
+

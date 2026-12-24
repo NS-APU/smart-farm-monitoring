@@ -60,8 +60,8 @@ import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
-const PAGE_SIZE = 20;
 const TEXT = MESSAGES.entries;
 const SORT_LABELS = {
   observedAt: TEXT.sortObservedAt,
@@ -160,7 +160,7 @@ export function EntryListPage(): ReactNode {
             ...(toIso === null ? {} : { to: toIso }),
             sort,
             direction,
-            limit: PAGE_SIZE,
+            limit: PAGE_SIZES.list,
             ...omitUndefined({ cursor }),
           }),
     [api, periodReversed, keyword, category, equipmentId, fromIso, toIso, sort, direction, cursor],
@@ -293,7 +293,7 @@ export function EntryListPage(): ReactNode {
         <PagedFooter
           paging={paging}
           nextCursor={data.nextCursor}
-          pageSize={PAGE_SIZE}
+          pageSize={PAGE_SIZES.list}
           itemCount={data.items.length}
         />
       </>

@@ -15,6 +15,7 @@
 | `ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` | 権限を分けたロール定義を指定する。未指定だと、既定の 2 ロール（管理者 `admin`＝全権限、一般 `general`＝手動入力のみ）で動作する | 最小権限（security.md）。ロールは、管理者・一般の 2 種類（ADR-0013） |
 | `TRUSTED_PROXY_HOPS` | 評価環境（CloudFront → 関数の URL）は、**設定しない（0）**。関数の URL が `X-Forwarded-For` を切り詰めるため、段数では識別できず、`1` 以上にすると偽装できる（ADR-0010）。既定の 0 は、`X-Forwarded-For` を信頼しない | ログインの試行回数の制限の接続元。偽装の防止（V-007） |
 | `LOGIN_FAILURE_LIMIT`・`LOGIN_FAILURE_WINDOW_MINUTES` | 既定は、失敗 5 回 / 15 分（IaC が、API の Lambda に、この値を設定する）。**共有の IP などで、誤ってロックされる事例が出たら、回数を増やす・時間を短くする**。変えるときは、GitHub の Environment（development・production）の変数 `SFM_LOGIN_FAILURE_LIMIT`（1〜100）・`SFM_LOGIN_FAILURE_WINDOW_MINUTES`（1〜1440 分）を設定して、デプロイし直す（ワークフローが、そのまま CDK に渡す。未設定なら 5 回 / 15 分。コードの変更は、要らない。手元からのデプロイは、同名の環境変数を指定する）。ローカルは、`LOGIN_FAILURE_LIMIT`・`LOGIN_FAILURE_WINDOW_MINUTES` を指定する | ログインの試行回数の制限（接続元ごと。FR-9.2。D-44）。アカウント単位のロックは、Cognito が持つ（値は、設定できない）。回数を大きくするほど、総当たりに弱くなる |
+| 数値の環境変数（`PORT`・`SCHEDULER_TICK_SECONDS`・`INGESTION_RETRY_BASE_DELAY_MS` など） | **空文字・空白のみは、未指定として扱い、既定を使う**（0 ではない。0 にしたいときは `0` と明示する）。範囲は、`SCHEDULER_TICK_SECONDS` が 1〜600（秒）、`INGESTION_RETRY_BASE_DELAY_MS` が 0〜60000（ミリ秒）。範囲外は、起動時の設定エラー（変数名だけを示す） | 空文字が 0 になって、意図せず、ランダムなポートや待ちなしになることを防ぐ。上限は、設定の誤りの検出用 |
 | `CLIENT_IP_HEADER` | 評価環境は、`x-sfm-viewer-ip`（IaC で設定する。CloudFront の Function が、利用者の IP を入れる）。**AWS で、ログの `clientKey` が利用者の IP になることを確認する**（ADR-0010） | ログインの試行回数の制限の接続元（V-007）。CloudFront を経由しない呼び出しでは、クライアントが値を付けられる |
 | `ORIGIN_VERIFY_ARN` | 評価環境は、IaC が、Secrets Manager の秘密の ARN を設定する（秘密の値ではない）。**本番の API の Lambda は、必須**（ないと、起動しない）。API の Lambda が、コールドスタートで、秘密を読み、CloudFront の秘密のヘッダーと一致しない呼び出し（関数の URL の直接の呼び出し）を、403 で拒否する（ADR-0010 の追記）。Lambda では、値を直接渡す `ORIGIN_VERIFY_SECRET` は、使えない（ローカルの確認用） | 関数の URL の直接の呼び出しでの、利用者の IP のヘッダーの偽装・ログインの試行回数の制限の回避の防止 |
 | `SEED_MODE` | `NONE` | デモデータを混ぜない |
@@ -186,6 +187,16 @@ CloudFront を経由しない、関数の URL への直接の呼び出しは、4
 | ログのスタックトレース（`errorStack` など）の行・桁を、元のソースの位置で読みたい | Lambda は、ソースマップ（`index.js.map`）を同梱し、環境変数 `NODE_OPTIONS=--enable-source-maps` で、スタックを元のソースの位置に読み替えて出す。コールドスタートが目に見えて遅くなった場合は、7.7 の `Init Duration` を前後で比べ、`infra/lib/bundle-lambda.ts` の `SOURCE_MAP_ENVIRONMENT` を外して再デプロイすれば戻せる（マップは残る）。影響は未計測 |
 | ステータスコードの定義が欠けている（初回のデプロイ直後の投入が途中で失敗したなど） | 初期の定義は、定義が 1 件もないときだけ投入される。欠けた定義は、判断基準の編集の画面の中のステータスコードの欄から登録する |
 | 特定の画面だけ（例: 設定 > 取り込み・ステータスコード）が、「新しい版に更新されました。画面を再読み込みしてください」（または、「画面を表示できませんでした」）になる。ほかの画面は、開く | **デプロイのあとに、古い画面（古い `index.html`・バンドル）を使い続けている**。ブラウザのコンソールに `Failed to fetch dynamically imported module: …/assets/<画面>-<ハッシュ>.js`（その URL が 403）が出る。デプロイで、古い画面の部品が削除されるため。画面の「再読み込み」で直る（`index.html` を `no-cache` にしたため〔6 章〕、再読み込みで、新しい版になる）。直らなければ、強制再読み込み（`Ctrl + Shift + R`）、サイトの閲覧データの削除、iPhone のホーム画面のアプリは、完全に終了して、開き直す。画面は、この失敗を検出して、1 回だけ、自動で再読み込みする |
+
+**ジョブの Lambda の失敗のアラーム**（CloudWatch アラーム。通知は付けない）: 取り込み・評価・連携・通知の配信のジョブ（`JobFunctionName`）が止まっていないかを、コンソールで見る。CloudWatch → アラーム → すべてのアラームで、`SfmEvaluation`（本番は `SfmProductionEvaluation`）の、次の 2 件の状態を確認する。
+
+| アラーム（論理 ID の接頭辞） | 見るもの | ALARM になる条件 |
+|---|---|---|
+| `JobErrorsAlarm` | Lambda の `Errors`（例外・時間切れ） | 5 分の合計が 1 以上 |
+| `JobThrottlesAlarm` | Lambda の `Throttles`（同時実行の上限による起動の拒否） | 5 分の合計が 1 以上 |
+
+- ALARM のときは、上の 3（ジョブは `JobFunctionName` のロググループ）で、失敗の時刻のログ（`level` が `error`）を探す。データのない期間は、正常（OK）として扱う。**通知は来ない**ため、画面の「データが古い」とあわせて、定期作業（5 章）の確認の機会に見る
+- 費用: アラームの標準解像度の単価は、AWS の公式の料金ページで、US East で 1 アラーム 月 0.10 ドル（無料枠は 10 アラーム）。東京リージョンの単価は未確認。1 サイト 2 件、開発・本番で 4 件、1 ドル 150 円なら月 約 60 円以内の見込み（無料枠を前提にしない。**仮定。実測は未確認**）
 
 - 障害時の連絡先・エスカレーション（運用体制）: 利用者 → システムの管理者（受注者）→ 運用・保守の担当（受注者）。**連絡先は、リポジトリの外で管理する**（公開のため。決定。[ADR-0021](../10_design/adr/0021-nonfunctional-ops-doc-rules.md)）
 

@@ -12,7 +12,7 @@ import { MESSAGES } from '../i18n/messages.ts';
 import { Icon } from './icon.tsx';
 
 /** 表がカード表示にならない幅（`.card-table` の境界。viewpoints.css）。 */
-const WIDE_TABLE_QUERY = '(min-width: 901px)';
+export const WIDE_TABLE_QUERY = '(min-width: 901px)';
 
 /** 表を、列ヘッダーの並べ替え・データ行のスクロールで使う幅か（PC 画面）。 */
 export function useWideTable(): boolean {
