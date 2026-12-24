@@ -645,6 +645,7 @@ export interface Repositories {
   readonly federation: FederationRepository;
   readonly auditLogs: AuditLogRepository;
   readonly manualEntries: ManualEntryRepository;
+  readonly interventions: InterventionRepository;
   readonly users: UserRepository;
   readonly facilityAccess: FacilityAccessRepository;
   readonly equipmentDeletions: EquipmentDeletionRepository;
