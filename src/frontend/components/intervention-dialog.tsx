@@ -88,9 +88,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const [endedAt, setEndedAt] = useState(() =>
     intervention === undefined ? nowInput() : isoToJstDateTimeInput(intervention.endedAt),
   );
-  const [kind, setKind] = useState<string>(
-    intervention?.kind ?? (notification === undefined ? '' : 'UNPLANNED'),
-  );
+  const [kind, setKind] = useState<string>(intervention?.kind ?? '');
   const [workType, setWorkType] = useState<string>(intervention?.workType ?? '');
   const [workerCount, setWorkerCount] = useState(String(intervention?.workerCount ?? 1));
   const [waitMinutes, setWaitMinutes] = useState(
@@ -422,17 +420,21 @@ export function InterventionDeleteDialog(props: {
   const { api } = useAuth();
   const { equipmentNames } = useAppState();
   const [busy, setBusy] = useState(false);
+  // 再描画を待たずに、二重の実行（続けて押す）を防ぐため、ref でも持つ
+  const runningRef = useRef(false);
 
   async function confirm(): Promise<void> {
-    if (busy) {
+    if (runningRef.current) {
       return;
     }
+    runningRef.current = true;
     setBusy(true);
     try {
       props.onDeleted(await deleteIntervention(api, intervention.interventionId));
     } catch (caught) {
       props.onFailed(caught instanceof ApiError ? caught.message : MESSAGES.common.unexpectedError);
     } finally {
+      runningRef.current = false;
       setBusy(false);
     }
   }
