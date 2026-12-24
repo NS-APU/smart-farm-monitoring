@@ -641,7 +641,7 @@ Web Push の購読の宛先（PushEndpointSchema）の単体テスト。 宛先�
 - `src/shared/schemas/criteria.ts`（判断基準のスキーマと検証。`CriterionSchema`、`findThresholdOrderViolation`、`validateCriteriaInput`）
 - `src/shared/schemas/auth.ts`（パスワードの条件。`PASSWORD_MIN_LENGTH` = 8、`PasswordSchema`、`findPasswordPolicyViolation`）
 - `src/shared/schemas/equipment.ts`（設備のスキーマ `EquipmentSchema`）、`src/shared/schemas/common.ts`（識別子の変換 `toEquipmentId`・`toUserId`）、`src/shared/schemas/observation.ts`（`observationKey`）
-- `src/shared/errors.ts`（`AppError`・`isAppError`）、`src/shared/schemas/api.ts`（`PageQuerySchema`）
+- `src/shared/errors.ts`（`AppError`）、`src/shared/schemas/api.ts`（`PageQuerySchema`）
 
 ### 概要
 
@@ -748,7 +748,7 @@ UC-01（観点別の状態の確認。観点の定義）、UC-07（手動入力�
 
 | ID           | テスト名                                                      | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                          |
 | ------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-shared-049 | AppError は、コード・メッセージ・項目ごとのエラー・原因を持つ | `new AppError('VALIDATION_ERROR', '入力が不正です', {fields: [{name:'a', message:'b'}], cause})`。期待: Error のインスタンス。`isAppError` が true（`new Error('x')` では false）。`code` が `VALIDATION_ERROR`。`fields` が指定の配列。`cause` が渡した原因と同一。`new AppError('NOT_FOUND', 'なし').fields` が空配列（メッセージの値は確認していない） |
+| U-shared-049 | AppError は、コード・メッセージ・項目ごとのエラー・原因を持つ | `new AppError('VALIDATION_ERROR', '入力が不正です', {fields: [{name:'a', message:'b'}], cause})`。期待: Error のインスタンス。`code` が `VALIDATION_ERROR`。`fields` が指定の配列。`cause` が渡した原因と同一。`new AppError('NOT_FOUND', 'なし').fields` が空配列（メッセージの値は確認していない） |
 | U-shared-050 | ページ分割の既定は20件で、1〜100件に制限する                  | `PageQuerySchema.parse({}).limit` が 20。`{limit: '50'}` が 50（文字列を数値に変換）。`{limit: '0'}` は失敗、`{limit: '101'}` は失敗（境界の無効）。（境界の有効値 1・100 は確認していない）                                                                                                                                                              |
 
 ### 詳細を持たないテスト

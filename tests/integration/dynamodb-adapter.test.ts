@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@smart-farm/shared/errors';
 import { NotificationIdSchema, toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
+import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import { compareObservations } from '../../src/backend/infrastructure/common/observation-rules.ts';
 import type {
@@ -19,11 +20,17 @@ import {
   createTables,
   deleteTables,
 } from '../../src/backend/infrastructure/dynamodb/table-admin.ts';
-import { queryAll, type Database } from '../../src/backend/infrastructure/dynamodb/operations.ts';
+import {
+  getItem,
+  queryAll,
+  transactWrite,
+  type Database,
+} from '../../src/backend/infrastructure/dynamodb/operations.ts';
 import { encodeKeyCursor } from '../../src/backend/infrastructure/dynamodb/key-cursor.ts';
 import { createContainer } from '../../src/backend/runtime/container.ts';
 import { parseConfig } from '../../src/backend/runtime/config.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../support/builders.ts';
+import { TEST_NOW } from '../support/test-constants.ts';
 import {
   createDynamoTestDatabase,
   dropDynamoTestTables,
@@ -587,12 +594,12 @@ describe('通知（DynamoDB）', () => {
     await notifications.add(notification('n-2'));
     const id = NotificationIdSchema.parse('n-1');
 
-    expect(await notifications.markRead(id, USER, new Date())).toBe(true);
-    expect(await notifications.markRead(id, USER, new Date())).toBe(true);
+    expect(await notifications.markRead(id, USER, TEST_NOW)).toBe(true);
+    expect(await notifications.markRead(id, USER, TEST_NOW)).toBe(true);
 
     expect(await notifications.unreadCount(USER)).toBe(1);
-    expect(await notifications.markAllRead(USER, { readState: 'READ' }, new Date())).toBe(0);
-    expect(await notifications.markAllRead(OTHER_USER, {}, new Date())).toBe(2);
+    expect(await notifications.markAllRead(USER, { readState: 'READ' }, TEST_NOW)).toBe(0);
+    expect(await notifications.markAllRead(OTHER_USER, {}, TEST_NOW)).toBe(2);
     expect(await notifications.unreadCount(OTHER_USER)).toBe(0);
   });
 
@@ -624,7 +631,7 @@ describe('通知（DynamoDB）', () => {
         );
       }
 
-      const marked = await notifications.markAllRead(USER, {}, new Date());
+      const marked = await notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(marked).toBe(60);
       expect(await notifications.unreadCount(USER)).toBe(0);
@@ -644,7 +651,7 @@ describe('通知（DynamoDB）', () => {
       }
       const before = transactions();
 
-      await notifications.markAllRead(USER, {}, new Date());
+      await notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(transactions() - before).toBeLessThanOrEqual(6);
     });
@@ -655,20 +662,20 @@ describe('通知（DynamoDB）', () => {
       single.failNext(2);
       const id = NotificationIdSchema.parse('n-1');
 
-      expect(await single.notifications.markRead(id, USER, new Date())).toBe(true);
+      expect(await single.notifications.markRead(id, USER, TEST_NOW)).toBe(true);
       expect(await single.notifications.unreadCount(USER)).toBe(0);
 
       const bulk = await conflictingSetup();
       await bulk.notifications.add(notification('n-1'));
       await bulk.notifications.add(notification('n-2'));
       bulk.failNext(2);
-      expect(await bulk.notifications.markAllRead(USER, {}, new Date())).toBe(2);
+      expect(await bulk.notifications.markAllRead(USER, {}, TEST_NOW)).toBe(2);
       expect(await bulk.notifications.unreadCount(USER)).toBe(0);
 
       const stuck = await conflictingSetup();
       await stuck.notifications.add(notification('n-1'));
       stuck.failNext(1000);
-      await expect(stuck.notifications.markAllRead(USER, {}, new Date())).rejects.toMatchObject({
+      await expect(stuck.notifications.markAllRead(USER, {}, TEST_NOW)).rejects.toMatchObject({
         name: 'TransactionCanceledException',
       });
     });
@@ -705,8 +712,8 @@ describe('通知（DynamoDB）', () => {
       }
       const unread = await notifications.countUnread(USER, {});
       // 一括の対象を決めたあとで、別の操作が、1 件を既読にする（二重のタブなど）を、同じ流れで再現する
-      const first = notifications.markAllRead(USER, {}, new Date());
-      const second = notifications.markAllRead(USER, {}, new Date());
+      const first = notifications.markAllRead(USER, {}, TEST_NOW);
+      const second = notifications.markAllRead(USER, {}, TEST_NOW);
       const results = await Promise.all([first, second]);
 
       expect(unread).toBe(30);
@@ -1390,6 +1397,95 @@ describe('変更履歴・手動入力（DynamoDB）', () => {
     expect(
       (await manualEntries.list({ to: new Date('2026-10-09T02:00:00.000Z') }, { limit: 10 })).items,
     ).toEqual([]);
+  });
+});
+
+describe('手動入力の不可分な書き込み（DynamoDB。commitWrite）', () => {
+  const AT = '2026-10-09T01:00:00.000Z';
+  const entryOf = (entryId: string): ManualEntry => ({
+    entryId,
+    equipmentId: ROBOT_ID,
+    category: 'OPERABILITY',
+    observedAt: AT,
+    items: { operationMinutes: 5 },
+    enteredBy: USER,
+    createdAt: AT,
+    updatedAt: AT,
+    isDeleted: false,
+  });
+  const observationOf = (entryId: string, itemKey: string): Observation => ({
+    ...observation({ itemKey: 'operationMinutes', value: 5, observedAt: AT, source: 'MANUAL' }),
+    itemKey,
+    manualEntryId: entryId,
+  });
+  async function dbSetup() {
+    const database = createDynamoTestDatabase();
+    await database.ready;
+    const db: Database = { client: database.client, tables: database.tables };
+    return { db, repositories: createDynamoRepositories(db) };
+  }
+  const registryKeys = async (db: Database): Promise<string[]> => {
+    const item = await getItem(db, db.tables.main, { pk: 'OBSREG', sk: ROBOT_ID });
+    return item === undefined ? [] : [...(item.ik as Set<string>)];
+  };
+
+  it('トランザクションの上限（100 件）を超える書き込みは、RangeError で拒否し、一覧・最終の受信日時を進めない', async () => {
+    const { db, repositories } = await dbSetup();
+
+    await expect(
+      repositories.manualEntries.commitWrite({
+        entry: entryOf('e-1'),
+        observations: Array.from({ length: 101 }, (_unused, index) =>
+          observationOf('e-1', `item${String(index)}`),
+        ),
+        federationItems: [],
+      }),
+    ).rejects.toBeInstanceOf(RangeError);
+
+    expect(await registryKeys(db)).toEqual([]);
+    expect(await repositories.observations.latestReceivedAt([ROBOT_ID])).toBeNull();
+    expect(await repositories.manualEntries.get('e-1')).toBeUndefined();
+  });
+
+  it('一意キーが、ほかの入力と重なる書き込みは、拒否し、一覧・最終の受信日時を進めない', async () => {
+    const { db, repositories } = await dbSetup();
+    await repositories.manualEntries.commitWrite({
+      entry: entryOf('e-1'),
+      observations: [observationOf('e-1', 'operationMinutes')],
+      federationItems: [],
+    });
+
+    await expect(
+      repositories.manualEntries.commitWrite({
+        entry: entryOf('e-2'),
+        observations: [
+          observationOf('e-2', 'operationStepCount'),
+          observationOf('e-2', 'operationMinutes'),
+        ],
+        federationItems: [],
+      }),
+    ).rejects.toMatchObject({ name: 'ManualEntryKeyConflictError' });
+
+    expect(await registryKeys(db)).toEqual(['operationMinutes']);
+  });
+
+  it('同じ ClientRequestToken・同じ内容の再送は、二重に書かず成功する（応答だけが失われた再送）。別のトークンなら、条件の不成立になる', async () => {
+    const { db } = await dbSetup();
+    const put = [
+      {
+        Put: {
+          TableName: db.tables.main,
+          Item: { pk: 'TOKEN-TEST', sk: 'A', n: 1 },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        },
+      },
+    ];
+
+    await transactWrite(db, put, 'token-test-0001');
+    await transactWrite(db, put, 'token-test-0001');
+    await expect(transactWrite(db, put, 'token-test-0002')).rejects.toMatchObject({
+      name: 'TransactionCanceledException',
+    });
   });
 });
 

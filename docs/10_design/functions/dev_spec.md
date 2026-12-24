@@ -16,10 +16,10 @@
 
 | ポート | 役割 | ローカル・テスト | 本番 |
 |--------|------|----------------------------|------------------|
-| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。ADR-0026）。各呼び出しは、任意の `{ signal }`（`AbortSignal`）で中止できる（中止は `OperationTimeoutError`） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは、ない（ADR-0025） |
+| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。ADR-0026）。各呼び出しは、任意の `{ signal }`（`AbortSignal`）で中止できる（中止は `OperationTimeoutError`）。取得サイズの上限（`maxFileBytes`）は、ポートの引数ではなく、アダプタの構築時の設定で、超えたファイルは `TOO_LARGE`（取り込み側も、一覧のサイズで先に弾く） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは、ない（ADR-0025） |
 | `FormatProfile` / `FormatProfileRegistry` | ファイルの解釈（レイアウトと項目の対応づけ。版と状態） | `format-profiles/declarative-profile.ts`: 宣言的な設定（JSON）で、ロボット JSON・環境センサー CSV を読む | 確定仕様の FormatProfile を追加・差し替え（FR-1.12） |
 | `Repository`（15種） | 永続化。`Repositories` にまとめる | `local/local-repositories.ts`（組み立て）と `local/repositories/`（集約ごとの実装）: メモリ + JSON ファイル（3.4） | `dynamodb/dynamodb-repositories.ts`（組み立て）と、集約ごとの実装: DynamoDB（物理設計は [data-model.md](../data/data-model.md) 2章・[ADR-0007](../adr/0007-dynamodb-table-design.md)。対応は 4.3） |
-| `NotifierPort` | Web Push の配信（画面内の通知は、通知の保存そのもの） | `web-push/web-push-notifier.ts`: プッシュサービスへ実際に送る（`WEB_PUSH_DELIVERY=vapid`。送信は `library-sender.ts`〔`web-push` 3.6.7〕）。`local/dummy-web-push.ts`: 配信を記録（テスト通知は、別に記録する）。成功・失敗・購読無効を再現（既定。ローカル・テスト） | Web Push の配信サービス。メール等の追加 |
+| `NotifierPort` | Web Push の配信（画面内の通知は、通知の保存そのもの）。`signal` は受けない（`web-push` ライブラリが `AbortSignal` に対応しないため）。通信の中止は、ライブラリの時間切れ（8 秒。`WEB_PUSH_REQUEST_TIMEOUT_MS`）が行い、外側の時間（`withTimeout`。既定 30 秒）より短くする | `web-push/web-push-notifier.ts`: プッシュサービスへ実際に送る（`WEB_PUSH_DELIVERY=vapid`。送信は `library-sender.ts`〔`web-push` 3.6.7〕）。`local/dummy-web-push.ts`: 配信を記録（テスト通知は、別に記録する）。成功・失敗・購読無効を再現（既定。ローカル・テスト） | Web Push の配信サービス。メール等の追加 |
 | `FederationPort` | 農業情報基盤への送信（任意の `{ signal }` で中止できる） | `mock-federation.ts`: 受け取りを記録。成功・停止・遅延・拒否を再現 | `http/ngsi-ld-federation.ts`（NGSI-LD の upsert。`FEDERATION_MODE=ngsi-ld`。ADR-0024）。接続先が未設定のあいだは、保留 |
 | `AuthPort` | 認証（誰か）。ロールから権限への変換は、アプリケーション層の `AccessPolicy` | `local-auth.ts`: アプリ内のユーザーID・パスワード、セッション、試行回数の制限（3.6）。`cognito/cognito-identity.ts`: Amazon Cognito（ADR-0008。`AUTH_PROVIDER=cognito`） | Amazon Cognito |
 | `ClockPort` | 現在時刻と待機（`sleep`） | `clocks.ts`: システム時計、操作できる時計（固定・進行） | （同じ） |
@@ -66,7 +66,7 @@ flowchart LR
 - `infrastructure/local/local-store.ts`: コレクション（キー → 値の Map）を持ち、変更を一定時間（既定 300 ms）まとめて、JSON ファイルへ書く（一時ファイルに書いてから置き換える）。読み込み時に、**各値をスキーマで検証**する（壊れたデータを内部に渡さない）。`PERSISTENCE=memory` ではファイルを使わない
 - `infrastructure/local/local-repositories.ts`: 15種の Repository を組み立てる。集約ごとの実装は `infrastructure/local/repositories/`（観測値・通知・取り込みと連携・設備などのマスタ・評価・手動入力と変更履歴・ユーザーと購読）にあり、コレクションの上に実装する。観測値は、設備ごとの索引と、計測日時の順の索引（一意キーと計測日時。保存した新しい一意キーは、次の参照でまとめて加える。読み込みの直後に作る）を持ち、一覧の既定の並べ替え（計測日時）は、全件を並べ替えず、索引をたどって先頭のページだけを取り出す。一覧は、サーバー側で絞り込み・並べ替え・ページ分割する（カーソルは、位置を符号化した不透明な文字列。不正なカーソルは入力不正）
 - DynamoDB の実装（`infrastructure/dynamodb/`）は、**同じ `Repositories` の別実装**。AWS SDK（`@aws-sdk/client-dynamodb`・`@aws-sdk/lib-dynamodb`）は、このアダプタだけが使う。**契約テスト**（`tests/integration/repository-contract.test.ts`）を、メモリ・ファイル・DynamoDB（DynamoDB Local）の 3 つに適用している（手順は [commands.md](../../00_project/commands.md)）。DynamoDB 固有の振る舞いは、`tests/integration/dynamodb-adapter.test.ts`
-- 既知の差: 観測値の保存と連携キューへの追加は、本番ではトランザクション書き込みで同時に行う（ADR-0004）。ローカルは別々の呼び出し。DynamoDB のアダプタも、Repository ごとの呼び出しのため、別々（同時に書く対応は、取り込みの組み立てを AWS に合わせるときに行う）
+- 既知の差: 観測値の保存と連携キューへの追加は、本番ではトランザクション書き込みで同時に行う（ADR-0004）。取り込みでは、ローカルも DynamoDB のアダプタも、Repository ごとの呼び出しのため、別々（同時に書く対応は、取り込みの組み立てを AWS に合わせるときに行う）。**手動入力の保存・修正・削除は、入力・観測値・連携キューの項目を、`ManualEntryRepository.commitWrite` の 1 回の不可分な書き込みで行う**（DynamoDB は `TransactWriteItems`。ローカルは、確認の後の書き込みを、`await` を挟まない同期の処理で、1 つずつ行い、途中で失敗する経路がないため、巻き戻しは持たない）。DynamoDB の観測値の一覧（レジストリ）・最終の受信日時の更新は、条件つき・追加のため、トランザクションの外で先に行う。上限（100 件）の超過と、一意キーの重なり（書く前の確認）では、更新せずに拒否する。トランザクション自体の失敗（競合の再試行の枯渇など）の後は、更新だけが残りうるが、冪等で、単調に増えるだけで、許容する。書き込みごとに ClientRequestToken を付け、応答だけが失われた SDK の再試行でも、二重に書かない。観測値の一意キー（設備・項目・計測日時・手動入力）の重なりは、書き込みの条件（まだない・論理削除済み・同じ入力のもの）で防ぎ、同時の保存は、片方だけが成功する（もう片方は CONFLICT 409）。変更履歴・評価は、後段で、失敗しても保存の結果に影響しない
 
 ### 3.5 モックの外部サービス
 
@@ -449,10 +449,8 @@ sequenceDiagram
   MS->>REP: equipment.get 無い・削除済み・削除中は<br>NOT_FOUND 404<br>種別に入力できないカテゴリは VALIDATION_ERROR 400
   MS->>REP: observations.findByKey 項目ごと<br>計測日時の 2 つの表記で<br>同じ設備・項目・計測日時の MANUAL が<br>他の入力にあれば CONFLICT 409
   MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で<br>確認済みの指定がなければ<br>OLD_OBSERVED_AT_UNCONFIRMED 428
-  MS->>REP: manualEntries.save(entry)
-  MS->>REP: observations.saveMany 項目ごと<br>source MANUAL quality VALID
-  MS->>FS: enqueue OBSERVATION 対象<br>manual-entry と entryId
-  FS->>REP: federation.enqueue status<br>PENDING
+  MS->>FS: prepare OBSERVATION 対象<br>manual-entry と entryId<br>書かずに、積む項目を作る
+  MS->>REP: manualEntries.commitWrite<br>入力 と 観測値 項目ごと source MANUAL quality VALID<br>と 連携キューの項目 status PENDING を<br>1 回の不可分な書き込みで保存<br>一意キーが重なれば CONFLICT 409
   MS->>AU: record CREATE manual-entry after<br>に entry
   AU->>REP: auditLogs.add
   alt EVALUATION_ON_WRITE が sync
@@ -639,9 +637,8 @@ sequenceDiagram
   MS->>MS: assertValid と assertInScope<br>と findActiveEquipment<br>設備かカテゴリを変えたときだけ<br>カテゴリの適合を確認
   MS->>REP: observations.findByKey<br>assertNoConflict 自分の入力は除く CONFLICT 409
   MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で 修正前から変えたときだけ<br>確認済みの指定がなければ 428
-  MS->>REP: observations.saveMany<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存<br>同じキーは後者が残る
-  MS->>REP: manualEntries.save enteredBy と<br>createdAt は維持し updatedAt<br>を更新
-  MS->>FS: enqueue OBSERVATION<br>修正前の削除と修正後
+  MS->>FS: prepare OBSERVATION<br>修正前の削除と修正後
+  MS->>REP: manualEntries.commitWrite<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存 同じキーは後者が残る<br>入力は enteredBy と createdAt を維持し updatedAt を更新<br>連携キューの項目と 1 回の不可分な書き込み
   MS->>AU: record UPDATE before と after
   MS->>EV: evaluateAffected MANUAL_ENTRY<br>修正前と修正後の設備 deferred では evaluateCurrent<br>9.2 と同じ
   MS->>REP: relatedStatuses と judgeEntryUsage<br>並列
@@ -654,9 +651,8 @@ sequenceDiagram
   API->>MH: DELETE /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler と scopeOfRequest
   MH->>MS: delete(entryId, userId, scope)
   MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
-  MS->>REP: manualEntries.save isDeleted<br>true 論理削除
-  MS->>REP: observations.saveMany 観測値も<br>isDeleted true<br>評価の集計の対象から外れる
-  MS->>FS: enqueue OBSERVATION<br>削除済みの観測値として送る
+  MS->>FS: prepare OBSERVATION<br>削除済みの観測値として送る
+  MS->>REP: manualEntries.commitWrite<br>入力を isDeleted true 論理削除<br>観測値も isDeleted true<br>評価の集計の対象から外れる<br>連携キューの項目と 1 回の不可分な書き込み
   MS->>AU: record DELETE before
   MS->>EV: evaluateAffected MANUAL_ENTRY<br>deferred では evaluateCurrent
   MS->>REP: relatedStatuses

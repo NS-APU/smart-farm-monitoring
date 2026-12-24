@@ -315,6 +315,33 @@ export function createIngestionRepository(db: Database): IngestionRepository {
   };
 }
 
+/**
+ * 新しい連携項目を、キューに積むトランザクションの操作にする（項目の保存と、状態ごとの件数の増加。別の書き込みと、
+ * 同じトランザクションに入れるため）。同じ項目の ID がすでにあれば、条件が満たされず、トランザクションが取り消される。
+ */
+export function federationEnqueueOperations(
+  db: Database,
+  federationItems: readonly FederationItem[],
+): TransactItem[] {
+  const aggregate = mainAggregate(db, FederationItemSchema);
+  const added = new Map<FederationItem['status'], number>();
+  const operations = federationItems.map((item) => {
+    added.set(item.status, (added.get(item.status) ?? 0) + 1);
+    return aggregate.putOperation(
+      FEDERATION_ITEM,
+      item.federationItemId,
+      item,
+      itemAttributes(item),
+      { expression: 'attribute_not_exists(pk)' },
+    );
+  });
+  // 同じキーのアイテムは、1 つのトランザクションに 1 回しか入れられないため、状態ごとにまとめて増やす
+  for (const [status, count] of added) {
+    operations.push(counterAdd(db, federationCounter(status), count));
+  }
+  return operations;
+}
+
 export function createFederationRepository(db: Database): FederationRepository {
   const table = db.tables.main;
   const items = mainAggregate(db, FederationItemSchema);

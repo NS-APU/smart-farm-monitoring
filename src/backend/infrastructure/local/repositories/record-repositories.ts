@@ -3,23 +3,86 @@
 import { AuditLogEntrySchema } from '@smart-farm/shared/schemas/audit';
 import { compareIsoInstants } from '@smart-farm/shared/time';
 import { ManualEntrySchema } from '@smart-farm/shared/schemas/manual-entry';
-import type {
-  AuditLogRepository,
-  ManualEntryRepository,
+import {
+  ManualEntryKeyConflictError,
+  type AuditLogRepository,
+  type FederationRepository,
+  type ManualEntryRepository,
+  type ObservationRepository,
+  type ManualEntryWrite,
 } from '../../../application/ports/repositories.ts';
 import { compareManualEntries, matchesManualEntry } from '../../common/manual-entry-rules.ts';
 import type { LocalStore } from '../local-store.ts';
 import { paginated, saverOf } from './collection-helpers.ts';
 
-export function createManualEntryRepository(store: LocalStore): ManualEntryRepository {
+/** `commitWrite` が、いっしょに書く、観測値・連携キューの Repository。 */
+export interface ManualEntryWriteTargets {
+  readonly observations: ObservationRepository;
+  readonly federation: FederationRepository;
+}
+
+export function createManualEntryRepository(
+  store: LocalStore,
+  targets: () => ManualEntryWriteTargets,
+): ManualEntryRepository {
   const manualEntries = store.collection(
     'manualEntries',
     ManualEntrySchema,
     (item) => item.entryId,
   );
+
+  /** 論理削除でない観測値の一意キーが、ほかの入力の、論理削除でない観測値と重なるか（計測日時は、入力のままと、標準の形の両方で探す）。 */
+  async function conflictsWithOthers(write: ManualEntryWrite): Promise<boolean> {
+    const { observations } = targets();
+    for (const observation of write.observations.filter((item) => !item.isDeleted)) {
+      const forms = new Set([
+        observation.observedAt,
+        new Date(observation.observedAt).toISOString(),
+      ]);
+      for (const observedAt of forms) {
+        const found = await observations.findByKey(
+          observation.equipmentId,
+          observation.itemKey,
+          observedAt,
+          observation.source,
+        );
+        if (
+          found !== undefined &&
+          !found.isDeleted &&
+          found.manualEntryId !== write.entry.entryId
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // 確認と書き込みの間に、別の書き込みが入らないよう、書き込みは 1 つずつ行う（確認の後の書き込みは、待たずに、続けて行う）
+  let queue: Promise<void> = Promise.resolve();
+
+  async function commit(write: ManualEntryWrite): Promise<void> {
+    if (await conflictsWithOthers(write)) {
+      throw new ManualEntryKeyConflictError();
+    }
+    // ここから先は、待ちを挟まない（インメモリの書き込みは、呼び出しの時点で完了する）
+    const { observations, federation } = targets();
+    manualEntries.put(write.entry);
+    const pending = [
+      observations.saveMany(write.observations),
+      ...write.federationItems.map((item) => federation.enqueue(item)),
+    ];
+    await Promise.all(pending);
+  }
+
   return {
     get: (entryId) => Promise.resolve(manualEntries.get(entryId)),
     save: saverOf(manualEntries),
+    commitWrite(write) {
+      const result = queue.then(() => commit(write));
+      queue = result.catch(() => undefined);
+      return result;
+    },
     deleteByEquipment(equipmentId) {
       const removed = manualEntries
         .values()
