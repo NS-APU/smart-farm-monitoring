@@ -18,6 +18,11 @@ import {
   type AuditLogEntry,
 } from '@smart-farm/shared/schemas/audit';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import {
+  INTERVENTION_WORK_TYPES_BY_KIND,
+  type Intervention,
+  type InterventionKind,
+} from '@smart-farm/shared/schemas/intervention';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
@@ -57,6 +62,7 @@ export interface SeedSummary {
   readonly unreadNotifications: number;
   readonly auditLogs: number;
   readonly manualEntries: number;
+  readonly interventions: number;
   readonly ingestionLogs: number;
   readonly ingestedFileRecords: number;
   readonly federationItems: number;
@@ -265,13 +271,21 @@ async function seedManualEntries(
   return observations.length;
 }
 
+/** 介入記録を紐づけられる通知（設備が 1 つに決まる、状態の悪化の通知）。 */
+interface LinkableNotification {
+  readonly notificationId: Notification['notificationId'];
+  readonly equipmentId: EquipmentId;
+  readonly createdMs: number;
+}
+
 async function seedNotifications(
   container: Container,
   now: Date,
   scale: StressScale,
   targets: readonly EquipmentId[],
   random: () => number,
-): Promise<{ total: number; unread: number }> {
+): Promise<{ total: number; unread: number; linkable: readonly LinkableNotification[] }> {
+  const linkable: LinkableNotification[] = [];
   const readUser = toUserId(stressUserId(0));
   let unread = 0;
   for (let index = 0; index < scale.notifications; index += 1) {
@@ -296,6 +310,9 @@ async function seedNotifications(
       ],
     };
     await container.repositories.notifications.add(notification);
+    if (!isIngestion) {
+      linkable.push({ notificationId: notification.notificationId, equipmentId, createdMs });
+    }
     // 約3割を、1人目の利用者が既読にしている（残りは未読）
     if (random() < 0.3) {
       await container.repositories.notifications.markRead(
@@ -307,7 +324,55 @@ async function seedNotifications(
       unread += 1;
     }
   }
-  return { total: scale.notifications, unread };
+  return { total: scale.notifications, unread, linkable };
+}
+
+/**
+ * 介入記録（人の介入）。種別・作業内容・設備・作業人数・待ち時間の有無をばらつかせ、開始日時は、過去 1 年に分散する。
+ * 約 4 割は、通知（設備が 1 つに決まるもの）に紐づける（開始は、通知の作成の後。設備は通知と同じ）。
+ * 終了は、現在より前（保存時の検証〔未来の日時は不可〕を満たす）。
+ */
+async function seedInterventions(
+  container: Container,
+  now: Date,
+  scale: StressScale,
+  targets: readonly EquipmentId[],
+  linkable: readonly LinkableNotification[],
+  random: () => number,
+): Promise<void> {
+  const recordedBy = toUserId(stressUserId(0));
+  for (let index = 0; index < scale.interventions; index += 1) {
+    const kind: InterventionKind = random() < 0.6 ? 'UNPLANNED' : 'PLANNED';
+    const workType = pick(INTERVENTION_WORK_TYPES_BY_KIND[kind], random);
+    const linked = linkable.length > 0 && random() < 0.4 ? pick(linkable, random) : undefined;
+    const equipmentId = linked?.equipmentId ?? pick(targets, random);
+    const durationMinutes = 10 + Math.floor(random() * (linked === undefined ? 111 : 51));
+    const startedMs =
+      linked === undefined
+        ? randomPastMs(now, scale, random)
+        : linked.createdMs + (1 + Math.floor(random() * 30)) * MS_PER_MINUTE;
+    const endedMs = startedMs + durationMinutes * MS_PER_MINUTE;
+    // 待ち時間は、約 7 割に入力あり（残りは「不明」）。経過時間以下
+    const waitMinutes = random() < 0.7 ? Math.floor(random() * (durationMinutes + 1)) : undefined;
+    const number = String(index + 1);
+    const intervention: Intervention = {
+      interventionId: `seed-intervention-${number.padStart(5, '0')}`,
+      equipmentId,
+      startedAt: iso(startedMs),
+      endedAt: iso(endedMs),
+      kind,
+      workType,
+      workerCount: 1 + Math.floor(random() * random() * 4),
+      ...(waitMinutes === undefined ? {} : { waitMinutes }),
+      ...(linked === undefined ? {} : { notificationId: linked.notificationId }),
+      ...(index % 4 === 0 ? { note: `負荷試験の合成データ ${number}` } : {}),
+      recordedBy,
+      createdAt: iso(endedMs),
+      updatedAt: iso(endedMs),
+      isDeleted: false,
+    };
+    await container.repositories.interventions.save(intervention);
+  }
 }
 
 async function seedAuditLogs(
@@ -470,6 +535,7 @@ export async function seedStressData(
   const allTargets = [...equipment.houses, ...equipment.robots, ...equipment.sensors];
   const manualObservations = await seedManualEntries(container, now, scale, allTargets, random);
   const notifications = await seedNotifications(container, now, scale, allTargets, random);
+  await seedInterventions(container, now, scale, allTargets, notifications.linkable, random);
   await seedAuditLogs(container, now, scale, random);
   await seedIngestion(container, now, scale, random);
   await seedFederation(container, now, scale, random);
@@ -492,6 +558,7 @@ export async function seedStressData(
     unreadNotifications: notifications.unread,
     auditLogs: scale.auditLogs,
     manualEntries: scale.manualEntries,
+    interventions: scale.interventions,
     ingestionLogs: scale.ingestionLogs,
     ingestedFileRecords: scale.ingestedFileRecords,
     federationItems: scale.federationItems,
