@@ -21,6 +21,10 @@ import {
   LOG_LEVELS,
   STDOUT_SINK,
 } from '../infrastructure/logging/json-logger.ts';
+import {
+  createAwsClientConfig,
+  FILE_SERVER_AWS_CLIENT_TIMEOUTS,
+} from '../infrastructure/aws-client-config.ts';
 import { createS3HostedFileStore } from '../infrastructure/s3/s3-hosted-file-store.ts';
 import { createSsmSecretPort } from '../infrastructure/ssm/ssm-secret.ts';
 
@@ -110,9 +114,12 @@ export function createHostedFileServerLambda(
     const logger = createJsonLogger({ sink: STDOUT_SINK, minimumLevel: config.logLevel });
     return createHostedFileServerLambdaHandler(
       createHostedFileServer({
-        store: createS3HostedFileStore({ client: new S3Client({}), bucket: config.bucket }),
+        store: createS3HostedFileStore({
+          client: new S3Client(createAwsClientConfig(FILE_SERVER_AWS_CLIENT_TIMEOUTS)),
+          bucket: config.bucket,
+        }),
         secrets: createSsmSecretPort({
-          client: new SSMClient({}),
+          client: new SSMClient(createAwsClientConfig(FILE_SERVER_AWS_CLIENT_TIMEOUTS)),
           pathPrefix: config.credentialPathPrefix,
           logger,
         }),

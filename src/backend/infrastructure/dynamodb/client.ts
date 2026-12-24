@@ -27,6 +27,8 @@ export function createDocumentClient(options: DocumentClientOptions = {}): Dynam
     requestHandler: {
       connectionTimeout: DYNAMODB_CONNECTION_TIMEOUT_MS,
       requestTimeout: DYNAMODB_REQUEST_TIMEOUT_MS,
+      // 指定しないと、リクエストタイムアウトを超えても、警告を出すだけで待ち続ける（SDK の仕様）
+      throwOnRequestTimeout: true,
     },
     maxAttempts: DYNAMODB_MAX_ATTEMPTS,
     ...(options.region === undefined ? {} : { region: options.region }),
