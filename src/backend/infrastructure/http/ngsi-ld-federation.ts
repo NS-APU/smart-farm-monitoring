@@ -22,10 +22,10 @@ import {
   type NgsiLdEntity,
   type NgsiLdFragment,
 } from '../../domain/ngsi-ld-mapping.ts';
-import type { FederationConnection } from '../../application/federation/federation-connection-store.ts';
 import {
   FederationRejectedError,
   FederationUnavailableError,
+  type FederationConnection,
   type FederationItemFailure,
   type FederationPort,
 } from '../../application/ports/federation-port.ts';

@@ -38,7 +38,7 @@ import {
 } from '../infrastructure/common/auth-policy.ts';
 import { LOG_LEVELS, type LogLevel } from '../infrastructure/logging/json-logger.ts';
 import { namedErrorClass } from '../application/named-error.ts';
-import { ORIGIN_SECRET_PATTERN } from '../presentation/origin-guard.ts';
+import { ORIGIN_SECRET_PATTERN } from '../application/origin-secret.ts';
 
 export const APP_MODES = ['local', 'test', 'production'] as const;
 

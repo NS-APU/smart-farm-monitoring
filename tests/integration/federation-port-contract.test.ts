@@ -10,10 +10,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OperationTimeoutError } from '../../src/backend/application/with-timeout.ts';
-import type { FederationConnection } from '../../src/backend/application/federation/federation-connection-store.ts';
 import {
   FederationRejectedError,
   FederationUnavailableError,
+  type FederationConnection,
   type FederationPort,
 } from '../../src/backend/application/ports/federation-port.ts';
 import { createSystemClock } from '../../src/backend/infrastructure/local/clocks.ts';

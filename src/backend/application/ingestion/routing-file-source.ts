@@ -20,6 +20,7 @@ import {
   type FileSourceCallOptions,
   type FileSourcePort,
   type FileSourceRunScope,
+  type HttpFileStat,
 } from '../ports/file-source-port.ts';
 import type { EquipmentRepository } from '../ports/repositories.ts';
 import type { SecretPort } from '../ports/secret-port.ts';
@@ -38,12 +39,6 @@ export interface HttpFileRequest {
   readonly headers: Readonly<Record<string, string>>;
   /** 中止の信号。中止されたら、実装は、進行中の要求を破棄し、`OperationTimeoutError` で失敗する（任意）。 */
   readonly signal?: AbortSignal | undefined;
-}
-
-/** HTTP のファイルのメタデータ。サーバーが示さない項目は、undefined。 */
-export interface HttpFileStat {
-  readonly sizeBytes?: number;
-  readonly modifiedAt?: Date;
 }
 
 /** HTTP のファイルへのアクセス（インフラの実装を、差し込む）。失敗は、FileSourceFailure。 */

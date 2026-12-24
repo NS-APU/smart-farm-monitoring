@@ -20,9 +20,6 @@ import type { AppEnv } from './api-deps.ts';
 /** CloudFront が、オリジンに付ける秘密のヘッダーの名前（小文字。インフラ・テストと同じ値を使う）。 */
 export const ORIGIN_SECRET_HEADER = 'x-sfm-origin-secret';
 
-/** 秘密の値の形式（英数字 32〜128 文字。IaC の自動生成は、英数字 64 文字）。設定・Secrets Manager から読んだ値の検証に使う。 */
-export const ORIGIN_SECRET_PATTERN = /^[A-Za-z0-9]{32,128}$/;
-
 /** 値を、同じ長さ（SHA-256）にして、定数時間で比べる（長さの違いからも、推測されないようにする）。 */
 function matches(expected: string, actual: string | undefined): boolean {
   const digest = (value: string): Buffer => createHash('sha256').update(value).digest();

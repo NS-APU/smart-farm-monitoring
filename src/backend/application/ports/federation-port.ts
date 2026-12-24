@@ -4,8 +4,17 @@
  * 農業情報基盤の停止は、アプリケーションの異常とみなさず、他の機能に影響させない（NFR-2.1）。
  */
 
+import type {
+  FederationEndpoint,
+  FederationSettings,
+} from '@smart-farm/shared/schemas/federation-connection';
 import type { FederationItem } from '@smart-farm/shared/schemas/ingestion';
 import { namedErrorClass } from '../named-error.ts';
+
+/** 連携に使う接続（接続先と設定がそろったもの）。 */
+export interface FederationConnection extends FederationSettings {
+  readonly endpoint: FederationEndpoint;
+}
 
 /** 連携先が停止している・応答がない（保留の対象）。 */
 export class FederationUnavailableError extends namedErrorClass('FederationUnavailableError') {}
