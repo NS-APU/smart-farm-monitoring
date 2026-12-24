@@ -10,7 +10,10 @@ import {
   validateIntervention,
   type InterventionInput,
 } from '@smart-farm/shared/schemas/intervention';
-import { MAX_NOTE_LENGTH } from '@smart-farm/shared/constants/limits';
+import {
+  MAX_INTERVENTION_WORKER_COUNT,
+  MAX_NOTE_LENGTH,
+} from '@smart-farm/shared/constants/limits';
 
 const NOW = new Date('2026-10-09T03:00:00.000Z');
 
@@ -48,6 +51,19 @@ describe('介入記録のスキーマ', () => {
     for (const workerCount of [0, -1, 1.5]) {
       expect(InterventionInputSchema.safeParse(rawInput({ workerCount })).success).toBe(false);
     }
+  });
+
+  it('作業人数は、上限（100）まで。上限を超える値は拒否する', () => {
+    expect(
+      InterventionInputSchema.safeParse(rawInput({ workerCount: MAX_INTERVENTION_WORKER_COUNT }))
+        .success,
+    ).toBe(true);
+    expect(
+      InterventionInputSchema.safeParse(
+        rawInput({ workerCount: MAX_INTERVENTION_WORKER_COUNT + 1 }),
+      ).success,
+    ).toBe(false);
+    expect(MAX_INTERVENTION_WORKER_COUNT).toBe(100);
   });
 
   it('待ち時間は 0 以上。0 は、未入力（不明）と区別して受け付け、負の値は拒否する', () => {
