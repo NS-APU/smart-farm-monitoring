@@ -77,7 +77,7 @@
 | | [security.md](../20_development/security.md) | セキュリティ・機密情報（方針） |
 | [30_quality](../30_quality/) | [test-policy.md](../30_quality/test-policy.md) | テスト方針 |
 | | [test-spec/README.md](../30_quality/test-spec/README.md) | テスト仕様書集の目次（種類・構成・読み方） |
-| | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 25 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
+| | [test-spec/e2e/](../30_quality/test-spec/e2e/)（`UC-01-view-dashboard.md` ほか UC ごとに 26 ファイル） | E2E テストの仕様（UC ごと。対応するテストファイル・テストの概要・テスト詳細・詳細を持たないテストの一覧） |
 | | [test-spec/e2e/scenarios.md](../30_quality/test-spec/e2e/scenarios.md) | E2E のシナリオテストの仕様（複数の UC・利用者をまたぐシナリオと、画面の部品ごとのシナリオ） |
 | | [test-spec/unit-integration/](../30_quality/test-spec/unit-integration/README.md)（層ごとに 8 ファイル） | 単体・結合テストの仕様（層ごと。対象のコード・概要・関連する UC・テスト詳細・詳細を持たないテストの一覧。README は構成と読み方） |
 | | [test-spec/stress.md](../30_quality/test-spec/stress.md) | 負荷テストの仕様（目的・共通の仕様・許容時間と根拠・データ規模・テスト・制約・実行方法） |

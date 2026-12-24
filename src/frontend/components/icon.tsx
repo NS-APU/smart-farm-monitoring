@@ -117,6 +117,14 @@ const GLYPHS = {
       <circle cx="4" cy="17.5" r="1" fill="currentColor" />
     </>
   ),
+  // 人の介入（作業する人と、はたらきかけを表す、人の上半身と矢印）
+  'nav-interventions': (
+    <>
+      <circle cx="9" cy="7.5" r="3" />
+      <path d="M3.5 20v-2a5.5 5.5 0 0 1 11 0v2" />
+      <path d="M16.5 11.5h4m0 0-1.6-1.6m1.6 1.6-1.6 1.6" />
+    </>
+  ),
   // 歯車（8 つの歯。テーマの「ライト」の太陽と区別できる形）
   'nav-settings': (
     <>

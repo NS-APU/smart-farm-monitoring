@@ -23,6 +23,7 @@ const SCREENS: readonly { name: string; path: string; heading: string }[] = [
   { name: 'data-entry', path: '/data-entry', heading: 'データ入力' },
   { name: 'notifications', path: '/notifications', heading: '通知' },
   { name: 'observations', path: '/observations', heading: '計測データ' },
+  { name: 'interventions', path: '/interventions', heading: '人の介入' },
   { name: 'equipment', path: '/settings/equipment', heading: 'ハウス・設備' },
   { name: 'ingestion', path: '/settings/ingestion', heading: '取り込み状況' },
   { name: 'ingestion-logs', path: '/settings/ingestion/logs', heading: '取り込みのログ' },

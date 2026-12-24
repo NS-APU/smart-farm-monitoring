@@ -30,6 +30,7 @@ const SCREEN_PATHS: readonly string[] = [
   '/data-entry',
   '/data-entry/list',
   '/observations',
+  '/interventions',
   '/settings/equipment',
   '/settings/ingestion',
   '/settings/ingestion/logs',
