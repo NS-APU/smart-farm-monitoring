@@ -74,8 +74,8 @@ import { useStatusNames } from '../hooks/use-status-names.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
-const PAGE_SIZE = 20;
 const TEXT = MESSAGES.observations;
 const SORT_LABELS = {
   observedAt: TEXT.sortObservedAt,
@@ -254,7 +254,7 @@ export function ObservationsPage(): ReactNode {
       // 手動入力の行の「評価に使われるか」（SC-09-4）を付けて読む
       includeUsage: 'true' as const,
       direction,
-      limit: PAGE_SIZE,
+      limit: PAGE_SIZES.list,
       ...omitUndefined({ cursor }),
     };
     if (measurementMode) {
@@ -470,7 +470,7 @@ export function ObservationsPage(): ReactNode {
         <PagedFooter
           paging={paging}
           nextCursor={data.nextCursor}
-          pageSize={PAGE_SIZE}
+          pageSize={PAGE_SIZES.list}
           itemCount={data.items.length}
         />
       </>

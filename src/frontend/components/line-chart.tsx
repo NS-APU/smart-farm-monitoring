@@ -203,7 +203,7 @@ export function LineChart(props: LineChartProps): ReactNode {
         className="line-chart"
         viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
         role="group"
-        aria-label={`${props.title}の推移（${String(values.length)}区間にデータあり）`}
+        aria-label={MESSAGES.viewpoint.lineChartLabel(props.title, values.length)}
       >
         {bands
           .filter((band) => band.to > domain.min && band.from < domain.max)

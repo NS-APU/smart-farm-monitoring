@@ -177,7 +177,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
           }}
         />
       )}
-      <div aria-label={`${sourceName(source.sourceId)}の操作`} role="group">
+      <div aria-label={TEXT.sourceOperationsLabel(sourceName(source.sourceId))} role="group">
         <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
           {TEXT.intervalMoved}
         </p>

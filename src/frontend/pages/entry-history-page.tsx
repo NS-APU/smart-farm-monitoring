@@ -44,8 +44,8 @@ import {
   useQueryParams,
 } from '../hooks/use-query-params.ts';
 import { MESSAGES } from '../i18n/messages.ts';
+import { PAGE_SIZES } from '../config.ts';
 
-const PAGE_SIZE = 20;
 const TEXT = MESSAGES.history;
 /** 条件のクリアで、初期値に戻す条件（URL のクエリ）。 */
 const CONDITION_NAMES = ['operation', 'targetType', 'targetId', 'actor', 'from', 'to', 'direction'];
@@ -115,7 +115,7 @@ export function EntryHistoryPage(): ReactNode {
       ...(fromIso === null ? {} : { from: fromIso }),
       ...(toIso === null ? {} : { to: toIso }),
       direction,
-      limit: PAGE_SIZE,
+      limit: PAGE_SIZES.list,
       ...omitUndefined({ cursor }),
     });
   }, [api, operation, targetType, targetId, hasTarget, actor, fromIso, toIso, direction, cursor]);
@@ -239,7 +239,7 @@ export function EntryHistoryPage(): ReactNode {
         <PagedFooter
           paging={paging}
           nextCursor={data.nextCursor}
-          pageSize={PAGE_SIZE}
+          pageSize={PAGE_SIZES.list}
           itemCount={data.items.length}
         />
       </>
