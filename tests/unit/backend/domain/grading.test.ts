@@ -133,4 +133,15 @@ describe('数値の補助関数', () => {
     expect(roundTo(3.96, 1)).toBe(4);
     expect(roundTo(3.94, 1)).toBe(3.9);
   });
+
+  // 満足度は、小数第 1 位に丸めてから判定する。ちょうど境界（x.x5）の値と、そのすぐ下の値
+  it.each([
+    { value: 3.95, expected: 4 },
+    { value: 2.95, expected: 3 },
+    { value: 3.949999, expected: 3.9 },
+    // 浮動小数点で 3.9499999999999997 になる平均（4 が 8 件、3.55 が 1 件）
+    { value: (4 * 8 + 3.55) / 9, expected: 4 },
+  ])('満足度の丸め: roundTo($value, 1) は $expected（境界の値）', ({ value, expected }) => {
+    expect(roundTo(value, 1)).toBe(expected);
+  });
 });
