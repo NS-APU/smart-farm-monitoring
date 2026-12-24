@@ -10,8 +10,8 @@ import { IsoDateTimeSchema, tolerantEnum } from './common.ts';
 
 export const FederationItemSchema = z.object({
   federationItemId: z.string(),
-  /** 観測値・評価結果・設備（名前・ID。ADR-0024）。以前の項目に、設備はない。 */
-  targetType: z.enum(['OBSERVATION', 'EVALUATION', 'EQUIPMENT']),
+  /** 観測値・評価結果・設備（名前・ID）・介入記録（ADR-0024）。以前の項目に、設備・介入記録はない。 */
+  targetType: z.enum(['OBSERVATION', 'EVALUATION', 'EQUIPMENT', 'INTERVENTION']),
   targetRef: z.string(),
   /** 送るデータのスナップショット（連携キュー。ADR-0004）。 */
   payload: z.record(z.string(), z.unknown()),
