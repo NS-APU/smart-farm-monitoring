@@ -16,6 +16,7 @@ import {
   createStatusCodeRepository,
   createUnregisteredStatusCodeRepository,
 } from './master-data-repositories.ts';
+import { createInterventionRepository } from './intervention-repository.ts';
 import { createNotificationRepository } from './notification-repository.ts';
 import { createObservationRepository } from './observation-repository.ts';
 import type { Database } from './operations.ts';
@@ -58,6 +59,7 @@ export function createDynamoRepositories(options: DynamoRepositoriesOptions): Re
     equipmentDeletions: createEquipmentDeletionRepository(db),
     auditLogs: createAuditLogRepository(db),
     manualEntries: createManualEntryRepository(db),
+    interventions: createInterventionRepository(db),
     users: createUserRepository(db),
     facilityAccess: createFacilityAccessRepository(db),
     pushSubscriptions: createPushSubscriptionRepository(db),

@@ -25,6 +25,7 @@ import { createNotificationRepository } from './repositories/notification-reposi
 import { createObservationRepository } from './repositories/observation-repository.ts';
 import {
   createAuditLogRepository,
+  createInterventionRepository,
   createManualEntryRepository,
 } from './repositories/record-repositories.ts';
 import {
@@ -70,6 +71,7 @@ export function createLocalRepositories(options: LocalRepositoriesOptions = {}):
     federation: createFederationRepository(store, options.clock),
     auditLogs: createAuditLogRepository(store),
     manualEntries: createManualEntryRepository(store, () => repositories),
+    interventions: createInterventionRepository(store),
     users: createUserRepository(store),
     facilityAccess: createFacilityAccessRepository(store),
     equipmentDeletions: createEquipmentDeletionRepository(store),

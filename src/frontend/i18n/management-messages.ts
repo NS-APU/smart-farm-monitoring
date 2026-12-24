@@ -258,6 +258,7 @@ export const MANAGEMENT_MESSAGES = {
       user: 'ユーザー',
       'facility-access': '閲覧の割り当て',
       'ingestion-settings': '取り込み設定',
+      intervention: '人の介入',
     },
     empty: '該当する履歴はありません。',
     showDetail: '内容を表示',
