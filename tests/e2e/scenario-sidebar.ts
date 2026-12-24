@@ -280,14 +280,22 @@ for (const viewport of [
         const drawer = page.locator('#app-sidebar');
         await expect(drawer).toBeVisible();
         await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-        await page.waitForTimeout(400); // 開く動き（0.2 秒）の終わりを待つ
-        const box = await drawer.boundingBox();
-        expect(box?.y ?? -1, '引き出しの上端').toBeCloseTo(0, 0);
-        expect((box?.y ?? 0) + (box?.height ?? 0), '引き出しの下端が、画面の下端').toBeCloseTo(
-          viewport.height,
-          0,
-        );
-        expect(box?.x ?? -1, '引き出しの左端').toBeCloseTo(0, 0);
+        // 開く動き（0.2 秒）の終わりまで、位置が期待値になるのを待つ
+        await expect
+          .poll(async () => (await drawer.boundingBox())?.y ?? -1, { message: '引き出しの上端' })
+          .toBeCloseTo(0, 0);
+        await expect
+          .poll(
+            async () => {
+              const box = await drawer.boundingBox();
+              return (box?.y ?? 0) + (box?.height ?? 0);
+            },
+            { message: '引き出しの下端が、画面の下端' },
+          )
+          .toBeCloseTo(viewport.height, 0);
+        await expect
+          .poll(async () => (await drawer.boundingBox())?.x ?? -1, { message: '引き出しの左端' })
+          .toBeCloseTo(0, 0);
         await shot(
           page,
           testInfo,

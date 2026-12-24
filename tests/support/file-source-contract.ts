@@ -2,7 +2,7 @@
  * FileSourcePort の契約テスト（ファイルサーバーのアダプタ（HTTP）に適用する。V-128）。
  * アダプタごとに、ファイルの用意・停止の再現を行う `ContractSubject` を渡す。
  * 契約: 一覧は更新日時の古い順（同時刻は名前の順）／ファイルの内容は UTF-8 のテキスト／大きさ（バイト）を返す／
- * 存在しないファイル・不正な識別子・停止中は FileSourceUnavailableError。接続テストは、設備ごと（`testEquipment`。ADR-0026）。
+ * 取得サイズの上限（アダプタの構築時の設定）を超える内容は TOO_LARGE／存在しないファイル・不正な識別子・停止中は FileSourceUnavailableError。接続テストは、設備ごと（`testEquipment`。ADR-0026）。
  * 応答しない接続先への呼び出し（接続テスト・一覧・読み取り）は、中止の信号（`signal`）で中止でき、OperationTimeoutError で失敗する
  * （進行中の通信は破棄され、接続が残らない）。すでに中止された信号では、接続先に要求しない。
  * アダプタによって、ファイルの識別子の形が違う（HTTP はファイルパス）ため、`fileIdOf` で、名前から識別子を求める。
@@ -11,6 +11,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+  FileSourceFailure,
   FileSourceUnavailableError,
   type FileSourcePort,
 } from '../../src/backend/application/ports/file-source-port.ts';
@@ -32,6 +33,8 @@ export interface ContractSubject {
   readonly requestCount: () => number;
   /** 名前のファイルを持つ設備の ID（設備ごとの接続テストの対象）。 */
   readonly equipmentIdOf: (name: string) => string;
+  /** アダプタに設定した、取得サイズの上限（バイト）。超える内容は、TOO_LARGE で失敗する。 */
+  readonly maxFileBytes: number;
 }
 
 /** `fileIdOf` を省略したときの既定（名前そのものが識別子）。 */
@@ -97,6 +100,30 @@ export function describeFileSourceContract(name: string, create: () => ContractS
       putFile('robot', 'a.json', '{}', OLD);
 
       await expect(source.testEquipment(equipmentIdOf('a.json'))).resolves.toBeUndefined();
+    });
+
+    describe('取得サイズの上限', () => {
+      it('上限を超える内容は、一覧にはその大きさで出て、読み取りは、FileSourceFailure（TOO_LARGE）で失敗する', async () => {
+        const { source, putFile, fileIdOf = nameAsFileId, maxFileBytes } = create();
+        putFile('robot', 'big.json', 'a'.repeat(maxFileBytes + 1), OLD);
+
+        const files = await source.listFiles('robot');
+
+        expect(files.map((file) => file.sizeBytes)).toEqual([maxFileBytes + 1]);
+        const failure = await source
+          .readFile('robot', fileIdOf('big.json'))
+          .catch((e: unknown) => e);
+        expect(failure).toBeInstanceOf(FileSourceFailure);
+        expect(failure).toMatchObject({ reason: 'TOO_LARGE' });
+      });
+
+      it('ちょうど上限の内容は、読み取れる', async () => {
+        const { source, putFile, fileIdOf = nameAsFileId, maxFileBytes } = create();
+        const content = 'a'.repeat(maxFileBytes);
+        putFile('robot', 'limit.json', content, OLD);
+
+        expect(await source.readFile('robot', fileIdOf('limit.json'))).toBe(content);
+      });
     });
 
     describe('中止の信号', () => {

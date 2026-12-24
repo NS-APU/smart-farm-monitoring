@@ -108,7 +108,10 @@ export type FederationStatus = (typeof FEDERATION_STATUSES)[number];
 export const FEDERATION_RESULTS = ['SENT', 'FAILED', 'HELD', 'EXPIRED'] as const;
 export type FederationResult = (typeof FEDERATION_RESULTS)[number];
 
-/** 取り込み元ごとの取得間隔の候補（分）。FR-1.5。設備ごとの取得間隔（下）に置き換える途中。 */
+/**
+ * 全体の既定の取得間隔（環境変数 DEFAULT_INGESTION_INTERVAL_MINUTES）の候補（分）。FR-1.5。評価の網羅の枠・デモの配信の間隔に使う。
+ * 設備ごとの取得間隔の候補は、下の EQUIPMENT_INTERVAL_MINUTES_OPTIONS（ADR-0016 の D-11）。
+ */
 export const INGESTION_INTERVAL_MINUTES_OPTIONS = [5, 15, 30, 60, 360, 1440] as const;
 export type IngestionIntervalMinutes = (typeof INGESTION_INTERVAL_MINUTES_OPTIONS)[number];
 

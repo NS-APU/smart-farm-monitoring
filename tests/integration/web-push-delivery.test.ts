@@ -153,6 +153,52 @@ describe('Web Push の実配信（WEB_PUSH_DELIVERY=vapid）', () => {
     expect(stored?.webPushDeliveries?.[0]?.nextAttemptAt).toBeDefined();
   });
 
+  it('プッシュサービスが 413 を返したら、再送せずに、その購読の配信を断念する（購読は無効にしない・次の試行を持たない）', async () => {
+    const { context, requests } = await setup({ statusCode: 413 });
+    const subscriptionId = await subscribe(context);
+    const created = await createNotification(context);
+
+    const first = await context.container.notificationService.deliverPending();
+    const second = await context.container.notificationService.deliverPending();
+
+    // 断念は、配信の失敗として数える（購読が無効になった 410 の GONE は、数えない）
+    expect(first).toMatchObject({ delivered: 0, failed: 1 });
+    expect(requests).toHaveLength(1);
+    expect(second).toMatchObject({ notificationsProcessed: 0 });
+    const stored = await context.container.repositories.notifications.get(
+      created?.notificationId as never,
+    );
+    expect(stored?.webPushDeliveries?.[0]).toMatchObject({
+      result: 'ABANDONED',
+      attempts: 1,
+      errorMessage: expect.stringContaining('HTTP 413'),
+    });
+    expect(stored?.webPushDeliveries?.[0]?.nextAttemptAt).toBeUndefined();
+    const active = await context.container.repositories.pushSubscriptions.listActive();
+    expect(active.map((item) => item.subscriptionId)).toContain(subscriptionId);
+  });
+
+  it('413 で断念した購読があっても、ほかの購読の配信は続く', async () => {
+    const send: WebPushSender = (request) =>
+      Promise.resolve({ statusCode: request.endpoint === ENDPOINT ? 413 : 201 });
+    const context = await createTestContext({ env: VAPID_ENV, webPushSender: send });
+    await context.container.secrets.set(VAPID_PRIVATE_KEY_REFERENCE, DUMMY_PRIVATE_KEY);
+    await subscribe(context);
+    await subscribe(context, 'https://push.example.test/send/second-endpoint-token');
+    const created = await createNotification(context);
+
+    const summary = await context.container.notificationService.deliverPending();
+
+    expect(summary).toMatchObject({ delivered: 1 });
+    const stored = await context.container.repositories.notifications.get(
+      created?.notificationId as never,
+    );
+    expect(stored?.webPushDeliveries?.map((item) => item.result).toSorted()).toEqual([
+      'ABANDONED',
+      'SUCCESS',
+    ]);
+  });
+
   it('秘密鍵が未設定なら、送らずに、失敗として記録する（設定後の再送で届く）。記録に、設定の場所を示す', async () => {
     const { context, requests } = await setup({ withPrivateKey: false });
     await subscribe(context);

@@ -21,6 +21,7 @@ import {
   equipmentSet,
   secondHouseSet,
 } from '../support/builders.ts';
+import { TEST_NOW } from '../support/test-constants.ts';
 import {
   createDynamoTestDatabase,
   dropDynamoTestTables,
@@ -100,11 +101,7 @@ async function seedLegacy(env: Record<string, string>) {
     await repositories.notifications.add(
       legacy('n-5', { equipmentId: toEquipmentId('GONE-ROBOT'), dedupKey: 'gone' }),
     );
-    await repositories.notifications.markRead(
-      NotificationIdSchema.parse('n-1'),
-      USER_1,
-      new Date(),
-    );
+    await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER_1, TEST_NOW);
   } finally {
     container.close();
   }
@@ -210,7 +207,7 @@ describe('既存の通知の移行（facilityId の補完と、ハウスごと�
       await container.repositories.notifications.markRead(
         NotificationIdSchema.parse('n-2'),
         USER_2,
-        new Date(),
+        TEST_NOW,
       );
       expect(await container.repositories.notifications.unreadCount(USER_2, [FACILITY_2_ID])).toBe(
         0,

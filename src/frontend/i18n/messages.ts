@@ -28,6 +28,16 @@ export const MESSAGES = {
     renderFailed: '画面を表示できませんでした。ダッシュボードへ戻って、やり直してください。',
     updated: '新しい版に更新されました。画面を再読み込みしてください。',
     backToDashboard: 'ダッシュボードへ戻る',
+    /** 経過時間の表示（format.ts の formatElapsed）。 */
+    elapsedUnderMinute: '1 分未満',
+    elapsedDaysHours: (days: number, hours: number) => `${String(days)} 日 ${String(hours)} 時間`,
+    elapsedDays: (days: number) => `${String(days)} 日`,
+    elapsedHoursMinutes: (hours: number, minutes: number) =>
+      `${String(hours)} 時間 ${String(minutes)} 分`,
+    elapsedHours: (hours: number) => `${String(hours)} 時間`,
+    elapsedMinutes: (minutes: number) => `${String(minutes)} 分`,
+    /** ファイルの大きさ（1024 バイト未満）の表示（format.ts の formatFileSize）。 */
+    fileSizeBytes: (bytes: number) => `${String(bytes)} バイト`,
   },
   login: {
     title: 'ログイン',
@@ -93,6 +103,7 @@ export const MESSAGES = {
     equipment: '対象の設備',
     unreadNotifications: '未読の通知',
     unreadUnknown: '取得できません',
+    unreadCount: (count: number) => `${String(count)}件`,
     unreadUnknownBadge: '—',
     lastReceived: '最終のデータ取得',
     notReceived: '未取得',
@@ -338,6 +349,11 @@ export const MESSAGES = {
     trendPeriod: '推移の期間',
     trendAverage: '期間の値',
     trendNoData: 'この期間のデータがありません。',
+    /** 折れ線グラフの、読み上げの名前。 */
+    lineChartLabel: (title: string, bucketCount: number) =>
+      `${title}の推移（${String(bucketCount)}区間にデータあり）`,
+    /** 判断基準の帯の、読み上げの名前。 */
+    zoneBarLabel: (title: string, summary: string) => `${title}の判断基準（${summary}）`,
     chartReadoutHint: '点を選ぶと、日時・値・状態を表示します（キーボードは、矢印キー）。',
     chartReadoutTime: '日時',
     chartReadoutValue: '値',
@@ -389,6 +405,8 @@ export const MESSAGES = {
     overall: '総合満足度',
     overallNote: '満足度以外の9観点の平均（小数第1位）',
     radar: '観点別の満足度（レーダーチャート）',
+    radarLabel: (enteredCount: number) =>
+      `観点別の満足度（レーダーチャート）（${String(enteredCount)}観点が入力済み）`,
     scale: '1〜5スター',
     /** レーダーチャートの背景の説明。 */
     radarBandNote:
