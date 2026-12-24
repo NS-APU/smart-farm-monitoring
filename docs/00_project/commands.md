@@ -98,7 +98,7 @@ PERSISTENCE=dynamodb DYNAMODB_ENDPOINT=http://127.0.0.1:18000   DYNAMODB_OBSERVA
 ```
 
 - `DYNAMODB_ENDPOINT` を指定すると、起動時にテーブルを作る（すでにあれば、そのまま使う）。AWS では、指定しない（テーブルは、IaC で作る。Lambda の実行ロールの認証情報を使う）
-- `DEV_API_ENABLED`（リセットで全データを消す開発用 API）は、`PERSISTENCE=dynamodb` では使えない。`APP_MODE=production` は、`AUTH_PROVIDER=cognito` と `PERSISTENCE=dynamodb`（と、それぞれの設定）が必須で、Lambda の設定は、`SEED_MODE` も使えない（[ADR-0009](../10_design/adr/0009-lambda-production-assembly.md)）
+- `DEV_API_ENABLED`（リセットで全データを消す開発用 API）は、`PERSISTENCE=dynamodb` では使えない。また、`HOST` がループバック（`127.0.0.1`・`127.0.0.0/8`・`localhost`・`::1`）以外のときは、起動を拒否する（外部から全データを消せるため。例外の指定はない）。`APP_MODE=production` は、`AUTH_PROVIDER=cognito` と `PERSISTENCE=dynamodb`（と、それぞれの設定）が必須で、Lambda の設定は、`SEED_MODE` も使えない（[ADR-0009](../10_design/adr/0009-lambda-production-assembly.md)）
 
 ## 評価環境（IaC。`infra/`）
 

@@ -24,6 +24,7 @@
 
 - 実データ（本番・圃場由来のデータ）をリポジトリにコミットしない。テスト・サンプルには匿名化したデータか合成データを使う
 - ログに個人情報・秘密情報・リクエスト本文全体を出力しない。必要な場合はマスキングする
+- 接続元の IP アドレス（認証のログの `clientKey`。IPv6 は /64）は、個人に結び付きうる情報として扱う。残すのは、認証のログ（API の CloudWatch Logs。保持 30 日）だけで、ログインの成功・失敗の調査に使う。DynamoDB の失敗の記録には、HMAC のハッシュにして保存し（TTL で自動削除）、生の値を残さない。画面・通知・外部サービスには出さない。リポジトリ・Issue・PR には、実際の IP を書かない（[ADR-0008](../10_design/adr/0008-cognito-authentication.md)・[ADR-0010](../10_design/adr/0010-client-ip-from-cloudfront-function.md)）
 - 構造化ログのロガー（`json-logger.ts`）は、秘密情報らしいキー名（パスワード・トークン・認可ヘッダー・鍵・Web Push の購読の宛先と鍵・JWT・セッションなど。大文字小文字・区切りを問わない）の値を、ネストしていてもマスクする。バイナリは、中身でなくバイト数だけを出す。呼び出し側のフィールドが、予約キー（`time`・`level`・`message`・`fields`）と衝突したときは、`fields` に退避し、ログの値を上書きさせない
 - 外部サービス（生成AI・翻訳・オンラインツール等）に実データ・個人情報・秘密情報を入力しない
 - 環境ごとのデータ: 開発サイトは、基本は合成データで、実際のロボット・センサーとの結合確認では、実データを取り込むことがある（[ADR-0021](../10_design/adr/0021-nonfunctional-ops-doc-rules.md) の D-53）。本番サイトは、実データを扱える（[ADR-0013](../10_design/adr/0013-environments-and-access-control.md) の 6 章）。どちらも、個人情報は入れず、リポジトリ・ログ・コミット・Issue・PR に、実データ・個人情報・秘密情報を入れない
@@ -46,6 +47,7 @@
 ### 公開の範囲
 
 - 認証なしで公開するのは、ヘルスチェック（`/health`）やログインなど、安全な範囲に限る。デモ用の HTTP 配信など、認証なしで公開するものは、合成データだけを返す（[ADR-0025](../10_design/adr/0025-demo-http-file-feed.md)）
+- 開発用 API（全データの消去を含む）は、ループバック以外の `HOST` では、起動を拒否する（`DEV_API_ENABLED` かつ `HOST` が `127.0.0.1`・`localhost`・`::1` 以外。例外なし。`security-design.md`）
 - Lambda の関数の URL の直接の呼び出しは、拒否する（[ADR-0010](../10_design/adr/0010-client-ip-from-cloudfront-function.md)）
 - 管理者が設定する接続先（ファイルサーバー・農業情報基盤）は、内部のアドレスへの接続を拒否して、SSRF を防ぐ（[ADR-0022](../10_design/adr/0022-file-server-http-connection-provisional.md)・[ADR-0024](../10_design/adr/0024-agri-platform-federation-ngsi-ld.md)）
 - 接続先・宛先の防御は、次の 3 つの層で行う。構文の検査は、1 か所（`src/shared/schemas/http-host.ts`）に集約し、ファイルサーバー・農業情報基盤・Web Push の宛先が使う。内部のアドレスの拒否は、バックエンドの `address-guard` が担う（`ALLOW_PRIVATE` の設定と関わるため、shared には入れない）。Web Push の宛先は、構文の検査（公開の FQDN の形に限る）に加え、送信のたびに接続の直前の検査（名前の解決の結果）を行う

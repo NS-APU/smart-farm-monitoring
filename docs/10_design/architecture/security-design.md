@@ -46,7 +46,7 @@
 
 ## 5. 開発・運用の安全装置
 
-- 開発用 API（全データの消去・時計の操作・ジョブの強制実行）は、環境変数 `DEV_API_ENABLED=true` と明示したときだけ有効にする（既定は無効）。本番（`APP_MODE=production`）は、DynamoDB が必須で、`DEV_API_ENABLED=true` は設定エラー。Lambda では、指定にかかわらず無効。E2E・負荷テストの設定でのみ、明示的に有効にする
+- 開発用 API（全データの消去・時計の操作・ジョブの強制実行）は、環境変数 `DEV_API_ENABLED=true` と明示したときだけ有効にする（既定は無効）。本番（`APP_MODE=production`）は、DynamoDB が必須で、`DEV_API_ENABLED=true` は設定エラー。`HOST` がループバック（`127.0.0.1`・`localhost`・`::1` など）以外のときも、起動を拒否する（例外なし）。Lambda では、指定にかかわらず無効。E2E・負荷テストの設定でのみ、明示的に有効にする
 - Lambda では、`APP_MODE`・`PERSISTENCE` を必ず明示する（既定の `local`・メモリで動かさない）
 - **シミュレーション**（`pnpm simulate`）: 合成データを、ロボットと同じ `PUT` で、ファイルサーバーに置くコマンド。**本番・実際の設備のデータを壊さない**ための安全装置（置けるパスは `sim-` で始まるものだけ。ローカル以外は、https と `--target development` が必須。書き込み用のトークンは、環境変数 `SIM_WRITE_TOKEN` だけで渡し、出力しない 等）の詳細は、[simulation.md](../../40_operations/simulation.md)。開発サイトでの利用は、ユーザーが行う（AI エージェントは、実行しない）
 - デモデータのコマンド（`pnpm demo-data reset`。ADR-0012）は、**データを消す**。公開の URL・Lambda からは、呼べない（運用者が、AWS のプロファイルを指定して、手元で実行する）。`--yes` がなければ、何も消さない。消すのは、ユーザー・ログインの試行回数の記録・ジョブのロック以外で、Cognito のユーザーは、触らない。AWS のエラーは、名前だけを出力する

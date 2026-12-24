@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
+import { OVERALL_SATISFACTION_METRIC_ID } from '@smart-farm/shared/constants/metrics';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
 import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 
@@ -10,6 +11,12 @@ describe('判断基準の指標の構成の検証（観点の既定値と同じ�
     const criteria = getDefaultCriteria(VIEWPOINT).criteria;
 
     expect(findIndicatorViolations(VIEWPOINT, { criteria })).toEqual([]);
+  });
+
+  it('満足度の既定の判断基準は、総合満足度の指標名で定義されている', () => {
+    const indicators = getDefaultCriteria('satisfaction').criteria.map((item) => item.indicator);
+
+    expect(indicators).toEqual([OVERALL_SATISFACTION_METRIC_ID]);
   });
 
   it('この観点にない指標は、その位置の指標のエラーを返す', () => {
