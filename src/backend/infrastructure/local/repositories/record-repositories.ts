@@ -149,7 +149,11 @@ export function createAuditLogRepository(store: LocalStore): AuditLogRepository 
   };
 }
 
-export function createInterventionRepository(store: LocalStore): InterventionRepository {
+/** `save` が、いっしょに書く、連携キューの Repository（作成の時点では、組み上がっていないため、使うときに引く）。 */
+export function createInterventionRepository(
+  store: LocalStore,
+  federation: () => FederationRepository,
+): InterventionRepository {
   const interventions = store.collection(
     'interventions',
     InterventionSchema,
@@ -162,7 +166,11 @@ export function createInterventionRepository(store: LocalStore): InterventionRep
       .sort(compareInterventionsNewestFirst);
   return {
     get: (interventionId) => Promise.resolve(interventions.get(interventionId)),
-    save: saverOf(interventions),
+    async save(intervention, federationItems = []) {
+      // 待ちを挟まず、続けて書く（インメモリの書き込みは、呼び出しの時点で完了する。手動入力の `commitWrite` と同じ）
+      interventions.put(intervention);
+      await Promise.all(federationItems.map((item) => federation().enqueue(item)));
+    },
     list: (filter, page) =>
       paginatedSorted(
         interventions.values().filter((item) => matchesIntervention(item, filter)),

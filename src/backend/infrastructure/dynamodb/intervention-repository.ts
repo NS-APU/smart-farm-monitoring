@@ -6,12 +6,13 @@
  * - ID から引くポインタ（取得・保存）: `INTVID#{介入ID}` / `P`。記録の位置（`nsk`）と、通知別の参照の有無（`rnid`）を持つ
  * - 通知別（AP-15）: `INTVN#{通知ID}` / `{開始日時}#{介入ID}`（記録の位置と同じ）。論理削除でない、紐づく記録だけに、参照を持つ
  *
- * 保存は、記録・ポインタ・通知別の参照を、1 回のトランザクションで更新する。ポインタの条件（読んだ時点の位置・参照の有無）で、
+ * 保存は、記録・ポインタ・通知別の参照・連携キューの項目（渡されたとき）を、1 回のトランザクションで更新する。ポインタの条件（読んだ時点の位置・参照の有無）で、
  * 同時の保存と食い違った場合は、読み直して、やり直す。
  */
 
 import { ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import type { NotificationId } from '@smart-farm/shared/schemas/common';
+import type { FederationItem } from '@smart-farm/shared/schemas/ingestion';
 import { InterventionSchema, type Intervention } from '@smart-farm/shared/schemas/intervention';
 import type {
   InterventionFilter,
@@ -21,6 +22,7 @@ import {
   compareInterventionsNewestFirst,
   matchesIntervention,
 } from '../common/intervention-rules.ts';
+import { federationEnqueueOperations } from './ingestion-repositories.ts';
 import { instantKey, timedSortKey, upperBoundOf } from './keys.ts';
 import { mainAggregate } from './main-table.ts';
 import {
@@ -99,6 +101,7 @@ export function createInterventionRepository(db: Database): InterventionReposito
   function saveOperations(
     intervention: Intervention,
     previous: Pointer | undefined,
+    federationItems: readonly FederationItem[],
   ): TransactItem[] {
     const sortKey = timedSortKey(intervention.startedAt, intervention.interventionId);
     // 通知別の参照は、論理削除でない、通知つきの記録だけが持つ
@@ -140,6 +143,8 @@ export function createInterventionRepository(db: Database): InterventionReposito
         },
       });
     }
+    // 連携キューの項目は、記録と同じトランザクションで積む（どちらかだけが残らない。ADR-0004）
+    operations.push(...federationEnqueueOperations(db, federationItems));
     return operations;
   }
 
@@ -148,11 +153,12 @@ export function createInterventionRepository(db: Database): InterventionReposito
       const pointer = await readPointer(interventionId);
       return pointer === undefined ? undefined : records.get(INTERVENTION, pointer.nsk);
     },
-    async save(intervention) {
+    async save(intervention, federationItems = []) {
       for (let attempt = 1; ; attempt += 1) {
         const operations = saveOperations(
           intervention,
           await readPointer(intervention.interventionId),
+          federationItems,
         );
         try {
           await retryOnTransactionConflict(() => transactWrite(db, operations));

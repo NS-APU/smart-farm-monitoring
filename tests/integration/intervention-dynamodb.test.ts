@@ -5,6 +5,7 @@
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { NotificationIdSchema, toUserId } from '@smart-farm/shared/schemas/common';
+import type { FederationItem } from '@smart-farm/shared/schemas/ingestion';
 import type { Intervention } from '@smart-farm/shared/schemas/intervention';
 import { createDynamoRepositories } from '../../src/backend/infrastructure/dynamodb/dynamodb-repositories.ts';
 import { getItem, queryAll } from '../../src/backend/infrastructure/dynamodb/operations.ts';
@@ -179,5 +180,32 @@ describe('介入記録の DynamoDB 実装', () => {
       ...(await queryAll(db, db.tables.main, 'INTVN#n-b')),
     ];
     expect(references.map((item) => item.pk)).toEqual([`INTVN#${stored?.notificationId ?? ''}`]);
+  });
+
+  it('連携キューの項目を渡すと、記録と同じ書き込み（1 回のトランザクション）で、キューに積む。積めなければ、記録も保存しない', async () => {
+    const { repositories } = await setup();
+    const queued = (id: string): FederationItem => ({
+      federationItemId: id,
+      targetType: 'INTERVENTION',
+      targetRef: `intervention#${id}`,
+      payload: { interventionId: id },
+      status: 'PENDING',
+      attempts: 0,
+      enqueuedAt: '2026-10-09T02:00:00.000Z',
+      updatedAt: '2026-10-09T02:00:00.000Z',
+      nextAttemptAt: '2026-10-09T02:00:00.000Z',
+    });
+    await repositories.interventions.save(intervention('i-1'), [queued('f-1')]);
+
+    // 同じ項目の ID がすでにあると、キューへの追加が拒否され、記録の保存も、取り消される
+    await expect(
+      repositories.interventions.save(intervention('i-2'), [queued('f-1')]),
+    ).rejects.toThrow();
+
+    expect(await repositories.interventions.get('i-1')).toBeDefined();
+    expect(await repositories.interventions.get('i-2')).toBeUndefined();
+    const due = await repositories.federation.listDue(new Date('2100-01-01T00:00:00Z'), 100);
+    expect(due.map((item) => item.federationItemId)).toEqual(['f-1']);
+    expect(await repositories.federation.countByStatus()).toMatchObject({ PENDING: 1 });
   });
 });
