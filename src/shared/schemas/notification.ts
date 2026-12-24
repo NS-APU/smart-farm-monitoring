@@ -187,7 +187,7 @@ export type ReadAllResponse = z.infer<typeof ReadAllResponseSchema>;
 
 /**
  * Web Push の購読の宛先（PUT /push-subscription の入力。端末ごとの購読。FR-7.2）。https のみ。ホストは、公開の FQDN の形に限る（IP アドレス・数字だけ・16 進の表記・短い名前・内部の名前は不可。プッシュサービスは、ドメイン名で提供される）。
- * サーバーが宛先へ送信するため、内部のアドレスへの接続の経路にならないよう、制限する。宛先には、接続の直前の検査（名前の解決の結果の検査）がないため、この構文の検査が防御になる。
+ * サーバーが宛先へ送信するため、内部のアドレスへの接続の経路にならないよう、制限する。接続の直前の検査（名前の解決の結果の検査）は、送信側（Web Push の送信）が行い、この構文の検査と合わせて防ぐ。
  */
 export const PushEndpointSchema = z
   .url({

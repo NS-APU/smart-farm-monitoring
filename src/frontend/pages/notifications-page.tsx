@@ -45,8 +45,8 @@ import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS, viewpointDrawerPath } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
-const PAGE_SIZE = 20;
 const TEXT = MESSAGES.notifications;
 /** 条件のクリアで、初期値に戻す条件（URL のクエリ）。 */
 const CONDITION_NAMES = ['kind', 'readState'];
@@ -182,7 +182,7 @@ export function NotificationsPage(): ReactNode {
         {
           ...(kind === '' ? {} : { kind }),
           ...(readState === '' ? {} : { readState }),
-          limit: PAGE_SIZE,
+          limit: PAGE_SIZES.list,
           ...omitUndefined({ cursor }),
         },
         signal,
@@ -396,7 +396,7 @@ export function NotificationsPage(): ReactNode {
         <PagedFooter
           paging={paging}
           nextCursor={data.nextCursor}
-          pageSize={PAGE_SIZE}
+          pageSize={PAGE_SIZES.list}
           itemCount={data.items.length}
         />
       </>

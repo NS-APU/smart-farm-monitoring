@@ -10,6 +10,7 @@ import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import type { ThresholdSliderRange } from '@smart-farm/shared/constants/criteria-ranges';
 import { criterionBands, describeCriterionRows } from '@smart-farm/shared/criteria-text';
 import type { Criterion } from '@smart-farm/shared/schemas/criteria';
+import { MESSAGES } from '../i18n/messages.ts';
 
 export interface CriterionZoneBarProps {
   /** 帯の名前（例: 現在・変更後）。 */
@@ -41,7 +42,11 @@ export function CriterionZoneBar(props: CriterionZoneBarProps): ReactNode {
   return (
     <div className="zone-bar-block" data-testid={props.testId}>
       <p className="zone-bar-title">{props.title}</p>
-      <div className="zone-bar" role="img" aria-label={`${props.title}の判断基準（${summary}）`}>
+      <div
+        className="zone-bar"
+        role="img"
+        aria-label={MESSAGES.viewpoint.zoneBarLabel(props.title, summary)}
+      >
         {segmentsOf(criterion, range).map((segment, index) => (
           <span
             // 同じ区分が 2 か所に出る（範囲型の注意・異常）ため、位置を含める

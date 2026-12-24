@@ -591,6 +591,80 @@ describe('実行設定（環境変数）', () => {
     });
   });
 
+  describe('数値の環境変数の空文字と範囲', () => {
+    const DEFAULTED = [
+      ['PORT', 8787, (c: ReturnType<typeof parseConfig>) => c.port],
+      ['DEMO_SEED_DAYS', 3, (c: ReturnType<typeof parseConfig>) => c.demoSeedDays],
+      ['SCHEDULER_TICK_SECONDS', 30, (c: ReturnType<typeof parseConfig>) => c.schedulerTickSeconds],
+      [
+        'DEFAULT_INGESTION_INTERVAL_MINUTES',
+        15,
+        (c: ReturnType<typeof parseConfig>) => c.defaultIngestionIntervalMinutes,
+      ],
+      ['STALE_AFTER_INTERVALS', 3, (c: ReturnType<typeof parseConfig>) => c.staleAfterIntervals],
+      [
+        'INGESTION_RETRY_BASE_DELAY_MS',
+        1000,
+        (c: ReturnType<typeof parseConfig>) => c.ingestionRetryBaseDelayMs,
+      ],
+      ['TRUSTED_PROXY_HOPS', 0, (c: ReturnType<typeof parseConfig>) => c.trustedProxyHops],
+    ] as const;
+
+    it.each(DEFAULTED)(
+      '%s は、空文字・空白のみなら、未指定として既定を使う',
+      (name, expected, read) => {
+        expect(read(parseConfig({ [name]: '' }))).toBe(expected);
+        expect(read(parseConfig({ [name]: ' ' }))).toBe(expected);
+      },
+    );
+
+    it('そのほかの数値の変数も、空文字なら既定を使う', () => {
+      const config = parseConfig({
+        FEDERATION_EXPIRY_DAYS: '',
+        INGESTION_FUTURE_TOLERANCE_MINUTES: '',
+        LOGIN_FAILURE_LIMIT: '',
+        LOGIN_FAILURE_WINDOW_MINUTES: '',
+      });
+      const defaults = parseConfig({});
+
+      expect(config.federationExpiryDays).toBe(defaults.federationExpiryDays);
+      expect(config.ingestionFutureToleranceMinutes).toBe(defaults.ingestionFutureToleranceMinutes);
+      expect(config.loginFailurePolicy).toEqual(defaults.loginFailurePolicy);
+    });
+
+    it('明示の 0 は、0 として読む（空文字とは区別する）', () => {
+      expect(parseConfig({ PORT: '0' }).port).toBe(0);
+      expect(parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '0' }).ingestionRetryBaseDelayMs).toBe(0);
+    });
+
+    it('SCHEDULER_TICK_SECONDS の範囲は 1〜600', () => {
+      expect(parseConfig({ SCHEDULER_TICK_SECONDS: '600' }).schedulerTickSeconds).toBe(600);
+      expect(() => parseConfig({ SCHEDULER_TICK_SECONDS: '601' })).toThrow(
+        'SCHEDULER_TICK_SECONDS',
+      );
+    });
+
+    it('INGESTION_RETRY_BASE_DELAY_MS の範囲は 0〜60000', () => {
+      expect(
+        parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '60000' }).ingestionRetryBaseDelayMs,
+      ).toBe(60_000);
+      expect(() => parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '60001' })).toThrow(
+        'INGESTION_RETRY_BASE_DELAY_MS',
+      );
+    });
+
+    it('範囲外のエラーは、変数名だけを示し、値を含めない', () => {
+      expect.assertions(2);
+
+      try {
+        parseConfig({ SCHEDULER_TICK_SECONDS: '98765' });
+      } catch (error) {
+        expect((error as Error).message).toContain('SCHEDULER_TICK_SECONDS');
+        expect((error as Error).message).not.toContain('98765');
+      }
+    });
+  });
+
   it.each([
     ['PORT', { PORT: 'abc' }],
     ['PORT', { PORT: '70000' }],

@@ -355,7 +355,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     entry: WebPushDelivery,
     subscription: PushSubscriptionRecord,
     now: Date,
-  ): Promise<{ entry: WebPushDelivery; outcome: 'DELIVERED' | 'FAILED' | 'GONE' }> {
+  ): Promise<{ entry: WebPushDelivery; outcome: 'DELIVERED' | 'FAILED' | 'GONE' | 'ABANDONED' }> {
     const attempts = entry.attempts + 1;
     const updatedAt = now.toISOString();
     try {
@@ -401,6 +401,19 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         attempts,
         reason: errorMessage,
       });
+      if (error instanceof NotificationDeliveryError && !error.retryable) {
+        // 再送しても成功しない失敗（本文が大きすぎる等）は、その購読の配信を断念する。購読は無効にしない
+        return {
+          entry: {
+            subscriptionId: entry.subscriptionId,
+            result: 'ABANDONED',
+            attempts,
+            updatedAt,
+            errorMessage,
+          },
+          outcome: 'ABANDONED',
+        };
+      }
       const delayMinutes = webPushRetryDelayMinutes(
         attempts,
         settings.webPushRetryBaseMinutes,
@@ -760,7 +773,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
             updated[task.index] = attempt.entry;
             if (attempt.outcome === 'DELIVERED') {
               delivered += 1;
-            } else if (attempt.outcome === 'FAILED') {
+            } else if (attempt.outcome === 'FAILED' || attempt.outcome === 'ABANDONED') {
+              // 再送しない断念（413 など）も、配信の失敗として数える。購読が無効になった GONE は、失敗に数えない
               failed += 1;
             } else {
               subscriptions = subscriptions.filter(

@@ -4,14 +4,7 @@
  * 入力は、API と同じ検証（shared）で、保存の前に確認する（API が正）。保存後は、関連観点のステータスを返す。
  */
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import {
   CATEGORY_LABELS,
   MANUAL_INPUT_CATEGORIES,
@@ -31,10 +24,9 @@ import {
   type ManualEntrySaveResponse,
 } from '@smart-farm/shared/schemas/manual-entry';
 import { ApiError } from '../api/client.ts';
-import { getStatusCodes } from '../api/endpoints.ts';
 import { createManualEntry, updateManualEntry } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import { usePolling } from '../hooks/use-polling.ts';
+import { useStatusCodes } from '../hooks/use-status-codes.ts';
 import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
@@ -119,8 +111,6 @@ function isOldObservedAtUnconfirmed(error: unknown): boolean {
 /** 「すべて」の保存で、カテゴリごとの結果（保存済み／失敗と理由）。 */
 type BulkOutcome = { readonly ok: true } | { readonly ok: false; readonly message: string };
 
-const STATUS_CODE_REFRESH_MS = 60_000;
-
 /**
  * 文字列の項目（ステータスコード）の入力欄。登録済み（削除していない）のコードから、名称（コード）で選ぶ。
  * この欄を表示している間だけ、ステータスコードの一覧を取得する。修正で、すでに登録のないコードが入っているときは、その値も選択肢に残す（保存のとき、API が拒否する）。
@@ -131,10 +121,11 @@ function StatusCodeField(props: {
   readonly error: string | undefined;
   readonly onChange: (value: string) => void;
 }): ReactNode {
-  const { api } = useAuth();
-  const fetchStatusCodes = useCallback(() => getStatusCodes(api), [api]);
-  const statusCodes = usePolling(fetchStatusCodes, { intervalMs: STATUS_CODE_REFRESH_MS });
-  const registered = (statusCodes.data?.items ?? []).filter((definition) => !definition.isDeleted);
+  const { data } = useStatusCodes();
+  const registered = useMemo(
+    () => (data?.items ?? []).filter((definition) => !definition.isDeleted),
+    [data],
+  );
   const missing =
     props.value !== '' && !registered.some((definition) => definition.code === props.value);
   return (
