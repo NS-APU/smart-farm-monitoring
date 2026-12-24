@@ -114,8 +114,9 @@ describe('AWS クライアントの共通の設定', () => {
     ).toBeLessThan(API_LAMBDA_TIMEOUT_MS);
   });
 
-  it('ファイルサーバーの Lambda のタイムアウトに、最悪の待ち時間が収まる', () => {
-    expect(worstCaseWaitMs(FILE_SERVER_AWS_CLIENT_TIMEOUTS)).toBeLessThan(
+  it('ファイルサーバーの Lambda のタイムアウトに、1 回の処理で SSM と S3 を続けて呼ぶ、最悪の合計が収まる', () => {
+    // 1 回の処理で、SSM（トークン）→ S3 の順に呼ぶ
+    expect(2 * worstCaseWaitMs(FILE_SERVER_AWS_CLIENT_TIMEOUTS)).toBeLessThan(
       fileServerTimeoutSeconds * 1000,
     );
   });

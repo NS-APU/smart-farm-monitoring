@@ -34,13 +34,14 @@ export const API_COGNITO_CLIENT_TIMEOUTS: AwsClientTimeouts = {
 };
 
 /**
- * ファイルサーバーの Lambda（タイムアウト 10 秒）の S3・SSM。最悪 2 × (1 + 3) = 8 秒。
- * 10 秒の枠に収めるため、接続を短くしている（他より短い）。
+ * ファイルサーバーの Lambda（タイムアウト 10 秒）の S3・SSM。1 回の呼び出しの最悪は 1 × (1 + 3) = 4 秒。
+ * 1 回の処理で SSM（トークン）→ S3 の順に呼ぶため、2 回の合計 8 秒を 10 秒の枠に収める。そのため、SDK の再試行はしない
+ * （一時的な失敗は、呼び出し元の取り込みが、次の周期で再取得する想定。未確認）。
  */
 export const FILE_SERVER_AWS_CLIENT_TIMEOUTS: AwsClientTimeouts = {
   connectionTimeoutMs: 1_000,
   requestTimeoutMs: 3_000,
-  maxAttempts: 2,
+  maxAttempts: 1,
 };
 
 /** 1 回の呼び出しの最悪の待ち時間（ミリ秒）。 */

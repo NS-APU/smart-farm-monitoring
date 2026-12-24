@@ -229,7 +229,7 @@ AWS SDK のクライアント（Cognito・SSM・S3・Secrets Manager）の、タ
 | U-aws-client-config-004 | AWS クライアントの共通の設定 | 接続タイムアウトは、コールドスタートの最初の接続で失敗しにくいよう、2 秒未満にしない（ファイルサーバー以外） |
 | U-aws-client-config-005 | AWS クライアントの共通の設定 | API の Lambda（29 秒）に、SSM・S3・Secrets Manager の最悪の待ち時間が収まる |
 | U-aws-client-config-006 | AWS クライアントの共通の設定 | API の Lambda（29 秒）に、1 リクエストで Cognito を 2 回呼ぶ経路の、最悪の合計が収まる |
-| U-aws-client-config-007 | AWS クライアントの共通の設定 | ファイルサーバーの Lambda のタイムアウトに、最悪の待ち時間が収まる |
+| U-aws-client-config-007 | AWS クライアントの共通の設定 | ファイルサーバーの Lambda のタイムアウトに、1 回の処理で SSM と S3 を続けて呼ぶ、最悪の合計が収まる |
 | U-aws-client-config-008 | AWS クライアントの共通の設定 | 応答しない相手には、リクエストタイムアウトで失敗する（再試行しても、無限に待たない） |
 | U-aws-client-config-009 | AWS クライアントの共通の設定 | Cognito のクライアントにも、同じ形の設定を適用できる |
 
