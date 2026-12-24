@@ -30,6 +30,12 @@
 | 本番サイト | - | 現場での実証実験に使う環境。`main` ブランチだけからデプロイし、実データ（個人情報は不可）を扱える。開発サイトとは、データ・ユーザー・URL を共有しない | [ADR-0013](../10_design/adr/0013-environments-and-access-control.md) |
 | 管理者 | `admin` | ロールの 1 つ。すべての操作ができる | [ADR-0013](../10_design/adr/0013-environments-and-access-control.md) |
 | 一般 | `general` | ロールの 1 つ。割り当てられた設備の閲覧・手動入力・自身のユーザー情報の編集に限る | [ADR-0013](../10_design/adr/0013-environments-and-access-control.md) |
+| 人の介入 | - | 人が行う、ロボット・ハウスの復旧・調整・点検などの作業。計画外（故障の復旧・異常や注意への調整・誤動作の確認やリセット）と、計画的（点検・清掃・部品の交換・設定やソフトの更新・調整や校正）に分ける | [ADR-0036](../10_design/adr/0036-human-intervention-records.md) |
+| 介入記録 | Intervention | 人の介入の、1 件ずつの記録（設備・開始・終了の日時・種別・作業内容・作業人数・待ち時間・関連する通知・メモ・記録者）。評価の観点にせず、判定しない。手動入力（故障回数・復旧に要した時間）とは別のデータで、MTTR は手動入力のまま | [data-dictionary.md](../10_design/data/data-dictionary.md) 11 章、[evaluation.md](../10_design/viewpoint/evaluation.md) 9 章 |
+| 人時 | - | 介入の作業人数 × 経過時間（終了 − 開始）。介入の大きさを示す | [evaluation.md](../10_design/viewpoint/evaluation.md) 9.1 |
+| 待ち時間 | - | 介入のうち、移動・部品待ちなど、作業をしていない時間（分。任意）。未入力は「不明」で、0 とは区別する | [evaluation.md](../10_design/viewpoint/evaluation.md) 9.1 |
+| 作業時間 | - | 介入の経過時間 − 待ち時間。待ち時間が未入力の記録は「不明」とし、集計に混ぜない | [evaluation.md](../10_design/viewpoint/evaluation.md) 9.1 |
+| 検知から着手までの時間 | - | 関連する通知の作成日時から、介入の開始日時までの時間（通知つきの介入だけ） | [evaluation.md](../10_design/viewpoint/evaluation.md) 9.1 |
 
 ## 画面での呼び方
 

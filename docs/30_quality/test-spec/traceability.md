@@ -35,6 +35,10 @@
 | UC-22 | 通知を一覧で確認し、既読にする | `UC-22-manage-notifications.ts` | `unit/backend/infrastructure/adapters.test.ts`、`unit/frontend/notifications-page.test.tsx`、`integration/api.test.ts`、`integration/evaluation-notification.test.ts`、`integration/repository-contract.test.ts` |
 | UC-23 | Web Push 通知を設定する | `UC-23-configure-web-push.ts` | `unit/backend/infrastructure/adapters.test.ts`、`unit/frontend/push.test.tsx`、`integration/management-push-subscription.test.ts`、`integration/repository-contract.test.ts` |
 | UC-24 | データ取り込みの失敗を通知する | `UC-24-notify-ingestion-failure.ts` | `unit/backend/domain/domain-rules.test.ts`、`unit/backend/infrastructure/adapters.test.ts`、`integration/api.test.ts`、`integration/ingestion.test.ts` |
+| UC-25 | 人の介入を記録する（記録・修正・削除） | — | — |
+| UC-26 | 人の介入を一覧・集計で確認する | — | — |
+
+人の介入（UC-25・UC-26）のテストは、下の「人の介入のテストの方針」に沿って追加し、追加したら、この表の E2E・単体・結合の欄を埋める（「—」は、対応するテストを、この表に挙げていないことを示す）。
 
 ## FR・NFR と UC・テストの対応
 
@@ -104,6 +108,15 @@ use-cases.md の各 UC の「関連する要求」に挙げられた FR・NFR �
 | FR-9.4 | UC-14 | `UC-14-manage-users.ts` |
 | FR-9.5 | UC-14 | `UC-14-manage-users.ts` |
 | FR-9.6 | UC-14 | `UC-14-manage-users.ts` |
+| FR-10.1 | UC-25 | — |
+| FR-10.2 | UC-22・UC-25 | — |
+| FR-10.3 | UC-25・UC-26 | — |
+| FR-10.4 | UC-26 | — |
+| FR-10.5 | UC-26 | — |
+| FR-10.6 | UC-25・UC-26 | — |
+| FR-10.7 | UC-12 | — |
+| FR-10.8 | UC-06 | — |
+| FR-10.9 | UC-11・UC-25 | — |
 | NFR-2.1 | UC-11 | `UC-11-federate-data.ts` |
 | NFR-2.2 | UC-11 | `UC-11-federate-data.ts` |
 | NFR-2.3 | UC-08・UC-09 | `UC-08-import-robot-data.ts`、`UC-09-import-sensor-data.ts` |
@@ -118,3 +131,18 @@ use-cases.md の各 UC の「関連する要求」に挙げられた FR・NFR �
 | NFR-7.2 | UC-02 | `UC-02-view-viewpoint-detail.ts` |
 | NFR-7.4 | UC-19 | `UC-19-edit-criteria.ts` |
 | NFR-8.2 | UC-19 | `UC-19-edit-criteria.ts` |
+
+## 人の介入のテストの方針
+
+人の介入（FR-10。[evaluation.md](../../10_design/viewpoint/evaluation.md) 9 章に、集計の条件）のテストは、次の方針で追加する。テストの名前・ID は、追加するときに、各文書の規則（[README.md](./README.md)）に従って決める。
+
+| 種類 | 対象（観点） |
+| --- | --- |
+| E2E（UC-25） | 通知一覧からの記録（設備・通知が選ばれた状態で開く）と、「人の介入」からの記録。検証のエラー表示。修正（通知の付け替え・解除を含む）・削除（確認）。記録の権限がない利用者に、操作が出ないこと。閲覧範囲外の設備が選べないこと |
+| E2E（UC-26） | 集計・内訳・推移・一覧の表示。待ち時間が未入力の記録が、作業時間の集計に混ざらず、対象の件数が示されること。通知の作成より前に始まった記録が、検知から着手までの時間から除かれ、除いた件数が示されること。**判定（正常・注意・異常）の印が出ないこと**。記録者が出ないこと。狭い画面 |
+| 単体（ドメイン・共有） | 経過時間・人時・作業時間・検知から着手までの時間の導出（境界値: 開始 = 終了、待ち時間 = 経過時間、負の値）。入力の検証（開始 < 終了、未来の日時、作業人数、待ち時間、作業内容と種別の組み合わせ）。集計（不明を、分母に混ぜない） |
+| 結合 | API の権限と閲覧範囲（範囲外は 404）、論理削除と変更履歴、通知との紐づけ（設備の固定・付け替え・解除）、設備の削除での介入記録・個別の変更履歴の削除、連携（送る項目・送らない項目・削除済みの印）、Repository の契約（アクセスパターン AP-14〜AP-16。設備別・通知別・期間別） |
+| 負荷 | 介入記録を増やした状態での「人の介入」画面（集計・一覧）と、記録・修正・削除の応答（[stress.md](./stress.md)） |
+
+- テストデータは、合成データだけを使う。記録者・メモに、実在の個人名や実データを使わない
+- 農業情報基盤への実際の送信と、基盤が新しい型を受け取れるかは、自動のテストの対象外（連携の方式は、アダプタのテストで、HTTP のモックを使って検証する）
