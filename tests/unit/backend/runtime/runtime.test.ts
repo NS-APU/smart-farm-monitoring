@@ -176,6 +176,7 @@ describe('組み立て（コンポジションルート）', () => {
         'ingestionService',
         'ingestionSettings',
         'initialize',
+        'interventionService',
         'jobLock',
         'jobRunner',
         'logger',

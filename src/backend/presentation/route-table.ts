@@ -104,7 +104,23 @@ export const ROUTE_TABLE: readonly RouteSpec[] = [
     access: 'manual-entry:write',
     useCases: ['UC-18'],
   },
-  { method: 'GET', path: '/audit-logs', access: 'audit:read', useCases: ['UC-18'] },
+  { method: 'GET', path: '/audit-logs', access: 'audit:read', useCases: ['UC-18', 'UC-26'] },
+  // 人の介入（SC-05, SC-16, SC-17。ADR-0036）。記録・修正・削除は、手動入力と同じ権限。履歴は、/audit-logs（targetType=intervention）
+  { method: 'POST', path: '/interventions', access: 'manual-entry:write', useCases: ['UC-25'] },
+  { method: 'GET', path: '/interventions', access: 'LOGIN', useCases: ['UC-22', 'UC-26'] },
+  { method: 'GET', path: '/interventions/summary', access: 'LOGIN', useCases: ['UC-26'] },
+  {
+    method: 'PUT',
+    path: '/interventions/:interventionId',
+    access: 'manual-entry:write',
+    useCases: ['UC-25'],
+  },
+  {
+    method: 'DELETE',
+    path: '/interventions/:interventionId',
+    access: 'manual-entry:write',
+    useCases: ['UC-25'],
+  },
   // ステータスコード（SC-12）
   { method: 'GET', path: '/status-codes', access: 'LOGIN', useCases: ['UC-17'] },
   // 未登録のコード値（取り込みで、定義にないコード値として記録した値。SC-12-5）

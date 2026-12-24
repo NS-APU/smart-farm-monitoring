@@ -6,7 +6,11 @@
 
 import { z } from 'zod';
 import type { FieldError } from '../errors.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_INTERVENTION_WORKER_COUNT,
+  MAX_NOTE_LENGTH,
+} from '../constants/limits.ts';
 import { MS_PER_MINUTE } from '../time.ts';
 import {
   EquipmentIdSchema,
@@ -54,11 +58,15 @@ export const InterventionInputSchema = z.object({
   endedAt: IsoDateTimeSchema,
   kind: z.enum(INTERVENTION_KINDS),
   workType: z.enum(INTERVENTION_WORK_TYPES),
-  /** 作業に当たった人数（1 以上の整数。個人は特定しない。画面の既定は 1）。 */
+  /** 作業に当たった人数（1 以上 100 以下の整数。個人は特定しない。画面の既定は 1）。 */
   workerCount: z
     .number('作業人数は数値で指定してください。')
     .int('作業人数は整数で指定してください。')
-    .min(1, '作業人数は 1 以上で指定してください。'),
+    .min(1, '作業人数は 1 以上で指定してください。')
+    .max(
+      MAX_INTERVENTION_WORKER_COUNT,
+      `作業人数は ${String(MAX_INTERVENTION_WORKER_COUNT)} 以下で指定してください。`,
+    ),
   /** 移動・部品待ちなどの分数。未入力（なし）は「不明」で、0 とは区別する。 */
   waitMinutes: z
     .number('待ち時間は数値で指定してください。')

@@ -8,6 +8,7 @@ import { createUserService } from '../application/auth/user-service.ts';
 import { createFacilityAccessService } from '../application/access/facility-access-service.ts';
 import { createFacilityScopeService } from '../application/access/facility-scope.ts';
 import { createAuditService } from '../application/audit/audit-service.ts';
+import { createInterventionService } from '../application/intervention/intervention-service.ts';
 import { createManualEntryService } from '../application/manual-entry/manual-entry-service.ts';
 import { createCriteriaAdminService } from '../application/evaluation/criteria-admin-service.ts';
 import { createCriteriaPreviewService } from '../application/evaluation/criteria-preview-service.ts';
@@ -138,6 +139,12 @@ export function buildServices({ config, settings, adapters, logger, clock, ids }
     ids,
     logger,
   });
+  const interventionService = createInterventionService({
+    repositories,
+    audit: auditService,
+    clock,
+    ids,
+  });
   const criteriaAdminService = createCriteriaAdminService({
     criteriaService: criteria,
     criteriaRepository: repositories.criteria,
@@ -249,6 +256,7 @@ export function buildServices({ config, settings, adapters, logger, clock, ids }
     federation,
     auditService,
     manualEntryService,
+    interventionService,
     criteriaAdminService,
     criteriaPreviewService,
     equipmentService,

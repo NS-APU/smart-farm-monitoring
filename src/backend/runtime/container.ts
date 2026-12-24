@@ -102,6 +102,7 @@ export function createContainer(config: AppConfig, overrides: ContainerOverrides
     statusCodeService: services.statusCodeService,
     auditService: services.auditService,
     manualEntryService: services.manualEntryService,
+    interventionService: services.interventionService,
     criteriaAdminService: services.criteriaAdminService,
     criteriaPreviewService: services.criteriaPreviewService,
     userService: services.userService,

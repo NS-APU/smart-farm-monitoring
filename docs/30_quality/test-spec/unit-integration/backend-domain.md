@@ -435,6 +435,31 @@ UC-10（正常・注意・異常の判定の閾値の扱いと、短期・長期
 | U-ingestion-outcome-tally-029 | facilityResultsOf: 保存した観測値からの、ハウスごとの結果 | 評価に使える品質（正常・遅延）だけを、件数に数える。成功として、ハウスごとにまとめる |
 | U-ingestion-outcome-tally-030 | facilityResultsOf: 保存した観測値からの、ハウスごとの結果 | ハウスが分からない設備の観測値は、含めない |
 
+## `tests/unit/backend/domain/intervention-summary.test.ts`
+
+### 対象のコード
+
+- `src/backend/domain/intervention-summary.ts`（介入記録の集計。経過時間・人時・作業時間・検知から着手までの時間・内訳・推移。副作用なし）
+
+### 概要
+
+介入記録の集計（FR-10.4。evaluation.md 9 章。ADR-0036 D-2・D-3）の単体テスト。待ち時間が未入力の記録を作業時間に混ぜないこと、検知から着手までの負の値の除外と件数、人時、内訳の並び、推移の区間への割り当てを検証する。データは合成データ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-intervention-summary-001 | 介入記録の指標（computeInterventionMetrics） | 記録がないときは、件数 0・合計 0・平均 null（0 にしない） |
+| U-intervention-summary-002 | 介入記録の指標（computeInterventionMetrics） | 人時は、作業人数 × 経過時間（時間） |
+| U-intervention-summary-003 | 介入記録の指標（computeInterventionMetrics） | 作業時間の平均は、待ち時間のある記録だけで割る（待ち時間 0 は対象、未入力は対象外） |
+| U-intervention-summary-004 | 介入記録の指標（computeInterventionMetrics） | 検知から着手までの時間: 開始と通知の作成が同時刻（0 分）は対象。負の値は除いて件数を示す。通知なしは対象外 |
+| U-intervention-summary-005 | 介入記録の指標（computeInterventionMetrics） | 通知の作成日時を読めない記録（通知が削除済みなど）は、除いた件数に数える |
+| U-intervention-summary-006 | 介入記録の集計（summarizeInterventions） | 内訳は、定義の順（種別・作業内容）で、記録のあるものだけ。設備別は、回数の多い順（同数は ID の昇順） |
+| U-intervention-summary-007 | 介入記録の集計（summarizeInterventions） | 推移: 開始日時が属する区間に数える（区間の開始時刻は、その区間）。期間の最後の区間は、期間の終わりまで |
+| U-intervention-summary-008 | 介入記録の集計（summarizeInterventions） | 集計の応答に、記録者・判定を含めない |
+
 ## `tests/unit/backend/domain/manual-usage.test.ts`
 
 ### 概要
