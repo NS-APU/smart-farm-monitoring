@@ -82,8 +82,9 @@ async function openRecordDialog(): Promise<void> {
   await screen.findByTestId('intervention-dialog');
 }
 
-/** 必須の欄を入力する（開始・終了は、基準の時刻より前の日時。種別は、通知から開くと計画外が選ばれている）。 */
+/** 必須の欄を入力する（開始・終了は、基準の時刻より前の日時。種別を選んでから、種別に合う作業内容を選ぶ）。 */
 function fillRequired(): void {
+  fireEvent.change(field('種別'), { target: { value: 'UNPLANNED' } });
   fireEvent.change(field('開始日時'), { target: { value: '2026-10-09T10:00' } });
   fireEvent.change(field('終了日時'), { target: { value: '2026-10-09T11:30' } });
   fireEvent.change(field('作業内容'), { target: { value: 'ADJUSTMENT' } });
@@ -195,7 +196,7 @@ describe('通知に紐づく介入の表示（SC-05）', () => {
 });
 
 describe('介入を記録のダイアログ（SC-17。通知から開く）', () => {
-  it('設備と関連する通知が選ばれた状態で開く。設備は固定。開始は空欄、終了はいま、作業人数は 1、種別は計画外', async () => {
+  it('設備と関連する通知が選ばれた状態で開く。設備は固定。開始は空欄、終了はいま、作業人数は 1、種別は未選択', async () => {
     renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
 
     await openRecordDialog();
@@ -212,7 +213,7 @@ describe('介入を記録のダイアログ（SC-17。通知から開く）', ()
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
     );
     expect((field('作業人数') as HTMLInputElement).value).toBe('1');
-    expect((field('種別') as HTMLSelectElement).value).toBe('UNPLANNED');
+    expect((field('種別') as HTMLSelectElement).value).toBe('');
     expect((field('待ち時間') as HTMLInputElement).value).toBe('');
     // 最初に、フォーカスは、開始日時（必須で、空の入力欄）へ移る
     expect(document.activeElement).toBe(field('開始日時'));
@@ -233,6 +234,10 @@ describe('介入を記録のダイアログ（SC-17。通知から開く）', ()
     await openRecordDialog();
     const workType = field('作業内容') as HTMLSelectElement;
     const labels = () => [...workType.options].map((option) => option.textContent);
+
+    // 種別が未選択の間は、作業内容を選べない
+    expect(workType.disabled).toBe(true);
+    fireEvent.change(field('種別'), { target: { value: 'UNPLANNED' } });
 
     expect(labels()).toEqual([
       '選択してください',
@@ -283,10 +288,13 @@ describe('介入を記録のダイアログ（SC-17。通知から開く）', ()
       within(dialog()).getByText('開始日時を入力してください。', { selector: '.field-error' }),
     ).toBeTruthy();
     expect(
+      within(dialog()).getByText('種別を選択してください。', { selector: '.field-error' }),
+    ).toBeTruthy();
+    expect(
       within(dialog()).getByText('作業内容を選択してください。', { selector: '.field-error' }),
     ).toBeTruthy();
     expect(within(dialog()).getByRole('alert').textContent).toContain(
-      '入力内容に誤りがあります（2件）。',
+      '入力内容に誤りがあります（3件）。',
     );
     expect(callsOf(calls, 'POST', '/interventions')).toHaveLength(0);
   });

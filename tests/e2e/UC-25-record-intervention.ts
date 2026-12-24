@@ -9,7 +9,7 @@
  *               権限がない場合は、記録・修正・削除の操作を出さない
  *   事後条件    介入記録が保存され、通知の行に、紐づく介入として表示される。通知の状態（未読・既読）は変わらない
  *
- * この Issue の範囲: 通知一覧からの記録・修正・削除と、通知の行の、紐づく介入の表示。「人の介入」画面（UC-26）からの記録・修正は、画面の追加後に、
+ * このファイルの範囲: 通知一覧からの記録・修正・削除と、通知の行の、紐づく介入の表示。「人の介入」画面（UC-26）からの記録・修正は、画面の追加後に、
  * 同じダイアログで行う（付け替えの操作と、閲覧範囲外の設備が選べないことの確認も、その画面の E2E で行う）。
  * 値の同値分割: 設備が決まる通知（設備・ハウス）／決まらない通知（取り込みの失敗）、必須の欄（空・入力）、作業人数（0・1・100・101）、待ち時間（未入力・0・経過時間と同じ・
  * 経過時間より長い）、種別（計画外・計画的）と作業内容の組み合わせ、利用者（記録の権限あり・なし）、画面の幅（広い・狭い）。
@@ -117,6 +117,7 @@ async function fillRequired(page: Page): Promise<void> {
   const dialog = dialogOf(page);
   await dialog.getByLabel('開始日時（日本時間）').fill('2026-10-09T10:00');
   await dialog.getByLabel('終了日時（日本時間）').fill('2026-10-09T11:30');
+  await dialog.getByLabel('種別').selectOption('UNPLANNED');
   await dialog.getByLabel('作業内容').selectOption('ADJUSTMENT');
 }
 
@@ -140,11 +141,11 @@ test.describe('基本フロー: 通知の行から、介入を記録する', () 
     await expect(dialog.getByTestId('intervention-equipment')).toContainText('環境センサー1');
     await expect(dialog.getByRole('combobox', { name: /設備/ })).toHaveCount(0);
     await expect(dialog.getByTestId('intervention-notification')).toContainText('環境適応性');
-    // 開始は空欄（必ず入力させる）。終了は、いま（時計を固定した日時）。作業人数は 1。種別は計画外
+    // 開始は空欄（必ず入力させる）。終了は、いま（時計を固定した日時）。作業人数は 1。種別は未選択
     await expect(dialog.getByLabel('開始日時（日本時間）')).toHaveValue('');
     await expect(dialog.getByLabel('終了日時（日本時間）')).toHaveValue('2026-10-09T12:00');
     await expect(dialog.getByLabel('作業人数（人）')).toHaveValue('1');
-    await expect(dialog.getByLabel('種別')).toHaveValue('UNPLANNED');
+    await expect(dialog.getByLabel('種別')).toHaveValue('');
     // 最初のフォーカスは、開始日時（空の必須の欄）
     await expect(dialog.getByLabel('開始日時（日本時間）')).toBeFocused();
     await shot(page, testInfo, 'uc25-dialog');
@@ -222,6 +223,9 @@ test.describe('基本フロー: 通知の行から、介入を記録する', () 
     const dialog = dialogOf(page);
     const options = () => dialog.getByLabel('作業内容').locator('option').allTextContents();
 
+    // 種別が未選択の間は、作業内容を選べない
+    await expect(dialog.getByLabel('作業内容')).toBeDisabled();
+    await dialog.getByLabel('種別').selectOption('UNPLANNED');
     await expect(options()).resolves.toEqual([
       '選択してください',
       '故障の復旧',
@@ -287,9 +291,10 @@ test.describe('代替フロー: 入力が不正な場合は、エラーを示し
     await dialog.getByRole('button', { name: '記録する' }).click();
 
     await expect(fieldError(page, 'startedAt')).toContainText('開始日時を入力してください。');
+    await expect(fieldError(page, 'kind')).toContainText('種別を選択してください。');
     await expect(fieldError(page, 'workType')).toContainText('作業内容を選択してください。');
     await expect(fieldError(page, 'workerCount')).toContainText('作業人数を入力してください。');
-    await expect(dialog.getByRole('alert')).toContainText('入力内容に誤りがあります（3件）。');
+    await expect(dialog.getByRole('alert')).toContainText('入力内容に誤りがあります（4件）。');
     await expect(dialog.getByLabel('開始日時（日本時間）')).toBeFocused();
     await expect(dialog).toBeVisible();
     expect(await linkedInterventions(request, notificationId)).toHaveLength(0);
