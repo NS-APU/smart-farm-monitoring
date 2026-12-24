@@ -650,3 +650,132 @@ describe('画面の見出し', () => {
     ).toBeTruthy();
   });
 });
+
+describe('作業時間の合計（対象 0 件）', () => {
+  it('待ち時間が入力された記録が 0 件のときは、作業時間の合計・平均とも「—」にする（0 分と示さない）', async () => {
+    const summary = summaryOf({
+      total: metrics({ count: 2, elapsedMinutes: { total: 90, average: 45 } }),
+    });
+    renderApp('/interventions', interventionRoutes([intervention()], summary).routes);
+
+    await screen.findByTestId('intervention-metrics');
+
+    const text = metricText('intervention-metric-work-time');
+    expect(text).not.toContain('0 分');
+    expect(text.match(/—/g)).toHaveLength(2);
+  });
+});
+
+describe('ページ送りと、取得の順序', () => {
+  /** カーソルで 2 ページに分かれた一覧のスタブ。 */
+  function pagedRoutes() {
+    const page1 = [intervention({ interventionId: 'i-1' })];
+    const page2 = [intervention({ interventionId: 'i-2', workType: 'CLEANING', kind: 'PLANNED' })];
+    const state = { page2Items: page2 };
+    const routes: Routes = {
+      'GET /interventions/summary': () => jsonResponse(summaryOf()),
+      'GET /interventions': (request) =>
+        request.query.get('cursor') === 'c2'
+          ? jsonResponse({ items: state.page2Items, nextCursor: null })
+          : jsonResponse({ items: page1, nextCursor: 'c2' }),
+      'DELETE /interventions/i-2': () => {
+        state.page2Items = [];
+        return jsonResponse({ ...at(page2, 0), isDeleted: true });
+      },
+    };
+    return { routes };
+  }
+
+  const rowCount = (): number => screen.queryAllByTestId('intervention-row').length;
+
+  it('「次へ」で次のページ（カーソル）を取得し、「前へ」で戻る', async () => {
+    const { calls } = renderApp('/interventions', pagedRoutes().routes);
+    await screen.findByTestId('intervention-row');
+
+    fireEvent.click(screen.getByRole('button', { name: '次へ' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('intervention-row').textContent).toContain('清掃');
+    });
+    expect(callsOf(calls, 'GET', '/interventions').at(-1)?.query.get('cursor')).toBe('c2');
+
+    fireEvent.click(screen.getByRole('button', { name: '前へ' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('intervention-row').textContent).toContain('異常・注意への調整');
+    });
+  });
+
+  it('2 ページ目で絞り込みの条件を変えると、先頭のページに戻る（カーソルを付けない）', async () => {
+    const { calls } = renderApp('/interventions', pagedRoutes().routes);
+    await screen.findByTestId('intervention-row');
+    fireEvent.click(screen.getByRole('button', { name: '次へ' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('intervention-row').textContent).toContain('清掃');
+    });
+
+    fireEvent.change(screen.getByLabelText('種別'), { target: { value: 'PLANNED' } });
+
+    await waitFor(() => {
+      const last = callsOf(calls, 'GET', '/interventions').at(-1);
+      expect(last?.query.get('kind')).toBe('PLANNED');
+      expect(last?.query.has('cursor')).toBe(false);
+    });
+  });
+
+  it('2 ページ目の記録を削除して、最終ページが空になっても、先頭のページに戻って示す', async () => {
+    const { calls } = renderApp('/interventions', pagedRoutes().routes);
+    await screen.findByTestId('intervention-row');
+    fireEvent.click(screen.getByRole('button', { name: '次へ' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('intervention-row').textContent).toContain('清掃');
+    });
+
+    fireEvent.click(
+      within(screen.getByTestId('intervention-row')).getByRole('button', { name: '削除' }),
+    );
+    const confirm = await screen.findByTestId('confirm-dialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('intervention-row').textContent).toContain('異常・注意への調整');
+    });
+    expect(rowCount()).toBe(1);
+    expect(callsOf(calls, 'GET', '/interventions').at(-1)?.query.has('cursor')).toBe(false);
+  });
+
+  it('古い要求の応答が、新しい要求の応答を上書きしない（期間を続けて変え、先の応答が後から届く）', async () => {
+    let releaseFirst: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const { routes } = interventionRoutes([intervention({ interventionId: 'i-1' })]);
+    renderApp('/interventions', {
+      ...routes,
+      'GET /interventions/summary': async (request) => {
+        if (request.query.get('period') === '30') {
+          return jsonResponse(summaryOf());
+        }
+        if (request.query.get('period') === '7') {
+          await slow;
+          return jsonResponse(summaryOf({ total: metrics({ count: 77 }) }));
+        }
+        return jsonResponse(summaryOf({ total: metrics({ count: 1 }) }));
+      },
+    });
+    await screen.findByTestId('intervention-metrics');
+
+    fireEvent.change(screen.getByLabelText('期間'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('期間'), { target: { value: '1' } });
+    await waitFor(() => {
+      expect(metricText('intervention-metric-count')).toContain('1 回');
+    });
+    await act(async () => {
+      releaseFirst();
+      await Promise.resolve();
+    });
+
+    expect(metricText('intervention-metric-count')).toContain('1 回');
+    expect(metricText('intervention-metric-count')).not.toContain('77');
+  });
+});

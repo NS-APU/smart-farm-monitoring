@@ -115,8 +115,10 @@ export function InterventionsPage(): ReactNode {
     hasNotification !== undefined,
     notificationId !== '',
   ]);
+  // 記録・修正・削除の直後は、先頭のページに戻す（削除で最終ページが空になることもあるため）
+  const [mutationStamp, setMutationStamp] = useState(0);
   const paging = useCursorPaging(
-    [period, equipmentId, kind, workType, hasNotification, notificationId].join('|'),
+    [period, equipmentId, kind, workType, hasNotification, notificationId, mutationStamp].join('|'),
   );
   const { cursor } = paging;
 
@@ -182,6 +184,7 @@ export function InterventionsPage(): ReactNode {
     },
   ]);
   function reloadAll(): void {
+    setMutationStamp((count) => count + 1);
     summary.reload();
     reloadList();
   }

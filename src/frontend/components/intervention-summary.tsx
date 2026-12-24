@@ -79,7 +79,13 @@ export function InterventionMetricList(props: { readonly total: InterventionMetr
         testId="intervention-metric-work-time"
         label={TEXT.workTime}
         lines={[
-          { label: TEXT.elapsedTotal, value: formatMinutes(total.workMinutes.total) },
+          {
+            label: TEXT.elapsedTotal,
+            value:
+              total.workMinutes.targetCount === 0
+                ? MESSAGES.common.missingValue
+                : formatMinutes(total.workMinutes.total),
+          },
           { label: TEXT.elapsedAverage, value: formatAverageMinutes(total.workMinutes.average) },
         ]}
         hint={TEXT.workTimeHint(
