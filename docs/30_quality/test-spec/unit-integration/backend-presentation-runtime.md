@@ -232,6 +232,15 @@ ROLE_DEFINITIONS_JSON が不正なケース（it.each）。共通の操作と期
 | U-config-079 | 実行設定（環境変数） > 開発用 API の有効化 | 開発用 API が有効なとき、ループバック以外の HOST（0.0.0.0・::・LAN の IP・ホスト名・::ffff:127.0.0.1・範囲外の 127.0.0.256）は、HOST と DEV_API_ENABLED を示す設定エラーにする |
 | U-config-080 | 実行設定（環境変数） > 開発用 API の有効化 | 開発用 API が有効なとき、ループバックの HOST（127.0.0.1・localhost・LOCALHOST・::1・[::1]・127.0.0.2）は、読み込める |
 | U-config-081 | 実行設定（環境変数） > 開発用 API の有効化 | 開発用 API が無効（未指定・false）なら、HOST が 0.0.0.0 でも読み込める。本番（開発用 API なし）で HOST が 0.0.0.0 でも読み込める |
+| U-config-082 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | CLIENT_IP_HEADER だけ（オリジン秘密なし）は、CLIENT_IP_HEADER・ORIGIN_VERIFY_SECRET・ORIGIN_VERIFY_ARN を示す設定エラーにする |
+| U-config-083 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | CLIENT_IP_HEADER は、ORIGIN_VERIFY_SECRET か ORIGIN_VERIFY_ARN があれば、読み込める |
+| U-config-084 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | CLIENT_IP_HEADER を指定しなければ、オリジン秘密の有無にかかわらず、従来どおり読み込める |
+| U-config-085 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | CLIENT_IP_HEADER の組み合わせの設定エラーに、不正なオリジン秘密の値を含めない |
+| U-config-086 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | Lambda では、TRUSTED_PROXY_HOPS が 1・2・10 のとき、設定エラーにする |
+| U-config-087 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | Lambda では、TRUSTED_PROXY_HOPS が未指定・0・空文字なら、読み込める |
+| U-config-088 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | Node サーバー（Lambda ではない）の TRUSTED_PROXY_HOPS=1 は、従来どおり読み込める |
+| U-config-089 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | 評価環境の API の Lambda の設定（CLIENT_IP_HEADER と ORIGIN_VERIFY_ARN の組・TRUSTED_PROXY_HOPS なし）は、読み込める |
+| U-config-090 | 実行設定（環境変数） > 接続元の識別設定の組み合わせ | Lambda でも、CLIENT_IP_HEADER だけ（オリジン秘密なし）は、設定エラーにする |
 
 ## `tests/unit/backend/runtime/hosted-file-server-lambda.test.ts`
 

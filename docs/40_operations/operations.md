@@ -13,11 +13,11 @@
 | `AUTH_PROVIDER` | `cognito`（Amazon Cognito。ADR-0008）。`COGNITO_USER_POOL_ID`・`COGNITO_CLIENT_ID` に、`SfmData` のスタックの出力を指定する。`PERSISTENCE=dynamodb` が必要。`INITIAL_USER_*` とは併用できない。ローカル・テストは、既定の `local` | 本番の Lambda は、パスワードを Cognito に預ける（アプリ内の認証は、セッションをメモリに持つため、Lambda では使えない） |
 | `DEV_API_ENABLED` | 指定しない（無効）。`production` では、指定しても無効 | 開発用 API は、全データの消去・時計の操作・ジョブの強制実行を含む |
 | `ROLE_DEFINITIONS_JSON`・`INITIAL_USER_ROLE` | 権限を分けたロール定義を指定する。未指定だと、既定の 2 ロール（管理者 `admin`＝全権限、一般 `general`＝手動入力のみ）で動作する | 最小権限（security.md）。ロールは、管理者・一般の 2 種類（ADR-0013） |
-| `TRUSTED_PROXY_HOPS` | 評価環境（CloudFront → 関数の URL）は、**設定しない（0）**。関数の URL が `X-Forwarded-For` を切り詰めるため、段数では識別できず、`1` 以上にすると偽装できる（ADR-0010）。既定の 0 は、`X-Forwarded-For` を信頼しない | ログインの試行回数の制限の接続元。偽装の防止（V-007） |
+| `TRUSTED_PROXY_HOPS` | 評価環境（CloudFront → 関数の URL）は、**設定しない（0）**。関数の URL が `X-Forwarded-For` を切り詰めるため、段数では識別できず、`1` 以上にすると偽装できる（ADR-0010）。既定の 0 は、`X-Forwarded-For` を信頼しない。**Lambda では、0 以外を指定すると、起動時の設定エラー**（段数では識別できないため） | ログインの試行回数の制限の接続元。偽装の防止（V-007） |
 | `LOGIN_FAILURE_LIMIT`・`LOGIN_FAILURE_WINDOW_MINUTES` | 既定は、失敗 5 回 / 15 分（IaC が、API の Lambda に、この値を設定する）。**共有の IP などで、誤ってロックされる事例が出たら、回数を増やす・時間を短くする**。変えるときは、GitHub の Environment（development・production）の変数 `SFM_LOGIN_FAILURE_LIMIT`（1〜100）・`SFM_LOGIN_FAILURE_WINDOW_MINUTES`（1〜1440 分）を設定して、デプロイし直す（ワークフローが、そのまま CDK に渡す。未設定なら 5 回 / 15 分。コードの変更は、要らない。手元からのデプロイは、同名の環境変数を指定する）。ローカルは、`LOGIN_FAILURE_LIMIT`・`LOGIN_FAILURE_WINDOW_MINUTES` を指定する | ログインの試行回数の制限（接続元ごと。FR-9.2。D-44）。アカウント単位のロックは、Cognito が持つ（値は、設定できない）。回数を大きくするほど、総当たりに弱くなる |
 | 数値の環境変数（`PORT`・`SCHEDULER_TICK_SECONDS`・`INGESTION_RETRY_BASE_DELAY_MS` など） | **空文字・空白のみは、未指定として扱い、既定を使う**（0 ではない。0 にしたいときは `0` と明示する）。範囲は、`SCHEDULER_TICK_SECONDS` が 1〜600（秒）、`INGESTION_RETRY_BASE_DELAY_MS` が 0〜60000（ミリ秒）。範囲外は、起動時の設定エラー（変数名だけを示す） | 空文字が 0 になって、意図せず、ランダムなポートや待ちなしになることを防ぐ。上限は、設定の誤りの検出用 |
-| `CLIENT_IP_HEADER` | 評価環境は、`x-sfm-viewer-ip`（IaC で設定する。CloudFront の Function が、利用者の IP を入れる）。**AWS で、ログの `clientKey` が利用者の IP になることを確認する**（ADR-0010） | ログインの試行回数の制限の接続元（V-007）。CloudFront を経由しない呼び出しでは、クライアントが値を付けられる |
-| `ORIGIN_VERIFY_ARN` | 評価環境は、IaC が、Secrets Manager の秘密の ARN を設定する（秘密の値ではない）。**本番の API の Lambda は、必須**（ないと、起動しない）。API の Lambda が、コールドスタートで、秘密を読み、CloudFront の秘密のヘッダーと一致しない呼び出し（関数の URL の直接の呼び出し）を、403 で拒否する（ADR-0010 の追記）。Lambda では、値を直接渡す `ORIGIN_VERIFY_SECRET` は、使えない（ローカルの確認用） | 関数の URL の直接の呼び出しでの、利用者の IP のヘッダーの偽装・ログインの試行回数の制限の回避の防止 |
+| `CLIENT_IP_HEADER` | 評価環境は、`x-sfm-viewer-ip`（IaC で設定する。CloudFront の Function が、利用者の IP を入れる）。**AWS で、ログの `clientKey` が利用者の IP になることを確認する**（ADR-0010）。**`ORIGIN_VERIFY_SECRET` か `ORIGIN_VERIFY_ARN` と一緒でないと、起動時の設定エラー**（CloudFront を経由しない呼び出しで偽装されるため） | ログインの試行回数の制限の接続元（V-007）。CloudFront を経由しない呼び出しでは、クライアントが値を付けられる |
+| `ORIGIN_VERIFY_ARN` | 評価環境は、IaC が、Secrets Manager の秘密の ARN を設定する（秘密の値ではない）。**本番の API の Lambda は、必須**（ないと、起動しない）。API の Lambda が、コールドスタートで、秘密を読み、CloudFront の秘密のヘッダーと一致しない呼び出し（関数の URL の直接の呼び出し）を、403 で拒否する（ADR-0010 の追記）。Lambda では、値を直接渡す `ORIGIN_VERIFY_SECRET` は、使えない（ローカルの確認用）。`CLIENT_IP_HEADER` を指定するときは、これか `ORIGIN_VERIFY_SECRET` が必須 | 関数の URL の直接の呼び出しでの、利用者の IP のヘッダーの偽装・ログインの試行回数の制限の回避の防止 |
 | `SEED_MODE` | `NONE` | デモデータを混ぜない |
 | `EVALUATION_ON_WRITE` | 評価環境の API の Lambda は、`deferred`（IaC が指定する）。ローカル・E2E は、既定の `sync` | `deferred` は、手動入力の保存・修正・削除では、応答の前に、「現在」（短期の評価。重点 2 観点だけ）だけを再計算し（直近 7 日の観測値。通知・連携はしない）、設備・ステータスコード・判断基準の登録・修正・削除・既定値へ戻す操作では、再計算せず、定期の評価（JB-02。5 分ごと）が更新する。「期間の評価」・通知の反映は、最大 5 分遅れる。データが増えると、評価の再計算（直近 90 日の読み出し。設備などの変更は全設備）が重くなり、応答が遅くなるため（ADR-0014） |
 | `INITIAL_USER_*` | ローカルのみ（`AUTH_PROVIDER=cognito` では、使えない。最初のユーザーは、手元で `pnpm initial-user` を 1 回だけ実行して作る。commands.md）。初回のみ。初回のログイン後に、ヘッダーの「パスワードの変更」から、自分でパスワードを変更する（最初のユーザーは、変更を強制しない。2 人目以降の、管理者が決めたパスワードは、本人が最初のログインで変更する。D-45）。秘密情報として扱い、リポジトリ・ログに残さない | security.md |
@@ -72,6 +72,12 @@
 CloudFront を経由しない、関数の URL への直接の呼び出しは、403 で拒否する（設計は、ADR-0010 の追記と [security-design.md](../10_design/architecture/security-design.md)）。
 
 - **デプロイの直後**: CloudFront の設定が、全エッジに行き渡るまでの数分間、Lambda が先に新しくなると、画面・API が、403 になることがある（秘密のヘッダーが、まだ付かないため）。数分待って、確認する。続く場合は、下の「うまくいかないとき」
+
+**秘密の扱いの制約（値を変えるときの前提。更新の手順は、未整備）**
+
+- 秘密の値は、2 か所にある。CloudFront のオリジンのヘッダー（デプロイで、Secrets Manager の値が反映される）と、API の Lambda（コールドスタートの 1 回だけ、Secrets Manager から読む。以後、値を変えても、ウォームな実行環境は、古い値のまま）。2 か所の値が食い違う間は、CloudFront 経由の呼び出しも 403 になる
+- 起動時の設定の検査: `CLIENT_IP_HEADER` は、`ORIGIN_VERIFY_SECRET` か `ORIGIN_VERIFY_ARN` と一緒でないと、起動しない。Lambda は、`TRUSTED_PROXY_HOPS` が 0 以外だと、起動しない。API の Lambda の環境変数を、コンソールで手動で変えていると、起動に失敗する（デプロイで、IaC の値に戻る）
+- **秘密の値を更新（ローテーション）する手順は、まだ書かない**。CloudFormation が、秘密の値の変更だけで、CloudFront の設定を更新するか、更新の途中で 403 になる時間があるかは、AWS で未確認のため。誤った手順は、API が全面的に 403 になる。開発サイトで確認してから、別の Issue で整備する
 
 **確認の手順（ユーザーが実行する。開発サイト。AWS の認証は、手元のプロファイルを使う。値・URL・ARN を、リポジトリ・Issue に書かない）**
 

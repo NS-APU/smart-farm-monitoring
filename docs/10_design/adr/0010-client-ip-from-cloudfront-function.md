@@ -104,3 +104,7 @@
 - **副作用**: 同じ /64 内の複数の利用者（同じ事業所・共有回線）は、1 つの制限を共有する。1 人の失敗が、同じ /64 の他の利用者のログインを止めうる。許容する（ユーザーが了承）
 - 認証のログの `clientKey` は、IPv6 のとき、/64 のプレフィックスが出る
 - 未確認: IPv6 の接続元での実機確認、CloudFront の Function が IPv6 のときに IPv6 を渡すこと（AWS）、共有回線で /64 にまとめたときの影響
+
+## 追記: 設定の組み合わせの検査
+
+接続元の識別設定の危険な組み合わせは、起動時に拒否する（`parseConfig`・`parseLambdaConfig`）。`CLIENT_IP_HEADER` は、`ORIGIN_VERIFY_SECRET` か `ORIGIN_VERIFY_ARN` と一緒でなければ指定できない。Lambda では、`TRUSTED_PROXY_HOPS` は 0 だけを受け付ける。評価環境の API の Lambda の設定（`CLIENT_IP_HEADER` と `ORIGIN_VERIFY_ARN` の組・`TRUSTED_PROXY_HOPS` なし）は、影響を受けない。
