@@ -337,6 +337,16 @@ filter @type = "REPORT" and ispresent(@initDuration)
 - **ジョブ（JB-05）の IAM**: ジョブの Lambda は、設備ごとの認証情報（パラメータストアの `file-server/equipment/` の下）だけ、削除できる。IaC（`SfmEvaluation`）を、デプロイして、反映する（GitHub Actions の「Deploy development」）
 - **未確認**: AWS（DynamoDB の実データでの削除の時間・ジョブの IAM・パラメータストアの削除）での確認は、まだ行っていない
 
+### 8.15 配信が未完了の通知の確認（旧形式の失敗が残っていないか。任意。ユーザーが実行）
+
+Web Push の配信の記録の旧形式（購読ごとの状態を持たない失敗）の互換コードは、廃止した（ADR-0019 の D-38 の更新）。旧形式の失敗が、保存データに残っていても、**再送・更新されず、無視されるだけ**で、表示・配信には影響しない。この確認は、残りがないことを知りたいときだけ行う（読み取りだけ）。
+
+**前提**: 8.6 の前提と同じ（プロファイル・リージョンの設定。`aws sts get-caller-identity` で対象を確認する）。メインのテーブル名（`DYNAMODB_MAIN_TABLE` の値。`SfmData` のスタックの出力）を、`$table` に設定する。
+
+1. 値のファイル（引用符の扱いを避けるため、ファイルで渡す。リポジトリの外の一時のディレクトリに作る）を用意する: `Set-Content -Path $env:TEMPalues.json -Value '{":p":{"S":"UNDELIVERED"}}'`。配信が未完了の通知の索引（`gsi1`。`gsi1pk` が `UNDELIVERED`。`gsi1sk` は、`{作成日時}#{通知ID}`）を読む。件数: `aws dynamodb query --table-name $table --index-name gsi1 --key-condition-expression "gsi1pk = :p" --expression-attribute-values file://$env:TEMPalues.json --select COUNT`。一覧（作成日時の古い順）: `--select COUNT` を、`--projection-expression "gsi1sk"` に替える
+2. 結果の見方: 通常は、直近の未完了の通知だけ（作成から 60 分以内。配信の期限を過ぎた通知は、ジョブ（JB-04）が終了させ、索引から外れる）。**作成日時が 60 分より古いエントリが残っていれば、旧形式の失敗の可能性がある**（互換コードの廃止の前から残っていたもの。無視されるだけで、害はない）。削除や書き換えは、不要
+3. 結果（件数・古いエントリの有無）は、作業の Issue・PR のコメントに残す（この文書には、確認の記録を書かない）
+
 ## 9. 本番サイトの運用手順（ADR-0013）
 
 本番サイトは、現場での実証実験に使う環境（実データ可。個人情報は不可）。開発サイト（7 章・8 章）とは、**データ・ユーザー・URL を共有しない**。`main` から、承認つきでデプロイする（9.2）。AWS に接続する操作は、**ユーザーが実行する**（AGENTS.md 13 章）。
