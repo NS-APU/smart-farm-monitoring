@@ -2166,7 +2166,7 @@ UC-25（人の介入を記録する）、UC-22（通知を一覧で確認し、�
 | U-notification-interventions-004 | 通知一覧の「介入を記録」の入口（SC-05。UC-25） | 記録の権限がない利用者には、入口・修正・削除を出さない（紐づく介入は読める） |
 | U-notification-interventions-005 | 通知に紐づく介入の表示（SC-05） | その通知に紐づく介入の件数と、各介入の開始日時・種別・作業内容・経過時間・作業人数を示す |
 | U-notification-interventions-006 | 通知に紐づく介入の表示（SC-05） | 紐づく介入がなければ、件数の表示は出さない。読み込めなければ、その旨を示し、入口は残す |
-| U-notification-interventions-007 | 介入を記録のダイアログ（SC-17。通知から開く） | 設備と関連する通知が選ばれた状態で開く。設備は固定。開始は空欄、終了はいま、作業人数は 1、種別は計画外 |
+| U-notification-interventions-007 | 介入を記録のダイアログ（SC-17。通知から開く） | 設備と関連する通知が選ばれた状態で開く。設備は固定。開始は空欄、終了はいま、作業人数は 1、種別は未選択 |
 | U-notification-interventions-008 | 介入を記録のダイアログ（SC-17。通知から開く） | 1 回の作業を複数の通知に分けて記録すると、人時が二重に数えられる注意を示す |
 | U-notification-interventions-009 | 介入を記録のダイアログ（SC-17。通知から開く） | 種別を変えると、作業内容の選択肢が、種別に合うものに変わる。合わなくなった作業内容は、空に戻る |
 | U-notification-interventions-010 | 介入を記録のダイアログ（SC-17。通知から開く） | 開始・終了の日時を入力すると、経過時間を入力欄の近くに示す |
@@ -2225,7 +2225,7 @@ UC-25（人の介入を記録する）、UC-22（通知を一覧で確認し、�
 ### 概要
 
 - 通知一覧の画面（`/notifications`）を `App` として描画し、API を fetch のスタブで差し替えて、表示・絞り込み（URL と API のクエリ）・既読にする操作・詳細・取り込みの状況への移動・ページ分割・取得失敗・読み込み中を検証する単体（コンポーネント）テスト。
-- 共通の準備: 各テストの前に `window.history.pushState(null, '', '/')`。`renderApp` は全権限の農作業者で描画する。共通ルートの `GET /notifications/unread-count`（0）、`GET /equipment`（HOUSE-01 ハウス1・ROBOT-01 収穫ロボット1・SENSOR-01 環境センサー1）がある。通知は、`notification`（n-1。種別 STATUS_CHANGE・観点 environmentalAdaptability・対象 HOUSE-01・ステータス ERROR・未読）を基に作る合成データ。`FAILURE` は、n-2（種別 INGESTION_FAILURE・取り込み元 `robot`・既読・メッセージ「【データ取得失敗】ロボットデータ: …」）。`listOf(items, nextCursor)` で `GET /notifications` の応答を作る。
+- 共通の準備: 各テストの前に `window.history.pushState(null, '', '/')`。`renderApp` は全権限の農作業者で描画する。共通ルートの `GET /notifications/unread-count`（0）、`GET /interventions`（紐づく介入 0 件）、`GET /equipment`（HOUSE-01 ハウス1・ROBOT-01 収穫ロボット1・SENSOR-01 環境センサー1）がある。通知は、`notification`（n-1。種別 STATUS_CHANGE・観点 environmentalAdaptability・対象 HOUSE-01・ステータス ERROR・未読）を基に作る合成データ。`FAILURE` は、n-2（種別 INGESTION_FAILURE・取り込み元 `robot`・既読・メッセージ「【データ取得失敗】ロボットデータ: …」）。`listOf(items, nextCursor)` で `GET /notifications` の応答を作る。
 
 ### 関連する UC
 
