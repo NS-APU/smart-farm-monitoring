@@ -22,6 +22,11 @@ import type { AuditLogEntry } from '@smart-farm/shared/schemas/audit';
 import type { EquipmentId, NotificationId, UserId } from '@smart-farm/shared/schemas/common';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import type {
+  Intervention,
+  InterventionKind,
+  InterventionWorkType,
+} from '@smart-farm/shared/schemas/intervention';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
 import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
@@ -506,6 +511,48 @@ export interface ManualEntryRepository {
     sort?: { readonly key: ManualEntrySortKey; readonly direction: SortDirection },
   ): Promise<Page<ManualEntry>>;
   /** 設備の手動入力（論理削除済みも）を、すべて物理削除し、削除した入力の ID を返す（設備の削除。D-28）。 */
+  deleteByEquipment(equipmentId: EquipmentId): Promise<string[]>;
+}
+
+/**
+ * 介入記録の絞り込み。期間は、開始日時で判定する（両端を含む）。論理削除は、常に除く。
+ * 設備・種別・作業内容・通知の有無・閲覧範囲は、読んだ結果に適用する（DynamoDB は、期間だけをキー条件にする）。
+ */
+export interface InterventionFilter {
+  readonly equipmentId?: EquipmentId;
+  /**
+   * 閲覧範囲（閲覧できる設備の ID の集合）。指定がなければ、制限しない（管理者）。空なら、何も返さない。
+   * 範囲外の設備の記録は、存在しないものとして扱う（ADR-0036 D-5）。
+   */
+  readonly equipmentIds?: readonly EquipmentId[];
+  readonly kind?: InterventionKind;
+  readonly workType?: InterventionWorkType;
+  /** true なら、関連する通知のある記録だけ。false なら、通知のない記録だけ。 */
+  readonly hasNotification?: boolean;
+  readonly from?: Date;
+  readonly to?: Date;
+}
+
+/**
+ * 介入記録。論理削除したものは、一覧・集計・通知別の取得に含めない（取得 `get` は返す）。
+ * 保存は、記録の位置（開始日時）・ID から引くポインタ・通知別の参照を、1 回の不可分な操作で更新する
+ * （開始日時の変更・通知の付け替え・解除・論理削除でも、一覧と通知別の参照が、食い違わない）。
+ */
+export interface InterventionRepository {
+  get(interventionId: string): Promise<Intervention | undefined>;
+  save(intervention: Intervention): Promise<void>;
+  /** 一覧（AP-14）。開始日時の新しい順（同じ日時は、ID の新しい順）。ページ送り。 */
+  list(filter: InterventionFilter, page: PageRequest): Promise<Page<Intervention>>;
+  /**
+   * 期間・設備の範囲の記録を、すべて読む（集計。AP-16）。全件の走査（Scan）は使わず、期間をキー条件にして読む。
+   * 並びは、`list` と同じ。
+   */
+  listAll(filter: InterventionFilter): Promise<Intervention[]>;
+  /** 通知ごとの、紐づく記録（AP-15。通知の一覧の表示ごと）。論理削除を除き、開始日時の新しい順。紐づきのない通知も、空の配列で含める。 */
+  listByNotifications(
+    notificationIds: readonly NotificationId[],
+  ): Promise<Map<NotificationId, Intervention[]>>;
+  /** 設備の記録（論理削除済みも）を、すべて物理削除し、削除した記録の ID を返す（設備の削除。ADR-0036 D-5）。 */
   deleteByEquipment(equipmentId: EquipmentId): Promise<string[]>;
 }
 

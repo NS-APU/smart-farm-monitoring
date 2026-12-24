@@ -2,18 +2,24 @@
 
 import { AuditLogEntrySchema } from '@smart-farm/shared/schemas/audit';
 import { compareIsoInstants } from '@smart-farm/shared/time';
+import { InterventionSchema, type Intervention } from '@smart-farm/shared/schemas/intervention';
 import { ManualEntrySchema } from '@smart-farm/shared/schemas/manual-entry';
 import {
   ManualEntryKeyConflictError,
   type AuditLogRepository,
   type FederationRepository,
+  type InterventionRepository,
   type ManualEntryRepository,
   type ObservationRepository,
   type ManualEntryWrite,
 } from '../../../application/ports/repositories.ts';
+import {
+  compareInterventionsNewestFirst,
+  matchesIntervention,
+} from '../../common/intervention-rules.ts';
 import { compareManualEntries, matchesManualEntry } from '../../common/manual-entry-rules.ts';
 import type { LocalStore } from '../local-store.ts';
-import { paginated, saverOf } from './collection-helpers.ts';
+import { paginatedSorted, paginated, saverOf } from './collection-helpers.ts';
 
 /** `commitWrite` が、いっしょに書く、観測値・連携キューの Repository。 */
 export interface ManualEntryWriteTargets {
@@ -139,6 +145,49 @@ export function createAuditLogRepository(store: LocalStore): AuditLogRepository 
           );
         });
       return paginated(matched, page);
+    },
+  };
+}
+
+export function createInterventionRepository(store: LocalStore): InterventionRepository {
+  const interventions = store.collection(
+    'interventions',
+    InterventionSchema,
+    (item) => item.interventionId,
+  );
+  const matched = (filter: Parameters<InterventionRepository['listAll']>[0]) =>
+    interventions
+      .values()
+      .filter((item) => matchesIntervention(item, filter))
+      .sort(compareInterventionsNewestFirst);
+  return {
+    get: (interventionId) => Promise.resolve(interventions.get(interventionId)),
+    save: saverOf(interventions),
+    list: (filter, page) =>
+      paginatedSorted(
+        interventions.values().filter((item) => matchesIntervention(item, filter)),
+        compareInterventionsNewestFirst,
+        page,
+      ),
+    listAll: (filter) => Promise.resolve(matched(filter)),
+    listByNotifications(notificationIds) {
+      const result = new Map(notificationIds.map((id) => [id, [] as Intervention[]]));
+      for (const item of matched({})) {
+        if (item.notificationId !== undefined) {
+          result.get(item.notificationId)?.push(item);
+        }
+      }
+      return Promise.resolve(result);
+    },
+    deleteByEquipment(equipmentId) {
+      const removed = interventions
+        .values()
+        .filter((item) => item.equipmentId === equipmentId)
+        .map((item) => item.interventionId);
+      for (const interventionId of removed) {
+        interventions.delete(interventionId);
+      }
+      return Promise.resolve(removed);
     },
   };
 }
