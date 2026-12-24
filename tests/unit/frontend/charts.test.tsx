@@ -289,6 +289,24 @@ describe('LineChart', () => {
 
       expect(readout(container)?.textContent).toContain('判定なし');
     });
+
+    it('状態を示さない指定（showStatus が false。判定をしないグラフ）では、状態の行を出さず、案内の文も指定のものにできる', () => {
+      const { container } = renderChart({
+        bands: [],
+        average: null,
+        showStatus: false,
+        readoutHint: '点を選ぶと、日時・値を表示します。',
+      });
+      expect(readout(container)?.textContent).toBe('点を選ぶと、日時・値を表示します。');
+
+      fireEvent.click(must(container.querySelector('g.chart-point')));
+
+      expect(readout(container)?.textContent).toContain('20℃');
+      expect(readout(container)?.textContent).not.toContain('状態');
+      expect(readout(container)?.textContent).not.toContain('判定なし');
+      expect(container.querySelector('.chart-band')).toBeNull();
+      expect(container.querySelector('[data-testid="chart-average-line"]')).toBeNull();
+    });
   });
 
   it('1時間ごとの横軸は、日本時間の時刻', () => {

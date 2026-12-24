@@ -181,6 +181,30 @@ describe('通知に紐づく介入の表示（SC-05）', () => {
     expect(callsOf(calls, 'GET', '/interventions')[0]?.query.get('notificationId')).toBe('n-1');
   });
 
+  it('紐づく介入から、「人の介入」の該当の記録（その通知で絞り込んだ表示）へ移るリンクを示す。紐づく介入がなければ、リンクも出さない', async () => {
+    renderApp('/notifications', {
+      ...notificationRoutes(),
+      'GET /interventions': () =>
+        jsonResponse({
+          items: [intervention({ notificationId: 'n-1' as never })],
+          nextCursor: null,
+        }),
+    });
+
+    const link = await screen.findByTestId('notification-interventions-open');
+
+    expect(link.textContent).toBe('「人の介入」で見る');
+    expect(link.getAttribute('href')).toBe('/interventions?notificationId=n-1');
+  });
+
+  it('紐づく介入がなければ、「人の介入」へのリンクを出さない', async () => {
+    renderApp('/notifications', notificationRoutes());
+
+    await screen.findByTestId('notification-interventions');
+
+    expect(screen.queryByTestId('notification-interventions-open')).toBeNull();
+  });
+
   it('紐づく介入がなければ、件数の表示は出さない。読み込めなければ、その旨を示し、入口は残す', async () => {
     renderApp('/notifications', {
       ...notificationRoutes(),
