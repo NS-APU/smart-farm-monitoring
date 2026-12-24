@@ -2738,6 +2738,8 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-manual-entry-atomic-write-002 | 手動入力の書き込みの原子性 | 書き込みが失敗したら、入力・観測値・連携キューのどれも残さず、再送で保存できる |
 | I-manual-entry-atomic-write-003 | 手動入力の書き込みの原子性 | 同じ設備・項目・計測日時の保存を同時に行うと、片方だけが成功し、もう片方は 409（CONFLICT）で、観測値は 1 組だけ |
 | I-manual-entry-atomic-write-004 | 手動入力の書き込みの原子性 | 計測日時を変えない修正は、修正前の観測値と同じ一意キーを書き直しても成功する |
+| I-manual-entry-atomic-write-005 | 手動入力の書き込みの原子性 | 修正の書き込みが失敗したら、元の入力・観測値・連携キューのまま変わらず、再送で修正できる |
+| I-manual-entry-atomic-write-006 | 手動入力の書き込みの原子性 | 削除の書き込みが失敗したら、入力・観測値・連携キューは残り、再送で削除できる |
 
 ## `tests/integration/manual-entry-category-by-equipment.test.ts`
 
