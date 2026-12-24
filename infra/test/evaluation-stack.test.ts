@@ -17,7 +17,9 @@ import { STATIC_CONTENT_SECURITY_POLICY } from '../lib/content-security-policy.t
 import { DataStack } from '../lib/data-stack.ts';
 import { FileServerStack } from '../lib/file-server-stack.ts';
 import {
+  API_DEFAULT_RESERVED_CONCURRENCY,
   COGNITO_ACTIONS,
+  DEMO_FEED_RESERVED_CONCURRENCY,
   DYNAMODB_ACTIONS,
   KMS_SSM_API_ACTIONS,
   KMS_SSM_JOB_ACTIONS,
@@ -1172,5 +1174,46 @@ describe('評価環境のスタック: ソースマップ', () => {
     for (const resource of bundled) {
       expect(resource.Properties.Environment?.Variables.NODE_OPTIONS).toBe('--enable-source-maps');
     }
+  });
+});
+
+describe('評価環境のスタック: 公開 API の濫用対策（同時実行数の上限）', () => {
+  function stackWith(props: {
+    apiReservedConcurrency?: number;
+    includeDemoFeed?: boolean;
+  }): Template {
+    const app = newApp();
+    const stack = new EvaluationStack(app, 'Evaluation', {
+      frontendAssetPath: frontendAssets(),
+      data: new DataStack(app, 'Data'),
+      ...props,
+    });
+    return Template.fromStack(stack);
+  }
+
+  function reservedOf(template: Template, prefix: string): unknown[] {
+    const resources = template.findResources('AWS::Lambda::Function') as Record<
+      string,
+      { Properties: { ReservedConcurrentExecutions?: number } }
+    >;
+    return Object.entries(resources)
+      .filter(([logicalId]) => logicalId.startsWith(prefix))
+      .map(([, resource]) => resource.Properties.ReservedConcurrentExecutions);
+  }
+
+  it('API の Lambda に、同時実行数の上限を付ける（既定は 20。指定で変えられる）', () => {
+    expect(API_DEFAULT_RESERVED_CONCURRENCY).toBe(20);
+    expect(reservedOf(stackWith({}), 'ApiFunction')).toEqual([20]);
+    expect(reservedOf(stackWith({ apiReservedConcurrency: 7 }), 'ApiFunction')).toEqual([7]);
+  });
+
+  it('デモ配信の Lambda（開発サイトのみ）に、同時実行数の上限（5）を付ける。デモなし（本番サイト）には、その Lambda がない', () => {
+    expect(DEMO_FEED_RESERVED_CONCURRENCY).toBe(5);
+    expect(reservedOf(stackWith({}), 'DemoFeedHttpFunction')).toEqual([5]);
+    expect(reservedOf(stackWith({ includeDemoFeed: false }), 'DemoFeedHttpFunction')).toEqual([]);
+  });
+
+  it('ジョブの Lambda（関数の URL がなく、EventBridge の起動だけ）には、上限を付けない', () => {
+    expect(reservedOf(stackWith({}), 'JobFunction')).toEqual([undefined]);
   });
 });

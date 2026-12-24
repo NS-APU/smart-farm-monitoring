@@ -29,6 +29,7 @@
 | U-apps-017 | CDK アプリの組み立て | 本番サイトは、デモ用の HTTP 配信の Lambda を作らない。開発サイトは、作る（実データを扱う環境に、合成データを入れない。ADR-0013） |
 | U-apps-018 | CDK アプリの組み立て | サイトの環境の指定が不正なら、エラーにする |
 | U-apps-019 | CDK アプリの組み立て | 評価環境のスタックは、環境ごとの bootstrap の識別子で合成する（証明書の us-east-1 のスタックも同じ） |
+| U-apps-020 | CDK アプリの組み立て | API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）を、評価環境の API の Lambda に渡す。未指定は、既定（20）。独自ドメインありでも渡る |
 
 ## `infra/test/bundle-lambda.test.ts`
 
@@ -71,6 +72,7 @@
 | U-config-015 | IaC の設定（環境変数） | ドメイン名とホストゾーン名は、片方だけの指定を許さない |
 | U-config-016 | IaC の設定（環境変数） | 独自ドメインには、AWS の認証（アカウントの特定）が必要 |
 | U-config-017 | IaC の設定（環境変数） | bootstrap の識別子: 環境ごとに別。開発サイトは既定のまま。本番サイト用の bootstrap のコマンドは、同じ識別子を使う |
+| U-config-018 | IaC の設定（環境変数） | API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）は、1〜1000 の整数。空白・未指定は、未指定。範囲外・整数でない値は、エラー |
 
 ## `infra/test/data-stack.test.ts`
 
@@ -146,6 +148,9 @@
 | U-evaluation-stack-046 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | 評価環境のスタックが、ファイルサーバーのスタックに依存する（逆は、ない。ファイルサーバーは、独立のまま） |
 | U-evaluation-stack-047 | 評価環境のスタック: ソースマップ | API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ |
 | U-evaluation-stack-048 | 評価環境のスタック: 失敗のアラーム（ADR-0034） | ジョブの Lambda の Errors・Throttles のアラームが各 1 件（計 2 件。5 分の合計が 1 以上・欠測は正常）で、通知の行動（AlarmActions）を持たない |
+| U-evaluation-stack-049 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | API の Lambda に、同時実行数の上限を付ける（既定は 20。指定で変えられる） |
+| U-evaluation-stack-050 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | デモ配信の Lambda（開発サイトのみ）に、同時実行数の上限（5）を付ける。デモなし（本番サイト）には、その Lambda がない |
+| U-evaluation-stack-051 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | ジョブの Lambda（関数の URL がなく、EventBridge の起動だけ）には、上限を付けない |
 
 ## `infra/test/file-server-stack.test.ts`
 
