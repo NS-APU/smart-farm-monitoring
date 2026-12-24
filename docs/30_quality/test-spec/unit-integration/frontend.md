@@ -1311,10 +1311,10 @@ GET の ETag のキャッシュ（`api/etag-cache.ts`）の単体テスト。最
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-etag-cache.test-001 | ETag のキャッシュ（createEtagCache） | 同じアクセストークンのときだけ ETag を返し、本文を保持する |
-| U-etag-cache.test-002 | ETag のキャッシュ（createEtagCache） | 上限を超えて保存すると、最も古い項目から捨てる |
-| U-etag-cache.test-003 | ETag のキャッシュ（createEtagCache） | 参照した項目は最近使ったものとして残り、参照しなかった古い項目が先に捨てられる |
-| U-etag-cache.test-004 | ETag のキャッシュ（createEtagCache） | 同じ URL を保存し直しても、項目は増えない |
+| U-etag-cache-001 | ETag のキャッシュ（createEtagCache） | 同じアクセストークンのときだけ ETag を返し、本文を保持する |
+| U-etag-cache-002 | ETag のキャッシュ（createEtagCache） | 上限を超えて保存すると、最も古い項目から捨てる |
+| U-etag-cache-003 | ETag のキャッシュ（createEtagCache） | 参照した項目は最近使ったものとして残り、参照しなかった古い項目が先に捨てられる |
+| U-etag-cache-004 | ETag のキャッシュ（createEtagCache） | 同じ URL を保存し直しても、項目は増えない |
 
 ## `tests/unit/frontend/facility-access-panel.test.tsx`
 
@@ -1426,8 +1426,8 @@ Field の必須の印の単体テスト。見た目の `*` は `aria-hidden` の
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-form-field-required.test-001 | Field の必須の指定 | required のとき、入力に aria-required="true" を付け、ラベルの * は支援技術に読ませない |
-| U-form-field-required.test-002 | Field の必須の指定 | required の指定がなければ、aria-required を付けない |
+| U-form-field-required-001 | Field の必須の指定 | required のとき、入力に aria-required="true" を付け、ラベルの * は支援技術に読ませない |
+| U-form-field-required-002 | Field の必須の指定 | required の指定がなければ、aria-required を付けない |
 
 ## `tests/unit/frontend/glossary-wording.test.ts`
 
@@ -2007,12 +2007,14 @@ UC-15（取り込みを設定し、接続テスト・即時取得を行う）、
 
 | ID | グループ | テスト名 |
 | --- | --- | --- |
-| U-navigation-focus.test-001 | 画面遷移後のフォーカス（useNavigationFocus） | 初回の表示では、スクロールもフォーカスの移動もしない |
-| U-navigation-focus.test-002 | 画面遷移後のフォーカス（useNavigationFocus） | パス名が変わる遷移では、スクロールを先頭に戻し、#main にフォーカスを移す |
-| U-navigation-focus.test-003 | 画面遷移後のフォーカス（useNavigationFocus） | リンクのクリックによる遷移でも、#main にフォーカスを移す |
-| U-navigation-focus.test-004 | 画面遷移後のフォーカス（useNavigationFocus） | クエリだけの変更では、動かさない |
-| U-navigation-focus.test-005 | 画面遷移後のフォーカス（useNavigationFocus） | 置き換え（リダイレクト）では、動かさない |
-| U-navigation-focus.test-006 | 画面遷移後のフォーカス（useNavigationFocus） | ブラウザの戻る・進む（popstate）では、動かさない |
+| U-navigation-focus-001 | 画面遷移後のフォーカス（useNavigationFocus） | 初回の表示では、スクロールもフォーカスの移動もしない |
+| U-navigation-focus-002 | 画面遷移後のフォーカス（useNavigationFocus） | パス名が変わる遷移では、スクロールを先頭に戻し、#main にフォーカスを移す |
+| U-navigation-focus-003 | 画面遷移後のフォーカス（useNavigationFocus） | リンクのクリックによる遷移でも、#main にフォーカスを移す |
+| U-navigation-focus-004 | 画面遷移後のフォーカス（useNavigationFocus） | クエリだけの変更では、動かさない |
+| U-navigation-focus-005 | 画面遷移後のフォーカス（useNavigationFocus） | 置き換え（リダイレクト）では、動かさない |
+| U-navigation-focus-006 | 画面遷移後のフォーカス（useNavigationFocus） | ブラウザの戻る・進む（popstate）では、動かさない（本文の描画前に立った印も下ろす） |
+| U-navigation-focus-007 | 画面遷移後のフォーカス（useNavigationFocus） | ログイン直後の遷移でも動く（本文の描画前に立った印を、描画（マウント）したときに消費する） |
+| U-navigation-focus-008 | 画面遷移後のフォーカス（useNavigationFocus） | 連続した遷移で、パス名が変わらない遷移が、先に立てた印を消さない |
 
 ## `tests/unit/frontend/no-facility-screens.test.tsx`
 

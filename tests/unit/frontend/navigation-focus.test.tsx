@@ -85,20 +85,32 @@ describe('useNavigationFocus', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '操作' }));
   });
 
-  it('ブラウザの戻る・進む（popstate）では、動かさない', () => {
-    render(<Host />);
-    act(() => {
-      navigate('/next');
-    });
-    scrollTo.mockClear();
-    screen.getByRole('button', { name: '操作' }).focus();
+  it('ブラウザの戻る・進む（popstate）では、動かさない（本文の描画前に立った印も下ろす）', () => {
+    navigate('/next');
 
-    act(() => {
-      window.history.replaceState(null, '', '/start');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    render(<Host />);
 
     expect(scrollTo).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '操作' }));
+    expect(document.activeElement).not.toBe(document.getElementById('main'));
+  });
+
+  it('ログイン直後の遷移でも動く（本文の描画前に立った印を、描画（マウント）したときに消費する）', () => {
+    navigate('/next');
+
+    render(<Host />);
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(document.activeElement).toBe(document.getElementById('main'));
+  });
+
+  it('連続した遷移で、パス名が変わらない遷移が、先に立てた印を消さない', () => {
+    navigate('/next');
+    navigate('/next?page=2');
+
+    render(<Host />);
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(document.activeElement).toBe(document.getElementById('main'));
   });
 });

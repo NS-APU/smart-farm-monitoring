@@ -48,8 +48,13 @@ export function consumeFocusAfterNavigation(): boolean {
 }
 
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
-  if (options.replace !== true) {
-    focusAfterNavigation = new URL(to, window.location.href).pathname !== window.location.pathname;
+  // パス名が変わるときだけ印を立てる。変わらないとき（クエリだけの変更など）は触らない
+  // （連続した遷移で、先に立てた印を消さない）
+  if (
+    options.replace !== true &&
+    new URL(to, window.location.href).pathname !== window.location.pathname
+  ) {
+    focusAfterNavigation = true;
   }
   if (options.replace === true) {
     window.history.replaceState(null, '', to);
