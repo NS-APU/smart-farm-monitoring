@@ -108,6 +108,9 @@ CloudFront を経由しない、関数の URL への直接の呼び出しは、4
 2. データの構造に関わる変更（`SfmData`・テーブルのキー・インデックス）を含む場合は、先に、DynamoDB のオンデマンドバックアップを取る（[backup-restore.md](./backup-restore.md)）
 3. GitHub の Actions → 「Deploy development」→ Run workflow（ブランチ: `develop`。PR の前の動作確認では、`feature/*` などを選べる。8.3）。画面のビルド（`pnpm build`）のあと、`cdk deploy --all` が動く。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
 4. 確認: ワークフローのログの `SiteUrl` を開く。`<SiteUrl>/health` が `{"status":"ok",…}` を返す。ログインできる。API のログに、起動時の警告（1 章）が出ていない（7.6）
+   - デプロイ後の確認は、**自動では行わない**（デプロイは `push` で起動し、CI の完了を待たない設計。確認は人が行う。ADR-0021）
+   - 開発サイトは、必要に応じて、手元で `pnpm test:smoke`（流れの確認。デモデータへ書き込む）を実行する（手順は [commands.md](../00_project/commands.md) の「サーバーレス環境のスモークテスト」）
+   - **本番は、`pnpm test:smoke smoke-04` だけ**（読み取りのみ。引数なしの全件は、本番では実行しない。8.9）。設備が未登録の本番では、`smoke-04` の 3 つ目（ダッシュボード）が失敗する（8.9 の「本番サイトの確認の注意」）
 
 手元から行う場合（検証用）と、差分の確認は、[commands.md](../00_project/commands.md) の「評価環境（IaC）」。
 
@@ -383,7 +386,7 @@ filter @type = "REPORT" and ispresent(@initDuration)
 ### 9.3 デプロイ（更新）
 
 1. 変更が、PR の CI を通り、`develop` → `release/*` → `main` にマージされていることを確認する
-2. 「Deploy production」→ Run workflow（Branch: `main`）→ 承認者が承認する。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
+2. 「Deploy production」→ Run workflow（Branch: `main`）→ 承認者が承認する（**承認の前に、PR の CI の成功を確認する**。下の段落）。実行中のデプロイは、止めない（CloudFormation の更新が、途中で止まるため）
 3. 確認は、7.2 の 4 と同じ（本番の `SiteUrl`）。`pnpm test:smoke` は、**本番では、`smoke-04` だけ**（8.9 の「本番サイトの確認の注意」。引数なしの全件は、デモデータへ書き込むため、実行しない）
 
 `main` への push（リリース・hotfix のマージ）でも、「Deploy production」が始まり、承認を待つ。**承認は、必須**。承認の前に、`main` の CI（PR の E2E・負荷テストを含む）が成功していることを確認する。承認待ちは、30 日で期限切れになる（承認しなければ、デプロイされない。手動実行で、やり直せる）。
