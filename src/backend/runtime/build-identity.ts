@@ -6,6 +6,10 @@
 import type { ClockPort } from '../application/ports/clock-port.ts';
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { createCognitoIdentity } from '../infrastructure/cognito/cognito-identity.ts';
+import {
+  API_COGNITO_CLIENT_TIMEOUTS,
+  createAwsClientConfig,
+} from '../infrastructure/aws-client-config.ts';
 import type { LoginFailurePolicy } from '../infrastructure/common/auth-policy.ts';
 import { createLocalAuth } from '../infrastructure/local/local-auth.ts';
 import { createLocalCredentials } from '../infrastructure/local/local-credentials.ts';
@@ -32,9 +36,10 @@ function buildCognitoIdentity(
   return createCognitoIdentity({
     client:
       overrides.cognitoClient ??
-      new CognitoIdentityProviderClient(
-        cognito.region === undefined ? {} : { region: cognito.region },
-      ),
+      new CognitoIdentityProviderClient({
+        ...createAwsClientConfig(API_COGNITO_CLIENT_TIMEOUTS),
+        ...(cognito.region === undefined ? {} : { region: cognito.region }),
+      }),
     userPoolId: cognito.userPoolId,
     clientId: cognito.clientId,
     users: storage.repositories.users,

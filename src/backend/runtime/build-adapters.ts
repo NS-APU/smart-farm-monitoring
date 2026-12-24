@@ -11,6 +11,10 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { createDefaultFormatProfileRegistry } from '../infrastructure/format-profiles/declarative-profile.ts';
 import { createDummyWebPush } from '../infrastructure/local/dummy-web-push.ts';
+import {
+  API_AWS_CLIENT_TIMEOUTS,
+  createAwsClientConfig,
+} from '../infrastructure/aws-client-config.ts';
 import { createFaultController } from '../infrastructure/local/faults.ts';
 import { createMemorySecretPort } from '../infrastructure/local/env-secret.ts';
 import { createSsmSecretPort } from '../infrastructure/ssm/ssm-secret.ts';
@@ -65,7 +69,8 @@ export function buildAdapters(
   const secrets: SecretPort =
     config.secrets.provider === 'ssm' && config.secrets.pathPrefix !== undefined
       ? createSsmSecretPort({
-          client: overrides.ssmClient ?? new SSMClient({}),
+          client:
+            overrides.ssmClient ?? new SSMClient(createAwsClientConfig(API_AWS_CLIENT_TIMEOUTS)),
           pathPrefix: config.secrets.pathPrefix,
           logger,
         })
@@ -103,7 +108,7 @@ export function buildAdapters(
       : (overrides.hostedFileStore ??
         (config.hostedFileServerBucket !== undefined
           ? createS3HostedFileStore({
-              client: new S3Client({}),
+              client: new S3Client(createAwsClientConfig(API_AWS_CLIENT_TIMEOUTS)),
               bucket: config.hostedFileServerBucket,
             })
           : config.mode === 'production'
