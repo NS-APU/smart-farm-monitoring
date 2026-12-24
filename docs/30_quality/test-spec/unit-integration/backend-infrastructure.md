@@ -211,6 +211,28 @@ UC-08, UC-09, UC-11, UC-13, UC-14, UC-15, UC-22, UC-23, UC-24（本ファイル�
 | U-address-guard-008 | 接続設定のホスト（IP アドレス・[IPv6]・名前）の判定 | 〈…〉 は、拒否する |
 | U-address-guard-009 | 接続設定のホスト（IP アドレス・[IPv6]・名前）の判定 | 〈…〉 は、許可する |
 
+## `tests/unit/backend/infrastructure/aws-client-config.test.ts`
+
+### 概要
+
+AWS SDK のクライアント（Cognito・SSM・S3・Secrets Manager）の、タイムアウトと試行回数の共通の設定の単体テスト。 各 Lambda（API の 29 秒・ファイルサーバーの 10 秒）のタイムアウトに、最悪の待ち時間（試行回数 ×（接続 + リクエスト））が収まることと、応答しない相手に、リクエストタイムアウトで失敗すること（ローカルの TCP サーバーで確認。AWS には接続しない）を確かめる。 値は仮定で、実測していない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-aws-client-config-001 | AWS クライアントの共通の設定 | Lambda のタイムアウトの値を、infra の定義から読めている（API は 29 秒・ファイルサーバーは 10 秒） |
+| U-aws-client-config-002 | AWS クライアントの共通の設定 | 接続・リクエストのタイムアウトと試行回数を、クライアントに適用する |
+| U-aws-client-config-003 | AWS クライアントの共通の設定 | 引数の値（ファイルサーバーの Lambda 用）を、そのまま適用する |
+| U-aws-client-config-004 | AWS クライアントの共通の設定 | 接続タイムアウトは、コールドスタートの最初の接続で失敗しにくいよう、2 秒未満にしない（ファイルサーバー以外） |
+| U-aws-client-config-005 | AWS クライアントの共通の設定 | API の Lambda（29 秒）に、SSM・S3・Secrets Manager の最悪の待ち時間が収まる |
+| U-aws-client-config-006 | AWS クライアントの共通の設定 | API の Lambda（29 秒）に、1 リクエストで Cognito を 2 回呼ぶ経路の、最悪の合計が収まる |
+| U-aws-client-config-007 | AWS クライアントの共通の設定 | ファイルサーバーの Lambda のタイムアウトに、最悪の待ち時間が収まる |
+| U-aws-client-config-008 | AWS クライアントの共通の設定 | 応答しない相手には、リクエストタイムアウトで失敗する（再試行しても、無限に待たない） |
+| U-aws-client-config-009 | AWS クライアントの共通の設定 | Cognito のクライアントにも、同じ形の設定を適用できる |
+
 ## `tests/unit/backend/infrastructure/cognito-identity.test.ts`
 
 ### 詳細を持たないテスト
