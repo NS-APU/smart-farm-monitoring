@@ -105,7 +105,9 @@ export function RadarChart(props: RadarChartProps): ReactNode {
       : [radarPoint(direction, axis.score, max, CENTER, radius)];
   });
 
-  // 描画したあとに、ラベルの実際の範囲を測る（再計算は、軸・画面の幅が変わったときだけ）
+  // 描画したあとに、ラベルの実際の範囲を測る（再計算は、軸の内容・画面の幅が変わったときだけ。
+  // 定期取得で axes が同じ内容の新しい配列になっても、測り直さない）
+  const axesKey = JSON.stringify(axes.map((axis) => [axis.name, axis.score]));
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (svg === null || typeof svg.getBBox !== 'function') {
@@ -116,7 +118,8 @@ export function RadarChart(props: RadarChartProps): ReactNode {
       return { left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height };
     });
     setMeasured(unionRects([...boxes, outlineRect(axes.length, radius)]));
-  }, [axes, radius]);
+    // 軸の内容は、配列の同一性ではなく axesKey で見る（再取得のたびに測り直さない）
+  }, [axesKey, axes.length, radius]);
 
   const labels = axes.flatMap((axis, index) => {
     const direction = directions[index];

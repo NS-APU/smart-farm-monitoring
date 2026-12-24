@@ -434,6 +434,32 @@ describe('レーダーチャートのラベルの配置（幾何）', () => {
   });
 });
 
+describe('RadarChart の再測定', () => {
+  afterEach(() => {
+    delete (SVGElement.prototype as { getBBox?: unknown }).getBBox;
+  });
+
+  it('同じ内容の新しい axes で再描画しても再測定せず、得点が変われば再測定する', () => {
+    const getBBox = vi.fn(() => ({ x: -10, y: -10, width: 20, height: 20 }));
+    (SVGElement.prototype as unknown as { getBBox: () => unknown }).getBBox = getBBox;
+    const make = (score: number) => [
+      { name: '収穫精度', score },
+      { name: '耐久性', score: null },
+      { name: '操作性', score: 3 },
+    ];
+
+    const { rerender } = render(<RadarChart axes={make(5)} max={5} />);
+    const initial = getBBox.mock.calls.length;
+    expect(initial).toBeGreaterThan(0);
+
+    rerender(<RadarChart axes={make(5)} max={5} />);
+    expect(getBBox.mock.calls.length).toBe(initial);
+
+    rerender(<RadarChart axes={make(4)} max={5} />);
+    expect(getBBox.mock.calls.length).toBeGreaterThan(initial);
+  });
+});
+
 describe('RadarChart の表示の範囲（viewBox）と画面の幅', () => {
   const axes = [
     { name: '収穫精度', score: 5 },
