@@ -6,7 +6,7 @@
  * 開始日時は、空欄にして、必ず入力させる（既定値を入れない）。終了日時の初期値は「いま」。
  */
 
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { INTERVENTION_KINDS } from '@smart-farm/shared/schemas/intervention';
 import type { InterventionView } from '@smart-farm/shared/schemas/intervention-api';
 import { ApiError } from '../api/client.ts';
@@ -64,6 +64,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const { api } = useAuth();
   const { equipmentList, equipmentNames } = useAppState();
   const submit = useSubmit();
+  const linkHintId = useId();
   const { errors, clientErrors, setClientErrors } = useFormErrors(submit);
 
   // 紐づける通知（修正で解除すると、なし）。修正で、通知の情報が渡されないときは、記録が持つ通知の ID
@@ -130,7 +131,16 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
       return;
     }
     setClientErrors({});
-    const input = result.input;
+    // 日時を変えていないときは、元の値のまま送る（入力欄は分までで、秒以下が切り捨てられるため）
+    const input = {
+      ...result.input,
+      ...(intervention !== undefined && startedAt === isoToJstDateTimeInput(intervention.startedAt)
+        ? { startedAt: intervention.startedAt }
+        : {}),
+      ...(intervention !== undefined && endedAt === isoToJstDateTimeInput(intervention.endedAt)
+        ? { endedAt: intervention.endedAt }
+        : {}),
+    };
     const saved = await submit.run(() =>
       intervention === undefined
         ? createIntervention(api, input)
@@ -162,11 +172,14 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
           <p className="intervention-notification-label">
             {notification?.label ?? originalNotificationId}
           </p>
-          <p className="field-hint">{unlinked ? TEXT.unlinkedHint : TEXT.notificationHint}</p>
+          <p className="field-hint" id={linkHintId}>
+            {unlinked ? TEXT.unlinkedHint : TEXT.notificationHint}
+          </p>
           {intervention === undefined ? null : (
             <label className="checkbox-label">
               <input
                 type="checkbox"
+                aria-describedby={linkHintId}
                 checked={unlinked}
                 onChange={(event) => {
                   setUnlinked(event.target.checked);
@@ -196,6 +209,11 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
                 }}
               >
                 <option value="">{TEXT.selectPlaceholder}</option>
+                {/* 記録の設備が、設備の一覧にないとき（削除・閲覧範囲外）は、設備の ID を選択肢に足す（空欄に見えないように） */}
+                {equipmentChoice !== '' &&
+                !equipmentList.some((item) => item.equipmentId === equipmentChoice) ? (
+                  <option value={equipmentChoice}>{equipmentChoice}</option>
+                ) : null}
                 {equipmentList.map((item) => (
                   <option key={item.equipmentId} value={item.equipmentId}>
                     {equipmentOptionLabel(item)}
@@ -413,7 +431,7 @@ export function InterventionDeleteDialog(props: {
   readonly intervention: InterventionView;
   readonly onDeleted: (deleted: InterventionView) => void;
   /** 削除に失敗した（利用者向けのメッセージ）。 */
-  readonly onFailed: (message: string) => void;
+  readonly onFailed: (message: string, status: number | undefined) => void;
   readonly onCancel: () => void;
 }): ReactNode {
   const { intervention } = props;
@@ -432,7 +450,10 @@ export function InterventionDeleteDialog(props: {
     try {
       props.onDeleted(await deleteIntervention(api, intervention.interventionId));
     } catch (caught) {
-      props.onFailed(caught instanceof ApiError ? caught.message : MESSAGES.common.unexpectedError);
+      props.onFailed(
+        caught instanceof ApiError ? caught.message : MESSAGES.common.unexpectedError,
+        caught instanceof ApiError ? caught.status : undefined,
+      );
     } finally {
       runningRef.current = false;
       setBusy(false);

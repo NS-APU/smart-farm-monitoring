@@ -400,6 +400,9 @@ export function NotificationsPage(): ReactNode {
                       <NotificationDetails item={item} onMemoAdded={reload} />
                       <NotificationInterventions
                         item={item}
+                        equipmentKnown={equipmentList.some(
+                          (equipment) => equipment.equipmentId === item.equipmentId,
+                        )}
                         // 設備が 1 つに決まる通知（設備があり、設備の一覧にある）だけ、記録の入口を出す
                         canRecord={
                           canWriteIntervention &&
@@ -589,9 +592,14 @@ export function NotificationsPage(): ReactNode {
             setInterventionNotice(INTERVENTION_TEXT.deleted);
             bumpInterventions(item.notificationId);
           }}
-          onFailed={(message) => {
+          onFailed={(message, status) => {
+            const { item } = interventionDeleting;
             setInterventionDeleting(undefined);
             setInterventionFailure(message);
+            // 他の人が先に削除したとき（404）も、その通知の行を読み直す
+            if (status === 404) {
+              bumpInterventions(item.notificationId);
+            }
           }}
           onCancel={() => {
             setInterventionDeleting(undefined);

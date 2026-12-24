@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { interventionElapsedMinutes } from '@smart-farm/shared/schemas/intervention';
 import type { InterventionView } from '@smart-farm/shared/schemas/intervention-api';
 import type { NotificationItem } from '@smart-farm/shared/schemas/notification';
+import { ApiError } from '../api/client.ts';
 import { listInterventions } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { MESSAGES } from '../i18n/messages.ts';
@@ -24,6 +25,8 @@ export interface NotificationInterventionsProps {
   readonly canRecord: boolean;
   /** 紐づく介入の「修正」「削除」を出すか（記録の権限がある）。 */
   readonly canEdit: boolean;
+  /** 通知の設備が、設備の一覧にある（ない通知は、紐づく介入を読み込まない。入口も出さない）。 */
+  readonly equipmentKnown: boolean;
   /** 変わるたびに、紐づく介入を読み直す。 */
   readonly version: number;
   readonly onRecord: () => void;
@@ -46,7 +49,9 @@ function linkedItemText(intervention: InterventionView): string {
 export function NotificationInterventions(props: NotificationInterventionsProps): ReactNode {
   const { item, version } = props;
   const { api } = useAuth();
-  const hasEquipment = item.equipmentId !== undefined;
+  const hasEquipment = item.equipmentId !== undefined && props.equipmentKnown;
+  // 読み込みの失敗のあと、「再読み込み」で進める
+  const [retry, setRetry] = useState(0);
   const [items, setItems] = useState<readonly InterventionView[] | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -62,8 +67,16 @@ export function NotificationInterventions(props: NotificationInterventionsProps)
           setLoadFailed(false);
         }
       },
-      () => {
-        if (!controller.signal.aborted) {
+      (error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        // 紐づく介入を、読めなかったときは、古い一覧を残さない。404 は、「なし」として扱う
+        setItems(undefined);
+        if (error instanceof ApiError && error.status === 404) {
+          setItems([]);
+          setLoadFailed(false);
+        } else {
           setLoadFailed(true);
         }
       },
@@ -71,7 +84,7 @@ export function NotificationInterventions(props: NotificationInterventionsProps)
     return () => {
       controller.abort();
     };
-  }, [api, hasEquipment, item.notificationId, version]);
+  }, [api, hasEquipment, item.notificationId, version, retry]);
 
   if (!hasEquipment) {
     return null;
@@ -114,9 +127,18 @@ export function NotificationInterventions(props: NotificationInterventionsProps)
         </div>
       ) : null}
       {loadFailed ? (
-        <p className="form-error" data-testid="notification-interventions-error">
-          {TEXT.linkedLoadFailed}
-        </p>
+        <div role="alert" className="form-error" data-testid="notification-interventions-error">
+          <span>{TEXT.linkedLoadFailed}</span>{' '}
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              setRetry((count) => count + 1);
+            }}
+          >
+            {MESSAGES.common.retry}
+          </button>
+        </div>
       ) : null}
       {props.canRecord ? (
         <button
