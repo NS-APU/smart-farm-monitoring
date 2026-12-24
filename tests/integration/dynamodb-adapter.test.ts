@@ -739,11 +739,9 @@ describe('通知（DynamoDB）', () => {
     expect((await notifications.listUndelivered()).map((item) => item.notificationId)).toEqual([
       'n-1',
     ]);
-    // 以前の形式の失敗（購読ごとの状態がない）は、載る。断念して終了した失敗（購読ごとの状態がある）は、載らなくなる
+    // 購読ごとの状態を持たない失敗も、断念して終了した失敗（購読ごとの状態がある）も、載らなくなる
     await notifications.update(notification('n-1', { deliveries: delivery('FAILURE', 1) }));
-    expect((await notifications.listUndelivered()).map((item) => item.notificationId)).toEqual([
-      'n-1',
-    ]);
+    expect(await notifications.listUndelivered()).toEqual([]);
     await notifications.update(
       notification('n-1', {
         deliveries: delivery('FAILURE', 7),

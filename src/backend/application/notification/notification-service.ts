@@ -680,29 +680,22 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           break;
         }
         processed += 1;
-        const legacyWebPush = notification.deliveries.find(
-          (delivery) => delivery.channel === 'WEB_PUSH',
-        );
-        // 配信の対象は、最初の配信の実行時点の、有効な購読。購読ごとの状態を持たない以前の形式の失敗は、配信せずに、終了させる
-        const isLegacyFailure =
-          notification.webPushDeliveries === undefined && legacyWebPush?.result === 'FAILURE';
+        // 配信の対象は、最初の配信の実行時点の、有効な購読
         // 配信の宛先は、通知のハウスを閲覧できる利用者の購読だけ（ハウスに属さない通知は、全設備を閲覧できる利用者だけ）
         const allowed =
-          notification.webPushDeliveries === undefined && !isLegacyFailure
+          notification.webPushDeliveries === undefined
             ? await recipients.recipientsOf(notification.facilityId)
             : undefined;
         const current: readonly WebPushDelivery[] =
           notification.webPushDeliveries ??
-          (isLegacyFailure
-            ? []
-            : subscriptions
-                .filter((subscription) => allowed?.has(subscription.userId) === true)
-                .map((subscription) => ({
-                  subscriptionId: subscription.subscriptionId,
-                  result: 'PENDING' as const,
-                  attempts: 0,
-                  updatedAt: now.toISOString(),
-                })));
+          subscriptions
+            .filter((subscription) => allowed?.has(subscription.userId) === true)
+            .map((subscription) => ({
+              subscriptionId: subscription.subscriptionId,
+              result: 'PENDING' as const,
+              attempts: 0,
+              updatedAt: now.toISOString(),
+            }));
         const expired = isWebPushExpired(
           notification.createdAt,
           now,
@@ -769,10 +762,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
             }
           });
         }
-        // まとめの状態（画面内の通知は、別。配信が未完了の間は PENDING）。以前の形式の失敗は、失敗のまま終了させる
-        const summary = isLegacyFailure
-          ? { result: 'FAILURE' as const, attempts: legacyWebPush.attempts }
-          : summarizeWebPushDeliveries(updated);
+        // まとめの状態（画面内の通知は、別。配信が未完了の間は PENDING）
+        const summary = summarizeWebPushDeliveries(updated);
         await notifications.update({
           ...notification,
           webPushDeliveries: updated,
@@ -783,9 +774,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
               result: summary.result,
               attempts: summary.attempts,
               updatedAt: now.toISOString(),
-              ...omitUndefined({
-                errorMessage: isLegacyFailure ? legacyWebPush.errorMessage : summary.errorMessage,
-              }),
+              ...omitUndefined({ errorMessage: summary.errorMessage }),
             },
           ],
         });
