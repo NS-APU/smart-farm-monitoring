@@ -101,7 +101,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 
 #### 認証・認可（全ルート）
 
-共通: ルート表 ROUTE_TABLE のうち access が PUBLIC でないルート（59 ルート）が、`it.each` で展開される。パスの `:xxx` 形式のパラメータは `x` に置換して呼ぶ。必要な権限の列挙値は、route-table.ts の access（`LOGIN` は要ログインのみで権限なし）。
+共通: ルート表 ROUTE_TABLE のうち access が PUBLIC でないルート（64 ルート）が、`it.each` で展開される。パスの `:xxx` 形式のパラメータは `x` に置換して呼ぶ。必要な権限の列挙値は、route-table.ts の access（`LOGIN` は要ログインのみで権限なし）。
 
 | ID        | テスト名                                                                                                                                          | 検証内容（前提・操作・期待結果）                                                                                                                                                                                            |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -169,6 +169,11 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-052 | DELETE /users/:userId: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で DELETE /api/v1/users/x に送る（必要な権限: user:manage。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
 | I-api-151 | GET /facility-access: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/facility-access に送る（必要な権限: user:manage。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
 | I-api-152 | PUT /facility-access/:facilityId: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/facility-access/x に送る（必要な権限: user:manage。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
+| I-api-175 | POST /interventions: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で POST /api/v1/interventions に送る（必要な権限: manual-entry:write。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
+| I-api-176 | GET /interventions: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/interventions に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
+| I-api-177 | GET /interventions/summary: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で GET /api/v1/interventions/summary に送る（必要な権限: なし（要ログイン）。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
+| I-api-178 | PUT /interventions/:interventionId: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で PUT /api/v1/interventions/x に送る（必要な権限: manual-entry:write。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
+| I-api-179 | DELETE /interventions/:interventionId: 未認証・無効なトークンは 401 | 3種のリクエスト（(1) 認証ヘッダなし、(2) Authorization: Bearer invalid-token、(3) Authorization: Basic abc）を app.request で DELETE /api/v1/interventions/x に送る（必要な権限: manual-entry:write。パスのパラメータは x に置換）。3件とも HTTP 401 で、エラー形式の code が UNAUTHENTICATED |
 
 **ロールごとの権限（3ロールの設定でも、設定の変更だけで成り立つ）**
 共通の前提（`threeRoles`）: 環境 ROLE_DEFINITIONS_JSON に THREE_ROLES_JSON を渡して createTestContext。トークンは、admin（初期ユーザー TEST_USER。ロールの設定の先頭＝admin のロールが割り当たる。`context.login` で取得）、evaluator（userId `evaluator-1`、role evaluator）、viewer（`viewer-1`、role viewer）、stranger（`stranger-1`、role `unknown-role`＝設定にないロール）。各ルートを、4 者のトークンで、本文なし、パラメータを x にして呼ぶ。「認可を通る」は、ステータスが 401 でも 403 でもないこと（パラメータが x や本文なしのため、400・404 などになってもよい）。期待の共通: 管理者は認可を通る。要ログインのルートは、閲覧者と stranger も認可を通る（評価者は検証しない）。権限が必要なルートは、閲覧者と stranger が 403。評価者は、権限が manual-entry:write・criteria:edit・ingestion:run・ingestion:read・audit:read のいずれかなら認可を通り、それ以外（equipment:manage・ingestion:configure・status-code:manage・user:manage）なら通らない（401 または 403）。
@@ -234,6 +239,11 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | I-api-090 | DELETE /users/:userId: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、DELETE /api/v1/users/x を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: user:manage。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持たないため、401 または 403 になる（「401・403 ではない」が偽であることを検証） |
 | I-api-173 | GET /facility-access: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/facility-access を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: user:manage。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持たないため、401 または 403 になる（「401・403 ではない」が偽であることを検証） |
 | I-api-174 | PUT /facility-access/:facilityId: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/facility-access/x を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: user:manage。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持たないため、401 または 403 になる（「401・403 ではない」が偽であることを検証） |
+| I-api-180 | POST /interventions: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、POST /api/v1/interventions を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: manual-entry:write。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持つため 401・403 ではない |
+| I-api-181 | GET /interventions: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/interventions を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない） |
+| I-api-182 | GET /interventions/summary: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、GET /api/v1/interventions/summary を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: なし（要ログイン）。管理者・閲覧者・権限のないロール（unknown-role）の3つは、いずれも 401・403 ではない（認可を通る。評価者の結果は検証しない） |
+| I-api-183 | PUT /interventions/:interventionId: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、PUT /api/v1/interventions/x を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: manual-entry:write。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持つため 401・403 ではない |
+| I-api-184 | DELETE /interventions/:interventionId: 権限がないロールは 403、権限があるロールは認可を通る | 3ロール設定で、管理者・評価者・閲覧者・unknown-role の4者のトークンから、DELETE /api/v1/interventions/x を本文なしで呼ぶ（context.request。パラメータは x に置換）。必要な権限: manual-entry:write。管理者は 401・403 ではない。閲覧者・unknown-role は 403。評価者は、この権限を持つため 401・403 ではない |
 | I-api-091 | 権限のない操作は、共通のエラー形式で 403 を返す                                                    | 前提: 3 ロールの設定。操作: 閲覧者（viewer-1）のトークンで POST /equipment。期待: 403。エラーが `{code: 'FORBIDDEN', message: 'この操作を行う権限がありません。'}` を含む                                                                                                                                                                                            |
 | I-api-092 | ログイン応答の権限は、ロールの設定に従う                                                           | 前提: 3 ロールの設定（`threeRoles`。viewer-1 を含む 4 者を登録済み）。操作: viewer-1 / `Dummy-Passw0rd-extra` で POST /auth/login。期待: 応答の user.permissions が空配列                                                                                                                                                                                                          |
 
@@ -302,7 +312,7 @@ UC-13（認証）、UC-01（ダッシュボード）、UC-05・UC-22（通知）
 | --- | --- | --- |
 | I-api-125 | 認証（UC-13） | ロック時（429）のメッセージは、待ち時間（設定の時間。既定は 15 分）と、管理者に連絡する旨を示す。応答の形・エラーコードは変えない（SC-01-3） |
 | I-api-126 | 認証（UC-13） | ロック時のメッセージの待ち時間は、環境変数 LOGIN_FAILURE_WINDOW_MINUTES から作る（失敗 2 回 / 30 分）（SC-01-3） |
-| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし） |
+| I-api-127 | 認証・認可（全ルート） | ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）・人の介入の記録・一覧・集計・修正・削除（POST・GET /interventions・GET /interventions/summary・PUT・DELETE /interventions/{interventionId}）を網羅している（重複なし） |
 | I-api-128 | 通知（UC-05, UC-22） | 一括で既読にでき、本文で範囲を絞れる。読み込んだ時点（until）が必須で、既読にした件数を返す |
 | I-api-129 | 開発用 API（ローカル・テストのみ） | モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバー向けのモックの経路（/dev/mocks/file-server）は、ない（404。ADR-0025） |
 | I-api-130 | 開発用 API（ローカル・テストのみ） | ルート表にないハンドラがあれば、組み立て時にエラーにする |
@@ -2020,6 +2030,64 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-input-validation-005 | ステータスのコード値（パスのパラメータ） | PUT・DELETE /status-codes/:code: 形式が違う（%s）なら 400。fields の name は code（小文字・数字で始まる・101 文字） |
 | I-input-validation-006 | ステータスのコード値（パスのパラメータ） | 形式が正しい未登録のコード値は、これまでどおり 404 |
 
+## `tests/integration/intervention-api.test.ts`
+
+### 対象のコード
+
+- `src/backend/presentation/intervention-handlers.ts`・`route-table.ts`・`handlers.ts`（介入記録の API。`POST・GET /interventions`・`GET /interventions/summary`・`PUT・DELETE /interventions/{interventionId}`）
+- `src/backend/application/intervention/intervention-service.ts`（記録・修正・削除・一覧・集計。権限・閲覧範囲・通知との整合・変更履歴）
+- `src/backend/domain/intervention-summary.ts`（集計）、`src/shared/schemas/intervention.ts`・`intervention-api.ts`
+
+### 概要
+
+介入記録の API（UC-25・UC-26。FR-10。ADR-0036）を、Hono アプリに `app.request` で直接リクエストして検証する結合テスト（メモリ上のデータ。ローカルと DynamoDB の両方の振る舞いは、intervention-service-contract.test.ts が検証する）。時計は固定（2026-10-09T03:00:00Z）。変更履歴は、既存の `GET /audit-logs`（`targetType=intervention`）で確かめる。データは合成データ。
+
+関連する UC: UC-25・UC-26。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-intervention-api-001 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 記録すると、201 で記録を返す。記録者は、応答に含めない |
+| I-intervention-api-002 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 開始・終了の日時は、ミリ秒つきの標準の形にそろえて保存する |
+| I-intervention-api-003 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 修正すると、内容を置き換える（関連する通知の解除を含む）。記録者・作成日時は変わらない |
+| I-intervention-api-004 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 関連する通知は、修正で、別の通知に付け替えられる |
+| I-intervention-api-005 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 削除は、論理削除。一覧・集計・通知別の取得に含めず、再度の修正・削除は 404 |
+| I-intervention-api-006 | 介入記録の記録・修正・削除（POST・PUT・DELETE /interventions） | 存在しない記録の修正・削除は 404 |
+| I-intervention-api-007 | 入力の検証（400。項目ごとのエラー） | 〈…〉（必須の項目がない・種別が定義にない・作業人数が 0・作業人数が小数・作業人数が上限（100）を超える・待ち時間が負・日時が ISO 8601 でない・開始が終了より後・終了が未来・開始が未来・待ち時間が経過時間を超える・作業内容が種別に合わない。いずれも 400 VALIDATION_ERROR で、該当の項目名を fields に含み、記録しない） |
+| I-intervention-api-008 | 入力の検証（400。項目ごとのエラー） | 修正でも、同じ検証をする（保存済みの記録は変わらない） |
+| I-intervention-api-009 | 入力の検証（400。項目ごとのエラー） | 待ち時間が経過時間と同じ・作業人数が 100 は、受け付ける |
+| I-intervention-api-010 | 入力の検証（400。項目ごとのエラー） | 存在しない設備（登録されていない設備）への記録は 404 |
+| I-intervention-api-011 | 関連する通知との整合 | 通知の設備と同じ設備なら、記録できる |
+| I-intervention-api-012 | 関連する通知との整合 | 通知がなければ 404 |
+| I-intervention-api-013 | 関連する通知との整合 | 設備が通知の設備と違えば 400（記録・修正とも） |
+| I-intervention-api-014 | 関連する通知との整合 | 対象の設備を 1 つに決められない通知（複数の設備にまたがる取り込みの失敗など）には、紐づけられない（400。記録・修正とも）。通知なしの記録は、できる |
+| I-intervention-api-015 | 変更履歴（記録・修正・削除。GET /audit-logs?targetType=intervention） | 記録・修正・削除を、対象の種類 intervention で、変更者・変更前後つきで残す |
+| I-intervention-api-016 | 変更履歴（記録・修正・削除。GET /audit-logs?targetType=intervention） | 検証で拒否した記録は、履歴に残さない |
+| I-intervention-api-017 | 一覧（GET /interventions） | 開始日時の新しい順で返し、記録者は含めない |
+| I-intervention-api-018 | 一覧（GET /interventions） | 絞り込み: 〈…〉（設備〔ロボット〕・設備〔ハウス。配下も含める〕・種別・作業内容・通知あり・通知なし・通知〔notificationId〕・期間〔開始〕・期間〔終了〕） |
+| I-intervention-api-019 | 一覧（GET /interventions） | ページ送り: 件数ごとに、重複・抜けなく読める |
+| I-intervention-api-020 | 一覧（GET /interventions） | 不正なクエリは 400: 〈…〉（種別が定義にない・作業内容が定義にない・通知の有無が true・false でない・期間が逆・件数が範囲外） |
+| I-intervention-api-021 | 集計（GET /interventions/summary） | 回数・経過時間・人時を、記録から集計する（24 時間。1 時間ごとの推移） |
+| I-intervention-api-022 | 集計（GET /interventions/summary） | 作業時間は、待ち時間のある記録だけを対象にし、対象の件数を示す（未入力は「不明」で、混ぜない） |
+| I-intervention-api-023 | 集計（GET /interventions/summary） | 検知から着手までの時間は、通知つきの記録だけ。負の値は除き、除いた件数を示す |
+| I-intervention-api-024 | 集計（GET /interventions/summary） | 対象の記録がないときの平均は null（0 にしない） |
+| I-intervention-api-025 | 集計（GET /interventions/summary） | 種別・作業内容・設備別の内訳を返す |
+| I-intervention-api-026 | 集計（GET /interventions/summary） | 24 時間の推移は 1 時間ごと（24 区間。記録のない区間も含める）。開始日時の区間に数える |
+| I-intervention-api-027 | 集計（GET /interventions/summary） | 7 日以上は、日ごと（日本時間の暦日）。期間の外の記録は、含めない |
+| I-intervention-api-028 | 集計（GET /interventions/summary） | 期間の既定は 30 日。選択肢にない期間は 400 |
+| I-intervention-api-029 | 集計（GET /interventions/summary） | 絞り込み（設備・種別・作業内容・通知の有無）の範囲を集計する |
+| I-intervention-api-030 | 集計（GET /interventions/summary） | 判定（正常・注意・異常）は返さない |
+| I-intervention-api-031 | 権限 | 記録・修正・削除は manual-entry:write が要る（ない利用者は 403）。一覧・集計は、ログインしていれば読める |
+| I-intervention-api-032 | 権限 | 未ログインは 401 |
+| I-intervention-api-033 | 閲覧範囲（割り当てたハウスと配下の設備だけ。範囲外は存在しないものとして扱う） | 一覧・集計は、範囲内の設備の記録だけ（割り当てがなければ、何も返さない）。管理者は全設備 |
+| I-intervention-api-034 | 閲覧範囲（割り当てたハウスと配下の設備だけ。範囲外は存在しないものとして扱う） | 範囲外の設備・通知の指定は 404（一覧の絞り込み・記録） |
+| I-intervention-api-035 | 閲覧範囲（割り当てたハウスと配下の設備だけ。範囲外は存在しないものとして扱う） | 範囲外の記録の修正・削除・範囲外の設備への付け替えは 404。記録は変わらない |
+| I-intervention-api-036 | 閲覧範囲（割り当てたハウスと配下の設備だけ。範囲外は存在しないものとして扱う） | 範囲内の記録は、他の人が記録したものも、修正・削除できる |
+| I-intervention-api-037 | 閲覧範囲（割り当てたハウスと配下の設備だけ。範囲外は存在しないものとして扱う） | 取り込みの失敗などの、ハウスに属さない通知は、範囲が限られた利用者には存在しないもの（404） |
+
 ## `tests/integration/intervention-dynamodb.test.ts`
 
 ### 対象のコード
@@ -2084,6 +2152,31 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-intervention-repository-contract-019 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 設備の記録（論理削除済みも）だけを、すべて削除し、削除した ID を返す。ほかの設備の記録は残す |
 | I-intervention-repository-contract-020 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 通知ごとの記録からも、削除した記録を外す |
 | I-intervention-repository-contract-021 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 記録のない設備は、何も削除せず、空の配列を返す |
+
+## `tests/integration/intervention-service-contract.test.ts`
+
+### 対象のコード
+
+- `src/backend/application/intervention/intervention-service.ts`（介入記録のサービス）
+- `src/backend/infrastructure/local/`・`src/backend/infrastructure/dynamodb/`（Repository の実装）
+
+### 概要
+
+介入記録のサービスを、`describe.each` で、3 つの Repository の実装（`メモリ`・`ファイル永続化`・`DynamoDB`）に、同じテストを適用して検証する契約テスト。1 つのテストが、実装ごとの 3 つのテストになる。ローカルと AWS（DynamoDB Local。`DYNAMODB_ENDPOINT` または `DYNAMODB_LOCAL_DIR`）の両方で、通知の付け替え・解除、論理削除、閲覧範囲、集計が同じ結果になることを確かめる。データは合成データ（利用者 `user-1`）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-intervention-service-contract-001 | 介入記録のサービス（$name の Repository） | 記録すると、一覧・通知別の取得・集計に現れる。記録者は応答に含めず、変更履歴に残す |
+| I-intervention-service-contract-002 | 介入記録のサービス（$name の Repository） | 修正で、通知を付け替え・解除できる。通知別の取得が、食い違わない |
+| I-intervention-service-contract-003 | 介入記録のサービス（$name の Repository） | 論理削除すると、一覧・通知別・集計から外れ、記録は残る。再度の修正・削除は NOT_FOUND |
+| I-intervention-service-contract-004 | 介入記録のサービス（$name の Repository） | 通知との整合: 通知がない・範囲外は NOT_FOUND、設備が違う・設備を決められない通知は VALIDATION_ERROR |
+| I-intervention-service-contract-005 | 介入記録のサービス（$name の Repository） | 閲覧範囲: 一覧・集計は範囲内の設備の記録だけ。範囲外の設備の指定・記録の修正・削除は NOT_FOUND |
+| I-intervention-service-contract-006 | 介入記録のサービス（$name の Repository） | ハウスを指定すると、配下の設備の記録を含める。削除中の設備の記録は、含めない |
+| I-intervention-service-contract-007 | 介入記録のサービス（$name の Repository） | 集計: 待ち時間の不明は作業時間に混ぜず、検知から着手までの負の値は除いて件数を示す |
 
 ## `tests/integration/job-lambda.test.ts`
 
