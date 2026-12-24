@@ -194,4 +194,18 @@ describe('IaC の設定（環境変数）', () => {
     expect(scripts.bootstrap).not.toContain('--qualifier');
     expect(scripts['bootstrap:certificate']).not.toContain('--qualifier');
   });
+
+  it('API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）は、1〜1000 の整数。空白・未指定は、未指定。範囲外・整数でない値は、エラー', () => {
+    expect(readConfig({}).apiReservedConcurrency).toBeUndefined();
+    expect(
+      readConfig({ SFM_API_RESERVED_CONCURRENCY: ' ' }).apiReservedConcurrency,
+    ).toBeUndefined();
+    expect(readConfig({ SFM_API_RESERVED_CONCURRENCY: '3' }).apiReservedConcurrency).toBe(3);
+    expect(readConfig({ SFM_API_RESERVED_CONCURRENCY: '1000' }).apiReservedConcurrency).toBe(1000);
+    for (const value of ['0', '1001', '1.5', 'abc']) {
+      expect(() => readConfig({ SFM_API_RESERVED_CONCURRENCY: value }), value).toThrow(
+        'SFM_API_RESERVED_CONCURRENCY',
+      );
+    }
+  });
 });

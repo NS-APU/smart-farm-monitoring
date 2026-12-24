@@ -427,4 +427,28 @@ describe('CDK アプリの組み立て', () => {
       }
     }
   });
+
+  it('API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）を、評価環境の API の Lambda に渡す。未指定は、既定（20）。独自ドメインありでも渡る', () => {
+    const apiReserved = (env: Record<string, string>): unknown[] => {
+      const stack = stackOf(createEvaluationApp(env, assets()), 'SfmEvaluation');
+      const resources = Template.fromStack(stack).findResources('AWS::Lambda::Function') as Record<
+        string,
+        { Properties: { ReservedConcurrentExecutions?: number } }
+      >;
+      return Object.entries(resources)
+        .filter(([id]) => id.startsWith('ApiFunction'))
+        .map(([, resource]) => resource.Properties.ReservedConcurrentExecutions);
+    };
+
+    expect(apiReserved({})).toEqual([20]);
+    expect(apiReserved({ SFM_API_RESERVED_CONCURRENCY: '6' })).toEqual([6]);
+    expect(
+      apiReserved({
+        SFM_API_RESERVED_CONCURRENCY: '6',
+        CDK_DEFAULT_ACCOUNT: '111111111111',
+        SFM_DOMAIN_NAME: 'eval.example.com',
+        SFM_HOSTED_ZONE_NAME: 'example.com',
+      }),
+    ).toEqual([6]);
+  });
 });

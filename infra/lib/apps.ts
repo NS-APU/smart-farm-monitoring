@@ -75,6 +75,9 @@ export function createEvaluationApp(env: Env, frontendAssetPath: string): App {
       includeDemoFeed,
       hostedFileBucket: fileServer.bucket,
       loginFailurePolicy,
+      ...(config.apiReservedConcurrency === undefined
+        ? {}
+        : { apiReservedConcurrency: config.apiReservedConcurrency }),
       ...(config.webPush === undefined ? {} : { webPush: config.webPush }),
       siteEnvironment: config.environment,
     });
@@ -93,6 +96,9 @@ export function createEvaluationApp(env: Env, frontendAssetPath: string): App {
     includeDemoFeed,
     hostedFileBucket: fileServer.bucket,
     loginFailurePolicy,
+    ...(config.apiReservedConcurrency === undefined
+      ? {}
+      : { apiReservedConcurrency: config.apiReservedConcurrency }),
     ...(config.webPush === undefined ? {} : { webPush: config.webPush }),
     siteEnvironment: config.environment,
     domainName,

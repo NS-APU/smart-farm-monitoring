@@ -149,6 +149,16 @@ export const VIEWER_IP_CODE = `function handler(event) {
   return request;
 }`;
 
+/**
+ * API の関数の、同時実行数の上限の既定。公開の URL（認証なし）への呼び出しの急増による、費用の増加の上限になる
+ * （上限を超えた呼び出しは、Lambda が拒否し、課金されない）。通常の利用は、同時 1 件未満の見込み（仮定。実測は未確認）。
+ * 攻撃を受けている間は、正常な利用者の呼び出しも、拒否されうる（可用性と費用の交換。ADR-0013）。
+ * アカウントの同時実行数の上限が小さいと、設定できない（operations.md）。
+ */
+export const API_DEFAULT_RESERVED_CONCURRENCY = 20;
+/** デモ用の HTTP 配信の関数（認証なしの公開の URL。開発サイトのみ）の、同時実行数の上限。呼び出しは、取り込みの周期だけ。 */
+export const DEMO_FEED_RESERVED_CONCURRENCY = 5;
+
 export interface EvaluationStackProps extends StackProps {
   /** API が使う、データのリソース（DynamoDB・Cognito）。 */
   readonly data: ApiDataResources;
@@ -189,6 +199,8 @@ export interface EvaluationStackProps extends StackProps {
    * （`/sfm/<環境>/`）になる。環境ごとにパスを分け、開発サイトが、本番サイトの秘密情報を読めないようにする。
    */
   readonly siteEnvironment?: SiteEnvironment;
+  /** API の関数の、同時実行数の上限。既定は、`API_DEFAULT_RESERVED_CONCURRENCY`。 */
+  readonly apiReservedConcurrency?: number;
 }
 
 export class EvaluationStack extends Stack {
@@ -303,6 +315,9 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 1024,
       timeout: Duration.seconds(29),
+      // 関数の URL は、認証なしの公開の URL。呼び出しの急増による費用の増加の上限（上限を超えた呼び出しは、課金されない）
+      reservedConcurrentExecutions:
+        props.apiReservedConcurrency ?? API_DEFAULT_RESERVED_CONCURRENCY,
       // 手動入力の保存・削除の応答の前に、評価を再計算しない（定期の評価 JB-02 が更新する。ADR-0014）
       environment: {
         ...backendEnvironment,
@@ -573,6 +588,8 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(DEMO_FEED_HTTP_TIMEOUT_SECONDS),
+      // 認証なしの公開の URL。呼び出しの急増による費用の増加の上限
+      reservedConcurrentExecutions: DEMO_FEED_RESERVED_CONCURRENCY,
       environment: { ...SOURCE_MAP_ENVIRONMENT },
       logGroup: new LogGroup(this, 'DemoFeedHttpLogGroup', {
         retention: RetentionDays.ONE_MONTH,
