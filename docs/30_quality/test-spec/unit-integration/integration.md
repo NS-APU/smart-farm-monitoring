@@ -2020,6 +2020,71 @@ UC-08（ロボットデータの自動取り込み）、UC-09（環境センサ�
 | I-input-validation-005 | ステータスのコード値（パスのパラメータ） | PUT・DELETE /status-codes/:code: 形式が違う（%s）なら 400。fields の name は code（小文字・数字で始まる・101 文字） |
 | I-input-validation-006 | ステータスのコード値（パスのパラメータ） | 形式が正しい未登録のコード値は、これまでどおり 404 |
 
+## `tests/integration/intervention-dynamodb.test.ts`
+
+### 対象のコード
+
+- `src/backend/infrastructure/dynamodb/intervention-repository.ts`（介入記録の DynamoDB 実装。`INTV`・`INTVID#`・`INTVN#` の項目）
+
+### 概要
+
+介入記録の DynamoDB 実装に固有の振る舞い（保存の形・全件の走査を使わないこと・期間のキー条件・同時の保存）を、DynamoDB Local で検証する。振る舞いの共通部分（契約）は、次の節のテストが、ローカルの実装と同じ内容で検証する。DynamoDB Local は、`DYNAMODB_ENDPOINT`（起動済み）または `DYNAMODB_LOCAL_DIR`（jar から起動）で用意する。データは合成データ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-intervention-dynamodb-001 | 介入記録の DynamoDB 実装 | Main テーブルに、記録（INTV）・ID のポインタ・通知別の参照を、開始日時（UTC・ミリ秒つきに正規化）のキーで持つ |
+| I-intervention-dynamodb-002 | 介入記録の DynamoDB 実装 | 通知なしの記録・論理削除した記録は、通知別の参照を持たない。付け替えると、古い参照を消す |
+| I-intervention-dynamodb-003 | 介入記録の DynamoDB 実装 | 設備の削除は、記録・ポインタ・通知別の参照を、すべて消す |
+| I-intervention-dynamodb-004 | 介入記録の DynamoDB 実装 | 全件の走査（Scan）を使わない（取得・保存・一覧・集計・通知別・設備の削除） |
+| I-intervention-dynamodb-005 | 介入記録の DynamoDB 実装 | 期間を指定した一覧・集計は、期間の外の記録を読まない（キー条件で範囲を絞る） |
+| I-intervention-dynamodb-006 | 介入記録の DynamoDB 実装 | 同じ記録への同時の保存（通知の付け替え）でも、記録と通知別の参照が食い違わない |
+| I-intervention-dynamodb-007 | 介入記録の DynamoDB 実装 | 新しい記録の同時の保存（同じ ID）でも、1 件のまま |
+
+## `tests/integration/intervention-repository-contract.test.ts`
+
+### 対象のコード
+
+- `src/backend/application/ports/repositories.ts`（`InterventionRepository`・`InterventionFilter`）
+- `src/backend/infrastructure/local/repositories/record-repositories.ts`（ローカルの実装 `createInterventionRepository`）
+- `src/backend/infrastructure/dynamodb/intervention-repository.ts`（DynamoDB の実装）
+- `src/backend/infrastructure/common/intervention-rules.ts`（絞り込み・並びの規則。ローカルと DynamoDB が共有する）
+
+### 概要
+
+介入記録の Repository のポートの振る舞い（契約）を、`describe.each` で、3 つの実装（`メモリ`・`ファイル永続化`・`DynamoDB`）に、同じテストを適用して検証する。1 つのテストが、実装ごとの 3 つのテストになる。開始日時の新しい順の一覧、絞り込み（設備・閲覧範囲・種別・作業内容・通知の有無・期間）、ページ送り、集計用の読み取り、開始日時・通知の付け替え・解除・論理削除、通知ごとの記録、設備の削除を検証する。データは合成データ（利用者 `user-1`）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| I-intervention-repository-contract-001 | 介入記録の Repository の契約（$name） > 保存・取得・一覧 | 保存・取得でき、一覧は、論理削除を除き、開始日時の新しい順で返す。同じ識別子は上書きする |
+| I-intervention-repository-contract-002 | 介入記録の Repository の契約（$name） > 保存・取得・一覧 | 開始日時が同じ記録は、識別子の新しい順に並べる |
+| I-intervention-repository-contract-003 | 介入記録の Repository の契約（$name） > 保存・取得・一覧 | 開始日時の表記（UTC のミリ秒の有無）が違っても、日時の順に並べる |
+| I-intervention-repository-contract-004 | 介入記録の Repository の契約（$name） > 保存・取得・一覧 | ページ送り: 件数ごとに、重複・抜けなく、新しい順で読める |
+| I-intervention-repository-contract-005 | 介入記録の Repository の契約（$name） > 絞り込み | 設備・種別・作業内容・通知の有無で絞り込める |
+| I-intervention-repository-contract-006 | 介入記録の Repository の契約（$name） > 絞り込み | 期間は、開始日時で絞り込む（両端を含む） |
+| I-intervention-repository-contract-007 | 介入記録の Repository の契約（$name） > 絞り込み | 閲覧範囲（設備の ID の集合）で絞り込める。指定がなければ制限せず、空の集合は何も返さない |
+| I-intervention-repository-contract-008 | 介入記録の Repository の契約（$name） > 絞り込み | 絞り込みの結果も、ページ送りできる（先頭のページが、条件に合う記録だけで埋まる） |
+| I-intervention-repository-contract-009 | 介入記録の Repository の契約（$name） > 集計のための読み取り（listAll） | 期間・設備の範囲の記録を、論理削除を除き、一覧と同じ並びで、すべて返す |
+| I-intervention-repository-contract-010 | 介入記録の Repository の契約（$name） > 集計のための読み取り（listAll） | 1 ページ（1,000 件）を超える範囲も、すべて読む |
+| I-intervention-repository-contract-011 | 介入記録の Repository の契約（$name） > 開始日時の変更・論理削除 | 開始日時を変えて保存しても、1 件のまま（古い位置に残らず、新しい位置で並ぶ） |
+| I-intervention-repository-contract-012 | 介入記録の Repository の契約（$name） > 開始日時の変更・論理削除 | 論理削除した記録は、一覧・集計から除き、取得では返す（削除済みの印つき） |
+| I-intervention-repository-contract-013 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 通知ごとに、紐づく記録を、開始日時の新しい順で返す。紐づきのない通知は、空 |
+| I-intervention-repository-contract-014 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 通知を付け替えると、古い通知からは外れ、新しい通知に付く |
+| I-intervention-repository-contract-015 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 通知の紐づきを解除すると、通知ごとの記録から外れる（記録は、一覧に残る） |
+| I-intervention-repository-contract-016 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 論理削除すると、通知ごとの記録から外れる |
+| I-intervention-repository-contract-017 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 通知つきの記録の開始日時を変えても、通知ごとの記録に、1 件のまま残る |
+| I-intervention-repository-contract-018 | 介入記録の Repository の契約（$name） > 通知ごとの記録（listByNotifications） | 開始日時の変更と、通知の付け替えを、同時に行っても、古い参照は残らない |
+| I-intervention-repository-contract-019 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 設備の記録（論理削除済みも）だけを、すべて削除し、削除した ID を返す。ほかの設備の記録は残す |
+| I-intervention-repository-contract-020 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 通知ごとの記録からも、削除した記録を外す |
+| I-intervention-repository-contract-021 | 介入記録の Repository の契約（$name） > 設備の削除（deleteByEquipment） | 記録のない設備は、何も削除せず、空の配列を返す |
+
 ## `tests/integration/job-lambda.test.ts`
 
 ### 概要
