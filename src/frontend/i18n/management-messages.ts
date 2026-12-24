@@ -369,8 +369,9 @@ export const MANAGEMENT_MESSAGES = {
     actions: '操作',
     history: '履歴',
     // 状態
-    emptyNone:
-      '介入記録は、まだありません。通知一覧の通知の「介入を記録」から、または、このページの「介入を記録」から記録します。',
+    emptyNone: (periodLabel: string) => `${periodLabel}の介入記録は、まだありません。`,
+    emptyRecordHint:
+      '通知一覧の通知の「介入を記録」から、または、このページの「介入を記録」から記録します。',
     emptyFiltered: '条件に合う介入記録はありません。',
     emptyToNotifications: '通知一覧へ',
     summaryUnavailable: '集計を読み込めないため、一覧を示せません。',

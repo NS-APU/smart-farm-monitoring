@@ -203,7 +203,8 @@ export function InterventionsPage(): ReactNode {
         </EmptyState>
       ) : (
         <EmptyState testId="interventions-empty">
-          <p>{TEXT.emptyNone}</p>
+          <p>{TEXT.emptyNone(MESSAGES.dashboard.periodDays[period])}</p>
+          {canWrite ? <p>{TEXT.emptyRecordHint}</p> : null}
           <Link to={PATHS.notifications}>{TEXT.emptyToNotifications}</Link>
         </EmptyState>
       );

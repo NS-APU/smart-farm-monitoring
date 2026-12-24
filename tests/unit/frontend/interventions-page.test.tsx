@@ -255,7 +255,8 @@ describe('記録がないとき・読み込めないとき', () => {
 
     const empty = await screen.findByTestId('interventions-empty');
 
-    expect(empty.textContent).toContain('介入記録は、まだありません。');
+    expect(empty.textContent).toContain('直近30日の介入記録は、まだありません。');
+    expect(empty.textContent).toContain('このページの「介入を記録」から記録します。');
     expect(within(empty).getByRole('link', { name: '通知一覧へ' }).getAttribute('href')).toBe(
       '/notifications',
     );
@@ -265,6 +266,17 @@ describe('記録がないとき・読み込めないとき', () => {
     expect(screen.getByTestId('intervention-trend-empty').textContent).toContain(
       'この期間に、介入の記録はありません。',
     );
+  });
+
+  it('記録の権限がない利用者には、記録の案内（「介入を記録」から記録します）を添えない', async () => {
+    renderApp('/interventions', interventionRoutes([], EMPTY_SUMMARY).routes, {
+      login: READ_ONLY_LOGIN,
+    });
+
+    const empty = await screen.findByTestId('interventions-empty');
+
+    expect(empty.textContent).toContain('直近30日の介入記録は、まだありません。');
+    expect(empty.textContent).not.toContain('記録します。');
   });
 
   it('条件に合う記録がないときは、「条件に合う介入記録はありません。」を示す', async () => {

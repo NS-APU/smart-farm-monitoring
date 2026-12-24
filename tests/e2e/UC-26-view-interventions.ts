@@ -292,7 +292,7 @@ test.describe('代替フロー: 記録がないとき', () => {
     await openInterventions(page, request, { seed: [] });
 
     const empty = page.getByTestId('interventions-empty');
-    await expect(empty).toContainText('介入記録は、まだありません。');
+    await expect(empty).toContainText('直近30日の介入記録は、まだありません。');
     await expect(empty.getByRole('link', { name: '通知一覧へ' })).toBeVisible();
     await expect(page.getByRole('button', { name: '介入を記録' })).toBeVisible();
     await expect(metric(page, 'count')).toContainText('0 回');
