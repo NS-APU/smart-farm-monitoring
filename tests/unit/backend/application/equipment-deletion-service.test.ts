@@ -46,6 +46,7 @@ async function setup(options: { budgetMs?: number } = {}): Promise<Setup> {
     users: repositories.users,
     clock,
     ids,
+    logger: NULL_LOGGER,
   });
   for (const equipment of equipmentSet()) {
     await repositories.equipment.save({
@@ -287,6 +288,30 @@ describe('設備の削除ジョブ', () => {
         deleted: { observations: 3, manualEntries: 1, unsentFederationItems: 1 },
       },
     });
+  });
+
+  it('削除の記録（変更履歴）が失敗しても、削除は完了し、ほかの設備の削除も続く', async () => {
+    const subject = await setup();
+    await requestDeletion(subject, ROBOT_ID);
+    await requestDeletion(subject, SENSOR_ID);
+    await subject.service.run();
+    subject.clock.advance(SWEEP_DELAY_MS);
+    const { auditLogs } = subject.repositories;
+    const add = auditLogs.add.bind(auditLogs);
+    let calls = 0;
+    auditLogs.add = (entry) => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error('書き込みの失敗（テスト）')) : add(entry);
+    };
+
+    const finished = await subject.service.run();
+
+    expect(finished).toMatchObject({ processed: 2, finalized: 2, failed: 0 });
+    expect(calls).toBe(2);
+    expect(await subject.repositories.equipment.get(ROBOT_ID)).toBeUndefined();
+    expect(await subject.repositories.equipment.get(SENSOR_ID)).toBeUndefined();
+    expect(await subject.repositories.equipmentDeletions.list()).toEqual([]);
+    expect((await auditLogs.list({ operation: 'DELETE' }, { limit: 10 })).items).toHaveLength(1);
   });
 
   it('ハウスの削除: 配下のロボット・センサーも削除し、ハウスの閲覧の割り当ても削除する', async () => {

@@ -13,6 +13,8 @@ import type {
 } from '@smart-farm/shared/schemas/audit';
 import type { UserId } from '@smart-farm/shared/schemas/common';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
+import { errorLogFields } from '../error-fields.ts';
+import type { Logger } from '../ports/logger-port.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { IdGeneratorPort } from '../ports/id-generator-port.ts';
 import { loadUserNames } from '../auth/user-display-names.ts';
@@ -40,6 +42,10 @@ export interface AuditListQuery {
 }
 
 export interface AuditService {
+  /**
+   * 変更履歴を記録する。記録に失敗しても、例外を投げない（失敗はログ（error）に残す）。
+   * 操作そのものの結果（保存済み）を、記録の失敗で変えないため（ADR-0035）。
+   */
   record(input: AuditRecordInput): Promise<void>;
   list(query: AuditListQuery): Promise<AuditLogListResponse>;
 }
@@ -50,21 +56,32 @@ export function createAuditService(deps: {
   users: Pick<UserRepository, 'list'>;
   clock: ClockPort;
   ids: IdGeneratorPort;
+  logger: Logger;
 }): AuditService {
   return {
     async record(input) {
-      await deps.auditLogs.add({
-        auditId: deps.ids.next(),
-        occurredAt: deps.clock.now().toISOString(),
-        operation: input.operation,
-        targetType: input.targetType,
-        targetId: input.targetId,
-        actor: input.actor,
-        ...omitUndefined({
-          before: input.before,
-          after: input.after,
-        }),
-      });
+      try {
+        await deps.auditLogs.add({
+          auditId: deps.ids.next(),
+          occurredAt: deps.clock.now().toISOString(),
+          operation: input.operation,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          actor: input.actor,
+          ...omitUndefined({
+            before: input.before,
+            after: input.after,
+          }),
+        });
+      } catch (error) {
+        // 変更前後の値（利用者のデータ）は、ログに出さない
+        deps.logger.error('変更履歴の記録に失敗しました。操作そのものは完了しています', {
+          operation: input.operation,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          ...errorLogFields(error),
+        });
+      }
     },
 
     async list(query) {

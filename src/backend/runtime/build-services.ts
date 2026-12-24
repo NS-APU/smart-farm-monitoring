@@ -122,6 +122,7 @@ export function buildServices({ config, settings, adapters, logger, clock, ids }
     users: repositories.users,
     clock,
     ids,
+    logger,
   });
   const manualEntryService = createManualEntryService({
     repositories,

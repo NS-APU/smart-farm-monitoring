@@ -13,6 +13,7 @@ import {
 } from '../../../../src/backend/application/auth/access-policy.ts';
 import { createUserService } from '../../../../src/backend/application/auth/user-service.ts';
 import { createAuditService } from '../../../../src/backend/application/audit/audit-service.ts';
+import { NULL_LOGGER } from '../../../../src/backend/application/ports/logger-port.ts';
 import type { AuthSession } from '../../../../src/backend/application/ports/auth-port.ts';
 import { createControllableClock } from '../../../../src/backend/infrastructure/local/clocks.ts';
 import { createSequentialIdGenerator } from '../../../../src/backend/infrastructure/local/ids.ts';
@@ -57,6 +58,7 @@ async function build() {
     users: repositories.users,
     clock,
     ids: createSequentialIdGenerator('audit'),
+    logger: NULL_LOGGER,
   });
   const service = createUserService({
     users: repositories.users,
