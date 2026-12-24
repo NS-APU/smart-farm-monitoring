@@ -18,6 +18,7 @@ import {
 import { fileServerEquipmentSecretReference } from '../../src/backend/application/ingestion/file-server-credentials.ts';
 import { NULL_LOGGER } from '../../src/backend/application/ports/logger-port.ts';
 import { minutesOf, parseScenario } from '../../src/backend/application/simulation/scenario.ts';
+import { createInterventionRecorder } from '../../src/backend/application/simulation/intervention-plan.ts';
 import { runSimulation } from '../../src/backend/application/simulation/simulator.ts';
 import { RECURRENCE_CHECK_SCENARIO } from '../../src/backend/application/simulation/recurrence-check.ts';
 import { STANDARD_DAY_SCENARIO } from '../../src/backend/application/simulation/standard-day.ts';
@@ -26,7 +27,7 @@ import { createMemoryHostedFileStore } from '../../src/backend/infrastructure/lo
 import { createHostedFileServerLambdaHandler } from '../../src/backend/runtime/hosted-file-server-lambda.ts';
 import { createHttpPut } from '../../src/backend/runtime/simulate-cli.ts';
 import { FileServerConnectionSchema } from '../../src/shared/schemas/ingestion.ts';
-import { ROBOT_ID, SENSOR_ID } from '../support/builders.ts';
+import { ROBOT_2_ID, ROBOT_ID, SENSOR_ID, secondHouseSet } from '../support/builders.ts';
 import { HTTP_FILES_ENV } from '../support/http-test-files.ts';
 import { TEST_USER, withEquipment } from '../support/test-context.ts';
 
@@ -250,4 +251,100 @@ describe('シミュレーションの一日の流れ（置く → 取り込み �
     expect(currentOf(`${ROBOT_ID}/harvestSpeed`)).toEqual(['ERROR', 'CAUTION']);
     expect(currentOf(`${SENSOR_ID}/environmentalAdaptability`)).toEqual(['ERROR', 'CAUTION']);
   }, 180_000);
+
+  it('標準シナリオの 12:00〜14:30 を流すと、終了の時刻が来た介入記録が、通常の記録と同じ経路で保存され、通知つきの記録は、その設備の通知に紐づく（開始が通知の作成より前にならない）', async () => {
+    const { container, clock, port } = await setup();
+    const user = toUserId(TEST_USER.userId);
+    // 2 台目のロボットは、2 つ目のハウスの設備（取り込みは行わず、介入記録だけを記録する）
+    for (const equipment of secondHouseSet()) {
+      await container.repositories.equipment.save(equipment);
+    }
+    const equipmentIds = { robot: [ROBOT_ID, ROBOT_2_ID], sensor: [SENSOR_ID] } as const;
+    const recordIntervention = createInterventionRecorder({
+      interventions: container.interventionService,
+      actor: user,
+      equipmentIdOf: (kind, index) => equipmentIds[kind][index - 1],
+      findNotification: async (equipmentId) => {
+        const items = (await container.repositories.notifications.list(user, {}, { limit: 100 }))
+          .items;
+        const found = items.find(
+          ({ notification }) =>
+            notification.equipmentId === equipmentId && notification.kind === 'STATUS_CHANGE',
+        );
+        return found === undefined
+          ? undefined
+          : {
+              notificationId: found.notification.notificationId,
+              createdAt: found.notification.createdAt,
+            };
+      },
+    });
+
+    const result = await runSimulation(
+      {
+        scenario: SCENARIO,
+        equipment: [
+          { kind: 'robot', path: ROBOT_PATH, index: 1 },
+          { kind: 'sensor', path: SENSOR_PATH, index: 1 },
+        ],
+        speed: 10,
+        tickSeconds: 60,
+        startMinute: minutesOf('12:00'),
+        endMinute: minutesOf('14:30'),
+      },
+      {
+        now: () => clock.now(),
+        sleep: (milliseconds) => clock.sleep(milliseconds),
+        put: createHttpPut({
+          baseUrl: `http://127.0.0.1:${String(port)}/`,
+          token: WRITE_TOKEN,
+          fetch: (input, init) => fetch(input, init),
+        }),
+        recordIntervention: (definition, wall) => recordIntervention(definition, wall),
+        onTick: async () => {
+          clock.freeze(new Date(clock.now().getTime() + 2_000));
+          await container.ingestionService.runSource('robot');
+          await container.ingestionService.runSource('environment-sensor');
+          await container.evaluationService.evaluateAll('DEV');
+        },
+      },
+    );
+
+    // 12:00〜14:30 に終了の時刻が来る定義: 1 台目の復旧（13:30）・センサーの調整（13:50）・2 台目のリセットの確認（14:25）
+    expect(result).toMatchObject({
+      endedBy: 'completed',
+      interventionsRecorded: 3,
+      interventionFailures: 0,
+    });
+    const stored = await container.repositories.interventions.listAll({});
+    expect(stored).toHaveLength(3);
+    expect(stored.map((item) => `${item.equipmentId}/${item.workType}`).toSorted()).toEqual(
+      [
+        `${ROBOT_ID}/FAILURE_RECOVERY`,
+        `${SENSOR_ID}/ADJUSTMENT`,
+        `${ROBOT_2_ID}/RESET_CHECK`,
+      ].toSorted(),
+    );
+    // 通常の記録と同じ（変更履歴・連携キューに積む処理は、サービスの経路）。待ち時間の入力あり・なし（不明）が混ざる
+    const recovery = stored.find((item) => item.workType === 'FAILURE_RECOVERY');
+    expect(recovery).toMatchObject({ kind: 'UNPLANNED', workerCount: 2, isDeleted: false });
+    expect(recovery?.notificationId).toBeDefined();
+    expect(stored.some((item) => item.waitMinutes === undefined)).toBe(true);
+    expect(stored.some((item) => item.waitMinutes !== undefined)).toBe(true);
+    const notifications = (
+      await container.repositories.notifications.list(user, {}, { limit: 100 })
+    ).items.map(({ notification }) => notification);
+    for (const item of stored.filter((entry) => entry.notificationId !== undefined)) {
+      const notification = notifications.find(
+        (candidate) => candidate.notificationId === item.notificationId,
+      );
+      expect(notification?.equipmentId).toBe(item.equipmentId);
+      expect(Date.parse(item.startedAt)).toBeGreaterThanOrEqual(
+        Date.parse(notification?.createdAt ?? ''),
+      );
+    }
+    // 一覧・集計から、記録を読める（保存の経路と、読む経路が、つながっている）
+    const summary = await container.interventionService.summary({ periodDays: 7 });
+    expect(summary.total.count).toBe(3);
+  }, 60_000);
 });

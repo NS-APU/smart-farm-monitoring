@@ -6,6 +6,8 @@
  * 環境センサー: 温度は、夜 14〜16℃ → 日中 30℃ 前後 → 13:20 前後に 36℃（環境適応性の異常の範囲。35℃ 以上）→ 夕方に下がる。
  * 湿度は、温度と逆に動く。照度は、日の出から日没まで（ピーク 3.8 万 lx）。CO2 は、日中に植物が吸って下がる。
  * 温度以外の値は、昼間は、環境適応性の判断基準（default-criteria.ts）の「正常」の範囲に収めている（高温だけが、評価を変える）。夜間は、照度が 0 のため、判断基準の範囲外になる（現行の基準の仕様）。
+ * 介入記録（10 件。合成データ）: 計画外（故障の復旧・調整・リセットの確認・その他）と計画的（点検・清掃・部品の交換・設定の更新・校正）、作業人数 1〜2、
+ * 待ち時間あり（0 を含む）・不明、通知つき（1 台目の収穫異常・高温）・通知なしを、一通り含む。通知つきの記録は、終了の時刻に、その設備の通知があれば紐づける。
  * ステータスコードは、初期の登録値（データ辞書 7 章）。値は、合成データ（実際の機体・作物の値ではない。仮定）。JSON で書いた別のシナリオも、同じ形で使える（simulation.md）。
  */
 
@@ -76,6 +78,92 @@ export const STANDARD_DAY_SCENARIO = {
       activity: 'standby',
       harvestPerHour: 0,
       equipment: [1],
+    },
+  ],
+  interventions: [
+    // 通知つき（1 台目の収穫異常の復旧・昼の高温への調整）
+    {
+      equipment: { kind: 'robot', index: 1 },
+      from: '13:05',
+      to: '13:30',
+      kind: 'UNPLANNED',
+      workType: 'FAILURE_RECOVERY',
+      workerCount: 2,
+      waitMinutes: 5,
+      notification: true,
+    },
+    {
+      equipment: { kind: 'sensor', index: 1 },
+      from: '13:25',
+      to: '13:50',
+      kind: 'UNPLANNED',
+      workType: 'ADJUSTMENT',
+      notification: true,
+    },
+    // 計画外で、通知なし
+    {
+      equipment: { kind: 'robot', index: 2 },
+      from: '10:00',
+      to: '10:15',
+      kind: 'UNPLANNED',
+      workType: 'OTHER',
+      waitMinutes: 0,
+    },
+    {
+      equipment: { kind: 'robot', index: 2 },
+      from: '14:10',
+      to: '14:25',
+      kind: 'UNPLANNED',
+      workType: 'RESET_CHECK',
+    },
+    {
+      equipment: { kind: 'robot', index: 1 },
+      from: '16:05',
+      to: '16:20',
+      kind: 'UNPLANNED',
+      workType: 'ADJUSTMENT',
+      waitMinutes: 0,
+    },
+    // 計画的（点検・清掃・部品の交換・設定の更新・校正）
+    {
+      equipment: { kind: 'robot', index: 2 },
+      from: '05:30',
+      to: '06:00',
+      kind: 'PLANNED',
+      workType: 'INSPECTION',
+      waitMinutes: 10,
+    },
+    {
+      equipment: { kind: 'sensor', index: 1 },
+      from: '18:30',
+      to: '18:50',
+      kind: 'PLANNED',
+      workType: 'CLEANING',
+    },
+    {
+      equipment: { kind: 'robot', index: 2 },
+      from: '18:10',
+      to: '19:40',
+      kind: 'PLANNED',
+      workType: 'PART_REPLACEMENT',
+      workerCount: 2,
+      waitMinutes: 30,
+    },
+    {
+      equipment: { kind: 'sensor', index: 1 },
+      from: '20:00',
+      to: '20:30',
+      kind: 'PLANNED',
+      workType: 'CALIBRATION',
+      waitMinutes: 0,
+    },
+    {
+      equipment: { kind: 'robot', index: 1 },
+      from: '21:00',
+      to: '21:20',
+      kind: 'PLANNED',
+      workType: 'SETTING_UPDATE',
+      waitMinutes: 5,
     },
   ],
   sensor: {

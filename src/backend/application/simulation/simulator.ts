@@ -4,6 +4,7 @@
  * 時計・待つ・置く・回ごとの通知は、引数で差し替える（テストでは、仮想の時計で、待たずに流す）。
  */
 
+import { dueInterventions, type InterventionRecordOutcome } from './intervention-plan.ts';
 import {
   advanceRobotTotals,
   DAY_MINUTES,
@@ -83,11 +84,25 @@ export interface SimulationDeps {
   readonly onTick?: (info: TickInfo, state: SimulationState) => void | Promise<void>;
   /** 次の回の前（待ったあと）に呼ばれ、true なら、そこで止める。 */
   readonly shouldStop?: () => boolean;
+  /**
+   * 介入記録を 1 件記録する（シナリオの `interventions` の、終了の時刻が来た定義ごと。置く操作のあと、回ごとに呼ぶ）。
+   * 指定がなければ、記録しない。例外は投げず、結果で返す（`createInterventionRecorder`）。
+   */
+  readonly recordIntervention?: (
+    definition: DueInterventionDefinition,
+    wall: Date,
+  ) => Promise<InterventionRecordOutcome>;
 }
+
+type DueInterventionDefinition = ReturnType<typeof dueInterventions>[number]['definition'];
 
 interface SimulationResultBase {
   readonly ticks: number;
   readonly putFailures: number;
+  /** 記録した介入記録の件数（記録先がなければ 0）。 */
+  readonly interventionsRecorded: number;
+  /** 記録できなかった介入記録の件数。 */
+  readonly interventionFailures: number;
   /** 最後に置いた回の状態（再開に使う）。1 回も置かなければ、開始の状態。 */
   readonly state: SimulationState;
 }
@@ -208,6 +223,8 @@ export async function runSimulation(
   let state: SimulationState = { minute: config.startMinute, totals: totalsOf() };
   let ticks = 0;
   let putFailures = 0;
+  let interventionsRecorded = 0;
+  let interventionFailures = 0;
   let failedTicks = 0;
 
   for (let tick = 0; ; tick += 1) {
@@ -217,7 +234,14 @@ export async function runSimulation(
       );
       // 待っている間に止めの指示があれば、次の回を置かずに止める（待ちを途中で抜けた場合も、余分に置かない）
       if (deps.shouldStop?.() === true) {
-        return { endedBy: 'stopped', ticks, putFailures, state };
+        return {
+          endedBy: 'stopped',
+          ticks,
+          putFailures,
+          interventionsRecorded,
+          interventionFailures,
+          state,
+        };
       }
     }
     const minute = Math.min(config.endMinute, config.startMinute + tick * minutesPerTick);
@@ -235,6 +259,7 @@ export async function runSimulation(
         );
       }
     }
+    const intervalStart = previousMinute;
     previousMinute = minute;
     state = { minute, totals: totalsOf() };
 
@@ -263,7 +288,26 @@ export async function runSimulation(
     }
     ticks += 1;
     if (fatalReason !== undefined) {
-      return { endedBy: 'failed', ticks, putFailures, failureReason: fatalReason, state };
+      return {
+        endedBy: 'failed',
+        ticks,
+        putFailures,
+        interventionsRecorded,
+        interventionFailures,
+        failureReason: fatalReason,
+        state,
+      };
+    }
+
+    if (deps.recordIntervention !== undefined) {
+      for (const { definition } of dueInterventions(config.scenario, intervalStart, minute)) {
+        const outcome = await deps.recordIntervention(definition, wall);
+        if (outcome.recorded) {
+          interventionsRecorded += 1;
+        } else {
+          interventionFailures += 1;
+        }
+      }
     }
 
     await deps.onTick?.(
@@ -283,12 +327,21 @@ export async function runSimulation(
         endedBy: 'failed',
         ticks,
         putFailures,
+        interventionsRecorded,
+        interventionFailures,
         failureReason: `置く操作が、${MAX_CONSECUTIVE_FAILED_TICKS} 回続けて、すべて失敗した`,
         state,
       };
     }
     if (minute >= config.endMinute) {
-      return { endedBy: 'completed', ticks, putFailures, state };
+      return {
+        endedBy: 'completed',
+        ticks,
+        putFailures,
+        interventionsRecorded,
+        interventionFailures,
+        state,
+      };
     }
   }
 }
