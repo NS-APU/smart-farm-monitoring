@@ -551,6 +551,33 @@ test.describe('画面の幅とテーマ', () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test('広い画面（PC）では、集計の指標（回数・経過時間・人時・作業時間・検知から着手まで）を、横 1 列に並べる', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openInterventions(page, request);
+
+    const names = ['count', 'elapsed', 'worker-hours', 'work-time', 'detection'];
+    const boxes = [];
+    for (const name of names) {
+      await expect(metric(page, name)).toBeVisible();
+      boxes.push(await metric(page, name).boundingBox());
+    }
+    // 上端がそろい（同じ行）、左から順に、重ならずに並ぶ
+    for (const [index, box] of boxes.entries()) {
+      expect(box, names[index]).not.toBeNull();
+      expect(Math.abs((box?.y ?? 0) - (boxes[0]?.y ?? 0)), names[index]).toBeLessThan(2);
+      if (index > 0) {
+        expect(box?.x ?? 0, names[index]).toBeGreaterThanOrEqual(
+          (boxes[index - 1]?.x ?? 0) + (boxes[index - 1]?.width ?? 0) - 1,
+        );
+      }
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'uc26-wide-metrics');
+  });
+
   test('ダークテーマでも、集計・グラフ・一覧を表示できる', async ({ page, request }, testInfo) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInterventions(page, request);
