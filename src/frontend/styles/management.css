@@ -1847,6 +1847,61 @@ textarea {
   font-weight: 400;
 }
 
+/* 介入を記録のダイアログ（SC-17）: 作業日時（開始日時 〜 終了日時）を 1 行に並べる。狭い幅（480px 以下）は、縦に並べる */
+fieldset.intervention-period {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.field-group-label {
+  font-weight: 600;
+}
+
+.intervention-period > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.intervention-period-row {
+  clear: both;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.intervention-period-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.intervention-period-cell input {
+  width: 100%;
+  min-width: 0;
+}
+
+.intervention-period-separator {
+  align-self: start;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 480px) {
+  .intervention-period-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .intervention-period-separator {
+    display: none;
+  }
+}
+
 /* 人の介入（SC-16）: 集計の指標・内訳・推移。判定をしないため、状態の色は使わず、中立の面と文字の色にする */
 .page-head-actions {
   display: flex;

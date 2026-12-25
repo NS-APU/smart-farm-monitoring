@@ -218,10 +218,12 @@ export const MANAGEMENT_MESSAGES = {
     notificationHint: '記録を、この通知に紐づけます。通知の状態（未読・既読）は変わりません。',
     unlink: 'この通知との紐づけを解除する',
     unlinkedHint: '通知との紐づけを解除します。保存すると、設備を選び直せます。',
+    period: '作業日時（日本時間）',
+    periodHelp:
+      '作業を始めた日時から、終えた日時までです。日本時間で入力します（終了日時の初期値は、いま）。',
     startedAt: '開始日時（日本時間）',
-    startedAtHelp: '作業を始めた日時です。日本時間で入力します。',
     endedAt: '終了日時（日本時間）',
-    endedAtHelp: '作業を終えた日時です。日本時間で入力します（初期値は、いま）。',
+
     elapsed: '経過時間',
     elapsedUnknown: '開始・終了の日時を入力すると、経過時間を示します。',
     kind: '種別',
