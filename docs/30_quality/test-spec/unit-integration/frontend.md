@@ -2288,6 +2288,7 @@ UC-25（人の介入を記録する）、UC-22（通知を一覧で確認し、�
 | U-notification-interventions-038 | 修正での、関連する通知の付け替え（SC-17） | 「紐づけなし」にして設備を未選択に戻すと、読み込み中ではなく、設備を選ぶ案内を示す（通知は読み込まない） |
 | U-notification-interventions-039 | 修正での、関連する通知の付け替え（SC-17） | 続きがあるときだけ「50 件まで」の注記を示す。ちょうど 50 件で続きがなければ、示さない |
 | U-notification-interventions-040 | 修正での、関連する通知の付け替え（SC-17） | 読み込みの失敗の文言を、選択欄の aria-describedby に結ぶ。ヒントの文は、空白で区切る |
+| U-notification-interventions-041 | 介入を記録のダイアログの配置（SC-17） | 待ち時間のヘルプに、待ち時間の意味・「不明」の扱い・作業時間の定義（経過時間 − 待ち時間）を示す |
 
 ## `tests/unit/frontend/notification-progress.test.tsx`
 
