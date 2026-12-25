@@ -130,6 +130,32 @@ describe('介入記録の記録・修正・削除（POST・PUT・DELETE /interve
     expect((await list(context, '?notificationId=n-1')).items).toEqual([]);
   });
 
+  it('通知なしで記録した介入は、修正で、あとから通知に紐づけられる（通知の設備と同じ設備のとき）。別の設備の通知は 400', async () => {
+    const context = await withEquipment();
+    await addNotification(context, 'n-1');
+    const created = await record(context);
+
+    const mismatch = await send(
+      context,
+      'PUT',
+      `/interventions/${created.interventionId}`,
+      interventionBody({ notificationId: 'n-1', equipmentId: SENSOR_ID }),
+    );
+    const linked = await send(
+      context,
+      'PUT',
+      `/interventions/${created.interventionId}`,
+      interventionBody({ notificationId: 'n-1' }),
+    );
+
+    expect(mismatch.status).toBe(400);
+    expect(linked.status).toBe(200);
+    expect(InterventionViewSchema.parse(await linked.json()).notificationId).toBe('n-1');
+    expect((await list(context, '?notificationId=n-1')).items.map((i) => i.interventionId)).toEqual(
+      [created.interventionId],
+    );
+  });
+
   it('関連する通知は、修正で、別の通知に付け替えられる', async () => {
     const context = await withEquipment();
     await addNotification(context, 'n-1');

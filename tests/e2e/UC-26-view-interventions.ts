@@ -422,6 +422,40 @@ test.describe('代替フロー: 修正で、関連する通知を付け替える
   });
 });
 
+test.describe('代替フロー: 通知なしの記録に、あとから通知を紐づける', () => {
+  test('通知なしの記録の修正でも、「関連する通知」で同じ設備の通知を選べる。選んで保存すると紐づき、設備は通知の設備に固定される', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seedAbnormalEnvironment(request);
+    const notificationId =
+      (await listNotifications(request)).find(
+        (item) => item.kind === 'STATUS_CHANGE' && item.equipmentId === SENSOR_ID,
+      )?.notificationId ?? '';
+    expect(notificationId, '環境センサーの通知').not.toBe('');
+    await record(request, R2);
+    await alignBrowserClock(page);
+    await openAs(page, '/interventions');
+    await expect(rows(page)).toHaveCount(1);
+
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+    const dialog = dialogOf(page);
+    const notification = dialog.getByLabel('関連する通知');
+    // 記録の設備（環境センサー）の通知が、はじめから選択肢にある。いまは、紐づけなし
+    await expect(notification.locator('option')).toHaveCount(2);
+    await expect(notification).toHaveValue('');
+    await notification.selectOption(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+    await dialog.getByRole('button', { name: '保存' }).click();
+
+    await expect(dialog).toBeHidden();
+    const saved = (await listAll(request))[0];
+    expect(saved?.notificationId).toBe(notificationId);
+    expect(saved?.equipmentId).toBe(SENSOR_ID);
+  });
+});
+
 test.describe('代替フロー: 権限と変更履歴への入口', () => {
   test('変更履歴を参照できる権限（管理者）があれば、各行に「履歴」を出し、押すと、変更履歴を、介入記録を対象にして開く', async ({
     page,

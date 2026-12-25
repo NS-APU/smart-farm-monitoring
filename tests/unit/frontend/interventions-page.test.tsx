@@ -21,6 +21,7 @@ import {
   errorBody,
   intervention,
   loginWith,
+  notification,
   renderApp,
   type Routes,
 } from '../../support/management-frontend.ts';
@@ -589,6 +590,64 @@ describe('記録・修正・削除（SC-17 のダイアログ・確認の再利�
     await waitFor(() => {
       expect(callsOf(calls, 'GET', '/interventions/summary')).toHaveLength(2);
     });
+  });
+
+  it('通知に紐づいていない記録の修正でも、「関連する通知」を選べる。同じ設備の通知を選んで保存すると、本文に通知が入り、設備は通知の設備に固定される', async () => {
+    const target = notification({ notificationId: 'n-9' as never });
+    const other = notification({ notificationId: 'n-8' as never, equipmentId: ROBOT });
+    const { calls } = renderApp('/interventions', {
+      ...interventionRoutes().routes,
+      'GET /notifications': (request) =>
+        jsonResponse({
+          items: [target, other].filter(
+            (item) => item.equipmentId === request.query.get('equipmentId'),
+          ),
+          nextCursor: null,
+          asOf: '2026-10-09T03:00:00.000Z',
+        }),
+    });
+    const row = await screen.findByTestId('intervention-row');
+
+    fireEvent.click(within(row).getByRole('button', { name: '修正' }));
+    const dialog = await screen.findByTestId('intervention-dialog');
+    const select = within(dialog).getByLabelText('関連する通知', { exact: false });
+    // 設備（記録の設備）の通知が、はじめから読み込まれる。いまは、紐づけなし
+    await waitFor(() => {
+      expect(within(select).getAllByRole('option')).toHaveLength(2);
+    });
+    expect((select as HTMLSelectElement).value).toBe('');
+    expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('equipmentId')).toBe('HOUSE-01');
+    fireEvent.change(select, { target: { value: 'n-9' } });
+
+    expect(within(dialog).queryByRole('combobox', { name: /設備/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+        equipmentId: 'HOUSE-01',
+        notificationId: 'n-9',
+      });
+    });
+  });
+
+  it('通知に紐づいていない記録の修正で、通知を選ばなければ、通知なしのまま保存できる', async () => {
+    const { calls } = renderApp('/interventions', {
+      ...interventionRoutes().routes,
+      'GET /notifications': () =>
+        jsonResponse({ items: [], nextCursor: null, asOf: '2026-10-09T03:00:00.000Z' }),
+    });
+    const row = await screen.findByTestId('intervention-row');
+
+    fireEvent.click(within(row).getByRole('button', { name: '修正' }));
+    const dialog = await screen.findByTestId('intervention-dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/interventions/i-1')).toHaveLength(1);
+    });
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).not.toHaveProperty(
+      'notificationId',
+    );
   });
 
   it('削除は、確認（設備・開始日時・種別・作業内容）を求める。確認すると削除して、集計と一覧を読み直す', async () => {
