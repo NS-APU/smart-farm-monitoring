@@ -358,8 +358,6 @@ export const MANAGEMENT_MESSAGES = {
     trendMetrics: { count: '回数', elapsed: '経過時間（合計）', workerHours: '人時' },
     trendNoData: 'この期間に、介入の記録はありません。',
     trendReadoutHint: '点を選ぶと、日時・値を表示します（キーボードは、矢印キー）。',
-    trendTable: '推移の表',
-    trendTableTime: '区間の開始（日本時間）',
     // 一覧
     listTitle: '介入記録',
     listNote: '開始日時の新しい順に示します。',

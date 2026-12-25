@@ -13,7 +13,6 @@ import type {
   InterventionSummaryResponse,
 } from '@smart-farm/shared/schemas/intervention-api';
 import { MESSAGES } from '../i18n/messages.ts';
-import { formatBucketFullLabel } from './bucket-label.ts';
 import {
   formatAverageMinutes,
   formatInterventionCount,
@@ -248,7 +247,8 @@ const TREND_METRICS: readonly TrendMetricDefinition[] = [
 ];
 
 /**
- * 推移（回数・経過時間・人時）。指標ごとに開閉できる折れ線グラフと、数値の表（グラフの代替）。
+ * 推移（回数・経過時間・人時）。指標ごとに開閉できる折れ線グラフ（すべて、開いた状態で示す）。数値の表は設けない（グラフの点を、キーボード・
+ * スクリーンリーダーで選べ、選ぶと日時と値を読み取れる。ダッシュボード・観点の詳細のグラフと同じ方式）。
  * 区間は、API が決める（24 時間は 1 時間ごと、それ以外は日ごと）。判断基準の帯・期間の値の線・状態の表示は、出さない。
  */
 export function InterventionTrend(props: {
@@ -277,7 +277,7 @@ export function InterventionTrend(props: {
           <details
             key={metric.id}
             className="trend-metric"
-            open={metric.id === 'count'}
+            open
             data-testid={`intervention-trend-${metric.id}`}
           >
             <summary>
@@ -297,37 +297,6 @@ export function InterventionTrend(props: {
           </details>
         );
       })}
-      <details className="trend-metric" data-testid="intervention-trend-table">
-        <summary>
-          <span className="trend-title">{TEXT.trendTable}</span>
-        </summary>
-        <table className="data-table card-table">
-          <thead>
-            <tr>
-              <th scope="col">{TEXT.trendTableTime}</th>
-              <th scope="col">{TEXT.trendMetrics.count}</th>
-              <th scope="col">{TEXT.trendMetrics.elapsed}</th>
-              <th scope="col">{TEXT.trendMetrics.workerHours}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {summary.trend.map((item) => (
-              <tr key={item.startsAt}>
-                <th scope="row" data-label={TEXT.trendTableTime}>
-                  {formatBucketFullLabel(item.startsAt, bucket)}
-                </th>
-                <td data-label={TEXT.trendMetrics.count}>{String(item.count)}</td>
-                <td data-label={TEXT.trendMetrics.elapsed}>
-                  {formatMinutes(item.elapsedMinutes.total)}
-                </td>
-                <td data-label={TEXT.trendMetrics.workerHours}>
-                  {formatWorkerHours(item.workerHours)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
     </div>
   );
 }
