@@ -1985,6 +1985,15 @@ fieldset.intervention-period {
   gap: var(--space);
 }
 
+/* 内訳の 3 つの表は、縦に積み、各表は列の幅（100%）まで。表の幅の下限で、列（グリッドの項目）が広がり、ページが横にはみ出さない（はみ出す分は、表の枠の中でスクロール） */
+.intervention-breakdowns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.intervention-breakdown {
+  min-width: 0;
+}
+
 /* 内訳の表（7 列）: PC 画面（900px を超える幅）で、列が潰れないよう、表の幅の下限を持ち、枠（.table-scroll）の中で横にスクロールする。900px 以下は、カード表示 */
 @media (min-width: 901px) {
   .intervention-breakdown .data-table {
