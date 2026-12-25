@@ -60,6 +60,8 @@ interface NotificationOptions {
   readonly equipmentId: string;
   readonly items: readonly NotificationItem[];
   readonly failed: boolean;
+  /** 続きがある（読み込んだ 1 ページ分より、通知が多い）。 */
+  readonly hasMore: boolean;
 }
 
 /** 通知から開くときの、通知の情報。設備は、この通知の設備に固定する。 */
@@ -92,6 +94,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const { equipmentList, equipmentNames } = useAppState();
   const submit = useSubmit();
   const periodHintId = useId();
+  const notificationErrorId = useId();
   const startedAtErrorId = useId();
   const endedAtErrorId = useId();
   const { errors, clientErrors, setClientErrors } = useFormErrors(submit);
@@ -141,12 +144,18 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
             equipmentId: optionsEquipmentId,
             items: result.items,
             failed: false,
+            hasMore: result.nextCursor !== null,
           });
         }
       },
       () => {
         if (!controller.signal.aborted) {
-          setLoadedOptions({ equipmentId: optionsEquipmentId, items: [], failed: true });
+          setLoadedOptions({
+            equipmentId: optionsEquipmentId,
+            items: [],
+            failed: true,
+            hasMore: false,
+          });
         }
       },
     );
@@ -246,17 +255,30 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
             error={errors.notificationId}
             hint={[
               linkedId === undefined ? TEXT.unlinkedHint : TEXT.notificationRelinkHint,
-              options === undefined ? TEXT.notificationLoading : undefined,
-              (options?.items.length ?? 0) >= NOTIFICATION_OPTIONS_LIMIT
+              // 設備が未選択のときは、読み込まない（読み込み中と区別する）
+              optionsEquipmentId === ''
+                ? TEXT.notificationNeedsEquipment
+                : options === undefined
+                  ? TEXT.notificationLoading
+                  : undefined,
+              options?.hasMore === true
                 ? TEXT.notificationLimitNote(NOTIFICATION_OPTIONS_LIMIT)
                 : undefined,
             ]
               .filter((text) => text !== undefined)
-              .join('')}
+              .join(' ')}
           >
             {(control) => (
               <select
                 {...control}
+                aria-describedby={
+                  [
+                    control['aria-describedby'],
+                    options?.failed === true ? notificationErrorId : undefined,
+                  ]
+                    .filter((id) => id !== undefined)
+                    .join(' ') || undefined
+                }
                 value={notificationChoice}
                 onChange={(event) => {
                   const next = event.target.value;
@@ -284,7 +306,12 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
             )}
           </Field>
           {options?.failed === true ? (
-            <p role="alert" className="field-error" data-testid="intervention-notification-error">
+            <p
+              id={notificationErrorId}
+              role="alert"
+              className="field-error"
+              data-testid="intervention-notification-error"
+            >
               <Icon name="status-error" size={14} />
               {TEXT.notificationLoadFailed}
             </p>
@@ -410,7 +437,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
             )}
           </div>
         </div>
-        <p className="field-hint" id={periodHintId}>
+        <p className="field-hint" id={periodHintId} aria-live="polite">
           {elapsedMinutes === undefined
             ? TEXT.elapsedUnknown
             : `${TEXT.elapsed}: ${formatElapsed(elapsedMinutes * 60)}`}

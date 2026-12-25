@@ -221,6 +221,7 @@ export const MANAGEMENT_MESSAGES = {
     notificationNone: '紐づけなし',
     unlinkedHint: '通知に紐づけません。設備を選び直せます。',
     notificationLoading: '同じ設備の通知を読み込み中です。',
+    notificationNeedsEquipment: '設備を選ぶと、通知を選べます。',
     notificationLoadFailed:
       '同じ設備の通知を読み込めませんでした。現在の紐づけのまま保存するか、紐づけなしにしてください。',
     notificationLimitNote: (count: number) =>

@@ -1847,7 +1847,7 @@ textarea {
   font-weight: 400;
 }
 
-/* 介入を記録のダイアログ（SC-17）: 作業日時（開始日時 〜 終了日時）を 1 行に並べる。狭い幅（480px 以下）は、縦に並べる */
+/* 介入を記録のダイアログ（SC-17）: 作業日時（開始日時 〜 終了日時）を 1 行に並べる。ダイアログが狭くなる幅（600px 以下）は、縦に並べる */
 fieldset.intervention-period {
   margin: 0 0 12px;
   padding: 0;
@@ -1892,7 +1892,7 @@ fieldset.intervention-period {
   align-items: center;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .intervention-period-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1925,6 +1925,7 @@ fieldset.intervention-period {
 }
 
 .intervention-metric dt {
+  overflow-wrap: anywhere;
   margin: 0 0 4px;
   color: var(--color-muted);
   font-weight: 600;
@@ -1955,13 +1956,14 @@ fieldset.intervention-period {
 }
 
 .intervention-metric-hint {
+  overflow-wrap: anywhere;
   margin-top: 4px;
   color: var(--color-muted);
   font-size: 0.875rem;
 }
 
-/* PC 画面（900px を超える幅）: すべての指標を、横 1 列に並べる（指標の数が増減しても、列を等分して並べる）。狭い幅は、上の自動の折り返し */
-@media (min-width: 901px) {
+/* 広い PC 画面（1101px 以上。サイドバーを開いても、1 列に 150px 以上とれる幅）: すべての指標を、横 1 列に並べる（指標の数が増減しても、列を等分して並べる）。1100px 以下は、上の自動の折り返し */
+@media (min-width: 1101px) {
   .intervention-metrics {
     grid-template-columns: none;
     grid-auto-flow: column;
