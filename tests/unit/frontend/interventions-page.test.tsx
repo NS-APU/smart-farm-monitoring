@@ -552,7 +552,9 @@ describe('記録・修正・削除（SC-17 のダイアログ・確認の再利�
       expect(callsOf(calls, 'GET', '/interventions/summary')).toHaveLength(2);
       expect(callsOf(calls, 'GET', '/interventions')).toHaveLength(2);
     });
-    expect(await screen.findAllByTestId('intervention-row')).toHaveLength(2);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('intervention-row')).toHaveLength(2);
+    });
   });
 
   it('修正すると、結果を示し、集計と一覧を読み直す（修正の本文に、作業人数の変更が入る）', async () => {
