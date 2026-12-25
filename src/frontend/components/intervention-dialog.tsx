@@ -103,8 +103,8 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const originalNotificationId = notification?.notificationId ?? intervention?.notificationId;
   const [notificationChoice, setNotificationChoice] = useState(originalNotificationId ?? '');
   const linkedId = notificationChoice === '' ? undefined : notificationChoice;
-  // 修正で、通知に紐づいた記録は、通知を付け替え・解除できる（新規の記録は、通知を固定する）
-  const canRelink = intervention !== undefined && originalNotificationId !== undefined;
+  // 修正では、通知を付け替え・解除・（通知なしの記録は）あとから紐づけられる（新規の記録は、通知を固定する）
+  const canRelink = intervention !== undefined;
   const originalEquipmentId = notification?.equipmentId ?? intervention?.equipmentId;
   const [equipmentChoice, setEquipmentChoice] = useState(
     intervention?.equipmentId ??
@@ -247,7 +247,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         {TEXT.doubleCountNotice}
       </p>
 
-      {originalNotificationId === undefined ? null : canRelink ? (
+      {canRelink ? (
         <div data-testid="intervention-notification">
           <Field
             label={TEXT.notification}
@@ -290,7 +290,8 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
               >
                 <option value="">{TEXT.notificationNone}</option>
                 {/* 現在の通知が、選択肢にないとき（古い・読み込みの失敗）も、選び続けられるようにする */}
-                {originalEquipmentId === equipmentId &&
+                {originalNotificationId !== undefined &&
+                originalEquipmentId === equipmentId &&
                 options?.items.some((item) => item.notificationId === originalNotificationId) !==
                   true ? (
                   <option value={originalNotificationId}>
@@ -317,7 +318,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
             </p>
           ) : null}
         </div>
-      ) : (
+      ) : originalNotificationId === undefined ? null : (
         <div className="field" data-testid="intervention-notification">
           <span className="field-static-label">{TEXT.notification}</span>
           <p className="intervention-notification-label">
