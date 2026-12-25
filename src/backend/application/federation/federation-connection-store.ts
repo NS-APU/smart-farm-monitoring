@@ -22,7 +22,7 @@ const SETTINGS_KEY = 'federation.settings';
 
 /** context の URL の既定（このリポジトリの context の、最新のリリースのタグの URL。リリースのたびに、新しいタグへ更新する。手順は、git-workflow.md）。 */
 export const DEFAULT_FEDERATION_CONTEXT_URL =
-  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/v0.9.0/docs/10_design/data/ngsi-ld-context.jsonld';
+  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/v0.10.0/docs/10_design/data/ngsi-ld-context.jsonld';
 
 const DEFAULT_SETTINGS: FederationSettings = {
   tenant: DEFAULT_FEDERATION_TENANT,
