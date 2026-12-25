@@ -404,9 +404,16 @@ test.describe('代替フロー: 修正で、関連する通知を付け替える
     await expect(notification).toHaveValue(notificationId);
     await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
 
-    // 紐づけなし → 設備を選び直せる。ほかの設備には、通知がない（選択肢は、紐づけなしだけ）
+    // 紐づけなし → 設備を選び直せる。選択肢は、選んだ設備の通知（ハウスには、データ活用度合いの通知がある）
+    const all = await listNotifications(request);
+    const countOf = (equipmentId: string) =>
+      all.filter((item) => item.equipmentId === equipmentId).length;
+    expect(countOf(ROBOT_ID), 'ロボットの通知').toBe(0);
     await notification.selectOption({ label: '紐づけなし' });
     await dialog.getByLabel('設備').selectOption(HOUSE_ID);
+    await expect(notification.locator('option')).toHaveCount(1 + countOf(HOUSE_ID));
+    // 通知のない設備では、選択肢は、紐づけなしだけ
+    await dialog.getByLabel('設備').selectOption(ROBOT_ID);
     await expect(notification.locator('option')).toHaveCount(1);
     // 同じ設備（環境センサー）の通知を選ぶと、設備は通知の設備に固定される
     await dialog.getByLabel('設備').selectOption(SENSOR_ID);
