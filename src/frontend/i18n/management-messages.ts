@@ -216,8 +216,17 @@ export const MANAGEMENT_MESSAGES = {
     equipmentHelp: '作業をした設備です。閲覧できる設備だけ選べます。',
     notification: '関連する通知',
     notificationHint: '記録を、この通知に紐づけます。通知の状態（未読・既読）は変わりません。',
-    unlink: 'この通知との紐づけを解除する',
-    unlinkedHint: '通知との紐づけを解除します。保存すると、設備を選び直せます。',
+    notificationRelinkHint:
+      '記録を、この通知に紐づけます。同じ設備の通知に付け替えられます。通知の状態（未読・既読）は変わりません。',
+    notificationNone: '紐づけなし',
+    unlinkedHint: '通知に紐づけません。設備を選び直せます。',
+    notificationLoading: '同じ設備の通知を読み込み中です。',
+    notificationLoadFailed:
+      '同じ設備の通知を読み込めませんでした。現在の紐づけのまま保存するか、紐づけなしにしてください。',
+    notificationLimitNote: (count: number) =>
+      `新しい順に ${String(count)} 件まで表示しています。これより古い通知には、付け替えられません。`,
+    notificationOption: (createdAt: string, kind: string, viewpoint: string | undefined) =>
+      `${createdAt} ／ ${kind}${viewpoint === undefined ? '' : `（${viewpoint}）`}`,
     period: '作業日時（日本時間）',
     periodHelp:
       '作業を始めた日時から、終えた日時までです。日本時間で入力します（終了日時の初期値は、いま）。',

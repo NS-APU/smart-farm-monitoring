@@ -87,6 +87,8 @@ import { API_PATHS } from './paths.ts';
 export interface NotificationListParams {
   readonly kind?: NotificationKind;
   readonly readState?: ReadState;
+  /** その設備の通知だけ。 */
+  readonly equipmentId?: string;
   readonly limit?: number;
   readonly cursor?: string;
 }

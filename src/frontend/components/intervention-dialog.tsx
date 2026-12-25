@@ -1,18 +1,21 @@
 /**
  * 「介入を記録」のダイアログ（SC-17。FR-10.1、10.2 / UC-25）と、介入記録の削除の確認。
  * 通知一覧（SC-05）の通知の行から、設備と関連する通知を選んだ状態で開く（通知を選んだ場合、設備は通知の設備に固定する）。
- * 通知なしでも記録できる（設備を選ぶ）。修正も、同じ入力で行う（関連する通知は、解除できる）。
+ * 通知なしでも記録できる（設備を選ぶ）。修正も、同じ入力で行う（関連する通知は、同じ設備の通知への付け替え・解除ができる）。
  * 入力は、API と同じ共通の検証（shared）で、保存の前に確認し、誤りは項目ごとに示す（API が正）。
  * 開始日時は、空欄にして、必ず入力させる（既定値を入れない）。終了日時の初期値は「いま」。
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import { INTERVENTION_KINDS } from '@smart-farm/shared/schemas/intervention';
 import type { InterventionView } from '@smart-farm/shared/schemas/intervention-api';
+import type { NotificationItem } from '@smart-farm/shared/schemas/notification';
 import { ApiError } from '../api/client.ts';
 import {
   createIntervention,
   deleteIntervention,
+  listNotifications,
   updateIntervention,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
@@ -35,6 +38,29 @@ import { isoToJstDateTimeInput } from './jst.ts';
 import { Modal } from './modal.tsx';
 
 const TEXT = MESSAGES.intervention;
+
+/** 付け替えの選択肢として読み込む、同じ設備の通知の件数（新しい順の 1 ページ分）。 */
+const NOTIFICATION_OPTIONS_LIMIT = 50;
+
+/** 付け替えの選択肢の表示（日時・種別・観点）。 */
+function notificationOptionLabel(item: NotificationItem): string {
+  const viewpoint =
+    item.viewpointId === undefined
+      ? undefined
+      : (findViewpointMeta(item.viewpointId)?.name ?? item.viewpointId);
+  return TEXT.notificationOption(
+    formatDateTimeJst(item.createdAt),
+    MESSAGES.notifications.kindLabels[item.kind],
+    viewpoint,
+  );
+}
+
+/** 同じ設備の通知（付け替えの選択肢）の読み込みの結果。どの設備の分かを持つ（設備を選び直したら、読み直す）。 */
+interface NotificationOptions {
+  readonly equipmentId: string;
+  readonly items: readonly NotificationItem[];
+  readonly failed: boolean;
+}
 
 /** 通知から開くときの、通知の情報。設備は、この通知の設備に固定する。 */
 export interface InterventionNotificationContext {
@@ -65,18 +91,18 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const { api } = useAuth();
   const { equipmentList, equipmentNames } = useAppState();
   const submit = useSubmit();
-  const linkHintId = useId();
   const periodHintId = useId();
   const startedAtErrorId = useId();
   const endedAtErrorId = useId();
   const { errors, clientErrors, setClientErrors } = useFormErrors(submit);
 
-  // 紐づける通知（修正で解除すると、なし）。修正で、通知の情報が渡されないときは、記録が持つ通知の ID
+  // 紐づける通知（修正で「紐づけなし」を選ぶと、なし）。修正で、通知の情報が渡されないときは、記録が持つ通知の ID
   const originalNotificationId = notification?.notificationId ?? intervention?.notificationId;
-  const [unlinked, setUnlinked] = useState(false);
-  const linkedId = unlinked ? undefined : originalNotificationId;
-  const fixedEquipmentId =
-    linkedId === undefined ? undefined : (notification?.equipmentId ?? intervention?.equipmentId);
+  const [notificationChoice, setNotificationChoice] = useState(originalNotificationId ?? '');
+  const linkedId = notificationChoice === '' ? undefined : notificationChoice;
+  // 修正で、通知に紐づいた記録は、通知を付け替え・解除できる（新規の記録は、通知を固定する）
+  const canRelink = intervention !== undefined && originalNotificationId !== undefined;
+  const originalEquipmentId = notification?.equipmentId ?? intervention?.equipmentId;
   const [equipmentChoice, setEquipmentChoice] = useState(
     intervention?.equipmentId ??
       notification?.equipmentId ??
@@ -85,7 +111,49 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         : undefined) ??
       '',
   );
+  // 付け替えで選んだ通知の設備（選択した時点の選択肢から求める）
+  const [relinkedEquipmentId, setRelinkedEquipmentId] = useState<string | undefined>(undefined);
+  const fixedEquipmentId =
+    linkedId === undefined
+      ? undefined
+      : linkedId === originalNotificationId
+        ? originalEquipmentId
+        : relinkedEquipmentId;
   const equipmentId = fixedEquipmentId ?? equipmentChoice;
+  const [loadedOptions, setLoadedOptions] = useState<NotificationOptions | undefined>(undefined);
+  // 付け替えの選択肢は、設備が決まっていれば読み込む（設備を選び直したら、読み直す）
+  const optionsEquipmentId = canRelink ? equipmentId : '';
+  const options = loadedOptions?.equipmentId === optionsEquipmentId ? loadedOptions : undefined;
+
+  useEffect(() => {
+    if (optionsEquipmentId === '') {
+      return undefined;
+    }
+    const controller = new AbortController();
+    listNotifications(
+      api,
+      { equipmentId: optionsEquipmentId, limit: NOTIFICATION_OPTIONS_LIMIT },
+      controller.signal,
+    ).then(
+      (result) => {
+        if (!controller.signal.aborted) {
+          setLoadedOptions({
+            equipmentId: optionsEquipmentId,
+            items: result.items,
+            failed: false,
+          });
+        }
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          setLoadedOptions({ equipmentId: optionsEquipmentId, items: [], failed: true });
+        }
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, optionsEquipmentId]);
   // 開始は空欄（必ず入力させる）。終了の初期値は、いま
   const [startedAt, setStartedAt] = useState(
     intervention === undefined ? '' : isoToJstDateTimeInput(intervention.startedAt),
@@ -170,28 +238,65 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         {TEXT.doubleCountNotice}
       </p>
 
-      {originalNotificationId === undefined ? null : (
+      {originalNotificationId === undefined ? null : canRelink ? (
+        <div data-testid="intervention-notification">
+          <Field
+            label={TEXT.notification}
+            name="notificationId"
+            error={errors.notificationId}
+            hint={[
+              linkedId === undefined ? TEXT.unlinkedHint : TEXT.notificationRelinkHint,
+              options === undefined ? TEXT.notificationLoading : undefined,
+              (options?.items.length ?? 0) >= NOTIFICATION_OPTIONS_LIMIT
+                ? TEXT.notificationLimitNote(NOTIFICATION_OPTIONS_LIMIT)
+                : undefined,
+            ]
+              .filter((text) => text !== undefined)
+              .join('')}
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={notificationChoice}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setNotificationChoice(next);
+                  setRelinkedEquipmentId(
+                    options?.items.find((item) => item.notificationId === next)?.equipmentId,
+                  );
+                }}
+              >
+                <option value="">{TEXT.notificationNone}</option>
+                {/* 現在の通知が、選択肢にないとき（古い・読み込みの失敗）も、選び続けられるようにする */}
+                {originalEquipmentId === equipmentId &&
+                options?.items.some((item) => item.notificationId === originalNotificationId) !==
+                  true ? (
+                  <option value={originalNotificationId}>
+                    {notification?.label ?? originalNotificationId}
+                  </option>
+                ) : null}
+                {(options?.items ?? []).map((item) => (
+                  <option key={item.notificationId} value={item.notificationId}>
+                    {notificationOptionLabel(item)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {options?.failed === true ? (
+            <p role="alert" className="field-error" data-testid="intervention-notification-error">
+              <Icon name="status-error" size={14} />
+              {TEXT.notificationLoadFailed}
+            </p>
+          ) : null}
+        </div>
+      ) : (
         <div className="field" data-testid="intervention-notification">
           <span className="field-static-label">{TEXT.notification}</span>
           <p className="intervention-notification-label">
             {notification?.label ?? originalNotificationId}
           </p>
-          <p className="field-hint" id={linkHintId}>
-            {unlinked ? TEXT.unlinkedHint : TEXT.notificationHint}
-          </p>
-          {intervention === undefined ? null : (
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                aria-describedby={linkHintId}
-                checked={unlinked}
-                onChange={(event) => {
-                  setUnlinked(event.target.checked);
-                }}
-              />
-              {TEXT.unlink}
-            </label>
-          )}
+          <p className="field-hint">{TEXT.notificationHint}</p>
         </div>
       )}
 
