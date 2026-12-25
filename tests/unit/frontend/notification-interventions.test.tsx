@@ -642,6 +642,17 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
 });
 
 describe('介入を記録のダイアログの配置（SC-17）', () => {
+  it('待ち時間のヘルプに、待ち時間の意味・「不明」の扱い・作業時間の定義（経過時間 − 待ち時間）を示す', async () => {
+    renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
+    await openRecordDialog();
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: '待ち時間（分）の説明' }));
+
+    const help = within(dialog()).getByText(/作業をしていなかった時間/);
+    expect(help.textContent).toContain('未入力は「不明」として、作業時間の集計に含めません。');
+    expect(help.textContent).toContain('「経過時間（終了日時 − 開始日時）− 待ち時間」で求めます。');
+  });
+
   it('項目は 1 項目 1 行に並べ、開始日時と終了日時は、「作業日時（日本時間）」の 1 行に、開始、終了の順で入れる。経過時間は、その行の下に示す', async () => {
     renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
     await openRecordDialog();
