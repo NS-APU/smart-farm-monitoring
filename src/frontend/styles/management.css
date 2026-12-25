@@ -1960,6 +1960,23 @@ fieldset.intervention-period {
   font-size: 0.875rem;
 }
 
+/* PC 画面（900px を超える幅）: すべての指標を、横 1 列に並べる（指標の数が増減しても、列を等分して並べる）。狭い幅は、上の自動の折り返し */
+@media (min-width: 901px) {
+  .intervention-metrics {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .intervention-metric {
+    padding: 12px 10px;
+  }
+
+  .intervention-metric-value {
+    font-size: 1.125rem;
+  }
+}
+
 .intervention-breakdowns,
 .intervention-trend {
   display: grid;
