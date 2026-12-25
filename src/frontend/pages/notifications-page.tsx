@@ -570,13 +570,20 @@ export function NotificationsPage(): ReactNode {
           intervention={
             interventionDialog.mode === 'edit' ? interventionDialog.intervention : undefined
           }
-          onSaved={(_saved, mode) => {
+          onSaved={(saved, mode) => {
             const { item } = interventionDialog;
             setInterventionDialog(undefined);
             setInterventionNotice(
               mode === 'created' ? INTERVENTION_TEXT.recorded : INTERVENTION_TEXT.updated,
             );
             bumpInterventions(item.notificationId);
+            // 修正で、別の通知へ付け替えたときは、付け替え先の通知の行も読み直す
+            if (
+              saved.notificationId !== undefined &&
+              saved.notificationId !== item.notificationId
+            ) {
+              bumpInterventions(saved.notificationId);
+            }
           }}
           onClose={() => {
             setInterventionDialog(undefined);

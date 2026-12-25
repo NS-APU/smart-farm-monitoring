@@ -7,7 +7,7 @@ import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { NotificationListFilter } from '../../application/ports/repositories.ts';
 
 /**
- * 絞り込み: 種別・作成日時の上限（`until` 以前。ちょうどを含む）・閲覧できるハウス・既読状態。
+ * 絞り込み: 種別・設備・作成日時の上限（`until` 以前。ちょうどを含む）・閲覧できるハウス・既読状態。
  * `isRead` は、一覧を見る利用者にとっての既読。
  */
 export function matchesNotification(
@@ -16,6 +16,9 @@ export function matchesNotification(
   filter: NotificationListFilter,
 ): boolean {
   if (filter.kind !== undefined && notification.kind !== filter.kind) {
+    return false;
+  }
+  if (filter.equipmentId !== undefined && notification.equipmentId !== filter.equipmentId) {
     return false;
   }
   if (filter.until !== undefined && Date.parse(notification.createdAt) > filter.until.getTime()) {

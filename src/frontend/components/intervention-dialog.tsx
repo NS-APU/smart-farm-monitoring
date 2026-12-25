@@ -1,18 +1,21 @@
 /**
  * 「介入を記録」のダイアログ（SC-17。FR-10.1、10.2 / UC-25）と、介入記録の削除の確認。
  * 通知一覧（SC-05）の通知の行から、設備と関連する通知を選んだ状態で開く（通知を選んだ場合、設備は通知の設備に固定する）。
- * 通知なしでも記録できる（設備を選ぶ）。修正も、同じ入力で行う（関連する通知は、解除できる）。
+ * 通知なしでも記録できる（設備を選ぶ）。修正も、同じ入力で行う（関連する通知は、同じ設備の通知への付け替え・解除ができる）。
  * 入力は、API と同じ共通の検証（shared）で、保存の前に確認し、誤りは項目ごとに示す（API が正）。
  * 開始日時は、空欄にして、必ず入力させる（既定値を入れない）。終了日時の初期値は「いま」。
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import { INTERVENTION_KINDS } from '@smart-farm/shared/schemas/intervention';
 import type { InterventionView } from '@smart-farm/shared/schemas/intervention-api';
+import type { NotificationItem } from '@smart-farm/shared/schemas/notification';
 import { ApiError } from '../api/client.ts';
 import {
   createIntervention,
   deleteIntervention,
+  listNotifications,
   updateIntervention,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
@@ -23,6 +26,7 @@ import { useAppState } from './app-state.tsx';
 import { equipmentOptionLabel } from './equipment-options.ts';
 import { ConfirmDialog, Field, FormError } from './form-controls.tsx';
 import { formatDateTimeJst, formatElapsed } from './format.ts';
+import { HelpHint } from './help-hint.tsx';
 import { Icon } from './icon.tsx';
 import {
   asKind,
@@ -34,6 +38,31 @@ import { isoToJstDateTimeInput } from './jst.ts';
 import { Modal } from './modal.tsx';
 
 const TEXT = MESSAGES.intervention;
+
+/** 付け替えの選択肢として読み込む、同じ設備の通知の件数（新しい順の 1 ページ分）。 */
+const NOTIFICATION_OPTIONS_LIMIT = 50;
+
+/** 付け替えの選択肢の表示（日時・種別・観点）。 */
+function notificationOptionLabel(item: NotificationItem): string {
+  const viewpoint =
+    item.viewpointId === undefined
+      ? undefined
+      : (findViewpointMeta(item.viewpointId)?.name ?? item.viewpointId);
+  return TEXT.notificationOption(
+    formatDateTimeJst(item.createdAt),
+    MESSAGES.notifications.kindLabels[item.kind],
+    viewpoint,
+  );
+}
+
+/** 同じ設備の通知（付け替えの選択肢）の読み込みの結果。どの設備の分かを持つ（設備を選び直したら、読み直す）。 */
+interface NotificationOptions {
+  readonly equipmentId: string;
+  readonly items: readonly NotificationItem[];
+  readonly failed: boolean;
+  /** 続きがある（読み込んだ 1 ページ分より、通知が多い）。 */
+  readonly hasMore: boolean;
+}
 
 /** 通知から開くときの、通知の情報。設備は、この通知の設備に固定する。 */
 export interface InterventionNotificationContext {
@@ -64,15 +93,19 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
   const { api } = useAuth();
   const { equipmentList, equipmentNames } = useAppState();
   const submit = useSubmit();
-  const linkHintId = useId();
+  const periodHintId = useId();
+  const notificationErrorId = useId();
+  const startedAtErrorId = useId();
+  const endedAtErrorId = useId();
   const { errors, clientErrors, setClientErrors } = useFormErrors(submit);
 
-  // 紐づける通知（修正で解除すると、なし）。修正で、通知の情報が渡されないときは、記録が持つ通知の ID
+  // 紐づける通知（修正で「紐づけなし」を選ぶと、なし）。修正で、通知の情報が渡されないときは、記録が持つ通知の ID
   const originalNotificationId = notification?.notificationId ?? intervention?.notificationId;
-  const [unlinked, setUnlinked] = useState(false);
-  const linkedId = unlinked ? undefined : originalNotificationId;
-  const fixedEquipmentId =
-    linkedId === undefined ? undefined : (notification?.equipmentId ?? intervention?.equipmentId);
+  const [notificationChoice, setNotificationChoice] = useState(originalNotificationId ?? '');
+  const linkedId = notificationChoice === '' ? undefined : notificationChoice;
+  // 修正では、通知を付け替え・解除・（通知なしの記録は）あとから紐づけられる（新規の記録は、通知を固定する）
+  const canRelink = intervention !== undefined;
+  const originalEquipmentId = notification?.equipmentId ?? intervention?.equipmentId;
   const [equipmentChoice, setEquipmentChoice] = useState(
     intervention?.equipmentId ??
       notification?.equipmentId ??
@@ -81,7 +114,55 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         : undefined) ??
       '',
   );
+  // 付け替えで選んだ通知の設備（選択した時点の選択肢から求める）
+  const [relinkedEquipmentId, setRelinkedEquipmentId] = useState<string | undefined>(undefined);
+  const fixedEquipmentId =
+    linkedId === undefined
+      ? undefined
+      : linkedId === originalNotificationId
+        ? originalEquipmentId
+        : relinkedEquipmentId;
   const equipmentId = fixedEquipmentId ?? equipmentChoice;
+  const [loadedOptions, setLoadedOptions] = useState<NotificationOptions | undefined>(undefined);
+  // 付け替えの選択肢は、設備が決まっていれば読み込む（設備を選び直したら、読み直す）
+  const optionsEquipmentId = canRelink ? equipmentId : '';
+  const options = loadedOptions?.equipmentId === optionsEquipmentId ? loadedOptions : undefined;
+
+  useEffect(() => {
+    if (optionsEquipmentId === '') {
+      return undefined;
+    }
+    const controller = new AbortController();
+    listNotifications(
+      api,
+      { equipmentId: optionsEquipmentId, limit: NOTIFICATION_OPTIONS_LIMIT },
+      controller.signal,
+    ).then(
+      (result) => {
+        if (!controller.signal.aborted) {
+          setLoadedOptions({
+            equipmentId: optionsEquipmentId,
+            items: result.items,
+            failed: false,
+            hasMore: result.nextCursor !== null,
+          });
+        }
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          setLoadedOptions({
+            equipmentId: optionsEquipmentId,
+            items: [],
+            failed: true,
+            hasMore: false,
+          });
+        }
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, optionsEquipmentId]);
   // 開始は空欄（必ず入力させる）。終了の初期値は、いま
   const [startedAt, setStartedAt] = useState(
     intervention === undefined ? '' : isoToJstDateTimeInput(intervention.startedAt),
@@ -166,213 +247,297 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         {TEXT.doubleCountNotice}
       </p>
 
-      {originalNotificationId === undefined ? null : (
-        <div className="field" data-testid="intervention-notification">
-          <span className="field-static-label">{TEXT.notification}</span>
-          <p className="intervention-notification-label">
-            {notification?.label ?? originalNotificationId}
-          </p>
-          <p className="field-hint" id={linkHintId}>
-            {unlinked ? TEXT.unlinkedHint : TEXT.notificationHint}
-          </p>
-          {intervention === undefined ? null : (
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                aria-describedby={linkHintId}
-                checked={unlinked}
-                onChange={(event) => {
-                  setUnlinked(event.target.checked);
-                }}
-              />
-              {TEXT.unlink}
-            </label>
-          )}
-        </div>
-      )}
-
-      <div className="form-grid">
-        {fixedEquipmentId === undefined ? (
+      {canRelink ? (
+        <div data-testid="intervention-notification">
           <Field
-            label={TEXT.equipment}
-            name="equipmentId"
-            error={errors.equipmentId}
-            help={{ help: TEXT.equipmentHelp }}
-            required
+            label={TEXT.notification}
+            name="notificationId"
+            error={errors.notificationId}
+            hint={[
+              linkedId === undefined ? TEXT.unlinkedHint : TEXT.notificationRelinkHint,
+              // 設備が未選択のときは、読み込まない（読み込み中と区別する）
+              optionsEquipmentId === ''
+                ? TEXT.notificationNeedsEquipment
+                : options === undefined
+                  ? TEXT.notificationLoading
+                  : undefined,
+              options?.hasMore === true
+                ? TEXT.notificationLimitNote(NOTIFICATION_OPTIONS_LIMIT)
+                : undefined,
+            ]
+              .filter((text) => text !== undefined)
+              .join(' ')}
           >
             {(control) => (
               <select
                 {...control}
-                value={equipmentChoice}
+                aria-describedby={
+                  [
+                    control['aria-describedby'],
+                    options?.failed === true ? notificationErrorId : undefined,
+                  ]
+                    .filter((id) => id !== undefined)
+                    .join(' ') || undefined
+                }
+                value={notificationChoice}
                 onChange={(event) => {
-                  setEquipmentChoice(event.target.value);
+                  const next = event.target.value;
+                  setNotificationChoice(next);
+                  setRelinkedEquipmentId(
+                    options?.items.find((item) => item.notificationId === next)?.equipmentId,
+                  );
                 }}
               >
-                <option value="">{TEXT.selectPlaceholder}</option>
-                {/* 記録の設備が、設備の一覧にないとき（削除・閲覧範囲外）は、設備の ID を選択肢に足す（空欄に見えないように） */}
-                {equipmentChoice !== '' &&
-                !equipmentList.some((item) => item.equipmentId === equipmentChoice) ? (
-                  <option value={equipmentChoice}>{equipmentChoice}</option>
+                <option value="">{TEXT.notificationNone}</option>
+                {/* 現在の通知が、選択肢にないとき（古い・読み込みの失敗）も、選び続けられるようにする */}
+                {originalNotificationId !== undefined &&
+                originalEquipmentId === equipmentId &&
+                options?.items.some((item) => item.notificationId === originalNotificationId) !==
+                  true ? (
+                  <option value={originalNotificationId}>
+                    {notification?.label ?? originalNotificationId}
+                  </option>
                 ) : null}
-                {equipmentList.map((item) => (
-                  <option key={item.equipmentId} value={item.equipmentId}>
-                    {equipmentOptionLabel(item)}
+                {(options?.items ?? []).map((item) => (
+                  <option key={item.notificationId} value={item.notificationId}>
+                    {notificationOptionLabel(item)}
                   </option>
                 ))}
               </select>
             )}
           </Field>
-        ) : (
-          <div className="field" data-field="equipmentId" data-testid="intervention-equipment">
-            <span className="field-static-label">{TEXT.equipment}</span>
-            <p className="intervention-equipment-fixed">
-              {equipmentNames.get(fixedEquipmentId) ?? fixedEquipmentId}
+          {options?.failed === true ? (
+            <p
+              id={notificationErrorId}
+              role="alert"
+              className="field-error"
+              data-testid="intervention-notification-error"
+            >
+              <Icon name="status-error" size={14} />
+              {TEXT.notificationLoadFailed}
             </p>
-            {errors.equipmentId === undefined ? (
-              <p className="field-hint">{TEXT.equipmentFixedHint}</p>
-            ) : (
-              <p className="field-error">
-                <Icon name="status-error" size={14} />
-                {errors.equipmentId}
-              </p>
-            )}
-          </div>
-        )}
+          ) : null}
+        </div>
+      ) : originalNotificationId === undefined ? null : (
+        <div className="field" data-testid="intervention-notification">
+          <span className="field-static-label">{TEXT.notification}</span>
+          <p className="intervention-notification-label">
+            {notification?.label ?? originalNotificationId}
+          </p>
+          <p className="field-hint">{TEXT.notificationHint}</p>
+        </div>
+      )}
+
+      {fixedEquipmentId === undefined ? (
         <Field
-          label={TEXT.startedAt}
-          name="startedAt"
-          error={errors.startedAt}
-          help={{ help: TEXT.startedAtHelp }}
+          label={TEXT.equipment}
+          name="equipmentId"
+          error={errors.equipmentId}
+          help={{ help: TEXT.equipmentHelp }}
           required
         >
           {(control) => (
-            <input
+            <select
               {...control}
+              value={equipmentChoice}
+              onChange={(event) => {
+                setEquipmentChoice(event.target.value);
+              }}
+            >
+              <option value="">{TEXT.selectPlaceholder}</option>
+              {/* 記録の設備が、設備の一覧にないとき（削除・閲覧範囲外）は、設備の ID を選択肢に足す（空欄に見えないように） */}
+              {equipmentChoice !== '' &&
+              !equipmentList.some((item) => item.equipmentId === equipmentChoice) ? (
+                <option value={equipmentChoice}>{equipmentChoice}</option>
+              ) : null}
+              {equipmentList.map((item) => (
+                <option key={item.equipmentId} value={item.equipmentId}>
+                  {equipmentOptionLabel(item)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      ) : (
+        <div className="field" data-field="equipmentId" data-testid="intervention-equipment">
+          <span className="field-static-label">{TEXT.equipment}</span>
+          <p className="intervention-equipment-fixed">
+            {equipmentNames.get(fixedEquipmentId) ?? fixedEquipmentId}
+          </p>
+          {errors.equipmentId === undefined ? (
+            <p className="field-hint">{TEXT.equipmentFixedHint}</p>
+          ) : (
+            <p className="field-error">
+              <Icon name="status-error" size={14} />
+              {errors.equipmentId}
+            </p>
+          )}
+        </div>
+      )}
+      <fieldset
+        className="field intervention-period"
+        data-field="period"
+        aria-describedby={periodHintId}
+      >
+        <legend className="field-label-row">
+          <span className="field-group-label">
+            {TEXT.period}
+            <span className="required-mark" aria-hidden="true">
+              {' '}
+              *
+            </span>
+          </span>
+          <HelpHint name={TEXT.period} help={TEXT.periodHelp} />
+        </legend>
+        <div className="intervention-period-row">
+          <div
+            className={`intervention-period-cell${errors.startedAt === undefined ? '' : ' field-invalid'}`}
+            data-field="startedAt"
+          >
+            <input
               type="datetime-local"
+              aria-label={TEXT.startedAt}
+              aria-required="true"
+              aria-invalid={errors.startedAt !== undefined}
+              aria-describedby={errors.startedAt === undefined ? undefined : startedAtErrorId}
               value={startedAt}
               onChange={(event) => {
                 setStartedAt(event.target.value);
               }}
             />
-          )}
-        </Field>
-        <Field
-          label={TEXT.endedAt}
-          name="endedAt"
-          error={errors.endedAt}
-          hint={
-            elapsedMinutes === undefined
-              ? TEXT.elapsedUnknown
-              : `${TEXT.elapsed}: ${formatElapsed(elapsedMinutes * 60)}`
-          }
-          help={{ help: TEXT.endedAtHelp }}
-          required
-        >
-          {(control) => (
+            {errors.startedAt === undefined ? null : (
+              <p id={startedAtErrorId} className="field-error">
+                <Icon name="status-error" size={14} />
+                {errors.startedAt}
+              </p>
+            )}
+          </div>
+          <span className="intervention-period-separator" aria-hidden="true">
+            〜
+          </span>
+          <div
+            className={`intervention-period-cell${errors.endedAt === undefined ? '' : ' field-invalid'}`}
+            data-field="endedAt"
+          >
             <input
-              {...control}
               type="datetime-local"
+              aria-label={TEXT.endedAt}
+              aria-required="true"
+              aria-invalid={errors.endedAt !== undefined}
+              aria-describedby={errors.endedAt === undefined ? undefined : endedAtErrorId}
               value={endedAt}
               onChange={(event) => {
                 setEndedAt(event.target.value);
               }}
             />
-          )}
-        </Field>
-        <Field
-          label={TEXT.kind}
-          name="kind"
-          error={errors.kind}
-          help={{ help: TEXT.kindHelp }}
-          required
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={kind}
-              onChange={(event) => {
-                const next = event.target.value;
-                setKind(next);
-                // 作業内容は、種別に合うものだけ。合わなくなったら、空にする
-                if (!workTypesOfKind(next).some((value) => value === workType)) {
-                  setWorkType('');
-                }
-              }}
-            >
-              <option value="">{TEXT.selectPlaceholder}</option>
-              {INTERVENTION_KINDS.map((value) => (
-                <option key={value} value={value}>
-                  {TEXT.kindLabels[value]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field
-          label={TEXT.workType}
-          name="workType"
-          error={errors.workType}
-          hint={asKind(kind) === undefined ? TEXT.workTypeHint : undefined}
-          required
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={workType}
-              disabled={asKind(kind) === undefined}
-              onChange={(event) => {
-                setWorkType(event.target.value);
-              }}
-            >
-              <option value="">{TEXT.selectPlaceholder}</option>
-              {workTypes.map((value) => (
-                <option key={value} value={value}>
-                  {TEXT.workTypeLabels[value]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field
-          label={TEXT.workerCount}
-          name="workerCount"
-          error={errors.workerCount}
-          help={{ help: TEXT.workerCountHelp }}
-          required
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={workerCount}
-              onChange={(event) => {
-                setWorkerCount(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field
-          label={TEXT.waitMinutes}
-          name="waitMinutes"
-          error={errors.waitMinutes}
-          hint={TEXT.waitMinutesHint}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={waitMinutes}
-              onChange={(event) => {
-                setWaitMinutes(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-      </div>
+            {errors.endedAt === undefined ? null : (
+              <p id={endedAtErrorId} className="field-error">
+                <Icon name="status-error" size={14} />
+                {errors.endedAt}
+              </p>
+            )}
+          </div>
+        </div>
+        <p className="field-hint" id={periodHintId} aria-live="polite">
+          {elapsedMinutes === undefined
+            ? TEXT.elapsedUnknown
+            : `${TEXT.elapsed}: ${formatElapsed(elapsedMinutes * 60)}`}
+        </p>
+      </fieldset>
+      <Field
+        label={TEXT.kind}
+        name="kind"
+        error={errors.kind}
+        help={{ help: TEXT.kindHelp }}
+        required
+      >
+        {(control) => (
+          <select
+            {...control}
+            value={kind}
+            onChange={(event) => {
+              const next = event.target.value;
+              setKind(next);
+              // 作業内容は、種別に合うものだけ。合わなくなったら、空にする
+              if (!workTypesOfKind(next).some((value) => value === workType)) {
+                setWorkType('');
+              }
+            }}
+          >
+            <option value="">{TEXT.selectPlaceholder}</option>
+            {INTERVENTION_KINDS.map((value) => (
+              <option key={value} value={value}>
+                {TEXT.kindLabels[value]}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label={TEXT.workType}
+        name="workType"
+        error={errors.workType}
+        hint={asKind(kind) === undefined ? TEXT.workTypeHint : undefined}
+        required
+      >
+        {(control) => (
+          <select
+            {...control}
+            value={workType}
+            disabled={asKind(kind) === undefined}
+            onChange={(event) => {
+              setWorkType(event.target.value);
+            }}
+          >
+            <option value="">{TEXT.selectPlaceholder}</option>
+            {workTypes.map((value) => (
+              <option key={value} value={value}>
+                {TEXT.workTypeLabels[value]}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label={TEXT.workerCount}
+        name="workerCount"
+        error={errors.workerCount}
+        help={{ help: TEXT.workerCountHelp }}
+        required
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={workerCount}
+            onChange={(event) => {
+              setWorkerCount(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Field
+        label={TEXT.waitMinutes}
+        name="waitMinutes"
+        error={errors.waitMinutes}
+        hint={TEXT.waitMinutesHint}
+        help={{ help: TEXT.waitMinutesHelp }}
+      >
+        {(control) => (
+          <input
+            {...control}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={waitMinutes}
+            onChange={(event) => {
+              setWaitMinutes(event.target.value);
+            }}
+          />
+        )}
+      </Field>
 
       <Field label={TEXT.note} name="note" error={errors.note} help={{ help: TEXT.noteHelp }}>
         {(control) => (

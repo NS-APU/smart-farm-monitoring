@@ -216,12 +216,24 @@ export const MANAGEMENT_MESSAGES = {
     equipmentHelp: '作業をした設備です。閲覧できる設備だけ選べます。',
     notification: '関連する通知',
     notificationHint: '記録を、この通知に紐づけます。通知の状態（未読・既読）は変わりません。',
-    unlink: 'この通知との紐づけを解除する',
-    unlinkedHint: '通知との紐づけを解除します。保存すると、設備を選び直せます。',
+    notificationRelinkHint:
+      '記録を、この通知に紐づけます。同じ設備の通知に付け替えられます。通知の状態（未読・既読）は変わりません。',
+    notificationNone: '紐づけなし',
+    unlinkedHint: '通知に紐づけません。設備を選び直せます。',
+    notificationLoading: '同じ設備の通知を読み込み中です。',
+    notificationNeedsEquipment: '設備を選ぶと、通知を選べます。',
+    notificationLoadFailed:
+      '同じ設備の通知を読み込めませんでした。現在の紐づけのまま保存するか、紐づけなしにしてください。',
+    notificationLimitNote: (count: number) =>
+      `新しい順に ${String(count)} 件まで表示しています。これより古い通知には、付け替えられません。`,
+    notificationOption: (createdAt: string, kind: string, viewpoint: string | undefined) =>
+      `${createdAt} ／ ${kind}${viewpoint === undefined ? '' : `（${viewpoint}）`}`,
+    period: '作業日時（日本時間）',
+    periodHelp:
+      '作業を始めた日時から、終えた日時までです。日本時間で入力します（終了日時の初期値は、いま）。',
     startedAt: '開始日時（日本時間）',
-    startedAtHelp: '作業を始めた日時です。日本時間で入力します。',
     endedAt: '終了日時（日本時間）',
-    endedAtHelp: '作業を終えた日時です。日本時間で入力します（初期値は、いま）。',
+
     elapsed: '経過時間',
     elapsedUnknown: '開始・終了の日時を入力すると、経過時間を示します。',
     kind: '種別',
@@ -244,6 +256,8 @@ export const MANAGEMENT_MESSAGES = {
     workerCount: '作業人数（人）',
     workerCountHelp: '作業に当たった人数です（個人は特定しません）。',
     waitMinutes: '待ち時間（分）',
+    waitMinutesHelp:
+      '移動・部品待ちなど、作業をしていなかった時間（分）です。未入力は「不明」として、作業時間の集計に含めません。作業時間は「経過時間（終了日時 − 開始日時）− 待ち時間」で求めます。',
     waitMinutesHint: '任意。移動・部品待ちなどの分数です。空欄は「不明」で、0 分とは区別します。',
     note: 'メモ',
     noteHelp: '作業の内容や気づきを記録します（任意）。',
@@ -315,6 +329,7 @@ export const MANAGEMENT_MESSAGES = {
     workerHoursValue: (hours: string) => `${hours} 人時`,
     workerHoursHint: '作業人数 × 経過時間の合計です。',
     workTime: '作業時間',
+    workTimeDefinition: '作業時間は、経過時間（終了日時 − 開始日時）− 待ち時間で求めます。',
     workTimeHint: (target: number, unknown: number) =>
       unknown === 0
         ? `待ち時間が入力された ${String(target)} 件が対象です。`
@@ -347,8 +362,6 @@ export const MANAGEMENT_MESSAGES = {
     trendMetrics: { count: '回数', elapsed: '経過時間（合計）', workerHours: '人時' },
     trendNoData: 'この期間に、介入の記録はありません。',
     trendReadoutHint: '点を選ぶと、日時・値を表示します（キーボードは、矢印キー）。',
-    trendTable: '推移の表',
-    trendTableTime: '区間の開始（日本時間）',
     // 一覧
     listTitle: '介入記録',
     listNote: '開始日時の新しい順に示します。',

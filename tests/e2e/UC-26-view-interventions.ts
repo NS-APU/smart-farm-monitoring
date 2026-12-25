@@ -10,7 +10,7 @@
  *   事後条件    集計・一覧は、記録・修正・削除のあとに最新になる（自動では更新しない）
  *
  * このファイルの範囲: 「人の介入」画面の、集計・内訳・推移・一覧・絞り込み・権限・通知からの絞り込み・更新・画面の幅とテーマ。
- * 関連する通知の付け替え（修正ダイアログで通知を選ぶ操作）は、通知の API が設備での絞り込みを持たないため、画面に実装していない（未確認・未テスト）。
+ * 関連する通知の付け替え（修正ダイアログで、同じ設備の通知を選ぶ操作）は、環境センサーの通知（1 件）で確かめる（紐づけなし → 設備を選び直す → 同じ設備の通知を選ぶ）。
  * 閲覧範囲の外の設備が、一覧・集計に出ないことは、API の結合テストで確認し、この E2E では扱わない。
  * 値の同値分割: 期間（24 時間・7 日・30 日）、記録の件数（0・複数）、待ち時間（未入力・0・値あり）、種別（計画外・計画的）、設備（ロボット・センサー）、
  * 通知（あり・なし）、利用者（記録の権限と変更履歴の権限あり・閲覧者）、画面の幅（広い・狭い）、テーマ（ライト・ダーク）。
@@ -175,7 +175,7 @@ test.describe('基本フロー: メニューから「人の介入」を開き、
     await shot(page, testInfo, 'uc26-overview');
   });
 
-  test('推移は、回数・経過時間・人時のグラフと数値の表で示す。グラフは、判定をしない（点を選ぶと、日時と値だけを示し、状態・基準線・色の帯はない）', async ({
+  test('推移は、回数・経過時間・人時のグラフを、すべて開いた状態で示す。グラフは、判定をしない（点を選ぶと、日時と値だけを示し、状態・基準線・色の帯はない）', async ({
     page,
     request,
   }, testInfo) => {
@@ -191,14 +191,16 @@ test.describe('基本フロー: メニューから「人の介入」を開き、
     await expect(readout).toContainText('日時');
     await expect(readout).toContainText('値');
     await expect(readout).not.toContainText('状態');
-    // 経過時間・人時のグラフも、開閉できる
-    await page.getByTestId('intervention-trend-elapsed').locator('summary').click();
-    await expect(
-      page.getByTestId('intervention-trend-elapsed').locator('svg.line-chart'),
-    ).toBeVisible();
-    // 数値の表（グラフの代替）: 30 日分の区間
-    await page.getByTestId('intervention-trend-table').locator('summary').click();
-    await expect(page.getByTestId('intervention-trend-table').locator('tbody tr')).toHaveCount(30);
+    // 回数のグラフは、30 日分の区間（点）
+    await expect(chart.locator('g.chart-point')).toHaveCount(30);
+    // 経過時間・人時のグラフも、はじめから開いている
+    for (const id of ['elapsed', 'workerHours']) {
+      await expect(
+        page.getByTestId(`intervention-trend-${id}`).locator('svg.line-chart'),
+      ).toBeVisible();
+    }
+    // 数値の表は、示さない
+    await expect(page.getByTestId('intervention-trend-table')).toHaveCount(0);
     await shot(page, testInfo, 'uc26-trend');
   });
 });
@@ -223,7 +225,10 @@ test.describe('期間の切り替え', () => {
     await expect(page).toHaveURL(/period=1/);
     await expect(metric(page, 'count')).toContainText('2 回');
     await expect(page.getByTestId('intervention-trend')).toContainText('1 時間ごと');
-    await expect(page.getByTestId('intervention-trend-table').locator('tbody tr')).toHaveCount(24);
+    // 1 時間ごとの 24 区間（点）
+    await expect(page.getByTestId('intervention-trend-count').locator('g.chart-point')).toHaveCount(
+      24,
+    );
 
     // 既定の 30 日に戻すと、URL から期間を外す
     await page.getByLabel('期間', { exact: true }).selectOption('30');
@@ -372,6 +377,92 @@ test.describe('代替フロー: 一覧から記録・修正・削除する（記
   });
 });
 
+test.describe('代替フロー: 修正で、関連する通知を付け替える', () => {
+  test('通知に紐づく記録の修正で、選択肢は「紐づけなし」と同じ設備の通知。紐づけなしにして設備を選び直し、同じ設備の通知を選ぶと、その通知へ付け替わる', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seedAbnormalEnvironment(request);
+    const notificationId =
+      (await listNotifications(request)).find(
+        (item) => item.kind === 'STATUS_CHANGE' && item.equipmentId === SENSOR_ID,
+      )?.notificationId ?? '';
+    expect(notificationId, '環境センサーの通知').not.toBe('');
+    await record(request, { ...R2, notificationId });
+    await alignBrowserClock(page);
+    await openAs(page, '/interventions');
+    await expect(rows(page)).toHaveCount(1);
+
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+    const dialog = dialogOf(page);
+    const notification = dialog.getByLabel('関連する通知');
+    // 選択肢: 紐づけなしと、環境センサーの通知。いまは、その通知が選ばれ、設備は固定
+    await expect(notification.locator('option')).toHaveCount(2);
+    await expect(notification.locator('option').first()).toHaveText('紐づけなし');
+    await expect(notification.locator('option').nth(1)).toContainText('環境適応性');
+    await expect(notification).toHaveValue(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+
+    // 紐づけなし → 設備を選び直せる。選択肢は、選んだ設備の通知（ハウスには、データ活用度合いの通知がある）
+    const all = await listNotifications(request);
+    const countOf = (equipmentId: string) =>
+      all.filter((item) => item.equipmentId === equipmentId).length;
+    expect(countOf(ROBOT_ID), 'ロボットの通知').toBe(0);
+    await notification.selectOption({ label: '紐づけなし' });
+    await dialog.getByLabel('設備').selectOption(HOUSE_ID);
+    await expect(notification.locator('option')).toHaveCount(1 + countOf(HOUSE_ID));
+    // 通知のない設備では、選択肢は、紐づけなしだけ
+    await dialog.getByLabel('設備').selectOption(ROBOT_ID);
+    await expect(notification.locator('option')).toHaveCount(1);
+    // 同じ設備（環境センサー）の通知を選ぶと、設備は通知の設備に固定される
+    await dialog.getByLabel('設備').selectOption(SENSOR_ID);
+    await expect(notification.locator('option')).toHaveCount(2);
+    await notification.selectOption(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+    await dialog.getByRole('button', { name: '保存' }).click();
+
+    await expect(dialog).toBeHidden();
+    const saved = (await listAll(request))[0];
+    expect(saved?.notificationId).toBe(notificationId);
+    expect(saved?.equipmentId).toBe(SENSOR_ID);
+  });
+});
+
+test.describe('代替フロー: 通知なしの記録に、あとから通知を紐づける', () => {
+  test('通知なしの記録の修正でも、「関連する通知」で同じ設備の通知を選べる。選んで保存すると紐づき、設備は通知の設備に固定される', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seedAbnormalEnvironment(request);
+    const notificationId =
+      (await listNotifications(request)).find(
+        (item) => item.kind === 'STATUS_CHANGE' && item.equipmentId === SENSOR_ID,
+      )?.notificationId ?? '';
+    expect(notificationId, '環境センサーの通知').not.toBe('');
+    await record(request, R2);
+    await alignBrowserClock(page);
+    await openAs(page, '/interventions');
+    await expect(rows(page)).toHaveCount(1);
+
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+    const dialog = dialogOf(page);
+    const notification = dialog.getByLabel('関連する通知');
+    // 記録の設備（環境センサー）の通知が、はじめから選択肢にある。いまは、紐づけなし
+    await expect(notification.locator('option')).toHaveCount(2);
+    await expect(notification).toHaveValue('');
+    await notification.selectOption(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+    await dialog.getByRole('button', { name: '保存' }).click();
+
+    await expect(dialog).toBeHidden();
+    const saved = (await listAll(request))[0];
+    expect(saved?.notificationId).toBe(notificationId);
+    expect(saved?.equipmentId).toBe(SENSOR_ID);
+  });
+});
+
 test.describe('代替フロー: 権限と変更履歴への入口', () => {
   test('変更履歴を参照できる権限（管理者）があれば、各行に「履歴」を出し、押すと、変更履歴を、介入記録を対象にして開く', async ({
     page,
@@ -499,6 +590,52 @@ test.describe('画面の幅とテーマ', () => {
       page.getByTestId('intervention-trend-count').getByTestId('chart-readout'),
     ).toContainText('値');
     await expectNoHorizontalScroll(page);
+  });
+
+  test('広い画面（PC）では、集計の指標（回数・経過時間・人時・作業時間・検知から着手まで）を、横 1 列に並べる', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openInterventions(page, request);
+
+    const names = ['count', 'elapsed', 'worker-hours', 'work-time', 'detection'];
+    const boxes = [];
+    for (const name of names) {
+      await expect(metric(page, name)).toBeVisible();
+      boxes.push(await metric(page, name).boundingBox());
+    }
+    // 上端がそろい（同じ行）、左から順に、重ならずに並ぶ
+    for (const [index, box] of boxes.entries()) {
+      expect(box, names[index]).not.toBeNull();
+      expect(Math.abs((box?.y ?? 0) - (boxes[0]?.y ?? 0)), names[index]).toBeLessThan(2);
+      if (index > 0) {
+        expect(box?.x ?? 0, names[index]).toBeGreaterThanOrEqual(
+          (boxes[index - 1]?.x ?? 0) + (boxes[index - 1]?.width ?? 0) - 1,
+        );
+      }
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'uc26-wide-metrics');
+  });
+
+  test('1100px 幅（サイドバーを開いた狭い PC）では、集計の指標を折り返して並べ、横にスクロールしない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await openInterventions(page, request);
+
+    const names = ['count', 'elapsed', 'worker-hours', 'work-time', 'detection'];
+    const tops = new Set<number>();
+    for (const name of names) {
+      await expect(metric(page, name)).toBeVisible();
+      tops.add(Math.round((await metric(page, name).boundingBox())?.y ?? 0));
+    }
+    // 1 列には並ばない（折り返して、2 行以上）
+    expect(tops.size).toBeGreaterThan(1);
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'uc26-1100-metrics');
   });
 
   test('ダークテーマでも、集計・グラフ・一覧を表示できる', async ({ page, request }, testInfo) => {

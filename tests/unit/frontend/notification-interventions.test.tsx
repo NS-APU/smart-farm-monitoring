@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { jsonResponse } from '../../support/frontend.ts';
 import {
@@ -532,20 +532,20 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
     fireEvent.click(await screen.findByRole('button', { name: '修正' }));
     await screen.findByTestId('intervention-dialog');
 
-    fireEvent.click(within(dialog()).getByLabelText('この通知との紐づけを解除する'));
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
 
     expect((field('設備') as HTMLSelectElement).value).toBe('ROBOT-99');
     expect(within(dialog()).getByRole('option', { name: 'ROBOT-99' })).toBeTruthy();
   });
 
-  it('紐づけの解除のチェックは、ヒントと関連づける（aria-describedby）', async () => {
+  it('関連する通知の選択欄は、ヒントと関連づける（aria-describedby）', async () => {
     const store = interventionStore([intervention({ notificationId: 'n-1' as never })]);
     renderApp('/notifications', { ...notificationRoutes(), ...store.routes });
     fireEvent.click(await screen.findByRole('button', { name: '修正' }));
     await screen.findByTestId('intervention-dialog');
 
-    const checkbox = within(dialog()).getByLabelText('この通知との紐づけを解除する');
-    const hint = document.getElementById(checkbox.getAttribute('aria-describedby') ?? '');
+    const select = field('関連する通知');
+    const hint = document.getElementById(select.getAttribute('aria-describedby') ?? '');
 
     expect(hint?.textContent).toContain('通知の状態（未読・既読）は変わりません');
   });
@@ -571,14 +571,14 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
     expect(callsOf(calls, 'GET', '/interventions').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('修正で、通知との紐づけを解除できる。解除すると、設備を選び直せ、本文に通知を含めない', async () => {
+  it('修正で、関連する通知を「紐づけなし」にして、解除できる。解除すると、設備を選び直せ、本文に通知を含めない', async () => {
     const store = interventionStore([linked()]);
     const { calls } = renderApp('/notifications', { ...notificationRoutes(), ...store.routes });
     fireEvent.click(await screen.findByRole('button', { name: '修正' }));
     await screen.findByTestId('intervention-dialog');
     expect(within(dialog()).queryByRole('combobox', { name: /設備/ })).toBeNull();
 
-    fireEvent.click(within(dialog()).getByLabelText('この通知との紐づけを解除する'));
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
 
     const equipment = field('設備') as HTMLSelectElement;
     expect(equipment.value).toBe('HOUSE-01');
@@ -638,5 +638,298 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
 
     expect(await screen.findByText('介入記録が見つかりません。')).toBeTruthy();
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+  });
+});
+
+describe('介入を記録のダイアログの配置（SC-17）', () => {
+  it('待ち時間のヘルプに、待ち時間の意味・「不明」の扱い・作業時間の定義（経過時間 − 待ち時間）を示す', async () => {
+    renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
+    await openRecordDialog();
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: '待ち時間（分）の説明' }));
+
+    const help = within(dialog()).getByText(/作業をしていなかった時間/);
+    expect(help.textContent).toContain('未入力は「不明」として、作業時間の集計に含めません。');
+    expect(help.textContent).toContain('「経過時間（終了日時 − 開始日時）− 待ち時間」で求めます。');
+  });
+
+  it('項目は 1 項目 1 行に並べ、開始日時と終了日時は、「作業日時（日本時間）」の 1 行に、開始、終了の順で入れる。経過時間は、その行の下に示す', async () => {
+    renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
+    await openRecordDialog();
+
+    expect(dialog().querySelector('.form-grid')).toBeNull();
+    const period = within(dialog()).getByRole('group', { name: /作業日時（日本時間）/ });
+    const start = within(period).getByLabelText('開始日時', { exact: false });
+    const end = within(period).getByLabelText('終了日時', { exact: false });
+    expect(start).toBe(field('開始日時'));
+    expect(end).toBe(field('終了日時'));
+    expect(start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(period).getByText('開始・終了の日時を入力すると、経過時間を示します。'),
+    ).toBeTruthy();
+  });
+});
+
+describe('修正での、関連する通知の付け替え（SC-17）', () => {
+  const linked = () => intervention({ notificationId: 'n-1' as never, note: '調整した' });
+  const NEWER = notification({
+    notificationId: 'n-5' as never,
+    viewpointId: 'safety',
+    createdAt: '2026-10-09T03:00:00.000Z',
+  });
+  const OTHER_EQUIPMENT = notification({
+    notificationId: 'n-6' as never,
+    equipmentId: 'ROBOT-01' as never,
+    createdAt: '2026-10-09T03:30:00.000Z',
+  });
+
+  /** 通知の一覧のスタブ: 設備（equipmentId）で絞って、新しい順に返す。 */
+  function filteredNotificationRoutes(): Routes {
+    return {
+      'GET /notifications': (request) => {
+        const equipmentId = request.query.get('equipmentId');
+        // 設備の指定がない読み込み（通知一覧の画面）は、介入の入口を 1 件にするため、通知 1 件だけ
+        const items =
+          equipmentId === null
+            ? [WITH_EQUIPMENT]
+            : [OTHER_EQUIPMENT, NEWER, WITH_EQUIPMENT].filter(
+                (item) => item.equipmentId === equipmentId,
+              );
+        return jsonResponse({ items, nextCursor: null, asOf: AS_OF });
+      },
+    };
+  }
+
+  /** 設備で絞った通知の読み込みだけを失敗させる（通知一覧の画面の読み込みは、成功させる）。 */
+  function failingOptionsRoutes(): Routes {
+    return {
+      'GET /notifications': (request) =>
+        request.query.has('equipmentId')
+          ? errorBody(500, 'INTERNAL_ERROR', '読み込めません')
+          : jsonResponse({ items: [WITH_EQUIPMENT], nextCursor: null, asOf: AS_OF }),
+    };
+  }
+
+  async function openEditDialog(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: '修正' }));
+    await screen.findByTestId('intervention-dialog');
+  }
+
+  it('同じ設備の通知（新しい順）を選択肢にし、紐づけなしと並べる。ダイアログを開いたときに、設備を指定して読み込む', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openEditDialog();
+
+    await waitFor(() => {
+      expect(within(field('関連する通知')).getAllByRole('option')).toHaveLength(3);
+    });
+    const labels = within(field('関連する通知'))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(labels).toEqual([
+      '紐づけなし',
+      '2026/10/09 12:00:00 ／ 状態の悪化（安全性）',
+      '2026/10/09 11:00:00 ／ 状態の悪化（環境適応性）',
+    ]);
+    expect((field('関連する通知') as HTMLSelectElement).value).toBe('n-1');
+    const listCall = callsOf(calls, 'GET', '/notifications').find((call) =>
+      call.query.has('equipmentId'),
+    );
+    expect(listCall?.query.get('equipmentId')).toBe('HOUSE-01');
+    expect(listCall?.query.get('limit')).toBe('50');
+  });
+
+  it('別の通知を選んで保存すると、その通知へ付け替える。設備は通知の設備に固定される', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).queryByRole('option', { name: /安全性/ })).toBeTruthy();
+    });
+
+    fireEvent.change(field('関連する通知'), { target: { value: 'n-5' } });
+
+    expect(within(dialog()).queryByRole('combobox', { name: /設備/ })).toBeNull();
+    fireEvent.click(within(dialog()).getByRole('button', { name: '保存' }));
+    await screen.findByText('介入記録を修正しました。');
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+      equipmentId: 'HOUSE-01',
+      notificationId: 'n-5',
+    });
+  });
+
+  it('「紐づけなし」で設備を選び直すと、その設備の通知を読み直す。その設備の通知へ付け替えると、設備は通知の設備になる', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openEditDialog();
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
+
+    fireEvent.change(field('設備'), { target: { value: 'ROBOT-01' } });
+
+    await waitFor(() => {
+      expect(
+        callsOf(calls, 'GET', '/notifications').some(
+          (call) => call.query.get('equipmentId') === 'ROBOT-01',
+        ),
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      expect(
+        within(field('関連する通知')).queryByRole('option', { name: /環境適応性/ }),
+      ).toBeTruthy();
+    });
+    fireEvent.change(field('関連する通知'), { target: { value: 'n-6' } });
+    expect(within(dialog()).queryByRole('combobox', { name: /設備/ })).toBeNull();
+    fireEvent.click(within(dialog()).getByRole('button', { name: '保存' }));
+    await screen.findByText('介入記録を修正しました。');
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+      equipmentId: 'ROBOT-01',
+      notificationId: 'n-6',
+    });
+  });
+
+  it('通知の読み込みに失敗したら、エラーを示す。現在の紐づけを保ったまま、保存できる', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...store.routes,
+      ...failingOptionsRoutes(),
+    });
+    await openEditDialog();
+
+    expect((await screen.findByTestId('intervention-notification-error')).textContent).toContain(
+      '同じ設備の通知を読み込めませんでした。',
+    );
+    expect((field('関連する通知') as HTMLSelectElement).value).toBe('n-1');
+    fireEvent.click(within(dialog()).getByRole('button', { name: '保存' }));
+
+    await screen.findByText('介入記録を修正しました。');
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+      notificationId: 'n-1',
+    });
+  });
+
+  it('通知の読み込みに失敗しても、「紐づけなし」にして保存できる', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...store.routes,
+      ...failingOptionsRoutes(),
+    });
+    await openEditDialog();
+    await screen.findByTestId('intervention-notification-error');
+
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
+    fireEvent.click(within(dialog()).getByRole('button', { name: '保存' }));
+
+    await screen.findByText('介入記録を修正しました。');
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).not.toHaveProperty(
+      'notificationId',
+    );
+  });
+
+  it('現在の通知が、読み込んだ 1 ページ分にないときも、選択肢に残る（古い通知を、付け替えで失わない）', async () => {
+    const store = interventionStore([linked()]);
+    renderApp('/notifications', {
+      ...store.routes,
+      'GET /notifications': (request) =>
+        request.query.has('equipmentId')
+          ? jsonResponse({ items: [NEWER], nextCursor: 'next', asOf: AS_OF })
+          : jsonResponse({ items: [WITH_EQUIPMENT], nextCursor: null, asOf: AS_OF }),
+    });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).queryByRole('option', { name: /安全性/ })).toBeTruthy();
+    });
+
+    expect((field('関連する通知') as HTMLSelectElement).value).toBe('n-1');
+    expect(within(field('関連する通知')).getAllByRole('option')).toHaveLength(3);
+  });
+
+  it('「紐づけなし」にして設備を未選択に戻すと、読み込み中ではなく、設備を選ぶ案内を示す（通知は読み込まない）', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).getAllByRole('option')).toHaveLength(3);
+    });
+    const before = callsOf(calls, 'GET', '/notifications').length;
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
+
+    fireEvent.change(field('設備'), { target: { value: '' } });
+
+    const hint = document.getElementById(
+      field('関連する通知').getAttribute('aria-describedby') ?? '',
+    );
+    expect(hint?.textContent).toContain('設備を選ぶと、通知を選べます。');
+    expect(hint?.textContent).not.toContain('読み込み中');
+    expect(callsOf(calls, 'GET', '/notifications')).toHaveLength(before);
+  });
+
+  it('続きがあるときだけ「50 件まで」の注記を示す。ちょうど 50 件で続きがなければ、示さない', async () => {
+    const fifty = Array.from({ length: 50 }, (_, index) =>
+      notification({
+        notificationId: `m-${String(index)}` as never,
+        createdAt: `2026-10-09T02:${String(index).padStart(2, '0')}:00.000Z`,
+      }),
+    );
+    const routesWith = (nextCursor: string | null): Routes => ({
+      'GET /notifications': (request) =>
+        request.query.has('equipmentId')
+          ? jsonResponse({ items: fifty, nextCursor, asOf: AS_OF })
+          : jsonResponse({ items: [WITH_EQUIPMENT], nextCursor: null, asOf: AS_OF }),
+    });
+    const hintText = () =>
+      document.getElementById(field('関連する通知').getAttribute('aria-describedby') ?? '')
+        ?.textContent ?? '';
+    const store = interventionStore([linked()]);
+    const first = renderApp('/notifications', { ...routesWith('next'), ...store.routes });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(hintText()).toContain('50 件まで');
+    });
+    first.unmount();
+    cleanup();
+
+    renderApp('/notifications', { ...routesWith(null), ...interventionStore([linked()]).routes });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).getAllByRole('option').length).toBeGreaterThan(50);
+    });
+    expect(hintText()).not.toContain('50 件まで');
+  });
+
+  it('読み込みの失敗の文言を、選択欄の aria-describedby に結ぶ。ヒントの文は、空白で区切る', async () => {
+    const store = interventionStore([linked()]);
+    renderApp('/notifications', { ...store.routes, ...failingOptionsRoutes() });
+    await openEditDialog();
+
+    const error = await screen.findByTestId('intervention-notification-error');
+
+    expect(field('関連する通知').getAttribute('aria-describedby')).toContain(error.id);
+  });
+
+  it('新規の記録（通知から開く）は、通知を固定したまま（選択欄を出さず、設備で絞った通知の一覧も読み込まない）', async () => {
+    const store = interventionStore();
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openRecordDialog();
+
+    expect(within(dialog()).queryByRole('combobox', { name: /関連する通知/ })).toBeNull();
+    expect(
+      callsOf(calls, 'GET', '/notifications').some((call) => call.query.has('equipmentId')),
+    ).toBe(false);
   });
 });

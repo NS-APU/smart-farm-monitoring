@@ -230,6 +230,8 @@ export interface EvaluationRepository {
 export interface NotificationListFilter {
   readonly kind?: NotificationKind;
   readonly readState?: ReadState;
+  /** この設備の通知だけ（通知の設備が、この設備のもの。設備を持たない通知は含めない）。 */
+  readonly equipmentId?: EquipmentId;
   /** この日時以前（ちょうどを含む）に作成された通知だけ。一括既読が、画面を読み込んだあとに届いた通知を、既読にしないための上限。 */
   readonly until?: Date;
   /**

@@ -21,6 +21,7 @@ import {
   errorBody,
   intervention,
   loginWith,
+  notification,
   renderApp,
   type Routes,
 } from '../../support/management-frontend.ts';
@@ -147,6 +148,8 @@ describe('集計の表示（丸め・「不明」・値がないとき）', () =
     expect(text).toContain('1 時間 40 分');
     expect(text).toContain('待ち時間が入力された 3 件が対象です。');
     expect(text).toContain('待ち時間が未入力の 2 件は「不明」として、含めていません。');
+    // 作業時間の定義（経過時間 − 待ち時間）を添える
+    expect(text).toContain('作業時間は、経過時間（終了日時 − 開始日時）− 待ち時間で求めます。');
   });
 
   it('検知から着手までの時間は、通知つきの記録だけで、対象の件数と、除いた件数を添える（平均 59.6 分は 1 時間に丸める）', async () => {
@@ -202,20 +205,30 @@ describe('内訳・推移（判定しない）', () => {
     expect(within(byKind).getAllByText('—').length).toBeGreaterThan(0);
   });
 
-  it('推移は、回数・経過時間・人時の折れ線グラフと、数値の表（グラフの代替）で示す', async () => {
+  it('推移は、回数・経過時間・人時の折れ線グラフを、すべて開いた状態で示す。数値の表は示さず、グラフの点を選ぶと値を読める', async () => {
     renderApp('/interventions', interventionRoutes().routes);
 
     const trend = await screen.findByTestId('intervention-trend');
 
-    expect(within(trend).getByTestId('intervention-trend-count').hasAttribute('open')).toBe(true);
-    expect(within(trend).getByTestId('intervention-trend-elapsed')).toBeTruthy();
-    expect(within(trend).getByTestId('intervention-trend-workerHours')).toBeTruthy();
+    for (const id of ['count', 'elapsed', 'workerHours']) {
+      expect(within(trend).getByTestId(`intervention-trend-${id}`).hasAttribute('open')).toBe(true);
+    }
     expect(trend.textContent).toContain('日ごと');
-    const rows = within(within(trend).getByTestId('intervention-trend-table')).getAllByRole('row');
-    // 見出し行 + 2 区間
-    expect(rows).toHaveLength(3);
-    expect(rows[2]?.textContent).toContain('1 時間 35 分');
-    expect(rows[2]?.textContent).toContain('4.3 人時');
+    expect(within(trend).queryByTestId('intervention-trend-table')).toBeNull();
+    expect(within(trend).queryByRole('table')).toBeNull();
+    // 最後の区間（2 区間目）の点を選ぶと、値を読める
+    const lastValue = (id: string): string => {
+      const points = within(within(trend).getByTestId(`intervention-trend-${id}`)).getAllByRole(
+        'button',
+      );
+      expect(points).toHaveLength(2);
+      fireEvent.click(at(points, 1));
+      return within(within(trend).getByTestId(`intervention-trend-${id}`)).getByTestId(
+        'chart-readout',
+      ).textContent;
+    };
+    expect(lastValue('elapsed')).toContain('1 時間 35 分');
+    expect(lastValue('workerHours')).toContain('4.3 人時');
   });
 
   it('グラフは、判定をしない: 判断基準の帯・基準線・状態の行を示さない（点を選ぶと、日時と値だけを示す）', async () => {
@@ -579,6 +592,64 @@ describe('記録・修正・削除（SC-17 のダイアログ・確認の再利�
     await waitFor(() => {
       expect(callsOf(calls, 'GET', '/interventions/summary')).toHaveLength(2);
     });
+  });
+
+  it('通知に紐づいていない記録の修正でも、「関連する通知」を選べる。同じ設備の通知を選んで保存すると、本文に通知が入り、設備は通知の設備に固定される', async () => {
+    const target = notification({ notificationId: 'n-9' as never });
+    const other = notification({ notificationId: 'n-8' as never, equipmentId: ROBOT });
+    const { calls } = renderApp('/interventions', {
+      ...interventionRoutes().routes,
+      'GET /notifications': (request) =>
+        jsonResponse({
+          items: [target, other].filter(
+            (item) => item.equipmentId === request.query.get('equipmentId'),
+          ),
+          nextCursor: null,
+          asOf: '2026-10-09T03:00:00.000Z',
+        }),
+    });
+    const row = await screen.findByTestId('intervention-row');
+
+    fireEvent.click(within(row).getByRole('button', { name: '修正' }));
+    const dialog = await screen.findByTestId('intervention-dialog');
+    const select = within(dialog).getByLabelText('関連する通知', { exact: false });
+    // 設備（記録の設備）の通知が、はじめから読み込まれる。いまは、紐づけなし
+    await waitFor(() => {
+      expect(within(select).getAllByRole('option')).toHaveLength(2);
+    });
+    expect((select as HTMLSelectElement).value).toBe('');
+    expect(callsOf(calls, 'GET', '/notifications')[0]?.query.get('equipmentId')).toBe('HOUSE-01');
+    fireEvent.change(select, { target: { value: 'n-9' } });
+
+    expect(within(dialog).queryByRole('combobox', { name: /設備/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).toMatchObject({
+        equipmentId: 'HOUSE-01',
+        notificationId: 'n-9',
+      });
+    });
+  });
+
+  it('通知に紐づいていない記録の修正で、通知を選ばなければ、通知なしのまま保存できる', async () => {
+    const { calls } = renderApp('/interventions', {
+      ...interventionRoutes().routes,
+      'GET /notifications': () =>
+        jsonResponse({ items: [], nextCursor: null, asOf: '2026-10-09T03:00:00.000Z' }),
+    });
+    const row = await screen.findByTestId('intervention-row');
+
+    fireEvent.click(within(row).getByRole('button', { name: '修正' }));
+    const dialog = await screen.findByTestId('intervention-dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/interventions/i-1')).toHaveLength(1);
+    });
+    expect(callsOf(calls, 'PUT', '/interventions/i-1')[0]?.body).not.toHaveProperty(
+      'notificationId',
+    );
   });
 
   it('削除は、確認（設備・開始日時・種別・作業内容）を求める。確認すると削除して、集計と一覧を読み直す', async () => {
