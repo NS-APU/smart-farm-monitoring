@@ -202,20 +202,30 @@ describe('内訳・推移（判定しない）', () => {
     expect(within(byKind).getAllByText('—').length).toBeGreaterThan(0);
   });
 
-  it('推移は、回数・経過時間・人時の折れ線グラフと、数値の表（グラフの代替）で示す', async () => {
+  it('推移は、回数・経過時間・人時の折れ線グラフを、すべて開いた状態で示す。数値の表は示さず、グラフの点を選ぶと値を読める', async () => {
     renderApp('/interventions', interventionRoutes().routes);
 
     const trend = await screen.findByTestId('intervention-trend');
 
-    expect(within(trend).getByTestId('intervention-trend-count').hasAttribute('open')).toBe(true);
-    expect(within(trend).getByTestId('intervention-trend-elapsed')).toBeTruthy();
-    expect(within(trend).getByTestId('intervention-trend-workerHours')).toBeTruthy();
+    for (const id of ['count', 'elapsed', 'workerHours']) {
+      expect(within(trend).getByTestId(`intervention-trend-${id}`).hasAttribute('open')).toBe(true);
+    }
     expect(trend.textContent).toContain('日ごと');
-    const rows = within(within(trend).getByTestId('intervention-trend-table')).getAllByRole('row');
-    // 見出し行 + 2 区間
-    expect(rows).toHaveLength(3);
-    expect(rows[2]?.textContent).toContain('1 時間 35 分');
-    expect(rows[2]?.textContent).toContain('4.3 人時');
+    expect(within(trend).queryByTestId('intervention-trend-table')).toBeNull();
+    expect(within(trend).queryByRole('table')).toBeNull();
+    // 最後の区間（2 区間目）の点を選ぶと、値を読める
+    const lastValue = (id: string): string => {
+      const points = within(within(trend).getByTestId(`intervention-trend-${id}`)).getAllByRole(
+        'button',
+      );
+      expect(points).toHaveLength(2);
+      fireEvent.click(at(points, 1));
+      return within(within(trend).getByTestId(`intervention-trend-${id}`)).getByTestId(
+        'chart-readout',
+      ).textContent;
+    };
+    expect(lastValue('elapsed')).toContain('1 時間 35 分');
+    expect(lastValue('workerHours')).toContain('4.3 人時');
   });
 
   it('グラフは、判定をしない: 判断基準の帯・基準線・状態の行を示さない（点を選ぶと、日時と値だけを示す）', async () => {

@@ -175,7 +175,7 @@ test.describe('基本フロー: メニューから「人の介入」を開き、
     await shot(page, testInfo, 'uc26-overview');
   });
 
-  test('推移は、回数・経過時間・人時のグラフと数値の表で示す。グラフは、判定をしない（点を選ぶと、日時と値だけを示し、状態・基準線・色の帯はない）', async ({
+  test('推移は、回数・経過時間・人時のグラフを、すべて開いた状態で示す。グラフは、判定をしない（点を選ぶと、日時と値だけを示し、状態・基準線・色の帯はない）', async ({
     page,
     request,
   }, testInfo) => {
@@ -191,14 +191,16 @@ test.describe('基本フロー: メニューから「人の介入」を開き、
     await expect(readout).toContainText('日時');
     await expect(readout).toContainText('値');
     await expect(readout).not.toContainText('状態');
-    // 経過時間・人時のグラフも、開閉できる
-    await page.getByTestId('intervention-trend-elapsed').locator('summary').click();
-    await expect(
-      page.getByTestId('intervention-trend-elapsed').locator('svg.line-chart'),
-    ).toBeVisible();
-    // 数値の表（グラフの代替）: 30 日分の区間
-    await page.getByTestId('intervention-trend-table').locator('summary').click();
-    await expect(page.getByTestId('intervention-trend-table').locator('tbody tr')).toHaveCount(30);
+    // 回数のグラフは、30 日分の区間（点）
+    await expect(chart.locator('g.chart-point')).toHaveCount(30);
+    // 経過時間・人時のグラフも、はじめから開いている
+    for (const id of ['elapsed', 'workerHours']) {
+      await expect(
+        page.getByTestId(`intervention-trend-${id}`).locator('svg.line-chart'),
+      ).toBeVisible();
+    }
+    // 数値の表は、示さない
+    await expect(page.getByTestId('intervention-trend-table')).toHaveCount(0);
     await shot(page, testInfo, 'uc26-trend');
   });
 });
@@ -223,7 +225,10 @@ test.describe('期間の切り替え', () => {
     await expect(page).toHaveURL(/period=1/);
     await expect(metric(page, 'count')).toContainText('2 回');
     await expect(page.getByTestId('intervention-trend')).toContainText('1 時間ごと');
-    await expect(page.getByTestId('intervention-trend-table').locator('tbody tr')).toHaveCount(24);
+    // 1 時間ごとの 24 区間（点）
+    await expect(page.getByTestId('intervention-trend-count').locator('g.chart-point')).toHaveCount(
+      24,
+    );
 
     // 既定の 30 日に戻すと、URL から期間を外す
     await page.getByLabel('期間', { exact: true }).selectOption('30');
