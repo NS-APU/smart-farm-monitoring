@@ -1985,6 +1985,13 @@ fieldset.intervention-period {
   gap: var(--space);
 }
 
+/* 内訳の表（7 列）: PC 画面（900px を超える幅）で、列が潰れないよう、表の幅の下限を持ち、枠（.table-scroll）の中で横にスクロールする。900px 以下は、カード表示 */
+@media (min-width: 901px) {
+  .intervention-breakdown .data-table {
+    min-width: 56rem;
+  }
+}
+
 .intervention-breakdown h3 {
   margin: 0 0 8px;
   font-size: 1rem;
