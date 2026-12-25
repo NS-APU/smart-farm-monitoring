@@ -640,3 +640,21 @@ describe('介入記録の修正・削除（SC-05 の通知の行から）', () =
     expect(screen.queryByTestId('confirm-dialog')).toBeNull();
   });
 });
+
+describe('介入を記録のダイアログの配置（SC-17）', () => {
+  it('項目は 1 項目 1 行に並べ、開始日時と終了日時は、「作業日時（日本時間）」の 1 行に、開始、終了の順で入れる。経過時間は、その行の下に示す', async () => {
+    renderApp('/notifications', { ...notificationRoutes(), ...interventionStore().routes });
+    await openRecordDialog();
+
+    expect(dialog().querySelector('.form-grid')).toBeNull();
+    const period = within(dialog()).getByRole('group', { name: /作業日時（日本時間）/ });
+    const start = within(period).getByLabelText('開始日時', { exact: false });
+    const end = within(period).getByLabelText('終了日時', { exact: false });
+    expect(start).toBe(field('開始日時'));
+    expect(end).toBe(field('終了日時'));
+    expect(start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(period).getByText('開始・終了の日時を入力すると、経過時間を示します。'),
+    ).toBeTruthy();
+  });
+});
