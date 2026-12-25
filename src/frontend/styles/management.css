@@ -1999,6 +1999,16 @@ fieldset.intervention-period {
   .intervention-breakdown .data-table {
     min-width: 56rem;
   }
+
+  /* 数値のセル: フォントの幅の違いでも、値（「2 回」など）が折り返されて潰れないよう、折り返さず、十分な幅の下限（6rem。余白を除いても、検査の下限〔文字 2 つ分〕の 2 倍以上）を持つ。行見出しも、下限（6rem）を持つ */
+  .intervention-breakdown .data-table td {
+    min-width: 6rem;
+    white-space: nowrap;
+  }
+
+  .intervention-breakdown .data-table tbody th {
+    min-width: 6rem;
+  }
 }
 
 .intervention-breakdown h3 {
