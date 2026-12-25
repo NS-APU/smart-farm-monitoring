@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { jsonResponse } from '../../support/frontend.ts';
 import {
@@ -840,6 +840,72 @@ describe('修正での、関連する通知の付け替え（SC-17）', () => {
 
     expect((field('関連する通知') as HTMLSelectElement).value).toBe('n-1');
     expect(within(field('関連する通知')).getAllByRole('option')).toHaveLength(3);
+  });
+
+  it('「紐づけなし」にして設備を未選択に戻すと、読み込み中ではなく、設備を選ぶ案内を示す（通知は読み込まない）', async () => {
+    const store = interventionStore([linked()]);
+    const { calls } = renderApp('/notifications', {
+      ...filteredNotificationRoutes(),
+      ...store.routes,
+    });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).getAllByRole('option')).toHaveLength(3);
+    });
+    const before = callsOf(calls, 'GET', '/notifications').length;
+    fireEvent.change(field('関連する通知'), { target: { value: '' } });
+
+    fireEvent.change(field('設備'), { target: { value: '' } });
+
+    const hint = document.getElementById(
+      field('関連する通知').getAttribute('aria-describedby') ?? '',
+    );
+    expect(hint?.textContent).toContain('設備を選ぶと、通知を選べます。');
+    expect(hint?.textContent).not.toContain('読み込み中');
+    expect(callsOf(calls, 'GET', '/notifications')).toHaveLength(before);
+  });
+
+  it('続きがあるときだけ「50 件まで」の注記を示す。ちょうど 50 件で続きがなければ、示さない', async () => {
+    const fifty = Array.from({ length: 50 }, (_, index) =>
+      notification({
+        notificationId: `m-${String(index)}` as never,
+        createdAt: `2026-10-09T02:${String(index).padStart(2, '0')}:00.000Z`,
+      }),
+    );
+    const routesWith = (nextCursor: string | null): Routes => ({
+      'GET /notifications': (request) =>
+        request.query.has('equipmentId')
+          ? jsonResponse({ items: fifty, nextCursor, asOf: AS_OF })
+          : jsonResponse({ items: [WITH_EQUIPMENT], nextCursor: null, asOf: AS_OF }),
+    });
+    const hintText = () =>
+      document.getElementById(field('関連する通知').getAttribute('aria-describedby') ?? '')
+        ?.textContent ?? '';
+    const store = interventionStore([linked()]);
+    const first = renderApp('/notifications', { ...routesWith('next'), ...store.routes });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(hintText()).toContain('50 件まで');
+    });
+    first.unmount();
+    cleanup();
+
+    renderApp('/notifications', { ...routesWith(null), ...interventionStore([linked()]).routes });
+    await openEditDialog();
+    await waitFor(() => {
+      expect(within(field('関連する通知')).getAllByRole('option').length).toBeGreaterThan(50);
+    });
+    expect(hintText()).not.toContain('50 件まで');
+  });
+
+  it('読み込みの失敗の文言を、選択欄の aria-describedby に結ぶ。ヒントの文は、空白で区切る', async () => {
+    const store = interventionStore([linked()]);
+    renderApp('/notifications', { ...store.routes, ...failingOptionsRoutes() });
+    await openEditDialog();
+
+    const error = await screen.findByTestId('intervention-notification-error');
+
+    expect(field('関連する通知').getAttribute('aria-describedby')).toContain(error.id);
   });
 
   it('新規の記録（通知から開く）は、通知を固定したまま（選択欄を出さず、設備で絞った通知の一覧も読み込まない）', async () => {

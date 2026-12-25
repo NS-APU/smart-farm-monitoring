@@ -578,6 +578,25 @@ test.describe('画面の幅とテーマ', () => {
     await shot(page, testInfo, 'uc26-wide-metrics');
   });
 
+  test('1100px 幅（サイドバーを開いた狭い PC）では、集計の指標を折り返して並べ、横にスクロールしない', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await openInterventions(page, request);
+
+    const names = ['count', 'elapsed', 'worker-hours', 'work-time', 'detection'];
+    const tops = new Set<number>();
+    for (const name of names) {
+      await expect(metric(page, name)).toBeVisible();
+      tops.add(Math.round((await metric(page, name).boundingBox())?.y ?? 0));
+    }
+    // 1 列には並ばない（折り返して、2 行以上）
+    expect(tops.size).toBeGreaterThan(1);
+    await expectNoHorizontalScroll(page);
+    await shot(page, testInfo, 'uc26-1100-metrics');
+  });
+
   test('ダークテーマでも、集計・グラフ・一覧を表示できる', async ({ page, request }, testInfo) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openInterventions(page, request);
