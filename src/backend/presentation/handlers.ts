@@ -28,7 +28,11 @@ import { bearerTokenOf } from './auth-guards.ts';
 import { jsonWithEtag } from './etag.ts';
 import { createInterventionHandlers } from './intervention-handlers.ts';
 import { createManualEntryHandlers } from './manual-entry-handlers.ts';
-import { HorizonQuerySchema, NotificationFilterSchema, toOptionalDate } from './query-schemas.ts';
+import {
+  HorizonQuerySchema,
+  NotificationListFilterSchema,
+  toOptionalDate,
+} from './query-schemas.ts';
 import {
   actorOf,
   clientKeyOf,
@@ -40,7 +44,7 @@ import { parseJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 import { createViewpointHandlers } from './viewpoint-handlers.ts';
 
-const NotificationListQuerySchema = PageQuerySchema.extend(NotificationFilterSchema.shape);
+const NotificationListQuerySchema = PageQuerySchema.extend(NotificationListFilterSchema.shape);
 
 /** ルートのキー（`GET /equipment` の形式）→ ハンドラ。 */
 export function createHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {

@@ -158,6 +158,7 @@ export interface NotificationService {
     query: {
       kind?: NotificationKind | undefined;
       readState?: ReadState | undefined;
+      equipmentId?: EquipmentId | undefined;
       limit: number;
       cursor?: string | undefined;
     },
@@ -580,6 +581,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       const filter: NotificationListFilter = omitUndefined({
         kind: query.kind,
         readState: query.readState,
+        equipmentId: query.equipmentId,
         facilityIds: facilityIdsOf(scope),
       });
       const page = await notifications.list(userId, filter, {
