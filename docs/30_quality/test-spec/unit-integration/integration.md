@@ -3221,6 +3221,7 @@ UC-23（Web Push の購読）。根拠: ファイル先頭のコメントと des
 | I-notification-scope-011 | Web Push の宛先: 通知のハウスを閲覧できる利用者の購読だけ | ハウスに属さない通知（取り込みの失敗など）: 全設備を閲覧できる利用者（管理者）の購読だけ |
 | I-notification-scope-012 | Web Push の宛先: 通知のハウスを閲覧できる利用者の購読だけ | 宛先のない通知（購読する資格のある利用者がいない）は、配信の対象が空で、終了する（失敗にしない） |
 | I-notification-scope-013 | Web Push の宛先: 通知のハウスを閲覧できる利用者の購読だけ | 配信の宛先は、最初の配信の時点で決まる（あとで割り当てを変えても、すでに配信した通知の宛先は、変わらない） |
+| I-notification-scope-014 | 一覧・未読の件数・既読・一括既読 | 一覧: 設備（equipmentId）で絞ると、その設備の通知だけ。閲覧範囲・種別と組み合わせられる。範囲外の設備は、空（エラーにしない）。形式が不正なら 400 |
 
 ## `tests/integration/observation-measurements.test.ts`
 
@@ -3566,6 +3567,9 @@ Web Push の公開鍵の取得（`GET /push-public-key`。認証なし）の結�
 | I-repository-contract-241 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | dryRun: 書き込まず、補う件数と、確認した件数だけを返す。操作: 同じ前提で `dryRun: true`。期待: 結果は、確認 4・補った 3・ハウス 2・利用者 2。ハウス別の未読は 0 のまま。通知にハウスを補わない |
 | I-repository-contract-242 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 2 回続けて実行しても同じ（2 回目は、補う通知がない）。操作: `dryRun: false` を 2 回。期待: 2 回目の結果は、確認 4・補った 0・ハウス 2・利用者 2。ハウス別の未読が、1 回目の後と同じ |
 | I-repository-contract-243 | Repository の契約（DynamoDB） > 通知 > ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う） | 通知がない・利用者がいなくても動く（件数は 0）。操作: 通知なしで実行 → 件数がすべて 0。利用者 0 人で実行 → 確認 4・補った 3・利用者 0 |
+| I-repository-contract-244 | Repository の契約（メモリ） > 通知 > 閲覧範囲（ハウス） | 一覧: 設備を指定すると、その設備の通知だけ（設備のない通知は含めない）。種別・既読・ハウスの範囲と、組み合わせられる |
+| I-repository-contract-245 | Repository の契約（ファイル永続化） > 通知 > 閲覧範囲（ハウス） | 一覧: 設備を指定すると、その設備の通知だけ（設備のない通知は含めない）。種別・既読・ハウスの範囲と、組み合わせられる |
+| I-repository-contract-246 | Repository の契約（DynamoDB） > 通知 > 閲覧範囲（ハウス） | 一覧: 設備を指定すると、その設備の通知だけ（設備のない通知は含めない）。種別・既読・ハウスの範囲と、組み合わせられる |
 
 ## `tests/integration/request-limits.test.ts`
 
