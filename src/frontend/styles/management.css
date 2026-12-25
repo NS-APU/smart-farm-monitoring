@@ -2013,6 +2013,6 @@ fieldset.intervention-period {
 /* 一覧の表（10 列以上）: PC 画面（900px を超える幅）で、列が潰れないよう、表の幅の下限を持ち、表の枠（ListTableFrame）の中で横にスクロールする */
 @media (min-width: 901px) {
   .intervention-table {
-    min-width: 72rem;
+    min-width: 60rem;
   }
 }
