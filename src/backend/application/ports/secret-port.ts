@@ -18,6 +18,8 @@ export interface SecretStatus {
 export interface SecretReadOptions {
   /** true なら、キャッシュを使わず、すぐ取り直す（接続先の認証に失敗したときなど）。 */
   readonly refresh?: boolean;
+  /** 中止の信号。中止されたら、保管先への問い合わせを破棄し、失敗する（時間制限のため）。 */
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface SecretPort {

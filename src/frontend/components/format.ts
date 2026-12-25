@@ -87,18 +87,22 @@ export function formatShortDateTimeJst(iso: string, baseIso: string): string {
 export function formatElapsed(seconds: number): string {
   const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
   if (minutes < 1) {
-    return '1 分未満';
+    return MESSAGES.common.elapsedUnderMinute;
   }
   const days = Math.floor(minutes / MINUTES_PER_DAY);
   const hours = Math.floor((minutes % MINUTES_PER_DAY) / MINUTES_PER_HOUR);
   const rest = minutes % MINUTES_PER_HOUR;
   if (days > 0) {
-    return hours > 0 ? `${String(days)} 日 ${String(hours)} 時間` : `${String(days)} 日`;
+    return hours > 0
+      ? MESSAGES.common.elapsedDaysHours(days, hours)
+      : MESSAGES.common.elapsedDays(days);
   }
   if (hours > 0) {
-    return rest > 0 ? `${String(hours)} 時間 ${String(rest)} 分` : `${String(hours)} 時間`;
+    return rest > 0
+      ? MESSAGES.common.elapsedHoursMinutes(hours, rest)
+      : MESSAGES.common.elapsedHours(hours);
   }
-  return `${String(rest)} 分`;
+  return MESSAGES.common.elapsedMinutes(rest);
 }
 
 const BYTES_PER_KIB = 1024;
@@ -106,7 +110,7 @@ const BYTES_PER_KIB = 1024;
 /** ファイルの大きさ（バイト）を、「70 バイト」「1.5 KiB」「1.0 MiB」にする（1024 単位。KiB・MiB は小数 1 桁）。 */
 export function formatFileSize(bytes: number): string {
   if (bytes < BYTES_PER_KIB) {
-    return `${String(bytes)} バイト`;
+    return MESSAGES.common.fileSizeBytes(bytes);
   }
   if (bytes < BYTES_PER_KIB * BYTES_PER_KIB) {
     return `${(bytes / BYTES_PER_KIB).toFixed(1)} KiB`;

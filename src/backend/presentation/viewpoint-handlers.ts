@@ -12,11 +12,10 @@ import {
   MAX_LIST_PERIOD_DAYS,
   requiresListPeriod,
 } from '@smart-farm/shared/observation-list-period';
-import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
+import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
 import {
   CategorySchema,
   EquipmentIdSchema,
-  IsoDateTimeSchema,
   ObservationSourceSchema,
 } from '@smart-farm/shared/schemas/common';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
@@ -27,7 +26,7 @@ import {
   SortDirectionSchema,
   toOptionalDate,
 } from './query-schemas.ts';
-import { resolveEquipmentId, scopeOfRequest } from './request-helpers.ts';
+import { resolveEquipmentId, scopeOfRequest, viewpointIdOf } from './request-helpers.ts';
 import { parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
 
@@ -71,8 +70,7 @@ const ObservationListQuerySchema = PageQuerySchema.extend({
   category: CategorySchema.optional(),
   itemKey: z.string().min(1).max(100).optional(),
   source: ObservationSourceSchema.optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   /** キーワード（項目・カテゴリ・設備・取得元・状態の表示名、値の部分一致）。 */
   q: z.string().max(100).optional(),
   /** true なら、「問題あり」（有効でない観測値）だけ。 */
@@ -81,39 +79,46 @@ const ObservationListQuerySchema = PageQuerySchema.extend({
   includeUsage: IncludeUsageQuerySchema,
   sort: z.enum(OBSERVATION_SORT_KEYS).default('observedAt'),
   direction: SortDirectionSchema,
-}).superRefine((query, context) => {
-  // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）
-  if (requiresListPeriod({ sort: query.sort, keyword: query.q, problemOnly: query.problemOnly })) {
-    refineListPeriod(query, context);
-  }
-});
+})
+  .superRefine(refineDateRange)
+  .superRefine((query, context) => {
+    // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）
+    if (
+      requiresListPeriod({ sort: query.sort, keyword: query.q, problemOnly: query.problemOnly })
+    ) {
+      refineListPeriod(query, context);
+    }
+  });
 
 /** GET /observations/measurements の条件（計測単位の一覧。日時順だけ。観点・項目の絞り込みはない）。 */
 const MeasurementListQuerySchema = PageQuerySchema.extend({
   equipmentId: EquipmentIdSchema.optional(),
   category: CategorySchema.optional(),
   source: ObservationSourceSchema.optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   q: z.string().max(100).optional(),
   problemOnly: ProblemOnlyQuerySchema,
   includeUsage: IncludeUsageQuerySchema,
   direction: SortDirectionSchema,
-}).superRefine((query, context) => {
-  // キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。観測値の一覧と同じ
-  if (
-    requiresListPeriod({ sort: 'observedAt', keyword: query.q, problemOnly: query.problemOnly })
-  ) {
-    refineListPeriod(query, context);
-  }
-});
+})
+  .superRefine(refineDateRange)
+  .superRefine((query, context) => {
+    // キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。観測値の一覧と同じ
+    if (
+      requiresListPeriod({ sort: 'observedAt', keyword: query.q, problemOnly: query.problemOnly })
+    ) {
+      refineListPeriod(query, context);
+    }
+  });
 
 export function createViewpointHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   async function viewpointParams(c: Context<AppEnv>) {
+    // 未知の観点は、設備の確認より先に、404（criteria のハンドラと同じ）
+    const viewpointId = viewpointIdOf(c);
     const query = parseQuery(c, HorizonQuerySchema);
     return {
       equipmentId: await resolveEquipmentId(deps, query.equipmentId, await scopeOfRequest(c, deps)),
-      viewpointId: c.req.param('viewpointId') ?? '',
+      viewpointId,
       horizon: query.horizon,
       periodDays: query.periodDays,
     };

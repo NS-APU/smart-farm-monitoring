@@ -38,7 +38,7 @@ import {
 } from '../infrastructure/common/auth-policy.ts';
 import { LOG_LEVELS, type LogLevel } from '../infrastructure/logging/json-logger.ts';
 import { namedErrorClass } from '../application/named-error.ts';
-import { ORIGIN_SECRET_PATTERN } from '../presentation/origin-guard.ts';
+import { ORIGIN_SECRET_PATTERN } from '../application/origin-secret.ts';
 
 export const APP_MODES = ['local', 'test', 'production'] as const;
 
@@ -66,10 +66,33 @@ const MAX_TRUSTED_PROXY_HOPS = 10;
 /** デモデータの合成データの日数の上限（約 1 か月。DynamoDB への書き込みの量を、限る）。 */
 export const MAX_DEMO_SEED_DAYS = 31;
 
+/**
+ * スケジューラの周期の上限（秒。10 分）。ジョブの最短の周期は 1 分のため、これを超える値は、設定の誤りとみなす（誤り検出用）。
+ */
+export const MAX_SCHEDULER_TICK_SECONDS = 600;
+
+/**
+ * 取り込みの再試行の待ちの基準の上限（ミリ秒。1 分）。待ちは、試行ごとに 2 倍になるため、
+ * これを超える値は、設定の誤りとみなす（誤り検出用）。
+ */
+export const MAX_INGESTION_RETRY_BASE_DELAY_MS = 60_000;
+
+/**
+ * 数値の環境変数のスキーマを、「空文字・空白のみは、未指定として扱う（既定が効く）」ものにする。
+ * `z.coerce.number()` は、空文字を 0 として通すため、そのまま使うと、`PORT=''` がランダムなポートになる。
+ * 引数には、`z.coerce.number()…default(…)` などの既存の定義を渡す。
+ */
+function numberFromEnv<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    schema,
+  );
+}
+
 const EnvSchema = z.object({
   APP_MODE: z.enum(APP_MODES).default('local'),
   HOST: z.string().min(1).default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(0).max(65_535).default(8787),
+  PORT: numberFromEnv(z.coerce.number().int().min(0).max(65_535).default(8787)),
   PERSISTENCE: z.enum(PERSISTENCE_MODES).default('memory'),
   DATA_FILE: z.string().min(1).default('.local-data/store.json'),
   /** DynamoDB のテーブル名（PERSISTENCE=dynamodb で必須）。AWS のテーブルは、IaC（infra/）が作る。 */
@@ -104,7 +127,7 @@ const EnvSchema = z.object({
    * デモデータ（SEED_MODE=DEMO）の、合成データの日数。既定は 3 日。1 か月分の推移の表示（NFR-3.5）を
    * 測るときは、`pnpm demo-data seed --days 30` で指定する（このコマンドが、この設定を渡す）。
    */
-  DEMO_SEED_DAYS: z.coerce.number().int().min(1).max(MAX_DEMO_SEED_DAYS).default(3),
+  DEMO_SEED_DAYS: numberFromEnv(z.coerce.number().int().min(1).max(MAX_DEMO_SEED_DAYS).default(3)),
   INITIAL_USER_ID: z.string().min(1).optional(),
   INITIAL_USER_NAME: z.string().min(1).optional(),
   INITIAL_USER_PASSWORD: z.string().min(1).optional(),
@@ -112,29 +135,39 @@ const EnvSchema = z.object({
   ROLE_DEFINITIONS_JSON: z.string().min(1).optional(),
   INITIAL_USER_ROLE: z.string().min(1).optional(),
   SCHEDULER_ENABLED: BooleanFromString.default(false),
-  SCHEDULER_TICK_SECONDS: z.coerce.number().int().min(1).default(30),
+  SCHEDULER_TICK_SECONDS: numberFromEnv(
+    z.coerce.number().int().min(1).max(MAX_SCHEDULER_TICK_SECONDS).default(30),
+  ),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-  DEFAULT_INGESTION_INTERVAL_MINUTES: z.coerce.number().pipe(IngestionIntervalSchema).default(15),
-  STALE_AFTER_INTERVALS: z.coerce.number().min(1).default(3),
-  INGESTION_RETRY_BASE_DELAY_MS: z.coerce.number().int().min(0).default(1000),
+  DEFAULT_INGESTION_INTERVAL_MINUTES: numberFromEnv(
+    z.coerce.number().pipe(IngestionIntervalSchema).default(15),
+  ),
+  STALE_AFTER_INTERVALS: numberFromEnv(z.coerce.number().min(1).default(3)),
+  INGESTION_RETRY_BASE_DELAY_MS: numberFromEnv(
+    z.coerce.number().int().min(0).max(MAX_INGESTION_RETRY_BASE_DELAY_MS).default(1000),
+  ),
   /** 連携の破棄の期限（日）。積んでからこの日数を過ぎても送れていない項目は、破棄して、連携のログと通知に残す（D-06。既定は 30 日）。 */
-  FEDERATION_EXPIRY_DAYS: z.coerce
-    .number()
-    .int()
-    .min(MIN_FEDERATION_EXPIRY_DAYS)
-    .max(MAX_FEDERATION_EXPIRY_DAYS)
-    .default(DEFAULT_FEDERATION_EXPIRY_DAYS),
+  FEDERATION_EXPIRY_DAYS: numberFromEnv(
+    z.coerce
+      .number()
+      .int()
+      .min(MIN_FEDERATION_EXPIRY_DAYS)
+      .max(MAX_FEDERATION_EXPIRY_DAYS)
+      .default(DEFAULT_FEDERATION_EXPIRY_DAYS),
+  ),
   /** 農業情報基盤との連携の方式（mock: モック〔ローカル・テスト〕／ngsi-ld: NGSI-LD のアダプタ。ADR-0024）。 */
   FEDERATION_MODE: z.enum(FEDERATION_MODES).default('mock'),
   /** ファイル単位の失敗（読み取り不可・形式違い・大きすぎる）も、取り込み失敗として通知するか（V-017。既定は通知する。ADR-0019 の D-37）。 */
   INGESTION_FILE_FAILURE_NOTIFICATION_ENABLED: BooleanFromString.default(true),
   /** 取り込みの計測日時の未来の許容（分。既定 5 分。受信より、これを超えて先の計測日時は、不正。手動入力は、5 分固定。D-13）。 */
-  INGESTION_FUTURE_TOLERANCE_MINUTES: z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_FUTURE_TOLERANCE_MINUTES)
-    .default(DEFAULT_FUTURE_TOLERANCE_MINUTES),
+  INGESTION_FUTURE_TOLERANCE_MINUTES: numberFromEnv(
+    z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_FUTURE_TOLERANCE_MINUTES)
+      .default(DEFAULT_FUTURE_TOLERANCE_MINUTES),
+  ),
   /** 新しいデータが届かない取り込み元を、「データ取得の停止」として通知するか（V-018。暫定仕様）。 */
   INGESTION_STOP_NOTIFICATION_ENABLED: BooleanFromString.default(true),
   /** Web Push の購読に使う公開鍵（VAPID）。未指定なら、Web Push の購読を受け付けない（画面内の通知のみ）。 */
@@ -173,29 +206,35 @@ const EnvSchema = z.object({
    * 信頼するプロキシの段数。0（既定）なら、X-Forwarded-For を信頼せず、接続情報の接続元を使う。
    * N なら、X-Forwarded-For の末尾から N 番目（信頼するプロキシが付けた値）を、接続元とみなす（V-007）。
    */
-  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(MAX_TRUSTED_PROXY_HOPS).default(0),
-  /**
-   * 利用者の IP が入っているヘッダーの名前（小文字にして使う）。指定すると、そのヘッダーの値（IP として正しいときだけ）を、
-   * 接続元とみなす。CloudFront の Function が入れる（関数の URL は、X-Forwarded-For を切り詰めるため、段数では識別できない）。
-   * CloudFront を経由しない呼び出しでは、利用者が値を付けられる。
-   */
+  TRUSTED_PROXY_HOPS: numberFromEnv(
+    z.coerce.number().int().min(0).max(MAX_TRUSTED_PROXY_HOPS).default(0),
+  ),
   /**
    * 接続元ごとのログインの失敗の制限（FR-9.2。D-44）: 同じ接続元から、LOGIN_FAILURE_WINDOW_MINUTES 分のうちに、失敗が
    * LOGIN_FAILURE_LIMIT 回に達したら、一時的に拒否する。既定は、失敗 5 回 / 15 分。共有の IP で、誤ってロックされる事例が出たら、
    * コードを変えずに、回数・時間を変えられる。アカウント単位のロックは、Cognito に任せる（ADR-0008）。
    */
-  LOGIN_FAILURE_LIMIT: z.coerce
-    .number()
-    .int()
-    .min(MIN_LOGIN_FAILURE_LIMIT)
-    .max(MAX_LOGIN_FAILURE_LIMIT)
-    .default(LOGIN_FAILURE_LIMIT),
-  LOGIN_FAILURE_WINDOW_MINUTES: z.coerce
-    .number()
-    .int()
-    .min(MIN_LOGIN_FAILURE_WINDOW_MINUTES)
-    .max(MAX_LOGIN_FAILURE_WINDOW_MINUTES)
-    .default(LOGIN_FAILURE_WINDOW_MINUTES),
+  LOGIN_FAILURE_LIMIT: numberFromEnv(
+    z.coerce
+      .number()
+      .int()
+      .min(MIN_LOGIN_FAILURE_LIMIT)
+      .max(MAX_LOGIN_FAILURE_LIMIT)
+      .default(LOGIN_FAILURE_LIMIT),
+  ),
+  LOGIN_FAILURE_WINDOW_MINUTES: numberFromEnv(
+    z.coerce
+      .number()
+      .int()
+      .min(MIN_LOGIN_FAILURE_WINDOW_MINUTES)
+      .max(MAX_LOGIN_FAILURE_WINDOW_MINUTES)
+      .default(LOGIN_FAILURE_WINDOW_MINUTES),
+  ),
+  /**
+   * 利用者の IP が入っているヘッダーの名前（小文字にして使う）。指定すると、そのヘッダーの値（IP として正しいときだけ）を、
+   * 接続元とみなす。CloudFront の Function が入れる（関数の URL は、X-Forwarded-For を切り詰めるため、段数では識別できない）。
+   * CloudFront を経由しない呼び出しでは、利用者が値を付けられる。
+   */
   CLIENT_IP_HEADER: z
     .string()
     .trim()
@@ -402,6 +441,29 @@ function parseCognito(parsed: z.infer<typeof EnvSchema>): CognitoConfig | undefi
   };
 }
 
+const IPV4_LOOPBACK = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/** ループバックのアドレスか（localhost・127.0.0.0/8・::1）。それ以外の表記（::ffff:127.0.0.1 など）は、安全側で、ループバックと見なさない。 */
+function isLoopbackHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  if (lower === 'localhost' || lower === '::1' || lower === '[::1]') {
+    return true;
+  }
+  const match = IPV4_LOOPBACK.exec(host);
+  return match?.slice(1).every((octet) => Number(octet) <= 255) === true;
+}
+
+/**
+ * 開発用 API（全データの消去を含む）は、ループバック以外の HOST では使えない（外部から消せてしまうため。例外はなし）。
+ */
+function assertDevApiHost(devApiEnabled: boolean, host: string): void {
+  if (devApiEnabled && !isLoopbackHost(host)) {
+    throw new ConfigError(
+      `開発用 API（DEV_API_ENABLED）は、ループバック（127.0.0.1・localhost・::1）以外の HOST（${host}）では使えません。外部から全データを消せるためです`,
+    );
+  }
+}
+
 /** Web Push を実際に送る（vapid）には、公開鍵と連絡先が要る（足りないまま、起動しない）。 */
 function assertWebPushDelivery(parsed: z.infer<typeof EnvSchema>): void {
   if (parsed.WEB_PUSH_DELIVERY !== 'vapid') {
@@ -466,6 +528,22 @@ function assertProductionAdapters(
   }
 }
 
+/**
+ * 接続元のヘッダー（CLIENT_IP_HEADER）は、オリジン秘密の検証（CloudFront を経由しない呼び出しの拒否）と一緒でなければ、
+ * 呼び出し元が任意の値を付けられ、接続元ごとのログインの試行回数の制限を回避できる。組み合わせの欠けを、起動時に拒否する。
+ */
+function assertClientIpHeaderIsProtected(parsed: z.infer<typeof EnvSchema>): void {
+  if (
+    parsed.CLIENT_IP_HEADER !== undefined &&
+    parsed.ORIGIN_VERIFY_SECRET === undefined &&
+    parsed.ORIGIN_VERIFY_ARN === undefined
+  ) {
+    throw new ConfigError(
+      'CLIENT_IP_HEADER を使うには、ORIGIN_VERIFY_SECRET か ORIGIN_VERIFY_ARN が必要です（CloudFront を経由しない呼び出しで、接続元のヘッダーを偽装されないため）',
+    );
+  }
+}
+
 export function parseConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
   const parsed = parseEnv(env);
   const roles = parseRoles(parsed.ROLE_DEFINITIONS_JSON);
@@ -473,6 +551,8 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
   const cognito = parseCognito(parsed);
   assertProductionAdapters(parsed.APP_MODE, cognito, dynamodb);
   assertWebPushDelivery(parsed);
+  assertClientIpHeaderIsProtected(parsed);
+  assertDevApiHost(parsed.DEV_API_ENABLED && parsed.APP_MODE !== 'production', parsed.HOST);
   return {
     mode: parsed.APP_MODE,
     host: parsed.HOST,
@@ -549,6 +629,12 @@ export function parseLambdaConfig(env: Readonly<Record<string, string | undefine
   if (config.originVerifySecret !== undefined) {
     throw new ConfigError(
       'Lambda では、ORIGIN_VERIFY_SECRET は使えません（秘密の値は、ORIGIN_VERIFY_ARN の Secrets Manager から、実行時に読みます）',
+    );
+  }
+  // 関数の URL は、X-Forwarded-For を最初の 1 つ（クライアントが付けられる値）に切り詰める。段数では接続元を識別できず、1 以上は偽装を許す（ADR-0010）
+  if (config.trustedProxyHops !== 0) {
+    throw new ConfigError(
+      'Lambda では、TRUSTED_PROXY_HOPS は使えません（関数の URL が X-Forwarded-For を切り詰めるため、段数では接続元を識別できません。CLIENT_IP_HEADER を使います）',
     );
   }
   // ジョブは、EventBridge から起動する。Lambda の中で、タイマーによるスケジューラを動かさない

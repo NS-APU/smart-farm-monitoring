@@ -531,7 +531,6 @@ test.describe('ステータスコードで判定する指標・存在しない�
     await prepareApp(request);
     await seed(request, merge(harvestSpeedData('NORMAL'), durabilityData('NORMAL')));
 
-    await page.goto('/viewpoints/harvestSpeed/criteria');
     await alignBrowserClock(page);
     await openAs(page, '/viewpoints/harvestSpeed/criteria');
     await expect(page.getByTestId('criteria-status-note')).toContainText(
@@ -692,7 +691,7 @@ test.describe('事後条件: 変更はシステム全体（すべての利用者
     await first.context.close();
   });
 
-  test('変更・既定値へ戻す操作は、変更履歴に、変更者・変更前後とともに残る（UC-18）', async ({
+  test('変更・既定値へ戻す操作は、変更履歴に、変更者とともに残る。変更前後の版は、API で確かめる（UC-18）', async ({
     page,
     request,
   }) => {
@@ -1184,7 +1183,7 @@ test.describe('閾値のスライダー・帯・現在値と変更後の値（�
       ['environmentalAdaptability', 'co2Ppm'],
       ['operability', 'operationMinutes'],
       ['maintainability', 'mttrHours'],
-      ['costEfficiency', 'economicProductivity'],
+      ['costEfficiency', 'availabilityPercent'],
       ['safety', 'emergencyStopPerHour'],
       ['dataUtilization', 'dataCoveragePercent'],
       ['durability', 'mtbfHours'],

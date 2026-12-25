@@ -5,8 +5,9 @@
  *
  * 判定のルール（evaluation.md）:
  * - 複数の指標は、最も悪い判定を最終ステータスとする
- * - 判定に必要なデータが未取得、または算出できない（分母が 0）場合は「不明」
- * - 一部の指標だけ取得できていれば、取得できた指標だけで判定する観点（環境適応性）がある
+ * - 判定に必要なデータが未取得、判断基準が未設定、または、判定できた指標がすべて正常で、算出できない（分母が 0）指標が残る場合は「不明」
+ * - 一部の指標が算出できなくても、判定できた指標に「異常」「注意」があれば、その最も悪い判定を採る（部分判定）
+ * - 環境適応性は、取得できた指標だけで判定する（すべて正常なら「正常」）
  */
 
 import {
@@ -114,8 +115,29 @@ interface MetricJudgement {
   readonly indicatorStatuses: Record<string, EvaluationStatus>;
   readonly judgements: JudgedStatus[];
   readonly details: string[];
+  /** 算出できなかった指標（取得できた指標だけで判定する観点〔環境適応性〕では空）。 */
   readonly uncomputable: string[];
   readonly unconfigured: string[];
+}
+
+/** 観点の例外（算出できない指標があっても判定できる場合）に当たれば、算出できない指標を、その判定に置き換える。 */
+function applyExceptionalJudgement(
+  definition: ViewpointDefinition,
+  metrics: MetricValueMap,
+  judgement: MetricJudgement,
+): void {
+  const exception = definition.exceptionalJudgement?.(metrics) ?? null;
+  if (exception === null || judgement.uncomputable.length === 0) {
+    return;
+  }
+  for (const indicator of definition.judgedIndicators) {
+    if ((metrics[indicator] ?? null) === null) {
+      judgement.indicatorStatuses[indicator] = exception.status;
+    }
+  }
+  judgement.uncomputable.length = 0;
+  judgement.judgements.push(exception.status);
+  judgement.details.push(`${exception.detail}（${STATUS_LABELS[exception.status]}）`);
 }
 
 /**
@@ -142,20 +164,24 @@ function judgeMetrics(
     if (criterion === undefined) {
       judgement.unconfigured.push(getMetricMeta(indicator).label);
       judgement.indicatorStatuses[indicator] = 'UNKNOWN';
-    } else if (value === null) {
-      if (!definition.allowsPartialJudgement) {
-        judgement.uncomputable.push(getMetricMeta(indicator).label);
-      }
-      judgement.indicatorStatuses[indicator] = 'UNKNOWN';
     } else {
-      const judged = judgeByCriterion(criterion, value);
-      judgement.indicatorStatuses[indicator] = judged;
-      judgement.judgements.push(judged);
-      judgement.details.push(
-        `${criterion.label} ${formatMetricValue(indicator, value)}（${STATUS_LABELS[judged]}）`,
-      );
+      const judged = value === null ? 'UNKNOWN' : judgeByCriterion(criterion, value);
+      if (judged === 'UNKNOWN' || value === null) {
+        if (!definition.allowsPartialJudgement) {
+          judgement.uncomputable.push(getMetricMeta(indicator).label);
+        }
+        judgement.indicatorStatuses[indicator] = 'UNKNOWN';
+      } else {
+        judgement.indicatorStatuses[indicator] = judged;
+        judgement.judgements.push(judged);
+        judgement.details.push(
+          `${criterion.label} ${formatMetricValue(indicator, value)}（${STATUS_LABELS[judged]}）`,
+        );
+      }
     }
   }
+
+  applyExceptionalJudgement(definition, metrics, judgement);
 
   if (usesStatusIndicator(definition, horizon) && status !== null) {
     judgement.indicatorStatuses[STATUS_INDICATOR_ID] = status.category;
@@ -167,13 +193,15 @@ function judgeMetrics(
 
 /**
  * 指標ごとの判定から、最終ステータス（判定できなければ、「不明」の理由と種類）を決める。
- * 分母が 0 で算出できないときは、短期（「現在」）なら、待てば解消する（累積のリセットの直後など）、長期なら、データ不足。それ以外は、データ不足。
+ * 判断基準が未設定の指標があれば「不明」。算出できない指標があるときは、判定できた指標（ステータスコード・例外の判定を含む）に
+ * 「異常」「注意」があれば、その最も悪い判定を採り（判定できなかった指標を `undetermined` に示す）、すべて正常（または 1 つもない）なら「不明」（安全側）。
+ * 分母が 0 で算出できないときの「不明」は、短期（「現在」）なら、待てば解消する（累積のリセットの直後など）、長期なら、データ不足。それ以外は、データ不足。
  */
 function decideOutcome(
   judgement: MetricJudgement,
   uncomputableIsTransient: boolean,
 ):
-  | { readonly worst: JudgedStatus }
+  | { readonly worst: JudgedStatus; readonly undetermined: readonly string[] }
   | { readonly reason: string; readonly unknownReason: UnknownReason } {
   if (judgement.unconfigured.length > 0) {
     return {
@@ -181,16 +209,40 @@ function decideOutcome(
       unknownReason: 'DATA_SHORTAGE',
     };
   }
+  const worst = worstJudgedStatus(judgement.judgements);
   if (judgement.uncomputable.length > 0) {
+    if (worst === 'ERROR' || worst === 'CAUTION') {
+      return { worst, undetermined: judgement.uncomputable };
+    }
     return {
       reason: `算出できない指標: ${judgement.uncomputable.join('、')}（収穫数や稼働時間が 0 などのため）`,
       unknownReason: uncomputableIsTransient ? 'BELOW_MIN_COUNT' : 'DATA_SHORTAGE',
     };
   }
-  const worst = worstJudgedStatus(judgement.judgements);
   return worst === null
     ? { reason: '観測値が1つも取得できていません', unknownReason: 'DATA_SHORTAGE' }
-    : { worst };
+    : { worst, undetermined: [] };
+}
+
+/**
+ * 範囲外のため算出できない指標があるとき、「不明」の理由を、その旨に置き換える
+ * （「収穫数や稼働時間が 0 などのため」とは、原因が違うため。入力の確認を促す）。範囲外の指標がなければ、そのまま。
+ */
+function reasonWithNotes(
+  definition: ViewpointDefinition,
+  measures: Measures,
+  judgement: MetricJudgement,
+  reason: string,
+): string {
+  const notes = definition.uncomputableNotes?.(measures.values) ?? [];
+  if (
+    notes.length === 0 ||
+    judgement.unconfigured.length > 0 ||
+    judgement.uncomputable.length === 0
+  ) {
+    return reason;
+  }
+  return `算出できない指標: ${judgement.uncomputable.join('、')}。${notes.join('')}`;
 }
 
 /** 1つの視点（短期または長期）の評価。 */
@@ -223,7 +275,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       measures,
       metrics,
       judgement.indicatorStatuses,
-      outcome.reason,
+      reasonWithNotes(definition, measures, judgement, outcome.reason),
       outcome.unknownReason,
       isCustomCriteria,
     );
@@ -240,6 +292,7 @@ export function evaluateHorizon(input: HorizonEvaluationInput): HorizonEvaluatio
       reason: '',
       details: judgement.details,
       detailStatuses: judgement.judgements,
+      undetermined: outcome.undetermined,
       isCustomCriteria,
     }),
     recommendedAction: buildRecommendedAction(definition, outcome.worst),
@@ -255,17 +308,21 @@ export interface RejudgeInput {
   readonly status: EvaluationStatus;
   readonly metrics: MetricValueMap;
   readonly statusDetail: StatusDetail | null;
+  /** 保存済みの結果の、指標ごとの判定（「不明」の結果が、未取得の項目によるもの〔空〕か、指標の判定に進んだもの〔空でない〕かを見分けるのに使う）。 */
+  readonly indicatorStatuses: Readonly<Record<string, EvaluationStatus>>;
   /** 当てる判断基準（現在の基準、または入力途中の基準）。 */
   readonly criteria: ViewpointCriteria;
 }
 
 /**
  * 保存済みの評価結果（観測値は読まない）に、判断基準を当てて、ステータスを求め直す（判断基準の影響のプレビュー。SC-13-2）。
- * 「不明」の結果は、未取得・算出できない・観測値がないといった、判断基準によらない理由のため、「不明」のまま（再判定の対象外）。
- * それ以外は、評価と同じ判定（`judgeMetrics`）を、保存済みのメトリクスに当てる。
+ * 「不明」の結果のうち、判定に必要な項目が未取得のもの（指標ごとの判定が空。メトリクスだけでは、未取得と算出できないを見分けられない）は、
+ * 判断基準によらないため、「不明」のまま（再判定の対象外）。
+ * それ以外は、評価と同じ判定（`judgeMetrics`・`decideOutcome`）を、保存済みのメトリクスに当てる
+ * （「不明」でも、算出できない指標があるだけなら、閾値しだいで、一部の指標の「異常」「注意」を採る）。
  */
 export function rejudgeStatus(input: RejudgeInput): EvaluationStatus {
-  if (input.status === 'UNKNOWN') {
+  if (input.status === 'UNKNOWN' && Object.keys(input.indicatorStatuses).length === 0) {
     return 'UNKNOWN';
   }
   const outcome = decideOutcome(

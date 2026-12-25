@@ -18,11 +18,21 @@ import { probeHttpFile } from '../../src/backend/infrastructure/http/http-probe.
 import { createMemorySecretPort } from '../../src/backend/infrastructure/local/env-secret.ts';
 import { describeFileSourceContract } from '../support/file-source-contract.ts';
 
+/** アダプタに設定する、取得サイズの上限（バイト）。 */
+const MAX_FILE_BYTES = 1_000_000;
+
 describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP サーバー）', () => {
   const files = new Map<string, { content: string; modifiedAt: Date }>();
   const equipment: Equipment[] = [];
   const connections = new Map<string, HttpFileServerConnection>();
+  let isHanging = false;
+  let requests = 0;
+  let openConnections = 0;
   const server = createServer((request, response) => {
+    requests += 1;
+    if (isHanging) {
+      return;
+    }
     const file = files.get(request.url ?? '');
     if (file === undefined) {
       response.writeHead(404);
@@ -40,6 +50,12 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
   const port = new Promise<number>((resolve) => {
     server.once('listening', () => {
       resolve((server.address() as AddressInfo).port);
+    });
+  });
+  server.on('connection', (socket) => {
+    openConnections += 1;
+    socket.on('close', () => {
+      openConnections -= 1;
     });
   });
   server.listen(0, '127.0.0.1');
@@ -85,7 +101,7 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
     },
     equipment: { list: () => Promise.resolve(equipment) },
     secrets: createMemorySecretPort(),
-    maxFileBytes: 1_000_000,
+    maxFileBytes: MAX_FILE_BYTES,
     http: {
       probe: (input) => probeHttpFile({ ...input, allowPrivateAddresses }),
       stat: (input) => statHttpFile({ ...input, allowPrivateAddresses }),
@@ -126,5 +142,11 @@ describeFileSourceContract('HTTP のファイルサーバー（手元の HTTP �
     setDown() {
       isDown = true;
     },
+    setHang() {
+      isHanging = true;
+    },
+    openConnections: () => openConnections,
+    requestCount: () => requests,
+    maxFileBytes: MAX_FILE_BYTES,
   };
 });

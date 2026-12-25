@@ -446,3 +446,64 @@ describe('影響のプレビュー: 検証・権限・閲覧範囲', () => {
     );
   });
 });
+
+describe('影響のプレビュー: 保存と同じ検証（指標の下限・未知の指標）', () => {
+  it('負にならない指標の閾値が負・未知の指標は、保存と同じく 400。温度の負の閾値は、400 にならない', async () => {
+    const context = await withTwoSensors();
+    const { criteria } = environmentCriteria();
+    const withThresholds = (indicator: string, thresholds: Record<string, number>) => ({
+      criteria: criteria.map((criterion) =>
+        criterion.indicator === indicator ? { ...criterion, thresholds } : criterion,
+      ),
+    });
+    const negativeIlluminance = withThresholds('illuminanceLux', {
+      errorLower: -10,
+      normalLower: 20000,
+      normalUpper: 40000,
+      errorUpper: 50000,
+    });
+    const first = criteria[0];
+    if (first === undefined) {
+      throw new Error('テストの前提: 判断基準がある');
+    }
+    const unknownIndicator = {
+      criteria: [{ ...first, indicator: 'unknownIndicator' }, ...criteria.slice(1)],
+    };
+    const negativeTemperature = withThresholds('temperatureCelsius', {
+      errorLower: -5,
+      normalLower: 10,
+      normalUpper: 25,
+      errorUpper: 35,
+    });
+
+    for (const body of [negativeIlluminance, unknownIndicator]) {
+      const response = await preview(context, body);
+      expect(response.status).toBe(400);
+      expect((await errorOf(response)).code).toBe('VALIDATION_ERROR');
+    }
+    expect((await preview(context, negativeTemperature)).status).toBe(200);
+  });
+});
+
+describe('評価（操作性）: 同じ期間の複数の入力は、1 回の作業あたりの平均で判定する', () => {
+  it('操作ステップ数 4・6・8 回の 3 件は、平均 6 回（注意）。合計 18 回（異常）では判定しない', async () => {
+    const context = await withEquipment();
+    const at = (minutesBefore: number): string =>
+      new Date(TEST_NOW.getTime() - minutesBefore * 60_000).toISOString();
+    await context.container.repositories.observations.saveMany([
+      observation({ itemKey: 'operationStepCount', value: 4, observedAt: at(180) }),
+      observation({ itemKey: 'operationStepCount', value: 6, observedAt: at(120) }),
+      observation({ itemKey: 'operationStepCount', value: 8, observedAt: at(60) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(180) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(120) }),
+      observation({ itemKey: 'operationMinutes', value: 5, observedAt: at(60) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(180) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(120) }),
+      observation({ itemKey: 'operationErrorCount', value: 0, observedAt: at(60) }),
+    ]);
+    await context.container.evaluationService.evaluateAll('DEV');
+
+    // 平均 6 回は注意（5 以上）。操作時間の平均は 5 分（正常）、操作エラー率は 0%（正常）
+    expect(await savedStatusOf(context, ROBOT_ID, 'operability')).toBe('CAUTION');
+  });
+});

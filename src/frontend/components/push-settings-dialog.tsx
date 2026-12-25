@@ -21,6 +21,7 @@ import { usePolling } from '../hooks/use-polling.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { usePushBrowser } from '../push/push-context.tsx';
+import { clearBrowserResubscribeMarker } from '../push/push-resubscribe.ts';
 import type { PushPermission } from '../push/browser-push.ts';
 import { Icon } from './icon.tsx';
 import { ResultNotice } from './result-notice.tsx';
@@ -37,7 +38,8 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
     const status = await getPushStatus(api, endpoint);
     return { ...status, endpoint, isSubscribed: endpoint !== undefined && status.isSubscribed };
   }, [api, push]);
-  const { data, error, reload } = usePolling(fetchStatus);
+  // 購読の状態は、ほかのタブでの操作がない限り、この画面の操作でしか変わらない。定期の取得はせず、開いたときと操作後（reload）だけ取得する
+  const { data, error, reload } = usePolling(fetchStatus, { intervalMs: null });
   const submit = useSubmit();
   const [permission, setPermission] = useState<PushPermission>(() => push.permission());
   const [done, setDone] = useState<string | undefined>(undefined);
@@ -55,6 +57,7 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
         throw new ApiError(0, 'INTERNAL_ERROR', TEXT.failed);
       });
       await subscribePush(api, subscription);
+      await clearBrowserResubscribeMarker();
       return true;
     });
     if (result.ok && result.value) {
@@ -67,6 +70,7 @@ export function PushSettingsDialog(props: { readonly onClose: () => void }): Rea
     setDone(undefined);
     const result = await submit.run(async () => {
       await unsubscribePush(api, await push.unsubscribe());
+      await clearBrowserResubscribeMarker();
     });
     if (result.ok) {
       setDone(TEXT.disabledDone);

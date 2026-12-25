@@ -71,7 +71,7 @@ test('ログイン → ダッシュボード → 手動入力 → 通知 → ロ
     },
   });
   // 同じ設備・項目・計測日時の入力は、1つだけ（重複は 409）。実行のたびに、少し違う日時にする
-  const observedAt = createObservedAtSource(Date.now(), 20 + Math.floor(Math.random() * 280));
+  const observedAt = createObservedAtSource(Date.now(), 20 + (Date.now() % 280));
   await form.getByLabel('対象の設備').selectOption('SENSOR-01');
   await form.getByLabel('カテゴリ').selectOption('ENVIRONMENT');
   await form.getByLabel('計測日時（日本時間）').fill(observedAt());

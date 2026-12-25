@@ -5,7 +5,7 @@
  */
 
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '../../support/frontend.ts';
 import {
   callsOf,
@@ -373,5 +373,84 @@ describe('連携先の設定のダイアログ', () => {
     const group = open.closest('.page-meta-actions');
     expect(group).not.toBeNull();
     expect(group?.contains(reload)).toBe(true);
+  });
+});
+
+describe('連携先の設定: 編集中にサーバーの値が変わったとき', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** 60 秒の読み直しを進めて、応答を反映させる。 */
+  async function refreshOnce(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(60_000);
+  }
+
+  function otherRoutes(isOther: () => boolean): Routes {
+    return routes(settingsResponse(), {
+      'GET /federation/settings': () =>
+        jsonResponse(
+          isOther()
+            ? settingsResponse({ settings: { ...SETTINGS, tenant: 'other_tenant' } })
+            : settingsResponse(),
+        ),
+    });
+  }
+
+  it('編集中なら、入力を消さず、「最新の内容を読み込む」を示す。選ぶと、最新の値に入れ替わる', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] });
+    let other = false;
+    renderApp(
+      '/settings/ingestion/federation',
+      otherRoutes(() => other),
+    );
+    const scope = await panel();
+
+    fireEvent.change(within(scope).getByLabelText('コンテキストのURL'), {
+      target: { value: 'https://typing.example.test/ctx.jsonld' },
+    });
+    other = true;
+    await refreshOnce();
+
+    const notice = await within(scope).findByTestId('federation-settings-stale');
+    expect(notice.textContent).toContain('別の管理者が設定を変更しました');
+    expect(within(scope).getByLabelText<HTMLInputElement>('コンテキストのURL').value).toBe(
+      'https://typing.example.test/ctx.jsonld',
+    );
+    expect(within(scope).getByLabelText<HTMLInputElement>('テナント名').value).toBe(
+      'smart_farm_monitoring',
+    );
+
+    fireEvent.click(within(notice).getByRole('button', { name: '最新の内容を読み込む' }));
+
+    await waitFor(() => {
+      expect(within(scope).getByLabelText<HTMLInputElement>('テナント名').value).toBe(
+        'other_tenant',
+      );
+    });
+    expect(within(scope).getByLabelText<HTMLInputElement>('コンテキストのURL').value).toBe(
+      SETTINGS.contextUrl,
+    );
+    expect(within(scope).queryByTestId('federation-settings-stale')).toBeNull();
+  });
+
+  it('編集していなければ、通知なしで、最新の値に入れ替わる', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] });
+    let other = false;
+    renderApp(
+      '/settings/ingestion/federation',
+      otherRoutes(() => other),
+    );
+    const scope = await panel();
+
+    other = true;
+    await refreshOnce();
+
+    await waitFor(() => {
+      expect(within(scope).getByLabelText<HTMLInputElement>('テナント名').value).toBe(
+        'other_tenant',
+      );
+    });
+    expect(within(scope).queryByTestId('federation-settings-stale')).toBeNull();
   });
 });

@@ -6,15 +6,10 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { MANUAL_ENTRY_SORT_KEYS } from '@smart-farm/shared/constants/sorting';
-import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
+import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
 import { AUDIT_OPERATIONS, AUDIT_TARGET_TYPES } from '@smart-farm/shared/schemas/audit';
-import {
-  CategorySchema,
-  EquipmentIdSchema,
-  IsoDateTimeSchema,
-  UserIdSchema,
-} from '@smart-farm/shared/schemas/common';
-import { ManualEntryInputSchema } from '@smart-farm/shared/schemas/manual-entry';
+import { CategorySchema, EquipmentIdSchema, UserIdSchema } from '@smart-farm/shared/schemas/common';
+import { ManualEntryRequestSchema } from '@smart-farm/shared/schemas/manual-entry';
 import type { ApiDeps, AppEnv } from './api-deps.ts';
 import { SortDirectionSchema, toOptionalDate } from './query-schemas.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
@@ -26,11 +21,10 @@ const ManualEntryListQuerySchema = PageQuerySchema.extend({
   q: z.string().max(100).optional(),
   category: CategorySchema.optional(),
   equipmentId: EquipmentIdSchema.optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   sort: z.enum(MANUAL_ENTRY_SORT_KEYS).default('observedAt'),
   direction: SortDirectionSchema,
-});
+}).superRefine(refineDateRange);
 
 const AuditLogQuerySchema = PageQuerySchema.extend({
   operation: z.enum(AUDIT_OPERATIONS).optional(),
@@ -38,10 +32,9 @@ const AuditLogQuerySchema = PageQuerySchema.extend({
   targetType: z.enum(AUDIT_TARGET_TYPES).optional(),
   /** 対象の ID（その対象の履歴だけを返す）。 */
   targetId: z.string().min(1).max(200).optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  ...DateRangeShape,
   direction: SortDirectionSchema,
-});
+}).superRefine(refineDateRange);
 
 const entryIdOf = (c: Context<AppEnv>): string =>
   pathParam(c, 'entryId', '入力データが見つかりません。');
@@ -49,9 +42,11 @@ const entryIdOf = (c: Context<AppEnv>): string =>
 export function createManualEntryHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {
     async 'POST /manual-entries'(c) {
-      const input = await parseJsonBody(c, ManualEntryInputSchema);
+      const { confirmOldObservedAt, ...input } = await parseJsonBody(c, ManualEntryRequestSchema);
       return c.json(
-        await deps.manualEntryService.create(input, actorOf(c), await scopeOfRequest(c, deps)),
+        await deps.manualEntryService.create(input, actorOf(c), await scopeOfRequest(c, deps), {
+          confirmOldObservedAt,
+        }),
         201,
       );
     },
@@ -75,13 +70,14 @@ export function createManualEntryHandlers(deps: ApiDeps): Readonly<Record<string
     },
 
     async 'PUT /manual-entries/:entryId'(c) {
-      const input = await parseJsonBody(c, ManualEntryInputSchema);
+      const { confirmOldObservedAt, ...input } = await parseJsonBody(c, ManualEntryRequestSchema);
       return c.json(
         await deps.manualEntryService.update(
           entryIdOf(c),
           input,
           actorOf(c),
           await scopeOfRequest(c, deps),
+          { confirmOldObservedAt },
         ),
       );
     },

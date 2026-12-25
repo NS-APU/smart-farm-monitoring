@@ -245,7 +245,7 @@ test.describe('基本フロー: ハウスを登録し、ロボット・環境セ
     );
   });
 
-  test('登録した構成は、ヘッダーの設備の選択に反映され、ダッシュボード・データ入力の対象になる', async ({
+  test('登録した構成は、ダッシュボードの「対象」・観点の詳細とデータ入力の「対象の設備」の選択に反映される', async ({
     page,
     request,
   }) => {
@@ -859,7 +859,7 @@ test.describe('代替フロー: 構成の変更（修正・削除）', () => {
     await expect(rowOf(page, 'HOUSE-01')).toContainText('ハウス1');
   });
 
-  test('ロボットを削除すると（確認を求める）、一覧・ヘッダーから外れ、評価の対象から外れる。設備のデータも、削除される（D-28）', async ({
+  test('ロボットを削除すると（確認を求める）、一覧・観点の詳細の「対象の設備」から外れ、評価の対象から外れる。設備のデータも、削除される（D-28）', async ({
     page,
     request,
   }, testInfo) => {
@@ -1434,7 +1434,7 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     request,
     browser,
   }, testInfo) => {
-    // 前提: 設備のない状態（ファイルサーバーのモックは空）
+    // 前提: 設備のない状態（設備が 1 件もない）
     await prepareApp(request, { equipment: false });
     await alignBrowserClock(page);
 
@@ -1520,7 +1520,8 @@ test.describe('シナリオ: 構成の登録から、取り込み・確認・復
     const alert = page
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
     await expect(alert).toContainText('異常');
 
     // UC-02・UC-04: 通知から観点の詳細（ダッシュボード上のドロワー）を開き、診断と推奨アクションを確認する（開くと、その通知は既読になる）

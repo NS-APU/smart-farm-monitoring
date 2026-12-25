@@ -2,6 +2,56 @@
 
 目的: バックエンド: アプリケーション層の単体・結合テスト（Vitest）の、対象のコード・概要・関連する UC・テストの検証内容を示す。テスト名・グループは、テストのコードと一致させる。
 
+## `tests/unit/backend/application/api-route-time-limit.test.ts`
+
+### 概要
+
+API の経路（手動の取り込み実行・連携の接続テスト）の時間制限の単体テスト。 API の Lambda の上限（29 秒）と、画面の待ち時間の上限（20 秒）より短く収まるよう、「1 回の通信のタイムアウト × 試行回数 + 再試行の待ち」を検査する。 ジョブの経路の設定は、別に持つ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-api-route-time-limit-001 | API の経路の時間制限 | 手動の取り込み実行の一覧の取得は、最悪でも、画面の上限（20 秒）より短く、Lambda の上限（29 秒）に収まる |
+| U-api-route-time-limit-002 | API の経路の時間制限 | 連携の接続テストの通信のタイムアウトは、画面の上限（20 秒）より短い |
+| U-api-route-time-limit-003 | API の経路の時間制限 | ジョブの経路の設定（30 秒・3 回・待ち 1 秒の基準）は、API の経路と別に、変えずに持つ |
+
+## `tests/unit/backend/application/audit-service-failure.test.ts`
+
+### 概要
+
+変更履歴の記録（`AuditService.record`）が失敗したときの単体テスト。失敗は、例外を投げず、`error` ログに 1 回残す。ログには、操作の種類・対象の種類・対象の ID・エラーを含め、変更前後の値を含めない。対象のコード: `src/backend/application/audit/audit-service.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-audit-service-failure-001 | 変更履歴の記録の失敗 | 記録に失敗しても、例外を投げず、ログ（error）に 1 回だけ残す |
+| U-audit-service-failure-002 | 変更履歴の記録の失敗 | ログに、変更前後の値を含めない |
+| U-audit-service-failure-003 | 変更履歴の記録の失敗 | Error でない失敗でも、例外を投げない |
+| U-audit-service-failure-004 | 変更履歴の記録の失敗 | 記録の補助（作成・修正・削除）の経由でも、例外を投げない |
+
+## `tests/unit/backend/application/audit-recorder.test.ts`
+
+### 概要
+
+変更履歴の記録の補助（`createAuditRecorder`）の単体テスト。作成・修正・削除の 3 つの操作が、正しい操作・対象の種類・対象の ID・変更者・変更前後で、`record` を呼ぶ。作成は変更前を、削除は変更後を、持たない（キーごと渡さない）。対象のコード: `src/backend/application/audit/audit-recorder.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-audit-recorder-001 | createAuditRecorder | 作成を、変更後だけで記録する（変更前のキーを持たない） |
+| U-audit-recorder-002 | createAuditRecorder | 修正を、変更前と変更後で記録する |
+| U-audit-recorder-003 | createAuditRecorder | 削除を、変更前だけで記録する（変更後のキーを持たない） |
+| U-audit-recorder-004 | createAuditRecorder | 対象の種類は、作成時に指定したものを使う |
+
 ## `tests/unit/backend/application/auth.test.ts`
 
 ### 対象のコード
@@ -13,7 +63,7 @@
 
 認可の方針（ロール → 権限）と、認証サービスの単体テスト。認証のポートは、スタブにする（外側の層に依存しない）。describe は 2 つ（認可の方針、認証サービス）。
 
-- 認証サービスのテストは、認証のポート（`login`・`refresh`・`logout`・`verifyAccessToken`）を `vi.fn` のスタブにする。アクセストークンの有効期限は 2026-10-09T03:30:00Z、リフレッシュトークンの有効期限は 2026-10-16T03:00:00Z、利用者は user-1（ロール viewer）。`verifyAccessToken` は、トークンが 'valid' のときだけ利用者を返し、それ以外は null を返す。
+- 認証サービスのテストは、認証のポート（`login`・`refresh`・`logout`・`revokeSessionsOf`・`verifyAccessToken`）を `vi.fn` のスタブにする。アクセストークンの有効期限は 2026-10-09T03:30:00Z、リフレッシュトークンの有効期限は 2026-10-16T03:00:00Z、利用者は user-1（ロール viewer。mustChangePassword は false）。`verifyAccessToken` は、トークンが 'valid' のときだけ利用者を返し、それ以外は null を返す。
 - 時計の固定はない（時計を使う処理は検証しない）。
 
 ### 関連する UC
@@ -36,9 +86,9 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 
 | ID                     | テスト名                                                             | 検証内容（前提・操作・期待結果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| U-auth-006 | ログイン・更新の応答に、有効期限（ISO 8601）と、ロールの権限を含める | 前提: ロール viewer（権限 audit:read）の方針。ポートのスタブは、セッション（トークン 'a'・'r'）を返す。操作: `login('user-1','pw','client')` と `refresh('r')` を呼ぶ。期待結果: ログインの応答は、accessToken 'a'、refreshToken 'r'、accessTokenExpiresAt '2026-10-09T03:30:00.000Z'、refreshTokenExpiresAt '2026-10-16T03:00:00.000Z'（Date を ISO 8601 の文字列に変換）、user {userId 'user-1'、userName 'ユーザー'、role 'viewer'、permissions ['audit:read']} と等しい。更新の応答はログインの応答と等しい。ポートの `login` が `{userId:'user-1', password:'pw'}` と 'client' で呼ばれた。 |
+| U-auth-006 | ログイン・更新の応答に、有効期限（ISO 8601）と、ロールの権限を含める | 前提: ロール viewer（権限 audit:read）の方針。ポートのスタブは、セッション（トークン 'a'・'r'）を返す。操作: `login('user-1','pw','client')` と `refresh('r')` を呼ぶ。期待結果: ログインの応答は、accessToken 'a'、refreshToken 'r'、accessTokenExpiresAt '2026-10-09T03:30:00.000Z'、refreshTokenExpiresAt '2026-10-16T03:00:00.000Z'（Date を ISO 8601 の文字列に変換）、user {userId 'user-1'、userName 'ユーザー'、role 'viewer'、permissions ['audit:read']、mustChangePassword false} と等しい。更新の応答はログインの応答と等しい。ポートの `login` が `{userId:'user-1', password:'pw'}` と 'client' で呼ばれた。 |
 | U-auth-007 | 有効なトークンから、権限つきの利用者を返す。無効なトークンは null    | 前提: 同じ。操作: `authenticate('valid')` と `authenticate('invalid')` を呼ぶ。期待結果: 'valid' は、userId 'user-1'、permissions ['audit:read'] を含む。'invalid' は null。                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| U-auth-008 | ログアウトを、認証のポートへ伝える                                   | 前提: 同じ。操作: `logout('a')` を呼ぶ。期待結果: ポートの `logout` が引数 'a' で呼ばれた。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| U-auth-008 | ログアウトを、認証のポートへ伝える                                   | 前提: 同じ。操作: `logout('a', 利用者 ID)` を呼ぶ。期待結果: ポートの `logout` が引数 'a' で呼ばれ、ポートの `verifyAccessToken` は呼ばれない（二重に検証しない）。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## `tests/unit/backend/application/auto-target.test.ts`
 
@@ -59,6 +109,70 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-auto-target-005 | 自動取り込みの対象 | 設備にファイルパスがなければ、有効でも、対象でない（取得されない） |
 | U-auto-target-006 | 自動取り込みの対象 | ハウスは、対象でない |
 
+## `tests/unit/backend/application/coverage-equipment.test.ts`
+
+### 概要
+
+データ連携率を数える設備と、スロットの長さ・登録日時（`coverageEquipmentOf`）、手動入力を数え始める下限（`coverageManualSinceOf`）の単体テスト。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-coverage-equipment-001 | coverageEquipmentOf | ハウスは、配下のロボット・センサーを、設備ごとの「古い」の基準（既定: 3 分・15 分）で並べる。ハウス自身は含めない |
+| U-coverage-equipment-002 | coverageEquipmentOf | 取得間隔を指定した設備は、その間隔 × 倍数（最低 3 分）にする |
+| U-coverage-equipment-003 | coverageEquipmentOf | 削除済みの配下の設備は、並べない |
+| U-coverage-equipment-004 | coverageEquipmentOf | 自動取り込みを無効にした設備は、並べない（手動入力だけの設備） |
+| U-coverage-equipment-005 | coverageEquipmentOf | 配下の設備がすべて無効のハウスは、空 |
+| U-coverage-equipment-006 | coverageEquipmentOf | 設備を直接選んだときは、その設備だけ。無効なら空 |
+| U-coverage-equipment-007 | coverageEquipmentOf | 設備のないハウスは空（基準のないハウス自身は、除かれる） |
+| U-coverage-equipment-008 | coverageEquipmentOf: 設備の登録日時 | 設備の作成日時を、登録日時として持たせる（設備ごとに別の日時） |
+| U-coverage-equipment-009 | coverageManualSinceOf: 手動入力を数え始める下限 | ハウスは、ハウス自身と配下の設備のうち、最も早い登録日時 |
+| U-coverage-equipment-010 | coverageManualSinceOf: 手動入力を数え始める下限 | 自動取り込みを無効にした設備も含める。削除済みの配下の設備は含めない |
+| U-coverage-equipment-011 | coverageManualSinceOf: 手動入力を数え始める下限 | 設備を直接選んだときは、その設備の登録日時 |
+
+## `tests/unit/backend/application/criteria-admin-service.test.ts`
+
+### 概要
+
+判断基準の編集サービス（UC-19。FR-5.7・FR-5.8）の単体テスト。ローカルのリポジトリで直接組み立て、検証・版の進み方・変更履歴・評価の状態（ADR-0014）・最終変更者の表示名を確かめる。変更履歴・評価は記録するスタブ。時計は固定。版の条件（同時の更新の検出）は、`criteria-admin-service-version.test.ts` が検証する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-criteria-admin-service-001 | 判断基準の編集サービス: 更新 | 指標の違反（不足・未知・重複）は、検証エラー。保存・変更履歴・評価のいずれもしない |
+| U-criteria-admin-service-002 | 判断基準の編集サービス: 更新 | 版が DEFAULT → CUSTOM-1 → CUSTOM-2 と進み、変更者・日時が付く |
+| U-criteria-admin-service-003 | 判断基準の編集サービス: 更新 | 変更履歴に、変更前（既定値）と変更後を残す |
+| U-criteria-admin-service-004 | 判断基準の編集サービス: 更新 | 評価の状態: 同期では、評価して DONE。後回し（deferred）では、評価せず DEFERRED |
+| U-criteria-admin-service-005 | 判断基準の編集サービス: 更新 | 評価に失敗しても、保存の結果は変わらない（失敗はログに残す） |
+| U-criteria-admin-service-006 | 判断基準の編集サービス: 既定値へ戻す | 変更後の判断基準を消して既定値へ戻し、変更履歴に、変更前後を残す |
+| U-criteria-admin-service-007 | 判断基準の編集サービス: 既定値へ戻す | 後回し（deferred）では、評価せず DEFERRED |
+| U-criteria-admin-service-008 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 現在のユーザー名を付ける。改名すると、新しい名前で出る |
+| U-criteria-admin-service-009 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 削除済みの利用者は、表示名の項目を出さない（ユーザー ID は残る） |
+| U-criteria-admin-service-010 | 判断基準の編集サービス: 最終変更者の表示名（SC-07-7） | 最終変更者がいない（既定値）ときは、利用者の一覧を読まない |
+
+## `tests/unit/backend/application/criteria-admin-service-version.test.ts`
+
+### 概要
+
+判断基準の更新・既定値へ戻す操作の、版の条件（同時の更新の検出）。 画面が読んだ版（expectedVersion）と、いまの版が違えば、保存せず 409。保存時には、読んだ版を条件にする（読んだあと、保存の前に入った更新を、上書きしない）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-criteria-admin-service-version-001 | 判断基準の更新の版の条件 | 読んだ版（既定値の版）のままなら更新でき、版が CUSTOM-1 になる |
+| U-criteria-admin-service-version-002 | 判断基準の更新の版の条件 | 読んだ版と、いまの版が違えば、競合（409）。保存も、変更履歴の記録も、しない |
+| U-criteria-admin-service-version-003 | 判断基準の更新の版の条件 | 既定値へ戻す: 読んだ版と違えば、競合（409）で、残す。一致すれば、戻る |
+| U-criteria-admin-service-version-004 | 判断基準の更新の版の条件 | 読んだ版の指定がなくても、保存時に、読んだ版を条件にする（読んだあとの更新を、上書きしない） |
+
 ## `tests/unit/backend/application/equipment-deletion-service.test.ts`
 
 ### 概要
@@ -77,6 +191,7 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-equipment-deletion-service-004 | 設備の削除ジョブ | ハウスの削除: 配下のロボット・センサーも削除し、ハウスの閲覧の割り当ても削除する |
 | U-equipment-deletion-service-005 | 設備の削除ジョブ | 途中で失敗したら、エラーの種類だけを記録して、次の実行で続きから削除する（再実行できる） |
 | U-equipment-deletion-service-006 | 設備の削除ジョブ | 1 回の実行の時間の上限を超えたら、途中で止め、次の実行で、続きから削除する（観測値が多いとき） |
+| U-equipment-deletion-service-007 | 設備の削除ジョブ | 削除の記録（変更履歴）が失敗しても、削除は完了し、ほかの設備の削除も続く |
 
 ## `tests/unit/backend/application/facility-scope.test.ts`
 
@@ -143,6 +258,23 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-federation-connection-store-005 | 連携先の設定の保管 | 不正な接続先・設定は、保存しない（検証エラー） |
 | U-federation-connection-store-006 | 連携先の設定の保管 | 保管した接続先が読めない形（壊れている）なら、接続なし（undefined）として扱う |
 | U-federation-connection-store-007 | 連携先の設定の保管 | 保管した設定が読めない形なら、既定に戻して扱う |
+| U-federation-connection-store-008 | 連携先の設定の保管 | context の URL の既定は、ブランチではなく、リリースのタグ（vX.Y.Z）の URL |
+| U-federation-connection-store-009 | 連携先の設定の保管 | context の URL の既定のタグは、package.json のバージョンと同じ（リリースで、一緒に更新する） |
+
+## `tests/unit/backend/application/federation-enqueue-roundtrips.test.ts`
+
+### 概要
+
+連携キューに積むときの、設備の取得の往復の削減の単体テスト。 同じ設備は 1 回だけ取得し、全設備を積むときは、読んだ設備を使って、設備ごとの取得をしない。 結果（項目に付くハウス）は、変えない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-federation-enqueue-roundtrips-001 | 連携に積むときの設備の取得 | 同じ設備の観測値は、1 回の取得で、ハウスを決める（観測値が複数あっても、設備ごとに 1 回） |
+| U-federation-enqueue-roundtrips-002 | 連携に積むときの設備の取得 | 全設備を積むときは、読んだ設備を使い、設備ごとの取得をしない。設備を取り出す呼び出しは分割代入でも動く |
 
 ## `tests/unit/backend/application/file-server-credentials.test.ts`
 
@@ -203,6 +335,156 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-hosted-file-server-021 | 保管先の応答・失敗の形 | 保管先が ETag を返さなければ、ETag のヘッダーを付けない（Last-Modified は付ける） |
 | U-hosted-file-server-022 | 保管先の応答・失敗の形 | Error でない値が投げられても、503（ログには、種類が分からない旨だけを出す。値は出さない） |
 
+## `tests/unit/backend/application/ingestion-due-scope.test.ts`
+
+### 概要
+
+設備ごとの取得間隔の判定（`application/ingestion/due-scope.ts`。ADR-0016 の D-11）の単体テスト。 取得間隔は、設備の最終の開始から数える。記録のない設備は、間隔が来ている。定期の起動の時刻のずれ（5 秒）は、間隔が来たものとして扱う。自動取り込みの対象でない設備は、実行の対象にしない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-due-scope-001 | isIntervalDue: 取得間隔が来ているか | 最終の開始の記録がなければ、来ている |
+| U-ingestion-due-scope-002 | isIntervalDue: 取得間隔が来ているか | 間隔に満たなければ、来ていない |
+| U-ingestion-due-scope-003 | isIntervalDue: 取得間隔が来ているか | 間隔の許容（5 秒）の境界: 5 秒前までは来ているとし、それより前は来ていない |
+| U-ingestion-due-scope-004 | isIntervalDue: 取得間隔が来ているか | 間隔を過ぎていれば、来ている |
+| U-ingestion-due-scope-005 | isIntervalDue: 取得間隔が来ているか | 取得間隔の未設定は、種別の既定（ロボット 1 分・センサー 5 分）で判定する |
+| U-ingestion-due-scope-006 | isIntervalDue: 取得間隔が来ているか | 間隔のないハウスは、1 分として判定する |
+| U-ingestion-due-scope-007 | dueScopeOf: 取得間隔が来た設備 | 間隔が来た設備だけの識別子を返す |
+| U-ingestion-due-scope-008 | dueScopeOf: 取得間隔が来た設備 | 記録のない設備は、来ているとして含める |
+| U-ingestion-due-scope-009 | dueScopeOf: 取得間隔が来た設備 | 間隔が来た設備がなければ、undefined（実行しない） |
+| U-ingestion-due-scope-010 | dueScopeOf: 取得間隔が来た設備 | 自動取り込みの対象でない設備（無効・ファイルパスなし・ハウス）は、間隔が来ていても含めない |
+
+## `tests/unit/backend/application/ingestion-equipment-failures.test.ts`
+
+### 概要
+
+一覧を取得できなかったファイルの、設備ごとの失敗（`application/ingestion/equipment-failures.ts`。ADR-0026）の単体テスト。 失敗を、ファイルのパスの持ち主（設備）に結びつけ（`failuresByEquipment`）、通知の理由の文言にする（`equipmentFailureReason`）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-equipment-failures-001 | failuresByEquipment: 設備ごとの失敗 | ファイルのパスの持ち主の設備に結びつけ、設備 ID の順に並べる |
+| U-ingestion-equipment-failures-002 | failuresByEquipment: 設備ごとの失敗 | 持ち主のいないパスの失敗は、含めない |
+| U-ingestion-equipment-failures-003 | failuresByEquipment: 設備ごとの失敗 | 失敗がなければ空 |
+| U-ingestion-equipment-failures-004 | failuresByEquipment: 設備ごとの失敗 | 同じ設備の失敗が重なれば、後のものを残す |
+| U-ingestion-equipment-failures-005 | equipmentFailureReason: 通知の理由 | 設備の名前と、固定の理由を並べる |
+| U-ingestion-equipment-failures-006 | equipmentFailureReason: 通知の理由 | 3 件までは、すべて表示する |
+| U-ingestion-equipment-failures-007 | equipmentFailureReason: 通知の理由 | 3 件を超えた分は、「ほか N 件」にする |
+| U-ingestion-equipment-failures-008 | equipmentFailureReason: 通知の理由 | 名前が分からない設備は、設備 ID を表示する |
+
+## `tests/unit/backend/application/ingestion-equipment-index.test.ts`
+
+### 概要
+
+設備の対応表の読み出し（`application/ingestion/equipment-index.ts`）の単体テスト。 取り込み元と同じ種別・削除されていない設備だけを対象に、ハウスの決め方と、ファイルのパスの持ち主を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-equipment-index-001 | loadEquipmentIndex: 設備の対応表 | 取り込み元と同じ種別で、削除されていない設備だけを対象にする（削除済みも読んだうえで除く） |
+| U-ingestion-equipment-index-002 | loadEquipmentIndex: 設備の対応表 | センサーの取り込み元では、センサーだけを対象にする |
+| U-ingestion-equipment-index-003 | loadEquipmentIndex: 設備の対応表 | ハウスは、親のハウスがあればそれ、なければ設備自身 |
+| U-ingestion-equipment-index-004 | loadEquipmentIndex: 設備の対応表 | 設備 ID の順に見て、同じパスを共有する設備は、先の設備を持ち主にする。パスのない設備は、含めない |
+
+## `tests/unit/backend/application/ingestion-file-inspection.test.ts`
+
+### 概要
+
+取り込み用ファイルの検査（`application/ingestion/file-inspection.ts`。何も保存しない）の単体テスト。 読めない理由（空・形式違い・計測日時なし）と、取り込みで「欠損」「不正」になる項目の警告を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-file-inspection-001 | createFileInspector: ファイルの検査 | 空のファイルは、置けない理由「ファイルが空です」にする（読み取りも、定義の読み出しもしない） |
+| U-ingestion-file-inspection-002 | createFileInspector: ファイルの検査 | 形式が仕様と異なれば、版を示して、置けない理由にする。形式の違い以外のエラーは、そのまま投げる |
+| U-ingestion-file-inspection-003 | createFileInspector: ファイルの検査 | 計測日時が読み取れなければ（記録なし・日時が不正）、置けない理由にする |
+| U-ingestion-file-inspection-004 | createFileInspector: ファイルの検査 | 読み取れたら、計測日時と項目数を返す。警告はなし |
+| U-ingestion-file-inspection-005 | createFileInspector: ファイルの検査 | 値がない項目・範囲外の項目は、項目名つきの警告にする（値は載せない） |
+| U-ingestion-file-inspection-006 | createFileInspector: ファイルの検査 | 取り込み元がない・取り込みの定義がないときは、設定の誤りとして投げる |
+
+## `tests/unit/backend/application/ingestion-file-listing.test.ts`
+
+### 概要
+
+ファイル一覧の取得と再試行（`application/ingestion/file-listing.ts`。NFR-4.4、ADR-0026）の単体テスト。 間隔を広げた再試行・設備ごとの失敗の再試行・上限と期限による打ち切り・想定外のエラーの扱いを確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-file-listing-001 | createFileLister: listFilesWithRetry | 取得できたら、更新日時の古い順（同じなら ID の順）に並べて、再試行しない |
+| U-ingestion-file-listing-002 | createFileLister: listFilesWithRetry | 接続できないときは、間隔を倍にしながら再試行し、取得できたら成功にする |
+| U-ingestion-file-listing-003 | createFileLister: listFilesWithRetry | 試行の回数を使い切っても取得できなければ、失敗（最後のエラーと試行回数）にする |
+| U-ingestion-file-listing-004 | createFileLister: listFilesWithRetry | 一部の設備のパスだけ失敗したときは、失敗したパスだけを再試行し、前の結果に足す |
+| U-ingestion-file-listing-005 | createFileLister: listFilesWithRetry | 再試行しても失敗が続く設備は、失敗として返す（取得できたファイルは残す） |
+| U-ingestion-file-listing-006 | createFileLister: listFilesWithRetry | 一部の設備の再試行が、一覧そのものの失敗になったときは、再試行したパスを失敗のままにする |
+| U-ingestion-file-listing-007 | createFileLister: listFilesWithRetry | 取得できたあとの想定外のエラー（接続の失敗以外）は、全体の失敗として伝える |
+| U-ingestion-file-listing-008 | createFileLister: listFilesWithRetry | 期限に達していれば、一度も試行せずに、失敗（接続できない）にする |
+| U-ingestion-file-listing-009 | createFileLister: listFilesWithRetry | 期限が再試行の待ちの途中に来たら、そこで再試行をやめる |
+| U-ingestion-file-listing-010 | createFileLister: listFilesWithRetry | 通信の上限（ioTimeoutMs）を超えて応答がなければ、接続できなかったものとして扱う |
+
+## `tests/unit/backend/application/ingestion-log-writer.test.ts`
+
+### 概要
+
+取り込みログの書き出しと、設備ごとの最終の実行の記録（`application/ingestion/ingestion-log-writer.ts`。ADR-0016 の D-48）の単体テスト。 ログの形（設備ごと・取り込み元単位・持ち越し・設備ごとの失敗）と、最終の実行の結果を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-log-writer-001 | createIngestionLogWriter: writeLog | 識別子・開始と終了の日時・版を付けて 1 件書く。設備・エラー内容・ハウスがなければ、項目ごと省く |
+| U-ingestion-log-writer-002 | createIngestionLogWriter: writeLog | 設備・エラー内容・ハウスごとの結果があれば、そのまま残す |
+| U-ingestion-log-writer-003 | createIngestionLogWriter: writeCarryOverLog | 取り込み元単位の一部成功として、持ち越したことを残す。版は、取り込みの定義があるときだけ付ける |
+| U-ingestion-log-writer-004 | createIngestionLogWriter: writeRunLogs | 新しいデータがあった設備・取り込めなかった設備ごとに 1 件。空振りの設備は残さない |
+| U-ingestion-log-writer-005 | createIngestionLogWriter: writeRunLogs | 失敗したファイルがある設備は、失敗のハウスの結果にする。ハウスが分からない設備は、ハウスの項目を持たない |
+| U-ingestion-log-writer-006 | createIngestionLogWriter: writeRunLogs | 設備に結びつかない結果は、取り込み元単位で 1 件（失敗したファイルがあれば失敗、なければ一部成功）。なければ書かない |
+| U-ingestion-log-writer-007 | createIngestionLogWriter: recordEquipmentRuns | 設備ごとに、結果と、新しいデータの有無を、1 回の書き込みで記録する |
+| U-ingestion-log-writer-008 | createIngestionLogWriter: recordEquipmentRuns | 集計がない（実行そのものの失敗）・一覧を取得できなかった設備は、失敗にする |
+| U-ingestion-log-writer-009 | createIngestionLogWriter: writeEquipmentFailureLogs | 設備ごとに、失敗のログを 1 件ずつ。理由は、エラーの文言。ハウスが分かれば、ハウスの結果も付ける |
+
+## `tests/unit/backend/application/ingestion-observation-mapper.test.ts`
+
+### 概要
+
+パース結果から観測値への変換（`application/ingestion/observation-mapper.ts`。副作用なし）の単体テスト。 定義にない項目・値の欠損・不正な値・設備に結びつかない・計測日時が読めない場合の、観測値と、却下の件数・理由の内訳を確認する。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-observation-mapper-001 | toObservations: 観測値への変換 | 正常な項目は、品質 VALID の観測値になり、版・ファイル・受信日時を持つ |
+| U-ingestion-observation-mapper-002 | toObservations: 観測値への変換 | 値が null の項目は、値を持たない MISSING の観測値になり、却下に数える（MISSING は却下の品質） |
+| U-ingestion-observation-mapper-003 | toObservations: 観測値への変換 | 値が型・範囲に合わない項目は、不正（INVALID）の観測値として保存し、却下に数える（値は残す） |
+| U-ingestion-observation-mapper-004 | toObservations: 観測値への変換 | 値が数値でも文字列でもない不正な値は、値を残さない（null） |
+| U-ingestion-observation-mapper-005 | toObservations: 観測値への変換 | 定義にない項目は、観測値にせず、設備ごとの却下と、定義にない項目の数に数える |
+| U-ingestion-observation-mapper-006 | toObservations: 観測値への変換 | 受信が計測より基準（遅れ）を超えて遅い項目は、LATE になる（却下ではない） |
+| U-ingestion-observation-mapper-007 | toObservations: 観測値への変換 | 計測日時が、許容を超えて未来の項目は、不正（INVALID）になる |
+| U-ingestion-observation-mapper-008 | toObservations: 観測値への変換 | 設備に結びつかない記録は、観測値を作らず、「設備に結びつかない」として却下 1 件に数える |
+| U-ingestion-observation-mapper-009 | toObservations: 観測値への変換 | 記録の計測日時が日時として読めなければ、観測値を作らず、「計測日時が読めない」として却下 1 件に数える |
+| U-ingestion-observation-mapper-010 | toObservations: 観測値への変換 | プロファイルが記録を読めなかった（記録なし・却下 1）ときは、「計測日時が読めない」の 1 件になる |
+| U-ingestion-observation-mapper-011 | toObservations: 観測値への変換 | 見つからなかった項目（missingFields）は、そのまま返す。なければ空 |
+| U-ingestion-observation-mapper-012 | toObservations: 観測値への変換 | 設備が決まらない記録は、計測日時が読めなくても、「設備に結びつかない」だけを数える |
+
 ## `tests/unit/backend/application/ingestion-settings.test.ts`
 
 ### 概要
@@ -218,11 +500,59 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | U-ingestion-settings-001 | 取り込み設定の既定 | 保存がなければ、ロボットは robot-json、環境センサーは environment-sensor-json を使う |
 | U-ingestion-settings-002 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | environment-sensor-csv は、environment-sensor-json として読む。ほかの項目は、変えない |
 | U-ingestion-settings-003 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの取得間隔は、読み込むときに無視する（取得間隔は、設備ごと）。保存し直すと、残らない |
-| U-ingestion-settings-008 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの有効／無効（isEnabled）は、読み込むときに無視する（自動取り込みの有効／無効は、設備ごと）。保存し直すと、残らない |
+| U-ingestion-settings-008 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元ごとの有効／無効（isEnabled）は、読み込むときに無視する（自動取り込みの有効／無効は、設備ごと。ADR-0031）。保存し直すと、残らない |
 | U-ingestion-settings-004 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 以前に保存された、取り込み元の共通の接続（connection）・接続設定の参照名（connectionRef）は、読み込むときに無視する（接続は、設備ごと）。保存し直すと、残らない |
 | U-ingestion-settings-005 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 保存がなければ、既定の取り込み元は、接続・接続設定の参照名を持たない |
 | U-ingestion-settings-006 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 読み替えた設定を保存し直しても、新しい識別子になる（旧い識別子は、残らない） |
 | U-ingestion-settings-007 | 保存済みの設定の、旧い FormatProfile の識別子の読み替え | 未知の識別子は、そのまま（読み替えない） |
+
+## `tests/unit/backend/application/ingestion-source-order.test.ts`
+
+### 概要
+
+取り込み元の実行順（`application/ingestion/source-order.ts`）・設備指定の対象の検査（`equipment-scope.ts`）・接続テスト（`connection-test.ts`）の単体テスト。 取り込み元は、最後の開始が古い順（未取得の設備を持つものが最優先、自動取り込みの対象がないものは最後）に並べる。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-source-order-001 | orderByOldestStart: 取り込み元の実行順 | 最後の開始が古い取り込み元を先にする |
+| U-ingestion-source-order-002 | orderByOldestStart: 取り込み元の実行順 | 一度も開始していない設備を持つ取り込み元が、最優先。同じなら、元の順 |
+| U-ingestion-source-order-003 | orderByOldestStart: 取り込み元の実行順 | 自動取り込みの対象の設備（ファイルのパスあり）を持たない取り込み元は、最後にする |
+| U-ingestion-source-order-004 | orderByOldestStart: 取り込み元の実行順 | 読み出しに失敗したときは、並べ替えず、元の順を返す |
+| U-ingestion-source-order-005 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と同じ種別で、ファイルのパスがある設備は、その設備だけの集合にする |
+| U-ingestion-source-order-006 | singleEquipmentScope: 設備を指定した取り込みの対象 | 設備がない・削除済みなら、NOT_FOUND |
+| U-ingestion-source-order-007 | singleEquipmentScope: 設備を指定した取り込みの対象 | 取り込み元と違う種別・ファイルのパスなしは、入力の誤り |
+| U-ingestion-source-order-008 | runConnectionTest: 接続テスト | 成功したら、接続できたと返す |
+| U-ingestion-source-order-009 | runConnectionTest: 接続テスト | 理由が分かる失敗は、理由を示す。それ以外の失敗は、理由なし |
+| U-ingestion-source-order-010 | runConnectionTest: 接続テスト | 時間切れも、失敗として返す（内部の文言は載せない） |
+
+## `tests/unit/backend/application/ingestion-stop-detector.test.ts`
+
+### 概要
+
+取り込みの失敗の通知（`application/ingestion/ingestion-failure-notifier.ts`）と、データ取得の停止の検知（`application/ingestion/ingestion-stop-detector.ts`。ADR-0016 の D-12、ADR-0019 の D-38）の単体テスト。 停止は、設備ごとの基準（取得間隔 × 倍数、最低 3 分）を超えて自動取り込みの受信がない設備。自動取り込みの対象外・未取得の設備は対象にしない。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-ingestion-stop-detector-001 | createStopDetector: データ取得の停止の検知 | 設備ごとの基準（間隔 10 分 × 3 = 30 分）を超えた設備を、停止として通知する |
+| U-ingestion-stop-detector-002 | createStopDetector: データ取得の停止の検知 | 止まった設備の名前は先頭の 3 つまで示し、残りは「ほか N 件」にする。設備 ID の順に並べる |
+| U-ingestion-stop-detector-003 | createStopDetector: データ取得の停止の検知 | 自動取り込みの対象外（無効・取得先なし）、削除済み、未取得の設備は、対象にしない |
+| U-ingestion-stop-detector-004 | createStopDetector: データ取得の停止の検知 | 取り込み元の種別と違う設備（センサー）は、その取り込み元（ロボット）の停止に数えない |
+| U-ingestion-stop-detector-005 | createStopDetector: データ取得の停止の検知 | 停止している設備がなければ通知せず、回復した項目を消す（取り込み元の全範囲。situation は STOPPED） |
+| U-ingestion-stop-detector-006 | createStopDetector: データ取得の停止の検知 | 停止中の項目は、消さない項目（activeKeys）として渡す |
+| U-ingestion-stop-detector-007 | createStopDetector: データ取得の停止の検知 | 通知の失敗は、検知の結果に影響させず、ログに残して、回復の消去は続ける |
+| U-ingestion-stop-detector-008 | createStopDetector: データ取得の停止の検知 | 設定が無効なら、何も読まず、通知もしない |
+| U-ingestion-stop-detector-009 | createStopDetector: データ取得の停止の検知 | 読み始めた設備の一覧が失敗したときは、静かに終わる。一覧を渡さないときは、失敗を投げる |
+| U-ingestion-stop-detector-010 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 取り込み元の表示名・理由・項目・設備を、通知に渡す。設備の指定は、省略すると空 |
+| U-ingestion-stop-detector-011 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 通知の失敗は、投げずに、ログに残す |
+| U-ingestion-stop-detector-012 | createFailureNotifier: 取り込み失敗の通知と、回復した項目の消去 | 回復の消去は、situation の既定が FAILURE。失敗は、投げずに、ログに残す |
 
 ## `tests/unit/backend/application/job-execution.test.ts`
 
@@ -234,9 +564,63 @@ UC-13（認証サービス）。ロール（認可の方針）は、UC-14 のユ
 | --- | --- | --- |
 | U-job-execution-001 | ジョブの排他の実行 | ロックを取れたら、ジョブを実行して、結果を返す。終わったら、ロックを解放する |
 | U-job-execution-002 | ジョブの排他の実行 | 同じジョブが実行中なら、実行せずに終える（二重の取り込み・配信を避ける）。別のジョブは、実行できる |
-| U-job-execution-003 | ジョブの排他の実行 | ジョブが失敗しても、エラーを呼び出し元へ伝え、ロックは解放する（次の実行を、期限まで待たせない） |
-| U-job-execution-004 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの結果（成功）を隠さず、警告を残す |
-| U-job-execution-005 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの失敗は、そのまま伝える（解放の失敗で、置き換えない） |
+| U-job-execution-003 | ジョブの排他の実行 | 時間の予算（期限）を渡すと、ジョブに渡す。渡さなければ、ジョブにも、期限を渡さない |
+| U-job-execution-004 | ジョブの排他の実行 | ジョブが失敗しても、エラーを呼び出し元へ伝え、ロックは解放する（次の実行を、期限まで待たせない） |
+| U-job-execution-005 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの結果（成功）を隠さず、警告を残す |
+| U-job-execution-006 | ジョブの排他の実行 | ロックの解放に失敗しても、ジョブの失敗は、そのまま伝える（解放の失敗で、置き換えない） |
+
+## `tests/unit/backend/application/job-time-budget.test.ts`
+
+### 概要
+
+ジョブの時間の予算（期限）の単体テスト。期限の計算と、「通信の上限 × 試行回数 × 取り込み元の数」が、ジョブ Lambda のタイムアウトに収まる関係を検査する。収まらない場合（ファイルが多い・応答しない設備が多い）は、期限の仕組みで救う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-job-time-budget-001 | ジョブの期限 | 期限は、残り時間から、安全の余裕を引いた時刻。期限の時刻に達したら、達したと判定する |
+| U-job-time-budget-002 | ジョブの期限 | 期限がなければ（ローカル・手動の実行・テスト）、達しない。残り時間は無制限（undefined） |
+| U-job-time-budget-003 | ジョブの期限 | 期限までの残り時間は、0 以上（期限を過ぎたら 0。通信の中止の信号の期限に使える） |
+| U-job-time-budget-004 | ジョブの期限 | 残り時間が余裕より短ければ、作った時点で、期限に達している |
+| U-job-time-budget-005 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | ジョブ Lambda のタイムアウトは 300 秒。ロックの期限は、タイムアウトより長い |
+| U-job-time-budget-006 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | 既定の取り込み元のすべてが、一覧の取得で、最悪の時間（上限 × 試行回数 + 再試行の待ち）を使っても、期限（タイムアウト - 余裕）に収まる |
+| U-job-time-budget-007 | ジョブの時間の関係（通信の上限 × 試行回数 × 取り込み元の数 < タイムアウト） | ファイルの読み取り（1 回の上限 30 秒）まで含めると、取り込み元の数・ファイルの数しだいで、タイムアウトを超えうる。その場合は、期限が救う（余裕は、タイムアウトより十分短い） |
+
+## `tests/unit/backend/application/scheduler-when-idle.test.ts`
+
+### 概要
+
+スケジューラの `whenIdle`（進行中の `tick` の完了を、上限つきで待つ）の単体テスト。ローカルのサーバーの停止処理が、実行中のジョブを待ってからデータを書き出すために使う。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-scheduler-when-idle-001 | スケジューラの whenIdle | 進行中の tick がなければ、すぐ true を返す |
+| U-scheduler-when-idle-002 | スケジューラの whenIdle | 進行中の tick が上限内に完了したら、完了を待って true を返す |
+| U-scheduler-when-idle-003 | スケジューラの whenIdle | 進行中の tick が上限を超えても完了しなければ、false を返す |
+| U-scheduler-when-idle-004 | スケジューラの whenIdle | 待っても、stop と tick の動作は変わらない（停止後も tick を呼べる） |
+
+## `tests/unit/backend/application/notification-delivery-bounds.test.ts`
+
+### 概要
+
+Web Push の配信ジョブ（JB-04）の上限の単体テスト。1 回の実行で配信を試みる通知の件数の上限・ジョブの期限・購読ごとの配信の並列数の上限を確かめる。上限・期限で残した通知は、欠落せず、次の実行で、古い順に配信される。
+
+### 詳細を持たないテスト
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-notification-delivery-bounds-001 | 配信ジョブの上限（JB-04） | 配信を試みる通知の件数の上限を超えた分は、次の実行に回し、何回かの実行で、すべて 1 回ずつ配信する（欠落・重複なし） |
+| U-notification-delivery-bounds-002 | 配信ジョブの上限（JB-04） | ジョブの期限に達していたら、配信せずに終わる（通知は残り、期限のない次の実行で配信する） |
+| U-notification-delivery-bounds-003 | 配信ジョブの上限（JB-04） | 期限に余裕があれば、すべて配信する |
+| U-notification-delivery-bounds-004 | 配信ジョブの上限（JB-04） | 再送を待っている通知（次の試行の前）は、件数の上限に数えない。新しい通知の配信が、止まらない |
+| U-notification-delivery-bounds-005 | 配信ジョブの上限（JB-04） | 1 つの通知の購読ごとの配信は、並列（上限つき）。すべての購読に、1 回ずつ配信する |
 
 ## `tests/unit/backend/application/push-payload.test.ts`
 
@@ -280,6 +664,23 @@ Web Push の購読のユースケース（UC-23。SC-15）の単体テスト。 
 | U-push-subscription-service-011 | テスト通知（sendTest。SC-15-2） | 配信サービスが購読を無効（解除・期限切れ）と返したら、購読を無効にし、CONFLICT（もう一度有効にするよう促す） |
 | U-push-subscription-service-012 | テスト通知（sendTest。SC-15-2） | 配信に失敗したら SERVICE_UNAVAILABLE（内部の情報を含まない）。失敗でも、1 分の制限に数える（配信サービスへ連打しない） |
 | U-push-subscription-service-013 | テスト通知（sendTest。SC-15-2） | 応答がなければ（タイムアウト）、SERVICE_UNAVAILABLE |
+
+## `tests/unit/backend/application/reevaluate-affected-on-write.test.ts`
+
+### 概要
+
+手動入力の保存の後の評価の更新（`reevaluateAffectedOnWrite`。ADR-0014）の単体テスト。`sync` は影響した設備を評価して `DONE`、`deferred` は「現在」だけを評価して `CURRENT`。失敗しても例外にせず、ログに残す（`sync` は `DONE`、`deferred` は `DEFERRED`）。対象のコード: `src/backend/application/evaluation/reevaluate-safely.ts`。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-reevaluate-affected-on-write-001 | reevaluateAffectedOnWrite | sync: 影響した設備を評価し、DONE を返す |
+| U-reevaluate-affected-on-write-002 | reevaluateAffectedOnWrite | sync: 評価に失敗しても、ログに残して DONE を返す |
+| U-reevaluate-affected-on-write-003 | reevaluateAffectedOnWrite | deferred: 「現在」だけを評価し、CURRENT を返す |
+| U-reevaluate-affected-on-write-004 | reevaluateAffectedOnWrite | deferred: 「現在」の評価に失敗したら、ログに残して DEFERRED を返す |
 
 ## `tests/unit/backend/application/routing-file-source.test.ts`
 
@@ -333,6 +734,30 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-routing-file-source-038 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | ファイルパスのない設備・ロボットでもセンサーでもない設備は、接続せずに、NO_FILE_PATH |
 | U-routing-file-source-039 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 設備がない・削除済みの設備は、「設備がありません」で利用できない（理由つきの失敗ではない） |
 | U-routing-file-source-040 | 設備ごとの接続（ADR-0026） > 設備の接続テスト（testEquipment） | 認証に失敗し、取り直しても値が同じなら、AUTH_FAILED（センサーも、その設備の接続・認証情報を使う） |
+| U-routing-file-source-041 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得に渡した中止の信号を、設備への要求に引き継ぐ |
+| U-routing-file-source-042 | 中止の信号と、認証情報の取得の時間制限 | 一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する |
+| U-routing-file-source-043 | 中止の信号と、認証情報の取得の時間制限 | 認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない |
+| U-routing-file-source-044 | 中止の信号と、認証情報の取得の時間制限 | 呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する |
+| U-routing-file-source-045 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 同じ範囲の、一覧と取得（ファイルごと）は、設定・設備・接続を 1 回ずつだけ読む |
+| U-routing-file-source-046 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲を指定しなければ、これまでどおり、呼び出しごとに読む |
+| U-routing-file-source-047 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 範囲をまたいでは保たない（次の実行は、読み直す。設定の変更が、次の実行で反映される） |
+| U-routing-file-source-048 | 1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減） | 読み取りに失敗した結果は保たない（同じ範囲の次の呼び出しは、読み直す） |
+
+## `tests/unit/backend/application/scope-member-order.test.ts`
+
+### 概要
+
+ハウスの配下の設備の並び（`memberEquipmentOf`）の単体テスト。並びは、作成日時順（同じなら ID の昇順）。ハウスの結果・推移で、同じ悪さの設備のうち先頭を採る規則の土台。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-scope-member-order-001 | memberEquipmentOf | 一覧の順や ID の昇順ではなく、作成日時の早い順に並べる |
+| U-scope-member-order-002 | memberEquipmentOf | 作成日時が同じときは、ID の昇順 |
+| U-scope-member-order-003 | memberEquipmentOf | 渡した一覧の順は、変えない |
 
 ## `tests/unit/backend/application/secret-reference.test.ts`
 
@@ -389,6 +814,9 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-simulation-scenario-024 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 時間帯が見つからない時刻は、電源なし（待機のコード・収穫なし）として扱う |
 | U-simulation-scenario-025 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 収穫中でも、1 果実あたりの収穫時間の指定がなければ、null |
 | U-simulation-scenario-026 | 安全のための既定（検証を通っていないシナリオを渡された場合） | 点のない項目は 0。最後の点より後の時刻は、最後の値のまま |
+| U-simulation-scenario-027 | 介入記録の定義（interventions） | 内蔵の標準シナリオは、介入記録を持ち、計画外・計画的・通知つき・待ち時間の不明を、すべて含む |
+| U-simulation-scenario-028 | 介入記録の定義（interventions） | 省略した作業人数は 1、通知との紐づけは なし になる。定義を持たないシナリオも通る |
+| U-simulation-scenario-029 | 介入記録の定義（interventions） | 開始が終了以降・作業内容が種別に合わない・待ち時間が経過時間を超える・人数が範囲外・余分な項目は、エラー |
 
 ## `tests/unit/backend/application/simulation-simulator.test.ts`
 
@@ -421,6 +849,33 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-simulation-simulator-017 | ファイルの生成（buildRobotFile・buildSensorFile） | ロボット: スナップショット 1 つ（設備の識別子・記録の配列なし）。累積は小数の誤差を丸める |
 | U-simulation-simulator-018 | ファイルの生成（buildRobotFile・buildSensorFile） | センサー: 4 項目。ばらつきは、種で決まる（同じ種は、同じ値）。値は、範囲の内側に収める |
 
+## `tests/unit/backend/application/simulation-interventions.test.ts`
+
+### 概要
+
+シミュレーションの介入記録の単体テスト。記録する時刻が来た定義の求め方・定義から介入記録の入力への変換・介入記録のサービスでの記録・実行（runSimulation）での記録を確かめる。合成データだけ。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-simulation-interventions-001 | 記録する時刻が来た定義（dueInterventions） | 終了の時刻（to）が、前の回（含まない）から今の回（含む）の間にある定義だけを返す |
+| U-simulation-interventions-002 | 記録する時刻が来た定義（dueInterventions） | 最初の回（前の回と同じ時刻）や、時刻が戻るときは、何も返さない。介入記録のないシナリオも、何も返さない |
+| U-simulation-interventions-003 | 記録する時刻が来た定義（dueInterventions） | 一日を通すと、すべての定義が 1 回ずつ。二日を通すと、2 回ずつ（日ごと） |
+| U-simulation-interventions-004 | 記録する時刻が来た定義（dueInterventions） | 回を分けて進めても、同じ定義を 2 回返さない（再開しても、二重に記録しない） |
+| U-simulation-interventions-005 | 定義から介入記録の入力への変換（buildInterventionInput） | 終了は記録した時刻・開始は、作業の長さ（to − from）だけ前。種別・作業内容・人数・待ち時間は、定義のとおり |
+| U-simulation-interventions-006 | 定義から介入記録の入力への変換（buildInterventionInput） | 待ち時間が不明（省略）の定義は、待ち時間を入力に含めない（0 とは区別する） |
+| U-simulation-interventions-007 | 定義から介入記録の入力への変換（buildInterventionInput） | 通知つきの定義は、通知があれば紐づける。通知の作成が開始より後なら、開始を通知の作成に合わせる（検知から着手までが、負にならない） |
+| U-simulation-interventions-008 | 定義から介入記録の入力への変換（buildInterventionInput） | 通知がない・通知なしの定義・通知の作成が終了以降のときは、紐づけない。待ち時間は、経過時間を超えない |
+| U-simulation-interventions-009 | 定義から介入記録の入力への変換（buildInterventionInput） | 標準シナリオのすべての定義が、介入記録の検証（validateIntervention）を通る（通知つきも、なしも） |
+| U-simulation-interventions-010 | 記録（createInterventionRecorder） | 通知つきの定義は、その設備の通知に紐づけて、サービスで記録する |
+| U-simulation-interventions-011 | 記録（createInterventionRecorder） | 通知がなければ、紐づけずに記録する。環境センサーの定義は、センサーの設備に記録する |
+| U-simulation-interventions-012 | 記録（createInterventionRecorder） | 設備が登録されていない・サービスが失敗したときは、例外を投げず、記録しなかった結果を返す（理由に値を含めない） |
+| U-simulation-interventions-013 | 実行での記録（runSimulation の recordIntervention） | 一日を通すと、定義の数だけ、終了の時刻が来た回で記録する。記録した時刻（実際の時計）は、時間順に進む |
+| U-simulation-interventions-014 | 実行での記録（runSimulation の recordIntervention） | 記録に失敗した定義は、失敗として数えて、続ける。記録先がなければ、記録しない（0 件） |
+
 ## `tests/unit/backend/application/user-service-password.test.ts`
 
 ### 概要
@@ -436,6 +891,22 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-user-service-password-001 | 本人によるパスワード変更: 新しいセッションの発行 | 新しいセッションが、すぐに有効なら、待たずに返す |
 | U-user-service-password-002 | 本人によるパスワード変更: 新しいセッションの発行 | 失効として扱われたら（全セッションの失効と同じ秒の発行）、間を置いて、ログインし直し、有効なセッションを返す |
 | U-user-service-password-003 | 本人によるパスワード変更: 新しいセッションの発行 | 何度やり直しても有効にならなければ、パスワードは変更済みのまま、ログインし直す旨のエラー（UNAUTHENTICATED）にする |
+
+## `tests/unit/backend/application/user-service-revoke-failure.test.ts`
+
+### 概要
+
+パスワード再設定の途中失敗。パスワードの再設定は済み、セッションの失効だけが失敗したとき、利用者には、パスワードが変更済みであることを伝え、変更履歴には、途中の失敗を残す。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-user-service-revoke-failure-001 | パスワード再設定で、セッションの失効だけが失敗したとき | 管理者による再設定: パスワードは変更済みである旨のエラーを返し、変更履歴に、途中の失敗を残す |
+| U-user-service-revoke-failure-002 | パスワード再設定で、セッションの失効だけが失敗したとき | 管理者による再設定: パスワードを変えない更新では、履歴に、途中の失敗を含めない |
+| U-user-service-revoke-failure-003 | パスワード再設定で、セッションの失効だけが失敗したとき | 本人によるパスワード変更: パスワードは変更済みである旨のエラーを返し、変更履歴に、途中の失敗を残す |
 
 ## `tests/unit/backend/application/user-service.test.ts`
 
@@ -454,3 +925,24 @@ HTTP のファイルサーバーのファイルソース（ADR-0022・ADR-0025�
 | U-user-service-007 | 自身のユーザー名の編集（FR-9.7） | ユーザー名だけを変える。ロール・資格情報（パスワード）・セッションには触れない |
 | U-user-service-008 | 自身のユーザー名の編集（FR-9.7） | 操作履歴に、操作者を本人として、変更前・変更後を残す（パスワードのハッシュは、含めない） |
 | U-user-service-009 | 自身のユーザー名の編集（FR-9.7） | 存在しないユーザーは、見つからない（NOT_FOUND） |
+| U-user-service-010 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 2 人の管理者が、同時に、互いを一般ロールへ変更しても、どちらか一方だけが成功する（409） |
+| U-user-service-011 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 2 人の管理者が、同時に、互いを削除しても、どちらか一方だけが成功する（409） |
+| U-user-service-012 | 同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない | 古い版を指定した更新は、409 で拒否し、記録を変えない |
+
+## `tests/unit/backend/application/with-timeout.test.ts`
+
+### 概要
+
+withTimeout の単体テスト。時間切れで、処理に渡した中止の信号を中止する（通信を破棄させるため）。
+
+### 詳細を持たないテスト
+
+テスト名（コードのとおり）が検証内容を表す。前提・操作・期待結果は、テストのコードを参照する。
+
+| ID | グループ | テスト名 |
+| --- | --- | --- |
+| U-with-timeout-001 | withTimeout | 時間内に完了したら、値を返し、信号は中止しない |
+| U-with-timeout-002 | withTimeout | 時間切れで、OperationTimeoutError で失敗し、処理に渡した信号を中止する |
+| U-with-timeout-003 | withTimeout | 信号を受け取らない処理も、これまでどおり、使える |
+| U-with-timeout-004 | withTimeout | 時間制限なし（0 以下）は、時間切れにならず、信号も中止されない |
+| U-with-timeout-005 | withTimeout | 中止された処理が、あとから失敗しても、未処理の拒否にならない |

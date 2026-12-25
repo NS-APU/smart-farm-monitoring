@@ -285,7 +285,8 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
       files: '1',
       records: '3',
       rejected: '3',
-      error: '—',
+      error:
+        '取り込めなかった記録: 値が不正 2件、値がない 1件。設定した項目がファイルに見つかりません: harvestSecondsPerFruit',
     },
     {
       name: '失敗（形式違い: 壊れた JSON）',
@@ -315,7 +316,7 @@ test.describe('取り込みの結果の同値分割（成功・一部成功・�
       files: '1',
       records: '2',
       rejected: '2',
-      error: '—',
+      error: '取り込めなかった記録: 値が不正 2件',
     },
   ];
 
@@ -480,6 +481,20 @@ test.describe('ログの絞り込み（設備・結果・期間）と、ペー�
     await equipment.selectOption('');
     await logs.getByLabel('期間（開始日）').fill('2026-10-09');
     await logs.getByLabel('期間（終了日）').fill('2026-10-09');
+    await expect(logRows(page)).toHaveCount(4);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない（空の表示ではない）
+    await logs.getByLabel('期間（開始日）').fill('2026-10-10');
+    await expect(page.getByTestId('period-order-notice')).toHaveText(
+      '開始日は、終了日以前にしてください。',
+    );
+    await expect(logRows(page)).toHaveCount(0);
+    await expect(page.getByTestId('ingestion-logs-empty')).toHaveCount(0);
+    // 開始日を直すと、案内は消え、一覧が戻る
+    await logs.getByLabel('期間（開始日）').fill('2026-10-09');
+    await expect(page.getByTestId('period-order-notice')).toHaveCount(0);
+    await expect(logRows(page)).toHaveCount(4);
+    // ログのない期間（開始日 ≦ 終了日）は、空の表示
+    await logs.getByLabel('期間（終了日）').fill('2026-10-10');
     await expect(logRows(page)).toHaveCount(4);
     await logs.getByLabel('期間（開始日）').fill('2026-10-10');
     await expect(page.getByTestId('ingestion-logs-empty')).toBeVisible();
@@ -687,7 +702,7 @@ test.describe('基本フロー 3: 連携の結果（送信済み・失敗・保�
     await shot(page, testInfo, 'uc16-federation-failed');
   });
 
-  test('保留が続いた後、復旧すると、保留していた項目をすべて送り、「送信済み」を記録する（保留の件数は 0 になる）', async ({
+  test('保留が続いた後、復旧すると、「送信済み」を記録し、保留の件数は 0 になる', async ({
     page,
     request,
   }) => {
@@ -948,7 +963,7 @@ test.describe('設備ごとの接続と状況の表（SC-11。ADR-0026）', () =
     await shot(page, testInfo, 'uc16-equipment-table');
   });
 
-  test('設備のファイルのパス・接続先・認証情報の状態は、API と設備の「接続設定」のダイアログで確かめる（認証情報の値は示さない）。接続のない設備は、接続が未設定である旨を示す', async ({
+  test('設備のファイルのパス・接続先・認証情報の状態は、API と設備の「接続設定」のダイアログで確かめる（認証情報は、未設定の状態を確かめる）。接続のない設備は、接続が未設定である旨を示す', async ({
     page,
     request,
   }) => {

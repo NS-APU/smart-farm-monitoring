@@ -510,6 +510,38 @@ describe('接続の入力（初期値・案内・警告）', () => {
     expect(warning.textContent).toContain('暗号化されません');
     expect(warning.textContent).toContain('HTTPS');
   });
+
+  it('プロトコルが HTTP で、認証方式が「なし」以外のときだけ、認証情報が暗号化されずに送られる旨を警告する。保存は妨げない', async () => {
+    renderApp('/settings/equipment', routes());
+    const { form, section } = await openConnection();
+    const testId = 'equipment-connection-plaintext-auth-warning';
+
+    // HTTPS + 認証あり（既定の接続）: 出さない
+    expect(within(section).queryByTestId(testId)).toBeNull();
+
+    // HTTP + 認証あり
+    choose(section, 'プロトコル', 'HTTP');
+    const warning = within(section).getByTestId(testId);
+    expect(warning.getAttribute('role')).toBe('alert');
+    expect(warning.textContent).toContain('認証情報');
+    expect(warning.textContent).toContain('暗号化されずに');
+    expect(warning.textContent).toContain('HTTPS');
+    expect(within(form).getByRole('button', { name: '保存' }).hasAttribute('disabled')).toBe(false);
+
+    // HTTP + 認証なし: 出さない
+    choose(section, '認証方式', 'NONE');
+    expect(within(section).queryByTestId(testId)).toBeNull();
+
+    // HTTP + Basic / Bearer: 出す
+    choose(section, '認証方式', 'BASIC');
+    expect(within(section).queryByTestId(testId)).not.toBeNull();
+    choose(section, '認証方式', 'BEARER');
+    expect(within(section).queryByTestId(testId)).not.toBeNull();
+
+    // HTTPS に戻す: 出さない
+    choose(section, 'プロトコル', 'HTTPS');
+    expect(within(section).queryByTestId(testId)).toBeNull();
+  });
 });
 
 describe('保存（取り込みの設定 → 接続の順）', () => {
@@ -1517,6 +1549,42 @@ describe('認証情報の登録（D-47。書き込み専用。設備ごと）', 
       expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
     });
     expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/settings')).toHaveLength(0);
+  });
+
+  it('認証情報を保存している間に、もう一度 Enter を押しても、保存は二重に送らない。保存中の表示は、1 件目が終わるまで戻らない', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const { calls } = renderApp(
+      '/settings/equipment',
+      routes({
+        'PUT /ingestion/equipment/ROBOT-01/credentials': () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      }),
+    );
+    const { section } = await openConnection();
+    const user = within(section).getByLabelText('ユーザー名', { exact: false });
+    const password = within(section).getByLabelText('パスワード', { exact: false });
+    fireEvent.change(user, { target: { value: 'dummy-user' } });
+    fireEvent.change(password, { target: { value: DUMMY_PASSWORD } });
+
+    fireEvent.keyDown(password, { key: 'Enter' });
+    await waitFor(() => {
+      expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
+    });
+    fireEvent.keyDown(password, { key: 'Enter' });
+    fireEvent.keyDown(user, { key: 'Enter' });
+
+    expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
+    expect(
+      within(section).getByRole<HTMLButtonElement>('button', { name: '認証情報を保存' }).disabled,
+    ).toBe(true);
+
+    finish(jsonResponse({ state: 'CONFIGURED', updatedAt: UPDATED_AT }));
+    expect((await within(section).findByTestId('equipment-connection-result')).textContent).toBe(
+      '認証情報を保存しました。',
+    );
+    expect(callsOf(calls, 'PUT', '/ingestion/equipment/ROBOT-01/credentials')).toHaveLength(1);
   });
 
   it.each([

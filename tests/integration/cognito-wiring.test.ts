@@ -3,6 +3,7 @@
  * （ADR-0008）。DynamoDB は DynamoDB Local、Cognito は偽の Cognito（実際の AWS には、接続しない）。
  */
 
+import { createHash } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { toUserId } from '@smart-farm/shared/schemas/common';
 import { createLoginThrottle } from '../../src/backend/infrastructure/dynamodb/login-throttle.ts';
@@ -11,6 +12,7 @@ import {
   LOGIN_FAILURE_LIMIT,
   LOGIN_FAILURE_WINDOW_MINUTES,
 } from '../../src/backend/infrastructure/common/auth-policy.ts';
+import { getItem } from '../../src/backend/infrastructure/dynamodb/operations.ts';
 import { createApp } from '../../src/backend/presentation/create-app.ts';
 import { parseConfig } from '../../src/backend/runtime/config.ts';
 import { createContainer } from '../../src/backend/runtime/container.ts';
@@ -25,6 +27,9 @@ import {
 afterAll(dropDynamoTestTables);
 
 const NOW = new Date('2026-10-09T03:00:00.000Z');
+/** 接続元のハッシュの鍵（ダミー）。 */
+const HASH_KEY = 'dummy-hash-key-for-tests-0123456789';
+const OTHER_HASH_KEY = 'dummy-other-hash-key-for-tests-0123';
 const MS_PER_MINUTE = 60_000;
 
 describe('ログインの試行回数の制限（DynamoDB）', () => {
@@ -35,7 +40,12 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     clock.freeze(NOW);
     return {
       clock,
-      throttle: createLoginThrottle({ client: database.client, tables: database.tables }, clock),
+      database,
+      throttle: createLoginThrottle(
+        { client: database.client, tables: database.tables },
+        clock,
+        HASH_KEY,
+      ),
     };
   }
 
@@ -59,6 +69,7 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     const throttle = createLoginThrottle(
       { client: database.client, tables: database.tables },
       clock,
+      HASH_KEY,
       { limit: 2, windowMinutes: 3 },
     );
 
@@ -86,19 +97,60 @@ describe('ログインの試行回数の制限（DynamoDB）', () => {
     expect(await throttle.isLocked('203.0.113.10')).toBe(false);
   });
 
-  it('リセットすると、失敗の回数が 0 に戻る。記録のない接続元の、リセットは、エラーにしない', async () => {
+  it('同じ接続元から、並列に失敗を記録しても、すべて数える（上限の 1 回前まで並列で記録しても、制限にかからず、あと 1 回で制限する）', async () => {
     const { throttle } = await throttleWithClock();
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT - 1 }, () => throttle.recordFailure('203.0.113.10')),
+    );
+    expect(await throttle.isLocked('203.0.113.10')).toBe(false);
+    await throttle.recordFailure('203.0.113.10');
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
+  it('接続元は、鍵つきのハッシュ（HMAC）でキーにする。鍵なしの SHA-256 のキーでは、記録を引けない。同じ鍵なら、同じ記録を共有し、別の鍵なら、共有しない', async () => {
+    const { database, throttle } = await throttleWithClock();
+    const db = { client: database.client, tables: database.tables };
+    const sameKey = createLoginThrottle(db, createControllableClock(NOW), HASH_KEY);
+    const otherKey = createLoginThrottle(db, createControllableClock(NOW), OTHER_HASH_KEY);
+
     for (let count = 0; count < LOGIN_FAILURE_LIMIT; count += 1) {
       await throttle.recordFailure('203.0.113.10');
     }
 
-    await throttle.reset('203.0.113.10');
-    await throttle.reset('203.0.113.99');
-
-    expect(await throttle.isLocked('203.0.113.10')).toBe(false);
+    expect(await sameKey.isLocked('203.0.113.10')).toBe(true);
+    expect(await otherKey.isLocked('203.0.113.10')).toBe(false);
+    const unkeyed = await getItem(db, db.tables.main, {
+      pk: 'LOGINFAIL',
+      sk: createHash('sha256').update('203.0.113.10').digest('hex'),
+    });
+    expect(unkeyed).toBeUndefined();
   });
 
-  it('制限を超えたあとに、失敗を記録し続けても、記録は、制限の回数までしか持たない（回数が、増え続けない）', async () => {
+  it('並列に失敗を記録しても、数え漏れず、記録のあとは制限する', async () => {
+    const { throttle } = await throttleWithClock();
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT * 2 }, () => throttle.recordFailure('203.0.113.10')),
+    );
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
+  it('制限の時間が過ぎた直後に、並列に失敗を記録しても、新しい時間の分を、すべて数える', async () => {
+    const { throttle, clock } = await throttleWithClock();
+    await throttle.recordFailure('203.0.113.10');
+    clock.advance(LOGIN_FAILURE_WINDOW_MINUTES * MS_PER_MINUTE + 1);
+
+    await Promise.all(
+      Array.from({ length: LOGIN_FAILURE_LIMIT }, () => throttle.recordFailure('203.0.113.10')),
+    );
+
+    expect(await throttle.isLocked('203.0.113.10')).toBe(true);
+  });
+
+  it('制限を超えたあとも、失敗を記録し続けても、窓は延びず、時間が過ぎれば解ける', async () => {
     const { throttle, clock } = await throttleWithClock();
     for (let count = 0; count < LOGIN_FAILURE_LIMIT + 5; count += 1) {
       await throttle.recordFailure('203.0.113.10');
@@ -199,10 +251,43 @@ describe('Cognito の認証の組み立てと、最初のユーザーを作る�
         undefined,
       ]);
       expect(container.dev).toBeUndefined();
-      await container.authService.logout(login.accessToken);
+      await container.authService.logout(login.accessToken, toUserId('first-user'));
       expect(await container.authService.authenticate(login.accessToken)).toBeNull();
     } finally {
       container.close();
+    }
+  });
+
+  it('接続元の制限の記録は、オリジンの秘密から導いた鍵で、ハッシュにする（同じ秘密の実行環境は、制限を共有し、別の秘密では、共有しない）', async () => {
+    const secretA = 'dummyOriginSecretAAAAAAAAAAAAAAAAAAAAAAAA';
+    const secretB = 'dummyOriginSecretBBBBBBBBBBBBBBBBBBBBBBBB';
+    const { env, ready } = environment();
+    await ready;
+    const fake = fakeCognito();
+    await runInitialUserCli({ ...env, ...initialUserEnv() }, output(), { cognitoClient: fake });
+    const containers = [secretA, secretA, secretB].map((secret) =>
+      createContainer(parseConfig({ ...env, ORIGIN_VERIFY_SECRET: secret }), {
+        cognitoClient: fake,
+      }),
+    );
+    const [first, sameSecret, otherSecret] = containers;
+    try {
+      for (let count = 0; count < LOGIN_FAILURE_LIMIT; count += 1) {
+        await first?.authService
+          .login('first-user', 'Wrong-Passw0rd-1', 'client-secret-test')
+          .catch(() => undefined);
+      }
+
+      await expect(
+        sameSecret?.authService.login('first-user', PASSWORD, 'client-secret-test'),
+      ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+      await expect(
+        otherSecret?.authService.login('first-user', PASSWORD, 'client-secret-test'),
+      ).resolves.toBeDefined();
+    } finally {
+      for (const container of containers) {
+        container.close();
+      }
     }
   });
 

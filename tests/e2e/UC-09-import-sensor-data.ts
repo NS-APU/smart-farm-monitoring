@@ -31,7 +31,7 @@ import {
   unreadBadge,
 } from './support/app.ts';
 import { placeFile, placeFixture, setFileServerMode } from './support/http-files.ts';
-import { logRows, runNow } from './support/ingestion.ts';
+import { logRows, runIngestionJob, runNow } from './support/ingestion.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
 import {
   openIngestion,
@@ -92,11 +92,11 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
 
     await openObservations(page);
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row).toContainText('環境センサー1');
-      await expect(row).toContainText('自動取り込み');
-      await expect(row).toContainText('環境情報');
-      await expect(row.locator('.quality')).toHaveText('有効');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow).toContainText('環境センサー1');
+      await expect(observationRow).toContainText('自動取り込み');
+      await expect(observationRow).toContainText('環境情報');
+      await expect(observationRow.locator('.quality')).toHaveText('有効');
     }
     await expect(observationRows(page).filter({ hasText: '温度' }).first()).toContainText('22℃');
     await shot(page, testInfo, 'uc09-observations');
@@ -146,7 +146,8 @@ test.describe('基本フロー: 新しいセンサーデータを検知し、検
     const notification = page
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
     await expect(notification).toContainText('異常');
     await expect(notification).toContainText('温度 40.0℃（異常）');
   });
@@ -454,12 +455,12 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await openObservations(page);
 
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row.locator('.quality')).toHaveText('不正');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow.locator('.quality')).toHaveText('不正');
     }
   });
 
-  test('旧構造（センサーID sensorId + 記録の配列 records）のファイルは、読まない（形式違いとして失敗にし、保存しない）。設備は、ファイルのパスで決める', async ({
+  test('旧構造（センサーID sensorId + 記録の配列 records）のファイルは、読まない（形式違いとして失敗にし、保存しない）', async ({
     page,
     request,
   }) => {
@@ -540,8 +541,8 @@ test.describe('代替フロー: 形式・項目が仕様と異なる場合は、
     await openAs(page, `/observations${itemListQuery()}`);
 
     await expect(observationRows(page)).toHaveCount(4);
-    for (const row of await observationRows(page).all()) {
-      await expect(row.locator('.quality')).toHaveText('遅延');
+    for (const observationRow of await observationRows(page).all()) {
+      await expect(observationRow.locator('.quality')).toHaveText('遅延');
     }
     await page.goto('/');
     await expect(
@@ -600,9 +601,8 @@ test.describe('代替フロー: 接続できない場合は、再試行し、失
     await placeFile(request, 'environment-sensor', 'a.json', sensorJson(row(22)));
     await setFileServerMode(request, 'DOWN');
 
-    // 再試行（最大3回）しても失敗 → 結果として FAILURE を返す
-    const response = await api(request, 'POST', '/ingestion/environment-sensor/run');
-    expect(await response.json()).toMatchObject({
+    // 定期の取り込み（ジョブ）は、再試行（最大3回）しても失敗 → 結果として FAILURE になる
+    expect(await runIngestionJob(request, 'environment-sensor')).toMatchObject({
       result: 'FAILURE',
       filesProcessed: 0,
       recordCount: 0,

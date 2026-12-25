@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { MESSAGES } from '../i18n/messages.ts';
+import { cycleFocusOnTab } from '../lib/focus-trap.ts';
 import { HelpHint, type HelpHintProps } from './help-hint.tsx';
 import { Icon } from './icon.tsx';
 
@@ -12,6 +13,8 @@ export interface FieldControlProps {
   readonly id: string;
   readonly 'aria-invalid': boolean;
   readonly 'aria-describedby': string | undefined;
+  /** 必須の項目のときだけ true（見た目の * は aria-hidden のため、支援技術には、この属性で伝える）。 */
+  readonly 'aria-required'?: true | undefined;
 }
 
 export interface FieldProps {
@@ -58,6 +61,7 @@ export function Field(props: FieldProps): ReactNode {
         id,
         'aria-invalid': props.error !== undefined,
         'aria-describedby': hasMessage ? messageId : undefined,
+        'aria-required': props.required === true ? true : undefined,
       })}
       {props.error === undefined ? null : (
         <p id={messageId} className="field-error">
@@ -95,14 +99,14 @@ export interface ConfirmDialogProps {
    */
   readonly typedConfirmation?: { readonly label: string; readonly expected: string };
   readonly confirmLabel: string;
+  /** 取り消しのボタンの文言（既定は「キャンセル」）。 */
+  readonly cancelLabel?: string;
+  /** 確認のボタンの見た目。既定は `danger`（削除など、取り消しにくい操作）。`default` は、通常のボタン（保存の確認など）。 */
+  readonly confirmTone?: 'danger' | 'default';
   readonly busy?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
-
-/** ダイアログの中で、Tab で移動できる要素。 */
-const FOCUSABLE_SELECTOR =
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
 
 /**
  * 取り消しにくい操作（削除など）の確認。キャンセルが先に選ばれる。
@@ -144,24 +148,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
       props.onCancel();
       return;
     }
-    if (event.key !== 'Tab') {
-      return;
-    }
-    const focusable = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [],
-    );
-    const first = focusable[0];
-    const last = focusable.at(-1);
-    if (first === undefined || last === undefined) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    cycleFocusOnTab(event, dialogRef.current);
   }
 
   return (
@@ -226,11 +213,11 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
               autoFocus
               onClick={props.onCancel}
             >
-              {MESSAGES.form.cancel}
+              {props.cancelLabel ?? MESSAGES.form.cancel}
             </button>
             <button
               type="button"
-              className="button-danger"
+              className={props.confirmTone === 'default' ? undefined : 'button-danger'}
               disabled={props.busy === true || !confirmable}
               onClick={props.onConfirm}
             >

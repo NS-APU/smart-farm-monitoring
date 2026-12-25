@@ -27,7 +27,7 @@ import {
   findViewpointMeta,
   viewpointsForEquipmentType,
 } from '@smart-farm/shared/constants/viewpoints';
-import { AppError, isAppError } from '@smart-farm/shared/errors';
+import { AppError } from '@smart-farm/shared/errors';
 import {
   AuthenticatedUserSchema,
   ChangePasswordRequestSchema,
@@ -188,6 +188,16 @@ describe('メトリクスの表示', () => {
     expect(formatMetricValue('mttrHours', undefined)).toBe(MISSING_VALUE_TEXT);
   });
 
+  it('非有限値（NaN・Infinity）は欠損と同じ「—」で表示する', () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(formatMetricValue('marketableFruitRatePercent', value)).toBe(MISSING_VALUE_TEXT);
+      expect(formatMetricValueParts('marketableFruitRatePercent', value)).toEqual({
+        number: MISSING_VALUE_TEXT,
+        unit: '',
+      });
+    }
+  });
+
   it('数値と単位に分けて整形できる（画面が、数値を大きく、単位を小さく示すため）。つなぐと、整形した文字列と同じ。欠損は、単位なしの「—」', () => {
     expect(formatMetricValueParts('marketableFruitRatePercent', 90)).toEqual({
       number: '90.0',
@@ -232,7 +242,7 @@ describe('判断基準の検証', () => {
   const valid = {
     criteria: [
       {
-        indicator: 'a',
+        indicator: 'mttrHours',
         kind: 'UPPER',
         thresholds: { cautionFrom: 5, errorFrom: 10 },
         label: '条件',
@@ -280,7 +290,7 @@ describe('判断基準の検証', () => {
     ],
   ])('%s は保存できない', (_name, override) => {
     const errors = validateCriteriaInput({
-      criteria: [{ indicator: 'a', label: '条件', ...override }],
+      criteria: [{ indicator: 'mttrHours', label: '条件', ...override }],
     });
 
     expect(errors).toHaveLength(1);
@@ -309,7 +319,7 @@ describe('判断基準の検証', () => {
     const errors = validateCriteriaInput({
       criteria: [
         {
-          indicator: 'a',
+          indicator: 'mttrHours',
           kind: 'UPPER',
           thresholds: { cautionFrom: 'x', errorFrom: 10 },
           label: '条件',
@@ -326,7 +336,12 @@ describe('判断基準の検証', () => {
   it('条件名が空欄または200文字超なら保存できない', () => {
     const withLabel = (label: string) => ({
       criteria: [
-        { indicator: 'a', kind: 'UPPER', thresholds: { cautionFrom: 1, errorFrom: 2 }, label },
+        {
+          indicator: 'mttrHours',
+          kind: 'UPPER',
+          thresholds: { cautionFrom: 1, errorFrom: 2 },
+          label,
+        },
       ],
     });
 
@@ -450,8 +465,6 @@ describe('エラー型とページ分割', () => {
     });
 
     expect(error).toBeInstanceOf(Error);
-    expect(isAppError(error)).toBe(true);
-    expect(isAppError(new Error('x'))).toBe(false);
     expect(error.code).toBe('VALIDATION_ERROR');
     expect(error.fields).toEqual([{ name: 'a', message: 'b' }]);
     expect(error.cause).toBe(cause);

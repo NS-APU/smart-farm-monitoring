@@ -591,18 +591,18 @@ test.describe('テスト通知（SC-15-2）: 自分のこの端末へだけ、1 
 });
 
 /**
- * SC-15 の枠（パネル）の中の、上から下への並び・左右の収まり・隙間を、機械的に確認する（画像の目視の補助）。
- * - 要素が、パネルの左右からはみ出さず、表示領域にも収まる
- * - 隣り合う要素が、重ならず、くっつかない（8px 以上）。離れすぎない（48px 以下）
- * - ボタンが、表示領域の中にあり、文字がボタンからあふれない
- */
-/**
  * ボタンの下端が、画面の高さを超えてよい量（px）。小さな画面では、ヘッダーの案内リンクの折り返しが、フォントで変わり、
  * ボタンの位置が下がる（Linux の Noto Sans CJK JP では、案内リンクが 3 行になり、約 11px 下がる。CI で確認）。
  * ボタンが、スクロールしなくても、ほぼ見える範囲にあることを確認する。
  */
 const BUTTON_BOTTOM_TOLERANCE_PX = 24;
 
+/**
+ * SC-15 の枠（パネル）の中の、上から下への並び・左右の収まり・隙間を、機械的に確認する（画像の目視の補助）。
+ * - 要素が、パネルの左右からはみ出さず、表示領域にも収まる
+ * - 隣り合う要素が、重ならず、くっつかない（8px 以上）。離れすぎない（48px 以下）
+ * - ボタンが、表示領域の中にあり、文字がボタンからあふれない
+ */
 async function expectPushPanelIntact(page: Page, label: string): Promise<void> {
   const viewportWidth = page.viewportSize()?.width ?? 0;
   const viewportHeight = page.viewportSize()?.height ?? 0;
@@ -756,7 +756,7 @@ test.describe('宛先が上限（2000文字）の購読への配信', () => {
  * 動作（通知を閉じる・/notifications を開く）が正しいことを確認する。
  *
  * 確認できないこと（E2E の限界）: Push サービスからの実際の配信、OS・ブラウザの通知の表示。テストのブラウザ（ヘッドレスの
- * Chromium）は、サービスワーカーからの通知の表示を許可しないため、showNotification・openWindow は、記録する関数に差し替えて確認する。
+ * Chromium）は、サービスワーカーからの通知の表示を許可しないため、showNotification・openWindow は、記録する関数に差し替えて確認する（既存のウィンドウを使う動きは、単体テストで確認する）。
  */
 interface NotificationOptionsRecorded {
   body?: string;
@@ -775,7 +775,10 @@ interface WorkerScope {
   registration: {
     showNotification(title: string, options: NotificationOptionsRecorded): Promise<void>;
   };
-  clients: { openWindow(url: string): Promise<unknown> };
+  clients: {
+    openWindow(url: string): Promise<unknown>;
+    matchAll(options: object): Promise<unknown[]>;
+  };
   dispatchEvent(event: Event): boolean;
 }
 
@@ -796,6 +799,8 @@ async function dispatchToWorker(
       calls.shown.push({ title, options });
       return Promise.resolve();
     };
+    // 開いているウィンドウは、ないものとして扱う（実際のウィンドウを移動させず、「ウィンドウがなければ、新しく開く」動きを確認する）
+    scope.clients.matchAll = () => Promise.resolve([]);
     scope.clients.openWindow = (url) => {
       calls.opened.push(url);
       return Promise.resolve(undefined);

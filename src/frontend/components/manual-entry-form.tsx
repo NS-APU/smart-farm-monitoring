@@ -4,14 +4,7 @@
  * 入力は、API と同じ検証（shared）で、保存の前に確認する（API が正）。保存後は、関連観点のステータスを返す。
  */
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import {
   CATEGORY_LABELS,
   MANUAL_INPUT_CATEGORIES,
@@ -31,10 +24,10 @@ import {
   type ManualEntrySaveResponse,
 } from '@smart-farm/shared/schemas/manual-entry';
 import { ApiError } from '../api/client.ts';
-import { getStatusCodes } from '../api/endpoints.ts';
 import { createManualEntry, updateManualEntry } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
-import { usePolling } from '../hooks/use-polling.ts';
+import { useStatusCodes } from '../hooks/use-status-codes.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { useAppState } from './app-state.tsx';
@@ -45,9 +38,9 @@ import {
   mergeSaveResponses,
   validateBulkEntry,
 } from './bulk-entry.ts';
-import { Field, FormError } from './form-controls.tsx';
+import { ConfirmDialog, Field, FormError } from './form-controls.tsx';
 import { isoToJstDateTimeInput, jstDateTimeToIso } from './jst.ts';
-import { notifyUnreadChanged } from './unread-events.ts';
+import { notifyUnreadChanged } from '../lib/unread-events.ts';
 import { Icon } from './icon.tsx';
 import { EntryValueInput } from './entry-value-input.tsx';
 import { StarRating } from './star-rating.tsx';
@@ -110,10 +103,13 @@ function categoryOf(value: string): Category | undefined {
   return MANUAL_INPUT_CATEGORIES.find((candidate) => candidate === value);
 }
 
+/** 古い計測日時（90 日より前）の確認が要るという、API のエラーか（確認のうえ、確認済みの指定を付けて再送する）。 */
+function isOldObservedAtUnconfirmed(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'OLD_OBSERVED_AT_UNCONFIRMED';
+}
+
 /** 「すべて」の保存で、カテゴリごとの結果（保存済み／失敗と理由）。 */
 type BulkOutcome = { readonly ok: true } | { readonly ok: false; readonly message: string };
-
-const STATUS_CODE_REFRESH_MS = 60_000;
 
 /**
  * 文字列の項目（ステータスコード）の入力欄。登録済み（削除していない）のコードから、名称（コード）で選ぶ。
@@ -125,10 +121,11 @@ function StatusCodeField(props: {
   readonly error: string | undefined;
   readonly onChange: (value: string) => void;
 }): ReactNode {
-  const { api } = useAuth();
-  const fetchStatusCodes = useCallback(() => getStatusCodes(api), [api]);
-  const statusCodes = usePolling(fetchStatusCodes, STATUS_CODE_REFRESH_MS);
-  const registered = (statusCodes.data?.items ?? []).filter((definition) => !definition.isDeleted);
+  const { data } = useStatusCodes();
+  const registered = useMemo(
+    () => (data?.items ?? []).filter((definition) => !definition.isDeleted),
+    [data],
+  );
   const missing =
     props.value !== '' && !registered.some((definition) => definition.code === props.value);
   return (
@@ -190,7 +187,6 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     ),
   );
   const [note, setNote] = useState(entry?.note ?? '');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   // 「すべて」の保存の途中経過: カテゴリごとの結果、保存済みのカテゴリ（入力欄から外す）、その応答、失敗の項目のエラー・メッセージ
   const [bulkOutcomes, setBulkOutcomes] = useState<
     Readonly<Partial<Record<Category, BulkOutcome>>>
@@ -199,6 +195,8 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
   const [savedResponses, setSavedResponses] = useState<readonly ManualEntrySaveResponse[]>([]);
   const [bulkFieldErrors, setBulkFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [bulkMessage, setBulkMessage] = useState<string | undefined>(undefined);
+  // 古い計測日時（90 日より前）の確認のダイアログを、示しているか
+  const [confirmingOld, setConfirmingOld] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // 検証に失敗するたびに増やし、最初のエラーの項目へフォーカスを移す（V-150）
   const [focusRequest, setFocusRequest] = useState(0);
@@ -240,7 +238,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
   const bulkCategories = isAll
     ? (selectableCategories ?? []).filter((value) => !savedCategories.includes(value))
     : [];
-  const errors = { ...clientErrors, ...bulkFieldErrors, ...submit.fieldErrors };
+  const { errors, clientErrors, setClientErrors } = useFormErrors(submit, bulkFieldErrors);
   const equipmentOptions = equipmentList.map((item) => ({
     id: item.equipmentId,
     label: equipmentOptionLabel(item),
@@ -264,7 +262,7 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
   }
 
   /** 「すべて」の保存: 全カテゴリを検証し、入力のあるカテゴリごとに、同じ計測日時で、順に保存する。 */
-  async function handleBulkSubmit(): Promise<void> {
+  async function handleBulkSubmit(confirmOld: boolean): Promise<void> {
     const iso = jstDateTimeToIso(observedAt);
     const { errors: found, drafts } = validateBulkEntry({
       equipmentId,
@@ -297,6 +295,8 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     setBulkFieldErrors({});
     setBulkMessage(undefined);
     // 失敗したカテゴリで止めず、残りも続けて送る
+    // 最初のカテゴリの保存で、古い計測日時の確認を求められたか（計測日時は、全カテゴリで共通のため、残りは送らない）
+    const oldConfirm = { needed: false };
     const run = await submit.run(async () => {
       const results: (
         | { readonly category: Category; readonly response: ManualEntrySaveResponse }
@@ -310,15 +310,23 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
         try {
           results.push({
             category: draft.category,
-            response: await createManualEntry(api, target),
+            response: await createManualEntry(api, target, { confirmOldObservedAt: confirmOld }),
           });
         } catch (caught) {
+          if (results.length === 0 && isOldObservedAtUnconfirmed(caught)) {
+            oldConfirm.needed = true;
+            break;
+          }
           results.push({ category: draft.category, error: caught });
         }
       }
       return results;
     });
     if (!run.ok) {
+      return;
+    }
+    if (oldConfirm.needed) {
+      setConfirmingOld(true);
       return;
     }
     const outcomes: Partial<Record<Category, BulkOutcome>> = { ...bulkOutcomes };
@@ -378,8 +386,16 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
+    await save(false);
+  }
+
+  /**
+   * 検証して、保存する。`confirmOld`: 古い計測日時（90 日より前）の確認済みの指定を付けて送る。
+   * API が確認を求めたら（OLD_OBSERVED_AT_UNCONFIRMED）、確認のダイアログを示す（「保存する」で、確認済みにして、もう一度保存する）。
+   */
+  async function save(confirmOld: boolean): Promise<void> {
     if (isAll && entry === undefined) {
-      await handleBulkSubmit();
+      await handleBulkSubmit(confirmOld);
       return;
     }
     const enteredItems = enteredItemsOf(items, values);
@@ -408,20 +424,33 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
     }
     setClientErrors({});
     const target = parsed.data;
-    const result = await submit.run(() =>
-      entry === undefined
-        ? createManualEntry(api, target)
-        : updateManualEntry(api, entry.entryId, target),
-    );
-    if (result.ok) {
-      // 保存後の評価で、通知が作られることがある（ヘッダーの未読の件数を、すぐに読み直す）
-      notifyUnreadChanged();
-      if (entry === undefined) {
-        writeRemembered({ equipmentId });
-        clear();
+    const options = { confirmOldObservedAt: confirmOld };
+    const result = await submit.run(async () => {
+      try {
+        return await (entry === undefined
+          ? createManualEntry(api, target, options)
+          : updateManualEntry(api, entry.entryId, target, options));
+      } catch (caught) {
+        if (isOldObservedAtUnconfirmed(caught)) {
+          return 'NEEDS_OLD_CONFIRM' as const;
+        }
+        throw caught;
       }
-      props.onSaved(result.value);
+    });
+    if (!result.ok) {
+      return;
     }
+    if (result.value === 'NEEDS_OLD_CONFIRM') {
+      setConfirmingOld(true);
+      return;
+    }
+    // 保存後の評価で、通知が作られることがある（ヘッダーの未読の件数を、すぐに読み直す）
+    notifyUnreadChanged();
+    if (entry === undefined) {
+      writeRemembered({ equipmentId });
+      clear();
+    }
+    props.onSaved(result.value);
   }
 
   /** カテゴリ 1 つ分の入力欄（満足度は、スターで選ぶ。D-18）。 */
@@ -460,7 +489,11 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
                 label={item.unit === '' ? item.label : `${item.label}（${item.unit}）`}
                 name={`items.${item.itemKey}`}
                 error={errors[`items.${item.itemKey}`]}
-                hint={describeRange(item)}
+                hint={
+                  item.entryNote === undefined
+                    ? describeRange(item)
+                    : `${describeRange(item)}。${item.entryNote}`
+                }
                 help={findItemHelp(item.itemKey)}
               >
                 {(control) => (
@@ -700,6 +733,23 @@ export function ManualEntryForm(props: ManualEntryFormProps): ReactNode {
           </button>
         )}
       </div>
+      {confirmingOld ? (
+        <ConfirmDialog
+          title={TEXT.oldObservedAtTitle}
+          message={TEXT.oldObservedAtMessage(observedAt.replace('T', ' '))}
+          confirmLabel={TEXT.oldObservedAtConfirm}
+          cancelLabel={TEXT.oldObservedAtBack}
+          confirmTone="default"
+          busy={submit.busy}
+          onConfirm={() => {
+            setConfirmingOld(false);
+            void save(true);
+          }}
+          onCancel={() => {
+            setConfirmingOld(false);
+          }}
+        />
+      ) : null}
     </form>
   );
 }

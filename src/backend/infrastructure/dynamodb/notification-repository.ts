@@ -25,6 +25,7 @@ import type {
   Page,
   StatusChangeNotificationTime,
 } from '../../application/ports/repositories.ts';
+import { matchesNotification } from '../common/notification-rules.ts';
 import { decodeKeyCursor, encodeKeyCursor } from './key-cursor.ts';
 import { instantKey, timedSortKey, upperBoundOf } from './keys.ts';
 import { counterAdd, counterSet, mainAggregate, readCounters } from './main-table.ts';
@@ -66,26 +67,6 @@ const facilityReadCounter = (facilityId: string, userId: string): string =>
 /** 通知のメモ: `NMEMO#{通知ID}` / `{作成日時}#{メモID}`（入力の古い順に Query）。件数は、カウンター `NMEMO#{通知ID}`。 */
 const memoPartition = (notificationId: string): string => `NMEMO#${notificationId}`;
 const memoCounter = (notificationId: string): string => `NMEMO#${notificationId}`;
-
-function matchesFilter(
-  notification: Notification,
-  isRead: boolean,
-  filter: NotificationListFilter,
-): boolean {
-  if (filter.kind !== undefined && notification.kind !== filter.kind) {
-    return false;
-  }
-  if (
-    filter.facilityIds !== undefined &&
-    (notification.facilityId === undefined || !filter.facilityIds.includes(notification.facilityId))
-  ) {
-    return false;
-  }
-  if (filter.readState === 'READ' && !isRead) {
-    return false;
-  }
-  return !(filter.readState === 'UNREAD' && isRead);
-}
 
 export function createNotificationRepository(db: Database): NotificationRepository {
   const table = db.tables.main;
@@ -190,7 +171,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
       return unread;
     }
     for await (const found of newestFirst(userId, undefined, filter.until)) {
-      if (!found.entry.isRead && matchesFilter(found.entry.notification, false, filter)) {
+      if (!found.entry.isRead && matchesNotification(found.entry.notification, false, filter)) {
         unread.push({
           notificationId: found.entry.notification.notificationId,
           facilityId: found.entry.notification.facilityId,
@@ -233,6 +214,63 @@ export function createNotificationRepository(db: Database): NotificationReposito
       }
       return marked;
     }
+  }
+
+  /**
+   * 新しい通知を追加する（通知・ID のポインタ・カウンター・重複抑制のポインタを、1 回のトランザクションで書く）。
+   * `suppressedSince`（ISO 8601）があるときは、重複抑制のポインタに、「同じキーの最新の通知が、これより新しくない」
+   * 条件を付ける。条件が成立しなければ、トランザクション全体が取り消され、条件の不成立の例外になる。
+   * ポインタの `at`（最新の通知の作成日時）がない旧データは、抑制なしとして扱う。
+   */
+  async function addNew(notification: Notification, suppressedSince: string | undefined) {
+    // 同時の追加がカウンターに競合したときは、読み取りからやり直して、再試行する
+    await retryOnTransactionConflict(async () => {
+      const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
+      const pointer = { nsk: sortKey };
+      // 重複抑制のキーの最新は、新しいほうを残す（再試行のたびに、読み直す）
+      const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
+      const dedupPut: TransactItem = {
+        Put: {
+          TableName: table,
+          Item: {
+            pk: dedupPartition(notification.dedupKey),
+            sk: 'P',
+            ...pointer,
+            at: notification.createdAt,
+          },
+          ...(suppressedSince === undefined
+            ? {}
+            : {
+                ConditionExpression:
+                  'attribute_not_exists(pk) OR attribute_not_exists(#at) OR #at <= :since',
+                ExpressionAttributeNames: { '#at': 'at' },
+                ExpressionAttributeValues: { ':since': suppressedSince },
+              }),
+        },
+      };
+      const operations: TransactItem[] = [
+        notifications.putOperation(
+          NOTIFICATION,
+          sortKey,
+          notification,
+          indexKeys(notification, sortKey),
+        ),
+        {
+          Put: {
+            TableName: table,
+            Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
+          },
+        },
+        counterAdd(db, TOTAL_COUNTER, 1),
+        ...(notification.facilityId === undefined
+          ? []
+          : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
+        ...(suppressedSince !== undefined || latestDedup === undefined || latestDedup <= sortKey
+          ? [dedupPut]
+          : []),
+      ];
+      await transactWrite(db, operations);
+    });
   }
 
   const repository: NotificationRepository = {
@@ -310,39 +348,19 @@ export function createNotificationRepository(db: Database): NotificationReposito
         await repository.update(notification);
         return;
       }
-      const sortKey = timedSortKey(notification.createdAt, notification.notificationId);
-      const pointer = { nsk: sortKey };
-      // 重複抑制のキーの最新は、新しいほうを残す
-      const latestDedup = await pointedSortKey(dedupPartition(notification.dedupKey));
-      const operations: TransactItem[] = [
-        notifications.putOperation(
-          NOTIFICATION,
-          sortKey,
-          notification,
-          indexKeys(notification, sortKey),
-        ),
-        {
-          Put: {
-            TableName: table,
-            Item: { pk: idPartition(notification.notificationId), sk: 'P', ...pointer },
-          },
-        },
-        counterAdd(db, TOTAL_COUNTER, 1),
-        ...(notification.facilityId === undefined
-          ? []
-          : [counterAdd(db, facilityTotalCounter(notification.facilityId), 1)]),
-        ...(latestDedup === undefined || latestDedup <= sortKey
-          ? [
-              {
-                Put: {
-                  TableName: table,
-                  Item: { pk: dedupPartition(notification.dedupKey), sk: 'P', ...pointer },
-                },
-              },
-            ]
-          : []),
-      ];
-      await transactWrite(db, operations);
+      await addNew(notification, undefined);
+    },
+    async addUnlessSuppressed(notification, suppressedSince) {
+      try {
+        await addNew(notification, suppressedSince.toISOString());
+        return true;
+      } catch (error) {
+        // 抑制の期間内に、同じキーの通知がある（重複抑制のポインタの条件が不成立）
+        if (isTransactionConditionFailed(error)) {
+          return false;
+        }
+        throw error;
+      }
     },
     get: (notificationId) => getByPartition(idPartition(notificationId)),
     findLatestByDedupKey: (dedupKey) => getByPartition(dedupPartition(dedupKey)),
@@ -369,7 +387,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
         after === undefined ? undefined : { pk: NOTIFICATION, sk: after },
         filter.until,
       )) {
-        if (matchesFilter(found.entry.notification, found.entry.isRead, filter)) {
+        if (matchesNotification(found.entry.notification, found.entry.isRead, filter)) {
           collected.push(found);
           if (collected.length > page.limit) {
             break;
@@ -481,6 +499,7 @@ export function createNotificationRepository(db: Database): NotificationReposito
           times.push({
             equipmentId: notification.equipmentId,
             viewpointId: notification.viewpointId,
+            horizon: notification.horizon,
             createdAt: notification.createdAt,
           });
         }

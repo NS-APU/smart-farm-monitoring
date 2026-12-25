@@ -376,7 +376,7 @@ test.describe('代替フロー: 農業情報基盤が停止している場合は
       await advanceMinutes(request, 24 * 60);
       await runJob(request, 'JB-03');
     }
-    // 停止中も、取り込み・評価・通知は動く
+    // 停止中も、取り込みは成功する（成功の確認だけで、評価・通知は確かめない）
     await apiOk(request, 'POST', '/ingestion/robot/run');
     expect(await received(request)).toHaveLength(0);
 

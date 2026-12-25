@@ -238,6 +238,16 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
           changedAt: '2026-10-09T01:00:00.000Z',
         });
       }
+      // 評価の種類ごとの変化（「現在」を持つ観点。ADR-0033）
+      for (const horizon of ['SHORT', 'LONG'] as const) {
+        await evaluations.appendStatusChange({
+          equipmentId,
+          viewpointId: 'harvestSpeed',
+          horizon,
+          status: 'CAUTION',
+          changedAt: '2026-10-09T01:00:00.000Z',
+        });
+      }
     }
 
     await evaluations.deleteByEquipment(ROBOT_ID);
@@ -246,6 +256,15 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     for (const viewpointId of ['safety', 'durability'] as const) {
       expect(await evaluations.getLastStatusChange(ROBOT_ID, viewpointId)).toBeUndefined();
       expect(await evaluations.listStatusChanges(ROBOT_ID, viewpointId)).toEqual([]);
+    }
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      expect(
+        await evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed', horizon),
+      ).toBeUndefined();
+      expect(await evaluations.listStatusChanges(ROBOT_ID, 'harvestSpeed', horizon)).toEqual([]);
+      expect(await evaluations.listStatusChanges(SENSOR_ID, 'harvestSpeed', horizon)).toHaveLength(
+        1,
+      );
     }
     expect(await evaluations.listLatest(SENSOR_ID)).toHaveLength(2);
     expect(await evaluations.listStatusChanges(SENSOR_ID, 'safety')).toHaveLength(1);
@@ -348,6 +367,22 @@ describe.each(FACTORIES)('設備のデータの削除用の Repository（$name�
     const due = await federation.listDue(new Date('2026-10-10T00:00:00.000Z'), 10);
     expect(due.map((item) => item.federationItemId)).toEqual(['f-5']);
     expect(await federation.discardUnsentByEquipment('ROBOT-T1')).toBe(0);
+  });
+
+  it('連携: 破棄と、同じ項目の状態の更新が、同時に起きても、状態ごとの件数の合計が、残った項目数と一致する', async () => {
+    const { federation } = create();
+    await federation.enqueue(federationItem('g-1', 'HELD', 'ROBOT-T1'));
+    await federation.enqueue(federationItem('g-2', 'PENDING', 'ROBOT-T1'));
+
+    await Promise.all([
+      federation.discardUnsentByEquipment('ROBOT-T1'),
+      federation.update(federationItem('g-1', 'FAILED', 'ROBOT-T1')),
+      federation.update(federationItem('g-2', 'HELD', 'ROBOT-T1')),
+    ]);
+
+    const counts = await federation.countByStatus();
+    const remaining = await federation.listDue(new Date('2026-10-10T00:00:00.000Z'), 10);
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(remaining.length);
   });
 
   it('設備の削除の要求: 保存・取得・一覧（設備 ID の順）・削除。同じ設備は上書きする', async () => {

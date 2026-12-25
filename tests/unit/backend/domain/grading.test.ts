@@ -57,6 +57,19 @@ describe('下限型の判定', () => {
   });
 });
 
+describe('NaN の判定', () => {
+  it('判断基準の種類によらず UNKNOWN と判定する', () => {
+    expect(judgeByCriterion(upper, Number.NaN)).toBe('UNKNOWN');
+    expect(judgeByCriterion(lower, Number.NaN)).toBe('UNKNOWN');
+    expect(judgeByCriterion(range, Number.NaN)).toBe('UNKNOWN');
+  });
+
+  it('±Infinity は、帯の端として判定する（上限型の +Infinity は異常）', () => {
+    expect(judgeByCriterion(upper, Number.POSITIVE_INFINITY)).toBe('ERROR');
+    expect(judgeByCriterion(lower, Number.NEGATIVE_INFINITY)).toBe('ERROR');
+  });
+});
+
 describe('範囲型の判定', () => {
   it.each([
     [-0.1, 'ERROR'],
@@ -119,5 +132,16 @@ describe('数値の補助関数', () => {
     expect(normalizeMetric(100 - (3 / 30) * 100)).toBe(90);
     expect(roundTo(3.96, 1)).toBe(4);
     expect(roundTo(3.94, 1)).toBe(3.9);
+  });
+
+  // 満足度は、小数第 1 位に丸めてから判定する。ちょうど境界（x.x5）の値と、そのすぐ下の値
+  it.each([
+    { value: 3.95, expected: 4 },
+    { value: 2.95, expected: 3 },
+    { value: 3.949999, expected: 3.9 },
+    // 浮動小数点で 3.9499999999999997 になる平均（4 が 8 件、3.55 が 1 件）
+    { value: (4 * 8 + 3.55) / 9, expected: 4 },
+  ])('満足度の丸め: roundTo($value, 1) は $expected（境界の値）', ({ value, expected }) => {
+    expect(roundTo(value, 1)).toBe(expected);
   });
 });

@@ -5,7 +5,12 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import type { JobResult, JobRunner } from '../../src/backend/application/jobs/job-runner.ts';
+import { JOB_DEADLINE_MARGIN_MS } from '../../src/backend/application/jobs/job-schedule.ts';
+import type {
+  JobResult,
+  JobRunner,
+  JobRunOptions,
+} from '../../src/backend/application/jobs/job-runner.ts';
 import { createContainer } from '../../src/backend/runtime/container.ts';
 import { createJobLambdaHandler } from '../../src/backend/runtime/job-lambda.ts';
 import { createFakeCognito } from '../support/fake-cognito.ts';
@@ -126,6 +131,28 @@ describe('ジョブの Lambda のハンドラ（本番の設定）', () => {
     expect(await handler({ jobId: 'JB-04' })).toMatchObject({ outcome: 'EXECUTED' });
     // 重複した起動は、実行されない（JB-04 が 2 回、JB-03 が 1 回）
     expect(runs).toBe(3);
+  });
+
+  it('Lambda の残り時間から、安全の余裕を引いた期限を作り、ジョブに渡す。実行の文脈がなければ、期限なし', async () => {
+    const { env, fake } = await productionEnvironment();
+    const received: (JobRunOptions | undefined)[] = [];
+    const runner: JobRunner = {
+      run: (_jobId, options) => {
+        received.push(options);
+        return Promise.resolve(DELIVERY);
+      },
+    };
+    const handler = handlerWith(env, fake, runner);
+
+    const before = Date.now();
+    await handler({ jobId: 'JB-04' }, { getRemainingTimeInMillis: () => 300_000 });
+    const after = Date.now();
+    await handler({ jobId: 'JB-04' });
+
+    const atMs = received[0]?.deadline?.atMs ?? Number.NaN;
+    expect(atMs).toBeGreaterThanOrEqual(before + 300_000 - JOB_DEADLINE_MARGIN_MS);
+    expect(atMs).toBeLessThanOrEqual(after + 300_000 - JOB_DEADLINE_MARGIN_MS);
+    expect(received[1]).toBeUndefined();
   });
 
   it('別の実行環境（別の Lambda）が、同じジョブを実行中でも、実行しない（ロックは、DynamoDB で共有する）', async () => {

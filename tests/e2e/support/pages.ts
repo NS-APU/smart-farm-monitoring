@@ -24,7 +24,7 @@ export function dashboardCard(page: Page, viewpointId: string): Locator {
 
 /** ダッシュボードの「期間の評価」のカード（長期の評価。状態・指標・診断・推奨アクション・評価の時刻）。`dashboardCard` と同じ。 */
 export function dashboardPeriod(page: Page, viewpointId: string): Locator {
-  return page.getByTestId(`period-${viewpointId}`);
+  return dashboardCard(page, viewpointId);
 }
 
 /** ダッシュボードの「現在」のカード（短期の評価。重点 2 観点だけにある）。 */

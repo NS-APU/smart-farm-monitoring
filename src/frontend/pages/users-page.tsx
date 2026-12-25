@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { GENERAL_ROLE_ID } from '@smart-farm/shared/constants/permissions';
 import {
   UserCreateRequestSchema,
   UserUpdateRequestSchema,
@@ -22,6 +23,8 @@ import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
+import { useCrudNotice } from '../hooks/use-crud-notice.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { Modal } from '../components/modal.tsx';
@@ -46,9 +49,12 @@ function UserForm(props: UserFormProps): ReactNode {
   const [userName, setUserName] = useState(user?.userName ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState(user?.role ?? props.roles[0]?.roleId ?? '');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  // 登録の初期値は最小権限（一般）。一般がない設定では未選択にし、先頭の役割（管理者のことがある）を勝手に選ばない
+  const defaultRole = props.roles.some((option) => option.roleId === GENERAL_ROLE_ID)
+    ? GENERAL_ROLE_ID
+    : '';
+  const [role, setRole] = useState(user?.role ?? defaultRole);
+  const { errors, setClientErrors } = useFormErrors(submit);
   // 確認が一致しない間は、メッセージを示し、登録のボタンは押せない
   const confirmMismatch =
     user === undefined && confirmPassword !== '' && password !== confirmPassword;
@@ -76,7 +82,11 @@ function UserForm(props: UserFormProps): ReactNode {
       }
       return;
     }
-    const parsed = UserUpdateRequestSchema.safeParse({ userName, role });
+    const parsed = UserUpdateRequestSchema.safeParse({
+      userName,
+      role,
+      ...(user.version === undefined ? {} : { version: user.version }),
+    });
     if (!parsed.success) {
       setClientErrors(fieldErrorsOfZod(parsed.error));
       return;
@@ -203,30 +213,25 @@ export function UsersPage(): ReactNode {
   const { api, user: me } = useAuth();
   const canManage = usePermission('user:manage');
   const submit = useSubmit();
-  const fetchList = useCallback(
-    async () => (canManage ? listUsers(api) : undefined),
-    [api, canManage],
-  );
-  const { data, error, reload } = usePolling(fetchList);
-  const [editing, setEditing] = useState<PublicUser | undefined>(undefined);
+  const fetchList = useCallback(() => listUsers(api), [api]);
+  const { data, error, reload } = usePolling(fetchList, { enabled: canManage });
+  const crud = useCrudNotice<PublicUser>();
+  const { editing, deleting, notice } = crud;
   // パスワードの変更のダイアログ（自分の行は、自分のパスワード。ほかの行は、管理者による変更）
   const [changingPassword, setChangingPassword] = useState<PublicUser | undefined>(undefined);
   // 登録のダイアログ
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<PublicUser | undefined>(undefined);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
 
   function done(message: string): void {
-    setEditing(undefined);
     setChangingPassword(undefined);
     setAdding(false);
-    setNotice(message);
+    crud.finish(message);
     reload();
   }
 
   async function confirmDelete(target: PublicUser): Promise<void> {
     const result = await submit.run(() => deleteUser(api, target.userId));
-    setDeleting(undefined);
+    crud.closeDeleting();
     if (result.ok) {
       done(TEXT.deleted);
     }
@@ -276,8 +281,7 @@ export function UsersPage(): ReactNode {
                       type="button"
                       className="button-secondary"
                       onClick={() => {
-                        setNotice(undefined);
-                        setEditing(item);
+                        crud.edit(item);
                       }}
                     >
                       {MESSAGES.form.edit}
@@ -286,7 +290,7 @@ export function UsersPage(): ReactNode {
                       type="button"
                       className="button-secondary"
                       onClick={() => {
-                        setNotice(undefined);
+                        crud.clearNotice();
                         setChangingPassword(item);
                       }}
                     >
@@ -297,8 +301,7 @@ export function UsersPage(): ReactNode {
                       className="button-danger-outline"
                       disabled={item.userId === me?.userId}
                       onClick={() => {
-                        setNotice(undefined);
-                        setDeleting(item);
+                        crud.remove(item);
                       }}
                     >
                       {MESSAGES.form.delete}
@@ -327,7 +330,7 @@ export function UsersPage(): ReactNode {
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setAdding(true);
               }}
             >
@@ -342,7 +345,7 @@ export function UsersPage(): ReactNode {
           title={TEXT.editTitle}
           testId="user-edit-dialog"
           onClose={() => {
-            setEditing(undefined);
+            crud.closeEditing();
           }}
         >
           <UserForm
@@ -351,7 +354,7 @@ export function UsersPage(): ReactNode {
             roles={data.roles}
             onDone={done}
             onCancel={() => {
-              setEditing(undefined);
+              crud.closeEditing();
             }}
           />
         </Modal>
@@ -396,7 +399,7 @@ export function UsersPage(): ReactNode {
             void confirmDelete(deleting);
           }}
           onCancel={() => {
-            setDeleting(undefined);
+            crud.closeDeleting();
           }}
         />
       )}

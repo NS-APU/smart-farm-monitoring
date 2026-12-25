@@ -1040,6 +1040,279 @@ describe('推移（UC-03。GET /viewpoints/{id}/series）', () => {
 
     expect(series.equipmentId).toBe(SENSOR_ID);
     expect(series.metrics[0]?.average).toBe(20);
+    // 設備を選んだときは、設備ごとの系列を持たない
+    expect(series.metrics.every((metric) => metric.equipmentSeries.length === 0)).toBe(true);
+  });
+
+  describe('ハウスの推移は、設備ごとに集計し、最悪の設備の系列を採る（評価と同じ。D-19）', () => {
+    const SENSOR_B_ID = toEquipmentId('SENSOR-T1B');
+
+    /** ハウスの配下に、2 つ目の環境センサーを足す（登録の順は、センサー A のあと）。 */
+    async function addSecondSensor(context: Context): Promise<void> {
+      await context.container.repositories.equipment.save({
+        equipmentId: SENSOR_B_ID,
+        equipmentType: 'SENSOR',
+        name: 'テストセンサーB',
+        facilityId: FACILITY_ID,
+        externalId: 'SENSOR-SAMPLE-02',
+        isDeleted: false,
+        createdAt: '2026-10-01T00:00:01.000Z',
+      });
+    }
+
+    function environmentOf(
+      equipmentId: typeof SENSOR_ID,
+      temperature: number,
+      observedAt = hoursAgo(1),
+    ): ObservationOverrides[] {
+      return environment(temperature, observedAt).map((row) => ({ ...row, equipmentId }));
+    }
+
+    it('センサー A=40（異常）・B=22（正常）なら、推移の値・期間の値は、最悪の A の 40。ハウスの診断の値と一致する（まとめた 31 にならない）', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      await seed(context, [...environmentOf(SENSOR_ID, 40), ...environmentOf(SENSOR_B_ID, 22)]);
+
+      const detail = await detailOf(context, 'periodDays=7');
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const rowOf = detail.metrics.find((row) => row.metricId === 'temperatureCelsius');
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(rowOf?.value).toBe(40);
+      expect(temperature?.average).toBe(40);
+      expect(temperature?.points.at(-1)?.value).toBe(40);
+      // 設備ごとの系列: 登録順。最悪の A に印が付く
+      expect(temperature?.equipmentSeries.map((item) => item.equipmentId)).toEqual([
+        SENSOR_ID,
+        SENSOR_B_ID,
+      ]);
+      expect(temperature?.equipmentSeries.map((item) => item.average)).toEqual([40, 22]);
+      expect(temperature?.equipmentSeries.map((item) => item.isWorstOfPeriod)).toEqual([
+        true,
+        false,
+      ]);
+      expect(temperature?.equipmentSeries.map((item) => item.points.at(-1)?.isWorst)).toEqual([
+        true,
+        false,
+      ]);
+    });
+
+    it('最悪の設備は、区間ごとに決める（日によって、悪い設備が入れ替わる）。同じ悪さのときは、登録順で先頭', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      await seed(context, [
+        // 昨日（日本時間）: A=22（正常）・B=40（異常）→ B
+        ...environmentOf(SENSOR_ID, 22, hoursAgo(20)),
+        ...environmentOf(SENSOR_B_ID, 40, hoursAgo(20)),
+        // 今日: どちらも注意（A=30・B=31）→ 同じ悪さなので A（登録順で先頭）
+        ...environmentOf(SENSOR_ID, 30),
+        ...environmentOf(SENSOR_B_ID, 31),
+      ]);
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points.slice(-2).map((point) => point.value)).toEqual([40, 30]);
+    });
+
+    it('累積系の「合計」の指標（収穫数）も、ハウス合計にせず、最悪のロボットの系列を採る', async () => {
+      const context = await setup();
+      const secondRobot = toEquipmentId('ROBOT-T1B');
+      await context.container.repositories.equipment.save({
+        equipmentId: secondRobot,
+        equipmentType: 'ROBOT',
+        name: 'テストロボットB',
+        facilityId: FACILITY_ID,
+        externalId: 'ROBOT-SAMPLE-02',
+        isDeleted: false,
+        createdAt: '2026-10-01T00:00:01.000Z',
+      });
+      const harvest = (equipmentId: typeof ROBOT_ID, lost: number): ObservationOverrides[] => [
+        { equipmentId, itemKey: 'harvestCount', value: 100, observedAt: hoursAgo(1) },
+        { equipmentId, itemKey: 'damagedFruitCount', value: lost, observedAt: hoursAgo(1) },
+        { equipmentId, itemKey: 'wrongHarvestCount', value: 0, observedAt: hoursAgo(1) },
+        { equipmentId, itemKey: 'missedFruitCount', value: 0, observedAt: hoursAgo(1) },
+      ];
+      // 可販果率: A=95（損失 5）・B=60（損失 40）
+      await seed(context, [...harvest(ROBOT_ID, 5), ...harvest(secondRobot, 40)]);
+
+      const series = await seriesOf(context, 'periodDays=7', 'harvestAccuracy');
+      const detail = await detailOf(context, 'periodDays=7', 'harvestAccuracy');
+
+      const rate = series.metrics.find(
+        (metric) => metric.metricId === 'marketableFruitRatePercent',
+      );
+      const detailRate = detail.metrics.find(
+        (row) => row.metricId === 'marketableFruitRatePercent',
+      );
+      expect(rate?.average).toBe(detailRate?.value);
+      expect(rate?.average).toBe(60);
+      expect(rate?.equipmentSeries.map((item) => item.average)).toEqual([95, 60]);
+    });
+
+    it('応答は、設備ごとの系列（equipmentSeries）を含めて、スキーマに合う。1 台以下のときの空の配列も、スキーマに合う', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      await seed(context, [...environmentOf(SENSOR_ID, 40), ...environmentOf(SENSOR_B_ID, 22)]);
+
+      const multiple = await get(
+        context,
+        '/viewpoints/environmentalAdaptability/series?periodDays=7',
+      );
+      const single = await get(
+        context,
+        `/viewpoints/environmentalAdaptability/series?periodDays=7&equipmentId=${SENSOR_ID}`,
+      );
+
+      const multipleParsed = SeriesResponseSchema.safeParse(multiple.body);
+      expect(multipleParsed.success).toBe(true);
+      expect(multipleParsed.data?.metrics[0]?.equipmentSeries).toHaveLength(2);
+      const singleParsed = SeriesResponseSchema.safeParse(single.body);
+      expect(singleParsed.success).toBe(true);
+      expect(singleParsed.data?.metrics[0]?.equipmentSeries).toEqual([]);
+    });
+
+    it('3 台のとき、最悪の設備は区間ごとに入れ替わる。同じ悪さ（全員正常）は、登録順で先頭', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      const sensorC = toEquipmentId('SENSOR-T1C');
+      await context.container.repositories.equipment.save({
+        equipmentId: sensorC,
+        equipmentType: 'SENSOR',
+        name: 'テストセンサーC',
+        facilityId: FACILITY_ID,
+        externalId: 'SENSOR-SAMPLE-03',
+        isDeleted: false,
+        createdAt: '2026-10-01T00:00:02.000Z',
+      });
+      await seed(context, [
+        // 一昨日: 全員 正常（A=21・B=22・C=23）→ 同じ悪さなので A
+        ...environmentOf(SENSOR_ID, 21, hoursAgo(44)),
+        ...environmentOf(SENSOR_B_ID, 22, hoursAgo(44)),
+        ...environmentOf(sensorC, 23, hoursAgo(44)),
+        // 昨日: A=22（正常）・B=30（注意）・C=40（異常）→ C
+        ...environmentOf(SENSOR_ID, 22, hoursAgo(20)),
+        ...environmentOf(SENSOR_B_ID, 30, hoursAgo(20)),
+        ...environmentOf(sensorC, 40, hoursAgo(20)),
+        // 今日: A=30・B=31（注意）・C=22（正常）→ 注意が同じ悪さの A
+        ...environmentOf(SENSOR_ID, 30),
+        ...environmentOf(SENSOR_B_ID, 31),
+        ...environmentOf(sensorC, 22),
+      ]);
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points.slice(-3).map((point) => point.value)).toEqual([21, 40, 30]);
+      expect(temperature?.equipmentSeries).toHaveLength(3);
+      const worstOf = (index: number) =>
+        temperature?.equipmentSeries.map((item) => item.points.at(index)?.isWorst);
+      expect(worstOf(-3)).toEqual([true, false, false]);
+      expect(worstOf(-2)).toEqual([false, false, true]);
+      expect(worstOf(-1)).toEqual([true, false, false]);
+    });
+
+    it('同じ悪さのときは、作成日時が早い設備の系列を採る（ID の昇順や、一覧の順ではない）', async () => {
+      const context = await setup();
+      const sensorOf = (id: string, name: string, createdAt: string) => ({
+        equipmentId: toEquipmentId(id),
+        equipmentType: 'SENSOR' as const,
+        name,
+        facilityId: FACILITY_ID,
+        externalId: `${id}-EXTERNAL`,
+        isDeleted: false,
+        createdAt,
+      });
+      const late = sensorOf('SENSOR-A-LATE', 'テストセンサー後', '2026-09-02T00:00:00.000Z');
+      const early = sensorOf('SENSOR-Z-EARLY', 'テストセンサー先', '2026-09-01T00:00:00.000Z');
+      // 作成日時の遅い設備を先に登録する（ID の昇順では A が先、作成日時順では Z が先）
+      await context.container.repositories.equipment.save(late);
+      await context.container.repositories.equipment.save(early);
+      await seed(context, [
+        ...environmentOf(late.equipmentId, 31),
+        ...environmentOf(early.equipmentId, 30),
+      ]);
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points.at(-1)?.value).toBe(30);
+      expect(temperature?.average).toBe(30);
+      const worst = temperature?.equipmentSeries.find((item) => item.isWorstOfPeriod);
+      expect(worst?.equipmentId).toBe(early.equipmentId);
+    });
+
+    it('一方が「不明」（データなし）の区間は、判定できる設備の値を採る', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      await seed(context, [
+        // 昨日: B だけにデータがある（A は不明）→ B の 22
+        ...environmentOf(SENSOR_B_ID, 22, hoursAgo(20)),
+        // 今日: A=40（異常）・B=22（正常）→ A
+        ...environmentOf(SENSOR_ID, 40),
+        ...environmentOf(SENSOR_B_ID, 22),
+      ]);
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points.slice(-2).map((point) => point.value)).toEqual([22, 40]);
+      expect(temperature?.equipmentSeries[0]?.points.slice(-2).map((point) => point.value)).toEqual(
+        [null, 40],
+      );
+    });
+
+    it.each([
+      ['ロボット', ROBOT_ID, 'harvestAccuracy'],
+      ['センサー', SENSOR_ID, 'environmentalAdaptability'],
+    ] as const)(
+      '%sを直接選んだときは、設備ごとの系列が空',
+      async (_label, equipmentId, viewpointId) => {
+        const context = await setup();
+        await addSecondSensor(context);
+        await seed(context, [...environmentOf(SENSOR_ID, 40), ...environmentOf(SENSOR_B_ID, 22)]);
+
+        const series = await seriesOf(
+          context,
+          `equipmentId=${equipmentId}&periodDays=7`,
+          viewpointId,
+        );
+
+        expect(series.equipmentId).toBe(equipmentId);
+        expect(series.metrics.length).toBeGreaterThan(0);
+        expect(series.metrics.every((metric) => metric.equipmentSeries.length === 0)).toBe(true);
+      },
+    );
+
+    it('短期（SHORT）の推移も、複数台のとき、最悪の設備の系列を採る', async () => {
+      const context = await setup();
+      await addSecondSensor(context);
+      await seed(context, [...environmentOf(SENSOR_ID, 40), ...environmentOf(SENSOR_B_ID, 22)]);
+
+      const series = await seriesOf(context, 'horizon=SHORT');
+
+      expect(series.horizonUsed).toBe('SHORT');
+      const temperature = series.metrics.find((metric) => metric.metricId === 'temperatureCelsius');
+      expect(temperature?.points).toHaveLength(24);
+      expect(
+        temperature?.points.filter((point) => point.value !== null).map((p) => p.value),
+      ).toEqual([40]);
+      expect(temperature?.average).toBe(40);
+      expect(temperature?.equipmentSeries.map((item) => item.isWorstOfPeriod)).toEqual([
+        true,
+        false,
+      ]);
+    });
+
+    it('配下の設備が 1 つだけなら、設備ごとの系列は返さない（ハウスの系列は、その設備の値）', async () => {
+      const context = await setup();
+      await seed(context, environment(20));
+
+      const series = await seriesOf(context, 'periodDays=7');
+
+      expect(series.metrics.every((metric) => metric.equipmentSeries.length === 0)).toBe(true);
+      expect(series.metrics[0]?.average).toBe(20);
+    });
   });
 });
 

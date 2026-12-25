@@ -427,7 +427,7 @@ describe('ダッシュボード: 表示', () => {
           dashboard({
             viewpoints: [
               card({
-                metrics: { emergencyStopPerHour: 0.03, nearMissPerHour: null },
+                metrics: { emergencyStopPerHour: 3, nearMissPerHour: null },
                 metricStatuses: { emergencyStopPerHour: 'CAUTION' },
                 statusDetail: { code: 'FALLEN', name: '転倒（姿勢異常）', category: 'ERROR' },
               }),
@@ -439,8 +439,8 @@ describe('ダッシュボード: 表示', () => {
     await screen.findByRole('heading', { name: '安全性' });
     const element = cardOf('安全性');
 
-    const emergency = within(element).getByText('0.030').closest('dd');
-    expect(emergency?.textContent).toContain('0.030回/時間');
+    const emergency = within(element).getByText('3.0').closest('dd');
+    expect(emergency?.textContent).toContain('3.0回/100稼働時間');
     expect(emergency?.className).toContain('metric-caution');
     expect(emergency?.textContent).toContain('注意');
     const nearMiss = within(element).getByText('—').closest('dd');
@@ -530,7 +530,7 @@ describe('ダッシュボード: 状態の見せ方', () => {
                 recommendedAction: '期間の推奨アクション',
                 current: currentResult({
                   status: 'ERROR',
-                  metrics: { emergencyStopPerHour: 3, nearMissPerHour: null },
+                  metrics: { emergencyStopPerHour: 300, nearMissPerHour: null },
                   metricStatuses: { emergencyStopPerHour: 'ERROR' },
                   diagnosticMessage: '収穫速度: 異常（現在）',
                   recommendedAction: '現在の推奨アクション',
@@ -557,7 +557,7 @@ describe('ダッシュボード: 状態の見せ方', () => {
     // 異常のカードでも、診断メッセージ・推奨アクションは出さない（推奨アクションの帯と、観点の詳細で読む）
     expect(current.textContent).not.toContain('収穫速度: 異常（現在）');
     expect(current.textContent).not.toContain('現在の推奨アクション');
-    expect(current.textContent).toContain('3.000回/時間');
+    expect(current.textContent).toContain('300.0回/100稼働時間');
     expect(screen.getByTestId('current-harvestSpeed-evaluated-at').textContent).toBe(
       '評価: 2026/10/09 12:04',
     );
@@ -1134,7 +1134,7 @@ describe('観点の詳細（UC-02・UC-04。SC-03）', () => {
 });
 
 describe('観点の詳細: 推移（UC-03）', () => {
-  it('主要メトリクスはグラフを開いて表示し、それ以外は閉じておく。期間の平均値を併記する', async () => {
+  it('主要メトリクスはグラフを開いて表示し、それ以外は閉じておく。期間の値を併記する', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const trend = await screen.findByTestId('trend');
@@ -1143,9 +1143,9 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(temperature.getAttribute('open')).not.toBeNull();
     expect(
       within(temperature).getByTestId('trend-average-temperatureCelsius').textContent,
-    ).toContain('期間の平均値: 23.5℃');
+    ).toContain('期間の値: 23.5℃');
     expect(temperature.querySelector('svg.line-chart')).not.toBeNull();
-    // 帯・平均線を描く
+    // 帯・期間の値の線を描く
     expect(temperature.querySelectorAll('rect.chart-band').length).toBeGreaterThan(0);
     expect(temperature.querySelector('[data-testid="chart-average-line"]')).not.toBeNull();
     const co2 = within(trend).getByTestId('trend-co2Ppm');
@@ -1154,7 +1154,148 @@ describe('観点の詳細: 推移（UC-03）', () => {
     expect(within(trend).getByText(/日ごと/)).toBeDefined();
   });
 
-  it('データのない指標は、グラフの代わりに、データがない旨と、平均値は「—」', async () => {
+  it('ハウスで配下の設備が複数のとき: 設備ごとの線と凡例・説明を示し、最悪の設備の系列を太線で強調する。選べる点は最悪の系列だけで、読み出しに設備ごとの値を示す', async () => {
+    const days = ['02', '03', '04', '05', '06', '07', '08'];
+    const equipmentOf = (id: string, name: string, values: number[], worst: boolean[]) => ({
+      equipmentId: toEquipmentId(id),
+      equipmentName: name,
+      points: days.map((day, index) => ({
+        at: `2026-10-${day}T15:00:00.000Z`,
+        value: values[index] ?? null,
+        isWorst: worst[index] ?? false,
+      })),
+      average: values.at(-1) ?? null,
+      isWorstOfPeriod: worst.at(-1) ?? false,
+    });
+    const high = equipmentOf(
+      'S-A',
+      'センサーA',
+      [40, 40, 40, 40, 40, 40, 40],
+      Array.from({ length: 7 }, () => true),
+    );
+    const low = equipmentOf(
+      'S-B',
+      'センサーB',
+      [22, 22, 22, 22, 22, 22, 22],
+      Array.from({ length: 7 }, () => false),
+    );
+    renderPath('/viewpoints/environmentalAdaptability', {
+      series: () =>
+        jsonResponse(
+          series({
+            metrics: [
+              {
+                metricId: 'temperatureCelsius',
+                isPrimary: true,
+                points: days.map((day) => ({ at: `2026-10-${day}T15:00:00.000Z`, value: 40 })),
+                average: 40,
+                equipmentSeries: [high, low],
+              },
+            ],
+          }),
+        ),
+    });
+
+    const trend = await screen.findByTestId('trend');
+    const temperature = within(trend).getByTestId('trend-temperatureCelsius');
+
+    expect(within(trend).getByTestId('chart-equipment-note').textContent).toContain(
+      '最悪の設備の値です',
+    );
+    // 設備ごとの線（細い線。線の種類を変える）と、最悪の太線
+    expect(temperature.querySelectorAll('path.chart-equipment-line')).toHaveLength(2);
+    expect(temperature.querySelector('path.chart-equipment-line[stroke-dasharray]')).not.toBeNull();
+    expect(temperature.querySelectorAll('path.chart-line-worst')).toHaveLength(1);
+    // 選べる点は、最悪の系列だけ
+    expect(temperature.querySelectorAll('g.chart-point')).toHaveLength(7);
+    expect(within(temperature).getByTestId('chart-equipment-legend').textContent).toContain(
+      'センサーB',
+    );
+    fireEvent.click(temperature.querySelectorAll('g.chart-point').item(0));
+    const readout = within(temperature).getByTestId('chart-readout-equipment');
+    expect(readout.textContent).toContain('センサーA');
+    expect(readout.textContent).toContain('40.0℃（最悪）');
+    expect(readout.textContent).toContain('センサーB');
+    expect(readout.textContent).toContain('22.0℃');
+  });
+
+  it('設備ごとの線は、5 台までは線の種類と点の形がすべて異なる。6 台以上で繰り返しても、凡例と読み出しの設備名で区別できる', async () => {
+    const days = ['02', '03', '04', '05', '06', '07', '08'];
+    const names = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const equipmentSeries = names.map((name, index) => ({
+      equipmentId: toEquipmentId(`S-${name}`),
+      equipmentName: `センサー${name}`,
+      points: days.map((day) => ({
+        at: `2026-10-${day}T15:00:00.000Z`,
+        value: 20 + index,
+        isWorst: index === 5,
+      })),
+      average: 20 + index,
+      isWorstOfPeriod: index === 5,
+    }));
+    renderPath('/viewpoints/environmentalAdaptability', {
+      series: () =>
+        jsonResponse(
+          series({
+            metrics: [
+              {
+                metricId: 'temperatureCelsius',
+                isPrimary: true,
+                points: days.map((day) => ({ at: `2026-10-${day}T15:00:00.000Z`, value: 25 })),
+                average: 25,
+                equipmentSeries,
+              },
+            ],
+          }),
+        ),
+    });
+
+    const trend = await screen.findByTestId('trend');
+    const temperature = within(trend).getByTestId('trend-temperatureCelsius');
+
+    // 線の種類と点の形（図形の種類と頂点の数）の組
+    const signatureOf = (name: string): string => {
+      const group = within(temperature).getByTestId(`chart-equipment-S-${name}`);
+      const dash = group
+        .querySelector('path.chart-equipment-line')
+        ?.getAttribute('stroke-dasharray');
+      const marker = group.querySelector('.chart-equipment-marker');
+      const vertices = marker?.getAttribute('points')?.split(' ').length ?? 0;
+      return `${dash ?? 'solid'}|${marker?.tagName ?? ''}|${String(vertices)}|${marker?.getAttribute('class') ?? ''}`;
+    };
+    const signatures = names.map(signatureOf);
+    expect(new Set(signatures.slice(0, 5)).size).toBe(5);
+    // 6 台目は、1 台目と同じ線の種類・点の形に戻る
+    expect(signatures[5]).toBe(signatures[0]);
+    // 同じ見た目でも、凡例と読み出しに、設備名が別々に出る
+    const legend = within(temperature).getByTestId('chart-equipment-legend');
+    names.forEach((name) => {
+      expect(legend.textContent).toContain(`センサー${name}`);
+    });
+    fireEvent.click(temperature.querySelectorAll('g.chart-point').item(0));
+    const readout = within(temperature).getByTestId('chart-readout-equipment');
+    expect(Array.from(readout.querySelectorAll('li')).map((item) => item.textContent)).toEqual([
+      'センサーA 20.0℃',
+      'センサーB 21.0℃',
+      'センサーC 22.0℃',
+      'センサーD 23.0℃',
+      'センサーE 24.0℃',
+      'センサーF 25.0℃（最悪）',
+    ]);
+  });
+
+  it('設備ごとの系列がないとき（設備を選んだ・設備が 1 つ）は、設備ごとの線・凡例・説明を示さない', async () => {
+    renderPath('/viewpoints/environmentalAdaptability');
+
+    const trend = await screen.findByTestId('trend');
+
+    expect(within(trend).queryByTestId('chart-equipment-note')).toBeNull();
+    expect(trend.querySelector('.chart-equipment-line')).toBeNull();
+    expect(trend.querySelector('.chart-equipment-legend')).toBeNull();
+    expect(trend.querySelector('path.chart-line-worst')).toBeNull();
+  });
+
+  it('データのない指標は、グラフの代わりに、データがない旨と、期間の値は「—」', async () => {
     renderPath('/viewpoints/environmentalAdaptability');
 
     const humidity = await screen.findByTestId('trend-humidityPercent');
@@ -1182,7 +1323,13 @@ describe('観点の詳細: 推移（UC-03）', () => {
             periodDays: null,
             bucket: 'HOUR',
             metrics: [
-              { metricId: 'harvestOperatingHours', isPrimary: false, points: hourly, average: 50 },
+              {
+                metricId: 'harvestOperatingHours',
+                isPrimary: false,
+                points: hourly,
+                average: 50,
+                equipmentSeries: [],
+              },
             ],
           }),
         ),
@@ -1401,7 +1548,7 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     const note = within(history).getByTestId('status-history-note').textContent;
     expect(note).toBe(
-      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。連携と同じ履歴で、期間を変えても同じです。',
     );
     expect(within(trend).getByTestId('chart-band-note').textContent).toContain(
       '背景の帯は、現在の基準',
@@ -1415,7 +1562,9 @@ describe('観点の詳細: 推移（UC-03）', () => {
 
     const note = within(history).getByTestId('status-history-note-current').textContent;
     expect(note).toContain('「現在」と「期間の評価」のうち、悪い方の履歴');
-    expect(note).toContain('通知・連携の基準と同じ');
+    // 通知は、「現在」と「期間の評価」ごとに判定する（ADR-0033）。この履歴は、通知の基準ではない
+    expect(note).toContain('通知は、「現在」と「期間の評価」のそれぞれで判定するため');
+    expect(note).not.toContain('通知・連携の基準と同じ');
     expect(within(history).getByTestId('status-history-note').textContent).not.toContain(
       '短期と長期の悪いほう',
     );

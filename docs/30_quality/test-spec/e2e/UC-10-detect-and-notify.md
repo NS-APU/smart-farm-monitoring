@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-012, RQ-013 / FR-7.1〜FR-7.3、FR-7.7、FR-4.1.5
-- 関連する単体・結合テスト: `tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/grading.test.ts`、`tests/unit/backend/domain/measures.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/integration/evaluation-notification.test.ts`、`tests/integration/management-api.test.ts`
+- 関連する単体・結合テスト: `tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/grading.test.ts`、`tests/unit/backend/domain/measures.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/integration/evaluation-notification.test.ts`、`tests/integration/management-manual-entry-create.test.ts`
 
 ## 対応するテストファイル
 
@@ -18,6 +18,7 @@
 - 共通の前提: 各テストの最初に `prepareApp(request)` を呼ぶ（`POST /dev/reset`（デモの設備 HOUSE-01・ROBOT-01・SENSOR-01）で初期化し、サーバーの時計を 2026-10-09T03:00:00Z（日本時間 12:00）に固定する）。ファイルの取り込みのテストは、`placeFile` が、HTTP のテスト用ファイルサーバー（`tests/e2e/support/http-files.ts`。テストのプロセスの中で動く）を空にして使う。画面を開くテストは、ブラウザの時計も同じ時刻に固定する。
 - 補助の `enterTemperature(温度, 何時間前)`: `POST /manual-entries` で、設備 SENSOR-01、カテゴリ ENVIRONMENT、計測日時 = 固定した現在の N 時間前（既定 1 時間前）、温度 = 指定値、湿度 60、照度 30000、CO2 900 を登録する。環境適応性の通知は、通知の単位が設備のため、センサー（SENSOR-01）の 1 件が作られる（ハウスの集約の結果は通知しない）。環境適応性の通知の件数は、通知が出る場合は 1 件になる（`environmentNotifications` は、観点が `environmentalAdaptability` の通知）。
 - 通知の画面の確認は、通知の一覧 `/notifications`（見出し「通知」h1）の行（`notification-row`）で行う。
+- 環境適応性の通知は、「現在」と「期間の評価」ごとに出る（ADR-0033）。入力した値で、両方が同じように変わるため、環境適応性の通知の件数・内容は、「現在」の通知（API の `horizon` が `SHORT`、画面の行は本文に「［現在」を含むもの）で確かめる（補助の `environmentNotifications`・`environmentRows`）。収穫速度の取り込みのテスト（E10 の UC-08 の入口）は、「現在」と「期間の評価」の 1 件ずつを確かめる
 
 ## テスト詳細
 
@@ -54,7 +55,7 @@
 
 ### 代替フロー: データの欠損・異常値・遅延は、異常の判定と区別して扱う
 
-**E10-019 不正な値（品質 INVALID）と欠損（MISSING）は、評価に使わず、異常として通知しない**
+**E10-019 不正な値（品質 INVALID）と欠損（MISSING）だけのときは、異常として通知しない**
 
 - 検証内容: 品質が「不正」「欠損」の観測値は、評価に使われず、通知が作られない。
 - 前提: `prepareApp`。
@@ -117,7 +118,7 @@
 **E10-025 正常な値を保存しても、環境適応性の通知は作られない**
 
 - 検証内容: 正常な値の保存では環境適応性の通知が作られない。
-- 前提: `prepareApp`、ブラウザの時計を固定。`/data-entry` を開く。
+- 前提: `prepareApp(request, { equipmentRegisteredAt: 1 時間前 })`（入力する値の計測日時に、設備の登録を合わせる。基準の長さが経っていて、ロボットのデータがないため、データ活用度合いは異常になる）、ブラウザの時計を固定。`/data-entry` を開く。
 - 操作: 対象の設備 SENSOR-01、カテゴリ ENVIRONMENT、計測日時 `2026-10-09T11:00`、温度 20・湿度 60・照度 30000・CO2濃度 900 を入力し「保存する」。ヘッダーの未読の通知のリンク（「未読の通知: N件」）から、通知の一覧へ移動する。
 - 期待結果: 保存結果の環境適応性の「期間の評価」のバッジが「正常」。環境適応性の通知の行が 0 件。通知の行は全体で 1 件で、「データ活用度合い」を含む（コードのコメント: ロボットのデータがなく、データ活用度合いが異常になる通知だけが残る）。ヘッダーの未読の件数が「1」。
 - 観点: 正常の区分（20℃）
@@ -198,7 +199,7 @@
 **E10-043 Web Push の配信に失敗しても、画面内の通知は残る。復旧後の配信（JB-04）で、購読している端末へ届き、二重には配信しない**
 
 - 検証内容: 配信の失敗中も画面内の通知が残り、復旧後に配信され、再実行しても二重に配信されない。
-- 前提: `prepareApp`。`PUT /push-subscription`（endpoint `https://push.example.invalid/e2e/uc10-retry`）で購読。`enterTemperature(40)` を登録し、通知（観点を問わない一覧全体）が 2 件以上。
+- 前提: `prepareApp(request, { equipmentRegisteredAt: 1 時間前 })`（データ活用度合いの異常の通知を、環境適応性の通知と合わせて 2 件以上にするため）。`PUT /push-subscription`（endpoint `https://push.example.invalid/e2e/uc10-retry`）で購読。`enterTemperature(40)` を登録し、通知（観点を問わない一覧全体）が 2 件以上。
 - 操作: Web Push のモックを DOWN にして JB-04 を実行し、`/notifications` を開く。モックを UP に戻して JB-04 を実行する（次の試行の日時の前のため、配信は 0 件のまま）。時計を 1 分進めて、JB-04 を実行する。もう一度 JB-04 を実行する。
 - 期待結果: DOWN 中の配信の記録が 0 件。画面の環境適応性の行が 1 件で、最初の行が `data-read-state="UNREAD"`。UP に戻した直後の JB-04 の後も、配信は 0 件。1 分後の JB-04 の後の、配信の通知の識別子（並べ替え）が、作成された通知の識別子（並べ替え）と一致。さらに JB-04 を実行しても、配信の件数は変わらない。
 - 観点: 配信の失敗と復旧、重複配信なし

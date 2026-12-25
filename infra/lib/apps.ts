@@ -3,12 +3,14 @@
  * - 評価環境のアプリ（bin/infra.ts）: データのスタック（DynamoDB）・自前のファイルサーバーのスタック（S3・Lambda）と、
  *   評価環境のスタック（独自ドメインがあれば、証明書のスタックも）。
  *   環境変数 SFM_ENVIRONMENT（development・production）で、開発サイト・本番サイトの、どちらか一方のスタックだけを作る
+ *   bootstrap の識別子（qualifier）も、環境ごとに分ける（config.ts の BOOTSTRAP_QUALIFIERS）
  * - GitHub の OIDC のアプリ（bin/github-oidc.ts）: ユーザーが 1 回だけ、手元から実行する
  */
 
-import { App, Tags } from 'aws-cdk-lib';
+import { App, DefaultStackSynthesizer, Tags } from 'aws-cdk-lib';
 import { CertificateStack } from './certificate-stack.ts';
 import {
+  BOOTSTRAP_QUALIFIERS,
   CERTIFICATE_REGION,
   GITHUB_REPOSITORY,
   GITHUB_SUBJECT_PREFIX,
@@ -33,7 +35,13 @@ function addTags(app: App, environment: SiteEnvironment): void {
 
 export function createEvaluationApp(env: Env, frontendAssetPath: string): App {
   const config = readConfig(env);
-  const app = new App();
+  // 環境ごとの bootstrap の識別子で、スタックを合成する（開発サイトのジョブが、本番サイトの bootstrap のロールを使えないようにする）。
+  // 全スタック（us-east-1 の証明書のスタックを含む）に、同じ識別子が適用される
+  const app = new App({
+    defaultStackSynthesizer: new DefaultStackSynthesizer({
+      qualifier: BOOTSTRAP_QUALIFIERS[config.environment],
+    }),
+  });
   addTags(app, config.environment);
   const names = STACK_NAMES[config.environment];
   // 本番サイトは、合成データを生成しない（実データを扱う環境に、合成データを入れない。ADR-0013）
@@ -67,6 +75,9 @@ export function createEvaluationApp(env: Env, frontendAssetPath: string): App {
       includeDemoFeed,
       hostedFileBucket: fileServer.bucket,
       loginFailurePolicy,
+      ...(config.apiReservedConcurrency === undefined
+        ? {}
+        : { apiReservedConcurrency: config.apiReservedConcurrency }),
       ...(config.webPush === undefined ? {} : { webPush: config.webPush }),
       siteEnvironment: config.environment,
     });
@@ -85,6 +96,9 @@ export function createEvaluationApp(env: Env, frontendAssetPath: string): App {
     includeDemoFeed,
     hostedFileBucket: fileServer.bucket,
     loginFailurePolicy,
+    ...(config.apiReservedConcurrency === undefined
+      ? {}
+      : { apiReservedConcurrency: config.apiReservedConcurrency }),
     ...(config.webPush === undefined ? {} : { webPush: config.webPush }),
     siteEnvironment: config.environment,
     domainName,

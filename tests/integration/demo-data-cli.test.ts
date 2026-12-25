@@ -6,7 +6,11 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
 import { MS_PER_DAY } from '@smart-farm/shared/time';
-import { KEPT_PARTITIONS } from '../../src/backend/infrastructure/dynamodb/data-reset.ts';
+import {
+  KEPT_PARTITIONS,
+  ResetTargetMismatchError,
+  resetData,
+} from '../../src/backend/infrastructure/dynamodb/data-reset.ts';
 import { createJobLock } from '../../src/backend/infrastructure/dynamodb/job-lock.ts';
 import { createLoginThrottle } from '../../src/backend/infrastructure/dynamodb/login-throttle.ts';
 import { createSystemClock } from '../../src/backend/infrastructure/local/clocks.ts';
@@ -316,9 +320,15 @@ describe('pnpm demo-data reset', () => {
       client: context.database.client,
       tables: context.database.tables,
     };
-    await createLoginThrottle(db, clock).recordFailure('203.0.113.10');
+    await createLoginThrottle(db, clock, 'dummy-hash-key-for-tests-0123456789').recordFailure(
+      '203.0.113.10',
+    );
     await createJobLock(db, clock).tryAcquire('job:JB-04', 600_000);
-    return { ...context, throttle: createLoginThrottle(db, clock), lock: createJobLock(db, clock) };
+    return {
+      ...context,
+      throttle: createLoginThrottle(db, clock, 'dummy-hash-key-for-tests-0123456789'),
+      lock: createJobLock(db, clock),
+    };
   }
 
   it('--yes がなければ、何も消さず、消す対象の件数と、実行の方法を示す', async () => {
@@ -331,6 +341,51 @@ describe('pnpm demo-data reset', () => {
     expect(result.lines[0]).toContain('を削除します。元に戻せません');
     expect(result.lines[0]).toContain('--yes を付けます');
     expect(result.lines[0]).not.toContain('S3');
+    expect((await counts()).equipment).toBe(3);
+  });
+
+  it('--confirm-table が、対象の Main テーブルの名前と違えば、--yes があっても、何も消さずに失敗する', async () => {
+    const { run, counts, database } = await seeded();
+
+    const result = await run(['reset', '--yes', '--confirm-table', 'other-table-name']);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.lines[0]).toContain('一致しません');
+    expect(result.lines[0]).not.toContain(database.tables.main);
+    expect((await counts()).equipment).toBe(3);
+  });
+
+  it('--confirm-table が、対象の Main テーブルの名前と同じなら、消す。値がなければ、エラー', async () => {
+    const { run, counts, database } = await seeded();
+
+    const missing = await run(['reset', '--yes', '--confirm-table']);
+    expect(missing.exitCode).toBe(1);
+    expect(missing.lines[0]).toContain('--confirm-table には');
+    expect((await counts()).equipment).toBe(3);
+
+    const result = await run(['reset', '--yes', '--confirm-table', database.tables.main]);
+    expect(result.exitCode).toBe(0);
+    expect((await counts()).equipment).toBe(0);
+  });
+
+  it('--yes がないときは、対象の Main テーブルの名前を示す（取り違えの確認のため）', async () => {
+    const { run, database } = await seeded();
+
+    const result = await run(['reset']);
+
+    expect(result.lines[0]).toContain(database.tables.main);
+    expect(result.lines[0]).toContain('--confirm-table');
+  });
+
+  it('resetData は、dryRun を指定しなければ、消さない（既定は、件数を数えるだけ）。確認の名前が違えば、失敗する', async () => {
+    const { database, counts } = await seeded();
+
+    const counted = await resetData(database);
+    expect(counted.main).toBeGreaterThan(0);
+    expect((await counts()).equipment).toBe(3);
+    await expect(resetData(database, { dryRun: false, confirmTable: 'x' })).rejects.toBeInstanceOf(
+      ResetTargetMismatchError,
+    );
     expect((await counts()).equipment).toBe(3);
   });
 

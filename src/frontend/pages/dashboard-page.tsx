@@ -4,7 +4,7 @@
  * 区画は、並び順に、「データの情報」の帯（見出し行〔閉じていても見える〕に、見出し・警告のバッジ・囲みの「最終のデータ取得／最終の評価」〔分まで〕。
  * 開くと、データの状態の通知〔警告 2 種・情報 2 種。コールアウト〕と、最終のデータ取得・最終の評価〔日時と更新の仕組みの説明。コールアウト〕。既定は閉じる〔警告があっても〕。
  * 囲みは、画面幅 600px 未満では隠す。警告のバッジは、隠さない）、
- * 推奨アクション（重点 2 観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクション。「対応の結果を記録する」は、観点の詳細で行う）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
+ * 推奨アクション（全観点のうち、異常・注意のものだけの項目。悪い方の評価の推奨アクション。「対応の結果を記録する」は、観点の詳細で行う）、収穫の情報（本日・今月の収穫量と今月の見込み。ロボットのいないハウスは、帯ごと出さない）、「現在」セクション（重点 2 観点の大きなカード。広い幅で 2 列、900px 以下で 1 列）、
  * 「期間の評価」セクション（先頭に、状態ごとの観点の数の内訳〔ドーナツ＋表。表に、状態の意味の列がある〕、続いて 10 観点の小さなカード。2 列 × 5 行。600px 未満は 1 列）。
  * 「状態の見かた」（凡例）は、廃止した（意味は、内訳の表の「意味」の列）。
  * 帯の既定は開（「データの情報」だけ、警告があっても閉じる。警告は、見出し行のバッジで知らせる）。
@@ -64,11 +64,7 @@ import {
   formatDateTimeMinutesJst,
   formatMonthDay,
 } from '../components/format.ts';
-import {
-  HorizonControls,
-  periodQueryString,
-  readPeriodQuery,
-} from '../components/horizon-controls.tsx';
+import { HorizonControls, periodQueryString } from '../components/horizon-controls.tsx';
 import { monthPoints, recentPoints } from '../components/harvest-chart-model.ts';
 import { HarvestMiniChart } from '../components/harvest-mini-chart.tsx';
 import { Icon, STATUS_ICON, ViewpointIcon, type IconName } from '../components/icon.tsx';
@@ -79,10 +75,11 @@ import { StaleDataTag } from '../components/stale-data-tag.tsx';
 import { StatusBadge } from '../components/status-badge.tsx';
 import { StatusBreakdown } from '../components/status-breakdown.tsx';
 import { groupNamesByStatus } from '../components/status-breakdown-model.ts';
+import { NoFacilityNotice } from '../components/no-facility-notice.tsx';
 import { ViewpointDrawer } from '../components/viewpoint-drawer.tsx';
-import { usePermission } from '../hooks/use-permission.ts';
 import { usePeriodSelection } from '../hooks/use-horizon-selection.ts';
 import { POLLING_INTERVAL_MS, usePolling } from '../hooks/use-polling.ts';
+import { readPeriodQuery } from '../lib/period-query.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS, viewpointDrawerPath } from '../router/paths.ts';
 import { Link, navigate, useLocation } from '../router/router.tsx';
@@ -94,7 +91,7 @@ const DASHBOARD_HORIZON: Horizon = 'LONG';
  * 観点の詳細へのパス。満足度は、専用の詳細（SC-04）へ。満足度は、期間を選んでいなければ、期間を付けない
  * （満足度の既定の 30 日で開く）。
  */
-export function viewpointPath(
+function viewpointPath(
   viewpointId: string,
   periodDays: PeriodDays,
   selectedPeriodDays: PeriodDays | undefined,
@@ -616,8 +613,6 @@ export function DashboardPage(): ReactNode {
     equipmentTree,
     equipmentError,
   } = useAppState();
-  // 全設備を閲覧できない利用者（一般）には、設備の登録ではなく、割り当ての案内を示す
-  const canViewAll = usePermission('equipment:view-all');
   const { periodDays, selectedPeriodDays, setPeriodDays } = usePeriodSelection();
   // 帯の開閉の状態（ユーザーが開閉したものだけ。ほかは既定）。読み込み中は、区画が作り直されるため、区画の外（ここ）で持つ。
   // ブラウザには記憶しない（再読み込みで、既定に戻る）
@@ -638,17 +633,24 @@ export function DashboardPage(): ReactNode {
     navigate(query === '' ? pathname : `${pathname}?${query}`, { replace: true });
   }, [pathname]);
 
-  const fetchDashboard = useCallback(async () => {
-    if (selectedFacilityId === undefined) {
-      return undefined;
-    }
-    // 期間は、選んだときだけ送る（選んでいなければ、観点ごとの既定の期間。満足度は 30 日、ほかは 7 日）
-    return getDashboard(api, {
-      equipmentId: selectedFacilityId,
-      horizon: DASHBOARD_HORIZON,
-      periodDays: selectedPeriodDays,
-    });
-  }, [api, selectedFacilityId, selectedPeriodDays]);
+  const fetchDashboard = useCallback(
+    async (signal: AbortSignal) => {
+      if (selectedFacilityId === undefined) {
+        return undefined;
+      }
+      // 期間は、選んだときだけ送る（選んでいなければ、観点ごとの既定の期間。満足度は 30 日、ほかは 7 日）
+      return getDashboard(
+        api,
+        {
+          equipmentId: selectedFacilityId,
+          horizon: DASHBOARD_HORIZON,
+          periodDays: selectedPeriodDays,
+        },
+        signal,
+      );
+    },
+    [api, selectedFacilityId, selectedPeriodDays],
+  );
   const { data, error, refreshError, reload, version } = usePolling(fetchDashboard);
   const bandOpen: BandOpenState = { ...DEFAULT_BAND_OPEN, ...userBandOpen };
   const bandControl: BandControl = {
@@ -695,19 +697,7 @@ export function DashboardPage(): ReactNode {
     return (
       <section>
         <h1>{MESSAGES.dashboard.title}</h1>
-        <div role="status" className="notice notice-info">
-          <Icon name="info" size={18} />
-          {canViewAll ? (
-            <>
-              <p>{MESSAGES.dashboard.noEquipment}</p>
-              <p className="notice-links">
-                <Link to={PATHS.settingsEquipment}>{MESSAGES.nav.equipment}</Link>
-              </p>
-            </>
-          ) : (
-            <p>{MESSAGES.dashboard.noViewableFacility}</p>
-          )}
-        </div>
+        <NoFacilityNotice />
       </section>
     );
   }

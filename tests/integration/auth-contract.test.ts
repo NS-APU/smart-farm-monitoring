@@ -17,6 +17,7 @@ import {
   type UserService,
 } from '../../src/backend/application/auth/user-service.ts';
 import { createAuditService } from '../../src/backend/application/audit/audit-service.ts';
+import { NULL_LOGGER } from '../../src/backend/application/ports/logger-port.ts';
 import type { AuthPort } from '../../src/backend/application/ports/auth-port.ts';
 import type { CredentialPort } from '../../src/backend/application/ports/credential-port.ts';
 import type { UserRepository } from '../../src/backend/application/ports/repositories.ts';
@@ -66,10 +67,12 @@ function build(
     auth: AuthPort;
     credentials: CredentialPort;
   },
+  wrapUsers: (users: UserRepository) => UserRepository = (users) => users,
 ): Subject {
   const clock = createControllableClock(NOW);
   clock.freeze(NOW);
-  const { repositories } = createLocalRepositories();
+  const { repositories: localRepositories } = createLocalRepositories();
+  const repositories = { ...localRepositories, users: wrapUsers(localRepositories.users) };
   const { auth, credentials } = createIdentity(repositories.users, clock);
   const userService = createUserService({
     users: repositories.users,
@@ -80,6 +83,7 @@ function build(
       users: repositories.users,
       clock,
       ids: createSequentialIdGenerator('audit'),
+      logger: NULL_LOGGER,
     }),
     clock,
     sessions: auth,
@@ -96,22 +100,25 @@ function build(
 
 interface Factory {
   readonly name: string;
-  readonly create: () => Subject;
+  readonly create: (wrapUsers?: (users: UserRepository) => UserRepository) => Subject;
 }
 
 const LOCAL: Factory = {
   name: 'ローカル',
-  create: () =>
-    build((users, clock) => ({
-      auth: createLocalAuth({ users, clock }),
-      credentials: createLocalCredentials({ hash: hashPassword }),
-    })),
+  create: (wrapUsers) =>
+    build(
+      (users, clock) => ({
+        auth: createLocalAuth({ users, clock }),
+        credentials: createLocalCredentials({ hash: hashPassword }),
+      }),
+      wrapUsers,
+    ),
 };
 
 function cognitoFactory(name: string, revokeSameSecond: boolean): Factory {
   return {
     name,
-    create: () =>
+    create: (wrapUsers) =>
       build((users, clock) => {
         const fake = createFakeCognito({
           userPoolId: 'pool',
@@ -127,7 +134,7 @@ function cognitoFactory(name: string, revokeSameSecond: boolean): Factory {
           clock,
           throttle: createInMemoryLoginThrottle(clock),
         });
-      }),
+      }, wrapUsers),
   };
 }
 
@@ -138,7 +145,7 @@ const COGNITO_SAME_SECOND: Factory = cognitoFactory('Cognito（偽。同じ秒�
 const FACTORIES: readonly Factory[] = [LOCAL, COGNITO];
 
 /** 管理者（最初のユーザー）を作った状態。 */
-async function seeded(create: () => Subject): Promise<Subject> {
+async function seeded(create: Factory['create']): Promise<Subject> {
   const subject = create();
   await ensureInitialUser(subject.users, ADMIN, NOW, subject.credentials);
   return subject;
@@ -217,7 +224,7 @@ describe.each(FACTORIES)('認証・資格情報の契約（$name）', ({ create 
     expect(other.principal.userId).toBe(ADMIN.userId);
   });
 
-  it('制限の時間が過ぎたら、再びログインできる。成功すると、失敗の回数をリセットする', async () => {
+  it('制限の時間が過ぎたら、再びログインできる', async () => {
     const { auth, clock } = await seeded(create);
     for (let count = 0; count < LOGIN_FAILURE_LIMIT; count += 1) {
       await rejection(
@@ -226,18 +233,32 @@ describe.each(FACTORIES)('認証・資格情報の契約（$name）', ({ create 
     }
     clock.advance(LOGIN_FAILURE_WINDOW_MINUTES * MS_PER_MINUTE + 1);
 
-    await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
+    const session = await auth.login(
+      { userId: ADMIN.userId, password: ADMIN.password },
+      'client-a',
+    );
+
+    expect(session.principal.userId).toBe(ADMIN.userId);
+  });
+
+  it('ログインに成功しても、失敗の回数は、リセットされない（成功をはさんで、制限の時間内に、失敗が上限に達したら、拒否する）', async () => {
+    const { auth } = await seeded(create);
     for (let count = 0; count < LOGIN_FAILURE_LIMIT - 1; count += 1) {
       await rejection(
         auth.login({ userId: ADMIN.userId, password: 'Wrong-Passw0rd-1' }, 'client-a'),
       );
     }
+    await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
 
-    // 成功でリセットされているため、あと 1 回の失敗では、まだ、拒否されない
-    expect(
-      (await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a')).principal
-        .userId,
-    ).toBe(ADMIN.userId);
+    const fifth = await rejection(
+      auth.login({ userId: ADMIN.userId, password: 'Wrong-Passw0rd-1' }, 'client-a'),
+    );
+    const locked = await rejection(
+      auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a'),
+    );
+
+    expect(fifth.code).toBe('UNAUTHENTICATED');
+    expect(locked.code).toBe('RATE_LIMITED');
   });
 
   it('アクセストークンを検証できる。知らないトークンと、期限切れのトークンは、null', async () => {
@@ -424,6 +445,52 @@ describe.each(FACTORIES)('認証・資格情報の契約（$name）', ({ create 
       expect(afterDelete).toBeNull();
       expect(afterRecreate).toBeNull();
       expect((await rejection(auth.refresh(old.refreshToken))).code).toBe('UNAUTHENTICATED');
+    });
+  });
+
+  describe('ログインの処理中の、同時の変更', () => {
+    /** ログインの users.get の直後に、一度だけ、割り込みの処理を実行する Repository（同時の変更の再現）。 */
+    function interruptingUsers(armed: {
+      interrupt?: ((users: UserRepository) => Promise<void>) | undefined;
+    }) {
+      return (users: UserRepository): UserRepository => ({
+        ...users,
+        async get(userId) {
+          const record = await users.get(userId);
+          const interrupt = armed.interrupt;
+          armed.interrupt = undefined;
+          await interrupt?.(users);
+          return record;
+        },
+      });
+    }
+
+    it('ログインの処理中にロールが変更されても、ロールは戻らない（最終ログインの日時だけを記録する）', async () => {
+      const armed: { interrupt?: ((users: UserRepository) => Promise<void>) | undefined } = {};
+      const { auth, users } = await seeded(() => create(interruptingUsers(armed)));
+      armed.interrupt = async (inner) => {
+        const current = await inner.get(toUserId(ADMIN.userId));
+        if (current === undefined) {
+          throw new Error('ユーザーがありません');
+        }
+        await inner.save({ ...current, role: 'worker' });
+      };
+
+      await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
+
+      const stored = await users.get(toUserId(ADMIN.userId));
+      expect(stored?.role).toBe('worker');
+      expect(stored?.lastLoginAt).toBe(NOW.toISOString());
+    });
+
+    it('ログインの処理中にユーザーが削除されても、ユーザーは復活しない', async () => {
+      const armed: { interrupt?: ((users: UserRepository) => Promise<void>) | undefined } = {};
+      const { auth, users } = await seeded(() => create(interruptingUsers(armed)));
+      armed.interrupt = (inner) => inner.delete(toUserId(ADMIN.userId));
+
+      await auth.login({ userId: ADMIN.userId, password: ADMIN.password }, 'client-a');
+
+      expect(await users.get(toUserId(ADMIN.userId))).toBeUndefined();
     });
   });
 });

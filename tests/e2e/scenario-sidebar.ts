@@ -157,7 +157,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
     await expect(page).toHaveTitle('ダッシュボード - Greenhouse Monitor');
   });
 
-  test('メニューの並び: ダッシュボード・データ入力・入力済みデータ一覧・計測データ・設定（設定の中は、ハウス・設備・取り込み・ステータスコード・ユーザー・変更履歴）', async ({
+  test('メニューの並び: ダッシュボード・データ入力・入力済みデータ一覧・計測データ・人の介入・設定（設定の中は、ハウス・設備・取り込み・ステータスコード・ユーザー・変更履歴）', async ({
     page,
   }) => {
     await expect(sidebar(page).locator(':scope > ul > li.nav-item > a')).toHaveText([
@@ -165,6 +165,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
       'データ入力',
       '入力済みデータ一覧',
       '計測データ',
+      '人の介入',
     ]);
     await expect(sidebar(page).locator('details a')).toHaveText([
       'ハウス・設備',
@@ -192,6 +193,7 @@ test.describe('広い幅（1280px）: サイドメニューの開閉', () => {
       ['/data-entry/list', '入力済みデータ一覧'],
       ['/data-entry/history', '変更履歴'],
       ['/observations', '計測データ'],
+      ['/interventions', '人の介入'],
       ['/settings/equipment', 'ハウス・設備'],
       ['/settings/ingestion', '取り込み状況'],
       ['/settings/ingestion/logs', '取り込みのログ'],
@@ -280,14 +282,22 @@ for (const viewport of [
         const drawer = page.locator('#app-sidebar');
         await expect(drawer).toBeVisible();
         await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-        await page.waitForTimeout(400); // 開く動き（0.2 秒）の終わりを待つ
-        const box = await drawer.boundingBox();
-        expect(box?.y ?? -1, '引き出しの上端').toBeCloseTo(0, 0);
-        expect((box?.y ?? 0) + (box?.height ?? 0), '引き出しの下端が、画面の下端').toBeCloseTo(
-          viewport.height,
-          0,
-        );
-        expect(box?.x ?? -1, '引き出しの左端').toBeCloseTo(0, 0);
+        // 開く動き（0.2 秒）の終わりまで、位置が期待値になるのを待つ
+        await expect
+          .poll(async () => (await drawer.boundingBox())?.y ?? -1, { message: '引き出しの上端' })
+          .toBeCloseTo(0, 0);
+        await expect
+          .poll(
+            async () => {
+              const box = await drawer.boundingBox();
+              return (box?.y ?? 0) + (box?.height ?? 0);
+            },
+            { message: '引き出しの下端が、画面の下端' },
+          )
+          .toBeCloseTo(viewport.height, 0);
+        await expect
+          .poll(async () => (await drawer.boundingBox())?.x ?? -1, { message: '引き出しの左端' })
+          .toBeCloseTo(0, 0);
         await shot(
           page,
           testInfo,

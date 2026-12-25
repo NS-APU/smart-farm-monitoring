@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { MAX_NOTIFICATION_MEMOS } from '@smart-farm/shared/constants/limits';
 import { NotificationMemoSchema } from '@smart-farm/shared/schemas/notification';
 import {
   addUserAndLogin,
@@ -263,5 +264,50 @@ describe('農業情報基盤には送らない', () => {
     await send(context, 'POST', `/notifications/${id}/memos`, { body: 'メモ' });
 
     expect((await waiting()).length).toBe(before);
+  });
+});
+
+/** 件数の上限の確認用に、リポジトリへ直接、メモを積む（API で 1 件ずつ積むより速い）。 */
+async function seedMemos(context: TestContext, notificationId: string, count: number) {
+  for (let index = 0; index < count; index += 1) {
+    await context.container.repositories.notifications.addMemo({
+      memoId: `seed-${notificationId}-${String(index)}`,
+      notificationId,
+      enteredBy: TEST_USER.userId,
+      body: `メモ ${String(index)}`,
+      createdAt: TEST_NOW.toISOString(),
+    } as Parameters<typeof context.container.repositories.notifications.addMemo>[0]);
+  }
+}
+
+describe('メモの件数の上限（1 通知）', () => {
+  it('上限ちょうどまでは追記でき、超えると 400（VALIDATION_ERROR）。保存せず、一覧は上限の件数のまま', async () => {
+    const context = await createTestContext();
+    const id = await createNotification(context);
+    await seedMemos(context, id, MAX_NOTIFICATION_MEMOS - 1);
+
+    const last = await send(context, 'POST', `/notifications/${id}/memos`, { body: '最後の 1 件' });
+    const over = await send(context, 'POST', `/notifications/${id}/memos`, { body: '超える 1 件' });
+
+    expect(last.status).toBe(201);
+    expect(over.status).toBe(400);
+    const error = await errorOf(over);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toContain(String(MAX_NOTIFICATION_MEMOS));
+    expect(await memosOf(context, id)).toHaveLength(MAX_NOTIFICATION_MEMOS);
+  });
+
+  it('上限は、通知ごと。ほかの通知には、影響しない', async () => {
+    const context = await createTestContext();
+    const full = await createNotification(context, 'robot');
+    context.clock.advance(61 * 60_000);
+    const other = await createNotification(context, 'environment-sensor');
+    await seedMemos(context, full, MAX_NOTIFICATION_MEMOS);
+
+    const response = await send(context, 'POST', `/notifications/${other}/memos`, {
+      body: 'ほかの通知',
+    });
+
+    expect(response.status).toBe(201);
   });
 });

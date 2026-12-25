@@ -8,12 +8,12 @@ import { toEquipmentId } from '@smart-farm/shared/schemas/common';
 import { compareIsoInstants } from '@smart-farm/shared/time';
 import {
   createKeywordMatcher,
-  observationMatchesKeyword,
   type ObservationNames,
 } from '../../../../src/backend/application/query/observation-query.ts';
 import { paginatedSorted } from '../../../../src/backend/infrastructure/local/repositories/collection-helpers.ts';
 import { createLocalRepositories } from '../../../../src/backend/infrastructure/local/local-repositories.ts';
 import { createRandom } from '../../../../src/backend/infrastructure/local/synthetic-data.ts';
+import { compareIso } from '../../../../src/backend/infrastructure/common/observation-rules.ts';
 import { observation, ROBOT_ID, SENSOR_ID } from '../../../support/builders.ts';
 
 describe('paginatedSorted（上位の件数だけを選ぶページ分割。V-075）', () => {
@@ -176,29 +176,31 @@ describe('キーワード検索（V-189）', () => {
     }),
   ];
 
-  it.each([
-    '',
-    '  ',
-    'harvest',
-    'ロボット',
-    'SENSOR',
-    '走行',
-    '26.5',
-    '手動',
-    '不正',
-    'temp',
-    'zzz',
-    '収穫',
+  // 期待値は、キーワードごとに一致する観測値（sample の添字）を直接書く。
+  // 0: 収穫数（収穫ロボット1）、1: ステータスコード RUNNING（収穫ロボット1）、2: 気温 26.5（Sensor A）、
+  // 3: 湿度 55・手動（Sensor A）、4: CO2 800・不正（未登録の設備）
+  it.each<[string, readonly number[]]>([
+    ['', [0, 1, 2, 3, 4]],
+    ['  ', [0, 1, 2, 3, 4]],
+    ['harvest', [0]],
+    ['ロボット', [0, 1]],
+    ['SENSOR', [2, 3]],
+    ['走行', [1]],
+    ['26.5', [2]],
+    ['手動', [3]],
+    ['不正', [4]],
+    ['temp', [2]],
+    ['zzz', []],
+    ['収穫', [0, 1]],
   ])(
-    'キーワード「%s」: 従来の判定（observationMatchesKeyword）と、すべての観測値で同じ結果になる',
-    (keyword) => {
+    'キーワード「%s」: 期待した観測値だけに一致する（項目・設備・値・ステータスコード名・大文字小文字・空白）',
+    (keyword, expectedIndexes) => {
       const matcher = createKeywordMatcher(keyword, names);
+      const expected = sample.map((_, index) => expectedIndexes.includes(index));
 
-      for (const item of sample) {
-        expect(matcher(item)).toBe(observationMatchesKeyword(item, keyword, names));
-        // 2回目（キャッシュを使う）も同じ
-        expect(matcher(item)).toBe(observationMatchesKeyword(item, keyword, names));
-      }
+      expect(sample.map((item) => matcher(item))).toEqual(expected);
+      // 2回目（キャッシュを使う）も同じ
+      expect(sample.map((item) => matcher(item))).toEqual(expected);
     },
   );
 });
@@ -242,5 +244,43 @@ describe('日時の文字列の比較（V-088）', () => {
 
     expect(queried.items).toHaveLength(1);
     expect(forEvaluation).toHaveLength(1);
+  });
+});
+
+describe('計測日時の順の比較（表記の長さが混在するとき）', () => {
+  it('compareIso: 表記の長さが違っても（ミリ秒の有無）、時刻の順で比べる', () => {
+    expect(compareIso('2026-10-09T03:00:00Z', '2026-10-09T03:00:00.000Z')).toBe(0);
+    expect(compareIso('2026-10-09T03:00:00Z', '2026-10-09T03:00:00.500Z')).toBeLessThan(0);
+    expect(compareIso('2026-10-09T03:00:01Z', '2026-10-09T03:00:00.999Z')).toBeGreaterThan(0);
+    expect(compareIso('2026-10-09T03:00:00.000Z', '2026-10-09T03:00:00.001Z')).toBeLessThan(0);
+  });
+
+  it('観測値の一覧: ミリ秒の有無が混在していても、昇順・降順とも、時刻の順に並ぶ', async () => {
+    const { repositories } = createLocalRepositories();
+    const times = [
+      '2026-10-09T03:00:00Z',
+      '2026-10-09T03:00:00.500Z',
+      '2026-10-09T03:00:01.000Z',
+      '2026-10-09T03:00:02Z',
+    ];
+    await repositories.observations.saveMany(
+      times.map((observedAt) =>
+        observation({ equipmentId: ROBOT_ID, itemKey: 'harvestCount', value: 1, observedAt }),
+      ),
+    );
+
+    const ascending = await repositories.observations.query(
+      { equipmentIds: [ROBOT_ID] },
+      { limit: 10 },
+      { key: 'observedAt', direction: 'asc' },
+    );
+    const descending = await repositories.observations.query(
+      { equipmentIds: [ROBOT_ID] },
+      { limit: 10 },
+      { key: 'observedAt', direction: 'desc' },
+    );
+
+    expect(ascending.items.map((item) => item.observedAt)).toEqual(times);
+    expect(descending.items.map((item) => item.observedAt)).toEqual([...times].reverse());
   });
 });

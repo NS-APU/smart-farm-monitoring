@@ -12,17 +12,19 @@ import {
 } from '@smart-farm/shared/constants/harvest';
 import { CUMULATIVE_ITEM_KEYS } from '@smart-farm/shared/constants/items';
 import {
+  isKeyViewpoint,
   statusPeriodDays,
   viewpointsForEquipmentType,
   type ViewpointId,
 } from '@smart-farm/shared/constants/viewpoints';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { StatusCodeDefinition } from '@smart-farm/shared/schemas/status-code';
-import { PERIOD_DAYS_OPTIONS, type Horizon } from '@smart-farm/shared/constants/status';
+import { HORIZONS, PERIOD_DAYS_OPTIONS, type Horizon } from '@smart-farm/shared/constants/status';
 import type { EquipmentId } from '@smart-farm/shared/schemas/common';
 import { staleThresholdMinutesOf, type Equipment } from '@smart-farm/shared/schemas/equipment';
 import type { Observation } from '@smart-farm/shared/schemas/observation';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
+import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { MS_PER_DAY, toIsoOrNull } from '@smart-farm/shared/time';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import {
@@ -41,7 +43,6 @@ import { aggregateWorstResults } from '../../domain/evaluation/worst-result.ts';
 import {
   isNotifiableStatusChange,
   isStatusChangeNotificationUnit,
-  selectStatusChangeHorizon,
 } from '../../domain/notification-rules.ts';
 import { isAutoIngestionTarget } from '../ingestion/auto-target.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
@@ -52,7 +53,12 @@ import type { AppSettings } from '../settings.ts';
 import type { FederationService } from '../federation/federation-service.ts';
 import type { NotificationService } from '../notification/notification-service.ts';
 import type { CriteriaService } from './criteria-service.ts';
-import { memberEquipmentOf, resolveEvaluationScope } from './scope.ts';
+import {
+  coverageEquipmentOf,
+  coverageManualSinceOf,
+  memberEquipmentOf,
+  resolveEvaluationScope,
+} from './scope.ts';
 
 /**
  * 評価は、CPU を使う処理のため、設備ごとの区切りで、イベントループへ制御を戻す。受信した通信（ほかの利用者の参照・保存）を
@@ -85,12 +91,20 @@ type StatusChangeStage = 'NOTIFICATION' | 'FEDERATION' | 'RECORD';
 class StatusChangeStageError extends Error {
   readonly viewpointId: ViewpointId;
   readonly stage: StatusChangeStage;
+  /** 評価の種類ごとの変化の処理（ADR-0033）で失敗したときの、評価の種類。最終ステータスの処理では、なし。 */
+  readonly horizon: Horizon | undefined;
   readonly original: unknown;
 
-  constructor(viewpointId: ViewpointId, stage: StatusChangeStage, original: unknown) {
+  constructor(
+    viewpointId: ViewpointId,
+    stage: StatusChangeStage,
+    original: unknown,
+    horizon?: Horizon,
+  ) {
     super('状態の変化の処理に失敗しました', { cause: original });
     this.viewpointId = viewpointId;
     this.stage = stage;
+    this.horizon = horizon;
     this.original = original;
   }
 }
@@ -417,6 +431,8 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       statusCodes,
       expectedStreams: scope.expectedStreams,
       coverageSlotMinutes: settings.defaultIngestionIntervalMinutes,
+      coverageEquipment: coverageEquipmentOf(equipment, allEquipment, settings.staleAfterIntervals),
+      coverageManualSince: coverageManualSinceOf(equipment, allEquipment),
       horizons: mode.horizons,
       shortBasis: shortBasisOf(equipment),
     });
@@ -437,19 +453,24 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
   }
 
   /**
-   * 観点の最終ステータス（短期・長期のうち「不明」を除いた悪い方）の変化を、通知・連携キュー・記録に反映する。
-   * 「注意」「異常」への悪化は、状態の変化の履歴から、新しい出来事か（正常が一定時間続いたあとか）・より重い重大度かを
-   * 判定して、通知する（D-37・D-38・D-42）。通知の単位は、設備（ハウスの集約の結果は通知しない。ADR-0019 の「通知の単位」）。
-   * 通知しない変化も、連携キューへの積み込みと、状態の変化の記録は行う。
-   * 順序は、通知の作成 → 連携キューへの積み込み → 状態の変化の記録。**記録を、完了の印として、最後に行う**。
+   * 観点のステータスの変化を、通知・連携キュー・記録に反映する。
+   * - 最終ステータス（短期・長期のうち「不明」を除いた悪い方）の変化は、連携キューへの積み込みと、記録（評価の推移）に使う。
+   *   「現在」を持たない観点は、最終ステータス（＝期間の評価）の悪化を通知する
+   * - 「現在」を持つ観点（重点 2 観点）は、「現在」と「期間の評価」ごとに、その評価の種類の履歴で悪化を判定し、それぞれ通知する
+   *   （ADR-0033。最終ステータスでは、通知しない）。評価の種類の履歴は、通知の単位の設備（ロボット・センサー）だけが持つ
+   * 「注意」「異常」への悪化は、履歴から、新しい出来事か（正常が一定時間続いたあとか）・より重い重大度かを判定して、通知する
+   * （D-37・D-38・D-42）。通知の単位は、設備（ハウスの集約の結果は通知しない。ADR-0019 の「通知の単位」）。
+   * 順序は、通知の作成 → （最終ステータスは）連携キューへの積み込み → 変化の記録。**記録を、完了の印として、最後に行う**。
    * どれかが失敗したら、記録しないため、次の評価で、同じ変化として再試行される（通知・連携が、永久に失われない）。
    * 記録の前に、通知・連携が済んでいる場合は、再試行で、通知・連携の項目が重複しうる（取りこぼしより重複を許容する。
    * 連携の重複は、ADR-0016 の D-06・ADR-0024 の 5 章のとおり、受け入れる）。
+   * 戻り値の `changes` は、最終ステータスの変化の数（評価の種類ごとの変化は、数えない）。
    */
   async function recordStatusChanges(
     equipment: Equipment,
     results: readonly EvaluationResult[],
     now: Date,
+    trigger: EvaluationTrigger,
   ): Promise<{ changes: number; notified: number }> {
     let changes = 0;
     let notified = 0;
@@ -458,30 +479,79 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       (result) =>
         result.horizon === 'LONG' && result.periodDays === statusPeriodDays(result.viewpointId),
     );
-    // 観点ごとの、直前のステータスの変化は、互いに独立のため、先に、まとめて並列に読む。
+    // 評価の種類ごとに通知を判定する観点（「現在」を持つ観点で、通知の単位の設備のもの。ADR-0033）
+    const judgesByHorizon = (viewpointId: ViewpointId): boolean =>
+      isKeyViewpoint(viewpointId) &&
+      isStatusChangeNotificationUnit(equipment.equipmentType, viewpointId);
+    // 観点ごとの、直前のステータスの変化（最終ステータスと、評価の種類ごと）は、互いに独立のため、先に、まとめて並列に読む。
     // 通知・連携・変化の記録は、観点の順に、1件ずつ行う（通知・連携の順序と重複の抑制を、変えない）
-    const previousChanges = await Promise.all(
-      defaultLongResults.map((longResult) =>
-        repositories.evaluations.getLastStatusChange(equipment.equipmentId, longResult.viewpointId),
+    const [previousChanges, previousHorizonChanges] = await Promise.all([
+      Promise.all(
+        defaultLongResults.map((longResult) =>
+          repositories.evaluations.getLastStatusChange(
+            equipment.equipmentId,
+            longResult.viewpointId,
+          ),
+        ),
       ),
-    );
+      Promise.all(
+        defaultLongResults.map((longResult) =>
+          judgesByHorizon(longResult.viewpointId)
+            ? Promise.all(
+                HORIZONS.map((horizon) =>
+                  repositories.evaluations.getLastStatusChange(
+                    equipment.equipmentId,
+                    longResult.viewpointId,
+                    horizon,
+                  ),
+                ),
+              )
+            : Promise.resolve(undefined),
+        ),
+      ),
+    ]);
     for (const [index, longResult] of defaultLongResults.entries()) {
       const viewpointId = longResult.viewpointId;
       const shortResult = results.find(
         (result) => result.viewpointId === viewpointId && result.horizon === 'SHORT',
       );
-      // 通知・連携の基準は、短期視点と長期視点（既定の期間）のうち「不明」を除いた悪い方
-      const status = combineHorizonStatuses(shortResult?.status ?? null, longResult.status);
       const previous = previousChanges[index];
+      const previousByHorizon = previousHorizonChanges[index];
+      if (previousByHorizon !== undefined) {
+        for (const [horizonIndex, horizon] of HORIZONS.entries()) {
+          const result = horizon === 'SHORT' ? shortResult : longResult;
+          const previousForHorizon = previousByHorizon[horizonIndex];
+          if (result === undefined || previousForHorizon?.status === result.status) {
+            continue;
+          }
+          const horizonNotified = await recordHorizonChange({
+            equipment,
+            result,
+            horizon,
+            // 評価の種類の履歴が、まだない（切り替えの直後）ときは、最終ステータスの履歴で判定する（ADR-0033）
+            useFinalHistory: previousForHorizon === undefined && previous !== undefined,
+            now,
+            trigger,
+          });
+          if (horizonNotified) {
+            notified += 1;
+          }
+        }
+      }
+
+      // 連携・記録の基準は、短期視点と長期視点（既定の期間）のうち「不明」を除いた悪い方
+      const status = combineHorizonStatuses(shortResult?.status ?? null, longResult.status);
       if (previous?.status === status) {
         continue;
       }
       changes += 1;
       let stage: StatusChangeStage = 'NOTIFICATION';
       try {
+        // 最終ステータスで通知するのは、「現在」を持たない観点だけ（「現在」を持つ観点は、上で、評価の種類ごとに通知する）。
         // 通知の判定は、今回の変化を記録する前の履歴で行う。履歴は、「注意」「異常」への変化のときだけ読む（変化のときだけの、まれな読み取り）。
         // 通知の単位は、設備（ハウスの集約の結果は、通知しない。D-19 の論点 3）。通知しない変化も、連携・記録は行う
         const notifiable =
+          !isKeyViewpoint(viewpointId) &&
           isStatusChangeNotificationUnit(equipment.equipmentType, viewpointId) &&
           (status === 'CAUTION' || status === 'ERROR') &&
           isNotifiableStatusChange({
@@ -493,28 +563,23 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
             now,
             recurrenceMinutes: settings.notification.recurrenceAfterNormalMinutes,
           });
-        // 連携は、同じ悪さのときに「期間の評価」を送る（従来どおり）。「現在」の指標は、本日・最新の値に変わったため、
-        // 外部に渡す指標の意味を変えない。通知（下）は、同じ悪さのとき「現在」を選ぶ（推奨アクションの帯と同じ。ADR-0028 の D-1）
-        const basis =
-          [longResult, shortResult].find((result) => result?.status === status) ?? longResult;
         if (notifiable) {
-          const notificationHorizon = selectStatusChangeHorizon(
-            status,
-            shortResult?.status ?? null,
-          );
-          const notificationBasis =
-            notificationHorizon === 'SHORT' && shortResult !== undefined ? shortResult : longResult;
+          // 「現在」を持たない観点は、短期の結果がなく、最終ステータスは、期間の評価そのもの
           await notifications.notifyStatusChange({
             equipment,
             viewpointId,
             status,
-            horizon: notificationHorizon,
-            // 古いデータで判定した「現在」の通知は、本文に「古いデータ」を添える
-            basisStale: notificationHorizon === 'SHORT' && notificationBasis.basisStale === true,
-            diagnosticMessage: notificationBasis.diagnosticMessage,
+            horizon: 'LONG',
+            diagnosticMessage: longResult.diagnosticMessage,
+            // 判断基準の変更の再評価で出た変化は、本文にその旨を示す（D-24）
+            criteriaChange: trigger === 'CRITERIA_CHANGE',
           });
           notified += 1;
         }
+        // 連携は、同じ悪さのときに「期間の評価」を送る（従来どおり）。「現在」の指標は、本日・最新の値に変わったため、
+        // 外部に渡す指標の意味を変えない
+        const basis =
+          [longResult, shortResult].find((result) => result?.status === status) ?? longResult;
         stage = 'FEDERATION';
         await federation.enqueue({
           targetType: 'EVALUATION',
@@ -541,6 +606,63 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
       }
     }
     return { changes, notified };
+  }
+
+  /**
+   * 「現在」を持つ観点の、評価の種類（「現在」・「期間の評価」）ごとの変化を、通知と記録に反映する（ADR-0033）。
+   * 悪化は、その評価の種類の履歴で判定する（`useFinalHistory` のときは、最終ステータスの履歴。切り替えの直後で、
+   * 評価の種類の履歴がまだないとき。通知済みの状態が続くだけなら通知せず、本当の悪化は通知する）。
+   * 順序は、通知の作成 → 変化の記録（記録を、完了の印として、最後に行う）。通知したら true。
+   */
+  async function recordHorizonChange(input: {
+    equipment: Equipment;
+    result: EvaluationResult;
+    horizon: Horizon;
+    useFinalHistory: boolean;
+    now: Date;
+    trigger: EvaluationTrigger;
+  }): Promise<boolean> {
+    const { equipment, result, horizon, now } = input;
+    const { viewpointId, status } = result;
+    let stage: StatusChangeStage = 'NOTIFICATION';
+    try {
+      const notifiable =
+        (status === 'CAUTION' || status === 'ERROR') &&
+        isNotifiableStatusChange({
+          history: await repositories.evaluations.listStatusChanges(
+            equipment.equipmentId,
+            viewpointId,
+            input.useFinalHistory ? undefined : horizon,
+          ),
+          next: status,
+          now,
+          recurrenceMinutes: settings.notification.recurrenceAfterNormalMinutes,
+        });
+      if (notifiable) {
+        await notifications.notifyStatusChange({
+          equipment,
+          viewpointId,
+          status,
+          horizon,
+          // 古いデータで判定した「現在」の通知は、本文に「古いデータ」を添える
+          basisStale: horizon === 'SHORT' && result.basisStale === true,
+          diagnosticMessage: result.diagnosticMessage,
+          // 判断基準の変更の再評価で出た変化は、本文にその旨を示す（D-24）
+          criteriaChange: input.trigger === 'CRITERIA_CHANGE',
+        });
+      }
+      stage = 'RECORD';
+      await repositories.evaluations.appendStatusChange({
+        equipmentId: equipment.equipmentId,
+        viewpointId,
+        horizon,
+        status,
+        changedAt: now.toISOString(),
+      });
+      return notifiable;
+    } catch (error) {
+      throw new StatusChangeStageError(viewpointId, stage, error, horizon);
+    }
   }
 
   /** 評価する設備。`only` を指定したら、その設備と、それを含むハウスだけ。 */
@@ -578,7 +700,7 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           sharedReads,
         );
         evaluatedInRun.set(equipment.equipmentId, results);
-        const outcome = await recordStatusChanges(equipment, results, now);
+        const outcome = await recordStatusChanges(equipment, results, now, trigger);
         resultsSaved += results.length;
         statusChanges += outcome.changes;
         notificationsCreated += outcome.notified;
@@ -590,7 +712,11 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
           trigger,
           equipmentId: equipment.equipmentId,
           ...(error instanceof StatusChangeStageError
-            ? { viewpointId: error.viewpointId, stage: error.stage }
+            ? {
+                viewpointId: error.viewpointId,
+                stage: error.stage,
+                ...omitUndefined({ horizon: error.horizon }),
+              }
             : {}),
           ...errorLogFields(original),
         });
@@ -691,6 +817,8 @@ export function createEvaluationService(deps: EvaluationServiceDeps): Evaluation
 
   /**
    * 評価の依頼の鎖を作る。同時に 1 つだけ実行し、実行中に重なった要求は、実行が終わってから、1 回にまとめる。
+   * この合流は、Node サーバー（ローカル・E2E）でだけ効く仕組み。Lambda は、1 つの実行環境が同時に 1 つの呼び出ししか処理しないため、
+   * インスタンスをまたいでは、まとまらない（ジョブの排他は、ジョブ側のリース式ロックが行う）。
    * 全期間の評価と、「現在」だけの評価は、別の鎖（互いの待ちで、保存の応答を遅らせない。保存は、評価の日時が新しいときだけ）。
    */
   function createQueue(

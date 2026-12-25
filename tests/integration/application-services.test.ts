@@ -40,6 +40,34 @@ describe('判断基準・設備・ステータスコードの参照', () => {
     expect(all.get('safety')?.version).toBe('v2');
   });
 
+  it('保存済みの判断基準に、判定の対象でなくなった指標（経済生産性）が残っていても、返さない', async () => {
+    const { repositories } = createLocalRepositories();
+    const service = createCriteriaService({ criteria: repositories.criteria });
+    const defaults = getDefaultCriteria('costEfficiency');
+    await repositories.criteria.save({
+      ...defaults,
+      isDefault: false,
+      version: 'v2',
+      criteria: [
+        ...defaults.criteria,
+        {
+          indicator: 'economicProductivity',
+          kind: 'LOWER',
+          label: '経済生産性',
+          thresholds: { cautionBelow: 1.2, errorBelow: 1 },
+        },
+      ],
+    });
+
+    const effective = await service.getEffective('costEfficiency');
+
+    expect(effective.version).toBe('v2');
+    expect(effective.criteria).toEqual(defaults.criteria);
+    expect(effective.criteria.map((criterion) => criterion.indicator)).not.toContain(
+      'economicProductivity',
+    );
+  });
+
   it('設備の階層は、ハウスごとに配下を並べ、論理削除した設備を除く', async () => {
     const { repositories } = createLocalRepositories();
     const [facility, robot, sensor] = equipmentSet();

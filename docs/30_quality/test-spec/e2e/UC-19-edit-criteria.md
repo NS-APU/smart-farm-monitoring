@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - 提案（発注者への確認が必要） / FR-5.7、FR-5.8 / NFR-7.4、NFR-8.2
-- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/criteria-edit-page.test.tsx`、`tests/unit/frontend/threshold-input.test.tsx`、`tests/unit/shared/input-steps.test.ts`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/shared/criteria-text.test.ts`、`tests/unit/shared/shared.test.ts`、`tests/unit/backend/domain/domain-rules.test.ts`、`tests/unit/backend/domain/viewpoint-evaluation.test.ts`、`tests/unit/frontend/criteria-edit-page.test.tsx`、`tests/unit/frontend/threshold-input.test.tsx`、`tests/unit/shared/input-steps.test.ts`、`tests/integration/management-criteria.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
@@ -185,7 +185,7 @@
 - データ: 温度 27℃、正常上限 30。
 - レイアウトの検査あり（shot）: `uc19-user-b`（利用者 B の画面）。
 
-**E19-031 変更・既定値へ戻す操作は、変更履歴に、変更者・変更前後とともに残る（UC-18）**
+**E19-031 変更・既定値へ戻す操作は、変更履歴に、変更者とともに残る。変更前後の版は、API で確かめる（UC-18）**
 
 - 検証内容: 判断基準の変更と、既定値へ戻す操作が、変更履歴（2 件）に残ること。
 - 前提: `prepareApp`、`seed(request, {})`。`openCriteria`（収穫精度）。

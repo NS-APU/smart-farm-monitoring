@@ -6,20 +6,21 @@
 
 import { useCallback, type ReactNode } from 'react';
 import {
-  type IngestionLog,
+  type IngestionLogResponse,
   type IngestionLogListResponse,
 } from '@smart-farm/shared/schemas/ingestion';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import { listIngestionLogs, getIngestionSettings } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { FilterPanel, InputFilter, SelectFilter } from '../components/filter-controls.tsx';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { ReloadButton } from '../components/reload-button.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { isoToJstDateTimeInput, jstDateToIso } from '../components/jst.ts';
 import { ListTableFrame } from '../components/sortable-header.tsx';
-import { ErrorView, LoadingView } from '../components/state-views.tsx';
+import { ErrorView, LoadingView, PeriodOrderNotice } from '../components/state-views.tsx';
 import { useCursorPaging, type CursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
@@ -31,10 +32,9 @@ import { Link } from '../router/router.tsx';
 
 import { sourceName } from '../lib/ingestion-source-name.ts';
 import { FacilityIngestionLogsView } from './facility-ingestion-view.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
 const TEXT = MESSAGES.ingestion;
-/** 一覧の 1 ページの件数（共通の一覧のルール。ADR-0016 の D-48）。 */
-const LOG_PAGE_SIZE = 20;
 /** ログの条件のクリアで、初期値に戻す条件（URL のクエリ。ほかのクエリは残す）。 */
 const LOG_CONDITION_NAMES = ['equipment', 'result', 'from', 'to'];
 
@@ -50,7 +50,7 @@ interface LogEquipment {
  * 設備の一覧にない設備は「（削除済みの設備）」（識別子・パスは示さない）。一覧を取得するまでは、識別子のまま。
  */
 function EquipmentCell(props: {
-  readonly log: IngestionLog;
+  readonly log: IngestionLogResponse;
   readonly equipment: ReadonlyMap<string, LogEquipment> | undefined;
 }): ReactNode {
   const { log, equipment } = props;
@@ -164,17 +164,10 @@ function LogTable(props: {
           </tbody>
         </table>
       </ListTableFrame>
-      <Pager
-        pageNumber={paging.pageNumber}
-        hasPrevious={paging.hasPrevious}
-        hasNext={data.nextCursor !== null}
-        onPrevious={paging.goPrevious}
-        onNext={() => {
-          if (data.nextCursor !== null) {
-            paging.goNext(data.nextCursor);
-          }
-        }}
-        pageSize={LOG_PAGE_SIZE}
+      <PagedFooter
+        paging={paging}
+        nextCursor={data.nextCursor}
+        pageSize={PAGE_SIZES.list}
         itemCount={data.items.length}
       />
     </>
@@ -185,7 +178,7 @@ function LogTable(props: {
  * 取り込みのログから、取得したデータ（計測データの一覧）へのリンク。設備（あれば）・自動取り込み・
  * 実行の期間（日本時間の日付）で絞る。一覧は日付単位の絞り込みのため、同じ日の、ほかの取り込みのデータも含む。
  */
-function loggedDataPath(log: IngestionLog): string {
+function loggedDataPath(log: IngestionLogResponse): string {
   const jstDate = (iso: string): string => isoToJstDateTimeInput(iso).slice(0, 10);
   const params = new URLSearchParams({ source: 'AUTO_IMPORT' });
   if (log.equipmentId !== undefined) {
@@ -225,19 +218,24 @@ function IngestionLogsContent(): ReactNode {
     logFrom !== '',
     logTo !== '',
   ]);
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない
+  const logPeriodReversed =
+    checkDateRange({ from: logFromIso ?? undefined, to: logToIso ?? undefined }) !== null;
   const fetchLogs = useCallback(
     () =>
-      listIngestionLogs(api, {
-        ...(logEquipment === '' ? {} : { equipmentId: logEquipment }),
-        ...(logResultFilter === 'SUCCESS' || logResultFilter === 'FAILURE'
-          ? { result: logResultFilter }
-          : {}),
-        ...(logFromIso === null ? {} : { from: logFromIso }),
-        ...(logToIso === null ? {} : { to: logToIso }),
-        limit: LOG_PAGE_SIZE,
-        ...omitUndefined({ cursor: logCursor }),
-      }),
-    [api, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
+      logPeriodReversed
+        ? Promise.resolve({ items: [], nextCursor: null })
+        : listIngestionLogs(api, {
+            ...(logEquipment === '' ? {} : { equipmentId: logEquipment }),
+            ...(logResultFilter === 'SUCCESS' || logResultFilter === 'FAILURE'
+              ? { result: logResultFilter }
+              : {}),
+            ...(logFromIso === null ? {} : { from: logFromIso }),
+            ...(logToIso === null ? {} : { to: logToIso }),
+            limit: PAGE_SIZES.list,
+            ...omitUndefined({ cursor: logCursor }),
+          }),
+    [api, logPeriodReversed, logEquipment, logResultFilter, logFromIso, logToIso, logCursor],
   );
   const logs = usePolling(fetchLogs);
 
@@ -329,7 +327,9 @@ function IngestionLogsContent(): ReactNode {
           </FilterPanel>
         </section>
         <section className="panel" aria-label={TEXT.logsTitle}>
-          {logs.error !== undefined ? (
+          {logPeriodReversed ? (
+            <PeriodOrderNotice />
+          ) : logs.error !== undefined ? (
             <ErrorView error={logs.error} onRetry={logs.reload} />
           ) : logs.data === undefined ? (
             <LoadingView />

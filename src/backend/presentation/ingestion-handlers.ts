@@ -4,8 +4,8 @@
  */
 
 import { z } from 'zod';
-import { PageQuerySchema } from '@smart-farm/shared/schemas/api';
-import { EquipmentIdSchema, IsoDateTimeSchema } from '@smart-farm/shared/schemas/common';
+import { DateRangeShape, PageQuerySchema, refineDateRange } from '@smart-farm/shared/schemas/api';
+import { EquipmentIdSchema } from '@smart-farm/shared/schemas/common';
 import { EquipmentIngestionSettingsUpdateSchema } from '@smart-farm/shared/schemas/equipment';
 import { FederationSettingsUpdateRequestSchema } from '@smart-farm/shared/schemas/federation-connection';
 import {
@@ -14,6 +14,7 @@ import {
   IngestionRunRequestSchema,
 } from '@smart-farm/shared/schemas/ingestion';
 import type { ApiDeps } from './api-deps.ts';
+import { toOptionalDate } from './query-schemas.ts';
 import { actorOf, pathParam, scopeOfRequest } from './request-helpers.ts';
 import { parseInput, parseJsonBody, parseOptionalJsonBody, parseQuery } from './request-parsing.ts';
 import type { RouteHandler } from './route-types.ts';
@@ -23,9 +24,8 @@ const IngestionLogQuerySchema = PageQuerySchema.extend({
   sourceId: z.string().min(1).max(100).optional(),
   equipmentId: z.string().min(1).max(100).optional(),
   result: z.enum(['SUCCESS', 'FAILURE']).optional(),
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
-});
+  ...DateRangeShape,
+}).superRefine(refineDateRange);
 
 export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, RouteHandler>> {
   return {
@@ -93,6 +93,8 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       return c.json(
         await deps.ingestionService.runSource(pathParam(c, 'sourceId'), {
           ...(input.equipmentId === undefined ? {} : { equipmentId: input.equipmentId }),
+          // API の Lambda の上限（29 秒）に収まるよう、短い通信の上限・再試行なしの設定で実行する
+          route: 'manual',
         }),
         202,
       );
@@ -102,8 +104,8 @@ export function createIngestionHandlers(deps: ApiDeps): Readonly<Record<string, 
       return c.json(
         await deps.ingestionAdminService.listLogs({
           ...query,
-          from: query.from === undefined ? undefined : new Date(query.from),
-          to: query.to === undefined ? undefined : new Date(query.to),
+          from: toOptionalDate(query.from),
+          to: toOptionalDate(query.to),
         }),
       );
     },

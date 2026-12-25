@@ -12,13 +12,13 @@
 2. 本システムにログインし、メニュー「農業情報基盤連携」（SC-11）の「連携先の設定」ボタンで開くダイアログで、次を設定する。
    - 接続先の URL: `<接続先>`（保存すると、次に開いたとき、入力欄に表示される）
    - テナント名: 既定 `smart_farm_monitoring`
-   - コンテキストのURL（画面の項目名。ほかの箇所の context の URL も、これを指す）: 既定は、`develop` の raw の URL（リリース〔v0.5.0〕のあとに、タグの URL に切り替える）。基盤（Orion-LD）から、インターネット経由で取得できる URL にする
+   - コンテキストのURL（画面の項目名。ほかの箇所の context の URL も、これを指す）: 既定は、最新のリリースのタグの raw の URL（リリースのたびに更新する。git-workflow.md の「リリース時の context URL の更新」）。基盤（Orion-LD）から、インターネット経由で取得できる URL にする
 3. 「接続を確認」を押す。成功すれば、基盤に接続でき、読み取りの要求が通っている（書き込みは、していない）。
 4. 「連携を有効にする」にして保存する。**既存の設備の名前・ID が、連携キューに積まれ**、連携ジョブ（5 分ごと）が基盤へ送る。
 
 接続先が未設定のあいだ、連携は「保留」のまま溜まる（破棄の期限は、既定 30 日）。
 
-## 2. 基盤側の確認（4 点）
+## 2. 基盤側の確認（6 点）
 
 テナント名は、画面の設定と同じにする。`Link` ヘッダーの context は、画面の context URL と同じにする。
 
@@ -100,9 +100,38 @@ curl -i -X POST '<接続先>/entityOperations/upsert?options=update' \
 
 - 期待: 事前にテナントを作らなくても、`201` または `204` になる。
 
+### 2.5 一部の項目が不正なとき、207 の `errors` の識別子の形式
+
+本システムは、207 の `errors`（BatchOperationResult）の `entityId` で、失敗した項目だけを失敗にする。基盤が、`entityId` にどの形式の識別子を返すかを確かめる（形式が違うと、バッチ全体が失敗として扱われる）。
+
+1. 確認用に、受け付けられない要求を作る。正常な 1 件（`id` を `urn:ngsi-ld:EquipmentObserved:CHECK-GOOD`、`type` を `EquipmentObserved`）と、不正な 1 件（`id` を `urn:ngsi-ld:EquipmentObserved:CHECK-BAD` にし、`type` を持たせない、または属性の形を壊す）を、1 つの配列にする。
+2. 2.1 と同じヘッダーで、`POST <接続先>/entityOperations/upsert?options=update` に送る。
+3. 期待: 状態コードが `207` で、本文の `errors` に、不正な項目の識別子（`entityId`）が **`urn:ngsi-ld:EquipmentObserved:CHECK-BAD` と同じ文字列**で入り、`success` に正常な項目が入る。
+4. 結果（状態コードと、`errors` の形。識別子は、確認用のものだけ）を、確認を行う Issue に記録する。`400` などで、全体が失敗する場合や、識別子の形が違う場合も、その形を記録する（本システムの対応づけの見直しにつなげる）。
+5. 確認用のエンティティ（`CHECK-GOOD`）は、削除する（3 章）。
+
+### 2.6 介入記録（`HumanIntervention`）を、`options=replace` で送れること
+
+介入記録は、この型だけ、エンティティ全体の置き換え（`options=replace`）で送る（ADR-0024 の 7）。基盤が受け付けるか（この機能は、**実基盤で未確認**）と、送らなかった属性が消えることを確かめる。
+
+1. 2.1 と同じヘッダーで、`POST <接続先>/entityOperations/upsert?options=replace` に、確認用のエンティティを送る。
+
+```bash
+curl -i -X POST '<接続先>/entityOperations/upsert?options=replace' \
+  -H 'Content-Type: application/json' \
+  -H 'NGSILD-Tenant: smart_farm_monitoring' \
+  -H 'Link: <<context の URL>>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"' \
+  --data-raw '[{"id":"urn:ngsi-ld:HumanIntervention:CHECK-01","type":"HumanIntervention","kind":{"type":"Property","value":"UNPLANNED"},"workerCount":{"type":"Property","value":2,"unitCode":"C62"},"waitMinutes":{"type":"Property","value":10,"unitCode":"MIN"},"deleted":{"type":"Property","value":false}}]'
+```
+
+2. 期待: `201` または `204`。
+3. `waitMinutes` を含めず、同じ `id` で、もう一度送る。`GET <接続先>/entities/urn:ngsi-ld:HumanIntervention:CHECK-01`（同じヘッダー）で、**`waitMinutes` が消えている**ことを確かめる（`options=update` では、消えない）。
+4. QuantumLeap の購読の対象に、`HumanIntervention` を加える必要があるかを、確認を行う Issue に記録する（購読の作成スクリプト `pnpm federation:subscriptions` の型の一覧には、現時点では加えていない）。
+5. 確認用のエンティティ（`CHECK-01`）は、削除する（3 章）。
+
 ## 3. 結果の記録
 
-- 4 点の結果（成功・失敗）と、基盤の版（Orion-LD・QuantumLeap）を、確認を行う Issue に記録する（ホスト名・認証情報は書かない）。
+- 2 章の確認の結果（成功・失敗）と、基盤の版（Orion-LD・QuantumLeap）を、確認を行う Issue に記録する（ホスト名・認証情報は書かない）。
 - 失敗した点は、データモデル・要求の形の見直しにつなげる（ADR-0024）。
 - 確認用のエンティティ（`CHECK-01` など）は、削除する。Orion-LD は、`DELETE <接続先>/entities/<ID>`（`NGSILD-Tenant` 付き。`204`）。QuantumLeap の時系列の行は、Orion-LD のエンティティを消しても、残る可能性がある。消す場合は、基盤の運用の手順に従う。
 

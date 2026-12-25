@@ -104,7 +104,7 @@ describe('区間ごとのメトリクス（computeMetricSeries）', () => {
     });
   }
 
-  it('観測値を区間に振り分け、区間にデータがなければ欠損（null）。平均は値のある区間の平均', () => {
+  it('観測値を区間に振り分け、区間にデータがなければ欠損（null）。短期の期間の値は、診断と同じ集計（状態値は最新）', () => {
     const result = computeMetricSeries({
       ...base,
       horizon: 'SHORT',
@@ -119,7 +119,8 @@ describe('区間ごとのメトリクス（computeMetricSeries）', () => {
       { at: '2026-10-08T22:00:00.000Z', value: 40 },
       { at: '2026-10-09T02:00:00.000Z', value: 15 },
     ]);
-    expect(metric?.average).toBe(27.5);
+    // 期間の値は、区間の値の平均（27.5）ではなく、期間の全体の、短期の集計（状態値は最新）
+    expect(metric?.average).toBe(15);
     expect(metric?.isPrimary).toBe(true);
     expect(result.from.toISOString()).toBe('2026-10-08T04:00:00.000Z');
   });
@@ -162,6 +163,74 @@ describe('区間ごとのメトリクス（computeMetricSeries）', () => {
     expect(result.metrics).toHaveLength(environmental.detailMetrics.length);
     expect(result.metrics[0]?.points).toHaveLength(30);
     expect(result.metrics[0]?.points.every((point) => point.value === null)).toBe(true);
+  });
+
+  it('割合の指標の期間の値は、日ごとの値の平均ではなく、期間の全体に算出式を当てた値（診断の値と同じ）', () => {
+    const result = computeMetricSeries({
+      ...base,
+      definition: getViewpointDefinition('harvestAccuracy'),
+      expectedStreams: { robot: true, sensor: false },
+      horizon: 'LONG',
+      periodDays: 7,
+      observations: [
+        // 1 日目: 収穫数 100・傷つけ 5（可販果率 95）。2 日目: 収穫数 +900・傷つけ なし（可販果率 100）
+        observation({
+          itemKey: 'harvestCount',
+          value: 100,
+          observedAt: '2026-10-07T01:00:00.000Z',
+        }),
+        observation({
+          itemKey: 'damagedFruitCount',
+          value: 5,
+          observedAt: '2026-10-07T01:00:00.000Z',
+        }),
+        observation({
+          itemKey: 'wrongHarvestCount',
+          value: 0,
+          observedAt: '2026-10-07T01:00:00.000Z',
+        }),
+        observation({
+          itemKey: 'harvestCount',
+          value: 1000,
+          observedAt: '2026-10-08T01:00:00.000Z',
+        }),
+        observation({
+          itemKey: 'damagedFruitCount',
+          value: 0,
+          observedAt: '2026-10-08T01:00:00.000Z',
+        }),
+        observation({
+          itemKey: 'wrongHarvestCount',
+          value: 0,
+          observedAt: '2026-10-08T01:00:00.000Z',
+        }),
+      ],
+    });
+
+    const metric = result.metrics.find((item) => item.metricId === 'marketableFruitRatePercent');
+    expect(
+      metric?.points.filter((point) => point.value !== null).map((point) => point.value),
+    ).toEqual([95, 100]);
+    // 日ごとの平均は 97.5。期間の全体は、収穫数 1000・損失 5 で 99.5
+    expect(metric?.average).toBe(99.5);
+  });
+
+  it('長期の状態値の期間の値は、期間の全体の平均（日ごとの平均の平均ではない）', () => {
+    const result = computeMetricSeries({
+      ...base,
+      horizon: 'LONG',
+      periodDays: 7,
+      observations: [
+        temperature(10, 49),
+        temperature(10, 48.5),
+        temperature(10, 48.25),
+        temperature(30, 1),
+      ],
+    });
+
+    const metric = result.metrics.find((item) => item.metricId === 'temperatureCelsius');
+    // 日ごとの平均は 10 と 30（平均 20）。期間の全体の平均は (10 × 3 + 30) ÷ 4
+    expect(metric?.average).toBe(15);
   });
 
   it('割合の指標は、区間に、分子・分母の両方がなければ欠損', () => {
@@ -237,6 +306,22 @@ describe('区間ごとのメトリクス: 累積の項目（収穫数・稼働�
       { at: '2026-10-07T15:00:00.000Z', value: 4 },
       { at: '2026-10-08T15:00:00.000Z', value: 4 },
     ]);
+  });
+
+  it('累積の項目の期間の値は、期間の全体の増分（区間の値の平均ではなく、合計）', () => {
+    const result = computeMetricSeries({
+      ...base,
+      horizon: 'LONG',
+      periodDays: 7,
+      observations: [
+        operating(6, '2026-10-07T01:00:00.000Z'),
+        operating(10, '2026-10-08T01:00:00.000Z'),
+        operating(4, '2026-10-09T01:00:00.000Z'),
+      ],
+    });
+
+    // 区間の値は 6・4・4（平均は約 4.67）。期間の全体: 0→6→10、リセットして 4 で、増分の合計 14
+    expect(result.metrics.find((item) => item.metricId === 'operatingHours')?.average).toBe(14);
   });
 
   it('データのない区間をまたいでも、基準は、その前の最後の値（空の区間は、欠損のまま）', () => {

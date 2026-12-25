@@ -11,29 +11,24 @@ import {
   FederationEndpointInputSchema,
   FederationSettingsSchema,
   parseFederationEndpoint,
-  type FederationEndpoint,
   type FederationSettings,
 } from '@smart-farm/shared/schemas/federation-connection';
+import type { FederationConnection } from '../ports/federation-port.ts';
 import type { SecretPort, SecretStatus } from '../ports/secret-port.ts';
 import type { SettingsRepository } from '../ports/repositories.ts';
 
 export const FEDERATION_ENDPOINT_SECRET_REFERENCE = 'federation/endpoint';
 const SETTINGS_KEY = 'federation.settings';
 
-/** context の URL の既定（このリポジトリの context。当面は develop。リリース後に、タグの URL に切り替える）。 */
+/** context の URL の既定（このリポジトリの context の、最新のリリースのタグの URL。リリースのたびに、新しいタグへ更新する。手順は、git-workflow.md）。 */
 export const DEFAULT_FEDERATION_CONTEXT_URL =
-  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/develop/docs/10_design/data/ngsi-ld-context.jsonld';
+  'https://raw.githubusercontent.com/NS-APU/smart-farm-monitoring/v0.10.0/docs/10_design/data/ngsi-ld-context.jsonld';
 
 const DEFAULT_SETTINGS: FederationSettings = {
   tenant: DEFAULT_FEDERATION_TENANT,
   contextUrl: DEFAULT_FEDERATION_CONTEXT_URL,
   enabled: false,
 };
-
-/** 連携に使う接続（接続先と設定がそろったもの）。 */
-export interface FederationConnection extends FederationSettings {
-  readonly endpoint: FederationEndpoint;
-}
 
 export interface FederationConnectionDescription {
   readonly settings: FederationSettings;

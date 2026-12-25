@@ -8,449 +8,42 @@
  * ファイルパス・取得間隔・自動取り込み・設備ごとの接続。ADR-0026・ADR-0031）。登録・修正のダイアログには、持たない。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { EQUIPMENT_TYPES } from '@smart-farm/shared/constants/status';
+import { useCallback, useState, type ReactNode } from 'react';
+import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import {
-  EquipmentCreateRequestSchema,
-  EquipmentUpdateRequestSchema,
-  type Equipment,
-  type EquipmentUpdateRequest,
-} from '@smart-farm/shared/schemas/equipment';
-import {
-  createEquipment,
   deleteEquipment,
   getEquipmentDeletions,
   getFacilityAccess,
-  updateEquipment,
 } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
-import { ConnectionSettingsDialog } from '../components/connection-settings-dialog.tsx';
-import { ConfirmDialog, Field, FormError, PermissionNotice } from '../components/form-controls.tsx';
+import { FormError, PermissionNotice } from '../components/form-controls.tsx';
 import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
-import { fieldErrorsOfZod } from '../components/zod-errors.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useQueryParams } from '../hooks/use-query-params.ts';
+import { useCrudNotice } from '../hooks/use-crud-notice.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
 import { Icon } from '../components/icon.tsx';
-import { Modal } from '../components/modal.tsx';
-import { FacilityAccessPanel } from './facility-access-panel.tsx';
 import { ResultNotice } from '../components/result-notice.tsx';
+import {
+  EquipmentAccessDialog,
+  EquipmentAddDialog,
+  EquipmentConnectionDialog,
+  EquipmentDeleteDialog,
+  EquipmentEditDialog,
+} from './equipment/equipment-dialogs.tsx';
+import { EquipmentDeletions } from './equipment/equipment-deletions.tsx';
+import { EquipmentTable } from './equipment/equipment-table.tsx';
+import type { NextStep } from './equipment/types.ts';
 
 const TEXT = MESSAGES.equipment;
-const CHILD_TYPES = EQUIPMENT_TYPES.filter((type) => type !== 'FACILITY');
 /** 削除中の設備の表示を、読み直す間隔（ミリ秒）。削除は、ジョブが 1 分ごとに進める（D-28）。 */
 const DELETIONS_REFRESH_MS = 30_000;
-
-/** 登録・修正の後に、次にすることの案内（SC-10-9）。 */
-type NextStep = 'registerChild' | 'dataEntry';
-
-interface FormProps {
-  readonly facilities: readonly Equipment[];
-  readonly onDone: (message: string, next?: NextStep) => void;
-}
-
-/** ハウスの登録（ダイアログの中に置く）。 */
-function FacilityForm(
-  props: Pick<FormProps, 'onDone'> & { readonly onCancel: () => void },
-): ReactNode {
-  const { api } = useAuth();
-  const { reloadEquipment } = useAppState();
-  const submit = useSubmit();
-  const [equipmentId, setEquipmentId] = useState('');
-  const [name, setName] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
-
-  async function handleSubmit(event: SyntheticEvent): Promise<void> {
-    event.preventDefault();
-    const parsed = EquipmentCreateRequestSchema.safeParse({
-      equipmentId,
-      equipmentType: 'FACILITY',
-      name,
-    });
-    if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
-      return;
-    }
-    setClientErrors({});
-    const result = await submit.run(() => createEquipment(api, parsed.data));
-    if (result.ok) {
-      setEquipmentId('');
-      setName('');
-      reloadEquipment();
-      props.onDone(withEvaluationNote(TEXT.created, result.value.evaluation), 'registerChild');
-    }
-  }
-
-  return (
-    <form
-      className="inline-form"
-      noValidate
-      aria-label={TEXT.addFacility}
-      onSubmit={(event) => {
-        void handleSubmit(event);
-      }}
-    >
-      <p className="field-note muted" data-testid="equipment-id-rule">
-        {TEXT.idRule}
-      </p>
-      <div className="form-stack">
-        <Field label={TEXT.id} name="equipmentId" error={errors.equipmentId} required>
-          {(control) => (
-            <input
-              {...control}
-              value={equipmentId}
-              onChange={(event) => {
-                setEquipmentId(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label={TEXT.name} name="name" error={errors.name} required>
-          {(control) => (
-            <input
-              {...control}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-      </div>
-      <FormError message={submit.formMessage} />
-      <div className="form-actions">
-        <button type="submit" disabled={submit.busy}>
-          {TEXT.addSubmit}
-        </button>
-        <button type="button" className="button-secondary" onClick={props.onCancel}>
-          {MESSAGES.form.cancel}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** ロボット・環境センサーの登録（ハウスに紐づける。ダイアログの中に置く）。ファイルパス・取得間隔・接続は、登録のあと、「接続設定」で設定する。 */
-function ChildForm(props: FormProps & { readonly onCancel: () => void }): ReactNode {
-  const { api } = useAuth();
-  const { reloadEquipment } = useAppState();
-  const submit = useSubmit();
-  const [equipmentType, setEquipmentType] = useState<string>('ROBOT');
-  const [facilityId, setFacilityId] = useState('');
-  const [equipmentId, setEquipmentId] = useState('');
-  const [name, setName] = useState('');
-  const [externalId, setExternalId] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
-
-  async function handleSubmit(event: SyntheticEvent): Promise<void> {
-    event.preventDefault();
-    const parsed = EquipmentCreateRequestSchema.safeParse({
-      equipmentId,
-      equipmentType,
-      name,
-      ...(facilityId === '' ? {} : { facilityId }),
-      ...(externalId.trim() === '' ? {} : { externalId }),
-    });
-    if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
-      return;
-    }
-    setClientErrors({});
-    const result = await submit.run(() => createEquipment(api, parsed.data));
-    if (!result.ok) {
-      return;
-    }
-    reloadEquipment();
-    setEquipmentId('');
-    setName('');
-    setExternalId('');
-    props.onDone(withEvaluationNote(TEXT.created, result.value.evaluation), 'dataEntry');
-  }
-
-  const busy = submit.busy;
-  return (
-    <form
-      className="inline-form"
-      noValidate
-      aria-label={TEXT.addChild}
-      onSubmit={(event) => {
-        void handleSubmit(event);
-      }}
-    >
-      <p className="field-note muted" data-testid="equipment-id-rule">
-        {TEXT.idRule}
-      </p>
-      <div className="form-stack">
-        <Field label={TEXT.type} name="equipmentType" error={errors.equipmentType} required>
-          {(control) => (
-            <select
-              {...control}
-              value={equipmentType}
-              onChange={(event) => {
-                setEquipmentType(event.target.value);
-              }}
-            >
-              {CHILD_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {TEXT.typeLabels[type]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={TEXT.facility} name="facilityId" error={errors.facilityId} required>
-          {(control) => (
-            <select
-              {...control}
-              value={facilityId}
-              onChange={(event) => {
-                setFacilityId(event.target.value);
-              }}
-            >
-              <option value="">{MESSAGES.entry.selectPlaceholder}</option>
-              {props.facilities.map((facility) => (
-                <option key={facility.equipmentId} value={facility.equipmentId}>
-                  {facility.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={TEXT.id} name="equipmentId" error={errors.equipmentId} required>
-          {(control) => (
-            <input
-              {...control}
-              value={equipmentId}
-              onChange={(event) => {
-                setEquipmentId(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label={TEXT.name} name="name" error={errors.name} required>
-          {(control) => (
-            <input
-              {...control}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field
-          label={TEXT.externalId}
-          name="externalId"
-          error={errors.externalId}
-          hint={TEXT.externalIdHint}
-        >
-          {(control) => (
-            <input
-              {...control}
-              value={externalId}
-              onChange={(event) => {
-                setExternalId(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-      </div>
-      <p className="field-note muted" data-testid="equipment-connection-after-register">
-        {TEXT.connectionDialog.afterRegister}
-      </p>
-      <FormError message={submit.formMessage} />
-      <div className="form-actions">
-        <button type="submit" disabled={busy}>
-          {TEXT.addSubmit}
-        </button>
-        <button type="button" className="button-secondary" onClick={props.onCancel}>
-          {MESSAGES.form.cancel}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** 親のハウスの付け替えの確認を待っている保存（確定したら、この内容で保存する）。 */
-interface PendingSave {
-  readonly data: EquipmentUpdateRequest;
-}
-
-/**
- * 設備の修正（名称・データ上の識別子・親のハウス）。設備IDと種別は変更できない。ファイルパス・取得間隔・接続は、「接続設定」で変更する
- * （この修正では、いまの値のまま送る）。
- * 親のハウスを変えるときは、保存の前に、影響を示す確認を挟む（SC-10-7）。キャンセルは、保存せず、修正に戻る。
- */
-function EditForm(
-  props: FormProps & { readonly equipment: Equipment; readonly onCancel: () => void },
-): ReactNode {
-  const { equipment } = props;
-  const { api } = useAuth();
-  const { reloadEquipment } = useAppState();
-  const submit = useSubmit();
-  const [name, setName] = useState(equipment.name);
-  const [facilityId, setFacilityId] = useState(equipment.facilityId ?? '');
-  const [externalId, setExternalId] = useState(equipment.externalId ?? '');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const [pendingParentChange, setPendingParentChange] = useState<PendingSave | undefined>(
-    undefined,
-  );
-  const errors = { ...clientErrors, ...submit.fieldErrors };
-  const isFacility = equipment.equipmentType === 'FACILITY';
-
-  async function handleSubmit(event: SyntheticEvent): Promise<void> {
-    event.preventDefault();
-    const parsed = EquipmentUpdateRequestSchema.safeParse({
-      name,
-      ...(isFacility || facilityId === '' ? {} : { facilityId }),
-      ...(externalId.trim() === '' ? {} : { externalId }),
-      // ファイルパス・取得間隔は、「接続設定」で変更する（この修正では、いまの値を、そのまま送る）
-      ...(equipment.sourceFilePath === undefined
-        ? {}
-        : { sourceFilePath: equipment.sourceFilePath }),
-      ...(equipment.intervalMinutes === undefined
-        ? {}
-        : { intervalMinutes: equipment.intervalMinutes }),
-    });
-    if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
-      return;
-    }
-    setClientErrors({});
-    const input = { data: parsed.data };
-    // 親のハウスを変えるときは、保存の前に、影響を示して確認する（親を変えない修正は、確認しない）
-    if (!isFacility && facilityId !== '' && facilityId !== (equipment.facilityId ?? '')) {
-      setPendingParentChange(input);
-      return;
-    }
-    await save(input);
-  }
-
-  async function save(input: PendingSave): Promise<void> {
-    const result = await submit.run(() => updateEquipment(api, equipment.equipmentId, input.data));
-    if (!result.ok) {
-      return;
-    }
-    reloadEquipment();
-    props.onDone(withEvaluationNote(TEXT.updated, result.value.evaluation));
-  }
-
-  /** ハウスの名称（確認で、ID でなく名称を示す。分からなければ ID）。 */
-  function facilityNameOf(id: string): string {
-    return props.facilities.find((facility) => facility.equipmentId === id)?.name ?? id;
-  }
-
-  const busy = submit.busy;
-  return (
-    <form
-      className="inline-form"
-      noValidate
-      aria-label={`${equipment.name}を${TEXT.edit}`}
-      data-testid="equipment-edit"
-      onSubmit={(event) => {
-        void handleSubmit(event);
-      }}
-    >
-      <div className="form-stack">
-        {isFacility ? null : (
-          <Field label={TEXT.facility} name="facilityId" error={errors.facilityId}>
-            {(control) => (
-              <select
-                {...control}
-                value={facilityId}
-                onChange={(event) => {
-                  setFacilityId(event.target.value);
-                }}
-              >
-                {props.facilities.map((facility) => (
-                  <option key={facility.equipmentId} value={facility.equipmentId}>
-                    {facility.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
-        <Field label={TEXT.id} name="equipmentId">
-          {(control) => <input {...control} value={equipment.equipmentId} readOnly />}
-        </Field>
-        <Field label={TEXT.name} name="name" error={errors.name} required>
-          {(control) => (
-            <input
-              {...control}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        {isFacility ? null : (
-          <Field
-            label={TEXT.externalId}
-            name="externalId"
-            error={errors.externalId}
-            hint={TEXT.externalIdHint}
-          >
-            {(control) => (
-              <input
-                {...control}
-                value={externalId}
-                onChange={(event) => {
-                  setExternalId(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-        )}
-      </div>
-      <FormError message={submit.formMessage} />
-      <div className="form-actions">
-        <button type="submit" disabled={busy}>
-          {busy ? MESSAGES.form.saving : MESSAGES.form.save}
-        </button>
-        <button type="button" className="button-secondary" onClick={props.onCancel}>
-          {MESSAGES.form.cancel}
-        </button>
-      </div>
-      {pendingParentChange === undefined ? null : (
-        <ConfirmDialog
-          title={TEXT.parentChange.title}
-          message={TEXT.parentChange.message(
-            facilityNameOf(equipment.facilityId ?? ''),
-            facilityNameOf(facilityId),
-          )}
-          details={[
-            { label: TEXT.parentChange.targetLabel, value: equipment.name },
-            {
-              label: TEXT.parentChange.fromLabel,
-              value: facilityNameOf(equipment.facilityId ?? ''),
-            },
-            { label: TEXT.parentChange.toLabel, value: facilityNameOf(facilityId) },
-          ]}
-          notes={TEXT.parentChange.notes}
-          confirmLabel={TEXT.parentChange.confirm}
-          busy={busy}
-          onConfirm={() => {
-            setPendingParentChange(undefined);
-            void save(pendingParentChange);
-          }}
-          onCancel={() => {
-            setPendingParentChange(undefined);
-          }}
-        />
-      )}
-    </form>
-  );
-}
 
 export function EquipmentPage(): ReactNode {
   const { api } = useAuth();
@@ -458,31 +51,27 @@ export function EquipmentPage(): ReactNode {
   const canManage = usePermission('equipment:manage');
   // 閲覧の割り当て（ハウスごと）は、ユーザーを管理する権限がある利用者だけ（API も、その権限を要求する）
   const canAssign = usePermission('user:manage');
-  const fetchAccess = useCallback(
-    async () => (canAssign ? await getFacilityAccess(api) : undefined),
-    [api, canAssign],
-  );
-  const access = usePolling(fetchAccess);
+  const fetchAccess = useCallback(() => getFacilityAccess(api), [api]);
+  const access = usePolling(fetchAccess, { enabled: canAssign });
   // 削除中の設備（設備を削除すると、設備はすぐ一覧から外れ、データは、ジョブが削除する。D-28）
-  const fetchDeletions = useCallback(
-    async () => (canManage ? await getEquipmentDeletions(api) : undefined),
-    [api, canManage],
-  );
-  const deletions = usePolling(fetchDeletions, DELETIONS_REFRESH_MS);
+  const fetchDeletions = useCallback(() => getEquipmentDeletions(api), [api]);
+  const deletions = usePolling(fetchDeletions, {
+    intervalMs: DELETIONS_REFRESH_MS,
+    enabled: canManage,
+  });
   const { reload: reloadDeletions } = deletions;
   const submit = useSubmit();
   const query = useQueryParams();
   const [assigning, setAssigning] = useState<Equipment | undefined>(undefined);
-  const [editingChosen, setEditingChosen] = useState<Equipment | undefined>(undefined);
+  const crud = useCrudNotice<Equipment>();
+  const { deleting, notice } = crud;
   const [connectingChosen, setConnectingChosen] = useState<Equipment | undefined>(undefined);
   // 登録のダイアログ（ハウス／ロボット・環境センサー）
   const [adding, setAdding] = useState<'facility' | 'child' | undefined>(undefined);
-  const [deleting, setDeleting] = useState<Equipment | undefined>(undefined);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
   const [nextStep, setNextStep] = useState<NextStep | undefined>(undefined);
   const editParam = query.get('edit');
   const editing =
-    editingChosen ??
+    crud.editing ??
     (canManage && editParam !== ''
       ? equipmentList.find((item) => item.equipmentId === editParam)
       : undefined);
@@ -512,16 +101,16 @@ export function EquipmentPage(): ReactNode {
 
   async function confirmDelete(target: Equipment): Promise<void> {
     const result = await submit.run(() => deleteEquipment(api, target.equipmentId));
-    setDeleting(undefined);
+    crud.closeDeleting();
     if (result.ok) {
-      setNotice(withEvaluationNote(TEXT.deleted, result.value.evaluation));
+      crud.setNotice(withEvaluationNote(TEXT.deleted, result.value.evaluation));
       reloadEquipment();
       reloadDeletions();
     }
   }
 
   function closeEditing(): void {
-    setEditingChosen(undefined);
+    crud.closeEditing();
     if (editParam !== '') {
       query.set({ edit: undefined });
     }
@@ -538,83 +127,8 @@ export function EquipmentPage(): ReactNode {
     closeEditing();
     closeConnecting();
     setAdding(undefined);
-    setNotice(message);
+    crud.setNotice(message);
     setNextStep(next);
-  }
-
-  function row(equipment: Equipment, isChild: boolean): ReactNode {
-    return (
-      <tr
-        key={equipment.equipmentId}
-        data-testid="equipment-row"
-        data-equipment-id={equipment.equipmentId}
-      >
-        <td className={isChild ? 'tree-child' : 'tree-parent'} data-label={TEXT.type}>
-          {TEXT.typeLabels[equipment.equipmentType]}
-        </td>
-        <td data-label={TEXT.id}>{equipment.equipmentId}</td>
-        <td data-label={TEXT.name}>{equipment.name}</td>
-        <td data-label={TEXT.externalId}>{equipment.externalId ?? MESSAGES.common.missingValue}</td>
-        {canManage || canAssign || canReadIngestion ? (
-          <td data-label={TEXT.actions}>
-            <div className="row-actions">
-              {canManage ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  onClick={() => {
-                    setNotice(undefined);
-                    setNextStep(undefined);
-                    setEditingChosen(equipment);
-                  }}
-                >
-                  {TEXT.edit}
-                </button>
-              ) : null}
-              {canReadIngestion && equipment.equipmentType !== 'FACILITY' ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  aria-label={TEXT.connectionDialog.openLabel(equipment.name)}
-                  data-testid={`equipment-connect-${equipment.equipmentId}`}
-                  onClick={() => {
-                    setNotice(undefined);
-                    setNextStep(undefined);
-                    setConnectingChosen(equipment);
-                  }}
-                >
-                  {TEXT.connectionDialog.open}
-                </button>
-              ) : null}
-              {canAssign && equipment.equipmentType === 'FACILITY' ? (
-                <button
-                  type="button"
-                  className="button-secondary"
-                  onClick={() => {
-                    setNotice(undefined);
-                    setAssigning(equipment);
-                  }}
-                >
-                  {TEXT.facilityAccess.assign}
-                </button>
-              ) : null}
-              {canManage ? (
-                <button
-                  type="button"
-                  className="button-danger-outline"
-                  onClick={() => {
-                    setNotice(undefined);
-                    setDeleting(equipment);
-                  }}
-                >
-                  {MESSAGES.form.delete}
-                </button>
-              ) : null}
-            </div>
-          </td>
-        ) : null}
-      </tr>
-    );
   }
 
   let body: ReactNode;
@@ -630,22 +144,26 @@ export function EquipmentPage(): ReactNode {
     );
   } else {
     body = (
-      <div className="table-scroll">
-        <table className="data-table card-table equipment-table">
-          <thead>
-            <tr>
-              <th scope="col">{TEXT.type}</th>
-              <th scope="col">{TEXT.id}</th>
-              <th scope="col">{TEXT.name}</th>
-              <th scope="col">{TEXT.externalId}</th>
-              {canManage || canAssign || canReadIngestion ? (
-                <th scope="col">{TEXT.actions}</th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>{equipmentList.map((item) => row(item, item.equipmentType !== 'FACILITY'))}</tbody>
-        </table>
-      </div>
+      <EquipmentTable
+        items={equipmentList}
+        canManage={canManage}
+        canAssign={canAssign}
+        canReadIngestion={canReadIngestion}
+        onEdit={(equipment) => {
+          setNextStep(undefined);
+          crud.edit(equipment);
+        }}
+        onConnect={(equipment) => {
+          crud.clearNotice();
+          setNextStep(undefined);
+          setConnectingChosen(equipment);
+        }}
+        onAssign={(equipment) => {
+          crud.clearNotice();
+          setAssigning(equipment);
+        }}
+        onDelete={crud.remove}
+      />
     );
   }
 
@@ -665,7 +183,7 @@ export function EquipmentPage(): ReactNode {
             type="button"
             data-testid="equipment-next-register-child"
             onClick={() => {
-              setNotice(undefined);
+              crud.clearNotice();
               setNextStep(undefined);
               setAdding('child');
             }}
@@ -684,34 +202,14 @@ export function EquipmentPage(): ReactNode {
         </div>
       ) : null}
       <FormError message={submit.formMessage} />
-      {deletions.data === undefined || deletions.data.items.length === 0 ? null : (
-        <section
-          className="panel equipment-deletions"
-          aria-label={TEXT.deleting.heading}
-          data-testid="equipment-deletions"
-        >
-          <h2>{TEXT.deleting.heading}</h2>
-          <p className="muted">{TEXT.deleting.lead}</p>
-          <ul>
-            {deletions.data.items.map((item) => (
-              <li key={item.equipmentId} data-testid="equipment-deletion-row">
-                <strong>{item.name}</strong>
-                {item.childNames.length === 0 ? null : (
-                  <span> （{TEXT.deleting.children(item.childNames)}）</span>
-                )}
-                <span> — {TEXT.deleting.status[item.status]}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <EquipmentDeletions data={deletions.data} />
       <section className="panel" aria-label={TEXT.title}>
         {canManage ? (
           <div className="table-toolbar">
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setNextStep(undefined);
                 setAdding('facility');
               }}
@@ -721,7 +219,7 @@ export function EquipmentPage(): ReactNode {
             <button
               type="button"
               onClick={() => {
-                setNotice(undefined);
+                crud.clearNotice();
                 setNextStep(undefined);
                 setAdding('child');
               }}
@@ -733,109 +231,50 @@ export function EquipmentPage(): ReactNode {
         {body}
       </section>
       {canAssign && assigning !== undefined && access.data !== undefined ? (
-        <Modal
-          title={TEXT.facilityAccess.panelTitle}
-          size="wide"
-          testId="facility-access-dialog"
+        <EquipmentAccessDialog
+          facility={assigning}
+          access={access.data}
+          onSaved={(message) => {
+            setAssigning(undefined);
+            crud.setNotice(message);
+            access.reload();
+          }}
           onClose={() => {
             setAssigning(undefined);
           }}
-        >
-          <FacilityAccessPanel
-            key={assigning.equipmentId}
-            facility={assigning}
-            entry={access.data.facilities.find((item) => item.facilityId === assigning.equipmentId)}
-            users={access.data.users}
-            onSaved={(message) => {
-              setAssigning(undefined);
-              setNotice(message);
-              access.reload();
-            }}
-            onCancel={() => {
-              setAssigning(undefined);
-            }}
-          />
-        </Modal>
+        />
       ) : null}
       {canManage && editing !== undefined ? (
-        <Modal
-          title={TEXT.dialogTitles.edit[editing.equipmentType]}
-          testId="equipment-edit-dialog"
+        <EquipmentEditDialog
+          equipment={editing}
+          facilities={facilities}
+          onDone={done}
           onClose={closeEditing}
-        >
-          <EditForm
-            key={editing.equipmentId}
-            equipment={editing}
-            facilities={facilities}
-            onDone={done}
-            onCancel={closeEditing}
-          />
-        </Modal>
+        />
       ) : null}
       {connecting === undefined ? null : (
-        <Modal
-          title={TEXT.connectionDialog.title}
-          testId="connection-settings-dialog"
-          onClose={closeConnecting}
-        >
-          <ConnectionSettingsDialog
-            key={connecting.equipmentId}
-            equipment={connecting}
-            onDone={done}
-            onCancel={closeConnecting}
-          />
-        </Modal>
+        <EquipmentConnectionDialog equipment={connecting} onDone={done} onClose={closeConnecting} />
       )}
       {canManage && adding !== undefined ? (
-        <Modal
-          title={adding === 'facility' ? TEXT.dialogTitles.addFacility : TEXT.dialogTitles.addChild}
-          testId="equipment-add-dialog"
+        <EquipmentAddDialog
+          adding={adding}
+          facilities={facilities}
+          onDone={done}
           onClose={() => {
             setAdding(undefined);
           }}
-        >
-          {adding === 'facility' ? (
-            <FacilityForm
-              onDone={done}
-              onCancel={() => {
-                setAdding(undefined);
-              }}
-            />
-          ) : (
-            <ChildForm
-              facilities={facilities}
-              onDone={done}
-              onCancel={() => {
-                setAdding(undefined);
-              }}
-            />
-          )}
-        </Modal>
+        />
       ) : null}
       {deleting === undefined ? null : (
-        <ConfirmDialog
-          title={TEXT.dialogTitles.delete[deleting.equipmentType]}
-          question={TEXT.deleteQuestion[deleting.equipmentType]}
-          message={
-            deleting.equipmentType === 'FACILITY' ? TEXT.deleteFacilityMessage : TEXT.deleteMessage
-          }
-          details={[{ label: TEXT.name, value: deleting.name }]}
-          notes={
-            deleting.equipmentType === 'FACILITY'
-              ? [TEXT.deleteTargetsNote(childNamesOf(deleting)), ...TEXT.deleteNotes]
-              : TEXT.deleteNotes
-          }
-          typedConfirmation={{
-            label: TEXT.deleteTyped[deleting.equipmentType],
-            expected: deleting.name,
-          }}
-          confirmLabel={MESSAGES.form.delete}
+        <EquipmentDeleteDialog
+          target={deleting}
+          childNames={childNamesOf(deleting)}
           busy={submit.busy}
           onConfirm={() => {
             void confirmDelete(deleting);
           }}
           onCancel={() => {
-            setDeleting(undefined);
+            crud.closeDeleting();
           }}
         />
       )}

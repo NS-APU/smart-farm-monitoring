@@ -10,6 +10,7 @@
 
 import {
   STATUS_LABELS,
+  STATUS_SEVERITY,
   type EquipmentType,
   type EvaluationStatus,
   type Horizon,
@@ -42,14 +43,6 @@ export interface StatusChangeDecisionInput {
   readonly recurrenceMinutes?: number;
 }
 
-/** 重大度（通知するかの比較に使う）。「注意」より「異常」が重い。 */
-const SEVERITY: Readonly<Record<EvaluationStatus, number>> = {
-  UNKNOWN: 0,
-  NORMAL: 0,
-  CAUTION: 1,
-  ERROR: 2,
-};
-
 /**
  * 状態の変化を、通知するか（D-37・D-38・D-42）。履歴から、「不明」を除いた時系列で判定する。
  * - 通知の対象は、新しいステータスが「注意」「異常」で、直前（「不明」を除く）より悪化したときだけ。履歴がなければ、通知する
@@ -65,8 +58,9 @@ export function isNotifiableStatusChange(input: StatusChangeDecisionInput): bool
   const recurrenceMs =
     (input.recurrenceMinutes ?? DEFAULT_RECURRENCE_AFTER_NORMAL_MINUTES) * MS_PER_MINUTE;
   const timeline = input.history
-    .filter((entry) => entry.status !== 'UNKNOWN')
-    .map((entry) => ({ status: entry.status, at: Date.parse(entry.changedAt) }))
+    .flatMap((entry) =>
+      entry.status === 'UNKNOWN' ? [] : [{ status: entry.status, at: Date.parse(entry.changedAt) }],
+    )
     .sort((left, right) => left.at - right.at);
   const last = timeline.at(-1);
   if (last === undefined) {
@@ -91,9 +85,9 @@ export function isNotifiableStatusChange(input: StatusChangeDecisionInput): bool
       }
       continue;
     }
-    reached = Math.max(reached, SEVERITY[entry.status]);
+    reached = Math.max(reached, STATUS_SEVERITY[entry.status]);
   }
-  return SEVERITY[next] > reached;
+  return STATUS_SEVERITY[next] > reached;
 }
 
 /**
@@ -175,6 +169,11 @@ export function remainingIngestionFailureKeys(
   return known.filter((key) => active.has(key) || !covers(key));
 }
 
+/** 抑制の期間の開始時刻。この時刻より新しい通知があれば、期間内（`isWithinSuppression` と同じ境界。ちょうど同じ時刻は、期間の外）。 */
+export function suppressionWindowStart(now: Date, suppressionMinutes: number): Date {
+  return new Date(now.getTime() - suppressionMinutes * MS_PER_MINUTE);
+}
+
 /** 抑制の期間内か（直近の同じキーの通知の日時から、抑制の期間が過ぎていなければ true）。 */
 export function isWithinSuppression(
   lastCreatedAt: Date | null,
@@ -196,18 +195,6 @@ const STATUS_CHANGE_HORIZON_LABELS: Readonly<Record<Horizon, string>> = {
 /** 古いデータで判定した「現在」の通知に、評価の種類の欄へ添える語（画面のタグ「古いデータ」と同じ）。 */
 const STALE_DATA_LABEL = '古いデータ';
 
-/**
- * 通知のもとにする評価を選ぶ（ADR-0028 の D-1）。通知するステータス（`status`。「現在」「期間の評価」のうち「不明」を除いた悪い方）が
- * 「現在」のものなら「現在」、そうでなければ「期間の評価」。**同じ悪さのときは「現在」**（画面の推奨アクションの帯と同じ）。
- * 「現在」を持たない観点は、短期の結果がない（`shortStatus` が null）ため、常に「期間の評価」。
- */
-export function selectStatusChangeHorizon(
-  status: EvaluationStatus,
-  shortStatus: EvaluationStatus | null,
-): Horizon {
-  return shortStatus === status ? 'SHORT' : 'LONG';
-}
-
 export interface StatusChangeMessageInput {
   readonly viewpointName: string;
   readonly equipmentName: string;
@@ -217,18 +204,25 @@ export interface StatusChangeMessageInput {
   /** 古いデータで判定した「現在」か（`horizon` が「現在」のときだけ使う。評価の種類の欄に「古いデータ」を添える）。省略は、古くない。 */
   readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
+  /** 判断基準の変更の再評価で出た変化か。本文に「判断基準の変更による」を示す。省略は、通常の変化。 */
+  readonly criteriaChange?: boolean | undefined;
 }
+
+/** 判断基準の変更による状態変化の通知に、評価の種類のあとへ添える語。 */
+const CRITERIA_CHANGE_LABEL = '判断基準の変更による';
 
 /**
  * 通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める（FR-7.1）。
  * 評価の種類は、Web Push の本文の切り詰め（先頭から）で消えないよう、設備名のあとに置く。
+ * 判断基準の変更による変化には、評価の種類のあとに「（判断基準の変更による）」を添える（D-24）。
  */
 export function buildStatusChangeMessage(input: StatusChangeMessageInput): string {
   const horizonLabel =
     input.horizon === 'SHORT' && input.basisStale === true
       ? `${STATUS_CHANGE_HORIZON_LABELS.SHORT}・${STALE_DATA_LABEL}`
       : STATUS_CHANGE_HORIZON_LABELS[input.horizon];
-  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${horizonLabel}］: ${input.diagnosticMessage}`;
+  const cause = input.criteriaChange === true ? `（${CRITERIA_CHANGE_LABEL}）` : '';
+  return `【${STATUS_LABELS[input.status]}】${input.viewpointName}（${input.equipmentName}）［${horizonLabel}］${cause}: ${input.diagnosticMessage}`;
 }
 
 /** 連携の期限切れの通知の重複抑制のキー（種類ごとに 1 つ。60 分に 1 件）。 */

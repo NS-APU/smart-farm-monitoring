@@ -8,6 +8,7 @@
  * - 書き込み用のトークンは、環境変数 `SIM_WRITE_TOKEN` だけ（引数・出力に出さない）。URL（ホスト名）も、出力しない
  */
 
+import { dueInterventions } from '../application/simulation/intervention-plan.ts';
 import { FilePathSchema } from '@smart-farm/shared/schemas/file-path';
 import { z } from 'zod';
 import {
@@ -25,8 +26,10 @@ import {
   type SimulationState,
   type TickInfo,
 } from '../application/simulation/simulator.ts';
+import { RECURRENCE_CHECK_SCENARIO } from '../application/simulation/recurrence-check.ts';
 import { STANDARD_DAY_SCENARIO } from '../application/simulation/standard-day.ts';
 import { ConfigError } from './config.ts';
+import { createApiInterventionRecorder } from './simulate-api.ts';
 import { DEV_FILE_SERVER_WRITE_TOKEN } from './dev-file-server-tokens.ts';
 
 export const DEFAULT_SIMULATION_ROBOTS: readonly string[] = [
@@ -39,8 +42,15 @@ export const DEFAULT_SIMULATION_SENSORS: readonly string[] = [
 export const DEFAULT_STATE_FILE = '.local-data/simulation-state.json';
 
 const SCENARIO_NAME_STANDARD = 'standard-day';
+/** 内蔵のシナリオ（名前 → 定義）。`recurrence-check` は、再発の通知を確かめる（ADR-0033）。 */
+const BUILT_IN_SCENARIOS: Readonly<Record<string, unknown>> = {
+  [SCENARIO_NAME_STANDARD]: STANDARD_DAY_SCENARIO,
+  [RECURRENCE_CHECK_SCENARIO.name]: RECURRENCE_CHECK_SCENARIO,
+};
 const WRITE_TOKEN_ENV = 'SIM_WRITE_TOKEN';
 const URL_ENV = 'SIM_FILE_SERVER_URL';
+const API_URL_ENV = 'SIM_API_URL';
+const API_TOKEN_ENV = 'SIM_API_TOKEN';
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const PUT_TIMEOUT_MS = 10_000;
 
@@ -52,7 +62,7 @@ export interface SimulateOptions {
   readonly token: string;
   readonly robots: readonly string[];
   readonly sensors: readonly string[];
-  /** 標準シナリオの名前（`standard-day`）、または JSON のファイルのパス。 */
+  /** 内蔵のシナリオの名前（`standard-day`・`recurrence-check`）、または JSON のファイルのパス。 */
   readonly scenarioRef: string;
   readonly speed: number;
   readonly tickSeconds: number;
@@ -61,6 +71,8 @@ export interface SimulateOptions {
   readonly resume: boolean;
   readonly stateFile: string;
   readonly dryRun: boolean;
+  /** 介入記録の記録先（バックエンドの API）。指定がなければ、記録しない。URL・トークンは、出力しない。 */
+  readonly intervention?: { readonly apiUrl: string; readonly apiToken: string };
 }
 
 const KIND_PATH_PATTERNS = {
@@ -78,6 +90,47 @@ function validatePaths(kind: 'robot' | 'sensor', paths: readonly string[]): void
       );
     }
   }
+}
+
+/** 介入記録の API の指定（環境変数）。両方なければ undefined。片方だけ、または、--target development がなければ、設定エラー（項目名だけを示す）。 */
+function parseInterventionApi(
+  env: Readonly<Record<string, string | undefined>>,
+  target: string | undefined,
+): SimulateOptions['intervention'] {
+  const apiUrl = env[API_URL_ENV]?.trim() ?? '';
+  const apiToken = env[API_TOKEN_ENV]?.trim() ?? '';
+  if (apiUrl === '' && apiToken === '') {
+    return undefined;
+  }
+  if (apiUrl === '' || apiToken === '') {
+    throw new ConfigError(
+      `介入記録の記録には、環境変数 ${API_URL_ENV} と ${API_TOKEN_ENV} の両方が必要です（${apiUrl === '' ? API_URL_ENV : API_TOKEN_ENV} が指定されていません）`,
+    );
+  }
+  if (target !== 'development') {
+    throw new ConfigError(
+      `環境変数 ${API_URL_ENV}・${API_TOKEN_ENV} を指定するときは、--target development の指定が必要です（本番へは、記録できません）`,
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(apiUrl);
+  } catch {
+    throw new ConfigError(`環境変数 ${API_URL_ENV} の形式が正しくありません`);
+  }
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new ConfigError(
+      `環境変数 ${API_URL_ENV} には、http または https の、スキーム・ホスト（・ポート）だけを指定してください`,
+    );
+  }
+  return { apiUrl: url.href, apiToken };
 }
 
 function parseNumber(flag: string, text: string, min: number, max: number): number {
@@ -184,6 +237,8 @@ export function parseSimulateArgs(
   }
   token = token === undefined || token === '' ? DEV_FILE_SERVER_WRITE_TOKEN : token;
 
+  const intervention = parseInterventionApi(env, target);
+
   const startAt = last('--start-at');
   if (startAt !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startAt)) {
     throw new ConfigError('--start-at には、HH:MM（00:00〜23:59）を指定してください');
@@ -211,21 +266,23 @@ export function parseSimulateArgs(
     resume: switches.has('--resume'),
     stateFile: last('--state-file') ?? DEFAULT_STATE_FILE,
     dryRun: switches.has('--dry-run'),
+    ...(intervention === undefined ? {} : { intervention }),
   };
 }
 
-/** シナリオを読む（`standard-day` は内蔵。`.json` は、ファイルを読んで検証する）。 */
+/** シナリオを読む（`standard-day`・`recurrence-check` は内蔵。`.json` は、ファイルを読んで検証する）。 */
 export async function loadScenario(
   ref: string,
   readFile: (path: string) => Promise<string | undefined>,
 ): Promise<Scenario> {
   try {
-    if (ref === SCENARIO_NAME_STANDARD) {
-      return parseScenario(STANDARD_DAY_SCENARIO);
+    const builtIn = Object.hasOwn(BUILT_IN_SCENARIOS, ref) ? BUILT_IN_SCENARIOS[ref] : undefined;
+    if (builtIn !== undefined) {
+      return parseScenario(builtIn);
     }
     if (!ref.endsWith('.json')) {
       throw new ConfigError(
-        `--scenario には、${SCENARIO_NAME_STANDARD}、または、シナリオの JSON ファイル（.json）を指定してください`,
+        `--scenario には、${Object.keys(BUILT_IN_SCENARIOS).join('・')}、または、シナリオの JSON ファイル（.json）を指定してください`,
       );
     }
     const text = await readFile(ref);
@@ -414,6 +471,43 @@ export async function runSimulateCli(
     const put = options.dryRun
       ? (): Promise<PutOutcome> => Promise.resolve({ ok: true })
       : createHttpPut({ baseUrl: options.url, token: options.token, fetch: deps.fetch });
+    const plannedInterventions = dueInterventions(scenario, startMinute, endMinute).length;
+    if (plannedInterventions > 0) {
+      if (options.intervention === undefined) {
+        output.info(
+          `介入記録は、記録しません（環境変数 ${API_URL_ENV}・${API_TOKEN_ENV} の指定がありません。予定 ${String(plannedInterventions)} 件）`,
+        );
+      } else if (options.dryRun) {
+        output.info(
+          `介入記録は、API を呼びません（試し実行。記録する予定: ${String(plannedInterventions)} 件）`,
+        );
+      } else {
+        output.info(`介入記録を、API に記録します（予定 ${String(plannedInterventions)} 件）`);
+      }
+    }
+    const interventionRecorder =
+      options.intervention === undefined || options.dryRun
+        ? undefined
+        : createApiInterventionRecorder({
+            baseUrl: options.intervention.apiUrl,
+            token: options.intervention.apiToken,
+            fetch: deps.fetch,
+            robots: options.robots,
+            sensors: options.sensors,
+          });
+    const reportInterventions = (current: SimulationResult): void => {
+      if (interventionRecorder === undefined) {
+        return;
+      }
+      output.info(
+        `介入記録: 記録 ${String(current.interventionsRecorded)} 件、失敗 ${String(current.interventionFailures)} 件、通知に紐づけられなかった記録 ${String(interventionRecorder.unlinked())} 件`,
+      );
+      if (interventionRecorder.authFailures() > 0) {
+        output.error(
+          `認証の失敗（HTTP 401）が ${String(interventionRecorder.authFailures())} 回ありました。トークン（環境変数 ${API_TOKEN_ENV}）の期限切れかもしれません（ログインし直した ID トークンで、続きから --resume してください）`,
+        );
+      }
+    };
     const saveState = async (current: SimulationState): Promise<void> => {
       if (options.dryRun) {
         return;
@@ -445,6 +539,9 @@ export async function runSimulateCli(
         sleep: deps.sleep,
         put,
         shouldStop: deps.shouldStop,
+        ...(interventionRecorder === undefined
+          ? {}
+          : { recordIntervention: interventionRecorder.record }),
         onTick: async (info, current) => {
           output.info(describeTick(info));
           await saveState(current);
@@ -452,6 +549,7 @@ export async function runSimulateCli(
       },
     );
 
+    reportInterventions(result);
     if (result.endedBy === 'failed') {
       const reason = result.failureReason;
       output.error(`シミュレーションを止めました: ${reason}`);

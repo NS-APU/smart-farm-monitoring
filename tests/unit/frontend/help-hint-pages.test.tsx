@@ -226,8 +226,20 @@ describe('データ入力（SC-06-9）: 入力欄のヘルプヒント', () => {
     expect(screen.getByRole('note').textContent).not.toContain('累計');
   });
 
-  it.each(['COST', 'FAILURE', 'OPERABILITY'])(
-    'D-20（コスト）・D-21（故障）・D-22（操作）の項目（%s）には、ヒントを付けない（別の Issue で行う）',
+  it('故障情報: 故障回数に、故障の定義のヒントがある。復旧に要した時間には、ヒントを付けない', async () => {
+    await openForm('FAILURE');
+
+    fireEvent.click(hint('故障回数（回）の説明'));
+
+    const text = screen.getByRole('note').textContent;
+    expect(text).toContain('復旧の作業が必要になった出来事');
+    expect(text).toContain('軽微なエラーは、数えません');
+    const items = screen.getByTestId('entry-items');
+    expect(within(items).queryAllByRole('button', { name: /の説明$/ })).toHaveLength(1);
+  });
+
+  it.each(['COST', 'OPERABILITY'])(
+    'D-20（コスト）・D-22（操作）の項目（%s）には、ヒントを付けない',
     async (category) => {
       await openForm(category);
 

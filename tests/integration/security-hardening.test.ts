@@ -5,9 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { LoginResponseSchema } from '@smart-farm/shared/schemas/auth';
 import { toUserId } from '@smart-farm/shared/schemas/common';
 import { LOGIN_FAILURE_LIMIT } from '../../src/backend/infrastructure/local/local-auth.ts';
+import { ORIGIN_SECRET_HEADER } from '../../src/backend/presentation/origin-guard.ts';
+import { loginAs, loginRaw } from '../support/auth.ts';
 import {
   createTestContext,
   markPasswordChanged,
@@ -22,28 +23,14 @@ const NEW_USER = {
   role: 'general',
 };
 const JSON_HEADERS = { 'content-type': 'application/json' };
-
-function login(
-  context: TestContext,
-  userId: string,
-  password: string,
-  headers: Readonly<Record<string, string>> = {},
-) {
-  return context.app.request('/api/v1/auth/login', {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, ...headers },
-    body: JSON.stringify({ userId, password }),
-  });
-}
-
-async function loginSession(context: TestContext, userId: string, password: string) {
-  return LoginResponseSchema.parse(await (await login(context, userId, password)).json());
-}
+// CLIENT_IP_HEADER は、オリジン秘密の検証と一緒に使う。CloudFront が付ける秘密のヘッダーを、呼び出しに付ける
+const ORIGIN_SECRET = 'dummyOriginSecret0123456789abcdefABCDEF';
+const FROM_CDN = { [ORIGIN_SECRET_HEADER]: ORIGIN_SECRET };
 
 async function createWorker(context: TestContext) {
   await context.request('/users', { method: 'POST', body: NEW_USER });
   await markPasswordChanged(context, NEW_USER.userId);
-  return loginSession(context, NEW_USER.userId, NEW_USER.password);
+  return loginAs(context, NEW_USER.userId, NEW_USER.password);
 }
 
 describe('開発用 API の有効化（V-001・V-143）', () => {
@@ -97,7 +84,7 @@ describe('ユーザー削除・パスワード再設定とセッション（V-00
     });
     expect(withOldAccess.status).toBe(401);
     expect(withOldRefresh.status).toBe(401);
-    expect((await login(context, NEW_USER.userId, NEW_USER.password)).status).toBe(200);
+    expect((await loginRaw(context, NEW_USER.userId, NEW_USER.password)).status).toBe(200);
   });
 
   it('パスワードを再設定すると、発行済みのアクセス・リフレッシュトークンを失効する', async () => {
@@ -117,8 +104,8 @@ describe('ユーザー削除・パスワード再設定とセッション（V-00
       body: JSON.stringify({ refreshToken: before.refreshToken }),
     });
     expect(refresh.status).toBe(401);
-    expect((await login(context, NEW_USER.userId, NEW_USER.password)).status).toBe(401);
-    expect((await login(context, NEW_USER.userId, 'Dummy-Passw0rd-reset')).status).toBe(200);
+    expect((await loginRaw(context, NEW_USER.userId, NEW_USER.password)).status).toBe(401);
+    expect((await loginRaw(context, NEW_USER.userId, 'Dummy-Passw0rd-reset')).status).toBe(200);
   });
 
   it('パスワードを変えない更新（名称・ロール）では、セッションを失効しない', async () => {
@@ -135,8 +122,8 @@ describe('ユーザー削除・パスワード再設定とセッション（V-00
 
   it('自分のパスワードを再設定した場合、操作に使った現在のセッションだけを残し、ほかのセッションは失効する', async () => {
     const context = await createTestContext();
-    const current = await loginSession(context, TEST_USER.userId, TEST_USER.password);
-    const other = await loginSession(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
+    const other = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     const reset = await context.request(`/users/${TEST_USER.userId}`, {
       method: 'PUT',
@@ -158,11 +145,11 @@ describe('ログインの試行回数の制限は、環境変数で変えられ�
       env: { LOGIN_FAILURE_LIMIT: '2', LOGIN_FAILURE_WINDOW_MINUTES: '1' },
     });
 
-    expect((await login(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
-    expect((await login(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
-    const blocked = await login(context, TEST_USER.userId, TEST_USER.password, OTHER);
+    expect((await loginRaw(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
+    expect((await loginRaw(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
+    const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, OTHER);
     context.clock.advance(60_000 + 1);
-    const after = await login(context, TEST_USER.userId, TEST_USER.password, OTHER);
+    const after = await loginRaw(context, TEST_USER.userId, TEST_USER.password, OTHER);
 
     expect(blocked.status).toBe(429);
     expect(after.status).toBe(200);
@@ -171,12 +158,14 @@ describe('ログインの試行回数の制限は、環境変数で変えられ�
   it('回数を緩める（LOGIN_FAILURE_LIMIT=8）と、既定の 5 回を超えても、拒否しない。8 回で拒否する', async () => {
     const context = await createTestContext({ env: { LOGIN_FAILURE_LIMIT: '8' } });
     for (let count = 0; count < 7; count += 1) {
-      expect((await login(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
+      expect((await loginRaw(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(
+        401,
+      );
     }
 
-    expect((await login(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
+    expect((await loginRaw(context, TEST_USER.userId, 'Wrong-Passw0rd-x', OTHER)).status).toBe(401);
 
-    expect((await login(context, TEST_USER.userId, TEST_USER.password, OTHER)).status).toBe(429);
+    expect((await loginRaw(context, TEST_USER.userId, TEST_USER.password, OTHER)).status).toBe(429);
   });
 });
 
@@ -187,7 +176,9 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
     headersOf: (index: number) => Readonly<Record<string, string>>,
   ) {
     for (let index = 0; index < LOGIN_FAILURE_LIMIT; index += 1) {
-      expect((await login(context, userId, 'Wrong-Passw0rd-x', headersOf(index))).status).toBe(401);
+      expect((await loginRaw(context, userId, 'Wrong-Passw0rd-x', headersOf(index))).status).toBe(
+        401,
+      );
     }
   }
 
@@ -198,7 +189,7 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
       'x-forwarded-for': `198.51.100.${String(index + 1)}`,
     }));
 
-    const blocked = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
       'x-forwarded-for': '198.51.100.200',
     });
     expect(blocked.status).toBe(429);
@@ -211,10 +202,10 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
       'x-forwarded-for': `203.0.113.${String(index + 1)}, 192.0.2.10`,
     }));
 
-    const spoofed = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const spoofed = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
       'x-forwarded-for': '203.0.113.99, 192.0.2.10',
     });
-    const otherClient = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const otherClient = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
       'x-forwarded-for': '203.0.113.1, 192.0.2.11',
     });
     expect(spoofed.status).toBe(429);
@@ -228,7 +219,7 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
       'x-forwarded-for': `198.51.100.${String(index + 1)}`,
     }));
 
-    const blocked = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
       'x-forwarded-for': '198.51.100.250',
     });
     expect(blocked.status).toBe(429);
@@ -236,19 +227,26 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
 
   it('接続元のヘッダー（CLIENT_IP_HEADER）を指定したとき、そのヘッダーの IP を接続元にする。X-Forwarded-For が変わっても、回避できない', async () => {
     const context = await createTestContext({
-      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', TRUSTED_PROXY_HOPS: '1' },
+      env: {
+        CLIENT_IP_HEADER: 'x-sfm-viewer-ip',
+        TRUSTED_PROXY_HOPS: '1',
+        ORIGIN_VERIFY_SECRET: ORIGIN_SECRET,
+      },
     });
 
     await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '203.0.113.10',
       'x-forwarded-for': `198.51.100.${String(index + 1)}`,
     }));
 
-    const blocked = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '203.0.113.10',
       'x-forwarded-for': '198.51.100.200',
     });
-    const otherClient = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const otherClient = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': '2001:db8::11',
       'x-forwarded-for': '198.51.100.1',
     });
@@ -256,14 +254,40 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
     expect(otherClient.status).toBe(200);
   });
 
-  it('接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない）', async () => {
-    const context = await createTestContext({ env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip' } });
+  it('接続元が IPv6 のとき、同じ /64 の別のアドレスや表記を使っても、制限を回避できない。別の /64 は、影響を受けない', async () => {
+    const context = await createTestContext({
+      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: ORIGIN_SECRET },
+    });
 
     await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
+      'x-sfm-viewer-ip': `2001:db8:1:2::${(index + 1).toString(16)}`,
+    }));
+
+    const sameSubnet = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
+      'x-sfm-viewer-ip': '2001:DB8:1:2:abcd:0:0:1',
+    });
+    const otherSubnet = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
+      'x-sfm-viewer-ip': '2001:db8:1:3::1',
+    });
+    expect(sameSubnet.status).toBe(429);
+    expect(otherSubnet.status).toBe(200);
+  });
+
+  it('接続元のヘッダーの値が IP でないときは、使わず、ユーザーID単位に切り替える（偽の値で、回避できない）', async () => {
+    const context = await createTestContext({
+      env: { CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: ORIGIN_SECRET },
+    });
+
+    await failLogins(context, TEST_USER.userId, (index) => ({
+      ...FROM_CDN,
       'x-sfm-viewer-ip': `not-an-ip-${String(index)}`,
     }));
 
-    const blocked = await login(context, TEST_USER.userId, TEST_USER.password, {
+    const blocked = await loginRaw(context, TEST_USER.userId, TEST_USER.password, {
+      ...FROM_CDN,
       'x-sfm-viewer-ip': 'not-an-ip-other',
     });
     expect(blocked.status).toBe(429);
@@ -275,8 +299,8 @@ describe('接続元の識別（V-007・V-008。ログインの試行回数の制
 
     await failLogins(context, NEW_USER.userId, () => ({}));
 
-    const lockedUser = await login(context, NEW_USER.userId, NEW_USER.password);
-    const otherUser = await login(context, TEST_USER.userId, TEST_USER.password);
+    const lockedUser = await loginRaw(context, NEW_USER.userId, NEW_USER.password);
+    const otherUser = await loginRaw(context, TEST_USER.userId, TEST_USER.password);
     expect(lockedUser.status).toBe(429);
     expect(otherUser.status).toBe(200);
   });
@@ -286,8 +310,8 @@ describe('入力の長さの上限（V-009）', () => {
   it('パスワード・リフレッシュトークン・ユーザーIDが長すぎる場合は、検証せずに 400 にする', async () => {
     const context = await createTestContext();
 
-    const longPassword = await login(context, TEST_USER.userId, 'A'.repeat(129));
-    const longUserId = await login(context, 'a'.repeat(101), TEST_USER.password);
+    const longPassword = await loginRaw(context, TEST_USER.userId, 'A'.repeat(129));
+    const longUserId = await loginRaw(context, 'a'.repeat(101), TEST_USER.password);
     const longRefresh = await context.app.request('/api/v1/auth/refresh', {
       method: 'POST',
       headers: JSON_HEADERS,

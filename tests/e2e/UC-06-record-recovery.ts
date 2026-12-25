@@ -632,7 +632,7 @@ test.describe('入力欄のヘルプヒント（SC-06-9）', () => {
     await expect(form.getByLabel('計測日時（日本時間）')).toHaveCount(1);
   });
 
-  test('1 果実あたりの収穫時間: 意味と入力例が出る。コスト・故障・操作の項目には、まだ「?」を付けない（別の Issue で説明を付ける）', async ({
+  test('1 果実あたりの収穫時間: 意味と入力例が出る。故障回数には故障の定義の「?」がある。コスト・復旧に要した時間・操作の項目には、「?」を付けない', async ({
     page,
     request,
   }) => {
@@ -645,7 +645,15 @@ test.describe('入力欄のヘルプヒント（SC-06-9）', () => {
       .click();
     await expect(mainArea(page).getByRole('note')).toContainText('例: 45');
 
-    for (const category of ['COST', 'FAILURE', 'OPERABILITY']) {
+    await fillEntryForm(page, { category: 'FAILURE' });
+    const failureHints = mainArea(page)
+      .getByTestId('entry-items')
+      .getByRole('button', { name: /の説明$/ });
+    await expect(failureHints).toHaveCount(1);
+    await failureHints.click();
+    await expect(mainArea(page).getByRole('note')).toContainText('軽微なエラーは、数えません');
+
+    for (const category of ['COST', 'OPERABILITY']) {
       await fillEntryForm(page, { category });
       await expect(
         mainArea(page)

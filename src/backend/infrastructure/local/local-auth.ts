@@ -6,7 +6,7 @@
  * - セッション: 不透明なランダムトークン（アクセス30分、リフレッシュ7日。FR-9.3）。サーバー側にはハッシュのみ保持する。
  *   セッションはメモリのみで保持する（再起動で再ログインが必要）
  * - ログインの試行回数の制限: 同じ接続元（clientKey）から、15分あたりの失敗が5回に達したら、一時的に拒否する。
- *   成功すると失敗の回数をリセットする（FR-9.2。構想時の値）
+ *   成功しても、失敗の回数は、リセットしない（時間の経過だけで消える。成功で消すと、失敗と成功を繰り返して、制限を回避できる。FR-9.2。構想時の値）
  * - 失敗の理由は、利用者に特定させない（ユーザーIDの存在を推測させない）
  * - ユーザーの削除・パスワードの再設定では、そのユーザーのセッションを失効する（revokeSessionsOf）。さらに、セッションは
  *   ユーザーの作成日時（世代）を持ち、同じ ID で再登録されたユーザーには、削除前のトークンが使えない
@@ -32,6 +32,10 @@ import {
   SESSION_INVALID_MESSAGE,
   type LoginFailurePolicy,
 } from '../common/auth-policy.ts';
+import {
+  createInMemoryLoginThrottle,
+  DEFAULT_MAX_TRACKED_CLIENTS,
+} from './in-memory-login-throttle.ts';
 import { hashPassword, verifyPassword } from './password-hasher.ts';
 
 export {
@@ -40,8 +44,7 @@ export {
   LOGIN_FAILURE_WINDOW_MINUTES,
   REFRESH_TOKEN_TTL_DAYS,
 };
-/** 失敗の記録を保持する接続元の数の上限。超えたら、古い順に捨てる（キーの偽装によるメモリの消費を防ぐ。V-009）。 */
-export const DEFAULT_MAX_TRACKED_CLIENTS = 10_000;
+export { DEFAULT_MAX_TRACKED_CLIENTS };
 
 const TOKEN_BYTES = 32;
 
@@ -78,20 +81,9 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
   const failurePolicy = deps.loginFailurePolicy ?? DEFAULT_LOGIN_FAILURE_POLICY;
   const sessionsByAccess = new Map<string, Session>();
   const sessionsByRefresh = new Map<string, Session>();
-  const failures = new Map<string, number[]>();
+  const throttle = createInMemoryLoginThrottle(clock, failurePolicy, maxTrackedClients);
   // ユーザーが存在しない場合も、同じ時間をかけて検証し、処理時間の差から存在を推測されないようにする
   const dummyHash = hashPassword(randomBytes(TOKEN_BYTES).toString('hex'));
-
-  function recentFailures(clientKey: string): number[] {
-    const threshold = clock.now().getTime() - failurePolicy.windowMinutes * MS_PER_MINUTE;
-    const recent = (failures.get(clientKey) ?? []).filter((at) => at > threshold);
-    if (recent.length === 0) {
-      failures.delete(clientKey);
-    } else {
-      failures.set(clientKey, recent);
-    }
-    return recent;
-  }
 
   function removeSession(session: Session): void {
     sessionsByAccess.delete(session.accessHash);
@@ -105,20 +97,6 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
       if (nowMs >= session.refreshExpiresAt) {
         removeSession(session);
       }
-    }
-  }
-
-  function recordFailure(clientKey: string): void {
-    const recent = recentFailures(clientKey);
-    // 追跡する接続元の数に上限を設ける。Map は挿入順のため、先頭が最も古い
-    failures.delete(clientKey);
-    failures.set(clientKey, [...recent, clock.now().getTime()]);
-    while (failures.size > maxTrackedClients) {
-      const oldest = failures.keys().next();
-      if (oldest.done === true) {
-        break;
-      }
-      failures.delete(oldest.value);
     }
   }
 
@@ -163,18 +141,17 @@ export function createLocalAuth(deps: LocalAuthDeps): AuthPort {
 
   return {
     async login(credentials, clientKey) {
-      if (recentFailures(clientKey).length >= failurePolicy.limit) {
+      if (await throttle.isLocked(clientKey)) {
         throw new AppError('RATE_LIMITED', loginLockedMessage(failurePolicy));
       }
       const parsedUserId = UserIdSchema.safeParse(credentials.userId);
       const user = parsedUserId.success ? await users.get(parsedUserId.data) : undefined;
       const passwordMatches = verifyPassword(credentials.password, user?.passwordHash ?? dummyHash);
       if (user === undefined || !passwordMatches) {
-        recordFailure(clientKey);
+        await throttle.recordFailure(clientKey);
         throw new AppError('UNAUTHENTICATED', LOGIN_FAILED_MESSAGE);
       }
-      failures.delete(clientKey);
-      await users.save({ ...user, lastLoginAt: clock.now().toISOString() });
+      await users.recordLogin(user.userId, clock.now().toISOString());
       return createSession(user);
     },
 

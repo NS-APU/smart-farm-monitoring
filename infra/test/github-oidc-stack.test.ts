@@ -1,6 +1,7 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
+import { BOOTSTRAP_QUALIFIERS } from '../lib/config.ts';
 import {
   DEFAULT_DEPLOY_ROLES,
   DEPLOY_ROLE_NAME,
@@ -11,7 +12,11 @@ import {
 const ENV = { account: '111111111111', region: 'ap-northeast-1' } as const;
 
 function build(
-  props: { existingProviderArn?: string; bootstrapQualifier?: string; subjectPrefix?: string } = {},
+  props: {
+    existingProviderArn?: string;
+    subjectPrefix?: string;
+    deployRoles?: typeof DEFAULT_DEPLOY_ROLES;
+  } = {},
 ): Template {
   const stack = new GithubOidcStack(new App(), 'Oidc', {
     env: ENV,
@@ -93,14 +98,20 @@ describe('GitHub Actions の OIDC のスタック', () => {
     );
   });
 
-  it('ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（既定の識別子）', () => {
+  it('ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（開発サイトのロールは、既定の識別子）', () => {
     build().hasResourceProperties('AWS::IAM::Role', {
+      RoleName: DEPLOY_ROLE_NAME,
       Policies: [assumesOnlyCdkRoles('hnb659fds')],
     });
   });
 
   it('bootstrap の識別子を変えると、引き受け先のロール名も変わる', () => {
-    build({ bootstrapQualifier: 'custom01' }).hasResourceProperties('AWS::IAM::Role', {
+    build({
+      deployRoles: DEFAULT_DEPLOY_ROLES.map((spec) => ({
+        ...spec,
+        bootstrapQualifier: 'custom01',
+      })),
+    }).hasResourceProperties('AWS::IAM::Role', {
       Policies: [assumesOnlyCdkRoles('custom01')],
     });
   });
@@ -175,5 +186,29 @@ describe('GitHub Actions の OIDC のスタック', () => {
       roleName: 'sfm-github-actions-deploy',
       outputId: 'DeployRoleArn',
     });
+  });
+
+  it('環境ごとに、引き受けられる bootstrap のロールの識別子が別（開発のロールは、本番の識別子のロールを引き受けられない）', () => {
+    const template = build();
+    template.hasResourceProperties('AWS::IAM::Role', {
+      RoleName: DEPLOY_ROLE_NAME,
+      Policies: [assumesOnlyCdkRoles(BOOTSTRAP_QUALIFIERS.development)],
+    });
+    template.hasResourceProperties('AWS::IAM::Role', {
+      RoleName: PRODUCTION_DEPLOY_ROLE_NAME,
+      Policies: [assumesOnlyCdkRoles(BOOTSTRAP_QUALIFIERS.production)],
+    });
+    expect(BOOTSTRAP_QUALIFIERS.development).not.toBe(BOOTSTRAP_QUALIFIERS.production);
+    const roles = Object.values(template.findResources('AWS::IAM::Role')) as {
+      Properties: { RoleName: string; Policies: unknown };
+    }[];
+    const policyOf = (roleName: string): string =>
+      JSON.stringify(
+        roles.find((role) => role.Properties.RoleName === roleName)?.Properties.Policies,
+      );
+    expect(policyOf(DEPLOY_ROLE_NAME)).not.toContain(`cdk-${BOOTSTRAP_QUALIFIERS.production}-`);
+    expect(policyOf(PRODUCTION_DEPLOY_ROLE_NAME)).not.toContain(
+      `cdk-${BOOTSTRAP_QUALIFIERS.development}-`,
+    );
   });
 });

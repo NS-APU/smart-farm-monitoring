@@ -9,13 +9,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AppError } from '@smart-farm/shared/errors';
+import { AppError, ConcurrencyConflictError } from '@smart-farm/shared/errors';
 import { NotificationIdSchema, toEquipmentId, toUserId } from '@smart-farm/shared/schemas/common';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { Notification } from '@smart-farm/shared/schemas/notification';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
 import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
-import type { Repositories } from '../../src/backend/application/ports/repositories.ts';
+import type { FederationItem } from '@smart-farm/shared/schemas/ingestion';
+import {
+  ManualEntryKeyConflictError,
+  type Repositories,
+} from '../../src/backend/application/ports/repositories.ts';
 import { createLocalRepositories } from '../../src/backend/infrastructure/local/local-repositories.ts';
 import {
   equipmentSet,
@@ -24,6 +28,7 @@ import {
   ROBOT_ID,
   SENSOR_ID,
 } from '../support/builders.ts';
+import { TEST_NOW } from '../support/test-constants.ts';
 import {
   createDynamoRepositoriesForTest,
   dropDynamoTestTables,
@@ -863,6 +868,43 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect(await repositories.evaluations.listStatusChanges(SENSOR_ID, 'safety')).toEqual([]);
   });
 
+  it('評価の種類ごとのステータスの変化: 最終ステータスの変化とは別に、評価の種類ごとに、最後の変化と古い順の履歴を持つ（ADR-0033）', async () => {
+    const { repositories } = create();
+    const change = (
+      horizon: 'SHORT' | 'LONG' | undefined,
+      status: 'NORMAL' | 'CAUTION',
+      at: string,
+    ) =>
+      repositories.evaluations.appendStatusChange({
+        equipmentId: ROBOT_ID,
+        viewpointId: 'harvestSpeed',
+        ...(horizon === undefined ? {} : { horizon }),
+        status,
+        changedAt: at,
+      });
+    await change(undefined, 'CAUTION', '2026-10-09T01:00:00.000Z');
+    await change('SHORT', 'CAUTION', '2026-10-09T01:00:00.000Z');
+    await change('SHORT', 'NORMAL', '2026-10-09T01:05:00.000Z');
+    await change('LONG', 'CAUTION', '2026-10-09T01:00:00.000Z');
+
+    const statuses = async (horizon?: 'SHORT' | 'LONG') =>
+      (await repositories.evaluations.listStatusChanges(ROBOT_ID, 'harvestSpeed', horizon)).map(
+        (entry) => entry.status,
+      );
+    expect(await statuses()).toEqual(['CAUTION']);
+    expect(await statuses('SHORT')).toEqual(['CAUTION', 'NORMAL']);
+    expect(await statuses('LONG')).toEqual(['CAUTION']);
+    expect(
+      await repositories.evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed', 'SHORT'),
+    ).toMatchObject({ horizon: 'SHORT', status: 'NORMAL', changedAt: '2026-10-09T01:05:00.000Z' });
+    expect(
+      (await repositories.evaluations.getLastStatusChange(ROBOT_ID, 'harvestSpeed'))?.status,
+    ).toBe('CAUTION');
+    expect(
+      await repositories.evaluations.getLastStatusChange(SENSOR_ID, 'harvestSpeed', 'SHORT'),
+    ).toBeUndefined();
+  });
+
   describe('日ごとの収穫数（ADR-0028 の D-4）', () => {
     const ROBOT_2_ID = toEquipmentId('ROBOT-T2');
     const record = (
@@ -992,6 +1034,90 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       return repositories;
     }
 
+    describe('重複抑制つきの追加（addUnlessSuppressed）', () => {
+      const KEY = 'STATUS_CHANGE#dedupe-target';
+      const at = (hour: number): string => `2026-10-09T0${hour}:00:00.000Z`;
+
+      it('同じキーの最新が、抑制の開始時刻より新しければ、追加しない', async () => {
+        const { repositories } = create();
+        await repositories.notifications.add(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+        );
+
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-2', { dedupKey: KEY, createdAt: at(2) }),
+          new Date('2026-10-09T00:30:00.000Z'),
+        );
+
+        expect(added).toBe(false);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-1',
+        );
+        expect(
+          await repositories.notifications.get(NotificationIdSchema.parse('n-2')),
+        ).toBeUndefined();
+        expect(await repositories.notifications.unreadCount(USER)).toBe(1);
+      });
+
+      it('最新が、開始時刻と同じか古ければ追加し、最新が新しい通知になる', async () => {
+        const { repositories } = create();
+        await repositories.notifications.add(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+        );
+
+        // 開始時刻と同じ時刻の通知は、抑制の窓の外（境界は、窓に含めない）
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-2', { dedupKey: KEY, createdAt: at(2) }),
+          new Date(at(1)),
+        );
+
+        expect(added).toBe(true);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-2',
+        );
+        expect(await repositories.notifications.unreadCount(USER)).toBe(2);
+      });
+
+      it('同じキーが、まだない場合は、追加する', async () => {
+        const { repositories } = create();
+
+        const added = await repositories.notifications.addUnlessSuppressed(
+          notification('n-1', { dedupKey: KEY, createdAt: at(1) }),
+          new Date(at(0)),
+        );
+
+        expect(added).toBe(true);
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-1',
+        );
+      });
+
+      it('同じキーを同時に追加しても、通知は 1 件だけ作られる', async () => {
+        const { repositories } = create();
+        const ids = ['n-1', 'n-2', 'n-3', 'n-4', 'n-5', 'n-6'];
+
+        const results = await Promise.all(
+          ids.map((id, index) =>
+            repositories.notifications.addUnlessSuppressed(
+              notification(id, { dedupKey: KEY, createdAt: at(index + 1) }),
+              new Date(at(0)),
+            ),
+          ),
+        );
+
+        expect(results.filter(Boolean)).toHaveLength(1);
+        expect(await repositories.notifications.unreadCount(USER)).toBe(1);
+        const latest = await repositories.notifications.findLatestByDedupKey(KEY);
+        const stored = await Promise.all(
+          ids.map((id) => repositories.notifications.get(NotificationIdSchema.parse(id))),
+        );
+        expect(stored.filter((item) => item !== undefined)).toHaveLength(1);
+        expect(stored.find((item) => item !== undefined)?.notificationId).toBe(
+          latest?.notificationId,
+        );
+      });
+    });
+
     it('取り込みの失敗の項目（通知の重複の抑制）を、重複抑制のキーごとに保存・読み出し・削除できる（空にすると削除）', async () => {
       const { repositories } = create();
       const key = 'INGESTION_FAILURE#robot';
@@ -1021,6 +1147,36 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(
         await repositories.notifications.getIngestionFailureKeys('INGESTION_STOPPED#robot'),
       ).toEqual(['EQUIPMENT:r1']);
+    });
+
+    describe('同時刻の通知の順序', () => {
+      const SAME_TIME = '2026-10-09T01:00:00.000Z';
+
+      it('作成日時が同じ通知は、通知 ID の降順に並ぶ（追加の順に依らない）', async () => {
+        const { repositories } = create();
+        for (const id of ['n-b', 'n-c', 'n-a']) {
+          await repositories.notifications.add(notification(id, { createdAt: SAME_TIME }));
+        }
+        const page = await repositories.notifications.list(USER, {}, { limit: 10 });
+        expect(page.items.map((entry) => entry.notification.notificationId)).toEqual([
+          'n-c',
+          'n-b',
+          'n-a',
+        ]);
+      });
+
+      it('重複抑制のキーの最新は、作成日時が同じなら、通知 ID が大きい方（追加の順に依らない）', async () => {
+        const { repositories } = create();
+        const KEY = 'STATUS_CHANGE#same-time';
+        for (const id of ['n-b', 'n-c', 'n-a']) {
+          await repositories.notifications.add(
+            notification(id, { dedupKey: KEY, createdAt: SAME_TIME }),
+          );
+        }
+        expect((await repositories.notifications.findLatestByDedupKey(KEY))?.notificationId).toBe(
+          'n-c',
+        );
+      });
     });
 
     it('新しい順に一覧でき、種別・既読／未読で絞り込める。既読は利用者ごと', async () => {
@@ -1068,16 +1224,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
 
     it('未読の件数は、利用者ごとに数える', async () => {
       const repositories = await seeded();
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
       expect(await repositories.notifications.unreadCount(USER)).toBe(2);
       expect(await repositories.notifications.unreadCount(OTHER_USER)).toBe(3);
@@ -1090,7 +1238,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         await repositories.notifications.markRead(
           NotificationIdSchema.parse('none'),
           USER,
-          new Date(),
+          TEST_NOW,
         ),
       ).toBe(false);
     });
@@ -1101,10 +1249,10 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       const failuresOnly = await repositories.notifications.markAllRead(
         USER,
         { kind: 'INGESTION_FAILURE' },
-        new Date(),
+        TEST_NOW,
       );
-      const rest = await repositories.notifications.markAllRead(USER, {}, new Date());
-      const again = await repositories.notifications.markAllRead(USER, {}, new Date());
+      const rest = await repositories.notifications.markAllRead(USER, {}, TEST_NOW);
+      const again = await repositories.notifications.markAllRead(USER, {}, TEST_NOW);
 
       expect(failuresOnly).toBe(1);
       expect(rest).toBe(2);
@@ -1121,7 +1269,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         kind: 'STATUS_CHANGE',
         until,
       });
-      const marked = await repositories.notifications.markAllRead(USER, { until }, new Date());
+      const marked = await repositories.notifications.markAllRead(USER, { until }, TEST_NOW);
 
       expect([counted, countedStatusChanges, marked]).toEqual([2, 1, 2]);
       // until より後の通知（n-3）は、未読のまま。ほかの利用者は、変わらない
@@ -1138,16 +1286,12 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
 
     it('範囲の未読の件数: 絞り込みなしは、すべての未読。既読だけの範囲（READ）は、0。通知一覧も until で絞れる', async () => {
       const repositories = await seeded();
-      await repositories.notifications.markRead(
-        NotificationIdSchema.parse('n-1'),
-        USER,
-        new Date(),
-      );
+      await repositories.notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
       expect(await repositories.notifications.countUnread(USER, {})).toBe(2);
       expect(await repositories.notifications.countUnread(USER, { readState: 'READ' })).toBe(0);
       expect(
-        await repositories.notifications.markAllRead(USER, { readState: 'READ' }, new Date()),
+        await repositories.notifications.markAllRead(USER, { readState: 'READ' }, TEST_NOW),
       ).toBe(0);
       const upToSecond = await repositories.notifications.list(
         USER,
@@ -1158,6 +1302,111 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         'n-2',
         'n-1',
       ]);
+    });
+
+    describe('ハウスの補完と再集計（rebuildFacilityIndex。保守の移行コマンドが使う）', () => {
+      const HOUSE_1 = toEquipmentId('HOUSE-1');
+      const HOUSE_2 = toEquipmentId('HOUSE-2');
+      const ROBOT_1 = toEquipmentId('ROBOT-1');
+      const ROBOT_2 = toEquipmentId('ROBOT-2');
+      const facilityOf = (item: Notification) =>
+        item.equipmentId === ROBOT_1 ? HOUSE_1 : item.equipmentId === ROBOT_2 ? HOUSE_2 : undefined;
+
+      /** ハウスのない通知 n-1・n-2（ハウス 1）、n-3（ハウス 2）、n-4（ハウスを求められない）。user-1 は n-1 を既読にしている。 */
+      async function legacySeed() {
+        const { repositories } = create();
+        const { notifications } = repositories;
+        await notifications.add(notification('n-1', { equipmentId: ROBOT_1 }));
+        await notifications.add(notification('n-2', { equipmentId: ROBOT_1 }));
+        await notifications.add(notification('n-3', { equipmentId: ROBOT_2 }));
+        await notifications.add(
+          notification('n-4', { equipmentId: toEquipmentId('GONE-ROBOT'), dedupKey: 'gone' }),
+        );
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
+        return notifications;
+      }
+
+      const unreadByHouse = async (notifications: Repositories['notifications']) => [
+        await notifications.unreadCount(USER, [HOUSE_1]),
+        await notifications.unreadCount(USER, [HOUSE_2]),
+        await notifications.unreadCount(OTHER_USER, [HOUSE_1]),
+        await notifications.unreadCount(OTHER_USER, [HOUSE_2]),
+      ];
+
+      it('ハウスのない通知にハウスを補い、ハウス別の未読の件数に反映する。求められない通知は、補わない', async () => {
+        const notifications = await legacySeed();
+
+        // 補う前は、ハウスで絞ると、どの通知も該当しない
+        expect(await unreadByHouse(notifications)).toEqual([0, 0, 0, 0]);
+
+        const result = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [USER, OTHER_USER],
+          dryRun: false,
+        });
+
+        expect(result).toMatchObject({ notifications: 4, assigned: 3, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual([1, 1, 2, 1]);
+        expect((await notifications.get(NotificationIdSchema.parse('n-3')))?.facilityId).toBe(
+          HOUSE_2,
+        );
+        expect(
+          (await notifications.get(NotificationIdSchema.parse('n-4')))?.facilityId,
+        ).toBeUndefined();
+      });
+
+      it('dryRun: 書き込まず、補う件数と、確認した件数だけを返す', async () => {
+        const notifications = await legacySeed();
+
+        const result = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [USER, OTHER_USER],
+          dryRun: true,
+        });
+
+        expect(result).toMatchObject({ notifications: 4, assigned: 3, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual([0, 0, 0, 0]);
+        expect(
+          (await notifications.get(NotificationIdSchema.parse('n-1')))?.facilityId,
+        ).toBeUndefined();
+      });
+
+      it('2 回続けて実行しても同じ（2 回目は、補う通知がない）', async () => {
+        const notifications = await legacySeed();
+        const options = { facilityOf, userIds: [USER, OTHER_USER], dryRun: false };
+        await notifications.rebuildFacilityIndex(options);
+        const before = await unreadByHouse(notifications);
+
+        const second = await notifications.rebuildFacilityIndex(options);
+
+        expect(second).toMatchObject({ notifications: 4, assigned: 0, facilities: 2, users: 2 });
+        expect(await unreadByHouse(notifications)).toEqual(before);
+      });
+
+      it('通知がない・利用者がいなくても動く（件数は 0）', async () => {
+        const { repositories } = create();
+
+        const empty = await repositories.notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [],
+          dryRun: false,
+        });
+        expect(empty).toMatchObject({
+          notifications: 0,
+          assigned: 0,
+          counters: 0,
+          facilities: 0,
+          users: 0,
+        });
+
+        const notifications = await legacySeed();
+        const withoutUsers = await notifications.rebuildFacilityIndex({
+          facilityOf,
+          userIds: [],
+          dryRun: false,
+        });
+        expect(withoutUsers).toMatchObject({ notifications: 4, assigned: 3, users: 0 });
+      });
     });
 
     describe('閲覧範囲（ハウス）', () => {
@@ -1190,6 +1439,45 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         expect(ids(await list())).toEqual(['n-4', 'n-3', 'n-2', 'n-1']);
       });
 
+      it('一覧: 設備を指定すると、その設備の通知だけ（設備のない通知は含めない）。種別・既読・ハウスの範囲と、組み合わせられる', async () => {
+        const { repositories } = create();
+        const robotA = toEquipmentId('ROBOT-A');
+        const robotB = toEquipmentId('ROBOT-B');
+        const add = (item: Notification) => repositories.notifications.add(item);
+        await add(notification('n-1', { facilityId: HOUSE_1, equipmentId: robotA }));
+        await add(notification('n-2', { facilityId: HOUSE_1, equipmentId: robotB }));
+        await add(notification('n-3', { facilityId: HOUSE_2, equipmentId: robotA }));
+        await add(
+          notification('n-4', {
+            kind: 'INGESTION_FAILURE',
+            equipmentId: undefined,
+            dedupKey: 'f',
+          }),
+        );
+        const list = (filter: Parameters<typeof repositories.notifications.list>[1]) =>
+          repositories.notifications.list(USER, filter, { limit: 10 });
+
+        expect(ids(await list({ equipmentId: robotA }))).toEqual(['n-3', 'n-1']);
+        expect(ids(await list({ equipmentId: robotB }))).toEqual(['n-2']);
+        expect(ids(await list({ equipmentId: robotA, facilityIds: [HOUSE_1] }))).toEqual(['n-1']);
+        expect(ids(await list({ equipmentId: robotA, kind: 'INGESTION_FAILURE' }))).toEqual([]);
+        expect(ids(await list({ equipmentId: toEquipmentId('ROBOT-C') }))).toEqual([]);
+        // ページ分割（1 件ずつ）でも、ほかの設備の通知を飛ばして、漏れなく返す
+        const first = await repositories.notifications.list(
+          USER,
+          { equipmentId: robotA },
+          { limit: 1 },
+        );
+        const second = await repositories.notifications.list(
+          USER,
+          { equipmentId: robotA },
+          { limit: 1, cursor: first.nextCursor ?? undefined },
+        );
+        expect([ids(first), ids(second), second.nextCursor]).toEqual([['n-3'], ['n-1'], null]);
+        // 設備を指定しないときは、今までどおり、すべて
+        expect(ids(await list({}))).toEqual(['n-4', 'n-3', 'n-2', 'n-1']);
+      });
+
       it('一覧: ページ分割（1 件ずつ）でも、範囲外の通知を飛ばして、範囲内の通知を、漏れなく返す', async () => {
         const notifications = await scoped();
 
@@ -1216,9 +1504,9 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           await unread(USER),
         ]).toEqual([2, 1, 3, 0, 4]);
 
-        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, new Date());
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
         // 同じ通知を、もう一度既読にしても、数え直さない
-        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, new Date());
+        await notifications.markRead(NotificationIdSchema.parse('n-1'), USER, TEST_NOW);
 
         expect([
           await unread(USER, [HOUSE_1]),
@@ -1233,11 +1521,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         const notifications = await scoped();
 
         const counted = await notifications.countUnread(USER, { facilityIds: [HOUSE_2] });
-        const marked = await notifications.markAllRead(
-          USER,
-          { facilityIds: [HOUSE_2] },
-          new Date(),
-        );
+        const marked = await notifications.markAllRead(USER, { facilityIds: [HOUSE_2] }, TEST_NOW);
 
         expect([counted, marked]).toEqual([1, 1]);
         expect(await notifications.countUnread(USER, { facilityIds: [HOUSE_2] })).toBe(0);
@@ -1249,7 +1533,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       it('一括既読（範囲の指定なし）でも、ハウスごとのカウンターが合う', async () => {
         const notifications = await scoped();
 
-        await notifications.markAllRead(USER, {}, new Date());
+        await notifications.markAllRead(USER, {}, TEST_NOW);
 
         expect([
           await notifications.unreadCount(USER, [HOUSE_1]),
@@ -1314,7 +1598,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       expect(await repositories.notifications.memoCounts([])).toEqual(new Map());
     });
 
-    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・作成日時を、古い順に返す', async () => {
+    it('状態変化の通知の日時: 指定した日時より新しい状態変化の通知の、設備・観点・評価の種類・作成日時を、古い順に返す', async () => {
       const { repositories } = create();
       await repositories.notifications.add(notification('n-1'));
       await repositories.notifications.add(
@@ -1330,7 +1614,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           status: undefined,
         }),
       );
-      await repositories.notifications.add(notification('n-4'));
+      // 評価の種類を持つ通知（ADR-0033）。以前の通知（n-1・n-2）は、持たない
+      await repositories.notifications.add(notification('n-4', { horizon: 'SHORT' }));
 
       const all = await repositories.notifications.listStatusChangeTimes(
         new Date('2026-10-09T00:00:00.000Z'),
@@ -1347,11 +1632,22 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
           viewpointId: 'durability',
           createdAt: '2026-10-09T02:00:00.000Z',
         },
-        { equipmentId: ROBOT_ID, viewpointId: 'safety', createdAt: '2026-10-09T04:00:00.000Z' },
+        {
+          equipmentId: ROBOT_ID,
+          viewpointId: 'safety',
+          horizon: 'SHORT',
+          createdAt: '2026-10-09T04:00:00.000Z',
+        },
       ]);
+      expect(all[0]?.horizon).toBeUndefined();
       // 指定した日時ちょうどの通知は、含めない（より新しいもの）
       expect(afterSecond).toEqual([
-        { equipmentId: ROBOT_ID, viewpointId: 'safety', createdAt: '2026-10-09T04:00:00.000Z' },
+        {
+          equipmentId: ROBOT_ID,
+          viewpointId: 'safety',
+          horizon: 'SHORT',
+          createdAt: '2026-10-09T04:00:00.000Z',
+        },
       ]);
       expect(
         await repositories.notifications.listStatusChangeTimes(
@@ -1360,7 +1656,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       ).toEqual([]);
     });
 
-    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知と、購読ごとの状態を持たない以前の形式の失敗だけを返す', async () => {
+    it('配信が未完了の通知: Web Push のまとめの状態が未完了（PENDING）の通知だけを返す', async () => {
       const { repositories } = create();
       const delivery = (result: 'PENDING' | 'SUCCESS' | 'FAILURE', attempts: number) => [
         { channel: 'WEB_PUSH' as const, result, attempts, updatedAt: '2026-10-09T00:00:00.000Z' },
@@ -1379,7 +1675,7 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       await repositories.notifications.add(
         notification('n-2', { deliveries: delivery('SUCCESS', 1) }),
       );
-      // 以前の形式の失敗（購読ごとの状態がない）は、購読ごとの形式で終了させるため、返す
+      // 購読ごとの状態を持たない失敗は、再送の対象ではないため、返さない
       await repositories.notifications.add(
         notification('n-3', { deliveries: delivery('FAILURE', 2) }),
       );
@@ -1405,8 +1701,8 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       );
       const afterUpdate = await repositories.notifications.listUndelivered();
 
-      expect(undelivered.map((item) => item.notificationId).sort()).toEqual(['n-1', 'n-3', 'n-6']);
-      expect(afterUpdate.map((item) => item.notificationId).sort()).toEqual(['n-3', 'n-6']);
+      expect(undelivered.map((item) => item.notificationId).sort()).toEqual(['n-1', 'n-6']);
+      expect(afterUpdate.map((item) => item.notificationId).sort()).toEqual(['n-6']);
       // 購読ごとの状態は、保存・取得できる
       expect(undelivered.find((item) => item.notificationId === 'n-6')?.webPushDeliveries).toEqual(
         perSubscription('FAILURE'),
@@ -1509,6 +1805,41 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
       undefined,
     ]);
     expect(robot.items.map((item) => item.logId)).toEqual(['l-2', 'l-1']);
+  });
+
+  it('取り込みログ: 開始日時が同じログは、ログ ID の降順に並ぶ（全体・ハウス別とも。追加の順に依らない）', async () => {
+    const { repositories } = create();
+    const startedAt = '2026-10-09T01:00:00.000Z';
+    for (const logId of ['l-b', 'l-c', 'l-a']) {
+      await repositories.ingestion.addLog({
+        logId,
+        sourceId: 'robot',
+        startedAt,
+        finishedAt: startedAt,
+        result: 'SUCCESS' as const,
+        filesProcessed: 1,
+        recordCount: 1,
+        rejectedCount: 0,
+        attempts: 1,
+        facilities: [
+          { facilityId: 'house-b', result: 'SUCCESS' as const, recordCount: 1 },
+          { facilityId: 'house-a', result: 'SUCCESS' as const, recordCount: 1 },
+        ],
+      });
+    }
+    const all = await repositories.ingestion.listLogs({}, { limit: 10 });
+    const facility = await repositories.ingestion.listFacilityLogs(['house-a', 'house-b'], {
+      limit: 10,
+    });
+    expect(all.items.map((item) => item.logId)).toEqual(['l-c', 'l-b', 'l-a']);
+    expect(facility.items.map((item) => `${item.logId}/${item.facilityId}`)).toEqual([
+      'l-c/house-b',
+      'l-c/house-a',
+      'l-b/house-b',
+      'l-b/house-a',
+      'l-a/house-b',
+      'l-a/house-a',
+    ]);
   });
 
   it('取り込みログ: 設備・結果・期間で絞り込める。設備を指定すると、その設備のログと、指定した取り込み元の（設備に結びつかない）ログを返す。条件つきでも、ページを送れる', async () => {
@@ -1937,6 +2268,53 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     });
   });
 
+  it('連携キュー: 同じ項目の状態を、同時に別の状態へ更新しても、状態ごとの件数の合計が、項目数からずれない', async () => {
+    const { repositories } = create();
+    const base = {
+      targetType: 'EVALUATION' as const,
+      targetRef: 'c-1',
+      payload: {},
+      attempts: 0,
+      enqueuedAt: '2026-10-09T00:01:00.000Z',
+      updatedAt: '2026-10-09T00:01:00.000Z',
+      nextAttemptAt: '2026-10-09T09:00:00.000Z',
+      federationItemId: 'c-1',
+    };
+    await repositories.federation.enqueue({ ...base, status: 'HELD' });
+
+    await Promise.all([
+      repositories.federation.update({ ...base, status: 'SENT' }),
+      repositories.federation.update({ ...base, status: 'FAILED' }),
+    ]);
+
+    const counts = await repositories.federation.countByStatus();
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(counts.HELD).toBe(0);
+  });
+
+  it('連携キュー: 同じ項目を、同時に積んでも、状態ごとの件数は、1 件分だけ増える', async () => {
+    const { repositories } = create();
+    const item = {
+      federationItemId: 'c-2',
+      targetType: 'EVALUATION' as const,
+      targetRef: 'c-2',
+      payload: {},
+      status: 'PENDING' as const,
+      attempts: 0,
+      enqueuedAt: '2026-10-09T00:01:00.000Z',
+      updatedAt: '2026-10-09T00:01:00.000Z',
+      nextAttemptAt: '2026-10-09T09:00:00.000Z',
+    };
+
+    await Promise.all([
+      repositories.federation.enqueue(item),
+      repositories.federation.enqueue(item),
+      repositories.federation.enqueue(item),
+    ]);
+
+    expect((await repositories.federation.countByStatus()).PENDING).toBe(1);
+  });
+
   it('連携キュー: 次の試行の日時が先の、保留・失敗の項目だけを、積んだ順に返す（送信に成功した後に、すぐ送る対象）', async () => {
     const { repositories } = create();
     const item = (
@@ -2085,6 +2463,202 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
     expect((await repositories.users.get(toUserId('flagged')))?.mustChangePassword).toBe(true);
     expect((await repositories.users.get(toUserId('cleared')))?.mustChangePassword).toBe(false);
     expect((await repositories.users.get(toUserId('legacy')))?.mustChangePassword).toBeUndefined();
+  });
+
+  describe('ユーザー: 版つきの更新・削除（同時の更新との競合）', () => {
+    const userOf = (userId: string, role = 'admin') => ({
+      userId: toUserId(userId),
+      userName: userId,
+      role,
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+    });
+    /** 2 人の管理者（版のない記録）を置く。 */
+    async function seedAdmins(users: Repositories['users']) {
+      await users.save(userOf('admin-a'));
+      await users.save(userOf('admin-b'));
+    }
+    const A = toUserId('admin-a');
+    const B = toUserId('admin-b');
+
+    it('更新: 版が一致すれば、版を 1 増やして保存する（版のない記録は 0 から）。読み捨てる版は、渡した記録の version', async () => {
+      const { repositories } = create();
+      await seedAdmins(repositories.users);
+
+      const first = await repositories.users.update({ ...userOf('admin-a'), userName: '1回目' }, 0);
+      const second = await repositories.users.update(
+        { ...first, userName: '2回目', version: 99 },
+        1,
+      );
+
+      expect(first.version).toBe(1);
+      expect(second.version).toBe(2);
+      expect(await repositories.users.get(A)).toMatchObject({ userName: '2回目', version: 2 });
+    });
+
+    it('更新: 版が違う・記録がないときは、競合（ConcurrencyConflictError）で、何も書かない', async () => {
+      const { repositories } = create();
+      await seedAdmins(repositories.users);
+      await repositories.users.update(userOf('admin-a'), 0);
+
+      await expect(
+        repositories.users.update({ ...userOf('admin-a'), userName: '古い版' }, 0),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+      await expect(
+        repositories.users.update({ ...userOf('nobody'), userName: '記録なし' }, 0),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+
+      expect((await repositories.users.get(A))?.userName).toBe('admin-a');
+      expect(await repositories.users.get(toUserId('nobody'))).toBeUndefined();
+    });
+
+    it('更新: 証人の版が違う・証人の記録がないときは、競合で、対象も書かない', async () => {
+      const { repositories } = create();
+      await seedAdmins(repositories.users);
+      await repositories.users.update(userOf('admin-b'), 0);
+
+      await expect(
+        repositories.users.update({ ...userOf('admin-a'), role: 'general' }, 0, {
+          userId: B,
+          version: 0,
+        }),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+      await expect(
+        repositories.users.update({ ...userOf('admin-a'), role: 'general' }, 0, {
+          userId: toUserId('nobody'),
+          version: 0,
+        }),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+      expect((await repositories.users.get(A))?.role).toBe('admin');
+
+      await repositories.users.update({ ...userOf('admin-a'), role: 'general' }, 0, {
+        userId: B,
+        version: 1,
+      });
+      expect((await repositories.users.get(A))?.role).toBe('general');
+    });
+
+    it('削除: 版が一致すれば、消す。違う・記録がない・証人の版が違うときは、競合で、何も消さない', async () => {
+      const { repositories } = create();
+      await seedAdmins(repositories.users);
+      await repositories.users.update(userOf('admin-b'), 0);
+
+      await expect(repositories.users.remove(A, 1)).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+      await expect(
+        repositories.users.remove(A, 0, { userId: B, version: 0 }),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+      await expect(repositories.users.remove(toUserId('nobody'), 0)).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+      expect(await repositories.users.get(A)).toBeDefined();
+
+      await repositories.users.remove(A, 0, { userId: B, version: 1 });
+      expect(await repositories.users.get(A)).toBeUndefined();
+    });
+
+    it('同時の降格: 2 人の管理者が、互いを、証人にして、同時に降格すると、どちらか一方だけが成功する（管理者は 0 人にならない）', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const { repositories } = create();
+        await seedAdmins(repositories.users);
+
+        const results = await Promise.allSettled([
+          repositories.users.update({ ...userOf('admin-b'), role: 'general' }, 0, {
+            userId: A,
+            version: 0,
+          }),
+          repositories.users.update({ ...userOf('admin-a'), role: 'general' }, 0, {
+            userId: B,
+            version: 0,
+          }),
+        ]);
+
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+        const failure = results.find((result) => result.status === 'rejected');
+        expect(failure?.reason).toBeInstanceOf(ConcurrencyConflictError);
+        expect(
+          (await repositories.users.list()).filter((user) => user.role === 'admin'),
+        ).toHaveLength(1);
+      }
+    });
+
+    it('同時の削除: 2 人の管理者が、互いを、証人にして、同時に削除すると、どちらか一方だけが成功する', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const { repositories } = create();
+        await seedAdmins(repositories.users);
+
+        const results = await Promise.allSettled([
+          repositories.users.remove(B, 0, { userId: A, version: 0 }),
+          repositories.users.remove(A, 0, { userId: B, version: 0 }),
+        ]);
+
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+        expect(await repositories.users.list()).toHaveLength(1);
+      }
+    });
+
+    it('同時の更新: 同じ版からの 2 つの更新は、どちらか一方だけが成功する（更新の消失を防ぐ）', async () => {
+      const { repositories } = create();
+      await seedAdmins(repositories.users);
+
+      const results = await Promise.allSettled([
+        repositories.users.update({ ...userOf('admin-a'), userName: '更新1' }, 0),
+        repositories.users.update({ ...userOf('admin-a'), userName: '更新2' }, 0),
+      ]);
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect((await repositories.users.get(A))?.version).toBe(1);
+    });
+  });
+
+  it('ユーザー: recordLogin は、lastLoginAt だけを更新し、ほかの項目（ロールなど）は変えない', async () => {
+    const { repositories } = create();
+    const base = {
+      userId: toUserId('login-user'),
+      userName: 'u',
+      role: 'worker',
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+      mustChangePassword: true,
+    } as const;
+    await repositories.users.save(base);
+
+    await repositories.users.recordLogin(base.userId, '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(base.userId)).toEqual({
+      ...base,
+      lastLoginAt: '2026-10-10T01:02:03.000Z',
+    });
+  });
+
+  it('ユーザー: recordLogin は、存在しないユーザーを作らない（削除済みのユーザーを復活させない）', async () => {
+    const { repositories } = create();
+
+    await repositories.users.recordLogin(toUserId('missing-user'), '2026-10-10T01:02:03.000Z');
+
+    expect(await repositories.users.get(toUserId('missing-user'))).toBeUndefined();
+    expect(await repositories.users.list()).toEqual([]);
+  });
+
+  it('ユーザー: recordLogin は、版（version）を変えない。直後の版つきの更新は、読んだ版のまま成功する', async () => {
+    const { repositories } = create();
+    const base = {
+      userId: toUserId('login-version-user'),
+      userName: 'u',
+      role: 'worker',
+      passwordHash: 'scrypt$00$00',
+      createdAt: '2026-10-09T00:00:00.000Z',
+    } as const;
+    await repositories.users.save(base);
+    const updated = await repositories.users.update({ ...base, userName: 'v1' }, 0);
+    expect(updated.version).toBe(1);
+
+    await repositories.users.recordLogin(base.userId, '2026-10-10T01:02:03.000Z');
+
+    expect((await repositories.users.get(base.userId))?.version).toBe(1);
+    const next = await repositories.users.update({ ...updated, userName: 'v2' }, 1);
+    expect(next.version).toBe(2);
   });
 
   it('閲覧の割り当て（ハウスごと）: 保存・取得・一覧・削除ができ、同じハウスは上書きする。ハウスの識別子の順に返す', async () => {
@@ -2275,6 +2849,148 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         repositories.manualEntries.list({}, { limit: 2, cursor: 'bad' }),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
+
+    describe('入力・観測値・連携キューの不可分な書き込み（commitWrite）', () => {
+      const AT = '2026-10-09T01:00:00.000Z';
+      const manualObservation = (entryId: string, itemKey: string, isDeleted = false) => ({
+        ...observation({
+          itemKey,
+          value: 5,
+          observedAt: AT,
+          source: 'MANUAL',
+          enteredBy: USER,
+          isDeleted,
+        }),
+        manualEntryId: entryId,
+      });
+      const federationItem = (id: string): FederationItem => ({
+        federationItemId: id,
+        targetType: 'OBSERVATION',
+        targetRef: `manual-entry#${id}`,
+        payload: { entryId: id },
+        status: 'PENDING',
+        attempts: 0,
+        enqueuedAt: AT,
+        updatedAt: AT,
+        nextAttemptAt: AT,
+      });
+      const lookup = (repositories: Repositories, itemKey = 'operationMinutes') =>
+        repositories.observations.findByKey(ROBOT_ID, itemKey, AT, 'MANUAL');
+
+      it('入力・観測値・連携キューの項目を、まとめて書く（連携の件数・最終の手動入力の日時・一覧にも反映する）', async () => {
+        const { repositories } = create();
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [federationItem('f-1'), federationItem('f-2')],
+        });
+
+        expect((await repositories.manualEntries.get('e-1'))?.entryId).toBe('e-1');
+        expect(await lookup(repositories)).toMatchObject({
+          manualEntryId: 'e-1',
+          isDeleted: false,
+        });
+        expect((await repositories.federation.countByStatus()).PENDING).toBe(2);
+        expect(
+          (
+            await repositories.observations.findForEvaluation(
+              [ROBOT_ID],
+              new Date(AT),
+              new Date(AT),
+            )
+          ).length,
+        ).toBe(1);
+        expect(
+          await repositories.observations.latestReceivedAt([ROBOT_ID], { manualOnly: true }),
+        ).not.toBeNull();
+      });
+
+      it('ほかの入力の、論理削除でない観測値と、一意キーが重なるときは、ManualEntryKeyConflictError で、何も書かない', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [federationItem('f-1')],
+        });
+
+        await expect(
+          repositories.manualEntries.commitWrite({
+            entry: entry('e-2', { observedAt: AT }),
+            observations: [
+              manualObservation('e-2', 'operationStepCount'),
+              manualObservation('e-2', 'operationMinutes'),
+            ],
+            federationItems: [federationItem('f-2')],
+          }),
+        ).rejects.toBeInstanceOf(ManualEntryKeyConflictError);
+
+        expect(await repositories.manualEntries.get('e-2')).toBeUndefined();
+        expect(await lookup(repositories, 'operationStepCount')).toBeUndefined();
+        expect(await lookup(repositories)).toMatchObject({ manualEntryId: 'e-1' });
+        expect((await repositories.federation.countByStatus()).PENDING).toBe(1);
+      });
+
+      it('論理削除済みの観測値の一意キーは、別の入力が使える', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT, isDeleted: true }),
+          observations: [manualObservation('e-1', 'operationMinutes', true)],
+          federationItems: [],
+        });
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-2', { observedAt: AT }),
+          observations: [manualObservation('e-2', 'operationMinutes')],
+          federationItems: [],
+        });
+
+        expect(await lookup(repositories)).toMatchObject({
+          manualEntryId: 'e-2',
+          isDeleted: false,
+        });
+      });
+
+      it('修正: 同じ入力の、修正前（論理削除）と修正後の観測値が、同じ一意キーでも書ける（あとのものを残す）。計測日時を変えると、古い位置は論理削除し、新しい位置は有効にして、入力の位置も移る', async () => {
+        const { repositories } = create();
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT }),
+          observations: [manualObservation('e-1', 'operationMinutes')],
+          federationItems: [],
+        });
+
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: AT, note: '修正後' }),
+          observations: [
+            manualObservation('e-1', 'operationMinutes', true),
+            { ...manualObservation('e-1', 'operationMinutes'), note: '修正後' },
+          ],
+          federationItems: [federationItem('f-1')],
+        });
+        const later = '2026-10-09T03:00:00.000Z';
+        // 計測日時を変える修正: 古い位置の観測値を論理削除し、新しい位置の観測値を有効にする（同じ書き込みで）
+        await repositories.manualEntries.commitWrite({
+          entry: entry('e-1', { observedAt: later }),
+          observations: [
+            manualObservation('e-1', 'operationMinutes', true),
+            {
+              ...manualObservation('e-1', 'operationMinutes'),
+              observedAt: later,
+            },
+          ],
+          federationItems: [],
+        });
+
+        expect(await lookup(repositories)).toMatchObject({ isDeleted: true });
+        expect(
+          await repositories.observations.findByKey(ROBOT_ID, 'operationMinutes', later, 'MANUAL'),
+        ).toMatchObject({ manualEntryId: 'e-1', isDeleted: false });
+        const listed = await repositories.manualEntries.list({}, { limit: 10 });
+        expect(listed.items.map((item) => [item.entryId, item.observedAt])).toEqual([
+          ['e-1', later],
+        ]);
+      });
+    });
   });
 
   it('設定: キーごとに値を保存・取得できる。未設定は undefined', async () => {
@@ -2397,5 +3113,191 @@ describe('ファイル永続化', () => {
     const { store } = createLocalRepositories();
 
     expect(() => store.collection('equipment', z.string(), (value) => value)).toThrow('重複');
+  });
+});
+
+describe.each(FACTORIES)('Repository の契約: 条件つき保存（$name）', ({ create }) => {
+  describe('判断基準の条件つき保存・削除（版: CUSTOM-n）', () => {
+    const criteriaOf = (version: string, label = 'a') => ({
+      viewpointId: 'safety' as const,
+      criteria: [
+        {
+          indicator: 'a',
+          kind: 'UPPER' as const,
+          thresholds: { cautionFrom: 1, errorFrom: 2 },
+          label,
+        },
+      ],
+      version,
+      isDefault: false,
+    });
+
+    it('保存済みの記録がないことを期待して保存できる。すでにあれば、競合（409）で、書かない', async () => {
+      const { repositories } = create();
+
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+      await expect(
+        repositories.criteria.saveIf(criteriaOf('CUSTOM-1', '後から'), undefined),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+
+      expect(await repositories.criteria.get('safety')).toEqual(criteriaOf('CUSTOM-1'));
+    });
+
+    it('保存済みの版と一致するときだけ保存する。一致しなければ、競合（409）で、書かない', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-2', '更新'), 'CUSTOM-1');
+      const stale = repositories.criteria.saveIf(criteriaOf('CUSTOM-2', '古い版'), 'CUSTOM-1');
+
+      await expect(stale).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: '他の管理者が変更しました。読み込み直してください。',
+      });
+      expect(await repositories.criteria.get('safety')).toEqual(criteriaOf('CUSTOM-2', '更新'));
+    });
+
+    it('同じ版からの同時の保存は、片方だけが成功する', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      const results = await Promise.allSettled(
+        ['A', 'B', 'C'].map((label) =>
+          repositories.criteria.saveIf(criteriaOf('CUSTOM-2', label), 'CUSTOM-1'),
+        ),
+      );
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.filter((result) => result.status === 'rejected')).toHaveLength(2);
+    });
+
+    it('記録がないことを期待した同時の保存も、片方だけが成功する', async () => {
+      const { repositories } = create();
+
+      const results = await Promise.allSettled(
+        ['A', 'B'].map((label) =>
+          repositories.criteria.saveIf(criteriaOf('CUSTOM-1', label), undefined),
+        ),
+      );
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    });
+
+    it('削除: 保存済みの版と一致するときだけ削除する。一致しなければ、競合で、残す', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      await expect(repositories.criteria.deleteIf('safety', 'CUSTOM-0')).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+      expect(await repositories.criteria.get('safety')).toBeDefined();
+      await repositories.criteria.deleteIf('safety', 'CUSTOM-1');
+
+      expect(await repositories.criteria.get('safety')).toBeUndefined();
+    });
+
+    it('削除: 記録がないことを期待するときは、記録がなければ何もしない。あれば、競合で、残す', async () => {
+      const { repositories } = create();
+
+      await repositories.criteria.deleteIf('safety', undefined);
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+      await expect(repositories.criteria.deleteIf('safety', undefined)).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+
+      expect(await repositories.criteria.get('safety')).toBeDefined();
+    });
+
+    it('削除: 記録がない（削除済み）のに、版を指定すると、競合', async () => {
+      const { repositories } = create();
+
+      await expect(repositories.criteria.deleteIf('safety', 'CUSTOM-1')).rejects.toBeInstanceOf(
+        ConcurrencyConflictError,
+      );
+    });
+
+    it('同じ版からの同時の「削除」と「保存」は、片方だけが成功する', async () => {
+      const { repositories } = create();
+      await repositories.criteria.saveIf(criteriaOf('CUSTOM-1'), undefined);
+
+      const results = await Promise.allSettled([
+        repositories.criteria.deleteIf('safety', 'CUSTOM-1'),
+        repositories.criteria.saveIf(criteriaOf('CUSTOM-2'), 'CUSTOM-1'),
+      ]);
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    });
+  });
+
+  describe('閲覧の割り当ての条件つき保存（版）', () => {
+    const record = (userIds: string[]) => ({
+      facilityId: toEquipmentId('HOUSE-A'),
+      userIds: userIds.map((userId) => toUserId(userId)),
+    });
+
+    it('記録がない（版 0）ときに保存でき、版は 1 になる。続けて、読んだ版で保存すると、版が進む', async () => {
+      const { repositories } = create();
+
+      await repositories.facilityAccess.saveIf(record(['user-1']), 0);
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toEqual({
+        ...record(['user-1']),
+        version: 1,
+      });
+      await repositories.facilityAccess.saveIf(record(['user-2']), 1);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toEqual({
+        ...record(['user-2']),
+        version: 2,
+      });
+    });
+
+    it('版のない既存の記録は、版 0 として扱う（移行不要）', async () => {
+      const { repositories } = create();
+      await repositories.facilityAccess.save(record(['user-1']));
+
+      await repositories.facilityAccess.saveIf(record(['user-2']), 0);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        userIds: ['user-2'],
+        version: 1,
+      });
+    });
+
+    it('版が合わなければ、競合（409）で、書かない。引数の記録の version は無視する', async () => {
+      const { repositories } = create();
+      await repositories.facilityAccess.saveIf(record(['user-1']), 0);
+
+      await expect(
+        repositories.facilityAccess.saveIf({ ...record(['user-2']), version: 99 }, 0),
+      ).rejects.toMatchObject({ code: 'CONFLICT' });
+      await expect(
+        repositories.facilityAccess.saveIf(record(['user-2']), 2),
+      ).rejects.toBeInstanceOf(ConcurrencyConflictError);
+
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        userIds: ['user-1'],
+        version: 1,
+      });
+    });
+
+    it('同じ版からの同時の保存は、片方だけが成功する（記録がないときも、版のない既存の記録のときも）', async () => {
+      const { repositories } = create();
+      const settled = (labels: string[]) =>
+        Promise.allSettled(
+          labels.map((label) => repositories.facilityAccess.saveIf(record([label]), 0)),
+        );
+
+      const fromEmpty = await settled(['user-1', 'user-2', 'user-3']);
+      await repositories.facilityAccess.delete(toEquipmentId('HOUSE-A'));
+      await repositories.facilityAccess.save(record(['legacy']));
+      const fromLegacy = await settled(['user-1', 'user-2', 'user-3']);
+
+      for (const results of [fromEmpty, fromLegacy]) {
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      }
+      expect(await repositories.facilityAccess.get(toEquipmentId('HOUSE-A'))).toMatchObject({
+        version: 1,
+      });
+    });
   });
 });

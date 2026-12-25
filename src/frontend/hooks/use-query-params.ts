@@ -17,28 +17,27 @@ export interface QueryParams {
 }
 
 export function useQueryParams(): QueryParams {
-  const { pathname, search } = useLocation();
+  const { search } = useLocation();
   const searchText = search.toString();
 
   const get = useCallback(
     (name: string, fallback = '') => new URLSearchParams(searchText).get(name) ?? fallback,
     [searchText],
   );
-  const set = useCallback(
-    (patch: Readonly<Record<string, string | undefined>>) => {
-      const next = new URLSearchParams(searchText);
-      for (const [name, value] of Object.entries(patch)) {
-        if (value === undefined || value === '') {
-          next.delete(name);
-        } else {
-          next.set(name, value);
-        }
+  // 更新は、呼ばれた時点の URL を元にする（描画時の値だと、同じ描画の間の続けての更新や、保留していた更新が、前の更新を巻き戻す）
+  const set = useCallback((patch: Readonly<Record<string, string | undefined>>) => {
+    const { pathname: currentPath, search: currentSearch } = window.location;
+    const next = new URLSearchParams(currentSearch);
+    for (const [name, value] of Object.entries(patch)) {
+      if (value === undefined || value === '') {
+        next.delete(name);
+      } else {
+        next.set(name, value);
       }
-      const text = next.toString();
-      navigate(text === '' ? pathname : `${pathname}?${text}`, { replace: true });
-    },
-    [pathname, searchText],
-  );
+    }
+    const text = next.toString();
+    navigate(text === '' ? currentPath : `${currentPath}?${text}`, { replace: true });
+  }, []);
   const clear = useCallback(
     (names: readonly string[]) => {
       set(Object.fromEntries(names.map((name) => [name, undefined])));

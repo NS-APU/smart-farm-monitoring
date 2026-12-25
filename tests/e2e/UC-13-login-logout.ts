@@ -11,7 +11,7 @@
  *   事後条件    認証済みの農作業者が、システムを利用できる。または、ログアウトしている
  *
  * 値の同値分割: 認証情報（正しい・パスワード違い・存在しないユーザー・大文字小文字違い・空・空白）、試行回数の制限
- * （5回の失敗まで・6回目から拒否。境界: 15分、成功でリセット、接続元ごと）、セッション（アクセス30分は自動更新・リフレッシュ7日で期限切れ）、
+ * （5回の失敗まで・6回目から拒否。境界: 15分、成功でもリセットしない、接続元ごと）、セッション（アクセス30分は自動更新・リフレッシュ7日で期限切れ）、
  * 戻り先（同じサイト内・外部へ誘導するもの）、ログアウト（トークンの無効化・別のタブ・別のブラウザ）。
  * 関連するユースケース: UC-14（登録したユーザーでのログイン）、すべてのユースケースの前提（未認証のアクセス）。
  */
@@ -314,7 +314,7 @@ test.describe('代替フロー: 認証に失敗した場合は、原因を特定
     await expect(page.getByText('パスワードを入力してください。')).toBeVisible();
   });
 
-  test('失敗した後に、正しい認証情報でログインできる（エラー表示は消える）', async ({ page }) => {
+  test('失敗した後に、正しい認証情報でログインでき、ダッシュボードへ移る', async ({ page }) => {
     await useClient(page, '203.0.113.30');
     await page.goto('/login');
     await submitLogin(page, E2E_USER.userId, 'Wrong-Passw0rd');
@@ -378,7 +378,7 @@ test.describe('代替フロー: 試行回数が制限（失敗5回 / 15分 / 接
     await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
   });
 
-  test('成功すると、失敗の回数はリセットされる（4回失敗 → 成功 → ログアウト → 4回失敗でも、制限されない）', async ({
+  test('成功しても、失敗の回数はリセットされない（4回失敗 → 成功 → ログアウト → 1回失敗で、制限される）', async ({
     page,
   }) => {
     await useClient(page, '203.0.113.43');
@@ -387,11 +387,12 @@ test.describe('代替フロー: 試行回数が制限（失敗5回 / 15分 / 接
     await submitLogin(page, E2E_USER.userId, E2E_USER.password);
     await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
     await logout(page);
-    await failTimes(page, 4);
+    await failTimes(page, 1);
 
     await submitLogin(page, E2E_USER.userId, E2E_USER.password);
 
-    await expect(page.getByRole('heading', { name: 'ダッシュボード' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(LOCKED_MESSAGE);
+    await expect(page.getByRole('banner')).toHaveCount(0);
   });
 
   test('制限は、接続元ごと（ある接続元が制限されても、別の接続元は、ログインできる）', async ({

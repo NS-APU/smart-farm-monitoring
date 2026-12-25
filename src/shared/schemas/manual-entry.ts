@@ -17,9 +17,15 @@ import {
   type Category,
   type ItemDefinition,
 } from '../constants/items.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_ITEM_KEY_LENGTH,
+  MAX_MANUAL_ENTRY_ITEMS,
+  MAX_NOTE_LENGTH,
+  OLD_OBSERVED_AT_DAYS,
+} from '../constants/limits.ts';
 import { EVALUATION_STATUSES } from '../constants/status.ts';
-import { MS_PER_MINUTE } from '../time.ts';
+import { MS_PER_DAY, MS_PER_MINUTE } from '../time.ts';
 import {
   CategorySchema,
   EVALUATION_WRITE_STATES,
@@ -29,13 +35,18 @@ import {
   ViewpointIdSchema,
 } from './common.ts';
 import { EvaluationUsageSchema } from './observation.ts';
+import { STATUS_CODE_VALUE_MAX_LENGTH } from './status-code.ts';
 
 /** カテゴリごとに、手動入力できる項目（取得元に手動入力を含むもの）。 */
 export function manualItemsOfCategory(category: Category): readonly ItemDefinition[] {
   return itemsOfCategory(category).filter((item) => item.origins.includes('MANUAL'));
 }
 
-/** 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値）。 */
+/**
+ * 項目の識別子 → 値。数値の項目は数値、ステータスコードは文字列（登録済みのコードの値）。
+ * 保存済みの手動入力の読み込み（`ManualEntrySchema`）と応答にも使うため、上限は設けない
+ * （上限は、リクエスト用の `ManualEntryRequestItemsSchema` だけ）。
+ */
 export const ManualEntryItemsSchema = z.record(
   z.string(),
   z.union([
@@ -54,6 +65,63 @@ export const ManualEntryInputSchema = z.object({
   note: z.string().max(MAX_NOTE_LENGTH).optional(),
 });
 export type ManualEntryInput = z.infer<typeof ManualEntryInputSchema>;
+
+/**
+ * リクエストの `items`。`ManualEntryItemsSchema` に、巨大な入力を拒否する上限（項目数・識別子の長さ・文字列の値の長さ）を足したもの。
+ * 項目の識別子・値の中身の検証（カテゴリに属するか・範囲）は、`validateManualEntry` と API が行う。
+ */
+export const ManualEntryRequestItemsSchema = z
+  .record(
+    z
+      .string()
+      .max(
+        MAX_ITEM_KEY_LENGTH,
+        `項目の識別子は${String(MAX_ITEM_KEY_LENGTH)}文字以内で指定してください。`,
+      ),
+    z.union([
+      z.number('値は数値で指定してください。'),
+      z
+        .string('値は数値または文字列で指定してください。')
+        .max(
+          STATUS_CODE_VALUE_MAX_LENGTH,
+          `値は${String(STATUS_CODE_VALUE_MAX_LENGTH)}文字以内で指定してください。`,
+        ),
+    ]),
+  )
+  .refine((items) => Object.keys(items).length <= MAX_MANUAL_ENTRY_ITEMS, {
+    error: `項目は${String(MAX_MANUAL_ENTRY_ITEMS)}件以内で指定してください。`,
+  });
+
+/**
+ * POST・PUT /manual-entries のリクエスト本文。入力に、古い計測日時（90 日より前）の確認済みの指定を加えたもの。
+ * 確認済みの指定は、保存しない（保存する入力・変更履歴・連携のデータには含めない）。
+ * `items` は、上限つき（リクエストだけ。保存側の `ManualEntrySchema` は、保存済みのデータを読めなくしないため、緩いまま）。
+ */
+export const ManualEntryRequestSchema = ManualEntryInputSchema.extend({
+  items: ManualEntryRequestItemsSchema,
+  confirmOldObservedAt: z.boolean('確認済みの指定は、真偽値で指定してください。').optional(),
+});
+export type ManualEntryRequest = z.infer<typeof ManualEntryRequestSchema>;
+
+/** 保存・修正の、確認済みの指定（ユースケースへ、入力とは別に渡す）。 */
+export interface ManualEntrySaveOptions {
+  /** 古い計測日時（90 日より前）の保存を、確認済みか。 */
+  readonly confirmOldObservedAt?: boolean | undefined;
+}
+
+/** 古い計測日時の確認が要る旨のメッセージ（API のエラー）。 */
+export const OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE = `計測日時が ${String(OLD_OBSERVED_AT_DAYS)} 日より前です。確認のうえ、もう一度保存してください。`;
+
+/**
+ * 計測日時が、現在から 90 日（`OLD_OBSERVED_AT_DAYS`）より前か（ちょうど 90 日前は、古くない）。
+ * 日時として読めない値は、false（形式の誤りは、`validateManualEntry` が扱う）。
+ */
+export function isOldObservedAt(observedAt: string, now: Date): boolean {
+  const observedMs = Date.parse(observedAt);
+  return (
+    !Number.isNaN(observedMs) && observedMs < now.getTime() - OLD_OBSERVED_AT_DAYS * MS_PER_DAY
+  );
+}
 
 /** 保持している手動入力（1回の入力）。 */
 export const ManualEntrySchema = ManualEntryInputSchema.extend({
@@ -80,16 +148,16 @@ export const ManualEntryListResponseSchema = z.object({
 });
 export type ManualEntryListResponse = z.infer<typeof ManualEntryListResponseSchema>;
 
-/** 保存後の、関連する観点のステータス（FR-4.1.5）。 */
+/** 保存後の、関連する観点のステータス（FR-4.1.5）。応答専用。画面の知らないステータス（版ずれ）は、UNKNOWN（不明）として読む。 */
 export const ManualEntryViewpointStatusSchema = z.object({
   viewpointId: ViewpointIdSchema,
   name: z.string(),
   /** 短期・長期のうち「不明」を除いた悪い方（通知・連携の基準）。画面は、下の `current`・`period` を、別々に示す。 */
-  status: z.enum(EVALUATION_STATUSES),
+  status: z.enum(EVALUATION_STATUSES).catch('UNKNOWN'),
   /** 「現在」（短期の評価）のステータス。短期を持たない観点、短期の評価がまだない観点は null（FR-5.6）。 */
-  current: z.enum(EVALUATION_STATUSES).nullable(),
+  current: z.enum(EVALUATION_STATUSES).catch('UNKNOWN').nullable(),
   /** 「期間の評価」（観点の既定の期間の、長期の評価）のステータス。まだなければ null。 */
-  period: z.enum(EVALUATION_STATUSES).nullable(),
+  period: z.enum(EVALUATION_STATUSES).catch('UNKNOWN').nullable(),
 });
 export type ManualEntryViewpointStatus = z.infer<typeof ManualEntryViewpointStatusSchema>;
 
@@ -154,11 +222,36 @@ export function findItemValueViolation(item: ItemDefinition, value: unknown): st
     : `${item.label}は${describeRange(item)}で指定してください。`;
 }
 
+const ATTEMPT_COUNT_KEY = 'harvestAttemptCount';
+const SUCCESS_COUNT_KEY = 'harvestSuccessCount';
+const HARVEST_COUNT_KEY = 'harvestCount';
+const DAMAGED_COUNT_KEY = 'damagedFruitCount';
+const WRONG_HARVEST_COUNT_KEY = 'wrongHarvestCount';
+
+/** 項目の値が、項目ごとの検証を通る数値のときだけ、その値を返す（それ以外は undefined）。 */
+function validNumberOf(
+  items: Readonly<Record<string, unknown>>,
+  itemKey: string,
+): number | undefined {
+  const item = findItemDefinition(itemKey);
+  const value = items[itemKey];
+  if (
+    item === undefined ||
+    typeof value !== 'number' ||
+    findItemValueViolation(item, value) !== null
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
 /**
  * 手動入力の入力内容を検証し、項目ごとのエラーを返す（空配列なら有効）。
  * - 必須: 設備・カテゴリ・計測日時（FR-4.1.1）。1つ以上の項目の値
  * - 手動入力できるカテゴリ、カテゴリに属する項目のみ
  * - 値の型・範囲（FR-4.1.3）。計測日時は、未来（許容 5 分）を許さない
+ * - 項目間の制約: 収穫成功回数は、収穫試行回数以下。果実損傷数と誤収穫数の合計は、収穫数以下
+ *   （同じ入力に、比べる値がすべてあるときだけ比べる）
  */
 export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldError[] {
   const errors: FieldError[] = [];
@@ -208,6 +301,30 @@ export function validateManualEntry(draft: ManualEntryDraft, now: Date): FieldEr
     if (violation !== null) {
       errors.push({ name: `items.${itemKey}`, message: violation });
     }
+  }
+
+  // 項目間の制約: 同じ入力に両方の値があり、どちらも有効な数値のときだけ比べる（保存済みの値とは比べない）
+  const attempt = validNumberOf(draft.items, ATTEMPT_COUNT_KEY);
+  const success = validNumberOf(draft.items, SUCCESS_COUNT_KEY);
+  if (attempt !== undefined && success !== undefined && success > attempt) {
+    errors.push({
+      name: `items.${SUCCESS_COUNT_KEY}`,
+      message: '収穫成功回数は、収穫試行回数以下で入力してください。',
+    });
+  }
+  const harvested = validNumberOf(draft.items, HARVEST_COUNT_KEY);
+  const damaged = validNumberOf(draft.items, DAMAGED_COUNT_KEY);
+  const wrong = validNumberOf(draft.items, WRONG_HARVEST_COUNT_KEY);
+  if (
+    harvested !== undefined &&
+    damaged !== undefined &&
+    wrong !== undefined &&
+    damaged + wrong > harvested
+  ) {
+    errors.push({
+      name: `items.${DAMAGED_COUNT_KEY}`,
+      message: '果実損傷数と誤収穫数の合計は、収穫数以下で入力してください。',
+    });
   }
 
   if (category === 'SATISFACTION') {

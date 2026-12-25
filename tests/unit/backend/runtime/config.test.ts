@@ -513,14 +513,46 @@ describe('実行設定（環境変数）', () => {
     it('真偽値でない指定は、設定エラーにする', () => {
       expect(() => parseConfig({ DEV_API_ENABLED: 'yes' })).toThrow('DEV_API_ENABLED');
     });
+
+    it.each(['0.0.0.0', '::', '192.168.0.10', 'example.test', '::ffff:127.0.0.1', '127.0.0.256'])(
+      '開発用 API が有効なとき、ループバック以外の HOST（%s）は、設定エラーにする',
+      (host) => {
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow(ConfigError);
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow('HOST');
+        expect(() => parseConfig({ DEV_API_ENABLED: 'true', HOST: host })).toThrow(
+          'DEV_API_ENABLED',
+        );
+      },
+    );
+
+    it.each(['127.0.0.1', 'localhost', 'LOCALHOST', '::1', '[::1]', '127.0.0.2'])(
+      '開発用 API が有効なとき、ループバックの HOST（%s）は、読み込める',
+      (host) => {
+        expect(parseConfig({ DEV_API_ENABLED: 'true', HOST: host }).host).toBe(host);
+      },
+    );
+
+    it('開発用 API が無効なら、HOST は何でもよい（従来どおり）', () => {
+      expect(parseConfig({ HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+      expect(parseConfig({ DEV_API_ENABLED: 'false', HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+    });
+
+    it('本番では、HOST が公開用でも、従来どおり DEV_API_ENABLED 未指定なら読み込める', () => {
+      expect(
+        parseConfig({ APP_MODE: 'production', ...PRODUCTION_ADAPTERS, HOST: '0.0.0.0' }).host,
+      ).toBe('0.0.0.0');
+    });
   });
 
   describe('利用者の IP のヘッダー（CLIENT_IP_HEADER）', () => {
     it('既定は指定なし。指定したヘッダー名は、小文字にして読み込む', () => {
       expect(parseConfig({}).clientIpHeader).toBeUndefined();
-      expect(parseConfig({ CLIENT_IP_HEADER: 'X-Sfm-Viewer-Ip' }).clientIpHeader).toBe(
-        'x-sfm-viewer-ip',
-      );
+      expect(
+        parseConfig({
+          CLIENT_IP_HEADER: 'X-Sfm-Viewer-Ip',
+          ORIGIN_VERIFY_SECRET: 'dummyOriginSecret0123456789abcdefABCDEF',
+        }).clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
     });
 
     it.each(['x sfm', 'x-sfm:ip', 'x-sfm\nip'])(
@@ -588,6 +620,158 @@ describe('実行設定（環境変数）', () => {
 
     it.each(['-1', '11', 'abc', '1.5'])('範囲外・不正な値（%s）は、設定エラーにする', (value) => {
       expect(() => parseConfig({ TRUSTED_PROXY_HOPS: value })).toThrow('TRUSTED_PROXY_HOPS');
+    });
+  });
+
+  describe('接続元の識別設定の組み合わせ', () => {
+    const SECRET = 'dummyOriginSecret0123456789abcdefABCDEF';
+    const ARN =
+      'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:dummy-origin-secret-AbCdEf';
+    const lambdaEnv = { APP_MODE: 'production', ...PRODUCTION_ADAPTERS };
+
+    it('CLIENT_IP_HEADER だけ（オリジン秘密なし）は、設定エラーにする（偽装された接続元で、ログインの制限を回避されるため）', () => {
+      expect(() => parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip' })).toThrow(
+        /CLIENT_IP_HEADER.*ORIGIN_VERIFY_SECRET.*ORIGIN_VERIFY_ARN/,
+      );
+    });
+
+    it('CLIENT_IP_HEADER は、ORIGIN_VERIFY_SECRET か ORIGIN_VERIFY_ARN があれば、読み込める', () => {
+      expect(
+        parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: SECRET })
+          .clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
+      expect(
+        parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_ARN: ARN }).clientIpHeader,
+      ).toBe('x-sfm-viewer-ip');
+    });
+
+    it('CLIENT_IP_HEADER を指定しなければ、オリジン秘密の有無にかかわらず、従来どおり読み込める', () => {
+      expect(parseConfig({}).clientIpHeader).toBeUndefined();
+      expect(parseConfig({ ORIGIN_VERIFY_SECRET: SECRET }).originVerifySecret).toBe(SECRET);
+      expect(parseConfig({ ORIGIN_VERIFY_ARN: ARN }).originVerifyArn).toBe(ARN);
+    });
+
+    it('エラーのメッセージに、秘密の値・ARN を含めない', () => {
+      const message = (() => {
+        try {
+          parseConfig({ CLIENT_IP_HEADER: 'x-sfm-viewer-ip', ORIGIN_VERIFY_SECRET: 'short' });
+          return '';
+        } catch (error) {
+          return error instanceof Error ? error.message : '';
+        }
+      })();
+      expect(message).not.toContain('short');
+    });
+
+    it.each(['1', '2', '10'])(
+      'Lambda では、TRUSTED_PROXY_HOPS=%s は、設定エラーにする（関数の URL が X-Forwarded-For を切り詰めるため）',
+      (value) => {
+        expect(() => parseLambdaConfig({ ...lambdaEnv, TRUSTED_PROXY_HOPS: value })).toThrow(
+          'TRUSTED_PROXY_HOPS',
+        );
+      },
+    );
+
+    it.each([undefined, '0', ''])(
+      'Lambda では、TRUSTED_PROXY_HOPS が未指定・0・空文字（%j）なら、読み込める',
+      (value) => {
+        const env = value === undefined ? lambdaEnv : { ...lambdaEnv, TRUSTED_PROXY_HOPS: value };
+        expect(parseLambdaConfig(env).trustedProxyHops).toBe(0);
+      },
+    );
+
+    it('Node サーバー（Lambda ではない）の TRUSTED_PROXY_HOPS=1 は、従来どおり読み込める', () => {
+      expect(parseConfig({ TRUSTED_PROXY_HOPS: '1' }).trustedProxyHops).toBe(1);
+    });
+
+    it('評価環境の API の Lambda の設定（CLIENT_IP_HEADER と ORIGIN_VERIFY_ARN の組・TRUSTED_PROXY_HOPS なし）は、読み込める', () => {
+      const config = parseLambdaConfig({
+        ...lambdaEnv,
+        CLIENT_IP_HEADER: 'x-sfm-viewer-ip',
+        ORIGIN_VERIFY_ARN: ARN,
+      });
+      expect(config.clientIpHeader).toBe('x-sfm-viewer-ip');
+      expect(config.trustedProxyHops).toBe(0);
+    });
+
+    it('Lambda でも、CLIENT_IP_HEADER だけ（オリジン秘密なし）は、設定エラーにする', () => {
+      expect(() =>
+        parseLambdaConfig({ ...lambdaEnv, CLIENT_IP_HEADER: 'x-sfm-viewer-ip' }),
+      ).toThrow('CLIENT_IP_HEADER');
+    });
+  });
+
+  describe('数値の環境変数の空文字と範囲', () => {
+    const DEFAULTED = [
+      ['PORT', 8787, (c: ReturnType<typeof parseConfig>) => c.port],
+      ['DEMO_SEED_DAYS', 3, (c: ReturnType<typeof parseConfig>) => c.demoSeedDays],
+      ['SCHEDULER_TICK_SECONDS', 30, (c: ReturnType<typeof parseConfig>) => c.schedulerTickSeconds],
+      [
+        'DEFAULT_INGESTION_INTERVAL_MINUTES',
+        15,
+        (c: ReturnType<typeof parseConfig>) => c.defaultIngestionIntervalMinutes,
+      ],
+      ['STALE_AFTER_INTERVALS', 3, (c: ReturnType<typeof parseConfig>) => c.staleAfterIntervals],
+      [
+        'INGESTION_RETRY_BASE_DELAY_MS',
+        1000,
+        (c: ReturnType<typeof parseConfig>) => c.ingestionRetryBaseDelayMs,
+      ],
+      ['TRUSTED_PROXY_HOPS', 0, (c: ReturnType<typeof parseConfig>) => c.trustedProxyHops],
+    ] as const;
+
+    it.each(DEFAULTED)(
+      '%s は、空文字・空白のみなら、未指定として既定を使う',
+      (name, expected, read) => {
+        expect(read(parseConfig({ [name]: '' }))).toBe(expected);
+        expect(read(parseConfig({ [name]: ' ' }))).toBe(expected);
+      },
+    );
+
+    it('そのほかの数値の変数も、空文字なら既定を使う', () => {
+      const config = parseConfig({
+        FEDERATION_EXPIRY_DAYS: '',
+        INGESTION_FUTURE_TOLERANCE_MINUTES: '',
+        LOGIN_FAILURE_LIMIT: '',
+        LOGIN_FAILURE_WINDOW_MINUTES: '',
+      });
+      const defaults = parseConfig({});
+
+      expect(config.federationExpiryDays).toBe(defaults.federationExpiryDays);
+      expect(config.ingestionFutureToleranceMinutes).toBe(defaults.ingestionFutureToleranceMinutes);
+      expect(config.loginFailurePolicy).toEqual(defaults.loginFailurePolicy);
+    });
+
+    it('明示の 0 は、0 として読む（空文字とは区別する）', () => {
+      expect(parseConfig({ PORT: '0' }).port).toBe(0);
+      expect(parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '0' }).ingestionRetryBaseDelayMs).toBe(0);
+    });
+
+    it('SCHEDULER_TICK_SECONDS の範囲は 1〜600', () => {
+      expect(parseConfig({ SCHEDULER_TICK_SECONDS: '600' }).schedulerTickSeconds).toBe(600);
+      expect(() => parseConfig({ SCHEDULER_TICK_SECONDS: '601' })).toThrow(
+        'SCHEDULER_TICK_SECONDS',
+      );
+    });
+
+    it('INGESTION_RETRY_BASE_DELAY_MS の範囲は 0〜60000', () => {
+      expect(
+        parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '60000' }).ingestionRetryBaseDelayMs,
+      ).toBe(60_000);
+      expect(() => parseConfig({ INGESTION_RETRY_BASE_DELAY_MS: '60001' })).toThrow(
+        'INGESTION_RETRY_BASE_DELAY_MS',
+      );
+    });
+
+    it('範囲外のエラーは、変数名だけを示し、値を含めない', () => {
+      expect.assertions(2);
+
+      try {
+        parseConfig({ SCHEDULER_TICK_SECONDS: '98765' });
+      } catch (error) {
+        expect((error as Error).message).toContain('SCHEDULER_TICK_SECONDS');
+        expect((error as Error).message).not.toContain('98765');
+      }
     });
   });
 

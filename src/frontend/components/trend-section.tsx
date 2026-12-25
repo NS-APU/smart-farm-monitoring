@@ -1,5 +1,5 @@
 /**
- * 観点の詳細: 推移（UC-03。FR-5.6、FR-6.5、FR-6.10）。メトリクスの時系列グラフ（指標ごとに開閉できる）と期間の平均値、
+ * 観点の詳細: 推移（UC-03。FR-5.6、FR-6.5、FR-6.10）。メトリクスの時系列グラフ（指標ごとに開閉できる）と期間の値、
  * 観点の評価の推移（最終ステータスの履歴。指標のグラフと同じ、開閉できるパネルで、グラフの並びの末尾）を示す。値の表・ステータスの変化の一覧は、グラフ・帯から読み取れるため、示さない。欄全体も、折りたたみ（既定は閉。SC-03-4）。
  * 評価の推移の帯は、区間ごとのボタン。ホバー・クリック・フォーカス・矢印キー（←→・Home・End）・前後のボタンで、帯の下の読み出しに、期間とステータスを示す。
  * 視点（短期・長期）ごとの診断メッセージ・推奨アクションは、診断の欄（diagnosis-section.tsx）に、1 箇所だけ示す。
@@ -55,6 +55,7 @@ function MetricTrend(props: {
           bucket={series.bucket}
           bands={bands}
           average={metric.average}
+          equipmentSeries={metric.equipmentSeries}
           formatValue={(value) => formatMetricValue(metric.metricId, value)}
         />
       ) : (
@@ -308,6 +309,11 @@ export function TrendSection(
       <p className="muted" data-testid="chart-band-note">
         {MESSAGES.viewpoint.chartBandNote}
       </p>
+      {series.metrics.some((metric) => metric.equipmentSeries.length > 0) ? (
+        <p className="muted" data-testid="chart-equipment-note">
+          {MESSAGES.viewpoint.chartEquipmentNote}
+        </p>
+      ) : null}
       <div className="trend-list">
         {series.metrics.map((metric) => (
           <MetricTrend key={metric.metricId} metric={metric} series={series} detail={detail} />

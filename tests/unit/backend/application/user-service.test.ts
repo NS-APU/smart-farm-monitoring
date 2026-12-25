@@ -6,6 +6,7 @@ import {
 } from '../../../../src/backend/application/auth/access-policy.ts';
 import { createUserService } from '../../../../src/backend/application/auth/user-service.ts';
 import { createAuditService } from '../../../../src/backend/application/audit/audit-service.ts';
+import { NULL_LOGGER } from '../../../../src/backend/application/ports/logger-port.ts';
 import type { CredentialPort } from '../../../../src/backend/application/ports/credential-port.ts';
 import type { UserRepository } from '../../../../src/backend/application/ports/repositories.ts';
 import { createControllableClock } from '../../../../src/backend/infrastructure/local/clocks.ts';
@@ -53,6 +54,7 @@ function build(users: (original: UserRepository) => UserRepository, credentials:
     users: repositories.users,
     clock,
     ids: createSequentialIdGenerator('audit'),
+    logger: NULL_LOGGER,
   });
   const service = createUserService({
     users: wrapped,
@@ -69,6 +71,16 @@ function build(users: (original: UserRepository) => UserRepository, credentials:
     facilityAccess: repositories.facilityAccess,
   });
   return { service, users: repositories.users, audit };
+}
+
+/** 操作者（管理者）の記録を置く（管理者の削除は、残る管理者の確認が要る。実際の操作者は、記録のある管理者）。 */
+function saveActorAsAdmin(users: UserRepository): Promise<void> {
+  return users.save({
+    userId: ACTOR,
+    userName: '操作者',
+    role: 'admin',
+    createdAt: NOW.toISOString(),
+  });
 }
 
 describe('ユーザー管理（資格情報の預け先が、ユーザーの記録の外にあるとき）', () => {
@@ -123,6 +135,7 @@ describe('ユーザー管理（資格情報の預け先が、ユーザーの記�
     const { credentials } = recordingCredentials({ failRemove: true });
     const { service, users } = build((original) => original, credentials);
     await service.create(NEW_USER, ACTOR);
+    await saveActorAsAdmin(users);
 
     await expect(service.delete(NEW_USER.userId, ACTOR)).rejects.toThrow('remove failed');
 
@@ -133,6 +146,7 @@ describe('ユーザー管理（資格情報の預け先が、ユーザーの記�
     const { credentials, calls } = recordingCredentials();
     const { service, users } = build((original) => original, credentials);
     await service.create(NEW_USER, ACTOR);
+    await saveActorAsAdmin(users);
 
     await service.delete(NEW_USER.userId, ACTOR);
 
@@ -155,6 +169,7 @@ describe('自身のユーザー名の編集（FR-9.7）', () => {
       userId: NEW_USER.userId,
       userName: '自分で変えた名前',
       role: NEW_USER.role,
+      version: 1,
     });
     expect((await users.get(NEW_USER.userId))?.userName).toBe('自分で変えた名前');
     expect(calls).toEqual(['register:new-user']);
@@ -185,5 +200,93 @@ describe('自身のユーザー名の編集（FR-9.7）', () => {
     await expect(
       service.updateOwnProfile(toUserId('nobody'), { userName: 'x' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+/** 最初の `parties` 回の `list` が、すべて読み終えるまで、結果を返さない（同時の更新が、同じ状態を読む窓を、人為的に作る）。 */
+function gateFirstReads(original: UserRepository, parties: number): UserRepository {
+  let arrived = 0;
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    ...original,
+    async list() {
+      const snapshot = await original.list();
+      arrived += 1;
+      if (arrived >= parties) {
+        release();
+      }
+      await gate;
+      return snapshot;
+    },
+  };
+}
+
+const FIRST_ADMIN = toUserId('admin-a');
+const SECOND_ADMIN = toUserId('admin-b');
+
+async function addAdmins(service: ReturnType<typeof build>['service']): Promise<void> {
+  for (const [userId, userName] of [
+    [FIRST_ADMIN, '管理者A'],
+    [SECOND_ADMIN, '管理者B'],
+  ] as const) {
+    await service.create({ userId, userName, password: 'Dummy-Passw0rd-2', role: 'admin' }, ACTOR);
+  }
+}
+
+describe('同時の更新で、ユーザー管理の権限を持つ利用者が、0 人にならない', () => {
+  it('2 人の管理者が、同時に、互いを一般ロールへ変更しても、どちらか一方だけが成功する（409）', async () => {
+    const { credentials } = recordingCredentials();
+    const { service, users } = build((original) => gateFirstReads(original, 2), credentials);
+    await addAdmins(service);
+
+    const results = await Promise.allSettled([
+      service.update(SECOND_ADMIN, { userName: '管理者B', role: 'general' }, FIRST_ADMIN),
+      service.update(FIRST_ADMIN, { userName: '管理者A', role: 'general' }, SECOND_ADMIN),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const failure = results.find((result) => result.status === 'rejected');
+    expect(failure?.reason).toMatchObject({ code: 'CONFLICT' });
+    const admins = (await users.list()).filter((user) => user.role === 'admin');
+    expect(admins).toHaveLength(1);
+  });
+
+  it('2 人の管理者が、同時に、互いを削除しても、どちらか一方だけが成功する（409）', async () => {
+    const { credentials } = recordingCredentials();
+    const { service, users } = build((original) => gateFirstReads(original, 2), credentials);
+    await addAdmins(service);
+
+    const results = await Promise.allSettled([
+      service.delete(SECOND_ADMIN, FIRST_ADMIN),
+      service.delete(FIRST_ADMIN, SECOND_ADMIN),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect((await users.list()).filter((user) => user.role === 'admin')).toHaveLength(1);
+  });
+
+  it('古い版を指定した更新は、409 で拒否し、記録を変えない', async () => {
+    const { credentials } = recordingCredentials();
+    const { service, users } = build((original) => original, credentials);
+    await addAdmins(service);
+    const stale = (await service.list()).items.find((item) => item.userId === SECOND_ADMIN);
+    await service.update(SECOND_ADMIN, { userName: '先に変更', role: 'admin' }, FIRST_ADMIN);
+
+    await expect(
+      service.update(
+        SECOND_ADMIN,
+        {
+          userName: '古い画面から',
+          role: 'admin',
+          ...(stale === undefined ? {} : { version: stale.version }),
+        },
+        FIRST_ADMIN,
+      ),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    expect((await users.get(SECOND_ADMIN))?.userName).toBe('先に変更');
   });
 });

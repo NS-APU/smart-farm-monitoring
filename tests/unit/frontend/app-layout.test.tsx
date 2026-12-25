@@ -13,6 +13,7 @@ import {
   createMemorySession,
   dashboard,
   equipmentTree,
+  errorResponse,
   jsonResponse,
 } from '../../support/frontend.ts';
 import { withBaseRoutes } from '../../support/management-frontend.ts';
@@ -33,11 +34,15 @@ const ADMIN_LOGIN: LoginResponse = {
   user: { ...WORKER_LOGIN.user, permissions: [...WORKER_LOGIN.user.permissions, 'audit:read'] },
 };
 
-function renderApp(unread = 0, login: LoginResponse = ADMIN_LOGIN) {
+function renderApp(
+  unread: number | (() => Response | Promise<Response>) = 0,
+  login: LoginResponse = ADMIN_LOGIN,
+) {
   const routes = withBaseRoutes({
     'GET /equipment': () => jsonResponse(equipmentTree()),
     'GET /dashboard': () => jsonResponse(dashboard()),
-    'GET /notifications/unread-count': () => jsonResponse({ unreadCount: unread }),
+    'GET /notifications/unread-count':
+      typeof unread === 'number' ? () => jsonResponse({ unreadCount: unread }) : unread,
     'GET /notifications': () =>
       jsonResponse({ items: [], nextCursor: null, asOf: '2026-10-09T01:00:00.000Z' }),
   });
@@ -71,7 +76,7 @@ describe('共通のレイアウト', () => {
     await screen.findByRole('heading', { name: '安全性' });
 
     // メニューの中のリンクは、8 つの項目だけ（「入力済みデータ一覧」「変更履歴」を含む。「ステータスコード」は、収穫速度の判断基準の編集の中へ移した。「通知の設定」は、ユーザーメニューへ移した）（名前は、文字のみ）。「通知」はない
-    expect(within(menu).getAllByRole('link')).toHaveLength(10);
+    expect(within(menu).getAllByRole('link')).toHaveLength(11);
     expect(within(menu).queryByRole('link', { name: '通知' })).toBeNull();
     expect(menu.querySelector('.nav-badge')).toBeNull();
     const main = must(document.getElementById('main'));
@@ -118,6 +123,55 @@ describe('共通のレイアウト', () => {
       });
     },
   );
+
+  it('未読の件数を読み込む前は、バッジを「—」にし、リンクの名前は、取得できないことを示す（0 件と区別する）', async () => {
+    renderApp(() => new Promise<Response>(() => undefined));
+
+    const link = await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+    const badge = within(link).getByTestId('unread-count');
+    expect(badge.textContent).toBe('—');
+    expect(badge.hasAttribute('hidden')).toBe(false);
+    expect(badge.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('未読の件数の取得に失敗したときは、バッジを「—」にし、リンクの名前は、取得できないことを示す（0 件と区別する）', async () => {
+    renderApp(() => errorResponse(500, 'INTERNAL', '内部エラー'));
+
+    const link = await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+    expect(within(link).getByTestId('unread-count').textContent).toBe('—');
+    expect(screen.queryByRole('link', { name: '未読の通知: 0件' })).toBeNull();
+  });
+
+  it('取得に成功したあとの更新の失敗は、連続 2 回までは、直前の件数を保ち、3 回続いたら「取得できません」にする。成功すれば、件数に戻る', async () => {
+    let healthy = true;
+    let calls = 0;
+    renderApp(() => {
+      calls += 1;
+      return healthy
+        ? jsonResponse({ unreadCount: 2 })
+        : errorResponse(500, 'INTERNAL', '内部エラー');
+    });
+    await screen.findByRole('link', { name: '未読の通知: 2件' });
+
+    /** タブが表示に戻ったことにして、取得し直させ、その取得の完了を待つ。 */
+    const refresh = async (): Promise<void> => {
+      const before = calls;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => {
+        expect(calls).toBeGreaterThan(before);
+      });
+    };
+    healthy = false;
+    await refresh();
+    await refresh();
+    expect(screen.getByRole('link', { name: '未読の通知: 2件' })).toBeTruthy();
+    await refresh();
+    await screen.findByRole('link', { name: '未読の通知: 取得できません' });
+
+    healthy = true;
+    await refresh();
+    await screen.findByRole('link', { name: '未読の通知: 2件' });
+  });
 
   it('通知の画面にいる間は、ヘッダーの通知のリンクが、現在の画面を示す（メニューに「通知」がないため）', async () => {
     renderApp(2);
@@ -189,6 +243,7 @@ describe('共通のレイアウト', () => {
     ['/data-entry/list', '入力済みデータ一覧'],
     ['/data-entry/history', '変更履歴'],
     ['/observations', '計測データ'],
+    ['/interventions', '人の介入'],
     ['/settings/equipment', 'ハウス・設備'],
     ['/settings/ingestion', '取り込み状況'],
     ['/settings/ingestion/logs', '取り込みのログ'],
@@ -412,7 +467,7 @@ describe('広い幅の、サイドメニューの開閉', () => {
 });
 
 describe('メニューの項目', () => {
-  it('「データ入力」の次に、「入力済みデータ一覧」が並ぶ（ダッシュボード・データ入力・入力済みデータ一覧・計測データ・設定）。それぞれ、既存のページを開く', async () => {
+  it('「データ入力」の次に、「入力済みデータ一覧」が並び、「計測データ」の次に「人の介入」が並ぶ（ダッシュボード・データ入力・入力済みデータ一覧・計測データ・人の介入・設定）。それぞれ、既存のページを開く', async () => {
     renderApp();
     const menu = await screen.findByRole('navigation', { name: 'メニュー' });
 
@@ -422,12 +477,14 @@ describe('メニューの項目', () => {
       'データ入力',
       '入力済みデータ一覧',
       '計測データ',
+      '人の介入',
     ]);
     expect(topLevel.map((link) => link.getAttribute('href'))).toEqual([
       '/',
       '/data-entry',
       '/data-entry/list',
       '/observations',
+      '/interventions',
     ]);
     expect(within(menu).getByRole('link', { name: '変更履歴' }).getAttribute('href')).toBe(
       '/data-entry/history',
@@ -459,7 +516,7 @@ describe('広い幅: サイドメニューを閉じたときの、アイコン�
     expect(menu.querySelector('details')).toBeNull();
     expect(menu.querySelector('.nav-rail-heading')?.getAttribute('title')).toBe('設定');
     const links = within(menu).getAllByRole('link');
-    expect(links).toHaveLength(10);
+    expect(links).toHaveLength(11);
     for (const link of links) {
       expect(link.getAttribute('title')).toBe(link.textContent);
     }

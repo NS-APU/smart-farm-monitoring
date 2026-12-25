@@ -27,6 +27,7 @@ const PASSWORD_CHANGE_ALLOWED_ROUTES: ReadonlySet<string> = new Set([
 /**
  * Hono アプリを組み立てる。ルート一覧（route-table.ts）のすべてに、ハンドラがなければならない
  * （ハンドラのないルートがある場合は、起動時にエラーにする。認証・認可の宣言だけが残ることを防ぐ）。
+ * 逆に、ルート一覧にないハンドラがある場合も、起動時にエラーにする（宣言のない、到達できないハンドラが残ることを防ぐ）。
  */
 export function createApp(deps: ApiDeps, routes: readonly RouteSpec[] = ROUTE_TABLE): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -68,6 +69,12 @@ export function createApp(deps: ApiDeps, routes: readonly RouteSpec[] = ROUTE_TA
       }
       return handler(c);
     };
+  }
+  const declaredKeys = new Set(routes.map(routeKey));
+  for (const key of Object.keys(handlers)) {
+    if (!declaredKeys.has(key)) {
+      throw new Error(`ルートの宣言がないハンドラです: ${key}`);
+    }
   }
   for (const spec of routes) {
     const handler = handlers[routeKey(spec)];

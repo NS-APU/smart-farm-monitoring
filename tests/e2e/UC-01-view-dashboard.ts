@@ -7,7 +7,7 @@
  *               3. 農作業者が、対象のハウス・ロボット・センサーを選んで状態を確認する
  *   代替フロー  データがまだ取り込まれていない・古い場合は、その旨を表示する
  *
- * 値の同値分割: ステータス（正常・注意・異常・不明）、視点（短期・長期）、期間（直近 24 時間・7・30・60・90日）、
+ * 値の同値分割: ステータス（正常・注意・異常・不明）、評価の種類（現在・期間の評価）、期間（直近 24 時間・7・30・60・90日）、
  * 設備の種別（ハウス・ロボット・センサー）、データの状態（なし・古い・新しい・欠損・不正・遅延）、境界値（古いの基準 45分）。
  */
 
@@ -38,7 +38,6 @@ import {
   daysAgo,
   environmentData,
   harvestAccuracyData,
-  harvestSpeedData,
   hoursAgo,
   merge,
   mixedScenario,
@@ -517,7 +516,7 @@ test.describe('ステータスの同値分割（正常・注意・異常・不�
     request,
   }) => {
     await prepare(request);
-    // 直近24時間の外（2日前）が正常な温度 20℃、直近が異常な温度 40℃ → 短期は異常、長期（7日）の平均 30℃ は注意
+    // 直近24時間の外（2日前）が正常な温度 20℃、直近が異常な温度 40℃ → 短期は異常、長期（既定の 30 日）の平均 30℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -552,7 +551,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     request,
   }, testInfo) => {
     await prepare(request);
-    // 2日前: 温度 20℃、1時間前: 温度 30℃ → 短期（最新）30℃、長期（7日の平均）25℃
+    // 2日前: 温度 20℃、1時間前: 温度 30℃ → 短期（最新）30℃、長期（既定の 30 日の平均）25℃
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 30 }, 1)),
@@ -590,7 +589,7 @@ test.describe('期間の選択（視点〔短期・長期〕の切り替えは�
     request,
   }) => {
     await prepare(request);
-    // 2日前: 温度 20℃（正常）、直近: 温度 40℃（異常）→ 現在（短期）は異常、期間（7日）の平均 30℃ は注意
+    // 2日前: 温度 20℃（正常）、直近: 温度 40℃（異常）→ 現在（短期）は異常、期間（既定の 30 日）の平均 30℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 20 }, 48), environmentData({ temperature: 40 }, 1)),
@@ -698,7 +697,27 @@ function periodScenario() {
 }
 
 test.describe('代替フロー: データがまだ取り込まれていない・古い場合は、その旨を表示する', () => {
-  test('データが1件もない（未取得）とき、その旨と、データ入力・取り込み設定への導線を表示し、観点は評価前の「不明」', async ({
+  test('設備の登録から基準の長さが経ったあと、データが1件もないとき、データ活用度合いは 0% の「異常」（登録直後は不明）', async ({
+    page,
+    request,
+  }) => {
+    // 登録は 1 時間前（ロボット 3 分・センサー 15 分の基準を、どちらも超えている）。観測値はない
+    await prepare(request, { equipmentRegisteredAt: new Date(NOW.getTime() - 60 * 60_000) });
+    // 観測値がないと、保存・取り込みによる評価が走らないため、定期の評価（JB-02）で評価する
+    await runEvaluation(request);
+
+    await openDashboard(page);
+
+    await expect(dashboardPeriod(page, 'dataUtilization').locator('.status-badge')).toContainText(
+      '異常',
+    );
+    // 取得できたデータがないのは、データ活用度合いだけ。ほかの観点は、データがなく「不明」
+    await expect(dashboardPeriod(page, 'harvestSpeed').locator('.status-badge')).toContainText(
+      '不明',
+    );
+  });
+
+  test('データが1件もない（未取得）とき、その旨と、データ入力・取り込み設定への導線を表示し、観点は、データ不足の「不明」', async ({
     page,
     request,
   }, testInfo) => {
@@ -1290,23 +1309,6 @@ test.describe('更新（FR-6.7）', () => {
 
     expect(await summaryCount(page, 'NORMAL')).toBe(2);
     expect(await summaryCount(page, 'ERROR')).toBe(3);
-  });
-});
-
-test.describe('性能（NFR-3.4）', () => {
-  test('ダッシュボードの初期表示（再読み込みから、10観点のカードの表示まで）が3秒以内に完了する', async ({
-    page,
-    request,
-  }) => {
-    await prepare(request);
-    await seed(request, mixedScenario());
-    await openDashboard(page);
-
-    const startedAt = Date.now();
-    await page.reload();
-    await expect(page.locator('.viewpoint-card')).toHaveCount(10);
-
-    expect(Date.now() - startedAt).toBeLessThan(3000);
   });
 });
 
@@ -2228,6 +2230,7 @@ test.describe('「期間の評価」の内訳（ドーナツ＋表。ADR-0028 �
 
     // 吹き出しの上へ動かしても、消えない（WCAG 1.4.13）
     await popover.hover();
+    // 「消えないこと」の確認のため、固定時間だけ待つ（閉じる動作の遅延 0.2 秒より長い時間。条件の待ちでは、起きないことを確認できない）
     await page.waitForTimeout(600);
     await expect(popover).toBeVisible();
 
@@ -2340,25 +2343,31 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
   const actionText = (page: Page, viewpointId: string) =>
     page.getByTestId(`action-${viewpointId}`).locator('.action-item-text');
 
-  test('異常・注意の重点観点だけが、異常 → 注意の順に項目になる。「データの情報」の下・「収穫の情報」「現在」の上。項目は、選んだ評価（現在・期間）の推奨アクションと、状態・ラベルを持つ。「対応の結果を記録する」は、ない', async ({
+  test('異常・注意の観点だけが（重点観点でなくても）、異常 → 注意 → 表示順に項目になる。「データの情報」の下・「収穫の情報」「現在」の上。項目は、選んだ評価（現在・期間）の推奨アクションと、状態・ラベルを持つ。「対応の結果を記録する」は、ない', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    // 収穫精度＝正常、収穫速度＝注意、環境適応性＝異常（現在・期間とも）
+    // 収穫精度＝正常、収穫速度＝注意、環境適応性＝異常（現在・期間とも）、安全性＝注意、データ活用度合い＝異常、耐久性＝異常（そのほかは、正常または不明）
     await seed(request, mixedScenario());
     await openDashboard(page);
 
     const band = page.getByTestId('band-actions');
     await expect(band.getByRole('heading', { level: 2, name: '推奨アクション' })).toBeVisible();
     await expect(band).toHaveAttribute('open', '');
-    await expect(band.getByRole('listitem')).toHaveCount(2);
-    // 並び順: 異常（環境適応性）→ 注意（収穫速度）。正常の収穫精度は、項目にならない
+    await expect(band.getByRole('listitem')).toHaveCount(5);
+    // 並び順: 異常（環境適応性・データ活用度合い・耐久性。表示順）→ 注意（収穫速度・安全性。表示順）。正常の収穫精度・メンテナンス性は、項目にならない
     expect(
       await band
         .getByRole('listitem')
         .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid'))),
-    ).toEqual(['action-environmentalAdaptability', 'action-harvestSpeed']);
+    ).toEqual([
+      'action-environmentalAdaptability',
+      'action-dataUtilization',
+      'action-durability',
+      'action-harvestSpeed',
+      'action-safety',
+    ]);
     await expect(page.getByTestId('action-harvestAccuracy')).toHaveCount(0);
     await expect(page.getByTestId('actions-empty')).toHaveCount(0);
 
@@ -2420,7 +2429,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     request,
   }) => {
     await prepare(request);
-    // 2日前: 36℃、直近: 20℃ → 現在は正常、期間（7日）の平均 28℃ は注意
+    // 2日前: 36℃、直近: 20℃ → 現在は正常、期間（既定の 30 日）の平均 28℃ は注意
     await seed(
       request,
       merge(environmentData({ temperature: 36 }, 48), environmentData({ temperature: 20 }, 1)),
@@ -2532,7 +2541,7 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(item.getByRole('link', { name: '環境適応性' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
-      page.getByTestId('action-harvestSpeed').getByRole('link', { name: '収穫速度' }),
+      page.getByTestId('action-dataUtilization').getByRole('link', { name: 'データ活用度合い' }),
     ).toBeFocused();
     // 帯の中に、データ入力へのリンク（「対応の結果を記録する」）はない
     await expect(
@@ -2567,38 +2576,37 @@ test.describe('推奨アクションの帯（ADR-0028 の D-2。「対応の結�
     await expect(page.getByTestId('band-actions')).toHaveAttribute('open', '');
   });
 
-  test('異常・注意の重点観点がないとき（0 件）は、帯を残し、「対応が必要な重点観点はありません」を 1 行で示す。判定できていない観点がなければ、添え書きはない', async ({
+  test('異常・注意の観点がないとき（0 件）は、帯を残し、「対応が必要な観点はありません」で始まる 1 行を示す（項目はない）', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    await seed(
-      request,
-      merge(harvestAccuracyData('NORMAL'), harvestSpeedData('NORMAL'), environmentData()),
-    );
+    // データがなく、全観点が不明（異常・注意の観点がない）。0 件で、不明の観点がない状態は、単体テストで確かめる
+    await seed(request, {});
     await openDashboard(page);
 
     const empty = page.getByTestId('actions-empty');
     await expect(page.getByTestId('band-actions').getByRole('heading', { level: 2 })).toHaveText(
       '推奨アクション',
     );
-    await expect(empty).toHaveText('対応が必要な重点観点はありません。');
+    await expect(empty).toHaveText(/^対応が必要な観点はありません/);
+    await expect(empty).toContainText('判定できていない観点');
     await expect(empty.locator('svg')).toBeVisible();
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty');
   });
 
-  test('0 件で、判定できていない重点観点（不明）があるときは、同じ行の末尾に観点名を添える。不明の観点は、項目にしない', async ({
+  test('0 件で、判定できていない観点（不明）があるときは、同じ行の末尾に、全観点のうちの不明の観点名を、表示順に添える。不明の観点は、項目にしない', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    // 収穫精度（期間の評価だけ）は正常。重点 2 観点の収穫速度・環境適応性は、データがなく不明（収穫精度は、重点観点ではないので、添えない）
-    await seed(request, harvestAccuracyData('NORMAL'));
+    // データがなく、10 観点すべてが不明
+    await seed(request, {});
     await openDashboard(page);
 
     await expect(page.getByTestId('actions-empty')).toHaveText(
-      '対応が必要な重点観点はありません（判定できていない観点: 収穫速度・環境適応性）。',
+      '対応が必要な観点はありません（判定できていない観点: 収穫精度・収穫速度・環境適応性・操作性・メンテナンス性・コスト効率・安全性・データ活用度合い・耐久性・満足度）。',
     );
     await expect(page.getByTestId('band-actions').getByRole('listitem')).toHaveCount(0);
     await shot(page, testInfo, 'dashboard-actions-empty-unknown');

@@ -1,8 +1,9 @@
 /**
  * 閾値判定とステータスの組み合わせ（evaluation.md 3章・5章）。純粋関数。
- * 境界値は「以上」「未満」の記載に従う（例: 5%未満 → 正常、5%以上 → 注意）。
+ * 境界値は「以上」「未満」の記載に従う（例: 5%未満 → 正常、5%以上 → 注意）。境界の定義は shared の criteria-bands.ts が持つ。
  */
 
+import { criterionBands, criterionStatusAt } from '@smart-farm/shared/criteria-bands';
 import {
   STATUS_SEVERITY,
   type EvaluationStatus,
@@ -10,27 +11,15 @@ import {
 } from '@smart-farm/shared/constants/status';
 import type { Criterion } from '@smart-farm/shared/schemas/criteria';
 
-/** 1つの指標の値を、判断基準で正常／注意／異常に判定する。 */
-export function judgeByCriterion(criterion: Criterion, value: number): JudgedStatus {
-  switch (criterion.kind) {
-    case 'UPPER':
-      if (value >= criterion.thresholds.errorFrom) {
-        return 'ERROR';
-      }
-      return value >= criterion.thresholds.cautionFrom ? 'CAUTION' : 'NORMAL';
-    case 'LOWER':
-      if (value < criterion.thresholds.errorBelow) {
-        return 'ERROR';
-      }
-      return value < criterion.thresholds.cautionBelow ? 'CAUTION' : 'NORMAL';
-    case 'RANGE': {
-      const { errorLower, normalLower, normalUpper, errorUpper } = criterion.thresholds;
-      if (value < errorLower || value >= errorUpper) {
-        return 'ERROR';
-      }
-      return value >= normalLower && value < normalUpper ? 'NORMAL' : 'CAUTION';
-    }
+/**
+ * 1つの指標の値を、判断基準で正常／注意／異常に判定する。
+ * 境界の定義は、shared の帯（criteria-bands.ts）。NaN は、判定の種類で結果が変わらないように、判定せず「不明」を返す。±Infinity は、帯の端（最も悪い／良い側）として判定する。
+ */
+export function judgeByCriterion(criterion: Criterion, value: number): JudgedStatus | 'UNKNOWN' {
+  if (Number.isNaN(value)) {
+    return 'UNKNOWN';
   }
+  return criterionStatusAt(criterionBands(criterion), value) ?? 'UNKNOWN';
 }
 
 /** 複数の判定のうち最も悪いものを返す（異常 → 注意 → 正常）。空の場合は null。 */

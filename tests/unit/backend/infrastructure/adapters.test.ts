@@ -355,18 +355,19 @@ describe('ローカルの認証（AuthPort）', () => {
     ).resolves.toBeDefined();
   });
 
-  it('ログインに成功すると、失敗の回数をリセットする', async () => {
+  it('ログインに成功しても、失敗の回数は、リセットされない', async () => {
     const { auth } = await setup();
     for (let attempt = 0; attempt < LOGIN_FAILURE_LIMIT - 1; attempt += 1) {
       await auth.login({ userId: 'user-a', password: 'bad' }, 'client-1').catch(() => undefined);
     }
     await auth.login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1');
 
-    for (let attempt = 0; attempt < LOGIN_FAILURE_LIMIT - 1; attempt += 1) {
-      await expect(
-        auth.login({ userId: 'user-a', password: 'bad' }, 'client-1'),
-      ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
-    }
+    await expect(
+      auth.login({ userId: 'user-a', password: 'bad' }, 'client-1'),
+    ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(
+      auth.login({ userId: 'user-a', password: 'Dummy-Passw0rd-a' }, 'client-1'),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
   });
 
   it('アクセストークンの有効期限が切れたら無効にする。不明なトークンも無効', async () => {
@@ -700,7 +701,7 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T01:00:00Z',
+      observedAt: '2026-10-09T01:00:00.000Z',
       fields: {
         harvestCount: 12,
         harvestSecondsPerFruit: 45,
@@ -749,7 +750,7 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
 
     expect(parsed.rejectedCount).toBe(0);
     expect(parsed.record).toEqual({
-      observedAt: '2026-10-09T01:30:00Z',
+      observedAt: '2026-10-09T01:30:00.000Z',
       fields: {
         temperatureCelsius: null,
         humidityPercent: 59,
@@ -792,6 +793,40 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
     expect(() => sensor.parse(content)).toThrow(FormatError);
   });
 
+  describe('設定した項目のうち、ファイルに見つからなかったもの（missingFields）', () => {
+    it('すべて見つかれば、missingFields は持たない', () => {
+      const parsed = robot.parse(fixture('robot/robot-sample-001.json'));
+
+      expect(parsed.missingFields).toBeUndefined();
+    });
+
+    it('一部だけ見つからなければ、その項目の識別子（itemKey）を、設定の順に返す。値は含めない', () => {
+      const parsed = robot.parse('{"timestamp":"2026-10-09T01:00:00Z","harvestCount":12}');
+
+      expect(parsed.record?.fields).toEqual({ harvestCount: 12 });
+      expect(parsed.missingFields).toEqual([
+        'harvestSecondsPerFruit',
+        'operatingHours',
+        'standbyHours',
+        'harvestOperatingHours',
+        'travelStoppedHours',
+        'statusCode',
+      ]);
+    });
+
+    it('値が null の項目は、見つかったものとして扱う（欠損は、取り込みの検証で扱う）', () => {
+      const parsed = sensor.parse('{"timestamp":"2026-10-09T01:00:00Z","temperature":null}');
+
+      expect(parsed.missingFields).toEqual(['humidityPercent', 'illuminanceLux', 'co2Ppm']);
+    });
+
+    it('全項目が見つからなければ、従来どおり形式違い（項目名が仕様と異なる）として扱う', () => {
+      expect(() => robot.parse('{"timestamp":"2026-10-09T01:00:00Z","other":1}')).toThrow(
+        FormatError,
+      );
+    });
+  });
+
   it('環境センサー: ファイルにない項目は、含めない', () => {
     const parsed = sensor.parse('{"timestamp":"2026-10-09T01:00:00Z","temperature":20}');
 
@@ -816,11 +851,25 @@ describe('FormatProfile（確定のロボット JSON・確定の環境センサ�
       ['秒のない日時も', '2026-10-09T10:00', '2026-10-09T01:00:00.000Z'],
       ['小数秒つきも', '2026-10-09T10:00:00.5', '2026-10-09T01:00:00.500Z'],
       ['日付をまたぐ変換も', '2026-10-09T08:30:00', '2026-10-08T23:30:00.000Z'],
-      ['Z つきは、そのまま', '2026-10-09T01:00:00Z', '2026-10-09T01:00:00Z'],
       [
-        'オフセットつきは、そのまま（空白区切りは T にする）',
+        'Z つきは、UTC の ISO 8601 形式にそろえて',
+        '2026-10-09T01:00:00Z',
+        '2026-10-09T01:00:00.000Z',
+      ],
+      [
+        'オフセットつきは、UTC にそろえて（空白区切りは T として）',
         '2026-10-09 10:00:00+09:00',
-        '2026-10-09T10:00:00+09:00',
+        '2026-10-09T01:00:00.000Z',
+      ],
+      [
+        'マイナスのオフセットも、UTC にそろえて',
+        '2026-10-09T10:00:00-05:00',
+        '2026-10-09T15:00:00.000Z',
+      ],
+      [
+        'タイムゾーンつきの小数秒（4 桁以上）も',
+        '2026-10-09T10:00:00.1234+09:00',
+        '2026-10-09T01:00:00.123Z',
       ],
     ])('%s解釈する', (_name, text, expected) => {
       expect(observedAtOf(text)).toBe(expected);

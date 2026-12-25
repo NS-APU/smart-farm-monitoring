@@ -16,6 +16,7 @@ import {
   type HttpFileClient,
 } from '../../../../src/backend/application/ingestion/routing-file-source.ts';
 import {
+  createFileSourceRunScope,
   FileSourceFailure,
   FileSourceUnavailableError,
   type FileListFailure,
@@ -23,6 +24,7 @@ import {
 } from '../../../../src/backend/application/ports/file-source-port.ts';
 import type { SecretPort } from '../../../../src/backend/application/ports/secret-port.ts';
 import { fileServerEquipmentSecretReference } from '../../../../src/backend/application/ingestion/file-server-credentials.ts';
+import { OperationTimeoutError } from '../../../../src/backend/application/with-timeout.ts';
 import { createMemorySecretPort } from '../../../../src/backend/infrastructure/local/env-secret.ts';
 
 function source(sourceId: string): IngestionSource {
@@ -77,6 +79,7 @@ function build(options: {
   probe?: HttpFileClient['probe'];
   stat?: HttpFileClient['stat'];
   read?: HttpFileClient['read'];
+  secretTimeoutMs?: number;
 }): Harness {
   const probes: { headers: Record<string, string>; path: string }[] = [];
   const probe = options.probe ?? (() => Promise.resolve());
@@ -93,6 +96,7 @@ function build(options: {
     equipmentConnections: { list: () => Promise.resolve(equipmentConnections) },
     equipment: { list: () => Promise.resolve(equipment) },
     maxFileBytes: 1000,
+    ...(options.secretTimeoutMs === undefined ? {} : { secretTimeoutMs: options.secretTimeoutMs }),
     http: {
       probe: (input) => {
         probes.push({ headers: { ...input.headers }, path: input.path });
@@ -971,5 +975,190 @@ describe('設備ごとの接続（ADR-0026）', () => {
 
       expect((await failureOf(port.testEquipment('SENSOR-01'))).reason).toBe('AUTH_FAILED');
     });
+  });
+});
+
+describe('中止の信号と、認証情報の取得の時間制限', () => {
+  const NEVER = new Promise<never>(() => undefined);
+  const REFERENCE = fileServerEquipmentSecretReference('ROBOT-01');
+
+  it('一覧の取得に渡した中止の信号を、設備への要求に引き継ぐ', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { port } = build({
+      sources: [source('robot')],
+      connection: HTTP_CONNECTION,
+      secrets: createMemorySecretPort({ [REFERENCE]: 'dummy-token' }),
+      stat: (input) => {
+        signals.push(input.signal);
+        return Promise.resolve({});
+      },
+    });
+    const controller = new AbortController();
+
+    await port.listFiles('robot', { signal: controller.signal });
+
+    expect(signals).toEqual([controller.signal]);
+  });
+
+  it('一覧の取得の途中で中止されたら、残りの設備には要求を送らず、OperationTimeoutError で失敗する', async () => {
+    const controller = new AbortController();
+    const requested: string[] = [];
+    const { port } = build({
+      sources: [source('robot')],
+      equipment: [
+        robot('ROBOT-01', '/data/robot-01.json'),
+        robot('ROBOT-02', '/data/robot-02.json'),
+      ],
+      connection: { ...HTTP_CONNECTION, authMethod: 'NONE' },
+      stat: (input) => {
+        requested.push(input.path);
+        controller.abort();
+        return Promise.resolve({});
+      },
+    });
+
+    await expect(port.listFiles('robot', { signal: controller.signal })).rejects.toBeInstanceOf(
+      OperationTimeoutError,
+    );
+    expect(requested).toEqual(['/data/robot-01.json']);
+  });
+
+  it('認証情報の取得が時間内に終わらなければ、認証情報を読み出せない失敗にし、要求は送らない', async () => {
+    let signalOfSecret: AbortSignal | undefined;
+    const secrets: SecretPort = {
+      get: (_reference, options) => {
+        signalOfSecret = options?.signal;
+        return NEVER;
+      },
+      set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+      status: () => Promise.resolve({ configured: true }),
+    };
+    let requested = 0;
+    const { port } = build({
+      sources: [source('robot')],
+      connection: HTTP_CONNECTION,
+      secrets,
+      secretTimeoutMs: 20,
+      probe: () => {
+        requested += 1;
+        return Promise.resolve();
+      },
+    });
+
+    const failure = await failureOf(port.testEquipment('ROBOT-01'));
+
+    expect(failure.reason).toBe('CREDENTIALS_UNAVAILABLE');
+    expect(signalOfSecret?.aborted).toBe(true);
+    expect(requested).toBe(0);
+  });
+
+  it('呼び出し元の中止の信号が中止されたら、認証情報の取得を打ち切り、OperationTimeoutError で失敗する', async () => {
+    const controller = new AbortController();
+    const secrets: SecretPort = {
+      get: () => {
+        controller.abort();
+        return NEVER;
+      },
+      set: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+      status: () => Promise.resolve({ configured: true }),
+    };
+    const { port } = build({ sources: [source('robot')], connection: HTTP_CONNECTION, secrets });
+
+    await expect(
+      port.testEquipment('ROBOT-01', { signal: controller.signal }),
+    ).rejects.toBeInstanceOf(OperationTimeoutError);
+  });
+});
+
+describe('1 回の実行の間だけ、設定・設備・接続を保つ（往復の削減）', () => {
+  const NO_AUTH = { ...HTTP_CONNECTION, authMethod: 'NONE' } as const;
+
+  function countingPort(options: { failFirstEquipmentRead?: boolean } = {}) {
+    const reads = { sources: 0, equipment: 0, connections: 0 };
+    let equipmentCalls = 0;
+    const items = [
+      robot('ROBOT-01', '/data/robot-01.json'),
+      robot('ROBOT-02', '/data/robot-02.json'),
+    ];
+    const port = createRoutingFileSource({
+      ingestionSettings: {
+        listSources: () => {
+          reads.sources += 1;
+          return Promise.resolve([source('robot')]);
+        },
+      },
+      equipmentConnections: {
+        list: () => {
+          reads.connections += 1;
+          return Promise.resolve(
+            new Map([
+              ['ROBOT-01', NO_AUTH],
+              ['ROBOT-02', NO_AUTH],
+            ]),
+          );
+        },
+      },
+      equipment: {
+        list: () => {
+          reads.equipment += 1;
+          equipmentCalls += 1;
+          return options.failFirstEquipmentRead === true && equipmentCalls === 1
+            ? Promise.reject(new Error('read failed'))
+            : Promise.resolve(items);
+        },
+      },
+      secrets: createMemorySecretPort(),
+      maxFileBytes: 1000,
+      http: {
+        probe: () => Promise.resolve(),
+        stat: () => Promise.resolve({}),
+        read: () => Promise.resolve('x'),
+      },
+    });
+    return { port, reads };
+  }
+
+  it('同じ範囲の、一覧と取得（ファイルごと）は、設定・設備・接続を 1 回ずつだけ読む', async () => {
+    const { port, reads } = countingPort();
+    const scope = createFileSourceRunScope();
+
+    const files = await port.listFiles('robot', { scope });
+    for (const file of files) {
+      await port.readFile('robot', file.fileId, { scope });
+    }
+
+    expect(files).toHaveLength(2);
+    expect(reads).toEqual({ sources: 1, equipment: 1, connections: 1 });
+  });
+
+  it('範囲を指定しなければ、これまでどおり、呼び出しごとに読む', async () => {
+    const { port, reads } = countingPort();
+
+    await port.listFiles('robot');
+    await port.readFile('robot', '/data/robot-01.json');
+
+    expect(reads).toEqual({ sources: 2, equipment: 2, connections: 2 });
+  });
+
+  it('範囲をまたいでは保たない（次の実行は、読み直す。設定の変更が、次の実行で反映される）', async () => {
+    const { port, reads } = countingPort();
+
+    await port.listFiles('robot', { scope: createFileSourceRunScope() });
+    await port.listFiles('robot', { scope: createFileSourceRunScope() });
+
+    expect(reads).toEqual({ sources: 2, equipment: 2, connections: 2 });
+  });
+
+  it('読み取りに失敗した結果は保たない（同じ範囲の次の呼び出しは、読み直す）', async () => {
+    const { port, reads } = countingPort({ failFirstEquipmentRead: true });
+    const scope = createFileSourceRunScope();
+
+    await expect(port.listFiles('robot', { scope })).rejects.toThrow('read failed');
+    const files = await port.listFiles('robot', { scope });
+
+    expect(files).toHaveLength(2);
+    expect(reads.equipment).toBe(2);
   });
 });

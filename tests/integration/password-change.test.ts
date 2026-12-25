@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { LoginResponseSchema } from '@smart-farm/shared/schemas/auth';
 import { AuditLogListResponseSchema } from '@smart-farm/shared/schemas/audit';
 import { toUserId } from '@smart-farm/shared/schemas/common';
+import { loginAs, loginRaw } from '../support/auth.ts';
 import {
   errorOf,
   createTestContext,
@@ -31,19 +32,11 @@ function post(context: TestContext, path: string, body: unknown, token?: string)
 }
 
 async function login(context: TestContext, userId: string, password: string) {
-  const response = await post(context, '/auth/login', { userId, password });
+  const response = await loginRaw(context, userId, password);
   return {
     response,
     body: response.status === 200 ? LoginResponseSchema.parse(await response.json()) : undefined,
   };
-}
-
-async function session(context: TestContext, userId: string, password: string) {
-  const { body } = await login(context, userId, password);
-  if (body === undefined) {
-    throw new Error('テストの前提: ログインできる');
-  }
-  return body;
 }
 
 /** 管理者（初期ユーザー）が、利用者を登録する（パスワードは、管理者が決めた、一時のもの）。 */
@@ -78,7 +71,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
   it('変更するまで、パスワードの変更・ログアウト以外の API は、拒否する（403。PASSWORD_CHANGE_REQUIRED）', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const { accessToken } = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const { accessToken } = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
 
     const blocked = await context.request('/equipment', { token: accessToken });
     const blockedWrite = await context.request('/manual-entries', {
@@ -98,7 +91,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
   it('セッションを更新（リフレッシュ）しても、変更が必要な旨は、変わらない', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const { refreshToken } = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const { refreshToken } = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
 
     const refreshed = LoginResponseSchema.parse(
       await (await post(context, '/auth/refresh', { refreshToken })).json(),
@@ -110,7 +103,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
   it('新しいパスワードを決めると、変更が必要な旨がなくなり、新しいセッションで、すべての API が使える。管理者が決めたパスワードは、使えなくなる', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const temporary = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const temporary = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
 
     const response = await changePassword(
       context,
@@ -132,7 +125,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
   it('管理者が、パスワードを再設定すると（他の利用者）、再設定したパスワードも、一時のもの（変更が必要）', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const first = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const first = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
     await changePassword(context, first.accessToken, TEMP_PASSWORD, NEW_PASSWORD);
 
     const reset = await context.request(`/users/${MEMBER.userId}`, {
@@ -148,7 +141,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
   it('パスワードを指定しない更新（ユーザー名・ロールだけ）は、変更が必要な旨を、変えない', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const first = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const first = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
     await changePassword(context, first.accessToken, TEMP_PASSWORD, NEW_PASSWORD);
 
     await context.request(`/users/${MEMBER.userId}`, {
@@ -187,7 +180,7 @@ describe('管理者が決めたパスワードは、一時のもの（D-45）', 
 describe('本人によるパスワードの変更（POST /auth/password。FR-9.7）', () => {
   it('変更が必要でない利用者も、自分のパスワードを変えられる（現在のパスワードを入力する）', async () => {
     const context = await createTestContext();
-    const current = await session(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     const response = await changePassword(
       context,
@@ -203,7 +196,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
 
   it('現在のパスワードが違うと、400（currentPassword のエラー）で、変更しない', async () => {
     const context = await createTestContext();
-    const current = await session(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     const response = await changePassword(
       context,
@@ -229,7 +222,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
     '新しいパスワードが、条件を満たさない（%s）と、400（newPassword のエラー）で、変更しない',
     async (_name, newPassword) => {
       const context = await createTestContext();
-      const current = await session(context, TEST_USER.userId, TEST_USER.password);
+      const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
       const response = await changePassword(
         context,
@@ -249,7 +242,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
   it('新しいパスワードが、現在のパスワードと同じだと、400（newPassword のエラー）。一時のパスワードのままにはできない', async () => {
     const context = await createTestContext();
     await registerMember(context);
-    const temporary = await session(context, MEMBER.userId, TEMP_PASSWORD);
+    const temporary = await loginAs(context, MEMBER.userId, TEMP_PASSWORD);
 
     const response = await changePassword(
       context,
@@ -268,8 +261,8 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
 
   it('変更すると、ほかの端末のセッション（アクセス・リフレッシュ）は、失効する。変更に使ったセッションは、新しいセッションに替わる', async () => {
     const context = await createTestContext();
-    const mine = await session(context, TEST_USER.userId, TEST_USER.password);
-    const other = await session(context, TEST_USER.userId, TEST_USER.password);
+    const mine = await loginAs(context, TEST_USER.userId, TEST_USER.password);
+    const other = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     const response = await changePassword(
       context,
@@ -289,7 +282,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
 
   it('認証がなければ 401。本文が不正（項目の欠け）なら 400', async () => {
     const context = await createTestContext();
-    const current = await session(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     const anonymous = await post(context, '/auth/password', {
       currentPassword: TEST_USER.password,
@@ -308,7 +301,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
 
   it('現在のパスワードの誤りは、ログインの失敗と同じく、接続元ごとの制限に数える。上限（既定 5 回）で 429', async () => {
     const context = await createTestContext();
-    const current = await session(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
 
     for (let count = 0; count < 5; count += 1) {
       expect(
@@ -328,7 +321,7 @@ describe('本人によるパスワードの変更（POST /auth/password。FR-9.7
 
   it('変更は、変更履歴に残る（操作者は本人。パスワード・ハッシュは残さない）', async () => {
     const context = await createTestContext();
-    const current = await session(context, TEST_USER.userId, TEST_USER.password);
+    const current = await loginAs(context, TEST_USER.userId, TEST_USER.password);
     const changed = LoginResponseSchema.parse(
       await (
         await changePassword(context, current.accessToken, TEST_USER.password, NEW_PASSWORD)

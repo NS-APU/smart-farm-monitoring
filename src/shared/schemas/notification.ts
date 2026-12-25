@@ -5,6 +5,7 @@ import { MAX_NOTE_LENGTH, MAX_NOTIFICATION_FAILED_EQUIPMENT } from '../constants
 import {
   EquipmentIdSchema,
   EvaluationStatusSchema,
+  HorizonSchema,
   IsoDateTimeSchema,
   NotificationIdSchema,
   NotificationKindSchema,
@@ -12,6 +13,7 @@ import {
   UserIdSchema,
   ViewpointIdSchema,
 } from './common.ts';
+import { PUBLIC_FQDN_HOSTNAME } from './http-host.ts';
 
 export const DELIVERY_CHANNELS = ['IN_APP', 'WEB_PUSH'] as const;
 export const DELIVERY_RESULTS = ['PENDING', 'SUCCESS', 'FAILURE'] as const;
@@ -44,6 +46,7 @@ export const WebPushDeliverySchema = z.object({
 });
 export type WebPushDelivery = z.infer<typeof WebPushDeliverySchema>;
 
+/** 保存・応答用のスキーマ（リクエストではない）。サーバーが作る値で、保存済みの通知を読めなくしないよう、文字列の長さの上限は設けない。 */
 export const NotificationSchema = z.object({
   notificationId: NotificationIdSchema,
   kind: NotificationKindSchema,
@@ -66,6 +69,11 @@ export const NotificationSchema = z.object({
   failedEquipmentCount: z.number().int().positive().optional(),
   /** 異常検知の場合のステータス（注意・異常）。 */
   status: EvaluationStatusSchema.optional(),
+  /**
+   * 異常検知の場合の、どちらの評価で出た通知か（現在・期間の評価。ADR-0033）。通知の経過・回復日時は、この評価の履歴から求める。
+   * ない通知（以前の通知）は、最終ステータス（悪い方）の履歴から求める。
+   */
+  horizon: HorizonSchema.optional(),
   message: z.string(),
   createdAt: IsoDateTimeSchema,
   /** 重複抑制のキー（観点・対象・ステータス。FR-7.3）。 */
@@ -177,13 +185,14 @@ export type ReadAllRequest = z.infer<typeof ReadAllRequestSchema>;
 export const ReadAllResponseSchema = z.object({ markedCount: z.number().int().nonnegative() });
 export type ReadAllResponse = z.infer<typeof ReadAllResponseSchema>;
 
-/** PUT /push-subscription の入力（端末ごとの購読。FR-7.2）。 */
-/** Web Push の購読の宛先。https のみ（サーバーが宛先へ送信する実装では、内部のアドレスへの接続の経路になるため、制限する。V-016）。 */
+/**
+ * Web Push の購読の宛先（PUT /push-subscription の入力。端末ごとの購読。FR-7.2）。https のみ。ホストは、公開の FQDN の形に限る（IP アドレス・数字だけ・16 進の表記・短い名前・内部の名前は不可。プッシュサービスは、ドメイン名で提供される）。
+ * サーバーが宛先へ送信するため、内部のアドレスへの接続の経路にならないよう、制限する。接続の直前の検査（名前の解決の結果の検査）は、送信側（Web Push の送信）が行い、この構文の検査と合わせて防ぐ。
+ */
 export const PushEndpointSchema = z
   .url({
     protocol: /^https$/,
-    // 内部の名前・IP アドレスの直接指定は不可（プッシュサービスは、ドメイン名で提供される）
-    hostname: /^(?!localhost$)(?!\d+(?:\.\d+){3}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i,
+    hostname: PUBLIC_FQDN_HOSTNAME,
     error: '購読の宛先（endpoint）が正しくありません。',
   })
   .max(2000);
@@ -210,7 +219,7 @@ export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequestSche
 export const PushTestRequestSchema = z.object({ endpoint: PushEndpointSchema });
 export type PushTestRequest = z.infer<typeof PushTestRequestSchema>;
 
-/** GET /push-subscription の応答。 */
+/** POST /push-subscription/status の応答。 */
 export const PushStatusResponseSchema = z.object({
   /** サーバーが Web Push の配信を使える（公開鍵の設定がある）か。 */
   isAvailable: z.boolean(),
@@ -225,6 +234,13 @@ export const PushStatusResponseSchema = z.object({
   isInvalidated: z.boolean(),
 });
 export type PushStatusResponse = z.infer<typeof PushStatusResponseSchema>;
+
+/**
+ * GET /push-public-key の応答（認証なし）。購読に使う公開鍵（VAPID。公開してよい値）。未設定は null。
+ * サービスワーカーが、購読の更新・失効のあとに、認証なしで再購読するために使う。
+ */
+export const PushPublicKeyResponseSchema = z.object({ publicKey: z.string().nullable() });
+export type PushPublicKeyResponse = z.infer<typeof PushPublicKeyResponseSchema>;
 
 /**
  * Web Push の本文（サーバーが送り、サービスワーカー（frontend/public/sw.js）が読む）の契約。

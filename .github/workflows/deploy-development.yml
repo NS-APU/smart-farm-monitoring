@@ -2,15 +2,18 @@
 # - トリガ: develop への push（自動。ADR-0013）と、手動実行（workflow_dispatch）。
 #   develop には、PR の CI（必須チェック。ブランチの保護）が成功した内容だけが入るため、CI の完了は待たず、push で動かす
 #   （CI は pull_request でだけ動くため、workflow_run は使えない）。
+#   デプロイ後の確認は、自動では行わない（ADR-0021）。手順は docs/40_operations/operations.md の 7.2・9 章
 #   手動で別のブランチを確認している間に develop が更新されると、確認中の内容が置き換わる（上書きを避ける仕組みは入れない。手順で注意する）
 # - AWS へは、OIDC の一時的な認証で入る（長期のアクセスキーを使わない）。ロールの ARN は、GitHub の Environment「development」の
 #   シークレット AWS_DEPLOY_ROLE_ARN に設定する（ロールは infra/lib/github-oidc-stack.ts で作る。手順は commands.md）
 # - Environment「development」で、デプロイできるブランチ（develop・feature/*・release/*・hotfix/*。PR の前の動作確認のため）を制限している。
 #   「Use workflow from」で選んだブランチを、そのままデプロイする（ロールの信頼ポリシーも、この Environment を条件にしている。
 #   本番サイトの Environment「production」のジョブは、このロールを引き受けられない）
+#   ロールが引き受けられる CDK のデプロイ用ロールは、開発サイトの bootstrap の識別子（hnb659fds）のものだけ（infra/lib/config.ts の BOOTSTRAP_QUALIFIERS。本番サイトは別の識別子）
 # - 独自のサブドメインを使うときは、Environment の変数 SFM_DOMAIN_NAME・SFM_HOSTED_ZONE_NAME を設定する（2 つとも。未設定なら cloudfront.net）
 # - ログインの失敗の制限（接続元ごと）を変えるときは、Environment の変数 SFM_LOGIN_FAILURE_LIMIT（1〜100）・SFM_LOGIN_FAILURE_WINDOW_MINUTES（1〜1440 分）を設定する（未設定なら、5 回 / 15 分）
 # - 自前のファイルサーバーの関数の、同時実行数の上限を変えるときは、Environment の変数 SFM_FILE_SERVER_RESERVED_CONCURRENCY（1〜1000）を設定する（未設定なら、10。アカウントの上限が小さいと、デプロイが失敗する。operations.md）
+# - API の関数の、同時実行数の上限を変えるときは、Environment の変数 SFM_API_RESERVED_CONCURRENCY（1〜1000）を設定する（未設定なら、20。アカウントの上限が小さいと、デプロイが失敗する。operations.md）
 # - Web Push の実配信を使うときは、Environment の変数 SFM_WEB_PUSH_PUBLIC_KEY（VAPID の公開鍵。公開の値）・SFM_WEB_PUSH_SUBJECT（連絡先。アプリの https の URL）を設定する（2 つとも。未設定なら、ダミー）。秘密鍵は、変数にせず、パラメータストアに置く（operations.md 8.6）
 name: Deploy development
 
@@ -77,6 +80,8 @@ jobs:
           SFM_LOGIN_FAILURE_WINDOW_MINUTES: ${{ vars.SFM_LOGIN_FAILURE_WINDOW_MINUTES }}
           # 自前のファイルサーバーの関数の、同時実行数の上限（未設定は、10。operations.md）
           SFM_FILE_SERVER_RESERVED_CONCURRENCY: ${{ vars.SFM_FILE_SERVER_RESERVED_CONCURRENCY }}
+          # API の関数の、同時実行数の上限（未設定は、20。operations.md）
+          SFM_API_RESERVED_CONCURRENCY: ${{ vars.SFM_API_RESERVED_CONCURRENCY }}
           SFM_WEB_PUSH_PUBLIC_KEY: ${{ vars.SFM_WEB_PUSH_PUBLIC_KEY }}
           SFM_WEB_PUSH_SUBJECT: ${{ vars.SFM_WEB_PUSH_SUBJECT }}
         run: pnpm --filter @smart-farm/infra run deploy

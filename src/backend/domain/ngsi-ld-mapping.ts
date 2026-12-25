@@ -4,7 +4,8 @@
  * - 環境の項目（温度・湿度・照度・CO2）: スマートデータモデルの IndoorEnvironmentObserved（設備ごと）
  * - ほかの観測値: 独自の EquipmentObserved（設備ごと）
  * - 評価結果: 独自の ViewpointEvaluation（設備×観点ごと）
- * 送らないもの: 削除済み・値のない・不正の観測値、手動入力の備考・入力者（利用者のデータ。D-35 の範囲外）。
+ * - 介入記録: 独自の HumanIntervention（介入記録ごと。ADR-0024 7 章。エンティティ全体の置き換え〔replace〕で送る）
+ * 送らないもの: 削除済み・値のない・不正の観測値、手動入力の備考・入力者、介入記録の記録者・メモ（利用者のデータ。D-35 の範囲外）。
  * 値は、こちらの単位のまま送り、unitCode（UN/CEFACT）を付ける。
  */
 
@@ -83,6 +84,8 @@ const UNIT_CODES: Readonly<Record<string, string>> = {
   分: 'MIN',
   秒: 'SEC',
   '秒/果実': 'SEC',
+  '回/作業': 'C62',
+  '分/作業': 'MIN',
   個: 'C62',
   回: 'C62',
   件: 'C62',
@@ -94,7 +97,7 @@ export function unitCodeOf(unit: string): string | undefined {
 }
 
 function property(
-  value: number | string,
+  value: number | string | boolean,
   observedAt: string,
   unitCode: string | undefined,
   extra: Readonly<Record<string, unknown>> = {},
@@ -260,6 +263,82 @@ function fragmentsOfEquipment(payload: Record<string, unknown>): NgsiLdFragment[
   return [{ at: changedAt, entity: entity as unknown as NgsiLdEntity }];
 }
 
+/** 介入記録のエンティティの型（独自）。 */
+export const INTERVENTION_ENTITY_TYPE = 'HumanIntervention';
+
+/** upsert の方式。update: 送った属性だけを更新する。replace: エンティティ全体を置き換える（送らなかった属性は、消える）。 */
+export type UpsertMode = 'update' | 'replace';
+
+/**
+ * エンティティの upsert の方式。介入記録だけ replace（待ち時間を、あとから「不明」に戻したとき、基盤に古い値を残さないため）。
+ * そのほかの型は、update のまま。
+ */
+export function upsertModeOf(entity: Pick<NgsiLdEntity, 'type'>): UpsertMode {
+  return entity.type === INTERVENTION_ENTITY_TYPE ? 'replace' : 'update';
+}
+
+function dateTimeProperty(value: string, observedAt: string): Record<string, unknown> {
+  return { type: 'Property', value: { '@type': 'DateTime', '@value': value }, observedAt };
+}
+
+/**
+ * 介入記録の断片（内容が正しくなければ、なし）。保存した時点の、完全な状態を、エンティティにする。
+ * 待ち時間は、未入力（不明）なら、属性を送らない。関連する通知は、基盤に送らないため、Relationship ではなく、識別子の文字列の
+ * Property にする（通知なしは、送らない）。記録者・メモは、送らない。属性の時刻（observedAt）は、記録の更新日時。
+ */
+function fragmentsOfIntervention(
+  payload: Record<string, unknown>,
+  typeOf: EquipmentTypeLookup,
+): NgsiLdFragment[] {
+  const {
+    interventionId,
+    equipmentId,
+    startedAt,
+    endedAt,
+    kind,
+    workType,
+    workerCount,
+    waitMinutes,
+    notificationId,
+    isDeleted,
+    changedAt,
+  } = payload;
+  if (
+    !isNonEmptyString(interventionId) ||
+    !isNonEmptyString(equipmentId) ||
+    !isNonEmptyString(startedAt) ||
+    !isNonEmptyString(endedAt) ||
+    !isNonEmptyString(kind) ||
+    !isNonEmptyString(workType) ||
+    typeof workerCount !== 'number' ||
+    typeof isDeleted !== 'boolean' ||
+    !isNonEmptyString(changedAt)
+  ) {
+    return [];
+  }
+  const equipmentType = typeOf(equipmentId);
+  const entity: Record<string, unknown> = {
+    id: entityIdOf(INTERVENTION_ENTITY_TYPE, interventionId),
+    type: INTERVENTION_ENTITY_TYPE,
+    ...(equipmentType === undefined
+      ? {}
+      : { refEquipment: relationship(equipmentEntityIdOf(equipmentId, equipmentType)) }),
+    startedAt: dateTimeProperty(startedAt, changedAt),
+    endedAt: dateTimeProperty(endedAt, changedAt),
+    kind: property(kind, changedAt, undefined),
+    workType: property(workType, changedAt, undefined),
+    workerCount: property(workerCount, changedAt, 'C62'),
+    ...(typeof waitMinutes === 'number' && Number.isFinite(waitMinutes)
+      ? { waitMinutes: property(waitMinutes, changedAt, 'MIN') }
+      : {}),
+    ...(isNonEmptyString(notificationId)
+      ? { notificationId: property(notificationId, changedAt, undefined) }
+      : {}),
+    deleted: property(isDeleted, changedAt, undefined),
+  };
+  return [{ at: changedAt, entity: entity as unknown as NgsiLdEntity }];
+}
+
 /** 連携キューの項目を、エンティティの断片にする（送るものがなければ、空）。 */
 export function fragmentsOfItem(
   item: FederationItem,
@@ -270,6 +349,9 @@ export function fragmentsOfItem(
   }
   if (item.targetType === 'EQUIPMENT') {
     return fragmentsOfEquipment(item.payload);
+  }
+  if (item.targetType === 'INTERVENTION') {
+    return fragmentsOfIntervention(item.payload, typeOf);
   }
   const observations = item.payload.observations;
   return Array.isArray(observations)

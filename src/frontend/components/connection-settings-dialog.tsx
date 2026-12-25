@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
@@ -55,15 +56,14 @@ export function ConnectionSettingsDialog(props: ConnectionSettingsDialogProps): 
   const canRun = usePermission('ingestion:run');
   const submit = useSubmit();
   const fetchIngestion = useCallback(() => getIngestionSettings(api), [api]);
-  const ingestion = usePolling(fetchIngestion, INGESTION_REFRESH_MS);
+  const ingestion = usePolling(fetchIngestion, { intervalMs: INGESTION_REFRESH_MS });
   const [sourceFilePath, setSourceFilePath] = useState(equipment.sourceFilePath ?? '');
   const [interval, setInterval] = useState(
     equipment.intervalMinutes === undefined ? '' : String(equipment.intervalMinutes),
   );
   const [autoIngestEnabled, setAutoIngestEnabled] = useState(equipment.autoIngestEnabled !== false);
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
+  const { errors, setClientErrors } = useFormErrors(submit);
   const [partialMessage, setPartialMessage] = useState<string | undefined>(undefined);
-  const errors = { ...clientErrors, ...submit.fieldErrors };
   const equipmentType = equipment.equipmentType === 'SENSOR' ? 'SENSOR' : 'ROBOT';
 
   // 保存済みの接続は、取り込み（設備ごとの接続を含む）の、その設備の状況から始める（読み込めるまで待つ）

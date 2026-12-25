@@ -8,7 +8,10 @@ import {
 } from '@smart-farm/shared/constants/viewpoints';
 import type { StatusDetail } from '@smart-farm/shared/schemas/evaluation';
 import { getDefaultCriteria } from '../../../../src/shared/constants/default-criteria.ts';
-import { evaluateHorizon } from '../../../../src/backend/domain/evaluation/engine.ts';
+import {
+  evaluateHorizon,
+  rejudgeStatus,
+} from '../../../../src/backend/domain/evaluation/engine.ts';
 import {
   CUSTOM_CRITERIA_NOTE,
   UNKNOWN_ACTION,
@@ -54,7 +57,13 @@ const ACCURACY_BASE = {
   missedFruitCount: 5,
 };
 const SPEED_BASE = { harvestOperatingHours: 1, travelStoppedHours: 0.04, harvestCount: 100 };
-const OPERABILITY_BASE = { operationMinutes: 9, operationStepCount: 4, operationErrorCount: 0 };
+// 操作ステップ数は 1 作業あたりの平均、操作ステップ数の合計は、期間内の合計（1 件の入力なら、同じ値）
+const OPERABILITY_BASE = {
+  operationMinutes: 9,
+  operationStepCount: 4,
+  operationStepCountSum: 4,
+  operationErrorCount: 0,
+};
 const MAINTAINABILITY_BASE = { failureCount: 2, recoveryMinutes: 0 };
 const COST_BASE = {
   harvestCount: 120,
@@ -114,9 +123,15 @@ const CASES: readonly Case[] = [
     expected: 'UNKNOWN',
   },
   {
-    name: '収穫精度: 収穫数が0なら不明',
+    name: '収穫精度: 収穫数が0でも、取り残しがあれば、認識精度（0%）は判定でき、異常（可販果率は判定できない）',
     viewpointId: 'harvestAccuracy',
     values: { ...ACCURACY_BASE, harvestCount: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '収穫精度: 収穫数も取り残し数も0なら、2 指標とも算出できず不明',
+    viewpointId: 'harvestAccuracy',
+    values: { ...ACCURACY_BASE, harvestCount: 0, missedFruitCount: 0 },
     expected: 'UNKNOWN',
   },
   // 収穫速度（走行停止率・平均処理時間・ステータスのうち最も悪いもの）
@@ -249,13 +264,18 @@ const CASES: readonly Case[] = [
   {
     name: '操作性: 操作ステップ数が0のとき、操作エラー率は0%で正常',
     viewpointId: 'operability',
-    values: { operationMinutes: 0, operationStepCount: 0, operationErrorCount: 0 },
+    values: {
+      operationMinutes: 0,
+      operationStepCount: 0,
+      operationStepCountSum: 0,
+      operationErrorCount: 0,
+    },
     expected: 'NORMAL',
   },
   {
     name: '操作性: 操作ステップ数が5回ちょうどなら注意',
     viewpointId: 'operability',
-    values: { ...OPERABILITY_BASE, operationStepCount: 5 },
+    values: { ...OPERABILITY_BASE, operationStepCount: 5, operationStepCountSum: 5 },
     expected: 'CAUTION',
   },
   {
@@ -267,13 +287,18 @@ const CASES: readonly Case[] = [
   {
     name: '操作性: 操作エラー率が30%以上なら異常',
     viewpointId: 'operability',
-    values: { operationMinutes: 1, operationStepCount: 9, operationErrorCount: 3 },
+    values: {
+      operationMinutes: 1,
+      operationStepCount: 9,
+      operationStepCountSum: 9,
+      operationErrorCount: 3,
+    },
     expected: 'ERROR',
   },
   {
     name: '操作性: 操作時間が未取得なら不明',
     viewpointId: 'operability',
-    values: { operationStepCount: 1, operationErrorCount: 0 },
+    values: { operationStepCount: 1, operationStepCountSum: 1, operationErrorCount: 0 },
     expected: 'UNKNOWN',
   },
   // メンテナンス性（MTTR は分から時間へ換算）
@@ -323,22 +348,16 @@ const CASES: readonly Case[] = [
   },
   // コスト効率
   {
-    name: 'コスト効率: EconomicProductivityが1.2ちょうどなら正常',
+    name: 'コスト効率: 経済生産性が低くても、判定の指標が正常なら正常（経済生産性は判定に使わない）',
     viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 25, laborCostYenPerHour: 25 },
+    values: {
+      ...COST_BASE,
+      robotCostYenPerHour: 10000,
+      laborCostYenPerHour: 5000,
+      maintenanceCostYen: 5000,
+      electricityCostYen: 5000,
+    },
     expected: 'NORMAL',
-  },
-  {
-    name: 'コスト効率: EconomicProductivityが1.0ちょうどなら注意',
-    viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 30, laborCostYenPerHour: 30 },
-    expected: 'CAUTION',
-  },
-  {
-    name: 'コスト効率: EconomicProductivityが1.0未満なら異常',
-    viewpointId: 'costEfficiency',
-    values: { ...COST_BASE, robotCostYenPerHour: 31, laborCostYenPerHour: 30 },
-    expected: 'ERROR',
   },
   {
     name: 'コスト効率: 稼働率が低ければ異常',
@@ -353,10 +372,10 @@ const CASES: readonly Case[] = [
     expected: 'UNKNOWN',
   },
   {
-    name: 'コスト効率: 運用コストの合計が0なら不明',
+    name: 'コスト効率: 運用コストの合計が0でも、判定できる（経済生産性は算出できないが、判定に使わない）',
     viewpointId: 'costEfficiency',
     values: { ...COST_BASE, robotCostYenPerHour: 0, laborCostYenPerHour: 0 },
-    expected: 'UNKNOWN',
+    expected: 'NORMAL',
   },
   {
     name: 'コスト効率: 入力が1つでも未取得なら不明',
@@ -372,33 +391,57 @@ const CASES: readonly Case[] = [
     expected: 'NORMAL',
   },
   {
-    name: '安全性: 緊急停止頻度が0.01回/時間ちょうどなら注意',
+    name: '安全性: 緊急停止頻度が1回/100稼働時間ちょうどなら注意',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, emergencyStopCount: 1 },
     expected: 'CAUTION',
   },
   {
-    name: '安全性: 緊急停止頻度が0.05回/時間以上なら異常',
+    name: '安全性: 緊急停止頻度が5回/100稼働時間以上なら異常',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, emergencyStopCount: 5 },
     expected: 'ERROR',
   },
   {
-    name: '安全性: ヒヤリハット頻度が0.05回/時間ちょうどなら注意',
+    name: '安全性: ヒヤリハット頻度が5回/100稼働時間ちょうどなら注意',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, nearMissCount: 5 },
     expected: 'CAUTION',
   },
   {
-    name: '安全性: ヒヤリハット頻度が0.20回/時間以上なら異常',
+    name: '安全性: ヒヤリハット頻度が20回/100稼働時間以上なら異常',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, nearMissCount: 20 },
     expected: 'ERROR',
   },
   {
-    name: '安全性: 稼働時間が0なら不明',
+    name: '安全性: 稼働時間が0で、緊急停止も、ヒヤリハットも0回なら不明',
     viewpointId: 'safety',
     values: { ...SAFETY_BASE, operatingHours: 0 },
+    expected: 'UNKNOWN',
+  },
+  {
+    name: '安全性: 稼働時間が0で、緊急停止が1回以上なら異常',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, emergencyStopCount: 1, operatingHours: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0で、ヒヤリハットが1回以上なら異常',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, nearMissCount: 1, operatingHours: 0 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0でなければ、回数が1以上でも、頻度で判定する（10時間に1回は10回/100稼働時間で異常）',
+    viewpointId: 'safety',
+    values: { ...SAFETY_BASE, emergencyStopCount: 1, operatingHours: 10 },
+    expected: 'ERROR',
+  },
+  {
+    name: '安全性: 稼働時間が0でも、回数が未取得なら不明',
+    viewpointId: 'safety',
+    values: { emergencyStopCount: 1, operatingHours: 0 },
     expected: 'UNKNOWN',
   },
   // データ活用度合い
@@ -610,7 +653,7 @@ describe('メトリクスの算出', () => {
     expect(durability.indicatorStatuses).not.toHaveProperty('status');
   });
 
-  it('コスト効率のMTBF・MTTR・稼働率・運用コストを算出する', () => {
+  it('コスト効率のMTBF・MTTR・稼働率・運用コスト（円/時間の合計）を算出する', () => {
     const result = evaluate('costEfficiency', {
       ...COST_BASE,
       failureCount: 2,
@@ -624,9 +667,61 @@ describe('メトリクスの算出', () => {
       mtbfHours: 5,
       mttrHours: 2,
       availabilityPercent: 71.428571,
-      operatingCostYen: 650,
+      operatingCostYen: 200,
       harvestRatePerHour: 120,
     });
+  });
+
+  it('運用コストは、4つの費用（円/時間）の合計で、稼働時間を掛けない', () => {
+    const shortHours = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 2 });
+    const longHours = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 20 });
+
+    expect(shortHours.metrics.operatingCostYen).toBe(50);
+    expect(longHours.metrics.operatingCostYen).toBe(50);
+  });
+
+  it('経済生産性は、（可販果率 × 収穫速度 × 稼働率）÷ 運用コスト（円/時間）で、参考として算出する', () => {
+    const result = evaluate('costEfficiency', {
+      ...COST_BASE,
+      damagedFruitCount: 12,
+      maintenanceCostYen: 30,
+      electricityCostYen: 20,
+    });
+
+    // 可販果率 90%・収穫速度 120 個/時間・稼働率 100%・運用コスト 100 円/時間
+    expect(result.metrics.economicProductivity).toBe(1.08);
+  });
+
+  it('経済生産性は、判定の指標に含まれず、結果の指標ごとの判定にも出ない', () => {
+    const result = evaluate('costEfficiency', COST_BASE);
+
+    expect(result.metrics.economicProductivity).toBe(2.4);
+    expect(result.indicatorStatuses).not.toHaveProperty('economicProductivity');
+  });
+
+  it('判断基準に経済生産性が残っていても（以前に保存した値）、無視して判定する', () => {
+    const defaults = getDefaultCriteria('costEfficiency');
+    const withStale = {
+      ...defaults,
+      criteria: [
+        ...defaults.criteria,
+        {
+          indicator: 'economicProductivity',
+          kind: 'LOWER' as const,
+          label: '経済生産性',
+          thresholds: { cautionBelow: 100, errorBelow: 90 },
+        },
+      ],
+    };
+
+    const result = evaluateHorizon({
+      definition: getViewpointDefinition('costEfficiency'),
+      measures: { values: COST_BASE, status: null },
+      criteria: withStale,
+    });
+
+    expect(result.status).toBe('NORMAL');
+    expect(result.indicatorStatuses).not.toHaveProperty('economicProductivity');
   });
 
   it('満足度の総合は、9観点の平均を小数第1位に丸める', () => {
@@ -667,11 +762,37 @@ describe('診断メッセージと推奨アクション', () => {
     expect(result.diagnosticMessage).toContain('緊急停止頻度');
   });
 
+  it('稼働時間が0で回数が1以上のときは、異常とし、頻度は算出できないまま、回数と理由を診断メッセージに示す', () => {
+    const result = evaluate('safety', {
+      emergencyStopCount: 2,
+      nearMissCount: 1,
+      operatingHours: 0,
+    });
+
+    expect(result.status).toBe('ERROR');
+    expect(result.unknownReason).toBeNull();
+    expect(result.metrics.emergencyStopPerHour).toBeNull();
+    expect(result.metrics.nearMissPerHour).toBeNull();
+    expect(result.metrics.emergencyStopCount).toBe(2);
+    expect(result.metrics.nearMissCount).toBe(1);
+    expect(result.indicatorStatuses).toEqual({
+      emergencyStopPerHour: 'ERROR',
+      nearMissPerHour: 'ERROR',
+    });
+    expect(result.diagnosticMessage).toContain('安全性: 異常');
+    expect(result.diagnosticMessage).toContain('稼働時間が 0 のため頻度は算出できません');
+    expect(result.diagnosticMessage).toContain('緊急停止 2 回');
+    expect(result.diagnosticMessage).toContain('ヒヤリハット 1 回');
+    expect(result.diagnosticMessage).not.toContain('算出できない指標');
+    expect(result.recommendedAction).toContain('対応が必要');
+    expect(result.recommendedAction).toContain('現場で安全を確認');
+  });
+
   it('正常のときも、診断メッセージと推奨アクションを付ける', () => {
     const result = evaluate('safety', SAFETY_BASE);
 
     expect(result.diagnosticMessage).toContain('安全性: 正常');
-    expect(result.diagnosticMessage).toContain('緊急停止頻度 0.000回/時間（正常）');
+    expect(result.diagnosticMessage).toContain('緊急停止頻度 0.0回/100稼働時間（正常）');
     expect(result.recommendedAction).toContain('維持');
   });
 
@@ -736,7 +857,7 @@ describe('診断メッセージと推奨アクション', () => {
       isDefault: false,
       criteria: base.criteria.map((criterion) =>
         criterion.indicator === 'emergencyStopPerHour' && criterion.kind === 'UPPER'
-          ? { ...criterion, thresholds: { cautionFrom: 0.001, errorFrom: 0.002 } }
+          ? { ...criterion, thresholds: { cautionFrom: 0.1, errorFrom: 0.2 } }
           : criterion,
       ),
     };
@@ -808,5 +929,162 @@ describe('「不明」の理由の種類（ADR-0028 の D-1）', () => {
 
   it('「不明」以外の結果は、理由を持たない（null）', () => {
     expect(evaluate('safety', SAFETY_BASE).unknownReason).toBeNull();
+  });
+});
+
+describe('一部の指標が判定できないときの判定（全観点の部分判定）', () => {
+  // 収穫数 0 で平均処理時間が算出できない。走行停止率は算出できる
+  const speedValues = (travelStoppedHours: number) => ({
+    harvestOperatingHours: 1,
+    travelStoppedHours,
+    harvestCount: 0,
+  });
+
+  it('判定できた指標が異常なら、判定できない指標があっても異常とし、判定できなかった指標を診断メッセージに添える', () => {
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      const result = evaluate('harvestSpeed', speedValues(0.9), NORMAL_STATUS, horizon);
+
+      expect(result.status).toBe('ERROR');
+      expect(result.unknownReason).toBeNull();
+      expect(result.indicatorStatuses.travelStoppedRatePercent).toBe('ERROR');
+      expect(result.indicatorStatuses.averageSecondsPerFruit).toBe('UNKNOWN');
+      expect(result.diagnosticMessage).toContain('収穫速度: 異常');
+      expect(result.diagnosticMessage).toContain('原因: 走行停止率');
+      expect(result.diagnosticMessage).toContain('判定できなかった指標: 平均処理時間');
+      expect(result.recommendedAction).toContain('対応が必要');
+    }
+  });
+
+  it('判定できた指標が注意なら、注意とする', () => {
+    for (const horizon of ['SHORT', 'LONG'] as const) {
+      const result = evaluate('harvestSpeed', speedValues(0.07), NORMAL_STATUS, horizon);
+
+      expect(result.status).toBe('CAUTION');
+      expect(result.diagnosticMessage).toContain('判定できなかった指標: 平均処理時間');
+    }
+  });
+
+  it('判定できた指標がすべて正常で、判定できない指標が残るときは、不明のまま（理由の種類は、短期は待てば解消・長期はデータ不足）', () => {
+    const shortResult = evaluate('harvestSpeed', speedValues(0.04), NORMAL_STATUS, 'SHORT');
+    const longResult = evaluate('harvestSpeed', speedValues(0.04), NORMAL_STATUS, 'LONG');
+
+    expect(shortResult.status).toBe('UNKNOWN');
+    expect(shortResult.unknownReason).toBe('BELOW_MIN_COUNT');
+    expect(shortResult.diagnosticMessage).toContain('算出できない指標: 平均処理時間');
+    expect(longResult.status).toBe('UNKNOWN');
+    expect(longResult.unknownReason).toBe('DATA_SHORTAGE');
+  });
+
+  it('判定できた指標が 1 つもないときは、不明', () => {
+    const result = evaluate(
+      'harvestSpeed',
+      { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 },
+      null,
+      'LONG',
+    );
+
+    expect(result.status).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('算出できない指標: 走行停止率、平均処理時間');
+  });
+
+  it('ステータスコードが異常なら、累積がすべて 0 で指標が算出できなくても、異常とする（「現在」だけ）', () => {
+    const zero = { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 };
+
+    const shortResult = evaluate('harvestSpeed', zero, ERROR_STATUS, 'SHORT');
+    const longResult = evaluate('harvestSpeed', zero, ERROR_STATUS, 'LONG');
+
+    expect(shortResult.status).toBe('ERROR');
+    expect(shortResult.diagnosticMessage).toContain('ステータス 転倒（姿勢異常）（異常）');
+    expect(longResult.status).toBe('UNKNOWN');
+  });
+
+  it('ステータスコードが正常で、指標がすべて算出できないときは、不明', () => {
+    const zero = { harvestOperatingHours: 0, travelStoppedHours: 0, harvestCount: 0 };
+
+    expect(evaluate('harvestSpeed', zero, NORMAL_STATUS, 'SHORT').status).toBe('UNKNOWN');
+  });
+
+  it('判断基準が未設定の指標があるときは、ほかの指標が異常でも、不明のまま', () => {
+    const defaults = getDefaultCriteria('harvestSpeed');
+    const result = evaluateHorizon({
+      definition: getViewpointDefinition('harvestSpeed'),
+      measures: { values: { ...SPEED_BASE, travelStoppedHours: 0.9 }, status: NORMAL_STATUS },
+      criteria: {
+        ...defaults,
+        criteria: defaults.criteria.filter((c) => c.indicator !== 'averageSecondsPerFruit'),
+      },
+      horizon: 'SHORT',
+    });
+
+    expect(result.status).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('判断基準が未設定の指標: 平均処理時間');
+  });
+
+  it('コスト効率: 稼働率が算出できなくても、可販果率が異常なら、異常とする', () => {
+    const result = evaluate('costEfficiency', {
+      ...COST_BASE,
+      operatingHours: 0,
+      damagedFruitCount: 30,
+    });
+
+    expect(result.status).toBe('ERROR');
+    expect(result.indicatorStatuses.availabilityPercent).toBe('UNKNOWN');
+    expect(result.diagnosticMessage).toContain('判定できなかった指標: 稼働率');
+  });
+
+  it('コスト効率: 稼働率が算出できず、ほかの指標が正常なら、不明', () => {
+    const result = evaluate('costEfficiency', { ...COST_BASE, operatingHours: 0 });
+
+    expect(result.status).toBe('UNKNOWN');
+  });
+
+  it('耐久性: 稼働時間が 0 でも、故障が 1 回以上なら、MTBF は 0 時間で異常（記録された故障を見逃さない）', () => {
+    const result = evaluate('durability', {
+      operatingHours: 0,
+      failureCount: 2,
+      recoveryMinutes: 60,
+    });
+
+    expect(result.metrics.mtbfHours).toBe(0);
+    expect(result.status).toBe('ERROR');
+  });
+
+  it('耐久性: 稼働時間が 0 で故障も 0 回のとき、MTBF は 0 ではなく算出できない（null）。稼働時間が 0 でなければ、故障回数 0 の MTBF は稼働時間', () => {
+    const idle = evaluate('durability', { operatingHours: 0, failureCount: 0, recoveryMinutes: 0 });
+    const running = evaluate('durability', {
+      operatingHours: 1000,
+      failureCount: 0,
+      recoveryMinutes: 0,
+    });
+
+    expect(idle.metrics.mtbfHours).toBeNull();
+    expect(idle.metrics.availabilityPercent).toBeNull();
+    expect(idle.status).toBe('UNKNOWN');
+    expect(running.metrics.mtbfHours).toBe(1000);
+  });
+
+  it('環境適応性は、取得できた指標だけで判定する（すべて正常なら正常。診断メッセージに、判定できなかった指標は添えない）', () => {
+    const result = evaluate('environmentalAdaptability', { temperatureCelsius: 20 });
+
+    expect(result.status).toBe('NORMAL');
+    expect(result.diagnosticMessage).not.toContain('判定できなかった指標');
+  });
+
+  it('判定できない指標があっても、異常の判定を、保存済みの結果の再判定（rejudgeStatus）と同じにする', () => {
+    const definition = getViewpointDefinition('harvestSpeed');
+    const criteria = getDefaultCriteria('harvestSpeed');
+    const evaluated = evaluate('harvestSpeed', speedValues(0.9), NORMAL_STATUS, 'SHORT');
+
+    expect(
+      rejudgeStatus({
+        definition,
+        horizon: 'SHORT',
+        status: evaluated.status,
+        metrics: evaluated.metrics,
+        statusDetail: evaluated.statusDetail,
+        indicatorStatuses: evaluated.indicatorStatuses,
+        criteria,
+      }),
+    ).toBe('ERROR');
   });
 });

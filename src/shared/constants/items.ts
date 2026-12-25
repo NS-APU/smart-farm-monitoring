@@ -78,10 +78,12 @@ export type ItemValueType = 'integer' | 'number' | 'string';
  * - CUMULATIVE: 累積の合計（収穫数・稼働時間など。値は、時間とともに増える累積のスナップショット）。期間の値は、期間内の増分の合計
  *   （期間の直前の値を基準にする。値が減ったときは、リセットとみなし、減った時点の値そのものを増分にする。D-26。暫定）
  * - LEVEL: 状態値。短期は期間内の最新値、長期は期間内の平均
+ * - AVERAGE: 入力ごとの値（1 回の作業あたりの値）。期間内の、その項目が入力された件数での平均（短期・長期とも。操作ステップ数・操作時間。D-22）。
+ *   入力が 0 件なら、未取得（不明）。`sumKey` があれば、期間内の合計も、その名前の値として持つ（合計どうしの比を求めるため）
  * - STATUS: ステータスコード。短期は最新、長期は期間内で最も悪いカテゴリ
  * - RATING: 入力者ごとの評価（満足度）。各入力者の期間内の最新の入力を取り、入力者の平均を取る（1 人 1 票。短期・長期とも。D-18）
  */
-export type ItemAggregation = 'TOTAL' | 'CUMULATIVE' | 'LEVEL' | 'STATUS' | 'RATING';
+export type ItemAggregation = 'TOTAL' | 'CUMULATIVE' | 'LEVEL' | 'AVERAGE' | 'STATUS' | 'RATING';
 
 export interface ItemDefinition {
   readonly itemKey: string;
@@ -97,6 +99,10 @@ export interface ItemDefinition {
   /** 手動入力の上限（`max` より狭いとき。誤りを防ぐため。省略は `max` と同じ。ADR-0016 の D-10）。 */
   readonly manualMax?: number;
   readonly aggregation: ItemAggregation;
+  /** AVERAGE の項目で、期間内の合計も集計するときの、合計の値の名前（評価の入力の値のキー。項目としては、入力・保存しない）。 */
+  readonly sumKey?: string;
+  /** データ入力の画面で、入力欄の説明（値の範囲）に添える注意（省略は添えない。操作ステップ数・操作時間は、1 回の作業あたりの値）。 */
+  readonly entryNote?: string;
   readonly origins: readonly ObservationSource[];
 }
 
@@ -105,6 +111,10 @@ const BOTH: readonly ObservationSource[] = ['AUTO_IMPORT', 'MANUAL'];
 
 /** ステータスコードの項目キー（評価では、ステータスの判定の入力として特別に扱う）。 */
 export const STATUS_CODE_ITEM_KEY = 'statusCode';
+/** 1 回の作業あたりで入力する項目の、入力欄の注意（1 件の入力 = ロボットの 1 回の作業〔収穫の開始から終了まで〕のために行った操作）。 */
+export const PER_WORK_ENTRY_NOTE = '1 回の作業（収穫の開始から終了まで）あたりの値を入力';
+/** 操作ステップ数の、期間内の合計の値のキー（操作エラー率 = 操作エラー数の合計 ÷ 操作ステップ数の合計。ステップ数は平均で評価するため、合計を別に持つ）。 */
+export const OPERATION_STEP_SUM_KEY = 'operationStepCountSum';
 /** 満足度の項目の、スターの上限（1〜この値）。 */
 export const SATISFACTION_MAX_STARS = 5;
 
@@ -258,7 +268,8 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     unit: '分',
     valueType: 'number',
     min: 0,
-    aggregation: 'TOTAL',
+    aggregation: 'AVERAGE',
+    entryNote: PER_WORK_ENTRY_NOTE,
     origins: MANUAL,
   },
   {
@@ -268,7 +279,9 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     unit: '回',
     valueType: 'integer',
     min: 0,
-    aggregation: 'TOTAL',
+    aggregation: 'AVERAGE',
+    sumKey: OPERATION_STEP_SUM_KEY,
+    entryNote: PER_WORK_ENTRY_NOTE,
     origins: MANUAL,
   },
   {
@@ -391,20 +404,20 @@ export const ITEM_CATALOG: readonly ItemDefinition[] = [
     itemKey: 'maintenanceCostYen',
     category: 'COST',
     label: 'メンテナンス費',
-    unit: '円',
+    unit: '円/時間',
     valueType: 'number',
     min: 0,
-    aggregation: 'TOTAL',
+    aggregation: 'LEVEL',
     origins: MANUAL,
   },
   {
     itemKey: 'electricityCostYen',
     category: 'COST',
     label: '電気代',
-    unit: '円',
+    unit: '円/時間',
     valueType: 'number',
     min: 0,
-    aggregation: 'TOTAL',
+    aggregation: 'LEVEL',
     origins: MANUAL,
   },
   {

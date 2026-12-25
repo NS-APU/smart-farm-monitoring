@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VIEWPOINT_IDS } from '@smart-farm/shared/constants/viewpoints';
+import { FUTURE_TOLERANCE_MINUTES } from '@smart-farm/shared/constants/limits';
 import { CriterionSchema } from '@smart-farm/shared/schemas/criteria';
 import {
   getDefaultCriteria,
@@ -23,7 +24,7 @@ import {
   buildStatusChangeMessage,
   isStatusChangeNotificationUnit,
   isWithinSuppression,
-  selectStatusChangeHorizon,
+  suppressionWindowStart,
 } from '../../../../src/backend/domain/notification-rules.ts';
 import { observation, observations, statusCodeMap } from '../../../support/builders.ts';
 
@@ -207,6 +208,15 @@ describe('通知の規則', () => {
     expect(isWithinSuppression(new Date('2026-10-09T02:00:00Z'), now, 60)).toBe(false);
   });
 
+  it('抑制の期間の開始時刻は、いまから期間を引いた時刻で、ちょうど同じ時刻の通知は期間の外になる', () => {
+    const now = new Date('2026-10-09T03:00:00Z');
+    const start = suppressionWindowStart(now, 60);
+
+    expect(start.toISOString()).toBe('2026-10-09T02:00:00.000Z');
+    expect(isWithinSuppression(start, now, 60)).toBe(false);
+    expect(isWithinSuppression(new Date(start.getTime() + 1), now, 60)).toBe(true);
+  });
+
   it('通知には、ステータス・観点名・対象の設備・評価の種類・診断メッセージを含める。評価の種類は、設備名のあと（本文の先頭近く）に置く', () => {
     const message = buildStatusChangeMessage({
       viewpointName: '安全性',
@@ -257,23 +267,30 @@ describe('通知の規則', () => {
     );
   });
 
-  describe('通知の評価の種類の選び方（ADR-0028 の D-1）', () => {
-    it('「現在」だけが、通知するステータスなら、「現在」', () => {
-      expect(selectStatusChangeHorizon('ERROR', 'ERROR')).toBe('SHORT');
-    });
+  it('判断基準の変更による変化の通知は、評価の種類のあとに「判断基準の変更による」を示す。通常の変化には示さない', () => {
+    const base = {
+      viewpointName: '収穫速度',
+      equipmentName: '収穫ロボット1',
+      status: 'CAUTION',
+      diagnosticMessage: '収穫速度: 注意。',
+    } as const;
 
-    it('「期間の評価」だけが、通知するステータスなら、「期間の評価」（「現在」が、より良い・不明のとき）', () => {
-      expect(selectStatusChangeHorizon('ERROR', 'NORMAL')).toBe('LONG');
-      expect(selectStatusChangeHorizon('CAUTION', 'UNKNOWN')).toBe('LONG');
-    });
-
-    it('「現在」と「期間の評価」が同じ悪さのときは、「現在」を選ぶ（推奨アクションの帯と同じ）', () => {
-      expect(selectStatusChangeHorizon('CAUTION', 'CAUTION')).toBe('SHORT');
-    });
-
-    it('「現在」を持たない観点（短期の結果がない）は、常に「期間の評価」', () => {
-      expect(selectStatusChangeHorizon('ERROR', null)).toBe('LONG');
-    });
+    expect(buildStatusChangeMessage({ ...base, horizon: 'SHORT', criteriaChange: true })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在］（判断基準の変更による）: 収穫速度: 注意。',
+    );
+    expect(
+      buildStatusChangeMessage({
+        ...base,
+        horizon: 'SHORT',
+        basisStale: true,
+        criteriaChange: true,
+      }),
+    ).toBe(
+      '【注意】収穫速度（収穫ロボット1）［現在・古いデータ］（判断基準の変更による）: 収穫速度: 注意。',
+    );
+    expect(buildStatusChangeMessage({ ...base, horizon: 'LONG', criteriaChange: false })).toBe(
+      '【注意】収穫速度（収穫ロボット1）［期間の評価］: 収穫速度: 注意。',
+    );
   });
 });
 
@@ -378,5 +395,36 @@ describe('取り込んだ値の品質の判定', () => {
 
   it('観測値のテスト用の生成関数は、カタログにない項目を拒否する', () => {
     expect(() => observation({ itemKey: 'notInCatalog', value: 1 })).toThrow('カタログにない項目');
+  });
+
+  it('計測日時が不正（日時として読めない）なら、有効な値でも不正にする', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('humidityPercent', 50, invalidDate)).toEqual({
+      quality: 'INVALID',
+      reason: '計測日時が不正です',
+    });
+  });
+
+  it('計測日時が不正なら、値がなくても、欠損ではなく不正にする', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('humidityPercent', null, invalidDate)).toEqual({
+      quality: 'INVALID',
+      reason: '計測日時が不正です',
+    });
+  });
+
+  it('カタログにない項目は、計測日時が不正でも、項目の理由を返す（判定の優先順位）', () => {
+    const invalidDate = { ...context, observedAt: new Date('invalid') };
+
+    expect(classifyValue('unknownItem', 1, invalidDate)).toMatchObject({
+      quality: 'INVALID',
+      reason: expect.stringContaining('未定義の項目です'),
+    });
+  });
+
+  it('未来の許容の既定は、取り込みと手動入力で同じ値（定義は 1 か所）', () => {
+    expect(DEFAULT_FUTURE_TOLERANCE_MINUTES).toBe(FUTURE_TOLERANCE_MINUTES);
   });
 });

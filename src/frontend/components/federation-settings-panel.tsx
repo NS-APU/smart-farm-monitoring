@@ -4,7 +4,7 @@
  * テナント名・コンテキストのURL・有効／無効を設定する。保存に成功したら、ダイアログを閉じる（結果は、呼び出し側のページに示す）。接続の確認は、読み取りだけを行い、成功か、理由だけを示す。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type { ZodType } from 'zod';
 import {
   FederationContextUrlSchema,
@@ -43,8 +43,18 @@ function issueOf(schema: ZodType, value: unknown): string | undefined {
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
+/** サーバーの設定の内容を表す文字列（入力欄の初期値になる項目）。同じなら、設定は変わっていない。 */
+function settingsToken(data: FederationSettingsResponse): string {
+  return `${data.endpoint.url ?? ''}|${data.settings.tenant}|${data.settings.contextUrl}|${String(data.settings.enabled)}`;
+}
+
 function SettingsForm(props: {
+  /** 入力欄の初期値にした設定（フォームを作った時点のもの）。 */
   readonly data: FederationSettingsResponse;
+  /** 読み直した最新の設定。`data` と違い、入力が初期値のままなら、自動で入れ替える。 */
+  readonly latest: FederationSettingsResponse;
+  /** 最新の設定を、入力欄に読み込む（入力中の内容は破棄する）。 */
+  readonly onLoadLatest: () => void;
   /** 保存に成功したとき（ダイアログを閉じて、結果をページに示す）。 */
   readonly onSaved: (result: OperationResult) => void;
   /** 保存の後に、設定を読み直す。 */
@@ -59,6 +69,19 @@ function SettingsForm(props: {
   const [contextUrl, setContextUrl] = useState(data.settings.contextUrl);
   const [enabled, setEnabled] = useState(data.settings.enabled);
   const [endpoint, setEndpoint] = useState(data.endpoint.url ?? '');
+  const edited =
+    endpoint !== (data.endpoint.url ?? '') ||
+    tenant !== data.settings.tenant ||
+    contextUrl !== data.settings.contextUrl ||
+    enabled !== data.settings.enabled;
+  const serverChanged = settingsToken(props.latest) !== settingsToken(data);
+  const { onLoadLatest } = props;
+  useEffect(() => {
+    // 編集していなければ、入力を失わないので、通知なしで最新の設定に合わせる
+    if (serverChanged && !edited) {
+      onLoadLatest();
+    }
+  }, [serverChanged, edited, onLoadLatest]);
   const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
   const [tested, setTested] = useState<OperationResult | undefined>(undefined);
   const errors = {
@@ -133,6 +156,14 @@ function SettingsForm(props: {
         <p className="muted" data-testid="federation-mock-note">
           {TEXT.mockNote}
         </p>
+      ) : null}
+      {serverChanged && edited ? (
+        <div role="status" className="state-view" data-testid="federation-settings-stale">
+          <p>{TEXT.stale}</p>
+          <button type="button" className="button-secondary" onClick={onLoadLatest}>
+            {TEXT.loadLatest}
+          </button>
+        </div>
       ) : null}
       <p data-testid="federation-endpoint-status">
         {TEXT.endpointStatus}: {status}
@@ -239,19 +270,37 @@ export function FederationSettingsDialog(props: {
 }): ReactNode {
   const { api } = useAuth();
   const fetchSettings = useCallback(() => getFederationSettings(api), [api]);
-  const settings = usePolling(fetchSettings, SETTINGS_REFRESH_MS);
+  const settings = usePolling(fetchSettings, { intervalMs: SETTINGS_REFRESH_MS });
+  // フォームに入力欄の初期値として渡している設定と、作り直しの回数（入力を消すのは、利用者が選んだときだけ）
+  const [applied, setApplied] = useState<{
+    readonly data: FederationSettingsResponse;
+    readonly generation: number;
+  }>();
+  const latest = settings.data;
+  const loadLatest = useCallback(() => {
+    if (latest !== undefined) {
+      setApplied((current) => ({ data: latest, generation: (current?.generation ?? 0) + 1 }));
+    }
+  }, [latest]);
+  if (applied === undefined && latest !== undefined) {
+    // 最初に読み込んだ設定を、入力欄の初期値にする（以降の読み直しでは、入れ替えない）
+    setApplied({ data: latest, generation: 0 });
+  }
+  const shown = applied?.data;
   return (
     <Modal title={TEXT.heading} testId="federation-settings" onClose={props.onClose}>
       <p className="muted">{TEXT.lead}</p>
       {settings.error !== undefined ? (
         <ErrorView error={settings.error} onRetry={settings.reload} />
-      ) : settings.data === undefined ? (
+      ) : shown === undefined || latest === undefined ? (
         <LoadingView />
       ) : (
-        // サーバーの設定が変わったときは、フォームを作り直して、入力を合わせる
+        // サーバーの設定が変わっても、編集中の入力は消さない（作り直すのは、編集していないときと、利用者が選んだときだけ）
         <SettingsForm
-          key={`${settings.data.endpoint.url ?? ''}|${settings.data.settings.tenant}|${settings.data.settings.contextUrl}|${String(settings.data.settings.enabled)}`}
-          data={settings.data}
+          key={applied?.generation ?? 0}
+          data={shown}
+          latest={latest}
+          onLoadLatest={loadLatest}
           onSaved={props.onSaved}
           reload={settings.reload}
         />

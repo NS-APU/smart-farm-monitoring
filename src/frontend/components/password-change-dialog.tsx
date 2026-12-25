@@ -9,6 +9,7 @@ import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import { findPasswordPolicyViolation, type PublicUser } from '@smart-farm/shared/schemas/auth';
 import { updateUser } from '../api/management-endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { userLabel } from '../lib/user-label.ts';
@@ -57,8 +58,7 @@ export function PasswordChangeDialog(props: {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
@@ -74,6 +74,7 @@ export function PasswordChangeDialog(props: {
             userName: target.userName,
             role: target.role,
             password: next,
+            ...(target.version === undefined ? {} : { version: target.version }),
           }).then(() => undefined),
     );
     if (result.ok) {

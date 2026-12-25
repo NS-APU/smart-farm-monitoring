@@ -108,7 +108,7 @@ test.describe('画面: 対象の設備を選ぶと、その種別に合うカテ
     await expect(page.getByTestId('entry-result')).toBeVisible();
   });
 
-  test('各対象の、合うカテゴリで、保存できる（ハウス: 満足度、ロボット: 故障、センサー: 環境）', async ({
+  test('各対象の、合うカテゴリで、保存できる（ロボット: 故障、センサー: 環境）', async ({
     page,
   }) => {
     await alignBrowserClock(page);

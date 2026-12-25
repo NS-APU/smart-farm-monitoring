@@ -107,7 +107,7 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
   function handleCredentialEnter(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!credentialsBlocked) {
+      if (!credentialsBlocked && !locked) {
         void handleSaveCredentials();
       }
     }
@@ -285,6 +285,16 @@ export function EquipmentConnectionSection(props: EquipmentConnectionSectionProp
         >
           <Icon name="status-caution" size={18} />
           {TEXT.plaintextWarning}
+        </p>
+      ) : null}
+      {draft.protocol === 'HTTP' && draft.authMethod !== 'NONE' ? (
+        <p
+          role="alert"
+          className="notice notice-warning"
+          data-testid="equipment-connection-plaintext-auth-warning"
+        >
+          <Icon name="status-caution" size={18} />
+          {TEXT.plaintextAuthWarning}
         </p>
       ) : null}
       {draft.authMethod !== 'NONE' && savedAuthMethod === undefined ? (

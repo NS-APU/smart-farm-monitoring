@@ -24,12 +24,15 @@ import { AppError, validationError } from '@smart-farm/shared/errors';
 import type { EquipmentId, UserId } from '@smart-farm/shared/schemas/common';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import {
+  OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE,
+  isOldObservedAt,
   validateManualEntry,
   type ManualEntry,
   type ManualEntryEvaluationState,
   type ManualEntryInput,
   type ManualEntryListItem,
   type ManualEntryListResponse,
+  type ManualEntrySaveOptions,
   type ManualEntrySaveResponse,
   type ManualEntryViewpointStatus,
 } from '@smart-farm/shared/schemas/manual-entry';
@@ -39,6 +42,7 @@ import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { combineHorizonStatuses } from '../../domain/evaluation/grading.ts';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
 import { viewpointSourceItemKeys } from '../../domain/evaluation/viewpoints/source-items.ts';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import { loadUserNames } from '../auth/user-display-names.ts';
 import { judgeEntryUsage } from './manual-entry-usage.ts';
@@ -48,18 +52,14 @@ import {
   requireActiveEquipment,
 } from '../equipment/require-active-equipment.ts';
 import type { EvaluationService } from '../evaluation/evaluation-service.ts';
-import {
-  evaluationWriteStateOf,
-  type EvaluationOnWrite,
-} from '../evaluation/evaluation-on-write.ts';
-import { reevaluateSafely } from '../evaluation/reevaluate-safely.ts';
+import type { EvaluationOnWrite } from '../evaluation/evaluation-on-write.ts';
+import { reevaluateAffectedOnWrite } from '../evaluation/reevaluate-safely.ts';
 import { resolveEvaluationScope } from '../evaluation/scope.ts';
-import type { FederationService } from '../federation/federation-service.ts';
-import { errorLogFields } from '../error-fields.ts';
+import type { FederationItemPreparer } from '../federation/federation-service.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
 import type { IdGeneratorPort } from '../ports/id-generator-port.ts';
 import type { Logger } from '../ports/logger-port.ts';
-import type { Repositories } from '../ports/repositories.ts';
+import { ManualEntryKeyConflictError, type Repositories } from '../ports/repositories.ts';
 
 const MANUAL_ENTRY_TARGET_TYPE = 'manual-entry' satisfies AuditTargetType;
 
@@ -78,6 +78,8 @@ export interface ManualEntryListQuery {
 }
 
 /**
+ * 古い計測日時（現在から 90 日より前）は、確認済みの指定（`options.confirmOldObservedAt`）がなければ、保存しない（428。
+ * OLD_OBSERVED_AT_UNCONFIRMED）。指定は、保存しない。修正で、計測日時を変えないときは、確認を求めない。
  * 閲覧範囲（`scope`。省略は全設備）: 範囲外の設備への登録・範囲外の設備の入力の修正・削除・範囲外の設備への付け替えは、存在しないもの（NOT_FOUND）。
  * 一覧は、範囲内の設備の入力だけ。範囲内の入力は、他人の入力にも、修正・削除できる（ADR-0013）。
  */
@@ -86,12 +88,14 @@ export interface ManualEntryService {
     input: ManualEntryInput,
     actor: UserId,
     scope?: EquipmentScope,
+    options?: ManualEntrySaveOptions,
   ): Promise<ManualEntrySaveResponse>;
   update(
     entryId: string,
     input: ManualEntryInput,
     actor: UserId,
     scope?: EquipmentScope,
+    options?: ManualEntrySaveOptions,
   ): Promise<ManualEntrySaveResponse>;
   /** 論理削除する。存在しない（削除済みを含む）場合は NOT_FOUND。応答は、保存・修正と同じ形（entry は、削除済みの入力）。 */
   delete(entryId: string, actor: UserId, scope?: EquipmentScope): Promise<ManualEntrySaveResponse>;
@@ -107,7 +111,8 @@ export interface ManualEntryServiceDeps {
   readonly evaluation: EvaluationService;
   /** 保存・修正・削除の応答の前に、評価を再計算するか（ADR-0014）。 */
   readonly evaluationOnWrite: EvaluationOnWrite;
-  readonly federation: FederationService;
+  /** 連携キューに積む項目を作る（入力・観測値と、1 回の不可分な書き込みで保存するため。書くのは、`commitWrite`）。 */
+  readonly federationItems: FederationItemPreparer;
   readonly clock: ClockPort;
   readonly ids: IdGeneratorPort;
   readonly logger: Logger;
@@ -152,8 +157,17 @@ function entryMatchesKeyword(
 }
 
 export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEntryService {
-  const { repositories, audit, evaluation, evaluationOnWrite, federation, clock, ids, logger } =
-    deps;
+  const {
+    repositories,
+    audit,
+    evaluation,
+    evaluationOnWrite,
+    federationItems: federationItemPreparer,
+    clock,
+    ids,
+    logger,
+  } = deps;
+  const auditLog = createAuditRecorder(audit, MANUAL_ENTRY_TARGET_TYPE);
 
   const findActiveEquipment = (equipmentId: EquipmentId): Promise<Equipment> =>
     requireActiveEquipment(repositories.equipment, equipmentId);
@@ -168,6 +182,14 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         },
       ]);
     }
+  }
+
+  /**
+   * 計測日時を、ミリ秒つきの標準の形（`toISOString()`）にそろえる。保存・評価・一覧は、計測日時の文字列の一致と順で扱うため、
+   * 同じ瞬間が別の文字列（`…:00Z` と `…:00.000Z`）にならないよう、保存の前に 1 回だけ行う。検証（`assertValid`）の後に呼ぶ。
+   */
+  function withNormalizedObservedAt(input: ManualEntryInput): ManualEntryInput {
+    return { ...input, observedAt: new Date(input.observedAt).toISOString() };
   }
 
   async function assertValid(input: ManualEntryInput): Promise<void> {
@@ -189,6 +211,27 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     if (fields.length > 0) {
       throw validationError(fields);
     }
+  }
+
+  /**
+   * 古い計測日時（90 日より前）は、確認済みでなければ拒否する（428）。入力の検証・閲覧範囲・設備・重複の確認の後、保存の直前に行う
+   * （確認して再送した保存が、別の理由で拒否されないように）。`unchangedObservedAt` は、修正で、計測日時を変えないときの、修正前の計測日時。
+   */
+  function assertOldObservedAtConfirmed(
+    input: ManualEntryInput,
+    options: ManualEntrySaveOptions,
+    unchangedObservedAt?: string,
+  ): void {
+    if (options.confirmOldObservedAt === true || !isOldObservedAt(input.observedAt, clock.now())) {
+      return;
+    }
+    if (
+      unchangedObservedAt !== undefined &&
+      Date.parse(unchangedObservedAt) === Date.parse(input.observedAt)
+    ) {
+      return;
+    }
+    throw new AppError('OLD_OBSERVED_AT_UNCONFIRMED', OLD_OBSERVED_AT_UNCONFIRMED_MESSAGE);
   }
 
   /** 同じ設備・項目・計測日時の手動入力は、1つだけ（取得元が同じ観測値の一意キー）。 */
@@ -224,39 +267,44 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
     }
   }
 
-  /** 手動入力のデータ（生データ）を、農業情報基盤への連携キューに積む（FR-8.1）。削除は、削除済みの観測値として送る。 */
-  async function enqueueFederation(entry: ManualEntry, observations: Observation[]): Promise<void> {
-    await federation.enqueue({
+  /**
+   * 入力・観測値・連携キューの項目（FR-8.1。手動入力のデータ〔生データ〕を、農業情報基盤へ送る。削除は、削除済みの観測値として送る）を、
+   * 1 回の不可分な書き込みで保存する。途中で失敗しても、一部だけが残らない（再送で、保存できる）。
+   * 確認（`assertNoConflict`）の後に、別の保存が、同じ一意キーを書いていたとき（同時の保存）は、書き込みが拒否される。
+   * その場合も、確認と同じ、項目ごとの CONFLICT を返す。
+   */
+  async function commitEntry(entry: ManualEntry, observations: Observation[]): Promise<void> {
+    const federationItems = await federationItemPreparer.prepare({
       targetType: 'OBSERVATION',
       targetRef: `manual-entry#${entry.entryId}`,
       payload: { entryId: entry.entryId, observations },
     });
+    try {
+      await repositories.manualEntries.commitWrite({ entry, observations, federationItems });
+    } catch (error) {
+      if (!(error instanceof ManualEntryKeyConflictError)) {
+        throw error;
+      }
+      if (!entry.isDeleted) {
+        await assertNoConflict(entry, entry.entryId);
+      }
+      throw new AppError('CONFLICT', '同じ計測日時の入力がすでにあります。');
+    }
   }
 
-  /**
-   * 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す。
-   * `sync`: 全期間を評価する（`DONE`）。
-   * `deferred`: 「現在」（短期の評価）だけを、直近 7 日の観測値で評価する（`CURRENT`）。全期間の評価は、データが増えると、応答が遅くなるため、
-   * しない（「期間の評価」・状態の変化の処理は、定期の評価が行う。ADR-0014）。「現在」の評価に失敗したときは、`DEFERRED`。
-   */
-  async function reevaluate(affected: readonly EquipmentId[]): Promise<ManualEntryEvaluationState> {
-    if (evaluationOnWrite === 'deferred') {
-      try {
-        await evaluation.evaluateCurrent('MANUAL_ENTRY', affected);
-        return 'CURRENT';
-      } catch (error) {
-        logger.error('手動入力の後の「現在」の評価に失敗しました', { ...errorLogFields(error) });
-        return 'DEFERRED';
-      }
-    }
-    await reevaluateSafely(
+  /** 評価の更新。失敗しても、入力の保存の結果には影響させない。応答に付ける、評価の状態を返す（ADR-0014）。 */
+  function reevaluate(affected: readonly EquipmentId[]): Promise<ManualEntryEvaluationState> {
+    return reevaluateAffectedOnWrite(
+      evaluationOnWrite,
       evaluation,
       logger,
       'MANUAL_ENTRY',
-      '手動入力の後の評価に失敗しました',
+      {
+        failure: '手動入力の後の評価に失敗しました',
+        currentFailure: '手動入力の後の「現在」の評価に失敗しました',
+      },
       affected,
     );
-    return evaluationWriteStateOf(evaluationOnWrite);
   }
 
   /** 入力した項目に関係する観点の、最新のステータス（ハウス単位。短期・長期の悪い方）。 */
@@ -336,12 +384,14 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
   }
 
   return {
-    async create(input, actor, scope = ALL_EQUIPMENT) {
-      await assertValid(input);
+    async create(rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       assertCategoryFitsEquipment(await findActiveEquipment(input.equipmentId), input.category);
       const entryId = ids.next();
       await assertNoConflict(input, entryId);
+      assertOldObservedAtConfirmed(input, options);
 
       const now = clock.now().toISOString();
       const entry: ManualEntry = {
@@ -353,22 +403,15 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         isDeleted: false,
       };
       const observations = toObservations(entry, false);
-      await repositories.manualEntries.save(entry);
-      await repositories.observations.saveMany(observations);
-      await enqueueFederation(entry, observations);
-      await audit.record({
-        operation: 'CREATE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        after: entry,
-      });
+      await commitEntry(entry, observations);
+      await auditLog.created(entryId, actor, entry);
       return await savedResponse(entry, await reevaluate([entry.equipmentId]));
     },
 
-    async update(entryId, input, actor, scope = ALL_EQUIPMENT) {
+    async update(entryId, rawInput, actor, scope = ALL_EQUIPMENT, options = {}) {
       const before = await findEntry(entryId, scope);
-      await assertValid(input);
+      await assertValid(rawInput);
+      const input = withNormalizedObservedAt(rawInput);
       assertInScope(scope, input.equipmentId);
       const equipment = await findActiveEquipment(input.equipmentId);
       // 対象・カテゴリを変えないなら、既存の組み合わせは、そのまま修正できる
@@ -376,6 +419,7 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         assertCategoryFitsEquipment(equipment, input.category);
       }
       await assertNoConflict(input, entryId);
+      assertOldObservedAtConfirmed(input, options, before.observedAt);
 
       const entry: ManualEntry = {
         ...input,
@@ -387,17 +431,8 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
       };
       // 修正前の観測値は削除済みにしてから、修正後の観測値を保存する（同じキーは、後者が残る）
       const observations = [...toObservations(before, true), ...toObservations(entry, false)];
-      await repositories.observations.saveMany(observations);
-      await repositories.manualEntries.save(entry);
-      await enqueueFederation(entry, observations);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        before,
-        after: entry,
-      });
+      await commitEntry(entry, observations);
+      await auditLog.updated(entryId, actor, before, entry);
       // 設備を変更した修正は、変更前の設備も評価し直す
       return await savedResponse(entry, await reevaluate([before.equipmentId, entry.equipmentId]));
     },
@@ -410,16 +445,8 @@ export function createManualEntryService(deps: ManualEntryServiceDeps): ManualEn
         updatedAt: clock.now().toISOString(),
       };
       const observations = toObservations(before, true);
-      await repositories.manualEntries.save(deleted);
-      await repositories.observations.saveMany(observations);
-      await enqueueFederation(deleted, observations);
-      await audit.record({
-        operation: 'DELETE',
-        targetType: MANUAL_ENTRY_TARGET_TYPE,
-        targetId: entryId,
-        actor,
-        before,
-      });
+      await commitEntry(deleted, observations);
+      await auditLog.deleted(entryId, actor, before);
       const evaluationState = await reevaluate([before.equipmentId]);
       return {
         entry: deleted,

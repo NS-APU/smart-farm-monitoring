@@ -10,9 +10,10 @@
  * 影響の確認（SC-13-2）: 「影響を確認」で、入力途中の閾値を、保存済みの評価結果に当てた再判定（状態が変わる設備）を示す。保存しない。
  */
 
-import { useCallback, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { getMetricMeta } from '@smart-farm/shared/constants/metrics';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
+import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 import { findViewpointMeta } from '@smart-farm/shared/constants/viewpoints';
 import {
   CriteriaUpdateRequestSchema,
@@ -21,9 +22,9 @@ import {
   PERCENT_MIN,
   type Criterion,
   type CriteriaPreviewResponse,
+  type CriteriaUpdateRequest,
   type CriteriaView,
 } from '@smart-farm/shared/schemas/criteria';
-import { MS_PER_HOUR } from '@smart-farm/shared/time';
 import {
   getCriteria,
   previewCriteria,
@@ -42,6 +43,7 @@ import { withEvaluationNote } from '../lib/evaluation-note.ts';
 import { userLabel } from '../lib/user-label.ts';
 import { normalizeNumberText } from '../components/number-text.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
@@ -53,8 +55,6 @@ import { thresholdSliderRange } from '../components/threshold-slider.ts';
 import { ResultNotice } from '../components/result-notice.tsx';
 
 const TEXT = MESSAGES.criteria;
-/** 1時間ごとの再取得は不要（編集中の入力を、更新で壊さないため、読み込みは保存・リセットのときだけ行う）。 */
-const NO_POLLING_MS = 24 * MS_PER_HOUR;
 /** 率（%）の閾値の範囲（保存の検証と同じ）。ステッパーは、この範囲の外へ出さない。 */
 const PERCENT_LIMITS = { min: PERCENT_MIN, max: PERCENT_MAX } as const;
 
@@ -132,8 +132,13 @@ function defaultThresholdOf(
 }
 
 /** 入力途中の値から、保存・影響の確認の要求を組み立てて検証する（同じ検証・同じエラーのメッセージ）。 */
-function requestOf(rows: readonly Row[]) {
-  return CriteriaUpdateRequestSchema.safeParse({
+function requestOf(
+  rows: readonly Row[],
+  viewpointId: CriteriaView['viewpointId'],
+):
+  | { readonly success: true; readonly data: CriteriaUpdateRequest }
+  | { readonly success: false; readonly errors: Readonly<Record<string, string>> } {
+  const parsed = CriteriaUpdateRequestSchema.safeParse({
     criteria: rows.map((row) => ({
       indicator: row.indicator,
       kind: row.kind,
@@ -143,13 +148,38 @@ function requestOf(rows: readonly Row[]) {
       ),
     })),
   });
+  if (!parsed.success) {
+    return { success: false, errors: fieldErrorsOfZod(parsed.error) };
+  }
+  // 指標の構成（重複・観点との対応・不足）は、API と同じ検証（共通）
+  const violations = findIndicatorViolations(viewpointId, parsed.data);
+  if (violations.length > 0) {
+    const errors: Record<string, string> = {};
+    for (const { name, message } of violations) {
+      errors[name] ??= message;
+    }
+    return { success: false, errors };
+  }
+  return { success: true, data: parsed.data };
+}
+
+/** 読み込んだ判断基準と、その版（ETag）。 */
+type LoadedCriteria = NonNullable<Awaited<ReturnType<typeof getCriteria>>>;
+
+/** 判断基準の版を表す文字列。同じなら、サーバーの判断基準は変わっていない。 */
+function criteriaToken(loaded: LoadedCriteria): string {
+  return loaded.etag ?? `${loaded.data.version}|${loaded.data.updatedAt ?? ''}`;
 }
 
 interface EditorProps {
   readonly viewpointId: string;
   readonly criteria: CriteriaView;
-  /** 読み込んだときの版（ETag）。保存・既定値へ戻す操作の If-Match に付ける。 */
+  /** 入力欄の初期値にした判断基準の版（ETag）。保存・既定値へ戻す操作の If-Match に付ける。 */
   readonly etag: string | undefined;
+  /** 入力欄の初期値にした判断基準の版と、読み直した最新の版が違うか。入力が初期値のままなら、自動で入れ替える。 */
+  readonly serverChanged: boolean;
+  /** 最新の判断基準を、入力欄に読み込む（入力中の内容は破棄する）。 */
+  readonly onLoadLatest: () => void;
   readonly canEdit: boolean;
   readonly onChanged: (message: string) => void;
   /** 最新の判断基準を読み込み直す（他の管理者の変更が見つかったとき）。 */
@@ -162,9 +192,22 @@ function CriteriaEditor(props: EditorProps): ReactNode {
   const previewSubmit = useSubmit();
   const [impact, setImpact] = useState<CriteriaPreviewResponse | undefined>(undefined);
   const [rows, setRows] = useState<readonly Row[]>(() => rowsOf(props.criteria));
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
+  const { errors: formErrors, setClientErrors } = useFormErrors(submit);
   const [confirmingReset, setConfirmingReset] = useState(false);
-  const errors = { ...clientErrors, ...submit.fieldErrors, ...previewSubmit.fieldErrors };
+  /** 保存・既定値へ戻す・読み込み直すを選んだ後。入力は、もう守る対象ではない。 */
+  const [settled, setSettled] = useState(false);
+  const errors = { ...formErrors, ...previewSubmit.fieldErrors };
+  const edited =
+    !settled &&
+    JSON.stringify(rows.map(({ label, values }) => [label, values])) !==
+      JSON.stringify(rowsOf(props.criteria).map(({ label, values }) => [label, values]));
+  const { serverChanged, onLoadLatest } = props;
+  useEffect(() => {
+    // 編集していなければ、入力を失わないので、通知なしで最新の判断基準に合わせる
+    if (serverChanged && !edited) {
+      onLoadLatest();
+    }
+  }, [serverChanged, edited, onLoadLatest]);
 
   function change(index: number, patch: (row: Row) => Row): void {
     setRows((current) => current.map((row, position) => (position === index ? patch(row) : row)));
@@ -174,9 +217,9 @@ function CriteriaEditor(props: EditorProps): ReactNode {
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
-    const parsed = requestOf(rows);
+    const parsed = requestOf(rows, props.criteria.viewpointId);
     if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
+      setClientErrors(parsed.errors);
       return;
     }
     setClientErrors({});
@@ -184,6 +227,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
       updateCriteria(api, props.viewpointId, parsed.data, props.etag),
     );
     if (result.ok) {
+      setSettled(true);
       // 評価が定期の評価に任されるとき（DEFERRED）は、現在の評価を更新したとは言わない（ADR-0014）
       props.onChanged(
         result.value.evaluation === 'DEFERRED'
@@ -195,9 +239,9 @@ function CriteriaEditor(props: EditorProps): ReactNode {
 
   async function handlePreview(): Promise<void> {
     setImpact(undefined);
-    const parsed = requestOf(rows);
+    const parsed = requestOf(rows, props.criteria.viewpointId);
     if (!parsed.success) {
-      setClientErrors(fieldErrorsOfZod(parsed.error));
+      setClientErrors(parsed.errors);
       return;
     }
     setClientErrors({});
@@ -213,6 +257,7 @@ function CriteriaEditor(props: EditorProps): ReactNode {
     const result = await submit.run(() => resetCriteria(api, props.viewpointId, props.etag));
     setConfirmingReset(false);
     if (result.ok) {
+      setSettled(true);
       props.onChanged(withEvaluationNote(TEXT.resetDone, result.value.evaluation));
     }
   }
@@ -228,6 +273,14 @@ function CriteriaEditor(props: EditorProps): ReactNode {
         void handleSubmit(event);
       }}
     >
+      {serverChanged && edited ? (
+        <div role="status" className="state-view" data-testid="criteria-stale">
+          <p>{TEXT.stale}</p>
+          <button type="button" className="button-secondary" onClick={onLoadLatest}>
+            {TEXT.loadLatest}
+          </button>
+        </div>
+      ) : null}
       {rows.map((row, index) => {
         const unit = getMetricMeta(row.indicator).unit;
         const { saved } = row;
@@ -362,7 +415,14 @@ function CriteriaEditor(props: EditorProps): ReactNode {
           <Icon name="status-error" size={20} />
           <p>{TEXT.conflict}</p>
           <p>{TEXT.conflictNote}</p>
-          <button type="button" className="button-secondary" onClick={props.onReload}>
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              setSettled(true);
+              props.onReload();
+            }}
+          >
             {TEXT.reload}
           </button>
         </div>
@@ -416,18 +476,45 @@ function lastChangedText(data: CriteriaView): string {
   return parts.length === 0 ? '' : `${TEXT.lastChanged}: ${parts.join(' / ')}`;
 }
 
+/** 観点が変わったときは、読み込み済みの内容を持ち越さない（観点ごとに作り直す）。 */
 export function CriteriaEditPage(props: { readonly viewpointId: string }): ReactNode {
+  return <CriteriaEditPageBody key={props.viewpointId} viewpointId={props.viewpointId} />;
+}
+
+function CriteriaEditPageBody(props: { readonly viewpointId: string }): ReactNode {
   const { viewpointId } = props;
   const { api } = useAuth();
   const canEdit = usePermission('criteria:edit');
   const canReadAudit = usePermission('audit:read');
   const meta = findViewpointMeta(viewpointId);
   const [notice, setNotice] = useState<string | undefined>(undefined);
-  const fetchCriteria = useCallback(
-    async () => (meta === undefined ? undefined : getCriteria(api, viewpointId)),
-    [api, viewpointId, meta],
-  );
-  const { data: loaded, error, reload } = usePolling(fetchCriteria, NO_POLLING_MS);
+  const fetchCriteria = useCallback(() => getCriteria(api, viewpointId), [api, viewpointId]);
+  // 観点が見つからないときは取得しない。定期の再取得はしない（編集中の入力を、更新で壊さないため。読み込みは保存・リセットのときだけ）が、
+  // タブへ戻ったときは取得する（サーバー側で版が変わったことの検知）
+  const {
+    data: latest,
+    error,
+    reload,
+  } = usePolling(fetchCriteria, {
+    intervalMs: null,
+    refetchOnVisible: true,
+    enabled: meta !== undefined,
+  });
+  // 入力欄の初期値にしている判断基準と、作り直しの回数（入力を消すのは、編集していないときと、利用者が選んだときだけ）
+  const [applied, setApplied] = useState<{
+    readonly loaded: LoadedCriteria;
+    readonly generation: number;
+  }>();
+  if (applied === undefined && latest !== undefined) {
+    // 最初に読み込んだ判断基準を、入力欄の初期値にする（以降の読み直しでは、入れ替えない）
+    setApplied({ loaded: latest, generation: 0 });
+  }
+  const loadLatest = useCallback(() => {
+    if (latest !== undefined) {
+      setApplied((current) => ({ loaded: latest, generation: (current?.generation ?? 0) + 1 }));
+    }
+  }, [latest]);
+  const loaded = applied?.loaded;
   const data = loaded?.data;
 
   let body: ReactNode;
@@ -440,7 +527,7 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
     );
   } else if (error !== undefined) {
     body = <ErrorView error={error} onRetry={reload} />;
-  } else if (loaded === undefined || data === undefined) {
+  } else if (loaded === undefined || data === undefined || latest === undefined) {
     body = <LoadingView />;
   } else {
     body = (
@@ -455,10 +542,12 @@ export function CriteriaEditPage(props: { readonly viewpointId: string }): React
           )}
         </p>
         <CriteriaEditor
-          key={loaded.etag ?? `${data.version}|${data.updatedAt ?? ''}`}
+          key={applied?.generation ?? 0}
           viewpointId={viewpointId}
           criteria={data}
           etag={loaded.etag}
+          serverChanged={criteriaToken(latest) !== criteriaToken(loaded)}
+          onLoadLatest={loadLatest}
           canEdit={canEdit}
           onReload={() => {
             setNotice(undefined);

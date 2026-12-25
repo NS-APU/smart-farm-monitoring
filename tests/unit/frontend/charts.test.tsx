@@ -289,6 +289,24 @@ describe('LineChart', () => {
 
       expect(readout(container)?.textContent).toContain('判定なし');
     });
+
+    it('状態を示さない指定（showStatus が false。判定をしないグラフ）では、状態の行を出さず、案内の文も指定のものにできる', () => {
+      const { container } = renderChart({
+        bands: [],
+        average: null,
+        showStatus: false,
+        readoutHint: '点を選ぶと、日時・値を表示します。',
+      });
+      expect(readout(container)?.textContent).toBe('点を選ぶと、日時・値を表示します。');
+
+      fireEvent.click(must(container.querySelector('g.chart-point')));
+
+      expect(readout(container)?.textContent).toContain('20℃');
+      expect(readout(container)?.textContent).not.toContain('状態');
+      expect(readout(container)?.textContent).not.toContain('判定なし');
+      expect(container.querySelector('.chart-band')).toBeNull();
+      expect(container.querySelector('[data-testid="chart-average-line"]')).toBeNull();
+    });
   });
 
   it('1時間ごとの横軸は、日本時間の時刻', () => {
@@ -431,6 +449,32 @@ describe('レーダーチャートのラベルの配置（幾何）', () => {
         { left: 0, right: 3, top: -4, bottom: 1 },
       ]),
     ).toEqual({ left: -1, right: 3, top: -4, bottom: 5 });
+  });
+});
+
+describe('RadarChart の再測定', () => {
+  afterEach(() => {
+    delete (SVGElement.prototype as { getBBox?: unknown }).getBBox;
+  });
+
+  it('同じ内容の新しい axes で再描画しても再測定せず、得点が変われば再測定する', () => {
+    const getBBox = vi.fn(() => ({ x: -10, y: -10, width: 20, height: 20 }));
+    (SVGElement.prototype as unknown as { getBBox: () => unknown }).getBBox = getBBox;
+    const make = (score: number) => [
+      { name: '収穫精度', score },
+      { name: '耐久性', score: null },
+      { name: '操作性', score: 3 },
+    ];
+
+    const { rerender } = render(<RadarChart axes={make(5)} max={5} />);
+    const initial = getBBox.mock.calls.length;
+    expect(initial).toBeGreaterThan(0);
+
+    rerender(<RadarChart axes={make(5)} max={5} />);
+    expect(getBBox.mock.calls.length).toBe(initial);
+
+    rerender(<RadarChart axes={make(4)} max={5} />);
+    expect(getBBox.mock.calls.length).toBeGreaterThan(initial);
   });
 });
 

@@ -31,6 +31,7 @@ import type {
 } from '@smart-farm/shared/schemas/observation';
 import { OBSERVATION_SOURCES } from '@smart-farm/shared/constants/status';
 import { formatThreshold } from '@smart-farm/shared/criteria-text';
+import { checkDateRange } from '@smart-farm/shared/date-range';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import {
   checkListPeriod,
@@ -41,7 +42,7 @@ import { listMeasurements, listObservations } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 import { useAppState } from '../components/app-state.tsx';
 import { usageReasonText } from '../components/evaluation-usage.ts';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { HelpHint } from '../components/help-hint.tsx';
 import { Icon } from '../components/icon.tsx';
@@ -54,7 +55,12 @@ import {
   SelectFilter,
 } from '../components/filter-controls.tsx';
 import { QualityLegend } from '../components/legend.tsx';
-import { EmptyState, ErrorView, LoadingView } from '../components/state-views.tsx';
+import {
+  EmptyState,
+  ErrorView,
+  LoadingView,
+  PeriodOrderNotice,
+} from '../components/state-views.tsx';
 import { ListTableFrame, SortableHeader, useWideTable } from '../components/sortable-header.tsx';
 import { useCursorPaging } from '../hooks/use-cursor-paging.ts';
 import { usePermission } from '../hooks/use-permission.ts';
@@ -68,8 +74,8 @@ import { useStatusNames } from '../hooks/use-status-names.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link } from '../router/router.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
-const PAGE_SIZE = 20;
 const TEXT = MESSAGES.observations;
 const SORT_LABELS = {
   observedAt: TEXT.sortObservedAt,
@@ -101,8 +107,6 @@ type ListResult =
       readonly items: ObservationRow[];
       readonly nextCursor: string | null;
     };
-
-const EMPTY_RESULT: ListResult = { mode: 'items', items: [], nextCursor: null };
 
 /** 値の表示（単位つき。ステータスコードは名称。欠損は「—」）。 */
 function formatObservationValue(
@@ -229,15 +233,16 @@ export function ObservationsPage(): ReactNode {
   // 値・カテゴリの順の並べ替えと、キーワード検索と、「問題あり」の絞り込みは、期間（31 日以内）が必須（ADR-0007 の判断。SC-09-3）。
   // 足りないときは、案内を示し、API を呼ばない。この 3 つは、読んだ後に絞るため、自動では更新せず、手動の「更新」にする
   const manualRefresh = requiresListPeriod({ sort, keyword, problemOnly });
+  // 開始日が終了日より後のときは、案内を示し、API を呼ばない（期間が足りない案内とは、分ける）
+  const periodReversed =
+    checkDateRange({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   const periodMissing =
     manualRefresh &&
+    !periodReversed &&
     checkListPeriod({ from: fromIso ?? undefined, to: toIso ?? undefined }) !== null;
   // 日時順は、1 回の計測ごとの一覧。カテゴリ・値の順は、項目ごとの一覧
   const measurementMode = sort === 'observedAt';
   const fetchPage = useCallback(async (): Promise<ListResult> => {
-    if (periodMissing) {
-      return EMPTY_RESULT;
-    }
     const conditions = {
       ...(keyword === '' ? {} : { q: keyword }),
       ...(category === '' ? {} : { category }),
@@ -249,7 +254,7 @@ export function ObservationsPage(): ReactNode {
       // 手動入力の行の「評価に使われるか」（SC-09-4）を付けて読む
       includeUsage: 'true' as const,
       direction,
-      limit: PAGE_SIZE,
+      limit: PAGE_SIZES.list,
       ...omitUndefined({ cursor }),
     };
     if (measurementMode) {
@@ -258,7 +263,6 @@ export function ObservationsPage(): ReactNode {
     return { mode: 'items', ...(await listObservations(api, { ...conditions, sort })) };
   }, [
     api,
-    periodMissing,
     measurementMode,
     keyword,
     category,
@@ -272,10 +276,10 @@ export function ObservationsPage(): ReactNode {
     cursor,
   ]);
   // 期間が必須の操作（キーワード・値/カテゴリの順の並べ替え・「問題あり」）は、読んだ後に絞るため（読み取りが多い）、自動では更新しない（手動の「更新」）
-  const { data, error, reload, version } = usePolling(
-    fetchPage,
-    manualRefresh ? null : POLLING_INTERVAL_MS,
-  );
+  const { data, error, reload, version } = usePolling(fetchPage, {
+    intervalMs: manualRefresh ? null : POLLING_INTERVAL_MS,
+    enabled: !periodMissing && !periodReversed,
+  });
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const refreshing = refreshFrom !== null && refreshFrom === version;
   const refresh = (): void => {
@@ -311,7 +315,9 @@ export function ObservationsPage(): ReactNode {
     );
 
   let body: ReactNode;
-  if (periodMissing) {
+  if (periodReversed) {
+    body = <PeriodOrderNotice />;
+  } else if (periodMissing) {
     body = (
       <p className="state-view" role="status" data-testid="observations-period-guidance">
         {listPeriodGuidance({ problemOnly })}
@@ -461,17 +467,10 @@ export function ObservationsPage(): ReactNode {
             </table>
           </ListTableFrame>
         )}
-        <Pager
-          pageNumber={paging.pageNumber}
-          hasPrevious={paging.hasPrevious}
-          hasNext={data.nextCursor !== null}
-          onPrevious={paging.goPrevious}
-          onNext={() => {
-            if (data.nextCursor !== null) {
-              paging.goNext(data.nextCursor);
-            }
-          }}
-          pageSize={PAGE_SIZE}
+        <PagedFooter
+          paging={paging}
+          nextCursor={data.nextCursor}
+          pageSize={PAGE_SIZES.list}
           itemCount={data.items.length}
         />
       </>

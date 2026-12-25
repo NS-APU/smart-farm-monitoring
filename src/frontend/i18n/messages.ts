@@ -18,6 +18,8 @@ export const MESSAGES = {
     retry: '再読み込み',
     notImplemented: 'この画面は、次の手順で実装します。',
     networkError: 'サーバーに接続できませんでした。通信の状態を確認してください。',
+    timeoutError:
+      'サーバーからの応答が時間内に届きませんでした。通信の状態を確認して、しばらくしてからやり直してください。',
     unexpectedError: 'エラーが発生しました。しばらくしてからやり直してください。',
     missingValue: '—',
     staleData:
@@ -26,6 +28,16 @@ export const MESSAGES = {
     renderFailed: '画面を表示できませんでした。ダッシュボードへ戻って、やり直してください。',
     updated: '新しい版に更新されました。画面を再読み込みしてください。',
     backToDashboard: 'ダッシュボードへ戻る',
+    /** 経過時間の表示（format.ts の formatElapsed）。 */
+    elapsedUnderMinute: '1 分未満',
+    elapsedDaysHours: (days: number, hours: number) => `${String(days)} 日 ${String(hours)} 時間`,
+    elapsedDays: (days: number) => `${String(days)} 日`,
+    elapsedHoursMinutes: (hours: number, minutes: number) =>
+      `${String(hours)} 時間 ${String(minutes)} 分`,
+    elapsedHours: (hours: number) => `${String(hours)} 時間`,
+    elapsedMinutes: (minutes: number) => `${String(minutes)} 分`,
+    /** ファイルの大きさ（1024 バイト未満）の表示（format.ts の formatFileSize）。 */
+    fileSizeBytes: (bytes: number) => `${String(bytes)} バイト`,
   },
   login: {
     title: 'ログイン',
@@ -90,6 +102,9 @@ export const MESSAGES = {
     collapseSidebar: 'サイドバーを閉じる',
     equipment: '対象の設備',
     unreadNotifications: '未読の通知',
+    unreadUnknown: '取得できません',
+    unreadCount: (count: number) => `${String(count)}件`,
+    unreadUnknownBadge: '—',
     lastReceived: '最終のデータ取得',
     notReceived: '未取得',
     /** 手動のみの運用（自動取り込みが有効でない）のヘッダー。最終の手動入力の日時。 */
@@ -126,6 +141,7 @@ export const MESSAGES = {
     entryList: '入力済みデータ一覧',
     history: '変更履歴',
     observations: '計測データ',
+    interventions: '人の介入',
     settings: '設定',
     equipment: 'ハウス・設備',
     ingestionStatus: '取り込み状況',
@@ -180,7 +196,7 @@ export const MESSAGES = {
     /** 見出し行の警告バッジ（アイコン＋短い文言。警告ごと。情報の通知〔手動のみの運用・未取得〕には付けない）。 */
     dataStaleBadge: '古いデータあり',
     evaluationStaleBadge: '評価が更新されていない',
-    /** 「推奨アクション」の帯（ADR-0028 の D-2）。重点 2 観点のうち、異常・注意のものだけを、項目として示す。 */
+    /** 「推奨アクション」の帯（ADR-0028 の D-2）。全観点のうち、異常・注意のものだけを、項目として示す。 */
     actionsTitle: '推奨アクション',
     /** 項目が示す評価のラベル（文字で示す。「現在」は短期の評価、「期間の評価」は長期の評価）。 */
     actionScope: { current: '現在', period: '期間の評価' },
@@ -189,10 +205,10 @@ export const MESSAGES = {
     /** 項目の「対象: 設備名」（悪い設備。設備が複数のときだけ）。 */
     actionTarget: (equipmentName: string) => `対象: ${equipmentName}`,
     /** 0 件のときの 1 行。 */
-    actionsEmpty: '対応が必要な重点観点はありません。',
-    /** 0 件で、判定できていない重点観点があるとき、同じ行に示す文（観点名は、「・」でつなぐ）。 */
+    actionsEmpty: '対応が必要な観点はありません。',
+    /** 0 件で、判定できていない観点があるとき、同じ行に示す文（観点名は、「・」でつなぐ）。 */
     actionsEmptyWithUnknown: (names: readonly string[]) =>
-      `対応が必要な重点観点はありません（判定できていない観点: ${names.join('・')}）。`,
+      `対応が必要な観点はありません（判定できていない観点: ${names.join('・')}）。`,
     /** 「収穫の情報」の帯（ADR-0028 の D-3）。タイルは、本日・今月の収穫量（単位は、収穫数の項目の定義の単位）。 */
     harvestInfo: '収穫の情報',
     harvestToday: '本日の収穫量',
@@ -332,8 +348,13 @@ export const MESSAGES = {
     statusCodeSettings: 'ステータスコード',
     trend: '推移',
     trendPeriod: '推移の期間',
-    trendAverage: '期間の平均値',
+    trendAverage: '期間の値',
     trendNoData: 'この期間のデータがありません。',
+    /** 折れ線グラフの、読み上げの名前。 */
+    lineChartLabel: (title: string, bucketCount: number) =>
+      `${title}の推移（${String(bucketCount)}区間にデータあり）`,
+    /** 判断基準の帯の、読み上げの名前。 */
+    zoneBarLabel: (title: string, summary: string) => `${title}の判断基準（${summary}）`,
     chartReadoutHint: '点を選ぶと、日時・値・状態を表示します（キーボードは、矢印キー）。',
     chartReadoutTime: '日時',
     chartReadoutValue: '値',
@@ -344,12 +365,19 @@ export const MESSAGES = {
     chartLegend: '背景の色は、判断基準の区分（正常・注意・異常）を示します。',
     /** 推移のグラフの背景の帯の説明（ADR-0017 D-24）。 */
     chartBandNote: '背景の帯は、現在の基準です（過去の評価は、当時の基準のままです）。',
+    /** ハウスで、配下の設備が複数のときの、設備ごとの線の説明（ハウスの評価の結果と同じ規則）。 */
+    chartEquipmentNote:
+      'ハウスは、配下の設備ごとの線を示します。太い線は、ハウスの結果と同じ規則で選んだ、最悪の設備の値です（区間ごとに、判定後のステータスが最も悪い設備。「不明」は除き、同じ悪さは登録順で先頭）。期間の値も、最悪の設備の値です。',
+    chartEquipmentLegend: '線の凡例',
+    chartEquipmentWorstLine: '最悪の設備（太い実線）',
+    chartEquipmentWorst: '最悪',
+    chartEquipmentNoValue: '—',
     /** 評価の推移の説明（ADR-0017 D-25。名前の変更は、ADR-0032 の見直しの記録）。 */
     statusHistoryNote:
-      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
-    /** 「現在」の評価を持つ観点（収穫速度・環境適応性）の、最終ステータスの説明（ADR-0032）。 */
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。連携と同じ履歴で、期間を変えても同じです。',
+    /** 「現在」の評価を持つ観点（収穫速度・環境適応性）の、最終ステータスと通知の説明（ADR-0032・ADR-0033）。 */
     statusHistoryNoteCurrent:
-      'この観点は、「現在」と「期間の評価」のうち、悪い方の履歴です（通知・連携の基準と同じです）。',
+      'この観点は、「現在」と「期間の評価」のうち、悪い方の履歴です。通知は、「現在」と「期間の評価」のそれぞれで判定するため、この履歴と時刻が違うことがあります。',
     statusHistory: '評価の推移',
     statusHistoryGroupLabel: (count: number) => `評価の推移（${String(count)} 区間）`,
     /** 評価の推移の区間のボタンの名前（読み上げ用）。 */
@@ -378,6 +406,8 @@ export const MESSAGES = {
     overall: '総合満足度',
     overallNote: '満足度以外の9観点の平均（小数第1位）',
     radar: '観点別の満足度（レーダーチャート）',
+    radarLabel: (enteredCount: number) =>
+      `観点別の満足度（レーダーチャート）（${String(enteredCount)}観点が入力済み）`,
     scale: '1〜5スター',
     /** レーダーチャートの背景の説明。 */
     radarBandNote:

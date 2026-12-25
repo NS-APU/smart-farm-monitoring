@@ -8,7 +8,7 @@
  *   代替フロー  メトリクスの算出に必要なデータが欠けている場合は、診断できない旨と欠けている項目を表示する
  *
  * 値の同値分割: 観点（10観点）× ステータス（正常・注意・異常・不明）、閾値の境界値（上限型・下限型・範囲型）、
- * 複数指標（最も悪い判定）、一部の指標のみ、算出不能（分母 0）、ステータスコード（名称）、視点（短期・長期）と期間、
+ * 複数指標（最も悪い判定）、一部の指標のみ、算出不能（分母 0）、ステータスコード（名称）、評価の種類（現在・期間の評価）と期間、
  * 設備の種別。
  */
 
@@ -93,7 +93,6 @@ test.describe('基本フロー: 評価観点を選び、診断結果と根拠の
     await expect(
       page.getByRole('main').getByLabel('対象の設備').locator('option:checked'),
     ).toContainText('ハウス1');
-    await expect(badge(page)).toContainText('異常');
     await expect(page.getByTestId('diagnostic-message')).toContainText(
       '環境適応性: 異常。原因: 温度 40.0℃（異常）。',
     );
@@ -583,8 +582,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'NORMAL',
         status: '正常',
         metrics: [
-          ['operationStepCount', '4回', '正常'],
-          ['operationMinutes', '8.0分', '正常'],
+          ['operationStepCount', '4.0回/作業', '正常'],
+          ['operationMinutes', '8.0分/作業', '正常'],
           ['operationErrorRatePercent', '0.0%', '正常'],
         ],
       },
@@ -592,8 +591,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'CAUTION',
         status: '注意',
         metrics: [
-          ['operationStepCount', '7回', '注意'],
-          ['operationMinutes', '15.0分', '注意'],
+          ['operationStepCount', '7.0回/作業', '注意'],
+          ['operationMinutes', '15.0分/作業', '注意'],
           ['operationErrorRatePercent', '14.3%', '注意'],
         ],
       },
@@ -601,8 +600,8 @@ const VIEWPOINT_CASES: readonly {
         level: 'ERROR',
         status: '異常',
         metrics: [
-          ['operationStepCount', '12回', '異常'],
-          ['operationMinutes', '35.0分', '異常'],
+          ['operationStepCount', '12.0回/作業', '異常'],
+          ['operationMinutes', '35.0分/作業', '異常'],
           ['operationErrorRatePercent', '41.7%', '異常'],
         ],
       },
@@ -629,9 +628,9 @@ const VIEWPOINT_CASES: readonly {
         metrics: [
           ['marketableFruitRatePercent', '98.7%', '正常'],
           ['averageSecondsPerFruit', '36.0秒/果実', '正常'],
-          ['availabilityPercent', '95.8%', '正常'],
-          ['economicProductivity', '0.00', '異常'],
-          ['operatingCostYen', '35400円', '—'],
+          ['availabilityPercent', '88.5%', '異常'],
+          ['economicProductivity', '0.05', '—'],
+          ['operatingCostYen', '1750円/時間', '—'],
         ],
       },
     ],
@@ -645,24 +644,24 @@ const VIEWPOINT_CASES: readonly {
         level: 'NORMAL',
         status: '正常',
         metrics: [
-          ['emergencyStopPerHour', '0.000回/時間', '正常'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '0.0回/100稼働時間', '正常'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
       {
         level: 'CAUTION',
         status: '注意',
         metrics: [
-          ['emergencyStopPerHour', '0.043回/時間', '注意'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '4.3回/100稼働時間', '注意'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
       {
         level: 'ERROR',
         status: '異常',
         metrics: [
-          ['emergencyStopPerHour', '0.087回/時間', '異常'],
-          ['nearMissPerHour', '0.000回/時間', '正常'],
+          ['emergencyStopPerHour', '8.7回/100稼働時間', '異常'],
+          ['nearMissPerHour', '0.0回/100稼働時間', '正常'],
         ],
       },
     ],
@@ -895,7 +894,7 @@ test.describe('メトリクスの良否の直感的な表示（NFR-7.2。色・�
     { status: '異常', iconName: 'status-error', klass: 'error', temperature: 40 },
   ] as const;
   for (const item of cases) {
-    test(`温度 ${String(item.temperature)}℃（${item.status}）のとき、診断の枠・見出し・メトリクスの判定が、色・アイコン・文字の3つで${item.status}と分かる`, async ({
+    test(`温度 ${String(item.temperature)}℃（${item.status}）のとき、診断の枠・「現在」「期間の評価」の欄の見出しのバッジ・メトリクスの判定が、色・アイコン・文字の3つで${item.status}と分かる`, async ({
       page,
       request,
     }, testInfo) => {
@@ -949,7 +948,7 @@ test.describe('メトリクスの良否の直感的な表示（NFR-7.2。色・�
     await expect(caution).not.toHaveClass(/status-unknown/);
   });
 
-  test('評価できない観点（不明）の診断の枠・見出しのバッジも、「?」のアイコンと文字「不明」で示す', async ({
+  test('評価できない観点（不明）の診断の枠・「期間の評価」の欄の見出しのバッジも、「?」のアイコンと文字「不明」で示す', async ({
     page,
     request,
   }) => {

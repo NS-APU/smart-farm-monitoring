@@ -28,6 +28,8 @@
 | U-apps-016 | CDK アプリの組み立て | 本番サイト: 独自ドメインを指定すると、本番用の名前の証明書（us-east-1）のスタックも作る |
 | U-apps-017 | CDK アプリの組み立て | 本番サイトは、デモ用の HTTP 配信の Lambda を作らない。開発サイトは、作る（実データを扱う環境に、合成データを入れない。ADR-0013） |
 | U-apps-018 | CDK アプリの組み立て | サイトの環境の指定が不正なら、エラーにする |
+| U-apps-019 | CDK アプリの組み立て | 評価環境のスタックは、環境ごとの bootstrap の識別子で合成する（証明書の us-east-1 のスタックも同じ） |
+| U-apps-020 | CDK アプリの組み立て | API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）を、評価環境の API の Lambda に渡す。未指定は、既定（20）。独自ドメインありでも渡る |
 
 ## `infra/test/bundle-lambda.test.ts`
 
@@ -42,6 +44,8 @@
 | U-bundle-lambda-003 | ジョブの Lambda のハンドラ（まとめた結果） | AWS SDK を含む 1 ファイルになり、そのまま実行できる（EventBridge の入力で、ジョブを実行する） |
 | U-bundle-lambda-004 | API とジョブの Lambda を、1 つの合成に入れたとき | それぞれが、別のコードにまとめられる（CDK がまとめを使い回して、ジョブの Lambda が API のコードで動かない） |
 | U-bundle-lambda-005 | 自前のファイルサーバーの Lambda のハンドラ（まとめた結果） | S3・パラメータストアの SDK を含む 1 ファイルになり、そのまま読み込める。DynamoDB・Cognito のコードは含まない |
+| U-bundle-lambda-006 | Lambda のコードのソースマップ | index.js のそばに index.js.map があり、index.js から参照される（スタックを元のソースの位置で読める） |
+| U-bundle-lambda-007 | Lambda のコードのソースマップ | ランタイムでマップを使うための環境変数は、NODE_OPTIONS=--enable-source-maps |
 
 ## `infra/test/config.test.ts`
 
@@ -67,6 +71,8 @@
 | U-config-014 | IaC の設定（環境変数） | スタックの名前: 開発サイトの既存の名前は、変えない。本番サイトは、別の名前（削除のコマンドが、*Evaluation* で選ぶため、Evaluation を含む） |
 | U-config-015 | IaC の設定（環境変数） | ドメイン名とホストゾーン名は、片方だけの指定を許さない |
 | U-config-016 | IaC の設定（環境変数） | 独自ドメインには、AWS の認証（アカウントの特定）が必要 |
+| U-config-017 | IaC の設定（環境変数） | bootstrap の識別子: 環境ごとに別。開発サイトは既定のまま。本番サイト用の bootstrap のコマンドは、同じ識別子を使う |
+| U-config-018 | IaC の設定（環境変数） | API の関数の同時実行数の上限（SFM_API_RESERVED_CONCURRENCY）は、1〜1000 の整数。空白・未指定は、未指定。範囲外・整数でない値は、エラー |
 
 ## `infra/test/data-stack.test.ts`
 
@@ -127,10 +133,10 @@
 | U-evaluation-stack-031 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | EventBridge のルールは、既定の実行間隔（4 種）ごと。入力は、jobId。再試行はせず、古いイベントは捨てる |
 | U-evaluation-stack-032 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | IAM は最小権限: DynamoDB の 2 テーブル（インデックスを含む）への、必要な操作と、秘密情報（パラメータストア）の読み取り・復号だけ。Cognito の権限・ワイルドカードのリソースはない |
 | U-evaluation-stack-033 | 評価環境のスタック: ジョブを EventBridge から Lambda で実行する（ADR-0011） | ジョブの Lambda の関数名を出力する（動作の確認で、ログを探すため） |
-| U-evaluation-stack-034 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | 関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数を持たない（S3・DynamoDB・秘密情報を、使わない） |
+| U-evaluation-stack-034 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | 関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数は NODE_OPTIONS（ソースマップ）だけ（S3・DynamoDB・秘密情報を、使わない） |
 | U-evaluation-stack-035 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | IAM は、基本の実行ロールだけ: 追加の権限（S3・DynamoDB・Secrets Manager・パラメータストアなど）を、付けない |
 | U-evaluation-stack-036 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | Function URL は、認証なし（公開の URL）で、この関数だけに向く。呼び出しの許可も、この関数だけ |
-| U-evaluation-stack-037 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | ファイルサーバーのモックの S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない |
+| U-evaluation-stack-037 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | ファイルサーバー用の S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない |
 | U-evaluation-stack-038 | 評価環境のスタック: デモ用の HTTP ファイル配信（ADR-0025） | URL を出力する（pnpm demo-data use-http-feed に指定するため）。URL の値は、テンプレートに書かない（デプロイ時に決まる） |
 | U-evaluation-stack-039 | 評価環境のスタック: ドメインと出力 | ドメインを指定しなければ、cloudfront.net のドメインを使い、別名・DNS のレコードを作らない |
 | U-evaluation-stack-040 | 評価環境のスタック: ドメインと出力 | 独自のサブドメインを指定すると、別名・証明書・TLS 1.2 以上・A と AAAA のレコードを作る |
@@ -140,6 +146,11 @@
 | U-evaluation-stack-044 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | API の Lambda の権限は、バケットの `files/` の下への PutObject だけ（読み取り・削除・一覧は、付けない）。ジョブの Lambda には、S3 の権限がない |
 | U-evaluation-stack-045 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | バケットを渡さなければ、環境変数も S3 の権限も、付けない（本番で、バケットが未設定の状態に当たる） |
 | U-evaluation-stack-046 | 評価環境のスタック: 画面から置くファイルの保管先（ADR-0027） | 評価環境のスタックが、ファイルサーバーのスタックに依存する（逆は、ない。ファイルサーバーは、独立のまま） |
+| U-evaluation-stack-047 | 評価環境のスタック: ソースマップ | API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ |
+| U-evaluation-stack-048 | 評価環境のスタック: 失敗のアラーム（ADR-0034） | ジョブの Lambda の Errors・Throttles のアラームが各 1 件（計 2 件。5 分の合計が 1 以上・欠測は正常）で、通知の行動（AlarmActions）を持たない |
+| U-evaluation-stack-049 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | API の Lambda に、同時実行数の上限を付ける（既定は 20。指定で変えられる） |
+| U-evaluation-stack-050 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | デモ配信の Lambda（開発サイトのみ）に、同時実行数の上限（5）を付ける。デモなし（本番サイト）には、その Lambda がない |
+| U-evaluation-stack-051 | 評価環境のスタック: 公開 API の濫用対策（同時実行数の上限） | ジョブの Lambda（関数の URL がなく、EventBridge の起動だけ）には、上限を付けない |
 
 ## `infra/test/file-server-stack.test.ts`
 
@@ -165,6 +176,7 @@
 | U-file-server-stack-010 | 自前のファイルサーバーのスタック: 権限（最小権限） | 削除・書き込み以外の S3 の操作・DynamoDB・Cognito・Secrets Manager の権限を、付けない。「すべて」のリソース（*）は、暗号化の鍵（パラメータストア経由に限る）だけ |
 | U-file-server-stack-011 | 自前のファイルサーバーのスタック: 独立と出力 | 評価環境・データのリソース（CloudFront・DynamoDB・Cognito・EventBridge）を、持たない（独立したスタック） |
 | U-file-server-stack-012 | 自前のファイルサーバーのスタック: 独立と出力 | URL・バケット名・関数名を出力する（運用者が、ロボットの設定・手動の配置・ログの確認に使う）。URL の値は、テンプレートに書かない（デプロイ時に決まる） |
+| U-file-server-stack-013 | 自前のファイルサーバーのスタック: ソースマップ | Lambda が、スタックを元のソースの位置で出す（NODE_OPTIONS=--enable-source-maps） |
 
 ## `infra/test/github-oidc-stack.test.ts`
 
@@ -177,13 +189,14 @@
 | U-github-oidc-stack-001 | GitHub Actions の OIDC のスタック | GitHub の OIDC プロバイダーを作る（クライアント ID は sts.amazonaws.com） |
 | U-github-oidc-stack-002 | GitHub Actions の OIDC のスタック | ロールを引き受けられるのは、指定したリポジトリの Environment のジョブだけ |
 | U-github-oidc-stack-003 | GitHub Actions の OIDC のスタック | 主体（sub）の接頭辞を指定すると、不変の ID の形式（組織・リポジトリの ID を含む）を条件にできる |
-| U-github-oidc-stack-004 | GitHub Actions の OIDC のスタック | ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（既定の識別子） |
+| U-github-oidc-stack-004 | GitHub Actions の OIDC のスタック | ロールの権限は、CDK のデプロイ用ロールを引き受けることだけ（開発サイトのロールは、既定の識別子） |
 | U-github-oidc-stack-005 | GitHub Actions の OIDC のスタック | bootstrap の識別子を変えると、引き受け先のロール名も変わる |
 | U-github-oidc-stack-006 | GitHub Actions の OIDC のスタック | プロバイダーが、すでにあるときは、新しく作らず、その ARN を使う |
 | U-github-oidc-stack-007 | GitHub Actions の OIDC のスタック | ロールの ARN を出力する（GitHub のシークレットに設定する） |
 | U-github-oidc-stack-008 | GitHub Actions の OIDC のスタック | ロールは、開発サイトと本番サイトの 2 つ。本番のロールを引き受けられるのは、Environment「production」のジョブだけ |
 | U-github-oidc-stack-009 | GitHub Actions の OIDC のスタック | 開発サイトのロールは、production の Environment を許さず、本番サイトのロールは、development の Environment を許さない |
 | U-github-oidc-stack-010 | GitHub Actions の OIDC のスタック | 開発サイトの既存のロールは、置き換わらない（コンストラクトの ID・ロール名・出力の ID が、これまでと同じ） |
+| U-github-oidc-stack-011 | GitHub Actions の OIDC のスタック | 環境ごとに、引き受けられる bootstrap のロールの識別子が別（開発のロールは、本番の識別子のロールを引き受けられない） |
 
 ## `tests/unit/tooling/e2e-tooling.test.ts`
 

@@ -127,7 +127,7 @@ const NINE_CATEGORIES: readonly SeededObservation[] = [
   {
     equipmentId: ROBOT_ID,
     itemKey: 'maintenanceCostYen',
-    value: 1500,
+    value: 150,
     observedAt: hoursAgo(3),
     source: 'MANUAL',
   },
@@ -207,7 +207,7 @@ test.describe('基本フロー: データの一覧を開き、日時・設備・
       .toEqual([
         ['4スター'],
         ['2回'],
-        ['1,500円'],
+        ['150円/時間'],
         ['1回'],
         ['8分'],
         ['30,000lx'],
@@ -441,11 +441,22 @@ test.describe('基本フロー 3: カテゴリ・日時の期間・取得元・�
 
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
     await expect.poll(() => measurementValues(page)).toEqual([['3個'], ['2個']]);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない（空の表示ではない）
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toHaveText(
+      '開始日は、終了日以前にしてください。',
+    );
+    await expect(measurementRows(page)).toHaveCount(0);
+    await expect(page.getByTestId('observations-empty')).toHaveCount(0);
+    // 開始日を直すと、案内は消え、一覧が戻る
+    await page.getByLabel('期間（開始日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toHaveCount(0);
+    await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
+    // データのない期間（開始日 ≦ 終了日）は、空の表示
+    await page.getByLabel('期間（開始日）').fill('2026-10-07');
+    await page.getByLabel('期間（終了日）').fill('2026-10-07');
     await expect(measurementRows(page)).toHaveCount(0);
     await expect(page.getByTestId('observations-empty')).toHaveText('該当するデータはありません。');
-    await page.getByLabel('期間（開始日）').fill('2026-10-08');
-    await expect.poll(() => measurementValues(page)).toEqual([['1個']]);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(measurementRows(page)).toHaveCount(3);
     await page.getByLabel('期間（開始日）').fill('');
@@ -699,7 +710,7 @@ test.describe('基本フロー 3: 並べ替え（日時・カテゴリ・値）�
         '環境情報',
         'コスト情報',
       ]);
-    // 同じカテゴリ（環境情報）は、どちらの向きでも、日時の新しい順（照度 → 温度）
+    // 同じカテゴリ（環境情報）は、日時の新しい順（照度 → 温度）。降順の並びで確かめる
     expect((await column(page, 3)).slice(7, 9)).toEqual(['照度', '温度']);
   });
 

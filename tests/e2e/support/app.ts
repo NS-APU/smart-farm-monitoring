@@ -463,6 +463,12 @@ export function unreadBadge(page: Page): Locator {
   return page.getByTestId('unread-count');
 }
 
+/** ヘッダーの未読の件数を、数で返す。件数が分かる（バッジが「—」でなくなる）まで待つ。 */
+export async function unreadBadgeCount(page: Page): Promise<number> {
+  await expect(unreadBadge(page)).toHaveText(/^\d+$/);
+  return Number(await unreadBadge(page).textContent());
+}
+
 /** 確認のダイアログで、実行（削除など）を選ぶ。 */
 export async function confirmDialog(page: Page, confirmLabel: string): Promise<void> {
   const dialog = page.getByTestId('confirm-dialog');

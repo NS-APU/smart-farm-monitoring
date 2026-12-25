@@ -19,6 +19,7 @@
 import { join } from 'node:path';
 import { ArnFormat, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { type ICertificate } from 'aws-cdk-lib/aws-certificatemanager';
+import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { type IUserPool, type IUserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import { type ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { Rule, RuleTargetInput, Schedule } from 'aws-cdk-lib/aws-events';
@@ -68,7 +69,7 @@ import {
 } from '../../src/backend/infrastructure/common/auth-policy.ts';
 import { ORIGIN_SECRET_HEADER } from '../../src/backend/presentation/origin-guard.ts';
 import { DEFAULT_SITE_ENVIRONMENT, type SiteEnvironment } from './config.ts';
-import { bundledLambdaCode } from './bundle-lambda.ts';
+import { SOURCE_MAP_ENVIRONMENT, bundledLambdaCode } from './bundle-lambda.ts';
 import { STATIC_CONTENT_SECURITY_POLICY } from './content-security-policy.ts';
 
 /** ファイルの拡張子がないパス（SPA の画面のパス）を、index.html に書き換える。API のパスには、付けない。 */
@@ -148,6 +149,16 @@ export const VIEWER_IP_CODE = `function handler(event) {
   return request;
 }`;
 
+/**
+ * API の関数の、同時実行数の上限の既定。公開の URL（認証なし）への呼び出しの急増による、費用の増加の上限になる
+ * （上限を超えた呼び出しは、Lambda が拒否し、課金されない）。通常の利用は、同時 1 件未満の見込み（仮定。実測は未確認）。
+ * 攻撃を受けている間は、正常な利用者の呼び出しも、拒否されうる（可用性と費用の交換。ADR-0013）。
+ * アカウントの同時実行数の上限が小さいと、設定できない（operations.md）。
+ */
+export const API_DEFAULT_RESERVED_CONCURRENCY = 20;
+/** デモ用の HTTP 配信の関数（認証なしの公開の URL。開発サイトのみ）の、同時実行数の上限。呼び出しは、取り込みの周期だけ。 */
+export const DEMO_FEED_RESERVED_CONCURRENCY = 5;
+
 export interface EvaluationStackProps extends StackProps {
   /** API が使う、データのリソース（DynamoDB・Cognito）。 */
   readonly data: ApiDataResources;
@@ -188,6 +199,8 @@ export interface EvaluationStackProps extends StackProps {
    * （`/sfm/<環境>/`）になる。環境ごとにパスを分け、開発サイトが、本番サイトの秘密情報を読めないようにする。
    */
   readonly siteEnvironment?: SiteEnvironment;
+  /** API の関数の、同時実行数の上限。既定は、`API_DEFAULT_RESERVED_CONCURRENCY`。 */
+  readonly apiReservedConcurrency?: number;
 }
 
 export class EvaluationStack extends Stack {
@@ -226,6 +239,7 @@ export class EvaluationStack extends Stack {
     // API とジョブの Lambda が共有する、バックエンドの環境変数。秘密情報ではない（ID・テーブル名）。
     // 値は、データのスタックの出力から取る（リポジトリに ID を書かない）
     const backendEnvironment = {
+      ...SOURCE_MAP_ENVIRONMENT,
       APP_MODE: 'production',
       PERSISTENCE: 'dynamodb',
       AUTH_PROVIDER: 'cognito',
@@ -301,6 +315,9 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 1024,
       timeout: Duration.seconds(29),
+      // 関数の URL は、認証なしの公開の URL。呼び出しの急増による費用の増加の上限（上限を超えた呼び出しは、課金されない）
+      reservedConcurrentExecutions:
+        props.apiReservedConcurrency ?? API_DEFAULT_RESERVED_CONCURRENCY,
       // 手動入力の保存・削除の応答の前に、評価を再計算しない（定期の評価 JB-02 が更新する。ADR-0014）
       environment: {
         ...backendEnvironment,
@@ -402,6 +419,30 @@ export class EvaluationStack extends Stack {
       });
     }
 
+    // ジョブの Lambda の失敗（Errors）と、起動の拒否（Throttles）のアラーム（各 1 件）。通知（SNS）は付けない（コンソールで状態を見る）。
+    // 5 分の合計が 1 以上で ALARM。データのない期間（ジョブが動かない・失敗がない）は、正常として扱う
+    for (const [id, metric, description] of [
+      [
+        'JobErrorsAlarm',
+        jobFunction.metricErrors({ period: Duration.minutes(5) }),
+        'ジョブの Lambda が、失敗した（例外・時間切れ）',
+      ],
+      [
+        'JobThrottlesAlarm',
+        jobFunction.metricThrottles({ period: Duration.minutes(5) }),
+        'ジョブの Lambda が、同時実行の上限で、起動を拒否された',
+      ],
+    ] as const) {
+      new Alarm(this, id, {
+        metric,
+        threshold: 1,
+        evaluationPeriods: 1,
+        comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+        alarmDescription: description,
+      });
+    }
+
     // デモ用の HTTP ファイル配信（Function URL）。開発サイトだけ。本番サイトは、作らない（ADR-0013・ADR-0025）
     const demoFeedUrl = props.includeDemoFeed === false ? undefined : this.createDemoFeedHttp();
 
@@ -447,7 +488,8 @@ export class EvaluationStack extends Stack {
           preload: false,
           override: true,
         },
-        xssProtection: { protection: true, modeBlock: true, override: true },
+        // 非推奨のヘッダー。有効にすると、かえって脆弱性になりうるため、無効（0）にする（CSP で守る）
+        xssProtection: { protection: false, override: true },
       },
     });
     const distribution = new Distribution(this, 'Distribution', {
@@ -546,6 +588,9 @@ export class EvaluationStack extends Stack {
       architecture: Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(DEMO_FEED_HTTP_TIMEOUT_SECONDS),
+      // 認証なしの公開の URL。呼び出しの急増による費用の増加の上限
+      reservedConcurrentExecutions: DEMO_FEED_RESERVED_CONCURRENCY,
+      environment: { ...SOURCE_MAP_ENVIRONMENT },
       logGroup: new LogGroup(this, 'DemoFeedHttpLogGroup', {
         retention: RetentionDays.ONE_MONTH,
         removalPolicy: RemovalPolicy.DESTROY,

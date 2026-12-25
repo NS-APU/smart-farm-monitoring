@@ -78,6 +78,11 @@ export const KEY_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOINT_IDS.filter(
   (id) => SHORT_WINDOW_KIND_BY_VIEWPOINT[id] !== undefined,
 );
 
+/** 「現在」（短期の評価）を持つ観点（重点 2 観点）か。通知は、「現在」と「期間の評価」ごとに判定する（ADR-0033）。 */
+export function isKeyViewpoint(viewpointId: string): boolean {
+  return KEY_VIEWPOINT_IDS.some((id) => id === viewpointId);
+}
+
 /** 満足度の入力対象となる観点（満足度以外の9観点）。 */
 export const SATISFACTION_TARGET_VIEWPOINT_IDS: readonly ViewpointId[] = VIEWPOINT_IDS.filter(
   (id) => id !== 'satisfaction',

@@ -50,7 +50,7 @@ function temperatureAt(daysBefore: number, value: number): SeededObservation {
   };
 }
 
-/** 数値の部分（例: 「期間の平均値: 25.0℃」→ 25）。 */
+/** 数値の部分（例: 「期間の値: 25.0℃」→ 25）。 */
 async function numberOf(locator: Locator): Promise<number> {
   const text = (await locator.textContent()) ?? '';
   const matched = /(-?[\d.]+)/.exec(text.replace(/,/g, ''));
@@ -61,12 +61,12 @@ async function numberOf(locator: Locator): Promise<number> {
 }
 
 test.describe('基本フロー: 観点と期間を選び、メトリクスの推移をグラフで確認する', () => {
-  test('直近7日の推移を、日ごとのグラフ（値のある日を点、連続する日を線）と期間の平均値で表示する。欠損の日は線を途切れさせる', async ({
+  test('直近7日の推移を、日ごとのグラフ（値のある日を点、連続する日を線）と期間の値で表示する。欠損の日は線を途切れさせる', async ({
     page,
     request,
   }, testInfo) => {
     await prepare(request);
-    // 6日前〜今日の日ごとの温度。3日前（k=4）は欠損
+    // 6日前〜今日の日ごとの温度。4日前（k=4）は欠損
     await seed(request, {
       observations: [
         temperatureAt(6, 20),
@@ -89,7 +89,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     // 連続する区間ごとの線: 2日（20,22）と4日（24〜30）
     await expect(lines(temperature)).toHaveCount(2);
     await expect(page.getByTestId('trend-average-temperatureCelsius')).toContainText(
-      '期間の平均値: 25.0℃',
+      '期間の値: 25.0℃',
     );
     await expect(temperature.locator('svg')).toHaveAttribute(
       'aria-label',
@@ -107,7 +107,7 @@ test.describe('基本フロー: 観点と期間を選び、メトリクスの推
     await temperature.screenshot({ path: testInfo.outputPath('trend-chart-temperature.png') });
   });
 
-  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・評価の推移）とフィードバックを確認できる。期間を短期へ切り替えると、短期のグラフとフィードバックになる', async ({
+  test('ダッシュボードで観点と期間を選んで詳細へ進み、推移（グラフ・評価の推移）と、「期間の評価」「現在」のフィードバックを確認できる。視点の切り替えはない', async ({
     page,
     request,
   }, testInfo) => {
@@ -202,7 +202,7 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
     const temperature = metric(page, 'temperatureCelsius');
     await expect(dots(temperature)).toHaveCount(23);
     await expect(page.getByTestId('trend-average-temperatureCelsius')).toContainText(
-      /期間の平均値: 2[01]\.\d℃/,
+      /期間の値: 2[01]\.\d℃/,
     );
     await expect(temperature.locator('circle.chart-dot title').first()).toHaveText('13:00: 18.0℃');
     await expect(temperature.locator('circle.chart-dot title').last()).toHaveText('11:00: 24.0℃');
@@ -210,7 +210,7 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
     await shot(page, testInfo, 'trend-short-hourly');
   });
 
-  test('直近 24 時間（1日）も、1時間ごとのグラフで、期間の平均値を表示する', async ({
+  test('直近 24 時間（1日）も、1時間ごとのグラフで、期間の値を表示する', async ({
     page,
     request,
   }) => {
@@ -222,11 +222,11 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
     await expect(trend(page)).toContainText('（1時間ごと）');
     await expect(dots(metric(page, 'temperatureCelsius'))).toHaveCount(1);
     await expect(page.getByTestId('trend-average-temperatureCelsius')).toContainText(
-      '期間の平均値: 22.0℃',
+      '期間の値: 22.0℃',
     );
   });
 
-  // 温度: 直近7日=20℃、7〜30日前=30℃、30〜60日前=44℃、60〜90日前=5℃（6時間ごと）。期間の平均値（日ごとの平均の平均）の範囲
+  // 温度: 直近7日=20℃、7〜30日前=30℃、30〜60日前=44℃、60〜90日前=5℃（6時間ごと）。期間の値（期間の全体の平均）の範囲
   const periods: readonly {
     days: number;
     label: string;
@@ -241,7 +241,7 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
     { days: 90, label: '直近90日', from: '2026/07/12 00:00:00', points: 90, min: 25, max: 26.5 },
   ];
   for (const period of periods) {
-    test(`${period.label}: ${String(period.points)}日分の日ごとのグラフと、期間の平均値を表示する`, async ({
+    test(`${period.label}: ${String(period.points)}日分の日ごとのグラフと、期間の値を表示する`, async ({
       page,
       request,
     }, testInfo) => {
@@ -308,7 +308,7 @@ test.describe('期間（短期・直近 24 時間・直近7・30・60・90日）
 });
 
 test.describe('データの状態（欠損・1区間のみ・境界）', () => {
-  test('期間にデータがないとき、グラフの代わりに、データがない旨を示し、平均値は「—」', async ({
+  test('期間にデータがないとき、グラフの代わりに、データがない旨を示し、期間の値は「—」', async ({
     page,
     request,
   }, testInfo) => {
@@ -320,7 +320,7 @@ test.describe('データの状態（欠損・1区間のみ・境界）', () => {
     for (const id of ['temperatureCelsius', 'humidityPercent', 'illuminanceLux', 'co2Ppm']) {
       await expect(metric(page, id)).toContainText('この期間のデータがありません');
       await expect(metric(page, id).locator('svg')).toHaveCount(0);
-      await expect(page.getByTestId(`trend-average-${id}`)).toContainText('期間の平均値: —');
+      await expect(page.getByTestId(`trend-average-${id}`)).toContainText('期間の値: —');
     }
     // 評価は行われている（データなしで「不明」）。最初の評価の「不明」が、状態の記録になる
     await expect(page.getByTestId('status-history').locator('.status-segment')).toHaveText([
@@ -353,7 +353,7 @@ test.describe('データの状態（欠損・1区間のみ・境界）', () => {
     await expect(lines(temperature)).toHaveCount(0);
     await expect(temperature.locator('circle.chart-dot title')).toHaveText('10/09: 22.0℃');
     await expect(page.getByTestId('trend-average-temperatureCelsius')).toContainText(
-      '期間の平均値: 22.0℃',
+      '期間の値: 22.0℃',
     );
   });
 
@@ -420,7 +420,8 @@ test.describe('データの状態（欠損・1区間のみ・境界）', () => {
         source: 'MANUAL',
       },
     ];
-    // 3時間前 95%、2時間前 85%、1時間前 70%。4時間前は、分母（収穫数）のみ（可販果率は算出できない）
+    // 3時間前 95%、2時間前 85%、1時間前 70%。4時間前は、分母（収穫数）のみ（可販果率は算出できない）。
+    // 期間の値は、日ごと（時間ごと）の平均（83.3%）ではなく、期間の全体: 収穫数 400・傷つけ 33・誤収穫 17 で 87.5%
     await seed(request, {
       observations: [
         ...hour(3, 3, 2),
@@ -440,7 +441,7 @@ test.describe('データの状態（欠損・1区間のみ・境界）', () => {
       '11:00: 70.0%',
     ]);
     await expect(page.getByTestId('trend-average-marketableFruitRatePercent')).toContainText(
-      '期間の平均値: 83.3%',
+      '期間の値: 87.5%',
     );
     // 判断基準（下限型）の3つの帯: 異常・注意・正常
     await expect(rate.locator('rect.chart-band-error')).toHaveCount(1);
@@ -700,7 +701,7 @@ test.describe('視点ごとの判定（短期・中長期。診断メッセー�
 });
 
 test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03-4・SC-03-2・SC-03-3）', () => {
-  test('推移の欄は、既定で閉じていて、見出しを押すと開く。診断の欄に、視点ごとの判定が 1 つだけある', async ({
+  test('推移の欄は、既定で閉じていて、見出しを押すと開く。診断の欄に、旧文言「視点ごとのフィードバック」は出ない', async ({
     page,
     request,
   }) => {
@@ -788,7 +789,7 @@ test.describe('推移の欄の折りたたみ・グラフの値・説明（SC-03
     await openDetail(page, 'environmentalAdaptability');
 
     await expect(page.getByTestId('status-history-note')).toHaveText(
-      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。通知・連携と同じ履歴で、期間を変えても同じです。',
+      '観点の評価（最終ステータス）が、いつ、どう変わったかの履歴です。連携と同じ履歴で、期間を変えても同じです。',
     );
     await expect(page.getByTestId('status-history-note')).not.toContainText('短期と長期の悪いほう');
     // 「現在」の評価を持つ観点（環境適応性）は、「現在」と「期間の評価」の悪い方の履歴である旨を、添える

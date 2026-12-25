@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import {
   EvaluationStatusSchema,
+  HorizonSchema,
   IsoDateTimeSchema,
   UserIdSchema,
   ViewpointIdSchema,
@@ -30,6 +31,12 @@ export const UserRecordSchema = z.object({
    */
   mustChangePassword: z.boolean().optional(),
   createdAt: IsoDateTimeSchema,
+  /**
+   * 更新の版（楽観的な同時実行の制御。ユーザー管理の更新・削除が、読んだときの版を条件にする）。
+   * 版つきの更新（`UserRepository.update`）が 1 ずつ増やす。記録にない（既存のユーザー・登録直後）は、0 と同じ。
+   * ログインの記録（`recordLogin`）は、版を変えない。
+   */
+  version: z.number().int().min(0).optional(),
 });
 export type UserRecord = z.infer<typeof UserRecordSchema>;
 
@@ -40,6 +47,8 @@ export type UserRecord = z.infer<typeof UserRecordSchema>;
 export const FacilityAccessRecordSchema = z.object({
   facilityId: EquipmentIdSchema,
   userIds: z.array(UserIdSchema),
+  /** 更新の版（同時の更新の検出に使う）。ない記録は、版 0 として扱う。 */
+  version: z.number().int().nonnegative().optional(),
 });
 export type FacilityAccessRecord = z.infer<typeof FacilityAccessRecordSchema>;
 
@@ -121,10 +130,15 @@ export const EquipmentDeletionSchema = z.object({
 });
 export type EquipmentDeletion = z.infer<typeof EquipmentDeletionSchema>;
 
-/** 観点の最終ステータスの変化の記録（通知の判定と、評価の推移。FR-6.10）。 */
+/**
+ * 観点のステータスの変化の記録。`horizon` がない記録は、最終ステータス（「現在」と「期間の評価」の悪い方）の変化
+ * （連携・評価の推移・「現在」を持たない観点の通知の判定。FR-6.10）。`horizon` がある記録は、「現在」を持つ観点の、
+ * その評価の種類だけの変化（通知の判定と、通知の経過・回復日時。ADR-0033）。
+ */
 export const StatusChangeEntrySchema = z.object({
   equipmentId: EquipmentIdSchema,
   viewpointId: ViewpointIdSchema,
+  horizon: HorizonSchema.optional(),
   status: EvaluationStatusSchema,
   changedAt: IsoDateTimeSchema,
 });

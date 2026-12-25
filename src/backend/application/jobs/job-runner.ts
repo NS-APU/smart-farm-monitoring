@@ -8,6 +8,7 @@ import type {
   EquipmentDeletionRunSummary,
   EquipmentDeletionService,
 } from '../equipment/equipment-deletion-service.ts';
+import type { Deadline } from './deadline.ts';
 import type { EvaluationRunSummary, EvaluationService } from '../evaluation/evaluation-service.ts';
 import type { FederationRunSummary, FederationService } from '../federation/federation-service.ts';
 import type { IngestionRunSummary, IngestionService } from '../ingestion/ingestion-service.ts';
@@ -26,8 +27,13 @@ export type JobResult =
   | { readonly jobId: 'JB-04'; readonly summary: DeliveryRunSummary }
   | { readonly jobId: 'JB-05'; readonly summary: EquipmentDeletionRunSummary };
 
+/** ジョブの実行の指定。`deadline`（時間の予算）は、JB-01（取り込み）・JB-04（Web Push の配信）が使う。省略は、期限なし。 */
+export interface JobRunOptions {
+  readonly deadline?: Deadline;
+}
+
 export interface JobRunner {
-  run(jobId: JobId): Promise<JobResult>;
+  run(jobId: JobId, options?: JobRunOptions): Promise<JobResult>;
 }
 
 export interface JobRunnerDeps {
@@ -44,16 +50,26 @@ export function isJobId(value: string): value is JobId {
 
 export function createJobRunner(deps: JobRunnerDeps): JobRunner {
   return {
-    async run(jobId) {
+    async run(jobId, options) {
       switch (jobId) {
         case 'JB-01':
-          return { jobId, summaries: await deps.ingestion.runDueSources() };
+          return {
+            jobId,
+            summaries: await deps.ingestion.runDueSources(
+              options?.deadline === undefined ? undefined : { deadline: options.deadline },
+            ),
+          };
         case 'JB-02':
           return { jobId, summary: await deps.evaluation.evaluateAll('SCHEDULED') };
         case 'JB-03':
           return { jobId, summary: await deps.federation.runPending() };
         case 'JB-04':
-          return { jobId, summary: await deps.notifications.deliverPending() };
+          return {
+            jobId,
+            summary: await deps.notifications.deliverPending(
+              options?.deadline === undefined ? undefined : { deadline: options.deadline },
+            ),
+          };
         case 'JB-05':
           return { jobId, summary: await deps.equipmentDeletion.run() };
       }

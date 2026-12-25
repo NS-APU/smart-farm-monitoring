@@ -124,7 +124,7 @@ export function createBrowserPush(env: BrowserEnvironment): PushBrowser {
     );
   }
 
-  async function readyRegistration() {
+  async function prepareRegistration() {
     const worker = env.navigator.serviceWorker;
     if (worker === undefined) {
       throw new Error('サービスワーカーに対応していません');
@@ -142,6 +142,21 @@ export function createBrowserPush(env: BrowserEnvironment): PushBrowser {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // 準備（register ＋ ready の待ち）は、1 度だけ行う。成功した結果を使い回し、失敗（上限を超えた・未対応）は残さず、次の呼び出しでやり直す
+  let registrationPromise: ReturnType<typeof prepareRegistration> | undefined;
+  function readyRegistration() {
+    if (registrationPromise === undefined) {
+      const attempt = prepareRegistration();
+      registrationPromise = attempt;
+      attempt.catch(() => {
+        if (registrationPromise === attempt) {
+          registrationPromise = undefined;
+        }
+      });
+    }
+    return registrationPromise;
   }
 
   return {

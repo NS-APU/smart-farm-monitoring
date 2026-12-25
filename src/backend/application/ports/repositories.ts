@@ -1,7 +1,7 @@
 /**
  * Repository のポート（ADR-0001）。ドメイン・アプリケーションのコードに DB の型を出さない。
- * 実装: infrastructure/local（インメモリ＋ファイル永続化）。DynamoDB の実装は後で追加する
- * （物理設計は data-model.md 2章。同じ契約テストを適用する）。
+ * 実装: infrastructure/local（インメモリ＋ファイル永続化）。DynamoDB の実装は infrastructure/dynamodb
+ * （物理設計は data-model.md 2章。ローカル実装と同じ契約テストを通す）。
  */
 
 import type { Category } from '@smart-farm/shared/constants/items';
@@ -22,6 +22,11 @@ import type { AuditLogEntry } from '@smart-farm/shared/schemas/audit';
 import type { EquipmentId, NotificationId, UserId } from '@smart-farm/shared/schemas/common';
 import type { ViewpointCriteria } from '@smart-farm/shared/schemas/criteria';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
+import type {
+  Intervention,
+  InterventionKind,
+  InterventionWorkType,
+} from '@smart-farm/shared/schemas/intervention';
 import type { ManualEntry } from '@smart-farm/shared/schemas/manual-entry';
 import type { EvaluationResult } from '@smart-farm/shared/schemas/evaluation';
 import type { DailyHarvestRecord } from '@smart-farm/shared/schemas/harvest';
@@ -96,8 +101,16 @@ export interface UnregisteredStatusCodeRepository {
 /** 判断基準の変更後の値（既定値はコードで持つため、変更がない観点は持たない）。 */
 export interface CriteriaRepository {
   get(viewpointId: ViewpointId): Promise<ViewpointCriteria | undefined>;
+  /** 同じ観点は上書きする（版を確かめない）。 */
   save(criteria: ViewpointCriteria): Promise<void>;
+  /**
+   * 保存済みの版（`version`）が `expectedVersion` のときだけ保存する。`undefined` は「保存済みの記録がない」ことを期待する。
+   * 条件に合わなければ、ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(criteria: ViewpointCriteria, expectedVersion: string | undefined): Promise<void>;
   delete(viewpointId: ViewpointId): Promise<void>;
+  /** 保存済みの版が `expectedVersion` のときだけ削除する（`undefined` は、記録がないことを期待し、何もしない）。合わなければ ConcurrencyConflictError。 */
+  deleteIf(viewpointId: ViewpointId, expectedVersion: string | undefined): Promise<void>;
 }
 
 export interface ObservationFilter {
@@ -184,15 +197,22 @@ export interface EvaluationRepository {
   ): Promise<EvaluationResult | undefined>;
   /** 設備の、すべての観点・視点・期間の最新の評価結果。 */
   listLatest(equipmentId: EquipmentId): Promise<EvaluationResult[]>;
+  /** ステータスの変化を記録する（`entry.horizon` があれば、その評価の種類の履歴。なければ、最終ステータスの履歴）。 */
   appendStatusChange(entry: StatusChangeEntry): Promise<void>;
+  /** 最後の変化。`horizon` を省略すると最終ステータス、指定するとその評価の種類（ADR-0033）。 */
   getLastStatusChange(
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
+    horizon?: Horizon,
   ): Promise<StatusChangeEntry | undefined>;
-  /** 観点の最終ステータスの変化の履歴（古い順。評価の推移。FR-6.10）。 */
+  /**
+   * 変化の履歴（古い順）。`horizon` を省略すると、最終ステータスの履歴（評価の推移。FR-6.10）。
+   * 指定すると、その評価の種類の履歴（ADR-0033）。
+   */
   listStatusChanges(
     equipmentId: EquipmentId,
     viewpointId: ViewpointId,
+    horizon?: Horizon,
   ): Promise<StatusChangeEntry[]>;
   /**
    * ロボットの日ごとの収穫数（ADR-0028 の D-4）を、上書き保存する。保存済みの更新日時（`updatedAt`）が、これより新しいときは、
@@ -210,6 +230,8 @@ export interface EvaluationRepository {
 export interface NotificationListFilter {
   readonly kind?: NotificationKind;
   readonly readState?: ReadState;
+  /** この設備の通知だけ（通知の設備が、この設備のもの。設備を持たない通知は含めない）。 */
+  readonly equipmentId?: EquipmentId;
   /** この日時以前（ちょうどを含む）に作成された通知だけ。一括既読が、画面を読み込んだあとに届いた通知を、既読にしないための上限。 */
   readonly until?: Date;
   /**
@@ -227,6 +249,8 @@ export interface NotificationWithReadState {
 export interface StatusChangeNotificationTime {
   readonly equipmentId: EquipmentId;
   readonly viewpointId: ViewpointId;
+  /** どちらの評価で出た通知か。以前の通知は、持たない。 */
+  readonly horizon?: Horizon | undefined;
   readonly createdAt: string;
 }
 
@@ -246,6 +270,12 @@ export interface FacilityIndexRebuildResult {
 export interface NotificationRepository {
   add(notification: Notification): Promise<void>;
   /**
+   * 同じ重複抑制のキー（`dedupKey`）の最新の通知が、`suppressedSince` より新しいとき（抑制の期間内）は、追加せず false を返す。
+   * そうでなければ追加して true を返す。判定と追加は、キーごとに原子的（同時に呼んでも、期間内に作られるのは 1 件だけ）。
+   * 最新の通知の作成日時が `suppressedSince` と同じか古いときは、期間の外とみなす。作成日時の記録がない旧データも、期間の外とみなす。
+   */
+  addUnlessSuppressed(notification: Notification, suppressedSince: Date): Promise<boolean>;
+  /**
    * 保守（移行コマンドだけが使う）: ハウス（`facilityId`）のない通知に、`facilityOf` で求めたハウスを補い、ハウスごとのカウンター
    * （通知の総数・`userIds` の利用者ごとの既読数）を、通知・既読の記録から再集計する（絶対値で書くため、何度実行しても同じ）。
    * `dryRun` なら、書き込まず、件数だけを返す。
@@ -256,6 +286,7 @@ export interface NotificationRepository {
     readonly dryRun: boolean;
   }): Promise<FacilityIndexRebuildResult>;
   get(notificationId: NotificationId): Promise<Notification | undefined>;
+  /** 同じ重複抑制のキーの最新の通知。作成日時が同じ通知は、通知 ID が大きい方を最新とする（一覧の順序と同じ）。 */
   findLatestByDedupKey(dedupKey: string): Promise<Notification | undefined>;
   /**
    * 取り込みの失敗・停止の通知で、すでに通知した「失敗の項目」（`dedupKey` ごと。ADR-0019 の D-38）。なければ空。
@@ -264,7 +295,11 @@ export interface NotificationRepository {
   getIngestionFailureKeys(dedupKey: string): Promise<readonly string[]>;
   /** 失敗の項目を置き換える（空なら、記録を削除する）。 */
   setIngestionFailureKeys(dedupKey: string, keys: readonly string[]): Promise<void>;
-  /** 新しい順。既読状態は利用者ごと（暫定）。 */
+  /**
+   * 新しい順。既読状態は利用者ごと（暫定）。
+   * 同順位の順序: 作成日時が同じ通知は、通知 ID の降順（ローカル・DynamoDB とも。規則は `common/notification-rules.ts`）。
+   * 作成日時（一意キー・並べ替えの日時）は、ミリ秒つき（`.mmmZ`）の UTC にそろえた形で渡す。
+   */
   list(
     userId: UserId,
     filter: NotificationListFilter,
@@ -309,13 +344,13 @@ export interface IngestionRepository {
   recordFile(record: IngestedFileRecord): Promise<void>;
   addLog(log: IngestionLog): Promise<void>;
   /**
-   * 取り込みログを、新しい順に返す（並べ替えは、ない）。絞り込み（ADR-0016 の D-48）:
+   * 取り込みログを、新しい順に返す（並べ替えは、ない）。開始日時が同じログは、ログ ID の降順。日時は、ミリ秒つき（`.mmmZ`）の UTC にそろえた形で渡す。絞り込み（ADR-0016 の D-48）:
    * 取り込み元（`sourceId`）、設備（`equipment`。その設備のログと、`sourceId` を指定すれば、その取り込み元の、設備に結びつかないログ）、
    * 結果（`SUCCESS`＝成功、`FAILURE`＝失敗。一部成功〔PARTIAL。取り込めなかったものがある〕を含む）、期間（開始日時。両端を含む）。
    */
   listLogs(filter: IngestionLogFilter, page: PageRequest): Promise<Page<IngestionLog>>;
   /**
-   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。
+   * 指定したハウスの取り込みの記録（ログの facilities の内訳）を、新しい順に返す（一般ユーザー向け）。同じ日時は、ログ ID・ハウスの降順。
    * ハウスの内訳がないログ（接続の失敗・以前のログなど）は、含めない。ハウスの指定が空なら、空。
    */
   listFacilityLogs(
@@ -431,10 +466,47 @@ export interface ManualEntryFilter {
   readonly matches?: (entry: ManualEntry) => boolean;
 }
 
+/**
+ * 手動入力の書き込み 1 回分（保存・修正・削除）。入力・観測値・連携キューの項目を、すべて、または、何も書かない（`commitWrite`）。
+ * 項目の数は、手動入力の 1 カテゴリの項目数（最大 9）で決まり、修正でも約 25 件に収まる（DynamoDB の 1 回のトランザクションは 100 件まで）。
+ * 上限を超える書き込みは、分割せず（原子性が崩れるため）、拒否する。
+ */
+export interface ManualEntryWrite {
+  readonly entry: ManualEntry;
+  /** 書く観測値。修正は、修正前の観測値（論理削除）と修正後の観測値。同じ一意キーは、あとのものを残す。 */
+  readonly observations: readonly Observation[];
+  /** 連携キューに積む項目（積んだ時点の状態「待機」の新しい項目）。 */
+  readonly federationItems: readonly FederationItem[];
+}
+
+/**
+ * 手動入力の観測値の一意キー（設備・項目・計測日時・取得元「手動入力」）が、ほかの入力の、論理削除でない観測値と重なった
+ * （同時の保存の競合）。何も書かれていない。
+ */
+export class ManualEntryKeyConflictError extends Error {
+  constructor() {
+    super('同じ設備・項目・計測日時の手動入力が、すでにあります。');
+    this.name = 'ManualEntryKeyConflictError';
+  }
+}
+
 /** 手動入力（1回の入力）。論理削除したものは、一覧に含めない。 */
 export interface ManualEntryRepository {
   get(entryId: string): Promise<ManualEntry | undefined>;
   save(entry: ManualEntry): Promise<void>;
+  /**
+   * 入力・観測値・連携キューの項目を、1 回の不可分な操作で書く（保存・修正・削除）。DynamoDB は、途中で失敗しても、一部だけが
+   * 残らない。ローカルは、確認の後の書き込みが、待ちを挟まない同期の処理で、途中で失敗する経路がない（巻き戻しは持たない）。
+   * 論理削除でない観測値の一意キーが、ほかの入力のものと重なるときは、何も書かず、`ManualEntryKeyConflictError` を投げる
+   * （確認と書き込みの間に、別の保存が入っても、片方だけが成功する）。
+   *
+   * DynamoDB の、観測値の一覧（レジストリ）・最終の受信日時の更新は、条件つき・追加のため、トランザクションの外で、先に行う。
+   * 上限（100 件）の超過と、一意キーの重なり（書く前の確認）で拒否するときは、先に拒否し、更新しない。トランザクション自体の
+   * 失敗（同時のトランザクションとの競合の再試行の枯渇など）の後は、更新だけが残りうる。この更新は、冪等で、単調に増えるだけで、
+   * 読む側に、読めない観測値を見せない。許容する。
+   * 書き込みは、SDK の自動の再試行で、応答だけが失われても、二重に書かない（書き込みごとの ClientRequestToken）。
+   */
+  commitWrite(write: ManualEntryWrite): Promise<void>;
   list(
     filter: ManualEntryFilter,
     page: PageRequest,
@@ -444,19 +516,97 @@ export interface ManualEntryRepository {
   deleteByEquipment(equipmentId: EquipmentId): Promise<string[]>;
 }
 
+/**
+ * 介入記録の絞り込み。期間は、開始日時で判定する（両端を含む）。論理削除は、常に除く。
+ * 設備・種別・作業内容・通知の有無・閲覧範囲は、読んだ結果に適用する（DynamoDB は、期間だけをキー条件にする）。
+ */
+export interface InterventionFilter {
+  readonly equipmentId?: EquipmentId;
+  /**
+   * 閲覧範囲（閲覧できる設備の ID の集合）。指定がなければ、制限しない（管理者）。空なら、何も返さない。
+   * 範囲外の設備の記録は、存在しないものとして扱う（ADR-0036 D-5）。
+   */
+  readonly equipmentIds?: readonly EquipmentId[];
+  readonly kind?: InterventionKind;
+  readonly workType?: InterventionWorkType;
+  /** true なら、関連する通知のある記録だけ。false なら、通知のない記録だけ。 */
+  readonly hasNotification?: boolean;
+  readonly from?: Date;
+  readonly to?: Date;
+}
+
+/**
+ * 介入記録。論理削除したものは、一覧・集計・通知別の取得に含めない（取得 `get` は返す）。
+ * 保存は、記録の位置（開始日時）・ID から引くポインタ・通知別の参照を、1 回の不可分な操作で更新する
+ * （開始日時の変更・通知の付け替え・解除・論理削除でも、一覧と通知別の参照が、食い違わない）。
+ * 連携キューの項目（農業情報基盤へ送る、介入記録の最新の状態。ADR-0004・ADR-0024）を渡すと、同じ不可分な操作で、キューに積む
+ * （記録の保存と、連携キューへの追加は、どちらかだけが残らない）。DynamoDB の連携キューへの追加は、保存と同じトランザクション。
+ */
+export interface InterventionRepository {
+  get(interventionId: string): Promise<Intervention | undefined>;
+  save(intervention: Intervention, federationItems?: readonly FederationItem[]): Promise<void>;
+  /** 一覧（AP-14）。開始日時の新しい順（同じ日時は、ID の新しい順）。ページ送り。 */
+  list(filter: InterventionFilter, page: PageRequest): Promise<Page<Intervention>>;
+  /**
+   * 期間・設備の範囲の記録を、すべて読む（集計。AP-16）。全件の走査（Scan）は使わず、期間をキー条件にして読む。
+   * 並びは、`list` と同じ。
+   */
+  listAll(filter: InterventionFilter): Promise<Intervention[]>;
+  /** 通知ごとの、紐づく記録（AP-15。通知の一覧の表示ごと）。論理削除を除き、開始日時の新しい順。紐づきのない通知も、空の配列で含める。 */
+  listByNotifications(
+    notificationIds: readonly NotificationId[],
+  ): Promise<Map<NotificationId, Intervention[]>>;
+  /** 設備の記録（論理削除済みも）を、すべて物理削除し、削除した記録の ID を返す（設備の削除。ADR-0036 D-5）。 */
+  deleteByEquipment(equipmentId: EquipmentId): Promise<string[]>;
+}
+
 export interface UserRepository {
   get(userId: UserId): Promise<UserRecord | undefined>;
   list(): Promise<UserRecord[]>;
   save(user: UserRecord): Promise<void>;
+  /**
+   * ログインの成功を記録する（lastLoginAt だけを更新する部分更新）。ほかの項目は変えない（同時に変更されたロールなどを
+   * 古い値に戻さない）。ユーザーが存在しないときは、何も作らない（削除済みのユーザーを復活させない）。
+   */
+  recordLogin(userId: UserId, lastLoginAt: string): Promise<void>;
   delete(userId: UserId): Promise<void>;
+  /**
+   * 版つきの更新。保存済みの記録の版が `expectedVersion`（版のない記録は 0）と等しいときだけ、`user` を、版を 1 増やして保存し、
+   * 保存した記録を返す。記録がない・版が違う・`witness` の記録の版が違う（または、ない）ときは、何も書かず、
+   * `ConcurrencyConflictError`（CONFLICT）を投げる。`witness` は、同じ変更の中で確認する、別のユーザーの版
+   * （最後の管理者の保護。残る管理者が、同時に変更されていないことを、同時に確かめる。両方の記録を 1 つの不可分な操作にする）。
+   * 呼び出し側が渡した `user.version` は、読み捨てる。
+   */
+  update(
+    user: UserRecord,
+    expectedVersion: number,
+    witness?: UserVersionCheck,
+  ): Promise<UserRecord>;
+  /**
+   * 版つきの削除。`update` と同じ条件（記録の版・`witness` の版）で、ユーザーの記録を削除する。条件を満たさなければ、
+   * 何も消さず、`ConcurrencyConflictError` を投げる。
+   */
+  remove(userId: UserId, expectedVersion: number, witness?: UserVersionCheck): Promise<void>;
+}
+
+/** 版つきの更新・削除で、同じ変更の中で確認する、別のユーザーの版（その記録が、読んだときのまま）。 */
+export interface UserVersionCheck {
+  readonly userId: UserId;
+  /** 読んだときの版（版のない記録は 0）。 */
+  readonly version: number;
 }
 
 /** 閲覧の割り当て（ハウスごと）。一覧は、ハウスの識別子の順。 */
 export interface FacilityAccessRepository {
   list(): Promise<FacilityAccessRecord[]>;
   get(facilityId: EquipmentId): Promise<FacilityAccessRecord | undefined>;
-  /** 同じハウスは上書きする。 */
+  /** 同じハウスは上書きする（版を確かめない）。 */
   save(record: FacilityAccessRecord): Promise<void>;
+  /**
+   * 保存済みの版（ない記録は 0。記録がないときも 0）が `expectedVersion` のときだけ保存し、版を `expectedVersion + 1` にする
+   * （`record.version` は無視する）。合わなければ ConcurrencyConflictError（409）を投げる。
+   */
+  saveIf(record: FacilityAccessRecord, expectedVersion: number): Promise<void>;
   delete(facilityId: EquipmentId): Promise<void>;
 }
 
@@ -499,6 +649,7 @@ export interface Repositories {
   readonly federation: FederationRepository;
   readonly auditLogs: AuditLogRepository;
   readonly manualEntries: ManualEntryRepository;
+  readonly interventions: InterventionRepository;
   readonly users: UserRepository;
   readonly facilityAccess: FacilityAccessRepository;
   readonly equipmentDeletions: EquipmentDeletionRepository;

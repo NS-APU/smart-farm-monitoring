@@ -246,7 +246,9 @@ test.describe('基本フロー 2: 検索（キーワード）・絞り込み（�
 
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
     await expect(rows(page)).toHaveCount(2);
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toBeVisible();
     await expect(rows(page)).toHaveCount(0);
     await page.getByLabel('期間（開始日）').fill('2026-10-08');
     await expect(rows(page)).toHaveCount(1);
@@ -518,7 +520,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(notice(page)).toHaveCount(0);
   });
 
-  test('修正の後も、評価の更新（ローカル: 関連する観点のステータス）を示す（D-27）。修正前の MTTR 10 時間（異常）→ 修正後 1.5 時間（正常）', async ({
+  test('修正の後も、評価の更新（ローカル: 関連する観点のステータス）を示す（D-27）。修正後の MTTR 1.5 時間は、正常', async ({
     page,
     request,
   }, testInfo) => {
@@ -684,6 +686,30 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(rows(page).first()).toContainText('故障回数: 1回');
   });
 
+  test('修正で、収穫成功回数が収穫試行回数より大きいと、収穫成功回数の欄にエラーを示し、保存しない', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await addEntry(request, {
+      category: 'HARVEST',
+      observedAt: hoursAgo(1),
+      items: { harvestAttemptCount: 10, harvestSuccessCount: 5 },
+    });
+    await openList(page);
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+
+    await fillEntryForm(page, { items: { 収穫成功回数: '11' } }, editor(page));
+    await editor(page).getByRole('button', { name: '保存', exact: true }).click();
+
+    await expect(fieldError(page, 'items.harvestSuccessCount', editor(page))).toHaveText(
+      '収穫成功回数は、収穫試行回数以下で入力してください。',
+    );
+    await expect(notice(page)).toHaveCount(0);
+    await editor(page).getByRole('button', { name: 'キャンセル' }).click();
+    await expect(rows(page).first()).toContainText('収穫成功回数: 5回');
+  });
+
   test('修正で、ほかの入力と同じ設備・項目・計測日時になると、サーバーが拒否し、その旨を表示する', async ({
     page,
     request,
@@ -753,7 +779,7 @@ test.describe('基本フロー 3〜4: データを修正または削除し、検
     await expect(auditRows(page).first()).toContainText('緊急停止回数');
   });
 
-  test('削除すると、評価を更新し、集計から外れる（削除したデータの項目は、観点の詳細のメトリクスで「—」になる）', async ({
+  test('削除すると、削除したデータの項目は、観点の詳細のメトリクスで「—」になる（集計から外れる）', async ({
     page,
     request,
   }) => {
@@ -911,7 +937,9 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await page.getByLabel('期間（開始日）').fill('2026-10-10');
     await expect(auditRows(page)).toHaveCount(0);
     await page.getByLabel('期間（開始日）').fill('2026-10-09');
+    // 開始日が終了日より後なら、案内を示し、一覧は示さない
     await page.getByLabel('期間（終了日）').fill('2026-10-08');
+    await expect(page.getByTestId('period-order-notice')).toBeVisible();
     await expect(auditRows(page)).toHaveCount(0);
     await page.getByLabel('期間（終了日）').fill('2026-10-09');
     await expect(auditRows(page)).toHaveCount(4);
@@ -985,17 +1013,106 @@ test.describe('基本フロー 5: 変更の履歴を参照する（操作種別�
     await expect(auditRows(page).first()).toContainText('ステータスコード');
     await expect(auditRows(page).first()).toContainText('STANDBY');
     await auditRows(page).first().locator('summary').nth(1).click();
-    // 変更後の列（変更後の内容。項目ごとの区切りに分かれる）
+    // 変更後の列（変更後の内容。項目名と値で示す）
     await expect(
       auditRows(page)
         .first()
         .locator('td')
         .nth(5)
-        .locator('pre')
-        .filter({ hasText: '待機（変更）' }),
+        .locator('.audit-field')
+        .filter({ hasText: '名称: 待機（変更）' }),
     ).toBeVisible();
     await page.getByLabel('対象', { exact: true }).selectOption('equipment');
     await expect(auditRows(page).first()).toContainText('設備');
+  });
+
+  test('設備・ステータスコードの履歴は、対象を名称で示し（ID を補足に添える）、名称を変えた後は、過去の履歴も現在の名称で示す', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    // サーバーの時計は固定のため、改名の間に時計を進める（同じ時刻だと、どちらが最新の記録か決まらず、名称が揺れる）
+    await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットA' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', `/equipment/${ROBOT_ID}`, { name: '改名ロボットB' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（A）', category: 'NORMAL' });
+    await advanceMinutes(request, 1);
+    await api(request, 'PUT', '/status-codes/STANDBY', { name: '待機（B）', category: 'NORMAL' });
+
+    await openHistory(page, `?targetType=equipment&targetId=${ROBOT_ID}`);
+    await expect(auditRows(page).first()).toBeVisible();
+    const equipmentCount = await auditRows(page).count();
+    expect(equipmentCount).toBeGreaterThanOrEqual(2);
+    for (let index = 0; index < equipmentCount; index += 1) {
+      // 「対象データ」の列: 種類（現在の名称）（ID）。ID だけではない
+      await expect(auditRows(page).nth(index).locator('td').nth(2)).toHaveText(
+        `設備（改名ロボットB）（${ROBOT_ID}）`,
+      );
+    }
+    await expect(page.getByTestId('audit-target-chip')).toContainText('設備（改名ロボットB）');
+
+    await openHistory(page, '?targetType=status-code');
+    await expect(auditRows(page)).toHaveCount(2);
+    for (let index = 0; index < 2; index += 1) {
+      await expect(auditRows(page).nth(index).locator('td').nth(2)).toHaveText(
+        'ステータスコード（待機（B））（STANDBY）',
+      );
+    }
+  });
+
+  test('許可リストにない項目の値は、画面に出ない。それだけが変わったときは、「表示できない項目も変更されています」だけを示す（旧形式の記録を含む）', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    // 記録に、許可リストにないキー（秘密に当たる値）が足された場合と、旧形式の記録（配列）を、応答として差し込む
+    const base = {
+      occurredAt: '2026-11-25T02:00:00.000Z',
+      operation: 'UPDATE',
+      actor: E2E_USER.userId,
+    };
+    const equipment = { equipmentId: ROBOT_ID, equipmentType: 'ROBOT', name: '収穫ロボット1' };
+    await page.route('**/audit-logs?*', async (route) => {
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              ...base,
+              auditId: 'e2e-hidden-1',
+              targetType: 'equipment',
+              targetId: ROBOT_ID,
+              before: { ...equipment, apiToken: 'dummy-secret-before' },
+              after: { ...equipment, apiToken: 'dummy-secret-after' },
+            },
+            {
+              ...base,
+              auditId: 'e2e-hidden-2',
+              targetType: 'ingestion-settings',
+              targetId: 'legacy/settings',
+              before: [{ sourceId: 'robot', password: 'dummy-secret-old' }],
+              after: [{ sourceId: 'robot', password: 'dummy-secret-new' }],
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    });
+    await openHistory(page);
+
+    await expect(auditRows(page)).toHaveCount(2);
+    for (let index = 0; index < 2; index += 1) {
+      const row = auditRows(page).nth(index);
+      await expect(row.locator('td[data-label="変更後"] .audit-changes')).toHaveText(
+        '表示できない項目も変更されています',
+      );
+      await expect(row.locator('.diff-mark')).toHaveCount(0);
+      await expect(row).not.toContainText('dummy-secret');
+      await expect(row).not.toContainText('apiToken');
+    }
+    // 許可リストにある項目は、通常どおり示す
+    await expect(auditRows(page).first()).toContainText('名称: 収穫ロボット1');
+    await expect(page.locator('body')).not.toContainText('dummy-secret');
   });
 });
 
@@ -1381,7 +1498,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 for (const viewport of VIEWPORTS.filter((item) => !item.fits)) {
-  test(`${viewport.name}: 表の枠の中を横にスクロールすると、修正・削除の操作ができ、修正の欄・削除の確認も、画面に収まる`, async ({
+  test(`${viewport.name}: 表の枠の中を横にスクロールすると、修正・削除の操作ができ、修正の欄は画面に収まり、削除の確認は表示される`, async ({
     page,
     request,
   }, testInfo) => {
@@ -1609,13 +1726,13 @@ for (const viewport of VIEWPORTS) {
       await expect(newer.locator('.diff-mark')).toBeHidden();
       await newer.locator('summary').click();
       const mark = newer
-        .locator('.audit-field', { hasText: '"intervalMinutes": 10' })
+        .locator('.audit-field', { hasText: '取得間隔: 10 分' })
         .locator('.diff-mark');
       await expect(mark).toHaveText('変更');
       await expectMarkNotColorOnly(mark);
       await expectInsideViewport(mark);
       // 変わらない項目（設備 ID）には、印を付けない。全項目は残る
-      const unchanged = newer.locator('.audit-field', { hasText: '"equipmentId"' });
+      const unchanged = newer.locator('.audit-field', { hasText: '設備ID' });
       await expect(unchanged).toBeVisible();
       await expect(unchanged.locator('.diff-mark')).toHaveCount(0);
       await shot(page, testInfo, `uc18-history-diff-equipment-${String(viewport.width)}`);

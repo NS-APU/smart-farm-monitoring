@@ -23,6 +23,7 @@ import {
   openAs,
   prepareApp,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import {
   environmentData,
@@ -76,7 +77,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
     await expect(
       dashboardPeriod(b.page, 'environmentalAdaptability').locator('.status-badge'),
     ).toContainText('注意');
-    // 推奨アクションは、カードには出さず、推奨アクションの帯（重点観点の異常・注意）に示す
+    // 推奨アクションは、カードには出さず、推奨アクションの帯（全観点の異常・注意）に示す
     await expect(card(b.page, 'environmentalAdaptability')).not.toContainText('推奨アクション');
     await expect(
       b.page.getByTestId('action-environmentalAdaptability').locator('.action-item-text'),
@@ -85,7 +86,7 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
       '注意',
     );
     const cautionBefore = await cautionCount(b.page);
-    const unreadBefore = Number(await unreadBadge(b.page).textContent());
+    const unreadBefore = await unreadBadgeCount(b.page);
     await shot(b.page, testInfo, 'scenario-criteria-b-before');
 
     // UC-19: Aが、環境適応性（温度の正常上限 25℃ → 30℃）と満足度（注意下限 4.0 → 3.5）の判断基準を緩める
@@ -157,8 +158,10 @@ test.describe('シナリオ: 判断基準の変更の、評価・通知・推移
       .getByTestId('notification-row')
       .filter({ hasText: '環境適応性' })
       .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' })
       .filter({ hasText: '【異常】' });
     await expect(alert).toHaveAttribute('data-read-state', 'UNREAD');
+    await expect(alert).toContainText('判断基準の変更による');
     await expect(alert).toContainText('カスタムの判断基準による判定です');
     await shot(b.page, testInfo, 'scenario-criteria-b-notification');
     await alert.getByRole('link', { name: '詳細を確認' }).click();

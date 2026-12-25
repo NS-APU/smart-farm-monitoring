@@ -4,7 +4,11 @@
  * 画面内の通知は、通知の保存そのもの（必ず行う）。Web Push の失敗は、評価・取り込み・画面内通知に影響させない。
  */
 
-import { findViewpointMeta, type ViewpointId } from '@smart-farm/shared/constants/viewpoints';
+import {
+  findViewpointMeta,
+  isKeyViewpoint,
+  type ViewpointId,
+} from '@smart-farm/shared/constants/viewpoints';
 import type {
   EvaluationStatus,
   Horizon,
@@ -12,7 +16,11 @@ import type {
   ReadState,
 } from '@smart-farm/shared/constants/status';
 import type { EquipmentId, NotificationId, UserId } from '@smart-farm/shared/schemas/common';
-import { MAX_NOTIFICATION_FAILED_EQUIPMENT } from '@smart-farm/shared/constants/limits';
+import { AppError } from '@smart-farm/shared/errors';
+import {
+  MAX_NOTIFICATION_FAILED_EQUIPMENT,
+  MAX_NOTIFICATION_MEMOS,
+} from '@smart-farm/shared/constants/limits';
 import type { Equipment } from '@smart-farm/shared/schemas/equipment';
 import type {
   Notification,
@@ -34,7 +42,7 @@ import {
   type IngestionNotificationSituation,
   buildStatusChangeDedupKey,
   buildStatusChangeMessage,
-  isWithinSuppression,
+  suppressionWindowStart,
   newIngestionFailureKeys,
   remainingIngestionFailureKeys,
 } from '../../domain/notification-rules.ts';
@@ -65,6 +73,7 @@ import type {
   UserRepository,
 } from '../ports/repositories.ts';
 import type { PushSubscriptionRecord, StatusChangeEntry } from '../ports/records.ts';
+import { isDeadlineReached, type Deadline } from '../jobs/deadline.ts';
 import type { AppSettings } from '../settings.ts';
 import { OperationTimeoutError, withTimeout } from '../with-timeout.ts';
 
@@ -77,6 +86,8 @@ export interface StatusChangeNotificationInput {
   /** 古いデータで判定した「現在」か（`horizon` が「現在」のとき、本文の評価の種類に「古いデータ」を添える）。 */
   readonly basisStale?: boolean | undefined;
   readonly diagnosticMessage: string;
+  /** 判断基準の変更の再評価で出た変化か（本文に「判断基準の変更による」を示す）。省略は、通常の変化。 */
+  readonly criteriaChange?: boolean | undefined;
 }
 
 export interface DeliveryRunSummary {
@@ -147,6 +158,7 @@ export interface NotificationService {
     query: {
       kind?: NotificationKind | undefined;
       readState?: ReadState | undefined;
+      equipmentId?: EquipmentId | undefined;
       limit: number;
       cursor?: string | undefined;
     },
@@ -173,8 +185,12 @@ export interface NotificationService {
     filter: NotificationListFilter,
     scope?: EquipmentScope,
   ): Promise<number>;
-  /** 配信が未完了の通知を、Web Push の購読へ配信する（JB-04）。 */
-  deliverPending(): Promise<DeliveryRunSummary>;
+  /**
+   * 配信が未完了の通知を、Web Push の購読へ配信する（JB-04）。
+   * 1 回の実行で配信を試みる通知は、設定の上限まで（購読ごとの配信は、設定の並列数まで同時に行う）。
+   * `deadline`（ジョブの時間の予算）に達したら、新しい通知には進まない。残りは、次の周期で、古い順に配信する。
+   */
+  deliverPending(options?: { readonly deadline?: Deadline }): Promise<DeliveryRunSummary>;
 }
 
 export interface NotificationServiceDeps {
@@ -207,6 +223,7 @@ function toNotificationItem(
       equipmentId: notification.equipmentId,
       sourceId: notification.sourceId,
       status: notification.status,
+      horizon: notification.horizon,
       failedEquipmentIds: notification.failedEquipmentIds,
       failedEquipmentCount: notification.failedEquipmentCount,
     }),
@@ -229,6 +246,38 @@ function failedEquipmentFields(
     failedEquipmentIds: unique.slice(0, MAX_NOTIFICATION_FAILED_EQUIPMENT),
     failedEquipmentCount: unique.length,
   };
+}
+
+/**
+ * 通知の経過・回復日時に使う履歴の評価の種類。「現在」を持つ観点の、評価の種類を持つ通知は、その評価の種類（ADR-0033）。
+ * ほか（「現在」を持たない観点・評価の種類を持たない以前の通知）は、undefined（最終ステータスの履歴）。
+ */
+function historyHorizonOf(
+  viewpointId: ViewpointId,
+  horizon: Horizon | undefined,
+): Horizon | undefined {
+  return isKeyViewpoint(viewpointId) ? horizon : undefined;
+}
+
+/** 配列の各要素を、同時に最大 `limit` 件まで処理する。結果は、入力と同じ順序。 */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index] as T);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, () => worker()),
+  );
+  return results;
 }
 
 export function createNotificationService(deps: NotificationServiceDeps): NotificationService {
@@ -256,12 +305,12 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       : undefined;
   }
 
-  /** 通知を作って保存する（抑制の判断はしない）。 */
-  async function create(
+  /** 通知の内容を作る（保存はしない）。 */
+  function build(
     fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
-  ): Promise<Notification> {
+  ): Notification {
     const createdAt = clock.now().toISOString();
-    const notification: Notification = {
+    return {
       ...fields,
       notificationId: NotificationIdSchema.parse(ids.next()),
       createdAt,
@@ -270,21 +319,35 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         { channel: 'WEB_PUSH', result: 'PENDING', attempts: 0, updatedAt: createdAt },
       ],
     };
+  }
+
+  /** 通知を作って保存する（抑制の判断はしない）。 */
+  async function create(
+    fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
+  ): Promise<Notification> {
+    const notification = build(fields);
     await notifications.add(notification);
     logger.info('通知を作成しました', { kind: notification.kind, dedupKey: notification.dedupKey });
     return notification;
   }
 
-  /** 通知を作る。同じ鍵の通知が、抑制の期間内にあれば、作らず null を返す（連携の期限切れ。D-38。取り込みの失敗・停止は、失敗の項目で判定する）。 */
+  /**
+   * 通知を作る。同じ鍵の通知が、抑制の期間内にあれば、作らず null を返す（連携の期限切れ。D-38。取り込みの失敗・停止は、失敗の項目で判定する）。
+   * 判定と作成は、リポジトリが、鍵ごとに原子的に行う（手動の評価とジョブが重なっても、重複しない）。
+   */
   async function createIfNotSuppressed(
     fields: Omit<Notification, 'notificationId' | 'createdAt' | 'deliveries'>,
   ): Promise<Notification | null> {
-    const latest = await notifications.findLatestByDedupKey(fields.dedupKey);
-    const lastCreatedAt = latest === undefined ? null : new Date(latest.createdAt);
-    if (isWithinSuppression(lastCreatedAt, clock.now(), settings.suppressionMinutes)) {
+    const notification = build(fields);
+    const added = await notifications.addUnlessSuppressed(
+      notification,
+      suppressionWindowStart(new Date(notification.createdAt), settings.suppressionMinutes),
+    );
+    if (!added) {
       return null;
     }
-    return create(fields);
+    logger.info('通知を作成しました', { kind: notification.kind, dedupKey: notification.dedupKey });
+    return notification;
   }
 
   /** 購読 1 件への、1 回の配信。結果を、購読ごとの状態にして返す（購読が無効なら、購読を無効にして、断念する）。 */
@@ -293,7 +356,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     entry: WebPushDelivery,
     subscription: PushSubscriptionRecord,
     now: Date,
-  ): Promise<{ entry: WebPushDelivery; outcome: 'DELIVERED' | 'FAILED' | 'GONE' }> {
+  ): Promise<{ entry: WebPushDelivery; outcome: 'DELIVERED' | 'FAILED' | 'GONE' | 'ABANDONED' }> {
     const attempts = entry.attempts + 1;
     const updatedAt = now.toISOString();
     try {
@@ -339,6 +402,19 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         attempts,
         reason: errorMessage,
       });
+      if (error instanceof NotificationDeliveryError && !error.retryable) {
+        // 再送しても成功しない失敗（本文が大きすぎる等）は、その購読の配信を断念する。購読は無効にしない
+        return {
+          entry: {
+            subscriptionId: entry.subscriptionId,
+            result: 'ABANDONED',
+            attempts,
+            updatedAt,
+            errorMessage,
+          },
+          outcome: 'ABANDONED',
+        };
+      }
       const delayMinutes = webPushRetryDelayMinutes(
         attempts,
         settings.webPushRetryBaseMinutes,
@@ -369,7 +445,9 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
   /**
    * ページ内の状態変化の通知の、経過・回復日時を導出する（ADR-0019 の D-42。新しい保存はない）。
    * 同じ観点・設備の次の通知は、ページより新しい通知も含めて探す（ページ内で最も古い通知より新しい、状態変化の通知を、1 回で読む）。
-   * 状態の変化の履歴は、観点・設備の組ごとに、1 回だけ読む。
+   * 「現在」を持つ観点の、評価の種類を持つ通知は、その評価の種類の履歴と、同じ評価の種類の次の通知までで求める（ADR-0033）。
+   * ほかの通知（「現在」を持たない観点・以前の通知）は、最終ステータスの履歴で求める。
+   * 状態の変化の履歴は、観点・設備（・評価の種類）の組ごとに、1 回だけ読む。
    */
   async function progressOfPage(
     page: readonly Notification[],
@@ -386,8 +464,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     }
     const oldest = Math.min(...targets.map((notification) => Date.parse(notification.createdAt)));
     const newer = await notifications.listStatusChangeTimes(new Date(oldest));
-    const pairKey = (equipmentId: string, viewpointId: string): string =>
-      `${equipmentId}#${viewpointId}`;
+    const pairKey = (equipmentId: string, viewpointId: string, horizon: Horizon | undefined) =>
+      `${equipmentId}#${viewpointId}#${horizon ?? ''}`;
     const histories = new Map<string, Promise<StatusChangeEntry[]>>();
     const now = clock.now();
     await Promise.all(
@@ -397,18 +475,20 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         if (equipmentId === undefined || viewpointId === undefined) {
           return;
         }
-        const key = pairKey(equipmentId, viewpointId);
+        const horizon = historyHorizonOf(viewpointId, notification.horizon);
+        const key = pairKey(equipmentId, viewpointId, horizon);
         let history = histories.get(key);
         if (history === undefined) {
-          history = evaluations.listStatusChanges(equipmentId, viewpointId);
+          history = evaluations.listStatusChanges(equipmentId, viewpointId, horizon);
           histories.set(key, history);
         }
-        // 同じ観点・設備の、次の通知（この通知より新しい通知のうち、最も古いもの）
+        // 同じ観点・設備（・評価の種類）の、次の通知（この通知より新しい通知のうち、最も古いもの）
         const createdAt = Date.parse(notification.createdAt);
         const next = newer.find(
           (time) =>
             time.equipmentId === equipmentId &&
             time.viewpointId === viewpointId &&
+            (horizon === undefined || time.horizon === horizon) &&
             Date.parse(time.createdAt) > createdAt,
         );
         result.set(
@@ -435,6 +515,8 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         // 閲覧範囲のハウス（作成時に固定する。ハウス自身は、その ID）
         facilityId: input.equipment.facilityId ?? input.equipment.equipmentId,
         status: input.status,
+        // 経過・回復日時を、この評価の履歴から求めるため（ADR-0033）
+        horizon: input.horizon,
         message: buildStatusChangeMessage({
           viewpointName,
           equipmentName: input.equipment.name,
@@ -442,6 +524,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           horizon: input.horizon,
           basisStale: input.basisStale,
           diagnosticMessage: input.diagnosticMessage,
+          criteriaChange: input.criteriaChange,
         }),
         dedupKey: buildStatusChangeDedupKey(
           input.viewpointId,
@@ -498,6 +581,7 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
       const filter: NotificationListFilter = omitUndefined({
         kind: query.kind,
         readState: query.readState,
+        equipmentId: query.equipmentId,
         facilityIds: facilityIdsOf(scope),
       });
       const page = await notifications.list(userId, filter, {
@@ -528,6 +612,15 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
     async addMemo(notificationId, enteredBy, input, scope = ALL_EQUIPMENT) {
       if ((await findVisible(notificationId, scope)) === undefined) {
         return undefined;
+      }
+      // 件数の上限（目安）。件数の取得と追記は、原子的ではないため、同時の追記で、数件超えうる
+      const existingCount =
+        (await notifications.memoCounts([notificationId])).get(notificationId) ?? 0;
+      if (existingCount >= MAX_NOTIFICATION_MEMOS) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `この通知のメモは${String(MAX_NOTIFICATION_MEMOS)}件までです。`,
+        );
       }
       // 表示名は、保存の前に引く（引けずに失敗しても、保存済みのメモに対して、エラーを返さないため）
       const enteredByName = (await loadUserNames(users))(enteredBy);
@@ -579,37 +672,45 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
         clock.now(),
       ),
 
-    async deliverPending() {
-      const pending = await notifications.listUndelivered();
+    async deliverPending(options) {
+      // 古い通知から配信する（上限・期限で残した通知が、次の周期で先頭になる）
+      const pending = [...(await notifications.listUndelivered())].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt),
+      );
+      const deadline = options?.deadline;
       let delivered = 0;
       let failed = 0;
+      let processed = 0;
+      // 配信を試みた通知の数（待機中・断念だけの通知は、数えない。待機中の通知が先頭に溜まっても、新しい通知が止まらないように）
+      let attempted = 0;
       // 購読は、1回の実行につき1度だけ取得する。配信で無効になった購読（SUBSCRIPTION_GONE）は、以降の通知の配信先から除く
       let subscriptions = await pushSubscriptions.listActive();
       for (const notification of pending) {
         const now = clock.now();
-        const legacyWebPush = notification.deliveries.find(
-          (delivery) => delivery.channel === 'WEB_PUSH',
-        );
-        // 配信の対象は、最初の配信の実行時点の、有効な購読。購読ごとの状態を持たない以前の形式の失敗は、配信せずに、終了させる
-        const isLegacyFailure =
-          notification.webPushDeliveries === undefined && legacyWebPush?.result === 'FAILURE';
+        // 配信 1 回の最長（タイムアウト）の間に、期限を過ぎる見込みなら、新しい通知には進まない
+        if (
+          attempted >= settings.deliveryBatchLimit ||
+          isDeadlineReached(deadline, now.getTime() + settings.ioTimeoutMs)
+        ) {
+          break;
+        }
+        processed += 1;
+        // 配信の対象は、最初の配信の実行時点の、有効な購読
         // 配信の宛先は、通知のハウスを閲覧できる利用者の購読だけ（ハウスに属さない通知は、全設備を閲覧できる利用者だけ）
         const allowed =
-          notification.webPushDeliveries === undefined && !isLegacyFailure
+          notification.webPushDeliveries === undefined
             ? await recipients.recipientsOf(notification.facilityId)
             : undefined;
         const current: readonly WebPushDelivery[] =
           notification.webPushDeliveries ??
-          (isLegacyFailure
-            ? []
-            : subscriptions
-                .filter((subscription) => allowed?.has(subscription.userId) === true)
-                .map((subscription) => ({
-                  subscriptionId: subscription.subscriptionId,
-                  result: 'PENDING' as const,
-                  attempts: 0,
-                  updatedAt: now.toISOString(),
-                })));
+          subscriptions
+            .filter((subscription) => allowed?.has(subscription.userId) === true)
+            .map((subscription) => ({
+              subscriptionId: subscription.subscriptionId,
+              result: 'PENDING' as const,
+              attempts: 0,
+              updatedAt: now.toISOString(),
+            }));
         const expired = isWebPushExpired(
           notification.createdAt,
           now,
@@ -619,6 +720,11 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
           subscriptions.map((subscription) => [subscription.subscriptionId, subscription]),
         );
         const updated: WebPushDelivery[] = [];
+        const tasks: {
+          index: number;
+          entry: WebPushDelivery;
+          subscription: PushSubscriptionRecord;
+        }[] = [];
         for (const entry of current) {
           if (entry.result === 'SUCCESS' || entry.result === 'ABANDONED') {
             updated.push(entry);
@@ -642,23 +748,38 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
             // 次の試行の日時の前は、再送しない
             updated.push(entry);
           } else {
-            const attempt = await attemptDelivery(notification, entry, subscription, now);
-            updated.push(attempt.entry);
+            // 配信は、購読ごとに、並列（上限つき）で行う。結果は、元の位置に入れる
+            tasks.push({ index: updated.length, entry, subscription });
+            updated.push(entry);
+          }
+        }
+        if (tasks.length > 0) {
+          attempted += 1;
+          const attempts = await mapWithConcurrency(
+            tasks,
+            settings.deliveryConcurrency,
+            ({ entry, subscription }) => attemptDelivery(notification, entry, subscription, now),
+          );
+          attempts.forEach((attempt, taskIndex) => {
+            const task = tasks[taskIndex];
+            if (task === undefined) {
+              return;
+            }
+            updated[task.index] = attempt.entry;
             if (attempt.outcome === 'DELIVERED') {
               delivered += 1;
-            } else if (attempt.outcome === 'FAILED') {
+            } else if (attempt.outcome === 'FAILED' || attempt.outcome === 'ABANDONED') {
+              // 再送しない断念（413 など）も、配信の失敗として数える。購読が無効になった GONE は、失敗に数えない
               failed += 1;
             } else {
               subscriptions = subscriptions.filter(
-                (item) => item.subscriptionId !== entry.subscriptionId,
+                (item) => item.subscriptionId !== task.entry.subscriptionId,
               );
             }
-          }
+          });
         }
-        // まとめの状態（画面内の通知は、別。配信が未完了の間は PENDING）。以前の形式の失敗は、失敗のまま終了させる
-        const summary = isLegacyFailure
-          ? { result: 'FAILURE' as const, attempts: legacyWebPush.attempts }
-          : summarizeWebPushDeliveries(updated);
+        // まとめの状態（画面内の通知は、別。配信が未完了の間は PENDING）
+        const summary = summarizeWebPushDeliveries(updated);
         await notifications.update({
           ...notification,
           webPushDeliveries: updated,
@@ -669,14 +790,19 @@ export function createNotificationService(deps: NotificationServiceDeps): Notifi
               result: summary.result,
               attempts: summary.attempts,
               updatedAt: now.toISOString(),
-              ...omitUndefined({
-                errorMessage: isLegacyFailure ? legacyWebPush.errorMessage : summary.errorMessage,
-              }),
+              ...omitUndefined({ errorMessage: summary.errorMessage }),
             },
           ],
         });
       }
-      return { notificationsProcessed: pending.length, delivered, failed };
+      if (processed < pending.length) {
+        // 上限・期限で残した通知は、次の周期で配信する（欠落ではない）
+        logger.info('配信を次の周期に回した通知があります', {
+          deferred: pending.length - processed,
+          processed,
+        });
+      }
+      return { notificationsProcessed: processed, delivered, failed };
     },
   };
 }

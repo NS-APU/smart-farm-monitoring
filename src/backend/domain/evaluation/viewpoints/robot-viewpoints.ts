@@ -4,11 +4,13 @@
  * 閾値は、昨年度の評価部隊が調査し、一般論から推定した値。式は、構想時の定義を採用した暫定の定義（Q-007）。
  */
 
+import { OPERATION_STEP_SUM_KEY } from '@smart-farm/shared/constants/items';
 import { defineViewpoint } from '../definition.ts';
 import { divideOrNull, normalizeMetric, percentOrNull } from '../numbers.ts';
 import {
   availabilityPercent,
   averageSecondsPerFruit,
+  marketableFruitRateNotes,
   marketableFruitRatePercent,
   mtbfHours,
   mttrHours,
@@ -32,6 +34,7 @@ export const harvestAccuracy = defineViewpoint({
     'damagedFruitRatePercent',
   ],
   attentionAction: '傷つけや取り残しの原因を現場で確認し、収穫の条件を調整してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const missed = pickAll(values, ['harvestCount', 'missedFruitCount']);
     const damaged = pickAll(values, ['harvestCount', 'damagedFruitCount']);
@@ -94,14 +97,15 @@ export const operability = defineViewpoint({
   ],
   attentionAction: '操作の手順や設定を見直し、ミスしやすい操作がないか確認してください',
   computeMetrics(values) {
-    const operation = pickAll(values, ['operationStepCount', 'operationErrorCount']);
+    // 操作ステップ数・操作時間は、1 回の作業あたりの平均。操作エラー率は、期間内の合計どうしの比（操作エラー数の合計 ÷ 操作ステップ数の合計）
+    const operation = pickAll(values, [OPERATION_STEP_SUM_KEY, 'operationErrorCount']);
     let errorRate: number | null = null;
     if (operation !== null) {
-      // 操作ステップ数が 0 の場合のみ、操作エラー率は 0%（evaluation.md 4章の例外）
+      // 操作ステップ数の合計が 0 の場合のみ、操作エラー率は 0%（evaluation.md 4章の例外）
       errorRate =
-        operation.operationStepCount === 0
+        operation[OPERATION_STEP_SUM_KEY] === 0
           ? 0
-          : percentOrNull(operation.operationErrorCount, operation.operationStepCount);
+          : percentOrNull(operation.operationErrorCount, operation[OPERATION_STEP_SUM_KEY]);
     }
     return {
       ...passThrough(values, ['operationStepCount', 'operationMinutes']),
@@ -127,12 +131,19 @@ export const maintainability = defineViewpoint({
   },
 });
 
-/** 運用コスト（円）。暫定: (ロボットコスト + 人件費)（円/時間）× 稼働時間 + メンテナンス費 + 電気代。 */
+/** 100 稼働時間あたりの回数（回数 ÷ 稼働時間 × 100）。稼働時間が 0 の場合は null（不明）。 */
+function perHundredHoursOrNull(count: number, operatingHours: number): number | null {
+  if (operatingHours === 0) {
+    return null;
+  }
+  return normalizeMetric((count / operatingHours) * 100);
+}
+
+/** 運用コスト（円/時間）。ロボットコスト・人件費・メンテナンス費・電気代（すべて円/時間）の合計。稼働時間は掛けない。 */
 function operatingCostYen(values: Readonly<Record<string, number>>): number | null {
   const picked = pickAll(values, [
     'robotCostYenPerHour',
     'laborCostYenPerHour',
-    'operatingHours',
     'maintenanceCostYen',
     'electricityCostYen',
   ]);
@@ -140,7 +151,8 @@ function operatingCostYen(values: Readonly<Record<string, number>>): number | nu
     return null;
   }
   return normalizeMetric(
-    (picked.robotCostYenPerHour + picked.laborCostYenPerHour) * picked.operatingHours +
+    picked.robotCostYenPerHour +
+      picked.laborCostYenPerHour +
       picked.maintenanceCostYen +
       picked.electricityCostYen,
   );
@@ -148,13 +160,9 @@ function operatingCostYen(values: Readonly<Record<string, number>>): number | nu
 
 export const costEfficiency = defineViewpoint({
   id: 'costEfficiency',
-  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない
-  judgedIndicators: [
-    'marketableFruitRatePercent',
-    'averageSecondsPerFruit',
-    'availabilityPercent',
-    'economicProductivity',
-  ],
+  // MTBF・稼働率は長い期間の指標のため、短期評価（shortWindow）を持たない。
+  // 経済生産性は、定義・判断基準の根拠が確認できるまで、判定に使わない参考の指標（詳細には算出して示す）
+  judgedIndicators: ['marketableFruitRatePercent', 'averageSecondsPerFruit', 'availabilityPercent'],
   usesStatusIndicator: false,
   allowsPartialJudgement: false,
   requiredInputs: [
@@ -181,6 +189,7 @@ export const costEfficiency = defineViewpoint({
     'operatingCostYen',
   ],
   attentionAction: '稼働状況と費用を見直してください',
+  uncomputableNotes: marketableFruitRateNotes,
   computeMetrics(values) {
     const operatingHours = values.operatingHours;
     // 稼働時間が 0 の場合は「不明」（robot-health.md 5章）
@@ -225,6 +234,25 @@ export const safety = defineViewpoint({
   requiredInputs: ['emergencyStopCount', 'nearMissCount', 'operatingHours'],
   detailMetrics: ['emergencyStopPerHour', 'nearMissPerHour', 'emergencyStopCount', 'nearMissCount'],
   attentionAction: '現場で安全を確認し、緊急停止・ヒヤリハットの原因を確認してください',
+  exceptionalJudgement(metrics) {
+    // 稼働時間が 0 で、2 つの頻度が算出できないとき（回数が取得できていれば、頻度が null になるのは、稼働時間が 0 の場合だけ）、
+    // 回数が 1 以上なら、異常（頻度は算出できないまま。robot-health.md 6章）。回数が 0 なら、例外にせず、不明のまま
+    const emergency = metrics.emergencyStopCount ?? null;
+    const nearMiss = metrics.nearMissCount ?? null;
+    if (
+      emergency === null ||
+      nearMiss === null ||
+      emergency + nearMiss < 1 ||
+      (metrics.emergencyStopPerHour ?? null) !== null ||
+      (metrics.nearMissPerHour ?? null) !== null
+    ) {
+      return null;
+    }
+    return {
+      status: 'ERROR',
+      detail: `稼働時間が 0 のため頻度は算出できません。緊急停止 ${emergency} 回・ヒヤリハット ${nearMiss} 回が記録されています`,
+    };
+  },
   computeMetrics(values) {
     const emergency = pickAll(values, ['emergencyStopCount', 'operatingHours']);
     const nearMiss = pickAll(values, ['nearMissCount', 'operatingHours']);
@@ -232,9 +260,11 @@ export const safety = defineViewpoint({
       emergencyStopPerHour:
         emergency === null
           ? null
-          : divideOrNull(emergency.emergencyStopCount, emergency.operatingHours),
+          : perHundredHoursOrNull(emergency.emergencyStopCount, emergency.operatingHours),
       nearMissPerHour:
-        nearMiss === null ? null : divideOrNull(nearMiss.nearMissCount, nearMiss.operatingHours),
+        nearMiss === null
+          ? null
+          : perHundredHoursOrNull(nearMiss.nearMissCount, nearMiss.operatingHours),
       ...passThrough(values, ['emergencyStopCount', 'nearMissCount']),
     };
   },
@@ -256,7 +286,10 @@ export const durability = defineViewpoint({
   ],
   attentionAction: '故障の傾向を確認し、保守を判断してください',
   computeMetrics(values) {
-    const mtbf = mtbfHours(values);
+    // 稼働時間が 0 で、故障も 0 回の場合は、MTBF を算出できない（「不明」。コスト効率と同じ。robot-health.md 7章）。止まっているだけのロボットを、異常にしない。
+    // 稼働時間が 0 でも、故障が 1 回以上あれば、MTBF は 0 時間（異常）のまま（記録された故障を、見逃さない）
+    const mtbf =
+      values.operatingHours === 0 && values.failureCount === 0 ? null : mtbfHours(values);
     const mttr = mttrHours(values);
     return {
       mtbfHours: mtbf,

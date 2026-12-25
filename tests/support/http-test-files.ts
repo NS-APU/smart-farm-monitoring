@@ -1,14 +1,13 @@
 /**
- * 取り込みのテストの、HTTP のファイルサーバー（ADR-0025）の準備。モックのファイルサーバー（`context.placeFile`・`placeFixture`・
- * `faults.fileServer`）の置き換え。
+ * 取り込みのテストの、HTTP のファイルサーバー（ADR-0025）の準備。
  * - `useHttpFileServer(context)`: テスト用の HTTP サーバー（http-file-server.ts）を立てる。接続は、**設備ごと**（ADR-0026。共通の接続はない）で、
  *   ファイルのパスを設備に設定するとき（`files.*`）に、その設備の接続を、そのサーバー（127.0.0.1。HTTP・認証なし）にする。コンテキストは、`HTTP_FILE_SOURCE_ALLOW_PRIVATE=true` で作る（`HTTP_FILES_ENV`。
  *   `withHttpFiles()` が、設備の一式〔withEquipment〕と合わせて、作る。内部のアドレスを、既定で拒否することを確かめるテストのため、既定にはしない）
  * - `files.placeFile`・`files.placeFixture`: ファイルを置き、**その取り込み元の種別の設備の `sourceFilePath` を、そのパスにし、その設備の接続を保存する**
  *   （HTTP は、1 設備 = 1 ファイル。ADR-0023）。パスは `/<取り込み元>/<名前>`。設備は、`equipmentId` で指定する（省略は、その種別の
- *   最初の設備）。**同じ設備に、別の名前のファイルを置こうとするとエラー**（モックの「1 つの取り込み元に複数のファイル」を、
- *   同じパスの上書き・別の設備への配置に言い換える。意図しない言い換えを避ける）
- * - `files.faults`: 停止（DOWN。接続を切る）・遅延（SLOW）・拒否（REJECT。503）・復旧（UP）。モックの `faults.fileServer` と同じ指定
+ *   最初の設備）。**同じ設備に、別の名前のファイルを置こうとするとエラー**（複数のファイルを置くときは、
+ *   同じパスの上書きか、別の設備への配置にする）
+ * - `files.faults`: 停止（DOWN。接続を切る）・遅延（SLOW）・拒否（REJECT。503）・復旧（UP）
  * サーバーは、テストの終了を妨げない（unref）。置くのは、合成データだけ。
  */
 

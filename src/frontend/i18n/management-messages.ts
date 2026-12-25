@@ -3,6 +3,8 @@
  * コードに直書きせず、ここにまとめる（coding-standards.md「フロントエンド」）。
  */
 
+import { OLD_OBSERVED_AT_DAYS } from '@smart-farm/shared/constants/limits';
+
 /** ステータスコードを使う観点（機能仕様書 3.11）。ステータスコードの変更・削除の影響の説明に使う。 */
 const STATUS_CODE_VIEWPOINTS_NOTE = '影響する観点: 収穫速度（「現在」の評価）';
 
@@ -27,6 +29,8 @@ export const MANAGEMENT_MESSAGES = {
     filterOpen: '絞り込みを開く',
     filterClose: '絞り込みを閉じる',
     clearConditions: '条件のクリア',
+    /** 期間（開始日・終了日）の前後が逆のときの案内（一覧は取得しない）。 */
+    periodReversed: '開始日は、終了日以前にしてください。',
     activeConditions: (count: number) => `適用中の条件 ${String(count)} 件`,
     pagerRange: (first: number, last: number) => `${String(first)}〜${String(last)} 件目`,
     keyword: 'キーワード',
@@ -98,6 +102,8 @@ export const MANAGEMENT_MESSAGES = {
     emptyFiltered: '条件に合う通知はありません。',
   },
   push: {
+    /** Service Worker（public/sw.js）の、本文がない push の既定の本文。sw.js と同じ文言にする（tests/unit/frontend/duplicated-values.test.ts が検査）。 */
+    defaultBody: '新しい通知があります',
     title: '通知の設定',
     lead: '画面を開いていないときも、通知に気づけるよう、Web Push 通知を設定します。有効にしない場合は、画面内の通知のみです。',
     state: 'Web Push 通知の状態',
@@ -143,6 +149,12 @@ export const MANAGEMENT_MESSAGES = {
     itemsHintAll:
       '入力する項目だけ、値を入力してください（1つ以上）。入力のないカテゴリは、保存しません。満足度情報は、入力するときは、9観点すべてを選んでください。',
     noteHintAll: '入力のあるすべてのカテゴリの記録に、同じ備考を付けて保存します。',
+    /** 古い計測日時（90 日より前）の確認のダイアログ。 */
+    oldObservedAtTitle: '計測日時が古い日時です',
+    oldObservedAtMessage: (observedAt: string) =>
+      `計測日時（${observedAt}）は、${String(OLD_OBSERVED_AT_DAYS)} 日より前です。評価の期間（最大 ${String(OLD_OBSERVED_AT_DAYS)} 日）に入らないため、ダッシュボードや観点の詳細には反映されません。このまま保存しますか。`,
+    oldObservedAtConfirm: '保存する',
+    oldObservedAtBack: '入力に戻る',
     bulkResultTitle: '保存の結果（カテゴリごと）',
     bulkSaved: '保存しました。',
     bulkFailed: (reason: string) => `保存できませんでした。理由: ${reason}`,
@@ -190,6 +202,192 @@ export const MANAGEMENT_MESSAGES = {
     goEquipment: '設備の管理へ',
     editTitle: '入力内容の修正',
     updated: '修正しました',
+  },
+  // 介入記録（SC-17 のダイアログ。SC-05 の通知の行の、記録の入口と紐づく介入）
+  intervention: {
+    record: '介入を記録',
+    recordTitle: '介入を記録',
+    editTitle: '介入記録の修正',
+    edit: '修正',
+    delete: '削除',
+    lead: '復旧・調整・点検などの作業を、1 件ずつ記録します。経過時間は、開始・終了の日時から求めます。',
+    equipment: '設備',
+    equipmentFixedHint: '通知の設備に固定されます。',
+    equipmentHelp: '作業をした設備です。閲覧できる設備だけ選べます。',
+    notification: '関連する通知',
+    notificationHint: '記録を、この通知に紐づけます。通知の状態（未読・既読）は変わりません。',
+    notificationRelinkHint:
+      '記録を、この通知に紐づけます。同じ設備の通知に付け替えられます。通知の状態（未読・既読）は変わりません。',
+    notificationNone: '紐づけなし',
+    unlinkedHint: '通知に紐づけません。設備を選び直せます。',
+    notificationLoading: '同じ設備の通知を読み込み中です。',
+    notificationNeedsEquipment: '設備を選ぶと、通知を選べます。',
+    notificationLoadFailed:
+      '同じ設備の通知を読み込めませんでした。現在の紐づけのまま保存するか、紐づけなしにしてください。',
+    notificationLimitNote: (count: number) =>
+      `新しい順に ${String(count)} 件まで表示しています。これより古い通知には、付け替えられません。`,
+    notificationOption: (createdAt: string, kind: string, viewpoint: string | undefined) =>
+      `${createdAt} ／ ${kind}${viewpoint === undefined ? '' : `（${viewpoint}）`}`,
+    period: '作業日時（日本時間）',
+    periodHelp:
+      '作業を始めた日時から、終えた日時までです。日本時間で入力します（終了日時の初期値は、いま）。',
+    startedAt: '開始日時（日本時間）',
+    endedAt: '終了日時（日本時間）',
+
+    elapsed: '経過時間',
+    elapsedUnknown: '開始・終了の日時を入力すると、経過時間を示します。',
+    kind: '種別',
+    kindHelp:
+      '計画外は、故障の復旧・異常や注意への調整・誤動作の確認やリセットです。計画的は、点検・清掃・部品の交換などです。',
+    kindLabels: { UNPLANNED: '計画外', PLANNED: '計画的' },
+    workType: '作業内容',
+    workTypeHint: '先に、種別を選んでください（種別に合う作業内容だけ選べます）。',
+    workTypeLabels: {
+      FAILURE_RECOVERY: '故障の復旧',
+      ADJUSTMENT: '異常・注意への調整',
+      RESET_CHECK: '誤動作の確認・リセット',
+      INSPECTION: '点検',
+      CLEANING: '清掃',
+      PART_REPLACEMENT: '部品の交換',
+      SETTING_UPDATE: '設定・ソフトの更新',
+      CALIBRATION: '調整・校正',
+      OTHER: 'その他',
+    },
+    workerCount: '作業人数（人）',
+    workerCountHelp: '作業に当たった人数です（個人は特定しません）。',
+    waitMinutes: '待ち時間（分）',
+    waitMinutesHelp:
+      '移動・部品待ちなど、作業をしていなかった時間（分）です。未入力は「不明」として、作業時間の集計に含めません。作業時間は「経過時間（終了日時 − 開始日時）− 待ち時間」で求めます。',
+    waitMinutesHint: '任意。移動・部品待ちなどの分数です。空欄は「不明」で、0 分とは区別します。',
+    note: 'メモ',
+    noteHelp: '作業の内容や気づきを記録します（任意）。',
+    doubleCountNotice:
+      '1 回の作業を、複数の通知に分けて記録すると、人時が二重に数えられます。同じ作業を分けて記録するときは、人数・時間の扱いを、運用で合わせてください。',
+    selectPlaceholder: '選択してください',
+    save: '記録する',
+    saveEdit: '保存',
+    required: {
+      equipmentId: '設備を選択してください。',
+      startedAt: '開始日時を入力してください。',
+      endedAt: '終了日時を入力してください。',
+      kind: '種別を選択してください。',
+      workType: '作業内容を選択してください。',
+      workerCount: '作業人数を入力してください。',
+    },
+    invalidDateTime: '日時を正しい形式で入力してください。',
+    invalidWaitMinutes: '待ち時間は数値で指定してください。',
+    recorded: '介入を記録しました。',
+    updated: '介入記録を修正しました。',
+    deleted: '介入記録を削除しました。',
+    // 通知の行: 紐づく介入
+    linkedSummary: (count: number) => `この通知に紐づく介入（${String(count)} 件）`,
+    linkedOpen: '「人の介入」で見る',
+    linkedLoadFailed: '紐づく介入を読み込めませんでした。',
+    linkedItem: (
+      startedAt: string,
+      kind: string,
+      workType: string,
+      elapsed: string,
+      workers: number,
+    ) => `${startedAt} ／ ${kind}・${workType} ／ ${elapsed} ／ ${String(workers)} 人`,
+    // 削除の確認
+    deleteTitle: '介入記録の削除',
+    deleteMessage:
+      'この介入記録を削除します。削除した記録は、一覧と集計の対象から外れます（変更履歴には残ります）。',
+    deleteStartedAt: '開始日時',
+  },
+  // 人の介入（SC-16）。判定（正常・注意・異常）はしない
+  interventions: {
+    title: '人の介入',
+    lead: '復旧・調整・点検などの作業の、回数・時間・内容を示します。正常・注意・異常の判定はしません。',
+    manualRefreshNote:
+      '自動では更新しません。最新の内容は、「更新」を押して読み込みます（記録・修正・削除のあとは、自動で読み込み直します）。',
+    refresh: '更新',
+    refreshing: '更新中…',
+    // 絞り込み
+    period: '期間',
+    equipment: '設備',
+    kind: '種別',
+    workType: '作業内容',
+    hasNotification: '通知の有無',
+    hasNotificationOptions: { true: '通知あり', false: '通知なし' },
+    notificationChip: '通知',
+    notificationChipText: 'この通知に紐づく介入だけ',
+    clearNotification: '解除',
+    clearNotificationLabel: '通知の絞り込みを解除する',
+    notificationFilterNote:
+      '通知で絞り込んでいます。期間は指定せず、通知に紐づくすべての介入を示します。集計は、通知では絞り込まず、ほかの条件の範囲を示します。',
+    // 集計
+    summaryTitle: '集計',
+    summaryHint: (periodLabel: string) => `${periodLabel}に開始した介入の集計です。`,
+    count: '回数',
+    countValue: (count: number) => `${String(count)} 回`,
+    elapsed: '経過時間',
+    elapsedTotal: '合計',
+    elapsedAverage: '平均',
+    workerHours: '人時',
+    workerHoursValue: (hours: string) => `${hours} 人時`,
+    workerHoursHint: '作業人数 × 経過時間の合計です。',
+    workTime: '作業時間',
+    workTimeDefinition: '作業時間は、経過時間（終了日時 − 開始日時）− 待ち時間で求めます。',
+    workTimeHint: (target: number, unknown: number) =>
+      unknown === 0
+        ? `待ち時間が入力された ${String(target)} 件が対象です。`
+        : `待ち時間が入力された ${String(target)} 件が対象です。待ち時間が未入力の ${String(unknown)} 件は「不明」として、含めていません。`,
+    detection: '検知から着手までの時間',
+    detectionAverage: '平均',
+    detectionHint: (target: number, excluded: number) =>
+      excluded === 0
+        ? `通知つきの ${String(target)} 件が対象です。`
+        : `通知つきの ${String(target)} 件が対象です。開始が通知の作成より前などの ${String(excluded)} 件は、除いています。`,
+    // 内訳
+    breakdownTitle: '内訳',
+    breakdownByKind: '種別ごと',
+    breakdownByWorkType: '作業内容ごと',
+    breakdownByEquipment: '設備ごと',
+    breakdownName: { kind: '種別', workType: '作業内容', equipment: '設備' },
+    breakdownCount: '回数',
+    breakdownElapsedTotal: '経過時間（合計）',
+    breakdownElapsedAverage: '経過時間（平均）',
+    breakdownWorkerHours: '人時',
+    breakdownWorkTime: '作業時間（平均）',
+    breakdownDetection: '検知から着手まで（平均）',
+    breakdownWithTarget: (value: string, target: number) => `${value}（${String(target)} 件）`,
+    breakdownEmpty: '内訳に示す介入はありません。',
+    // 推移
+    trendTitle: '推移',
+    trendBucket: { HOUR: '1 時間ごと', DAY: '日ごと' },
+    trendLead: (bucketLabel: string) =>
+      `開始日時で、${bucketLabel}に数えます（日ごとは、日本時間の暦日）。`,
+    trendMetrics: { count: '回数', elapsed: '経過時間（合計）', workerHours: '人時' },
+    trendNoData: 'この期間に、介入の記録はありません。',
+    trendReadoutHint: '点を選ぶと、日時・値を表示します（キーボードは、矢印キー）。',
+    // 一覧
+    listTitle: '介入記録',
+    listNote: '開始日時の新しい順に示します。',
+    startedAt: '開始日時',
+    equipmentColumn: '設備',
+    kindColumn: '種別',
+    workTypeColumn: '作業内容',
+    workerCount: '作業人数',
+    workerCountValue: (count: number) => `${String(count)} 人`,
+    elapsedColumn: '経過時間',
+    waitMinutes: '待ち時間',
+    workTimeColumn: '作業時間',
+    unknown: '不明',
+    notification: '関連する通知',
+    notificationLink: '通知一覧で見る',
+    noNotification: 'なし',
+    note: 'メモ',
+    actions: '操作',
+    history: '履歴',
+    // 状態
+    emptyNone: (periodLabel: string) => `${periodLabel}の介入記録は、まだありません。`,
+    emptyRecordHint:
+      '通知一覧の通知の「介入を記録」から、または、このページの「介入を記録」から記録します。',
+    emptyFiltered: '条件に合う介入記録はありません。',
+    emptyToNotifications: '通知一覧へ',
+    summaryUnavailable: '集計を読み込めないため、一覧を示せません。',
   },
   entries: {
     title: '入力済みデータ',
@@ -246,6 +444,7 @@ export const MANAGEMENT_MESSAGES = {
       user: 'ユーザー',
       'facility-access': '閲覧の割り当て',
       'ingestion-settings': '取り込み設定',
+      intervention: '人の介入',
     },
     empty: '該当する履歴はありません。',
     showDetail: '内容を表示',
@@ -275,6 +474,7 @@ export const MANAGEMENT_MESSAGES = {
       role: 'ロール',
       lastLoginAt: '最終ログイン',
       passwordChanged: 'パスワードの変更',
+      sessionRevocationFailed: 'セッションの失効の失敗',
       userIds: '閲覧できるユーザー',
       isEnabled: '自動取り込み（有効・無効）',
       protocol: 'プロトコル',
@@ -287,6 +487,40 @@ export const MANAGEMENT_MESSAGES = {
       tenant: 'テナント名',
       contextUrl: 'コンテキストのURL',
       enabled: '連携の有効・無効',
+      autoIngestEnabled: '自動取り込み',
+      viewpointId: '観点',
+      version: '版',
+      isDefault: '既定の基準',
+      updatedAt: '更新日時',
+      updatedBy: '更新者',
+      type: '種別',
+      size: 'ファイルサイズ',
+      observedAt: 'ファイルの更新日時',
+      equipmentEnqueued: '連携の対象にした設備の数',
+    },
+    // 許可リストの項目の値の表示（ないキー・値の形が違うものは、値を出さない）
+    fieldValues: {
+      enabled: '有効',
+      disabled: '無効',
+      yes: 'はい',
+      no: 'いいえ',
+      none: 'なし',
+      minutes: (count: number) => `${String(count)} 分`,
+      bytes: (count: number) => `${String(count)} バイト`,
+      unreadable: '（表示できない値）',
+      listSeparator: '、',
+      conditionSeparator: ' / ',
+    },
+    // 許可リストにない項目だけが変わったとき（項目名も値も出さない）
+    hiddenChanged: '表示できない項目も変更されています',
+    noReadableFields: '表示できる項目がありません。',
+    // 対象データの、取り込み設定の種類ごとの呼び方
+    targetKinds: {
+      equipmentConnection: '設備ごとの接続',
+      credentials: '認証情報',
+      sourceFile: '取り込み用ファイル',
+      federationSettings: '連携の設定',
+      federationEndpoint: '連携の接続先',
     },
     metaObservedAt: '計測日時',
     metaEquipment: '設備',
@@ -369,6 +603,7 @@ export const MANAGEMENT_MESSAGES = {
     openAddChild: 'ロボット・環境センサーの登録',
     addSubmit: '登録する',
     edit: '修正',
+    editFormLabel: (equipmentName: string) => `${equipmentName}を修正`,
     actions: '操作',
     empty: '設備が登録されていません。ハウスを登録してください。',
     /** ダイアログのタイトル（登録・修正・削除。ロボット・環境センサーの修正・削除は、種別で切り替える）。 */
@@ -463,6 +698,8 @@ export const MANAGEMENT_MESSAGES = {
       protocolLabels: { HTTPS: 'HTTPS（推奨）', HTTP: 'HTTP（暗号化なし）' },
       plaintextWarning:
         'HTTP は、通信が暗号化されません。認証情報（パスワード・トークン・API キー）と取得するデータが、そのままネットワークを流れます。可能なら HTTPS を使ってください。',
+      plaintextAuthWarning:
+        'HTTP のまま認証情報を使うと、パスワード・トークン・API キーが、暗号化されずに送られます。ネットワーク上で盗み見られるおそれがあるため、HTTPS を使ってください。この設定のまま保存することもできます。',
       host: 'ホスト名（FQDN・IP アドレス）',
       hostHint:
         'スキーム（https://）・ポート・パスは含めません。内部のアドレスは、指定できません。',
@@ -626,6 +863,9 @@ export const MANAGEMENT_MESSAGES = {
     conflict: '他の管理者が変更しました。読み込み直してください。',
     conflictNote: '読み込み直すと、入力中の内容は破棄され、最新の判断基準を表示します。',
     reload: '読み込み直す',
+    stale:
+      '別の管理者が判断基準を変更しました。入力中の内容は、そのまま残しています。最新の内容を読み込むと、入力中の内容は破棄されます。',
+    loadLatest: '最新の内容を読み込む',
     statusNote:
       'この観点は、「現在」の評価では、ステータスコードのカテゴリ（正常・注意・異常）でも判定します（「期間の評価」では使いません）。ステータスコードの設定は、このページの下の「ステータスコード」で行います。',
     goStatusCodes: '下のステータスコードへ',
@@ -710,7 +950,7 @@ export const MANAGEMENT_MESSAGES = {
     reloaded: (time: string) => `最新の状況を読み込みました（時刻 ${time}）。`,
     reloadFailed: '最新の状況を読み込めませんでした。しばらくしてから、もう一度お試しください。',
     sourceTabs: '取り込み元',
-    runResultLabels: { SUCCESS: '成功', PARTIAL: '一部成功', FAILURE: '失敗' },
+    runResultLabels: { SUCCESS: '成功', PARTIAL: '一部成功', FAILURE: '失敗', UNKNOWN: '不明' },
     runSummary: (files: number, records: number, rejected: number, deletedEquipment = 0) =>
       `ファイル ${String(files)} 件、取り込み ${String(records)} 件、読み取れなかった記録 ${String(rejected)} 件${
         deletedEquipment > 0 ? `、削除済みの設備の記録 ${String(deletedEquipment)} 件` : ''
@@ -728,6 +968,8 @@ export const MANAGEMENT_MESSAGES = {
     logFilePathNone: 'ファイルのパスは未設定です',
     logResultFilterLabels: { SUCCESS: '成功', FAILURE: '失敗' },
     equipmentRuns: '設備ごとの接続と状況',
+    equipmentRunsLabel: (sourceLabel: string) => `${sourceLabel}の設備ごとの接続と状況`,
+    sourceOperationsLabel: (sourceName: string) => `${sourceName}の操作`,
     equipmentRunData: '最後にデータが取れた日時',
     equipmentLastRun: '最終の実行（結果）',
     equipmentStopped: '停止中',
@@ -804,6 +1046,9 @@ export const MANAGEMENT_MESSAGES = {
       '連携の結果（送信済み・失敗・保留・期限切れ）です。農業情報基盤が停止中、または接続先が未設定・無効のときも、保留になります。復旧後（接続先を設定して有効にしたあとを含む）は、送信に成功したら、溜まった項目を、すぐ送ります。期限（既定 30 日）を過ぎても送れなかった項目は、破棄して、期限切れとして記録します。',
     federationSettings: {
       heading: '連携先の設定',
+      stale:
+        '別の管理者が設定を変更しました。入力中の内容は、そのまま残しています。最新の内容を読み込むと、入力中の内容は破棄されます。',
+      loadLatest: '最新の内容を読み込む',
       open: '連携先の設定',
       lead: '農業情報基盤の接続先・テナント・コンテキストを設定します。接続先は、設定済みなら、入力欄に表示します。',
       mockNote:
@@ -849,7 +1094,13 @@ export const MANAGEMENT_MESSAGES = {
       EXPIRED:
         '破棄の期限（既定 30 日）を過ぎても送れず、破棄した項目です。以後は送りません。連携のログと通知に残ります。',
     },
-    federationResultLabels: { SENT: '送信済み', FAILED: '失敗', HELD: '保留', EXPIRED: '期限切れ' },
+    federationResultLabels: {
+      SENT: '送信済み',
+      FAILED: '失敗',
+      HELD: '保留',
+      EXPIRED: '期限切れ',
+      UNKNOWN: '不明',
+    },
     federationOccurred: '日時',
     federationResult: '結果',
     federationCount: '件数',
@@ -864,7 +1115,7 @@ export const MANAGEMENT_MESSAGES = {
       federationLead:
         '連携の結果（送信済み・失敗・保留・期限切れ）と、ハウスごとの項目数です。保留・失敗は、自動でやり直します。',
       facility: 'ハウス',
-      resultLabels: { SUCCESS: '成功', FAILURE: '失敗' },
+      resultLabels: { SUCCESS: '成功', FAILURE: '失敗', UNKNOWN: '不明' },
       ingestionEmpty: '閲覧できるハウスの取り込みの記録はありません。',
       federationEmpty: '閲覧できるハウスの連携の記録はありません。',
     },

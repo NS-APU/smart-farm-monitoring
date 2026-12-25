@@ -1,7 +1,7 @@
 /**
  * シナリオ: スマートフォン幅（375px）・タブレット幅（768px）で、主要な画面が、横にはみ出さず、重ならず、操作できる
  * （NFR-7.1・NFR-7.3。レビュー V-103・V-158）。デスクトップ幅（1280px）だけでは、モバイルの表示崩れを見つけられないため、
- * 現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・設備・取り込み）を、両方の幅で開く。
+ * 現場で最もよく使う画面（ダッシュボード・観点の詳細・データ入力・通知・計測データ・ハウス・設備・取り込み状況・取り込みのログ・農業情報基盤連携・入力済みデータ・変更履歴・判断基準の編集・ユーザーの 13 画面）を、両方の幅で開く。
  * 各画面は、`shot`（横スクロール・重なり・はみ出しの検査つきのスクリーンショット）で確認する。
  */
 
@@ -23,6 +23,7 @@ const SCREENS: readonly { name: string; path: string; heading: string }[] = [
   { name: 'data-entry', path: '/data-entry', heading: 'データ入力' },
   { name: 'notifications', path: '/notifications', heading: '通知' },
   { name: 'observations', path: '/observations', heading: '計測データ' },
+  { name: 'interventions', path: '/interventions', heading: '人の介入' },
   { name: 'equipment', path: '/settings/equipment', heading: 'ハウス・設備' },
   { name: 'ingestion', path: '/settings/ingestion', heading: '取り込み状況' },
   { name: 'ingestion-logs', path: '/settings/ingestion/logs', heading: '取り込みのログ' },

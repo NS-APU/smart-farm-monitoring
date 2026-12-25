@@ -26,7 +26,10 @@ export const SECRET_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** パラメータストアのクライアントの、必要な部分（SDK の `SSMClient` が満たす。テストでは、偽物に差し替える）。 */
 export interface SsmCommandSender {
-  send(command: { readonly input: unknown }): Promise<unknown>;
+  send(
+    command: { readonly input: unknown },
+    options?: { readonly abortSignal?: AbortSignal },
+  ): Promise<unknown>;
 }
 
 export interface SsmSecretPortOptions {
@@ -75,9 +78,10 @@ export function createSsmSecretPort(options: SsmSecretPortOptions): SecretPort {
       }
       let value: string | undefined;
       try {
-        const output = (await client.send(
-          new GetParameterCommand({ Name: name, WithDecryption: true }),
-        )) as ParameterOutput;
+        const command = new GetParameterCommand({ Name: name, WithDecryption: true });
+        const output = (await (readOptions?.signal === undefined
+          ? client.send(command)
+          : client.send(command, { abortSignal: readOptions.signal }))) as ParameterOutput;
         value = output.Parameter?.Value;
       } catch (error) {
         if (!isNotFound(error)) {

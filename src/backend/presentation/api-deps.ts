@@ -18,6 +18,7 @@ import type { FacilityLogService } from '../application/ingestion/facility-log-s
 import type { FederationAdminService } from '../application/federation/federation-admin-service.ts';
 import type { IngestionAdminService } from '../application/ingestion/ingestion-admin-service.ts';
 import type { IngestionService } from '../application/ingestion/ingestion-service.ts';
+import type { InterventionService } from '../application/intervention/intervention-service.ts';
 import type { ManualEntryService } from '../application/manual-entry/manual-entry-service.ts';
 import type { PushSubscriptionService } from '../application/notification/push-subscription-service.ts';
 import type { EquipmentDeletionService } from '../application/equipment/equipment-deletion-service.ts';
@@ -45,10 +46,14 @@ export interface DevApiDeps {
     readonly webPush: FaultController;
   };
   readonly mocks: { readonly federation: MockFederation; readonly webPush: DummyWebPush };
-  /** データを消し、初期データ（と、指定ならデモデータ）を入れ直す。 */
-  reset(seedMode: DevSeedMode): Promise<void>;
+  /** データを消し、初期データ（と、指定ならデモデータ）を入れ直す。`equipmentCreatedAt` は、`EQUIPMENT` のデモの設備の登録日時（省略は、時計の現在時刻）。 */
+  reset(seedMode: DevSeedMode, equipmentCreatedAt?: Date): Promise<void>;
   /** 観測値を保存し、指定なら評価する（E2E で、状態ごとの値を用意する）。保存した件数を返す。 */
-  seedObservations(observations: readonly Observation[], evaluate: boolean): Promise<number>;
+  seedObservations(
+    observations: readonly Observation[],
+    evaluate: boolean,
+    registerFrom?: Date,
+  ): Promise<number>;
 }
 
 export interface ApiDeps {
@@ -60,6 +65,7 @@ export interface ApiDeps {
   readonly statusCodeService: StatusCodeService;
   readonly auditService: AuditService;
   readonly manualEntryService: ManualEntryService;
+  readonly interventionService: InterventionService;
   readonly criteriaAdminService: CriteriaAdminService;
   readonly criteriaPreviewService: CriteriaPreviewService;
   readonly userService: UserService;

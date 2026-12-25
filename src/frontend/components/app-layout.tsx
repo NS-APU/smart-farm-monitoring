@@ -11,16 +11,18 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '@smart-farm/shared/constants/permissions';
-import { getUnreadCount } from '../api/endpoints.ts';
 import { useAuth } from '../auth/auth-context.tsx';
+import { useNavigationFocus } from '../hooks/use-navigation-focus.ts';
 import { useNarrowViewport } from '../hooks/use-narrow-viewport.ts';
-import { usePolling } from '../hooks/use-polling.ts';
+import { useCountAnnouncement } from '../hooks/use-count-announcement.ts';
+import { usePageTitle } from '../hooks/use-page-title.ts';
+import { useUnreadCount } from '../hooks/use-unread-count.ts';
+import { cycleFocusOnTab, focusableIn } from '../lib/focus-trap.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { PATHS } from '../router/paths.ts';
 import { Link, useLocation } from '../router/router.tsx';
 import { AppStateProvider } from './app-state.tsx';
 import { Icon, type IconName } from './icon.tsx';
-import { subscribeUnreadChanged } from './unread-events.ts';
 import { UserMenu } from './user-menu.tsx';
 
 interface NavItem {
@@ -39,6 +41,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: PATHS.dataEntry, label: MESSAGES.nav.dataEntry, icon: 'nav-entry', exact: true },
   { to: PATHS.dataEntryList, label: MESSAGES.nav.entryList, icon: 'nav-entry-list' },
   { to: PATHS.observations, label: MESSAGES.nav.observations, icon: 'nav-observations' },
+  { to: PATHS.interventions, label: MESSAGES.nav.interventions, icon: 'nav-interventions' },
 ];
 
 /** 「設定」の下にまとめる項目（機能仕様書 2.3）。 */
@@ -80,37 +83,32 @@ const UNREAD_BADGE_MAX = 99;
 
 /** 通知のアイコン（ヘッダー）。未読の件数のバッジを重ね、押すと通知の一覧を開く。通知の画面にいる間は、現在の画面を示す。 */
 function NotificationLink(): ReactNode {
-  const { api } = useAuth();
   const { pathname } = useLocation();
-  const fetchUnread = useCallback(() => getUnreadCount(api), [api]);
-  const { data, reload } = usePolling(fetchUnread);
-  // 通知を既読にした直後は、約10秒の更新を待たずに、件数を読み直す
-  useEffect(() => subscribeUnreadChanged(reload), [reload]);
-  const count = data?.unreadCount ?? 0;
-  // 未読が増えたことを、画面を見ていない利用者（スクリーンリーダー）にも知らせる（V-182）。減った・変わらないときは、知らせない
-  const previousCount = useRef(count);
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    setAnnouncement(count > previousCount.current ? MESSAGES.common.newNotifications(count) : '');
-    previousCount.current = count;
-  }, [count]);
+  const { count } = useUnreadCount();
+  const announcement = useCountAnnouncement(count);
   return (
     <>
       <Link
         to={PATHS.notifications}
         className="header-unread"
-        aria-label={`${MESSAGES.layout.unreadNotifications}: ${String(count)}件`}
+        aria-label={`${MESSAGES.layout.unreadNotifications}: ${
+          count === undefined ? MESSAGES.layout.unreadUnknown : MESSAGES.layout.unreadCount(count)
+        }`}
         aria-current={pathname === PATHS.notifications ? 'page' : undefined}
       >
         <Icon name="nav-notifications" size={22} />
-        {/* バッジは、0 件のときは隠す（要素は残す）。読み上げは、リンクの名前が担う（実際の件数） */}
+        {/* バッジは、0 件のときは隠す（要素は残す）。件数が分からないときは「—」を示す。読み上げは、リンクの名前が担う（実際の件数・取得できないこと） */}
         <span
           className="unread-badge"
           data-testid="unread-count"
           hidden={count === 0}
           aria-hidden="true"
         >
-          {count > UNREAD_BADGE_MAX ? `${String(UNREAD_BADGE_MAX)}+` : count}
+          {count === undefined
+            ? MESSAGES.layout.unreadUnknownBadge
+            : count > UNREAD_BADGE_MAX
+              ? `${String(UNREAD_BADGE_MAX)}+`
+              : count}
         </span>
       </Link>
       <span className="visually-hidden" aria-live="polite" aria-atomic="true">
@@ -194,40 +192,6 @@ function NavMenu(props: { readonly rail: boolean }): ReactNode {
   );
 }
 
-/**
- * 画面のタイトル（ブラウザのタブ・履歴・スクリーンリーダー）を、本文の見出し（h1）に合わせる（V-154）。
- * 見出しは、データの読み込み後に変わる画面（観点の名称など）があるため、本文の変化を監視する。
- */
-function usePageTitle(): void {
-  const { pathname } = useLocation();
-  useEffect(() => {
-    const main = document.getElementById('main');
-    if (main === null) {
-      return undefined;
-    }
-    const update = (): void => {
-      const heading = main.querySelector('h1');
-      // 見出しの直下の文字（状態のバッジなどの子要素の文字は含めない）
-      const text = Array.from(heading?.childNodes ?? [])
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent ?? '')
-        .join('')
-        .trim();
-      const title = text === '' ? (heading?.textContent ?? '').trim() : text;
-      document.title = title === '' ? MESSAGES.appName : `${title} - ${MESSAGES.appName}`;
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(main, { childList: true, subtree: true, characterData: true });
-    return () => {
-      observer.disconnect();
-    };
-  }, [pathname]);
-}
-
-/** フォーカスを受けられる要素（引き出しの中で、Tab の移動を閉じ込める範囲を決める）。 */
-const FOCUSABLE = 'a[href], button:not([disabled]), summary, select:not([disabled])';
-
 function AppShell(props: { readonly children: ReactNode }): ReactNode {
   const { pathname } = useLocation();
   const narrow = useNarrowViewport();
@@ -239,6 +203,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
   const sidebarRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   usePageTitle();
+  useNavigationFocus();
 
   // 引き出しを開いている間: フォーカスを中へ移し、Esc で閉じ（☰ にフォーカスを戻す）、Tab の移動を中に閉じ込める
   const drawerOpen = narrow && opened?.pathname === pathname && opened.narrow;
@@ -247,7 +212,9 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
       return undefined;
     }
     const sidebar = sidebarRef.current;
-    sidebar?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    if (sidebar !== null) {
+      focusableIn(sidebar).at(0)?.focus();
+    }
     document.body.classList.add('menu-open');
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
@@ -256,19 +223,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
         toggleRef.current?.focus();
         return;
       }
-      if (event.key !== 'Tab' || sidebar === null) {
-        return;
-      }
-      const items = Array.from(sidebar.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = items.at(0);
-      const last = items.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
+      cycleFocusOnTab(event, sidebar);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -381,7 +336,7 @@ function AppShell(props: { readonly children: ReactNode }): ReactNode {
               <UserMenu />
             </div>
           </header>
-          <main id="main" className="app-main">
+          <main id="main" className="app-main" tabIndex={-1}>
             {props.children}
           </main>
         </div>

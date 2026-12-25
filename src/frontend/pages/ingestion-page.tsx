@@ -23,7 +23,7 @@ import { ReloadButton } from '../components/reload-button.tsx';
 import { SourceFileDialog } from '../components/source-file-dialog.tsx';
 import { ErrorView, LoadingView } from '../components/state-views.tsx';
 import { Tabs } from '../components/tabs.tsx';
-import { notifyUnreadChanged } from '../components/unread-events.ts';
+import { notifyUnreadChanged } from '../lib/unread-events.ts';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
 import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
@@ -99,7 +99,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
     setOperation(undefined);
     if (ran.ok) {
       setResult({
-        ok: ran.value.result !== 'FAILURE',
+        ok: ran.value.result === 'SUCCESS' || ran.value.result === 'PARTIAL',
         text: `${target === undefined ? TEXT.runDone : TEXT.runEquipmentDone(target.name)}（${TEXT.runResultLabels[ran.value.result]}）: ${TEXT.runSummary(
           ran.value.filesProcessed,
           ran.value.recordCount,
@@ -177,7 +177,7 @@ function SourceCard(props: SourceCardProps): ReactNode {
           }}
         />
       )}
-      <div aria-label={`${sourceName(source.sourceId)}の操作`} role="group">
+      <div aria-label={TEXT.sourceOperationsLabel(sourceName(source.sourceId))} role="group">
         <p className="muted" data-testid={`interval-moved-${source.sourceId}`}>
           {TEXT.intervalMoved}
         </p>

@@ -7,6 +7,7 @@ import { render } from '@testing-library/react';
 import { createElement } from 'react';
 import type { LoginResponse } from '../../src/shared/schemas/auth.ts';
 import { toEquipmentId, toUserId } from '../../src/shared/schemas/common.ts';
+import type { InterventionView } from '../../src/shared/schemas/intervention-api.ts';
 import type { ManualEntryListItem } from '../../src/shared/schemas/manual-entry.ts';
 import type { NotificationItem } from '../../src/shared/schemas/notification.ts';
 import { PERMISSIONS } from '../../src/shared/constants/permissions.ts';
@@ -51,6 +52,8 @@ export function withBaseRoutes(routes: Routes = {}): FakeHandler {
     // 削除中の設備（SC-10。D-28）。テストごとに上書きしなければ、0 件
     'GET /equipment/deletions': () => jsonResponse({ items: [] }),
     'GET /notifications/unread-count': () => jsonResponse({ unreadCount: 0 }),
+    // 通知に紐づく介入（SC-05）。テストごとに上書きしなければ、0 件
+    'GET /interventions': () => jsonResponse({ items: [], nextCursor: null }),
     'GET /status-codes': () => jsonResponse(STATUS_CODES_RESPONSE),
     // 未登録のコード値（SC-12-5）。テストごとに上書きしなければ、0 件
     'GET /status-codes/unregistered': () => jsonResponse({ items: [] }),
@@ -120,6 +123,22 @@ export function notification(overrides: Partial<NotificationItem> = {}): Notific
   };
 }
 
+export function intervention(overrides: Partial<InterventionView> = {}): InterventionView {
+  return {
+    interventionId: 'i-1',
+    equipmentId: toEquipmentId('HOUSE-01'),
+    startedAt: '2026-10-09T01:00:00.000Z',
+    endedAt: '2026-10-09T02:30:00.000Z',
+    kind: 'UNPLANNED',
+    workType: 'ADJUSTMENT',
+    workerCount: 2,
+    createdAt: '2026-10-09T02:35:00.000Z',
+    updatedAt: '2026-10-09T02:35:00.000Z',
+    isDeleted: false,
+    ...overrides,
+  };
+}
+
 export function manualEntry(overrides: Partial<ManualEntryListItem> = {}): ManualEntryListItem {
   return {
     entryId: 'e-1',
@@ -148,7 +167,6 @@ export function errorBody(
   );
 }
 
-/** 配列の指定の位置の要素を返す。なければ、テストの前提が崩れているため、エラーにする。 */
 /** DOM の要素を取り出す。なければ、前提が崩れているため、テストを失敗させる。 */
 export function requireElement<Target extends Element>(element: Target | null): Target {
   if (element === null) {
@@ -157,6 +175,7 @@ export function requireElement<Target extends Element>(element: Target | null): 
   return element;
 }
 
+/** 配列の指定の位置の要素を返す。なければ、テストの前提が崩れているため、エラーにする。 */
 export function at<Item>(items: readonly Item[], index: number): Item {
   const item = items[index];
   if (item === undefined) {

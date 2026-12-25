@@ -24,6 +24,7 @@ import {
   openAs,
   prepareApp,
   unreadBadge,
+  unreadBadgeCount,
 } from './support/app.ts';
 import { fillEntryForm, saveEntry } from './support/entry.ts';
 import { shot } from './support/viewpoint-scenarios.ts';
@@ -66,12 +67,13 @@ test.describe('シナリオ: 手動入力のデータの共有・修正・削除
     // UC-22: 利用者Bが、ログインして、未読の通知を確認する
     const b = await newUserSession(browser, testInfo, 'user-b');
     await openAs(b.page, '/', USER_B);
-    await expect(unreadBadge(b.page)).not.toHaveText('0');
-    const unreadForB = Number(await unreadBadge(b.page).textContent());
+    await expect(unreadBadge(b.page)).toHaveText(/^[1-9]\d*$/);
+    const unreadForB = await unreadBadgeCount(b.page);
     await goToNotifications(b.page);
     const alert = notificationRows(b.page)
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
     await expect(alert).toContainText('異常');
     await expect(alert).toHaveAttribute('data-read-state', 'UNREAD');
 
@@ -181,7 +183,10 @@ test.describe('シナリオ: 手動入力のデータの共有・修正・削除
     // UC-22: Aの通知の既読は、Bの既読とは独立（Bが確認した通知も、Aには未読のまま）
     await page.goto('/notifications');
     await expect(
-      notificationRows(page).filter({ hasText: '環境適応性' }).filter({ hasText: '環境センサー1' }),
+      notificationRows(page)
+        .filter({ hasText: '環境適応性' })
+        .filter({ hasText: '環境センサー1' })
+        .filter({ hasText: '［現在' }),
     ).toHaveAttribute('data-read-state', 'UNREAD');
     await b.context.close();
   });

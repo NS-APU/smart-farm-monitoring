@@ -14,10 +14,8 @@ import type {
   FederationTestResponse,
 } from '@smart-farm/shared/schemas/federation-connection';
 import type { AuditService } from '../audit/audit-service.ts';
-import type {
-  FederationConnection,
-  FederationConnectionStore,
-} from './federation-connection-store.ts';
+import type { FederationConnectionStore } from './federation-connection-store.ts';
+import type { FederationConnection } from '../ports/federation-port.ts';
 import type { FederationService } from './federation-service.ts';
 
 /** 変更履歴の対象の種類（取り込み設定と同じ。対象の識別子で区別する）。 */

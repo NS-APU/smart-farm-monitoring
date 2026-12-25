@@ -10,6 +10,10 @@
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { handle } from '@hono/aws-lambda';
 import {
+  API_AWS_CLIENT_TIMEOUTS,
+  createAwsClientConfig,
+} from '../infrastructure/aws-client-config.ts';
+import {
   createOriginSecretReader,
   type OriginSecretReader,
 } from '../infrastructure/secrets-manager/origin-secret-reader.ts';
@@ -33,7 +37,10 @@ export function createLambdaHandler(
   const build = deps.createContainer ?? createContainer;
   const readOriginSecret =
     deps.readOriginSecret ??
-    ((arn: string) => createOriginSecretReader({ client: new SecretsManagerClient({}) })(arn));
+    ((arn: string) =>
+      createOriginSecretReader({
+        client: new SecretsManagerClient(createAwsClientConfig(API_AWS_CLIENT_TIMEOUTS)),
+      })(arn));
   let ready: Promise<LambdaHandler> | undefined;
 
   async function initialize(): Promise<LambdaHandler> {
@@ -47,7 +54,8 @@ export function createLambdaHandler(
       config.originVerifyArn === undefined
         ? undefined
         : await readOriginSecret(config.originVerifyArn);
-    const container = build(config);
+    // 秘密は、ログインの回数の制限の、接続元のハッシュの鍵（秘密から導く）にも使う（container.ts）
+    const container = build({ ...config, originVerifySecret });
     await container.initialize();
     return handle(createApp({ ...container, originVerifySecret }));
   }

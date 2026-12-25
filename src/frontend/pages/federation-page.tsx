@@ -12,7 +12,7 @@ import {
   FederationSettingsDialog,
   type OperationResult,
 } from '../components/federation-settings-panel.tsx';
-import { Pager } from '../components/form-controls.tsx';
+import { PagedFooter } from '../components/paged-footer.tsx';
 import { ReloadButton } from '../components/reload-button.tsx';
 import { formatDateTimeJst } from '../components/format.ts';
 import { HelpHint } from '../components/help-hint.tsx';
@@ -26,10 +26,9 @@ import { useReloadFeedback } from '../hooks/use-reload-feedback.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 
 import { FacilityFederationView } from './facility-ingestion-view.tsx';
+import { PAGE_SIZES } from '../config.ts';
 
 const TEXT = MESSAGES.ingestion;
-/** 一覧の 1 ページの件数（共通の一覧のルール。ADR-0016 の D-48）。 */
-const LOG_PAGE_SIZE = 20;
 
 function FederationTable(props: {
   readonly data: FederationLogListResponse;
@@ -87,17 +86,10 @@ function FederationTable(props: {
               </tbody>
             </table>
           </ListTableFrame>
-          <Pager
-            pageNumber={paging.pageNumber}
-            hasPrevious={paging.hasPrevious}
-            hasNext={data.nextCursor !== null}
-            onPrevious={paging.goPrevious}
-            onNext={() => {
-              if (data.nextCursor !== null) {
-                paging.goNext(data.nextCursor);
-              }
-            }}
-            pageSize={LOG_PAGE_SIZE}
+          <PagedFooter
+            paging={paging}
+            nextCursor={data.nextCursor}
+            pageSize={PAGE_SIZES.list}
             itemCount={data.items.length}
           />
         </>
@@ -117,7 +109,7 @@ function FederationContent(): ReactNode {
   const fetchFederation = useCallback(
     () =>
       listFederationLogs(api, {
-        limit: LOG_PAGE_SIZE,
+        limit: PAGE_SIZES.list,
         ...omitUndefined({ cursor: federationCursor }),
       }),
     [api, federationCursor],

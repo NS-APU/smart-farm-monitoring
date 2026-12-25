@@ -166,6 +166,10 @@ describe('ユーザー（UC-14。SC-14）', () => {
     fireEvent.change(within(form).getByLabelText('ユーザー名', { exact: false }), {
       target: { value: '重複' },
     });
+    // ロールは、初期値が未選択（一般のロールがない設定）のため、明示的に選ぶ
+    fireEvent.change(within(form).getByLabelText('ロール', { exact: false }), {
+      target: { value: 'viewer' },
+    });
     fillPassword(form, GOOD_PASSWORD);
 
     fireEvent.click(within(form).getByRole('button', { name: '登録する' }));
@@ -267,6 +271,58 @@ describe('ユーザー（UC-14。SC-14）', () => {
         screen.getAllByRole('alert').some((node) => node.textContent === '削除できませんでした'),
       ).toBe(true);
     });
+  });
+});
+
+describe('ユーザー: 登録のロールの初期値（最小権限）', () => {
+  const ROLE_LABEL = 'ロール';
+  const ADMIN_FIRST = {
+    items: [
+      { userId: 'admin-1', userName: '管理者A', role: 'admin' },
+      { userId: 'general-1', userName: '一般B', role: 'general' },
+    ],
+    roles: [
+      { roleId: 'admin', name: '管理者' },
+      { roleId: 'general', name: '一般' },
+    ],
+  };
+
+  it('登録のフォームを開くと、ロールの初期値は、一覧の先頭（管理者）ではなく、一般になる。管理者にするには、明示的に選ぶ', async () => {
+    renderApp('/settings/users', { 'GET /users': () => jsonResponse(ADMIN_FIRST) });
+    await screen.findAllByTestId('user-row');
+    const form = openAddForm();
+    const select = within(form).getByLabelText<HTMLSelectElement>(ROLE_LABEL, { exact: false });
+    expect(select.value).toBe('general');
+
+    fireEvent.change(select, { target: { value: 'admin' } });
+    expect(select.value).toBe('admin');
+  });
+
+  it('一般のロールがない設定では、ロールは未選択で始まる（先頭のロールを、勝手に選ばない）', async () => {
+    renderApp('/settings/users', routes());
+    await screen.findAllByTestId('user-row');
+    const form = openAddForm();
+    expect(within(form).getByLabelText<HTMLSelectElement>(ROLE_LABEL, { exact: false }).value).toBe(
+      '',
+    );
+  });
+
+  it('修正のフォームのロールの初期値は、現在のロールのまま', async () => {
+    renderApp('/settings/users', { 'GET /users': () => jsonResponse(ADMIN_FIRST) });
+    const rows = await screen.findAllByTestId('user-row');
+    fireEvent.click(within(at(rows, 0)).getByRole('button', { name: '修正' }));
+    const adminForm = await screen.findByTestId('user-edit');
+    expect(
+      within(adminForm).getByLabelText<HTMLSelectElement>(ROLE_LABEL, { exact: false }).value,
+    ).toBe('admin');
+    fireEvent.click(within(adminForm).getByRole('button', { name: 'キャンセル' }));
+
+    const generalRow = at(screen.getAllByTestId('user-row'), 1);
+    fireEvent.click(within(generalRow).getByRole('button', { name: '修正' }));
+    const generalForm = await screen.findByTestId('user-edit');
+    expect(
+      within(generalForm).getByLabelText<HTMLSelectElement>(ROLE_LABEL, { exact: false }).value,
+    ).toBe('general');
   });
 });
 
@@ -521,5 +577,61 @@ describe('ユーザー: 登録・削除のダイアログの整理', () => {
     expect(screen.getByTestId('confirm-dialog').querySelector('.dialog-head')?.textContent).toBe(
       'ユーザーの削除',
     );
+  });
+});
+
+describe('ユーザー: 更新の版（同時の更新との競合の検出）', () => {
+  const VERSIONED = {
+    ...USERS,
+    items: USERS.items.map((item) => (item.userId === 'viewer-1' ? { ...item, version: 3 } : item)),
+  };
+
+  it('修正: 一覧で読んだ版を、更新に付けて送る。競合（409）の文言を、そのまま示す', async () => {
+    const { calls } = renderApp('/settings/users', {
+      'GET /users': () => jsonResponse(VERSIONED),
+      'PUT /users/viewer-1': () =>
+        errorBody(409, 'CONFLICT', '他の管理者が変更しました。読み込み直してください。'),
+    });
+    const rows = await screen.findAllByTestId('user-row');
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: '修正' }));
+    const form = await screen.findByTestId('user-edit');
+
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }));
+
+    expect(await within(form).findByRole('alert')).toHaveProperty(
+      'textContent',
+      '他の管理者が変更しました。読み込み直してください。',
+    );
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
+      userName: '閲覧者B',
+      role: 'viewer',
+      version: 3,
+    });
+  });
+
+  it('管理者によるパスワードの変更: 一覧で読んだ版を、更新に付けて送る', async () => {
+    const { calls } = renderApp('/settings/users', {
+      'GET /users': () => jsonResponse(VERSIONED),
+      'PUT /users/viewer-1': () => jsonResponse(SAVED),
+    });
+    const rows = await screen.findAllByTestId('user-row');
+    fireEvent.click(within(at(rows, 1)).getByRole('button', { name: 'パスワードの変更' }));
+    const form = screen.getByTestId('password-change-form');
+    fireEvent.change(within(form).getByLabelText('新しいパスワード', { exact: true }), {
+      target: { value: GOOD_PASSWORD },
+    });
+    fireEvent.change(within(form).getByLabelText('新しいパスワード（確認）', { exact: false }), {
+      target: { value: GOOD_PASSWORD },
+    });
+
+    fireEvent.click(within(form).getByRole('button', { name: 'パスワードを変更する' }));
+
+    await screen.findByTestId('users-notice');
+    expect(callsOf(calls, 'PUT', '/users/viewer-1')[0]?.body).toEqual({
+      userName: '閲覧者B',
+      role: 'viewer',
+      password: GOOD_PASSWORD,
+      version: 3,
+    });
   });
 });

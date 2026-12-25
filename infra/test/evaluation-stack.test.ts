@@ -17,7 +17,9 @@ import { STATIC_CONTENT_SECURITY_POLICY } from '../lib/content-security-policy.t
 import { DataStack } from '../lib/data-stack.ts';
 import { FileServerStack } from '../lib/file-server-stack.ts';
 import {
+  API_DEFAULT_RESERVED_CONCURRENCY,
   COGNITO_ACTIONS,
+  DEMO_FEED_RESERVED_CONCURRENCY,
   DYNAMODB_ACTIONS,
   KMS_SSM_API_ACTIONS,
   KMS_SSM_JOB_ACTIONS,
@@ -95,7 +97,7 @@ describe('評価環境のスタック: 画面の配信（S3 + CloudFront）', ()
       },
     });
     template.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
-    // 画面のバケットだけが、中身ごと削除される（ファイルサーバーのモックのバケットは、廃止した。ADR-0025）
+    // 画面のバケットだけが、中身ごと削除される（ファイルサーバー用のバケットは、ない。ADR-0025）
     template.resourceCountIs('Custom::S3AutoDeleteObjects', 1);
     template.hasResourceProperties('AWS::S3::BucketPolicy', {
       PolicyDocument: {
@@ -287,7 +289,7 @@ describe('評価環境のスタック: 画面の配信ヘッダー（CSP・frame
             Preload: false,
             Override: true,
           },
-          XSSProtection: { Protection: true, ModeBlock: true, Override: true },
+          XSSProtection: { Protection: false, Override: true },
         },
       }),
     });
@@ -883,6 +885,27 @@ describe('評価環境のスタック: ジョブを EventBridge から Lambda �
     }
   });
 
+  it('ジョブの Lambda の Errors・Throttles のアラームを、各 1 件作る（通知の行動は付けない）', () => {
+    const { template } = plainStack();
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    for (const metricName of ['Errors', 'Throttles']) {
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        Namespace: 'AWS/Lambda',
+        MetricName: metricName,
+        Statistic: 'Sum',
+        Period: 300,
+        Threshold: 1,
+        EvaluationPeriods: 1,
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        TreatMissingData: 'notBreaching',
+        Dimensions: [
+          { Name: 'FunctionName', Value: { Ref: Match.stringLikeRegexp('^JobFunction') } },
+        ],
+        AlarmActions: Match.absent(),
+      });
+    }
+  });
+
   it('ジョブの Lambda の関数名を出力する（動作の確認で、ログを探すため）', () => {
     const { template } = plainStack();
     template.hasOutput('JobFunctionName', {});
@@ -912,14 +935,16 @@ describe('評価環境のスタック: デモ用の HTTP ファイル配信（AD
     return { logicalId: entry[0], json: entry[1] };
   }
 
-  it('関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数を持たない（S3・DynamoDB・秘密情報を、使わない）', () => {
+  it('関数は、Node.js 24・ARM・小さいメモリで、タイムアウトは短い。環境変数は NODE_OPTIONS（ソースマップ）だけ（S3・DynamoDB・秘密情報を、使わない）', () => {
     const { template } = plainStack();
 
     const { json } = demoFeedHttpFunction(template);
 
     expect(json.Properties.Handler).toBe('index.handler');
     expect(json.Properties.Timeout).toBe(DEMO_FEED_HTTP_TIMEOUT_SECONDS);
-    expect(json.Properties.Environment).toBeUndefined();
+    expect(json.Properties.Environment).toEqual({
+      Variables: { NODE_OPTIONS: '--enable-source-maps' },
+    });
     template.hasResourceProperties('AWS::Lambda::Function', {
       Runtime: 'nodejs24.x',
       Architectures: ['arm64'],
@@ -955,7 +980,7 @@ describe('評価環境のスタック: デモ用の HTTP ファイル配信（AD
     expect(permissions).toHaveLength(1);
   });
 
-  it('ファイルサーバーのモックの S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない', () => {
+  it('ファイルサーバー用の S3 のバケット・S3 に置く Lambda・EventBridge のデモ用のルール・それらの出力は、ない（ADR-0025）。S3 のバケットは、画面の配信用だけ。API・ジョブの Lambda に、S3 の権限・環境変数はない', () => {
     const { template } = plainStack();
     const json = template.toJSON() as {
       Resources: Record<string, { Type: string; Properties?: { Environment?: unknown } }>;
@@ -1119,5 +1144,76 @@ describe('評価環境のスタック: 画面から置くファイルの保管�
 
     expect(JSON.stringify(template.toJSON())).toContain('Fn::ImportValue');
     expect(fileServer.dependencies).toEqual([]);
+  });
+});
+
+describe('評価環境のスタック: ソースマップ', () => {
+  it('API・ジョブ・デモ配信の 3 つの Lambda が、すべて NODE_OPTIONS=--enable-source-maps を持つ', () => {
+    const { template } = plainStack();
+    const resources = template.toJSON().Resources as Record<
+      string,
+      {
+        Type: string;
+        Properties: {
+          Handler?: string;
+          Environment?: { Variables: Record<string, unknown> };
+        };
+      }
+    >;
+    const bundled = Object.entries(resources)
+      .filter(
+        ([logicalId, resource]) =>
+          resource.Type === 'AWS::Lambda::Function' &&
+          ['ApiFunction', 'JobFunction', 'DemoFeedHttpFunction'].some((prefix) =>
+            logicalId.startsWith(prefix),
+          ),
+      )
+      .map(([, resource]) => resource);
+
+    expect(bundled).toHaveLength(3);
+    for (const resource of bundled) {
+      expect(resource.Properties.Environment?.Variables.NODE_OPTIONS).toBe('--enable-source-maps');
+    }
+  });
+});
+
+describe('評価環境のスタック: 公開 API の濫用対策（同時実行数の上限）', () => {
+  function stackWith(props: {
+    apiReservedConcurrency?: number;
+    includeDemoFeed?: boolean;
+  }): Template {
+    const app = newApp();
+    const stack = new EvaluationStack(app, 'Evaluation', {
+      frontendAssetPath: frontendAssets(),
+      data: new DataStack(app, 'Data'),
+      ...props,
+    });
+    return Template.fromStack(stack);
+  }
+
+  function reservedOf(template: Template, prefix: string): unknown[] {
+    const resources = template.findResources('AWS::Lambda::Function') as Record<
+      string,
+      { Properties: { ReservedConcurrentExecutions?: number } }
+    >;
+    return Object.entries(resources)
+      .filter(([logicalId]) => logicalId.startsWith(prefix))
+      .map(([, resource]) => resource.Properties.ReservedConcurrentExecutions);
+  }
+
+  it('API の Lambda に、同時実行数の上限を付ける（既定は 20。指定で変えられる）', () => {
+    expect(API_DEFAULT_RESERVED_CONCURRENCY).toBe(20);
+    expect(reservedOf(stackWith({}), 'ApiFunction')).toEqual([20]);
+    expect(reservedOf(stackWith({ apiReservedConcurrency: 7 }), 'ApiFunction')).toEqual([7]);
+  });
+
+  it('デモ配信の Lambda（開発サイトのみ）に、同時実行数の上限（5）を付ける。デモなし（本番サイト）には、その Lambda がない', () => {
+    expect(DEMO_FEED_RESERVED_CONCURRENCY).toBe(5);
+    expect(reservedOf(stackWith({}), 'DemoFeedHttpFunction')).toEqual([5]);
+    expect(reservedOf(stackWith({ includeDemoFeed: false }), 'DemoFeedHttpFunction')).toEqual([]);
+  });
+
+  it('ジョブの Lambda（関数の URL がなく、EventBridge の起動だけ）には、上限を付けない', () => {
+    expect(reservedOf(stackWith({}), 'JobFunction')).toEqual([undefined]);
   });
 });

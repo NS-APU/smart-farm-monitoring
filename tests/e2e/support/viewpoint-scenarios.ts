@@ -56,6 +56,15 @@ export interface SeedBody {
   readonly evaluate?: boolean;
 }
 
+/** 本文の観測値・系列のうち、最も早い計測日時（なければ undefined）。 */
+function earliestOf(body: SeedBody): number | undefined {
+  const times = [
+    ...(body.observations ?? []).map((item) => Date.parse(item.observedAt)),
+    ...(body.series ?? []).map((item) => Date.parse(item.from)),
+  ];
+  return times.length === 0 ? undefined : Math.min(...times);
+}
+
 /** 本文を合わせる。 */
 export function merge(...bodies: readonly SeedBody[]): SeedBody {
   return {
@@ -93,22 +102,31 @@ export interface PrepareOptions {
   readonly equipment?: boolean;
   /** 固定する現在時刻（既定は NOW）。 */
   readonly now?: Date;
+  /**
+   * デモの設備の登録日時（既定は、固定する現在時刻＝登録直後）。データ活用度合いは、登録日時から数える。
+   * 登録直後（基準の長さが経つまで）は、観測値がなければ不明。経ったあとは、観測値がなければ 0% の異常。
+   * `seed` は、投入するデータの最も早い計測日時まで、登録日時を早める。
+   */
+  readonly equipmentRegisteredAt?: Date;
 }
 
-/** データを初期化し、時計を固定する（テストごとに最初に呼ぶ）。 */
 /** `prepare`（データの初期化）を呼んだ回数。初期化で、取り込み元の接続が、未設定に戻る（HTTP のファイルサーバーの準備の要否の判断。http-files.ts）。 */
 let prepareCount = 0;
 export const preparedEpoch = (): number => prepareCount;
 
+/** データを初期化し、時計を固定する（テストごとに最初に呼ぶ）。 */
 export async function prepare(
   request: APIRequestContext,
   options: PrepareOptions = {},
 ): Promise<void> {
   prepareCount += 1;
+  const now = options.now ?? NOW;
+  // 設備の登録は、既定では固定する現在時刻（登録直後。データがなければ、データ活用度合いは不明）
   await call(request, 'POST', '/dev/reset', {
     seed: options.equipment === false ? 'NONE' : 'EQUIPMENT',
+    equipmentCreatedAt: (options.equipmentRegisteredAt ?? now).toISOString(),
   });
-  await setClock(request, options.now ?? NOW);
+  await setClock(request, now);
 }
 
 export async function setClock(request: APIRequestContext, at: Date): Promise<void> {
@@ -116,8 +134,19 @@ export async function setClock(request: APIRequestContext, at: Date): Promise<vo
 }
 
 /** 観測値を投入し、評価を更新する（取り込み・手動入力の保存後と同じ）。 */
-export async function seed(request: APIRequestContext, body: SeedBody): Promise<void> {
-  await call(request, 'POST', '/dev/observations', { evaluate: true, ...body });
+export async function seed(
+  request: APIRequestContext,
+  body: SeedBody,
+  options: { readonly alignEquipmentRegistration?: boolean } = {},
+): Promise<void> {
+  // 設備の登録日時は、既定では、投入するデータの最も早い計測日時まで早める（データ活用度合いは、登録日時から数えるため、登録前のデータは数えられない）。
+  // `alignEquipmentRegistration: false` は、早めない（評価の前提のデータを足すだけで、データ活用度合いを変えない）
+  await call(request, 'POST', '/dev/observations', {
+    evaluate: true,
+    alignEquipmentRegistration:
+      (options.alignEquipmentRegistration ?? true) && earliestOf(body) !== undefined,
+    ...body,
+  });
 }
 
 /** 評価の定期実行（JB-02）を起動する。 */
@@ -147,8 +176,9 @@ function hourly(
   };
 }
 
-/** 15分ごとの系列（データ活用度合いの「取得できた間隔」を満たす）。 */
-function quarterHourly(
+/** 一定の間隔ごとの系列（データ活用度合いの「取得できた間隔」を数えるときの、設備ごとの間隔に合わせる）。 */
+function every(
+  intervalMinutes: number,
   equipmentId: string,
   itemKey: string,
   value: number | string,
@@ -159,7 +189,7 @@ function quarterHourly(
     itemKey,
     from: hoursAgo(options.from ?? 23),
     to: hoursAgo(options.to ?? 1),
-    intervalMinutes: 15,
+    intervalMinutes,
     value,
   };
 }
@@ -285,7 +315,7 @@ export function maintainabilityData(level: Level, statusCode = 'STANDBY'): SeedB
   };
 }
 
-/** 安全性。緊急停止頻度 = 緊急停止回数 ÷ 稼働時間（0.01回/時間以上 注意、0.05以上 異常）。稼働時間は 23時間。 */
+/** 安全性。緊急停止頻度 = 緊急停止回数 ÷ 稼働時間（1回/100稼働時間以上 注意、5以上 異常）。稼働時間は 23時間。 */
 export function safetyData(level: Level): SeedBody {
   const emergencyStops = { NORMAL: 0, CAUTION: 1, ERROR: 2 }[level];
   return {
@@ -299,7 +329,7 @@ export function safetyData(level: Level): SeedBody {
 
 /** 耐久性。MTBF（時間）= 稼働時間 ÷ 故障回数（100時間未満 異常、500時間未満 注意）。稼働時間は、1時間あたりの値で決める。 */
 export function durabilityData(level: Level, statusCode = 'STANDBY'): SeedBody {
-  // 23サンプル × 値 = 稼働時間。正常: 600h（26.09 × 23）、注意: 300h、異常: 23h（1 × 23）
+  // 23サンプル × 値 = 稼働時間。正常: 約 600h（26.1 × 23 = 600.3）、注意: 約 300h（13 × 23 = 299）、異常: 23h（1 × 23）
   const hoursPerSample = { NORMAL: 26.1, CAUTION: 13, ERROR: 1 }[level];
   return {
     series: [hourly(ROBOT, 'operatingHours', hoursPerSample)],
@@ -323,25 +353,29 @@ export function costEfficiencyData(): SeedBody {
       manual(ROBOT, 'damagedFruitCount', 2),
       manual(ROBOT, 'wrongHarvestCount', 1),
       manual(ROBOT, 'failureCount', 1),
-      manual(ROBOT, 'recoveryMinutes', 60),
+      manual(ROBOT, 'recoveryMinutes', 180),
       manual(ROBOT, 'robotCostYenPerHour', 300),
       manual(ROBOT, 'laborCostYenPerHour', 1200),
-      manual(ROBOT, 'maintenanceCostYen', 500),
-      manual(ROBOT, 'electricityCostYen', 400),
+      manual(ROBOT, 'maintenanceCostYen', 150),
+      manual(ROBOT, 'electricityCostYen', 100),
     ],
   };
 }
 
-/** データ活用度合い。ロボット・センサー・手動入力の取得の割合。 */
+/**
+ * データ活用度合い。ロボット・センサー・手動入力の取得の割合。
+ * 間隔は、設備ごとの「古い」の基準（取得間隔の既定: ロボット 1 分 → 3 分、センサー 5 分 → 15 分）。手動入力は 1 日。
+ * 期間は 23 時間（`seed` が、設備の登録日時を、最初の計測日時〔23 時間前〕まで早める）: ロボット 460 個・センサー 92 個・手動入力 1 個（全データ数 約 553）。
+ * 取得できた間隔: 正常 約 96%（ロボット 3 分ごと・センサー 15 分ごと）、注意 約 76%（ロボット 4 分ごと）、異常 約 48%（ロボット 5 分ごと・センサーなし）。
+ */
 export function dataUtilizationData(level: Level): SeedBody {
-  // 15分ごとの間隔に対する、取得できた間隔の割合。ロボットは全期間、センサーは期間の一部（正常: 全期間、注意: 約半分、異常: なし）
-  const sensor = {
-    NORMAL: [quarterHourly(SENSOR, 'temperatureCelsius', 20)],
-    CAUTION: [quarterHourly(SENSOR, 'temperatureCelsius', 20, { from: 13 })],
-    ERROR: [],
+  const series = {
+    NORMAL: [every(3, ROBOT, 'harvestCount', 10), every(15, SENSOR, 'temperatureCelsius', 20)],
+    CAUTION: [every(4, ROBOT, 'harvestCount', 10), every(15, SENSOR, 'temperatureCelsius', 20)],
+    ERROR: [every(5, ROBOT, 'harvestCount', 10)],
   }[level];
   return {
-    series: [quarterHourly(ROBOT, 'harvestCount', 10), ...sensor],
+    series,
     observations: [manual(ROBOT, 'failureCount', 1)],
   };
 }

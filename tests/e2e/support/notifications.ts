@@ -5,7 +5,7 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { advanceMinutes, api, apiOk } from './app.ts';
 import { setFileServerMode } from './http-files.ts';
-import { environmentData, seed } from './viewpoint-scenarios.ts';
+import { environmentData, merge, seed } from './viewpoint-scenarios.ts';
 
 export interface ApiNotification {
   readonly notificationId: string;
@@ -17,6 +17,8 @@ export interface ApiNotification {
   readonly failedEquipmentIds?: readonly string[];
   readonly failedEquipmentCount?: number;
   readonly status?: string;
+  /** 状態変化の通知の、どちらの評価で出たか（現在・期間の評価。ADR-0033）。以前の通知は、持たない。 */
+  readonly horizon?: 'SHORT' | 'LONG';
   readonly message: string;
   readonly createdAt: string;
   readonly readState: 'UNREAD' | 'READ';
@@ -29,9 +31,34 @@ export interface ApiNotification {
   } | null;
 }
 
-/** 温度 40℃（異常）の環境の値を入れて、評価する。環境適応性（ハウス・センサー）と、データ活用度合い（ハウス）の通知が作られる。 */
+/**
+ * 温度 40℃（異常）の環境の値を入れて、評価する。環境適応性（環境センサーの「現在」）の通知が、設備単位で 1 件作られる（ハウスの通知ではない）。
+ * 「期間の評価」（7 日の平均）は、過去の 20℃ の観測（「現在」の窓の外）で正常に保つ（通知は、評価の種類ごと。ADR-0033）。
+ */
 export async function seedAbnormalEnvironment(request: APIRequestContext): Promise<void> {
+  await seedNormalEnvironmentPast(request);
   await seed(request, environmentData({ temperature: 40 }));
+}
+
+/**
+ * 「期間の評価」（7 日の平均）を正常に保つ、過去の環境の値（温度・湿度・照度・CO2 の正常な値が 30 回分。48〜77 時間前で、
+ * 「現在」の窓の外）を入れて、評価する。直近の値で「現在」だけを変えて、「現在」の通知を確かめるために使う
+ * （通知は、評価の種類ごと。ADR-0033）。設備の登録日時は、早めない（データ活用度合いを変えない）。
+ * 直近の 1 件が、異常の下限（例: CO2 3,000ppm）でも、7 日の平均は正常の範囲に収まる。
+ * `equipmentId` を指定すると、その環境センサーの値にする（省略は、基本構成の環境センサー）。
+ */
+export async function seedNormalEnvironmentPast(
+  request: APIRequestContext,
+  equipmentId?: string,
+): Promise<void> {
+  const body = merge(...Array.from({ length: 30 }, (_, index) => environmentData({}, 48 + index)));
+  await seed(
+    request,
+    equipmentId === undefined
+      ? body
+      : { observations: (body.observations ?? []).map((item) => ({ ...item, equipmentId })) },
+    { alignEquipmentRegistration: false },
+  );
 }
 
 /** ファイルサーバーを停止して、指定の取り込み元を取り込み、取り込み失敗の通知を作る（その後、ファイルサーバーを復旧する）。 */

@@ -27,6 +27,7 @@ import {
   USER_B,
   accessToken,
   addUser,
+  advanceMinutes,
   alignBrowserClock,
   api,
   apiOk,
@@ -43,8 +44,8 @@ import {
   listNotifications,
   markReadViaApi,
   seedAbnormalEnvironment,
+  seedNormalEnvironmentPast,
 } from './support/notifications.ts';
-import { advanceMinutes } from './support/app.ts';
 import {
   environmentData,
   harvestAccuracyData,
@@ -255,7 +256,7 @@ test.describe('絞り込み: 種別 × 既読状態（9通り）', () => {
 });
 
 test.describe('基本フロー 4: 通知を個別に、または一括で既読にする', () => {
-  test('通知を個別に既読にすると、その通知だけが既読になり、ヘッダーの未読件数に反映され、再読み込みしても保持される', async ({
+  test('通知を個別に既読にすると、その通知が既読になり、ヘッダーの未読件数が 1 件減り、再読み込みしても保持される', async ({
     page,
     request,
   }) => {
@@ -382,7 +383,8 @@ test.describe('通知から対象を確認する（UC-05への連携）', () => 
     await openNotifications(page);
     const sensorRow = rows(page)
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー1' });
+      .filter({ hasText: '環境センサー1' })
+      .filter({ hasText: '［現在' });
 
     await sensorRow.getByRole('link', { name: '詳細を確認' }).click();
 
@@ -465,9 +467,11 @@ test.describe('通知から観点のドロワーへ移る（SC-05-6）', () => {
       })),
     });
     await openNotifications(page);
+    // センサー 2 は、「現在」と「期間の評価」の両方が異常。「現在」の通知から開く（ADR-0033）
     const sensorRow = rows(page)
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '環境センサー2' });
+      .filter({ hasText: '環境センサー2' })
+      .filter({ hasText: '［現在' });
     await expect(sensorRow).toHaveCount(1);
 
     await sensorRow.getByRole('link', { name: '詳細を確認' }).click();
@@ -806,8 +810,12 @@ test.describe('通知の経過・回復日時（API。D-42）', () => {
     await advanceMinutes(request, 20);
     await seed(request, environmentData({ temperature: 40 }));
 
+    // 「現在」の通知の経過（「期間の評価」も同じ値で動き、同じ経過の通知が別に出る。ADR-0033）
     const sensor = (await listNotifications(request)).filter(
-      (item) => item.equipmentId === SENSOR_ID && item.viewpointId === 'environmentalAdaptability',
+      (item) =>
+        item.equipmentId === SENSOR_ID &&
+        item.viewpointId === 'environmentalAdaptability' &&
+        item.horizon === 'SHORT',
     );
     const [latest, oldest] = sensor;
 
@@ -916,9 +924,11 @@ test.describe('通知の経過・回復日時・メモ（画面。SC-05-1。D-42
 
     await openNotifications(page);
 
+    // 「現在」の通知の行（「期間の評価」も同じ値で動き、同じ経過の通知が別の行に出る。ADR-0033）
     const sensorRows = rows(page)
       .filter({ hasText: '環境適応性' })
-      .filter({ hasText: '（環境センサー1）' });
+      .filter({ hasText: '（環境センサー1）' })
+      .filter({ hasText: '［現在' });
     await expect(sensorRows).toHaveCount(2);
     const latest = sensorRows.first();
     const oldest = sensorRows.last();
@@ -1069,6 +1079,7 @@ test.describe('通知の閲覧範囲（ハウスごと。ADR-0013・ADR-0019 の
       facilityId: 'HOUSE-02',
     });
     await seedAbnormalEnvironment(request);
+    await seedNormalEnvironmentPast(request, 'SENSOR-02');
     await seed(request, {
       observations: [
         {

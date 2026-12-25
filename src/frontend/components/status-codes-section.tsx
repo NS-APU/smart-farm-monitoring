@@ -22,6 +22,8 @@ import {
 import { useAuth } from '../auth/auth-context.tsx';
 import { usePermission } from '../hooks/use-permission.ts';
 import { usePolling } from '../hooks/use-polling.ts';
+import { useFormErrors } from '../hooks/use-form-errors.ts';
+import { useCrudNotice } from '../hooks/use-crud-notice.ts';
 import { useSubmit } from '../hooks/use-submit.ts';
 import { MESSAGES } from '../i18n/messages.ts';
 import { withEvaluationNote } from '../lib/evaluation-note.ts';
@@ -50,8 +52,7 @@ function StatusCodeForm(props: StatusCodeFormProps): ReactNode {
   const [name, setName] = useState(definition?.name ?? '');
   const [description, setDescription] = useState(definition?.description ?? '');
   const [category, setCategory] = useState<string>(definition?.category ?? 'NORMAL');
-  const [clientErrors, setClientErrors] = useState<Readonly<Record<string, string>>>({});
-  const errors = { ...clientErrors, ...submit.fieldErrors };
+  const { errors, setClientErrors } = useFormErrors(submit);
 
   async function handleSubmit(event: SyntheticEvent): Promise<void> {
     event.preventDefault();
@@ -179,22 +180,20 @@ export function StatusCodesSection(): ReactNode {
   const submit = useSubmit();
   const fetchList = useCallback(() => getStatusCodes(api), [api]);
   const { data, error, reload } = usePolling(fetchList);
-  const [editing, setEditing] = useState<StatusCodeDefinition | undefined>(undefined);
+  const crud = useCrudNotice<StatusCodeDefinition>();
+  const { editing, deleting, notice } = crud;
   // 登録のダイアログ
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<StatusCodeDefinition | undefined>(undefined);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
 
   function done(message: string): void {
-    setEditing(undefined);
     setAdding(false);
-    setNotice(message);
+    crud.finish(message);
     reload();
   }
 
   async function confirmDelete(target: StatusCodeDefinition): Promise<void> {
     const result = await submit.run(() => deleteStatusCode(api, target.code));
-    setDeleting(undefined);
+    crud.closeDeleting();
     if (result.ok) {
       done(withEvaluationNote(TEXT.deleted, result.value.evaluation));
     }
@@ -242,8 +241,7 @@ export function StatusCodesSection(): ReactNode {
                         type="button"
                         className="button-secondary"
                         onClick={() => {
-                          setNotice(undefined);
-                          setEditing(item);
+                          crud.edit(item);
                         }}
                       >
                         {MESSAGES.form.edit}
@@ -252,8 +250,7 @@ export function StatusCodesSection(): ReactNode {
                         type="button"
                         className="button-danger-outline"
                         onClick={() => {
-                          setNotice(undefined);
-                          setDeleting(item);
+                          crud.remove(item);
                         }}
                       >
                         {MESSAGES.form.delete}
@@ -287,7 +284,7 @@ export function StatusCodesSection(): ReactNode {
           <button
             type="button"
             onClick={() => {
-              setNotice(undefined);
+              crud.clearNotice();
               setAdding(true);
             }}
           >
@@ -301,7 +298,7 @@ export function StatusCodesSection(): ReactNode {
           title={TEXT.editTitle}
           testId="status-code-edit-dialog"
           onClose={() => {
-            setEditing(undefined);
+            crud.closeEditing();
           }}
         >
           <StatusCodeForm
@@ -309,7 +306,7 @@ export function StatusCodesSection(): ReactNode {
             definition={editing}
             onDone={done}
             onCancel={() => {
-              setEditing(undefined);
+              crud.closeEditing();
             }}
           />
         </Modal>
@@ -345,7 +342,7 @@ export function StatusCodesSection(): ReactNode {
             void confirmDelete(deleting);
           }}
           onCancel={() => {
-            setDeleting(undefined);
+            crud.closeDeleting();
           }}
         />
       )}

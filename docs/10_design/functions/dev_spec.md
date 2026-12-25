@@ -16,17 +16,17 @@
 
 | ポート | 役割 | ローカル・テスト | 本番 |
 |--------|------|----------------------------|------------------|
-| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。ADR-0026） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは、ない（ADR-0025） |
+| `FileSourcePort` | ファイルの一覧（設備ごとの失敗を `onFailure` で渡し、ほかの設備を続けられる）・読み取り・接続テスト（設備単位 `testEquipment`。読み取り専用。ADR-0026）。各呼び出しは、任意の `{ signal }`（`AbortSignal`）で中止できる（中止は `OperationTimeoutError`）。取得サイズの上限（`maxFileBytes`）は、ポートの引数ではなく、アダプタの構築時の設定で、超えたファイルは `TOO_LARGE`（取り込み側も、一覧のサイズで先に弾く） | `infrastructure/http/`（`address-guard.ts`: 内部のアドレスの判定、`http-probe.ts`: HTTP の接続テスト。ADR-0022） | SFTP・S3 等（Q-002）。HTTP のアダプタに契約テスト（`tests/support/file-source-contract.ts`）を適用。ディレクトリ・S3 のモックは、ない（ADR-0025） |
 | `FormatProfile` / `FormatProfileRegistry` | ファイルの解釈（レイアウトと項目の対応づけ。版と状態） | `format-profiles/declarative-profile.ts`: 宣言的な設定（JSON）で、ロボット JSON・環境センサー CSV を読む | 確定仕様の FormatProfile を追加・差し替え（FR-1.12） |
 | `Repository`（15種） | 永続化。`Repositories` にまとめる | `local/local-repositories.ts`（組み立て）と `local/repositories/`（集約ごとの実装）: メモリ + JSON ファイル（3.4） | `dynamodb/dynamodb-repositories.ts`（組み立て）と、集約ごとの実装: DynamoDB（物理設計は [data-model.md](../data/data-model.md) 2章・[ADR-0007](../adr/0007-dynamodb-table-design.md)。対応は 4.3） |
-| `NotifierPort` | Web Push の配信（画面内の通知は、通知の保存そのもの） | `web-push/web-push-notifier.ts`: プッシュサービスへ実際に送る（`WEB_PUSH_DELIVERY=vapid`。送信は `library-sender.ts`〔`web-push` 3.6.7〕）。`local/dummy-web-push.ts`: 配信を記録（テスト通知は、別に記録する）。成功・失敗・購読無効を再現（既定。ローカル・テスト） | Web Push の配信サービス。メール等の追加 |
-| `FederationPort` | 農業情報基盤への送信 | `mock-federation.ts`: 受け取りを記録。成功・停止・遅延・拒否を再現 | `http/ngsi-ld-federation.ts`（NGSI-LD の upsert。`FEDERATION_MODE=ngsi-ld`。ADR-0024）。接続先が未設定のあいだは、保留 |
+| `NotifierPort` | Web Push の配信（画面内の通知は、通知の保存そのもの）。`signal` は受けない（`web-push` ライブラリが `AbortSignal` に対応しないため）。通信の中止は、ライブラリの時間切れ（8 秒。`WEB_PUSH_REQUEST_TIMEOUT_MS`）が行い、外側の時間（`withTimeout`。既定 30 秒）より短くする | `web-push/web-push-notifier.ts`: プッシュサービスへ実際に送る（`WEB_PUSH_DELIVERY=vapid`。送信は `library-sender.ts`〔`web-push` 3.6.7〕）。`local/dummy-web-push.ts`: 配信を記録（テスト通知は、別に記録する）。成功・失敗・購読無効を再現（既定。ローカル・テスト） | Web Push の配信サービス。メール等の追加 |
+| `FederationPort` | 農業情報基盤への送信（任意の `{ signal }` で中止できる） | `mock-federation.ts`: 受け取りを記録。成功・停止・遅延・拒否を再現 | `http/ngsi-ld-federation.ts`（NGSI-LD の upsert。`FEDERATION_MODE=ngsi-ld`。ADR-0024）。接続先が未設定のあいだは、保留 |
 | `AuthPort` | 認証（誰か）。ロールから権限への変換は、アプリケーション層の `AccessPolicy` | `local-auth.ts`: アプリ内のユーザーID・パスワード、セッション、試行回数の制限（3.6）。`cognito/cognito-identity.ts`: Amazon Cognito（ADR-0008。`AUTH_PROVIDER=cognito`） | Amazon Cognito |
 | `ClockPort` | 現在時刻と待機（`sleep`） | `clocks.ts`: システム時計、操作できる時計（固定・進行） | （同じ） |
-| `SecretPort` | 秘密情報の読み取り・書き込み・状態（非同期） | `ssm/ssm-secret.ts`: パラメータストア（SecureString。5 分のキャッシュ。`get` の `refresh` で取り直す）。`local/env-secret.ts`: メモリ・環境変数 `SECRET_<参照名>`（ローカル・テスト） | Secrets Manager（自動のローテーションが要るとき） |
+| `SecretPort` | 秘密情報の読み取り（任意の `signal` で中止できる）・書き込み・状態（非同期） | `ssm/ssm-secret.ts`: パラメータストア（SecureString。5 分のキャッシュ。`get` の `refresh` で取り直す）。`local/env-secret.ts`: メモリ・環境変数 `SECRET_<参照名>`（ローカル・テスト） | Secrets Manager（自動のローテーションが要るとき） |
 | `PasswordHasherPort` | パスワードのハッシュ化（ローカルの資格情報が使う） | `password-hasher.ts`: scrypt（ソルトつき） | Cognito では、使わない（ユーザーのパスワードを持たない） |
 | `CredentialPort` | 資格情報（パスワード）の管理（作成・再設定・削除）。ユーザー管理（UC-14）・最初のユーザーが使う | `local-credentials.ts`: ハッシュを、ユーザーの記録に持つ | `cognito/cognito-identity.ts`: Cognito（`AdminCreateUser`・`AdminSetUserPassword`・`AdminDeleteUser`） |
-| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（ローカルの認証は、`local-auth.ts` が自前で持つ） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。TTL で自動削除） |
+| `LoginThrottlePort` | ログインの試行回数の制限（接続元ごと。複数の実行環境で共有する実装が使う） | `in-memory-login-throttle.ts`: メモリ（接続元の数に上限あり。ローカルの認証 `local-auth.ts` も、これを使う） | `dynamodb/login-throttle.ts`: DynamoDB（`LOGINFAIL`。接続元は、オリジンの秘密から導いた鍵の HMAC-SHA256 でキーにする。失敗は、UpdateItem で原子的に数える。TTL で自動削除） |
 | `IdGeneratorPort` | 識別子の生成 | `ids.ts`: UUID、連番（テスト用） | （同じ） |
 | `Logger` | 構造化ログ（JSON） | `logging/json-logger.ts`: 標準出力、秘密情報らしい名前の項目をマスク | Powertools の Logger 等への差し替え可 |
 
@@ -66,7 +66,7 @@ flowchart LR
 - `infrastructure/local/local-store.ts`: コレクション（キー → 値の Map）を持ち、変更を一定時間（既定 300 ms）まとめて、JSON ファイルへ書く（一時ファイルに書いてから置き換える）。読み込み時に、**各値をスキーマで検証**する（壊れたデータを内部に渡さない）。`PERSISTENCE=memory` ではファイルを使わない
 - `infrastructure/local/local-repositories.ts`: 15種の Repository を組み立てる。集約ごとの実装は `infrastructure/local/repositories/`（観測値・通知・取り込みと連携・設備などのマスタ・評価・手動入力と変更履歴・ユーザーと購読）にあり、コレクションの上に実装する。観測値は、設備ごとの索引と、計測日時の順の索引（一意キーと計測日時。保存した新しい一意キーは、次の参照でまとめて加える。読み込みの直後に作る）を持ち、一覧の既定の並べ替え（計測日時）は、全件を並べ替えず、索引をたどって先頭のページだけを取り出す。一覧は、サーバー側で絞り込み・並べ替え・ページ分割する（カーソルは、位置を符号化した不透明な文字列。不正なカーソルは入力不正）
 - DynamoDB の実装（`infrastructure/dynamodb/`）は、**同じ `Repositories` の別実装**。AWS SDK（`@aws-sdk/client-dynamodb`・`@aws-sdk/lib-dynamodb`）は、このアダプタだけが使う。**契約テスト**（`tests/integration/repository-contract.test.ts`）を、メモリ・ファイル・DynamoDB（DynamoDB Local）の 3 つに適用している（手順は [commands.md](../../00_project/commands.md)）。DynamoDB 固有の振る舞いは、`tests/integration/dynamodb-adapter.test.ts`
-- 既知の差: 観測値の保存と連携キューへの追加は、本番ではトランザクション書き込みで同時に行う（ADR-0004）。ローカルは別々の呼び出し。DynamoDB のアダプタも、Repository ごとの呼び出しのため、別々（同時に書く対応は、取り込みの組み立てを AWS に合わせるときに行う）
+- 既知の差: 観測値の保存と連携キューへの追加は、本番ではトランザクション書き込みで同時に行う（ADR-0004）。取り込みでは、ローカルも DynamoDB のアダプタも、Repository ごとの呼び出しのため、別々（同時に書く対応は、取り込みの組み立てを AWS に合わせるときに行う）。**手動入力の保存・修正・削除は、入力・観測値・連携キューの項目を、`ManualEntryRepository.commitWrite` の 1 回の不可分な書き込みで行う**（DynamoDB は `TransactWriteItems`。ローカルは、確認の後の書き込みを、`await` を挟まない同期の処理で、1 つずつ行い、途中で失敗する経路がないため、巻き戻しは持たない）。DynamoDB の観測値の一覧（レジストリ）・最終の受信日時の更新は、条件つき・追加のため、トランザクションの外で先に行う。上限（100 件）の超過と、一意キーの重なり（書く前の確認）では、更新せずに拒否する。トランザクション自体の失敗（競合の再試行の枯渇など）の後は、更新だけが残りうるが、冪等で、単調に増えるだけで、許容する。書き込みごとに ClientRequestToken を付け、応答だけが失われた SDK の再試行でも、二重に書かない。観測値の一意キー（設備・項目・計測日時・手動入力）の重なりは、書き込みの条件（まだない・論理削除済み・同じ入力のもの）で防ぎ、同時の保存は、片方だけが成功する（もう片方は CONFLICT 409）。変更履歴・評価は、後段で、失敗しても保存の結果に影響しない（変更履歴の記録の失敗は、`AuditService.record` が `error` ログに残して握りつぶす。全サービス共通。ADR-0035）
 
 ### 3.5 モックの外部サービス
 
@@ -76,7 +76,7 @@ flowchart LR
 | 農業情報基盤 | 受け取った項目を記録する（`received()`） | `UP`／`DOWN`（停止。連携は保留）／`SLOW`／`REJECT`（受け付けない。連携は失敗） |
 | Web Push | 配信を記録する（`delivered()`）。実際のブラウザへの配信は行わない | `UP`／`DOWN`（配信失敗。再送の検証）／`REJECT`（購読が無効。購読を無効にする検証） |
 
-停止・遅延は、開発用 API（3.8）から切り替える。E2E では、実際の Web Push の配信は検証せず、購読の登録・解除と、配信の記録を検証する。ブラウザの Web Push の機能（Push API・通知の許可）は、テストの初期化スクリプトで差し替え、サービスワーカー（`/sw.js`）の登録、サーバーへの購読の登録、ダミーの配信の記録は、実際のものを使う（`tests/e2e/support/push.ts`）。サービスワーカー本体（`public/sw.js`）は、登録された実物のサービスワーカーに push・notificationclick のイベントを渡し、`showNotification`・`openWindow` の引数と、通知を閉じる動作を確認する（ヘッドレスの Chromium は、サービスワーカーからの通知の表示を許可しないため、これらは記録する関数に差し替える）。Push サービスからの実際の配信、OS・ブラウザの通知の見た目、実機のブラウザの許可の操作は、E2E では確認できない（実際の配信は、`web-push/web-push-notifier.ts`。E2E は、ダミーの配信の記録を使う。push の本文の形式 `{ title, message, notificationId }` は、`src/shared/schemas/notification.ts` の `PushPayloadSchema`）。
+停止・遅延は、開発用 API（3.8）から切り替える。E2E では、実際の Web Push の配信は検証せず、購読の登録・解除と、配信の記録を検証する。ブラウザの Web Push の機能（Push API・通知の許可）は、テストの初期化スクリプトで差し替え、サービスワーカー（`/sw.js`）の登録、サーバーへの購読の登録、ダミーの配信の記録は、実際のものを使う（`tests/e2e/support/push.ts`）。サービスワーカー本体（`public/sw.js`）は、登録された実物のサービスワーカーに push・notificationclick のイベントを渡し、`showNotification`・`openWindow` の引数と、通知を閉じる動作（開いているウィンドウがない場合）を確認する（ヘッドレスの Chromium は、サービスワーカーからの通知の表示を許可しないため、これらは記録する関数に差し替える）。Push サービスからの実際の配信、OS・ブラウザの通知の見た目、実機のブラウザの許可の操作は、E2E では確認できない（実際の配信は、`web-push/web-push-notifier.ts`。E2E は、ダミーの配信の記録を使う。push の本文の形式 `{ title, message, notificationId }` は、`src/shared/schemas/notification.ts` の `PushPayloadSchema`）。
 
 ### 3.6 認証のローカル実装（`AuthPort`）
 
@@ -95,13 +95,14 @@ flowchart LR
 ### 3.8 スケジューラ・ジョブ・開発用 API
 
 - ジョブは `JobRunner`（`application/jobs/job-runner.ts`）が、識別子（JB-01〜JB-05）から実行する。EventBridge（ジョブの Lambda。ロックで重複を防ぐ。ADR-0011）・ローカルのスケジューラ・テスト・開発用 API が、同じ入口を使う
-- スケジューラ（`application/jobs/scheduler.ts`）は、時計に基づいて、前回の実行から間隔が過ぎたジョブを実行する。`tick()` を**手動・テストから呼び出せる**。サーバー内の定期実行は `SCHEDULER_ENABLED=true`（実時間の間隔で `tick()` を繰り返す）。既定の間隔: JB-01（取り込み。設備ごとの取得間隔は、ジョブの中で判定）1分、JB-02（評価。データ途絶の確認）5分、JB-03（連携）5分、JB-04（通知の配信）1分。1つのジョブの失敗は、他のジョブに影響しない
+- ジョブの Lambda は、実行の文脈の残り時間から、安全の余裕（10 秒）を引いた**期限**（`application/jobs/deadline.ts`）を作り、JB-01 に渡す。取り込みは、取り込み元の切り替え前・ファイルの処理前に期限を確認し、達したら打ち切る。処理しなかった取り込み元・ファイルは、取り込みログに「時間の予算の都合で、次回へ持ち越しました」（結果 PARTIAL）として残し、次回、先に処理される。ローカル・手動の取り込み実行・テストは、期限なし。ADR-0011
+- スケジューラ（`application/jobs/scheduler.ts`）は、時計に基づいて、前回の実行から間隔が過ぎたジョブを実行する。`tick()` を**手動・テストから呼び出せる**。サーバー内の定期実行は `SCHEDULER_ENABLED=true`（実時間の間隔で `tick()` を繰り返す）。既定の間隔: JB-01（取り込み。設備ごとの取得間隔は、ジョブの中で判定。取り込み元は、最後の開始が古い順に処理する）1分、JB-02（評価。データ途絶の確認）5分、JB-03（連携）5分、JB-04（通知の配信）1分。1つのジョブの失敗は、他のジョブに影響しない
 - **開発用 API**（`/api/v1/dev/*`。`DEV_API_ENABLED=true` のときだけ登録する（既定は無効。`production`・Lambda では常に無効）。ログインが必要で、権限は設けない）:
 
 | API | 内容 |
 |-----|------|
-| `POST /dev/reset` | データを消し、初期データ（と、`{ "seed": "DEMO" }` ならデモの設備・合成データ、`{ "seed": "EQUIPMENT" }` ならデモの設備のみ）を入れ直す。モックの状態と時計も戻す。初期ユーザーは作り直す（時計が実時間に戻るため、ログインし直す） |
-| `POST /dev/observations`（`{ observations[], series[], evaluate? }`） | 観測値を直接投入する（E2E の前提のデータ用）。`series` は、期間・間隔・値から展開する（上限あり）。`evaluate`（既定 true）なら、保存後に評価を更新する |
+| `POST /dev/reset` | データを消し、初期データ（と、`{ "seed": "DEMO" }` ならデモの設備・合成データ、`{ "seed": "EQUIPMENT" }` ならデモの設備のみ。`equipmentCreatedAt`（ISO 日時、省略可）で、`EQUIPMENT` の設備の登録日時を指定する。省略は、時計の現在時刻。`DEMO` の設備の登録日時は、合成データの期間の開始）を入れ直す。モックの状態と時計も戻す。初期ユーザーは作り直す（時計が実時間に戻るため、ログインし直す） |
+| `POST /dev/observations`（`{ observations[], series[], evaluate?, alignEquipmentRegistration? }`） | 観測値を直接投入する（E2E の前提のデータ用）。`series` は、期間・間隔・値から展開する（上限あり）。`evaluate`（既定 true）なら、保存後に評価を更新する。`alignEquipmentRegistration`（既定 false）が true なら、設備の登録日時を、投入する観測値の最も早い計測日時まで早める（データ活用度合いは、登録日時から数える） |
 | `GET /dev/clock`・`PUT /dev/clock`（`{ at?, mode?: FREEZE／RUNNING }`）・`POST /dev/clock/advance`（`{ minutes }`） | 時計の確認・設定・固定・解除・進行 |
 | `POST /dev/scheduler/tick` | 間隔が来たジョブを実行 |
 | `POST /dev/jobs/{JB-01〜JB-05}/run` | ジョブを1つ実行（JB-01 は、取得間隔が来た設備） |
@@ -118,21 +119,21 @@ flowchart LR
 |-----|------|------------------|----------|------------|------|
 | 1 | 認証・ロール | [ADR-0013](../adr/0013-environments-and-access-control.md) 3 章、[functional-specification.md](./functional-specification.md) 4 章（権限） | - | `shared/constants/permissions.ts`、`application/auth/access-policy.ts`、`ROLE_DEFINITIONS_JSON`、`presentation/route-table.ts` | - |
 | 2 | 最初のユーザーの作成 | [ADR-0008](../adr/0008-cognito-authentication.md)（最初のユーザー）、[ADR-0013](../adr/0013-environments-and-access-control.md) 3 章、[commands.md](../../00_project/commands.md)（`pnpm initial-user`） | - | `infrastructure/local/initial-user.ts`、`runtime/initial-user-cli.ts`、`runtime/config.ts` | - |
-| 3 | ログイン試行の制限・セッション | [ADR-0020](../adr/0020-authentication-rules.md) D-44、[ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)、[ADR-0008](../adr/0008-cognito-authentication.md)、[security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md) | - | `infrastructure/local/local-auth.ts`、`shared/schemas/auth.ts` | 失敗だけを数える（成功も数えると、E2E・複数ユーザーの利用で、制限に達するため）。成功でリセットする |
+| 3 | ログイン試行の制限・セッション | [ADR-0020](../adr/0020-authentication-rules.md) D-44、[ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)、[ADR-0008](../adr/0008-cognito-authentication.md)、[security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md) | - | `infrastructure/local/local-auth.ts`、`shared/schemas/auth.ts` | 失敗だけを数える（成功も数えると、E2E・複数ユーザーの利用で、制限に達するため）。成功でも、失敗の回数を消さない（時間の経過だけで消える。成功で消すと、失敗と成功の繰り返しで、制限を回避できるため） |
 | 4 | 取得間隔の既定値 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-11 | Q-001 | `shared/constants/status.ts`（`EQUIPMENT_INTERVAL_MINUTES_OPTIONS`・`DEFAULT_INTERVAL_MINUTES_BY_TYPE`）、`shared/schemas/equipment.ts` | - |
 | 5 | 「データが古い」の基準 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12、[ADR-0028](../adr/0028-dashboard-improvement.md) D-1、[evaluation.md](../viewpoint/evaluation.md) 5 章 | - | `application/query/dashboard-query.ts`、`shared/schemas/equipment.ts`（`staleThresholdMinutesOf`）、`STALE_AFTER_INTERVALS`、`MIN_STALE_THRESHOLD_MINUTES` | - |
 | 6 | 通知の既読の単位 | [ADR-0019](../adr/0019-notification-rules.md) D-39 | Q-018、Q-011 | `application/ports/repositories.ts`（`NotificationRepository`）、`infrastructure/local/repositories/notification-repository.ts` | - |
 | 7 | 「不明」の通知 | [ADR-0019](../adr/0019-notification-rules.md) D-37 | - | `domain/notification-rules.ts` | - |
 | 8 | 通知の作成条件・重複抑制 | [ADR-0019](../adr/0019-notification-rules.md) D-38・D-42・通知の単位、[ADR-0028](../adr/0028-dashboard-improvement.md) D-1、[evaluation.md](../viewpoint/evaluation.md) 7 章 | - | `domain/notification-rules.ts`、`application/settings.ts` | - |
 | 9 | 手動入力と自動取り込みの重なり | [ADR-0018](../adr/0018-manual-input-and-data-rules.md) D-26、[ADR-0028](../adr/0028-dashboard-improvement.md) D-3、[evaluation.md](../viewpoint/evaluation.md) 5 章 | - | `domain/evaluation/measures.ts`、`manual-usage.ts` | - |
-| 10 | 判断基準変更の過去の評価 | [evaluation.md](../viewpoint/evaluation.md) 8 章 | - | `application/evaluation/evaluation-service.ts`、`domain/evaluation/messages.ts` | - |
+| 10 | 判断基準変更の過去の評価 | [evaluation.md](../viewpoint/evaluation.md) 8 章 | - | `application/evaluation/evaluation-service.ts`、`domain/evaluation/messages.ts`、`domain/notification-rules.ts`（通知の本文に「判断基準の変更による」。評価を保存時に実行する環境のみ。AWS では付かない。[ADR-0019](../adr/0019-notification-rules.md)） | - |
 | 11 | 評価の単位 | [ADR-0017](../adr/0017-evaluation-rules.md) D-19、[ADR-0019](../adr/0019-notification-rules.md)（通知の単位）、[evaluation.md](../viewpoint/evaluation.md) 1 章 | - | `application/evaluation/scope.ts`・`evaluation-service.ts`、`domain/evaluation/worst-result.ts`、`shared/constants/viewpoints.ts` | - |
 | 12 | 短期・長期の定義 | [evaluation.md](../viewpoint/evaluation.md) 5 章、[operation-health.md](../viewpoint/operation-health.md) 2 章、[ADR-0017](../adr/0017-evaluation-rules.md) D-15・D-18・D-23、[ADR-0018](../adr/0018-manual-input-and-data-rules.md) D-26、[ADR-0028](../adr/0028-dashboard-improvement.md) D-1 | Q-009 | `domain/evaluation/scope-evaluator.ts`、`measures.ts`、`viewpoints/`、`shared/constants/items.ts` | - |
 | 13 | データの品質（欠損・不正・遅延） | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-10・D-13、[evaluation.md](../viewpoint/evaluation.md) 4 章 | - | `domain/observation-quality.ts` | - |
 | 14 | データ活用度合いの「全データ数」 | [operation-health.md](../viewpoint/operation-health.md) 1 章 | - | `domain/evaluation/measures.ts` | - |
-| 15 | MTTR の単位・運用コスト・EconomicProductivity | [robot-health.md](../viewpoint/robot-health.md)、[ADR-0017](../adr/0017-evaluation-rules.md) D-21 | Q-007 | `domain/evaluation/viewpoints/robot-viewpoints.ts`、`helpers.ts` | - |
+| 15 | MTTR の単位・運用コスト・EconomicProductivity | [robot-health.md](../viewpoint/robot-health.md)、[ADR-0017](../adr/0017-evaluation-rules.md) D-20・D-21 | Q-007 | `domain/evaluation/viewpoints/robot-viewpoints.ts`、`helpers.ts` | - |
 | 16 | 診断メッセージ・推奨アクション。「注意」「異常」の診断メッセージは、最も悪い指標を、原因として先頭に示す（D-17） | [evaluation.md](../viewpoint/evaluation.md) 6 章 | Q-010 | `domain/evaluation/messages.ts`、`viewpoints/`、`shared/constants/status.ts` | - |
-| 17 | 取り込みの再試行・重複判定 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-07・D-08・D-09、[ADR-0023](../adr/0023-http-file-source-per-equipment-file.md) | Q-001 | `application/ingestion/ingestion-service.ts`、`application/settings.ts` | - |
+| 17 | 取り込みの再試行・重複判定 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-07・D-08・D-09、[ADR-0023](../adr/0023-http-file-source-per-equipment-file.md) | Q-001 | `application/ingestion/ingestion-service.ts`、`application/ingestion/file-listing.ts`（一覧の取得と再試行）、`application/ingestion/ingestion-log-writer.ts`（取り込みログ・設備ごとの最終の実行の記録）、`application/ingestion/equipment-index.ts`（設備の対応表）、`application/settings.ts` | - |
 | 18 | 連携の再送・保留 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-06、[ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md) 5 章、[ADR-0007](../adr/0007-dynamodb-table-design.md)、[ADR-0019](../adr/0019-notification-rules.md) D-38、[data-dictionary.md](../data/data-dictionary.md) | Q-005 | `application/federation/federation-service.ts`、`application/settings.ts` | - |
 | 19 | Web Push の購読・配信 | [ADR-0019](../adr/0019-notification-rules.md) D-36・D-38・D-41、[data-dictionary.md](../data/data-dictionary.md)、[functional-specification.md](./functional-specification.md) 3.15（SC-15） | Q-011 | `application/notification/notification-service.ts`、`application/settings.ts` | - |
 | 20 | ステータスコードの状態判定 | [ADR-0017](../adr/0017-evaluation-rules.md) D-23、[ADR-0016](../adr/0016-ingestion-federation-rules.md) D-10 | Q-001 | `domain/evaluation/measures.ts`・`domain/evaluation/engine.ts` | 状態は、カテゴリ（正常・注意・異常）で判定する。走行・姿勢異常・故障の区分は、コードでは判定せず、ステータスコードの名称・説明で表す |
@@ -146,19 +147,20 @@ flowchart LR
 | 28 | 通知のメッセージの対象名 | [functional-specification.md](./functional-specification.md) 3.4（SC-05） | - | `application/ingestion/ingestion-settings.ts`（`sourceDisplayName`）、`frontend/pages/notifications-page.tsx` | - |
 | 29 | 取り込みの即時取得 | [ADR-0016](../adr/0016-ingestion-federation-rules.md)（即時取得）、[functional-specification.md](./functional-specification.md) 3.10（SC-11）・4 章 | - | `presentation/ingestion-handlers.ts`、`application/ingestion/ingestion-service.ts`、`shared/schemas/ingestion.ts`（`IngestionRunRequestSchema`）、`frontend/pages/ingestion-page.tsx`、`frontend/components/equipment-ingestion-table.tsx` | - |
 | 30 | 手動入力の画面の既定 | [functional-specification.md](./functional-specification.md) 3.5（SC-06） | - | `frontend/components/manual-entry-form.tsx`、`shared/schemas/manual-entry.ts` | - |
-| 31 | 推移（FR-6.5、6.10）の粒度・期間・表示方法 | [evaluation.md](../viewpoint/evaluation.md) 5 章、[functional-specification.md](./functional-specification.md) 3.2（SC-03） | - | `domain/evaluation/series.ts`、`application/query/viewpoint-query.ts`、`frontend/components/trend-section.tsx`・`line-chart.tsx` | - |
-| 32 | 開発用 API の有効化 | [security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md)、[commands.md](../../00_project/commands.md)、[.env.example](../../../.env.example) | - | `runtime/config.ts`、`runtime/container.ts`、`runtime/lambda.ts` | - |
+| 31 | 推移（FR-6.5、6.10）の粒度・期間・表示方法、期間の値（診断と同じ算出式を期間全体に当てる） | [evaluation.md](../viewpoint/evaluation.md) 5 章、[functional-specification.md](./functional-specification.md) 3.2（SC-03） | - | `domain/evaluation/series.ts`・`worst-series.ts`（ハウスの推移は、設備ごとに求め、最悪の設備の系列を採る）、`application/query/viewpoint-query.ts`、`frontend/components/trend-section.tsx`・`line-chart.tsx` | - |
+| 32 | 開発用 API の有効化 | [security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md)、[commands.md](../../00_project/commands.md)、[.env.example](../../../.env.example) | - | `runtime/config.ts`、`runtime/container.ts`、`runtime/dev-controls.ts`、`runtime/lambda.ts` | - |
 | 33 | 接続元の識別 | [ADR-0010](../adr/0010-client-ip-from-cloudfront-function.md)、[ADR-0009](../adr/0009-lambda-production-assembly.md)、[security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md) | - | `presentation/client-address.ts` | - |
-| 34 | データ取得の停止の通知 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12、[ADR-0019](../adr/0019-notification-rules.md) D-38、[.env.example](../../../.env.example) | Q-010、Q-011 | `application/ingestion/ingestion-service.ts`（`notifyStoppedSources`） | - |
-| 35 | ファイル単位の失敗の通知 | [ADR-0019](../adr/0019-notification-rules.md) D-37、[.env.example](../../../.env.example) | - | `application/ingestion/ingestion-service.ts`、`application/settings.ts` | - |
+| 34 | データ取得の停止の通知 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12、[ADR-0019](../adr/0019-notification-rules.md) D-38、[.env.example](../../../.env.example) | Q-010、Q-011 | `application/ingestion/ingestion-stop-detector.ts`（`createStopDetector`）、`application/ingestion/ingestion-failure-notifier.ts` | - |
+| 35 | ファイル単位の失敗の通知 | [ADR-0019](../adr/0019-notification-rules.md) D-37、[.env.example](../../../.env.example) | - | `application/ingestion/ingestion-service.ts`、`application/ingestion/ingestion-failure-notifier.ts`（通知）、`domain/ingestion/outcome-tally.ts`（失敗の理由の文言）、`application/settings.ts` | - |
 | 36 | 計測日時の解釈 | [robot-data-definition.md](../data/robot-data-definition.md)、[environment-sensor-data-definition.md](../data/environment-sensor-data-definition.md)、[ADR-0003](../adr/0003-ingestion-adapter-and-provisional-spec.md) | Q-001 | `infrastructure/format-profiles/declarative-profile.ts`、`*.profile.json` | - |
-| 37 | 外部通信のタイムアウト・ジョブの最大実行時間 | [ADR-0023](../adr/0023-http-file-source-per-equipment-file.md)、[ADR-0009](../adr/0009-lambda-production-assembly.md)、[architecture.md](../architecture/architecture.md) 10 章 | Q-002 | `application/with-timeout.ts`、`application/jobs/scheduler.ts` | HTTP のファイルサーバーは、1 回のリクエストの待ち時間を 10 秒とし、一覧は設備ごとの HEAD を順に送るため、設備が多く応答が遅いと、全体で 30 秒（`ioTimeoutMs`）を超えて、その周期の取り込みが失敗として扱われる（ロボット・センサー 1 台ずつの想定では問題ない。設備が増えるときは、見直す）。タイムアウトには、実際のタイマーを使う（`ClockPort` の sleep は、テストで待たずに進むため） |
+| 37 | 外部通信のタイムアウト・ジョブの最大実行時間 | [ADR-0023](../adr/0023-http-file-source-per-equipment-file.md)、[ADR-0009](../adr/0009-lambda-production-assembly.md)、[architecture.md](../architecture/architecture.md) 10 章 | Q-002 | `application/with-timeout.ts`、`application/jobs/scheduler.ts` | HTTP のファイルサーバーは、1 回のリクエストの待ち時間を 10 秒とし、一覧は設備ごとの HEAD を順に送るため、設備が多く応答が遅いと、一覧の取得が 30 秒（`ioTimeoutMs`）を超えて、その周期の取り込みが失敗として扱われる（ロボット・センサー 1 台ずつの想定では問題ない。設備が増えるときは、見直す）。**一覧の取得には、全体の期限がある**: 1 回の試行は、通信の上限・全体の上限（通信の上限 × 試行回数。再試行の待ちを含む）・ジョブの期限までの残り（ADR-0011）の最も短い時間で打ち切り、使い切ったら再試行しない。打ち切りでは、`withTimeout` が `AbortSignal` を中止し、ポート（`FileSourcePort`・`FederationPort`・`SecretPort`）の呼び出しの任意の引数 `{ signal }` で伝える。HTTP のアダプタ（`http-client.ts`・`ngsi-ld-http-transport.ts`）は、中止で進行中の要求を破棄（`request.destroy()`）し、`OperationTimeoutError` で失敗する。認証情報の取得（`secrets.get`）にも、時間制限（既定 5 秒）がある（時間切れは、「認証情報を読み出せません」の失敗）。**API の経路（手動の取り込み実行 `POST /ingestion/{sourceId}/run`・連携の接続テスト `POST /federation/test`）は、API の Lambda の上限（29 秒）と画面の待ち時間の上限（20 秒）に収まるよう、別の設定を使う**: 手動の取り込み実行は、通信 10 秒・試行 1 回・待ちなし（`manualRun`）、連携の接続テストは、通信 10 秒（`federation.testTimeoutMs`）。定期の取り込み（ジョブ）は、30 秒・3 回のまま。**画面の API クライアントの待ち時間の上限**は、要求を送ってから応答の本文を読み終えるまでの時間で、既定は 20 秒。手動の取り込み実行（即時取得）は 30 秒、連携の接続テストは 15 秒を、呼び出し側で指定する。時間切れは、通信エラー（接続できない）と区別し、「応答が時間内に届かなかった」ことを示すメッセージにする（コードは `TIMEOUT`）。タイムアウトには、実際のタイマーを使う（`ClockPort` の sleep は、テストで待たずに進むため） **AWS SDK のクライアント（Cognito・SSM・S3・Secrets Manager）にも、接続・リクエストのタイムアウトと試行回数を明示する**（SDK の既定は、リクエストタイムアウトなしで、詰まると Lambda のタイムアウトまで待つ。`infrastructure/aws-client-config.ts`。DynamoDB は `dynamodb/client.ts` で同じ形）。1 回の呼び出しの最悪の待ち時間は、試行回数 ×（接続 + リクエスト）で、各 Lambda のタイムアウト未満になることをテストで検査する: API の Lambda（29 秒）の SSM・S3・Secrets Manager は、接続 2 秒・リクエスト 5 秒・3 回（最悪 21 秒）、Cognito は、1 リクエストで 2 回呼ぶ経路があるため 2 回（1 回あたり最悪 14 秒、2 回で 28 秒）、ファイルサーバーの Lambda（10 秒）の S3・SSM は、接続 1 秒・リクエスト 3 秒・2 回（最悪 8 秒）。リクエストタイムアウトは、`throwOnRequestTimeout` を有効にしないと、警告を出すだけで待ち続ける（SDK の仕様）ため、有効にしている。**値は仮定で、実測していない**。 |
 | 38 | ユーザー管理の保護 | [security.md](../../20_development/security.md)、[security-design.md](../architecture/security-design.md)、[ADR-0013](../adr/0013-environments-and-access-control.md)、[ADR-0020](../adr/0020-authentication-rules.md)、[functional-specification.md](./functional-specification.md) 3.13（SC-14） | - | `application/auth/user-service.ts` | - |
 | 39 | 判断基準の閾値の範囲 | [ADR-0017](../adr/0017-evaluation-rules.md) D-16、[functional-specification.md](./functional-specification.md) 3.12（SC-13） | Q-001、Q-007 | `shared/schemas/criteria.ts` | - |
 | 40 | データの新しさの判定 | [ADR-0016](../adr/0016-ingestion-federation-rules.md) D-12 | - | `application/query/dashboard-query.ts`、`application/ingestion/auto-target.ts` | - |
 | 41 | 収穫の情報（本日・今月の収穫量と、今月の見込み）の集計 | [ADR-0028](../adr/0028-dashboard-improvement.md) D-3・D-4、[ADR-0007](../adr/0007-dynamodb-table-design.md)、[data-model.md](../data/data-model.md) 2.1・2.2、[functional-specification.md](./functional-specification.md) 3.1（SC-02）、[glossary.md](../../00_project/glossary.md) | Q-019 | `domain/harvest/daily-harvest.ts`（`computeDailyHarvest`・`mergeDailyHarvestDays`）、`domain/evaluation/measures.ts`（`cumulativeIncrement`。評価の累積と共有）、`application/evaluation/evaluation-service.ts`（`saveDailyHarvest`）、`shared/schemas/harvest.ts`、`shared/time.ts`（`jstDateKey`・`addJstDays`・`daysInJstMonth`・`jstMonthKey`）。読み取りは、`domain/harvest/harvest-summary.ts`（`summarizeHarvest`）、`application/query/dashboard-query.ts`（応答の `harvest`）、定数は `shared/constants/harvest.ts`（見込みの窓 7 日・下限 3 日）、応答の形は `shared/schemas/harvest.ts`（`HarvestInfoSchema`）。画面は、`frontend/pages/dashboard-page.tsx` の「収穫の情報」の帯（段階 B） | 7 日・3 日は、仮の値で、実証実験のデータで、見直す。動かない日に更新を送るかは、確認する（Q-019） |
 | 42 | 取り込み失敗・停止の通知の記録の順 | [ADR-0019](../adr/0019-notification-rules.md) D-38 | - | `application/notification/notification-service.ts`（`notifyIngestionFailure`・`clearRecoveredIngestionFailures`） | 通知を作ってから、通知済みの失敗の項目を記録する。通知の作成に失敗したら、項目を記録せず、次の実行で、同じ失敗として再試行する。回復した項目（調べた範囲で失敗していない項目）は、記録から消す。取りこぼしより重複を許容する（状態の変化の通知と同じ方針） |
 | 43 | 最初の評価の状態の変化 | [ADR-0024](../adr/0024-agri-platform-federation-ngsi-ld.md) 5 章 | - | `application/evaluation/evaluation-service.ts`（`recordStatusChanges`） | 前回の記録がない最初の評価は、結果が「不明」でも、状態の変化の履歴に追記し、連携キューに積む（「不明」への変化も、連携する） |
+| 44 | 操作性の集計（操作ステップ数・操作時間は、1 回の作業あたりの平均。操作エラー率は、合計どうしの比） | [robot-health.md](../viewpoint/robot-health.md) 3 章、[ADR-0017](../adr/0017-evaluation-rules.md) D-22 | - | `shared/constants/items.ts`（`AVERAGE`・`OPERATION_STEP_SUM_KEY`）、`domain/evaluation/measures.ts`、`domain/evaluation/viewpoints/robot-viewpoints.ts` | 平均は、期間内に、その項目が入力された件数で求める（短期・長期とも）。単位は、回/作業・分/作業（小数第 1 位） |
 
 ### 4.2 FormatProfile の確定仕様（ロボット。Q-001 は提供元の定義。環境センサー。Q-004 は機種・取得方式。[ADR-0003](../adr/0003-ingestion-adapter-and-provisional-spec.md)）
 
@@ -219,11 +221,14 @@ DynamoDB の物理設計は、[data-model.md](../data/data-model.md) 2 章と [A
 | UC-22 | 通知を一覧で確認し、既読にする | SC-05 | `/notifications` 一式 | - | `UC-22-manage-notifications.ts` |
 | UC-23 | Web Push 通知を設定する | SC-15 | `/push-subscription` | JB-04 | `UC-23-configure-web-push.ts` |
 | UC-24 | データ取り込みの失敗を通知する | **UI なし** → SC-05（通知）・SC-11（ログ） | `GET /notifications`、`GET /ingestion/logs`、開発用 API | **JB-01 → JB-04** | `UC-24-notify-ingestion-failure.ts` |
+| UC-25 | 人の介入を記録する | SC-17（SC-05・SC-16 から）、SC-16（修正・削除） | `POST /interventions`、`PUT`・`DELETE /interventions/{id}` | -（評価・通知は更新しない。連携の対象になる〔JB-03〕） | - |
+| UC-26 | 人の介入を一覧・集計で確認する | SC-16 | `GET /interventions`、`GET /interventions/summary`、`GET /audit-logs`（履歴） | - | - |
 
 処理の流れ（9 章）との対応は、次のとおり。
 
 - **図がある**: UC-01＝9.13。UC-05・UC-22＝9.10。UC-06・UC-07＝9.2（評価は 9.3）。UC-08・UC-09＝9.8。UC-10＝9.3・9.10。UC-11＝9.9。UC-12＝9.5・9.5.1。UC-13＝9.1。UC-14＝9.12.1・9.12.2（本人のユーザー名・パスワードの変更は 9.1）。UC-15＝9.12.3（即時取得は 9.8、連携の設定は 9.9）。UC-17＝9.6・9.6.1。UC-18＝9.4。UC-19＝9.7。UC-23＝9.11。UC-24＝9.8・9.10。ジョブ（JB-01〜JB-05）の起動は 9.14
-- **図がない（データを変更せず、読むだけ）**: UC-02・UC-03・UC-04・UC-16・UC-20・UC-21。入力・出力・閲覧の範囲は、機能仕様書の 4 章。保存済みの評価結果の読み方は 9.13、評価の更新は 9.3
+- **図がない（データを変更せず、読むだけ）**: UC-02・UC-03・UC-04・UC-16・UC-20・UC-21・UC-26。入力・出力・閲覧の範囲は、機能仕様書の 4 章。保存済みの評価結果の読み方は 9.13、評価の更新は 9.3
+- **図がない（データを変更するが、評価・通知を更新しない）**: UC-25。入力・検証・権限は、機能仕様書の SC-17 と 4・6 章
 - **図ではなく、節の注で補う API**: 即時取得（`POST /ingestion/{sourceId}/run`）は 9.8、設備ごとの接続テスト・取り込み用のファイルの検査と配置は 9.12.3、連携の設定・接続の確認は 9.9、本人のユーザー名の変更（`PUT /auth/profile`）は 9.1
 
 ## 9. 処理の流れ（シーケンス図）
@@ -285,7 +290,7 @@ sequenceDiagram
     LP-->>U: エラーを表示<br>UNAUTHENTICATED は同じ文言
   else 成功
     AP->>AP: 接続元の失敗の記録を削除
-    AP->>UR: save(lastLoginAt を更新)
+    AP->>UR: recordLogin(lastLoginAt だけを部分更新。ユーザーがなければ作らない)
     AP->>AP: セッションを作る<br>ローカルは乱数トークン 2 つを作り SHA-256 のみメモリに保持<br>Cognito は Cognito のトークンを使う
     AP-->>AS: AuthSession
     AS->>AS: toLoginResponse で permissionsOf(role) と<br>mustChangePassword を付ける<br>情報ログ auth.login.succeeded
@@ -412,6 +417,7 @@ sequenceDiagram
 - ローカルは、更新のたびにトークンを替える。Cognito は、リフレッシュトークンを回転しない。ログアウトは、ローカルはその端末だけ、Cognito はそのユーザーのすべての端末のセッションを終了する（ADR-0008）
 - 管理者が決めたパスワードは一時のもの（`mustChangePassword`）。変更が済むまで、パスワードの変更とログアウト以外のルートは `PASSWORD_CHANGE_REQUIRED` で拒否し、画面は変更の画面だけを出す（ADR-0020 D-45）
 - パスワードの変更は、現在のパスワードの確認を求める（誤りは、接続元ごとの失敗に数える）。ほかの端末を含め全セッションを失効し、この端末は新しいセッションに替わる。パスワードは変更履歴に残さない
+- パスワードの再設定（管理者による再設定・本人による変更）は、再設定 → セッションの失効の順に行う。失効だけが失敗したときは、再設定は戻さず、503（`SERVICE_UNAVAILABLE`。「パスワードは変更済みですが、ほかの端末のログインを終了できませんでした。同じ操作を、もう一度行ってください。」）を返し、変更履歴には、`passwordChanged` と `sessionRevocationFailed` を残す（本人による変更では、新しいセッションは作らない）
 - Cognito は、全セッションの失効と同じ秒に発行したトークンも、失効として扱うことがある。そのため、新しいセッションが有効（アクセストークンを検証できる）になるまで、700 ms の間隔で、最大 3 回、ログインし直す。有効にならなければ、パスワードは変更済みのまま、401（「パスワードを変更しました。新しいパスワードで、ログインし直してください。」）を返す
 - 本人のユーザー名の変更（`PUT /auth/profile`。`LOGIN`。権限は不要）は、入力が `{ userName }` だけで、ロール・ユーザーID・パスワードは変えられない。ユーザーの記録を更新し、変更履歴に、変更前後の内容を、操作者を本人として残す（`UserService.updateOwnProfile`）。パスワードの変更が済んでいない利用者は使えない（`PASSWORD_CHANGE_REQUIRED`。許すルートは、パスワードの変更とログアウトだけ）
 - ログイン後の戻り先（`next`）は、同じサイト内のパスだけを許す
@@ -434,21 +440,20 @@ sequenceDiagram
   participant EV as EvaluationService
 
   FORM->>FORM: validateManualEntry と<br>ManualEntryInputSchema で検証<br>jstDateTimeToIso で UTC に変換
-  FORM->>API: createManualEntry(api, input)
+  FORM->>API: createManualEntry(api, input, options)<br>古い計測日時の確認の後は<br>confirmOldObservedAt true を付ける
   API->>APP: POST /api/v1/manual-entries
   APP->>APP: authenticateRequest と<br>requirePermission<br>manual-entry:write
   APP->>MH: handler
-  MH->>MH: parseJsonBody(ManualEntryInputSchema)<br>scopeOfRequest で閲覧範囲を決める
-  MH->>MS: create(input, userId, scope)
+  MH->>MH: parseJsonBody(ManualEntryRequestSchema)<br>confirmOldObservedAt を入力から分ける<br>scopeOfRequest で閲覧範囲を決める
+  MH->>MS: create(input, userId, scope, options)
   MS->>REP: statusCodes.get<br>ステータスコードの項目があるときだけ
   MS->>MS: assertValid 不備は VALIDATION_ERROR<br>400 と fields<br>未登録・削除済みのステータスコードも不備
   MS->>MS: assertInScope<br>範囲外の設備は NOT_FOUND 404
   MS->>REP: equipment.get 無い・削除済み・削除中は<br>NOT_FOUND 404<br>種別に入力できないカテゴリは VALIDATION_ERROR 400
   MS->>REP: observations.findByKey 項目ごと<br>計測日時の 2 つの表記で<br>同じ設備・項目・計測日時の MANUAL が<br>他の入力にあれば CONFLICT 409
-  MS->>REP: manualEntries.save(entry)
-  MS->>REP: observations.saveMany 項目ごと<br>source MANUAL quality VALID
-  MS->>FS: enqueue OBSERVATION 対象<br>manual-entry と entryId
-  FS->>REP: federation.enqueue status<br>PENDING
+  MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で<br>確認済みの指定がなければ<br>OLD_OBSERVED_AT_UNCONFIRMED 428
+  MS->>FS: prepare OBSERVATION 対象<br>manual-entry と entryId<br>書かずに、積む項目を作る
+  MS->>REP: manualEntries.commitWrite<br>入力 と 観測値 項目ごと source MANUAL quality VALID<br>と 連携キューの項目 status PENDING を<br>1 回の不可分な書き込みで保存<br>一意キーが重なれば CONFLICT 409
   MS->>AU: record CREATE manual-entry after<br>に entry
   AU->>REP: auditLogs.add
   alt EVALUATION_ON_WRITE が sync
@@ -466,6 +471,7 @@ sequenceDiagram
 ```
 
 - 同じ設備・項目・計測日時の手動入力は 1 つだけ（取得元が同じ観測値の一意キー）。重なると、入力済みデータの修正を促す（409）
+- 計測日時が現在から 90 日（`OLD_OBSERVED_AT_DAYS`。評価の期間の最大）より前のときは、リクエスト本文の `confirmOldObservedAt: true` がなければ、保存せず、`OLD_OBSERVED_AT_UNCONFIRMED`（428）を返す。確認は、検証・閲覧範囲・設備・重複の確認の後、保存の直前に行う。確認済みの指定は、保存する入力・変更履歴・連携のデータに含めない。一括入力（すべて）は、カテゴリごとにこの API を呼ぶため、同じ規則（最初のカテゴリで 428 を受けたら、残りを送らずに確認する）
 - 閲覧範囲外の設備は、存在しないものとして扱う（設備の有無を漏らさない。ADR-0013）。削除中の設備も、存在しないものとして扱う（ADR-0018）
 - 評価は、保存の後に、影響する設備とそれを含むハウスだけを更新する。`sync` は応答の前に全期間を評価し、評価の状態は `DONE`。`deferred`（AWS）は、応答の前に「現在」だけを評価し（`CURRENT`。失敗は `DEFERRED`）、「期間の評価」と状態の変化の処理（通知・連携）は、定期の評価（JB-02）が行う。全期間の評価は、データが増えると応答が遅くなるため（ADR-0014）
 - 「現在」の評価では、ロボットの直近の日ごとの収穫数も更新する（ADR-0028）
@@ -514,17 +520,31 @@ sequenceDiagram
     opt ロボット
       EV->>REP: evaluations.saveDailyHarvest<br>日ごとの収穫数を 窓の全体で作り直す<br>失敗は評価の失敗にしない
     end
-    EV->>REP: evaluations.getLastStatusChange<br>観点ごとの直前の変化を並列に読む
+    EV->>REP: evaluations.getLastStatusChange<br>観点ごとの直前の変化を並列に読む<br>重点 2 観点の設備は 評価の種類ごとの直前の変化も
     loop 観点ごと 最終ステータスの基準の期間の結果
+      opt 重点 2 観点 かつ 通知の単位の設備 ADR-0033
+        loop 現在 と 期間の評価
+          opt 直前の変化から変わった
+            opt 注意・異常へ変わった
+              EV->>REP: evaluations.listStatusChanges<br>評価の種類の履歴<br>まだなければ 最終ステータスの履歴
+              EV->>NR: isNotifiableStatusChange
+              opt 通知する
+                EV->>NS: notifyStatusChange 9.10<br>その評価の種類と診断
+              end
+            end
+            EV->>REP: evaluations.appendStatusChange 評価の種類つき<br>完了の印として最後に記録
+          end
+        end
+      end
       EV->>DOM: combineHorizonStatuses(現在,<br>期間の評価) 不明を除く悪い方
       alt 直前の変化と同じ
         Note over EV: 何もしない
       else 変わった
-        opt 通知の単位の観点で 注意・異常へ変わった
+        opt 重点 2 観点以外 かつ 通知の単位の観点で 注意・異常へ変わった
           EV->>REP: evaluations.listStatusChanges
           EV->>NR: isNotifiableStatusChange<br>履歴から 新しい出来事か<br>より重い重大度かを判定
           opt 通知する
-            EV->>NS: notifyStatusChange 9.10<br>同じ悪さのときは 現在 の診断を選ぶ
+            EV->>NS: notifyStatusChange 9.10<br>期間の評価
           end
         end
         EV->>FS: enqueue EVALUATION 設備と観点<br>同じ悪さのときは 期間の評価 を送る
@@ -585,12 +605,12 @@ sequenceDiagram
 - 評価の単位は設備（ADR-0017 D-19）。ハウスのロボットの観点・環境適応性は、配下の設備の最も悪い結果にする（「不明」を除く）。運用面の観点（データ活用度合い・満足度）は、ハウスと配下の観測値で評価する。ハウスは配下の評価のあとに評価する
 - 「現在」を持つのは、重点観点（収穫速度・環境適応性）だけ（ADR-0028 D-1）。ほかの観点は「期間の評価」だけを評価する
   - 古さの上限（設備の「データが古い」の基準）を超えた値も、本日（JST の 0 時から）の記録なら使って判定し、古いことを `basisStale` に持つ。手動入力だけの設備と、ハウス自身の観測値は、直近 24 時間の窓
-- 最終ステータスは、「現在」と「期間の評価」のうち「不明」を除く悪い方。その基準の期間は 7 日（満足度は 30 日）で、表示の既定の期間（30 日）とは別（ADR-0028）。通知・連携・変化の記録は、この最終ステータスが、直前に記録した変化から変わったときに行う
+- 最終ステータスは、「現在」と「期間の評価」のうち「不明」を除く悪い方。その基準の期間は 7 日（満足度は 30 日）で、表示の既定の期間（30 日）とは別（ADR-0028）。連携・変化の記録は、この最終ステータスが、直前に記録した変化から変わったときに行う。通知は、「現在」を持たない観点はこの最終ステータスで、重点 2 観点は「現在」と「期間の評価」のそれぞれの変化で判定する（評価の種類ごとの変化も、別に記録する。ADR-0033）
 - 通知（ADR-0019）
   - 通知の単位は設備。ハウスの集約の結果は通知しない（運用面の観点はハウスの結果を通知する）
   - 「不明」は通知せず、状態の変化とみなさない。注意・異常への悪化で、新しい出来事（正常が一定時間続いたあと）か、それまでより重い重大度のときだけ通知する
   - 通知しない変化も、連携キューへの積み込みと、変化の記録は行う
-  - 通知は、同じ悪さのとき「現在」の診断を選ぶ。連携は、指標の意味を変えないため「期間の評価」を送る
+  - 重点 2 観点の通知は、評価の種類ごとに出し、その評価の診断を示す（ADR-0033）。連携は、同じ悪さのとき、指標の意味を変えないため「期間の評価」を送る
 - 変化の記録を最後に行うのは、完了の印にするため。通知か連携が失敗したら記録せず、次の評価が同じ変化として再試行する（通知・連携の重複は許容する。ADR-0016 の D-06・ADR-0024）
 - 1 つの設備の失敗は、残りの設備の評価を止めない。失敗した設備はすべてログに残し、最初の失敗を呼び出し元へ伝える
 - 評価結果と日ごとの収穫数の保存は、保存済みより新しい日時のときだけ。同時に動く別の評価が遅れて終わっても、新しい結果を上書きしない
@@ -614,14 +634,14 @@ sequenceDiagram
 
   Note over UI: 修正は、一覧から開くダイアログの<br>ManualEntryForm 登録と同じ検証
   UI->>API: updateManualEntry(api, entryId, input)
-  API->>MH: PUT /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler<br>parseJsonBody(ManualEntryInputSchema) と scopeOfRequest
-  MH->>MS: update(entryId, input, userId, scope)
+  API->>MH: PUT /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler<br>parseJsonBody(ManualEntryRequestSchema) と scopeOfRequest
+  MH->>MS: update(entryId, input, userId, scope, options)
   MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
   MS->>MS: assertValid と assertInScope<br>と findActiveEquipment<br>設備かカテゴリを変えたときだけ<br>カテゴリの適合を確認
   MS->>REP: observations.findByKey<br>assertNoConflict 自分の入力は除く CONFLICT 409
-  MS->>REP: observations.saveMany<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存<br>同じキーは後者が残る
-  MS->>REP: manualEntries.save enteredBy と<br>createdAt は維持し updatedAt<br>を更新
-  MS->>FS: enqueue OBSERVATION<br>修正前の削除と修正後
+  MS->>MS: assertOldObservedAtConfirmed<br>計測日時が 90 日より前で 修正前から変えたときだけ<br>確認済みの指定がなければ 428
+  MS->>FS: prepare OBSERVATION<br>修正前の削除と修正後
+  MS->>REP: manualEntries.commitWrite<br>修正前の観測値を isDeleted true<br>にしてから 修正後を保存 同じキーは後者が残る<br>入力は enteredBy と createdAt を維持し updatedAt を更新<br>連携キューの項目と 1 回の不可分な書き込み
   MS->>AU: record UPDATE before と after
   MS->>EV: evaluateAffected MANUAL_ENTRY<br>修正前と修正後の設備 deferred では evaluateCurrent<br>9.2 と同じ
   MS->>REP: relatedStatuses と judgeEntryUsage<br>並列
@@ -634,9 +654,8 @@ sequenceDiagram
   API->>MH: DELETE /api/v1/manual-entries/:entryId<br>認証・権限の確認の後 handler と scopeOfRequest
   MH->>MS: delete(entryId, userId, scope)
   MS->>REP: manualEntries.get と equipment.get<br>無い・削除済み・範囲外・設備が削除中は<br>NOT_FOUND 404
-  MS->>REP: manualEntries.save isDeleted<br>true 論理削除
-  MS->>REP: observations.saveMany 観測値も<br>isDeleted true<br>評価の集計の対象から外れる
-  MS->>FS: enqueue OBSERVATION<br>削除済みの観測値として送る
+  MS->>FS: prepare OBSERVATION<br>削除済みの観測値として送る
+  MS->>REP: manualEntries.commitWrite<br>入力を isDeleted true 論理削除<br>観測値も isDeleted true<br>評価の集計の対象から外れる<br>連携キューの項目と 1 回の不可分な書き込み
   MS->>AU: record DELETE before
   MS->>EV: evaluateAffected MANUAL_ENTRY<br>deferred では evaluateCurrent
   MS->>REP: relatedStatuses
@@ -862,7 +881,7 @@ sequenceDiagram
     PG->>PG: CriteriaUpdateRequestSchema で検証
     PG->>APP: POST /viewpoints/:id/criteria/preview<br>権限 criteria:edit 保存しない
     APP->>PV: preview(viewpointId, input, scope)<br>scope は閲覧範囲
-    PV->>PV: indicatorViolations<br>保存と同じ検証
+    PV->>PV: findIndicatorViolations<br>保存と同じ検証
     PV->>CS: getEffective で現在の基準
     PV->>ER: equipment.list<br>対象は 閲覧できる設備のうち この観点を持つもの
     PV->>ER: evaluations.listLatest 対象の設備ごとに並列<br>観測値は読まない
@@ -876,7 +895,7 @@ sequenceDiagram
     APP->>CA: get で現在の版を求め<br>assertIfMatch で If-Match と比較<br>なければ 428 不一致は 409 で保存しない
     APP->>APP: CriteriaUpdateRequestSchema で本文を検証<br>不備は VALIDATION_ERROR
     APP->>CA: update(viewpointId, input,<br>actor)
-    CA->>CA: indicatorViolations<br>指標は既定値と同じ構成 重複と不足は<br>VALIDATION_ERROR
+    CA->>CA: findIndicatorViolations<br>指標は既定値と同じ構成 重複と不足は<br>VALIDATION_ERROR
     CA->>CS: getEffective で before を取得
     CA->>REP: save 版 CUSTOM-n isDefault false<br>updatedAt updatedBy
     CA->>AU: record UPDATE before と after
@@ -907,7 +926,7 @@ sequenceDiagram
 
 - 判断基準の変更は、システム全体（すべての利用者）に適用する。版（CUSTOM-n）・変更者・日時を残し、変更の前後を変更履歴に記録する
 - 指標の構成は、観点の既定値と同じ（追加・削除・重複はできない）。ステータスコードで判定する指標は、ここでは編集できない。この検証は、保存と影響の確認で同じ
-- 版つき更新: 保存・既定値へ戻す操作には、読み込んだ時点の版（ETag）を If-Match に付ける。付けないと 428、ほかの管理者が先に変更して版が変わっていると 409 で、保存しない。版の確認は、本文の検証より先に行う
+- 版つき更新: 保存・既定値へ戻す操作には、読み込んだ時点の版（ETag）を If-Match に付ける。付けないと 428、ほかの管理者が先に変更して版が変わっていると 409 で、保存しない。版の確認は、本文の検証より先に行う。確認した版（`version`）は、保存・削除の条件にも渡す（`saveIf`・`deleteIf`）。確認から保存までの間に、ほかの更新が入っても、409 で、上書きしない
 - 影響の確認は、保存済みの評価結果を再判定するだけで、観測値を読まず、何も保存しない（ADR-0017 D-24）
   - 「現在」と「変更後」は、同じ保存済みの結果に、現在の基準と入力途中の基準を当てた判定にする（閾値と無関係な差を出さない）。「不明」の結果は、基準によらないため再判定しない
   - 対象は、閲覧できる設備（ADR-0013）
@@ -1018,11 +1037,11 @@ sequenceDiagram
             IS->>OBS: findByKey(設備, 項目,<br>計測日時, 取得元)
             OBS-->>IS: 値と品質が同じなら 変わらない
           end
+          opt 変わった観測値がある
+            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照<br>失敗したら何も保存・記録せず 次回 全体を再び取り込む
+          end
           IS->>OBS: saveMany 変わった観測値だけ<br>取得元 AUTO_IMPORT と FormatProfile の版つき
           IS->>R: recordFile SUCCESS ファイルごとに最新の 1 件<br>recordCount は変わった記録のうち<br>VALID と LATE の数
-          opt 変わった観測値がある
-            IS->>FED: enqueue OBSERVATION<br>取り込み元とファイルの参照
-          end
         end
       end
     end
@@ -1135,7 +1154,7 @@ sequenceDiagram
   participant NS as NotificationService
   participant NR as NotificationRepository
 
-  EV->>ER: getLastStatusChange 観点ごとの直前の状態<br>最終ステータスは短期と長期のうち 不明を除く悪い方
+  EV->>ER: getLastStatusChange 観点ごとの直前の状態<br>最終ステータスは短期と長期のうち 不明を除く悪い方<br>重点 2 観点は 評価の種類ごとにも 同じ流れ ADR-0033
   alt 直前と同じ状態
     EV->>EV: 何もしない
   else 状態が変わった
@@ -1144,7 +1163,7 @@ sequenceDiagram
       EV->>EV: isNotifiableStatusChange(履歴, 次, now, 15)<br>不明は通知しない 正常が 15 分以上続いたあとの<br>悪化は新しい出来事 同じ出来事は重くなるときだけ<br>改善は通知しない
     end
     alt 通知する
-      EV->>NS: notifyStatusChange 同じ悪さのときは 現在の評価を選ぶ<br>古いデータで判定した現在には その旨を添える
+      EV->>NS: notifyStatusChange 評価の種類を保存<br>古いデータで判定した現在には その旨を添える
       NS->>NR: add 時間による抑制はしない<br>配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
     else 通知しない ハウスの集約の結果を含む
       EV->>EV: 通知は作らない
@@ -1177,12 +1196,10 @@ sequenceDiagram
   ING->>NS: clearRecoveredIngestionFailures<br>調べた範囲で失敗していない項目を記録から消す
   NS->>NR: setIngestionFailureKeys 変わるときだけ
   FED->>NS: notifyFederationExpired
-  NS->>NR: findLatestByDedupKey(dedupKey)
-  NS->>NS: isWithinSuppression(最新の<br>createdAt, now, 60 分)
-  alt 60 分未満
+  NS->>NR: addUnlessSuppressed(通知, now - 60 分)<br>判定と作成を、キーごとに原子的に行う<br>配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
+  alt 最新の createdAt が now - 60 分より新しい
     NS-->>FED: null 作らない
   else 60 分以上 または 初回
-    NS->>NR: add 配信は IN_APP が SUCCESS<br>WEB_PUSH が PENDING attempts 0
     NS-->>FED: Notification
   end
 ```
@@ -1232,7 +1249,7 @@ sequenceDiagram
 
   UI->>NS: API 経由で GET<br>/notifications/unread-count を約<br>10 秒ごと
   UI->>NS: GET /notifications<br>絞り込みとカーソル 閲覧できるハウスの通知だけ<br>応答に asOf 読み込んだ時点
-  NS->>NR: 状態変化の通知は listStatusChangeTimes で<br>次の通知を探し 状態変化の履歴から<br>経過と回復日時 progress を導出<br>memoCounts で メモの件数 memoCount
+  NS->>NR: 状態変化の通知は listStatusChangeTimes で<br>次の通知を探し 状態変化の履歴から<br>経過と回復日時 progress を導出<br>重点 2 観点は 同じ評価の種類の通知と履歴で<br>memoCounts で メモの件数 memoCount
   UI->>NS: POST /notifications/:id/memos<br>メモの追記 追記のみで編集と削除はない
   NS->>NR: addMemo 入力者と日時を記録
   UI->>NS: POST /notifications/:id/read 個別<br>または 一括: GET unread-count?until で件数を確認し<br>POST read-all（until 必須。読み込み時点まで）
@@ -1240,6 +1257,7 @@ sequenceDiagram
   UI->>UI: notifyUnreadChanged<br>で未読件数を読み直す
 ```
 
+- 配信（JB-04）の 1 回の実行は、通知を作成日時の古い順に処理し、配信を試みる通知を、設定（`notification.deliveryBatchLimit`。既定 50 件）まで、ジョブの期限（ADR-0011。Lambda の残り時間から余裕を引いた時刻）の前までに限る。配信 1 回のタイムアウト（30 秒）の間に期限を過ぎる見込みなら、新しい通知には進まない。残りは、次の周期（1 分）で配信する（欠落しない）。再送を待っている通知（次の試行の日時の前）は、件数に数えない。1 つの通知の購読ごとの配信は、設定（`notification.deliveryConcurrency`。既定 5）まで同時に行う
 - 通知の単位は設備（ロボット・センサー）。ハウスの結果のうち、ロボットの観点・環境適応性は配下の設備の集約で、設備の通知と二重になるため通知しない。運用面の観点（データ活用度合い・満足度）は、ハウス単位の評価なので、ハウスの結果そのものを通知する。通知しない変化も、状態の変化の履歴と連携キューには残す（ADR-0019）
 - 通知するのは「注意」「異常」への悪化だけ。「不明」は通知せず、状態の変化とみなさない。正常が 15 分以上続いたあとの悪化は新しい出来事として通知し、同じ出来事の中では、それまでより重くなるときだけ通知する（短い行き来を繰り返し通知しないため）。改善・回復は通知しない。時間による抑制はしない（ADR-0019 の D-37・D-38・D-42）
 - 通知のもとにする評価は、通知するステータスと同じ悪さの「現在」があれば「現在」、なければ「期間の評価」（ADR-0028）
@@ -1265,7 +1283,7 @@ sequenceDiagram
   participant NP as NotifierPort
 
   PG->>PB: currentEndpoint<br>/sw.js を登録して ready を待ち<br>この端末の購読の宛先を返す
-  PG->>APP: GET /api/v1/push-subscription に<br>endpoint を付ける LOGIN
+  PG->>APP: POST /api/v1/push-subscription/status に<br>endpoint を本文で送る LOGIN<br>宛先を URL に載せない
   APP->>PS: status(userId, endpoint)
   PS->>PR: listByUser(userId)
   PS-->>PG: isAvailable と publicKey と<br>isSubscribed と isInvalidated
@@ -1315,6 +1333,42 @@ sequenceDiagram
 - ブラウザに購読がないときの解除は、宛先なしで送り、その利用者のすべての端末の購読を解除する
 - 配信（JB-04）で購読が無効と返されると、購読を無効にする（記録は残り、もう一度有効にすると有効に戻る）。通知の配信は 9.10
 
+#### 購読の更新・失効のあとの再購読
+
+ブラウザが購読を更新・失効させたとき（`pushsubscriptionchange`）は、サービスワーカーが再購読を試み、次に画面を開いたとき、画面が、サーバーの登録を置き換える。サービスワーカーは、ログインのトークン（画面のタブの sessionStorage）を持てないため、認証つきの API（`PUT /push-subscription`）は、画面が呼ぶ。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BR as ブラウザ
+  participant SW as Service Worker sw.js
+  participant CS as Cache Storage
+  participant APP as push-public-key-handlers と push-subscription-handlers
+  participant RS as PushResubscriber
+
+  BR->>SW: pushsubscriptionchange<br>古い購読 oldSubscription
+  opt ブラウザが新しい購読を渡していない
+    SW->>APP: GET /api/v1/push-public-key PUBLIC
+    APP-->>SW: publicKey 未設定は null
+    SW->>BR: pushManager.subscribe<br>失敗しても印は残す
+  end
+  SW->>CS: 再購読が必要な印<br>古い宛先 oldEndpoint を書く
+  Note over RS: 次にログイン後の画面を開いたとき
+  RS->>CS: 印を読む なければ終了
+  RS->>APP: GET /api/v1/push-public-key
+  RS->>BR: subscribe(publicKey)<br>すでに購読があればその購読が返る
+  RS->>APP: PUT /api/v1/push-subscription<br>新しい endpoint と keys
+  RS->>APP: DELETE /api/v1/push-subscription<br>古い endpoint 失敗しても続ける
+  RS->>CS: 印を消す
+```
+
+- 公開鍵の取得（`GET /push-public-key`）は、認証なし。公開してよい値（VAPID の公開鍵）だけを返す。未設定は `{ "publicKey": null }`
+- 印は、Cache Storage のキャッシュ `sfm-push-resubscribe` の `/push-resubscribe-pending`（本文は JSON。古い宛先がわかるときだけ `oldEndpoint`）。名前・形式は、`sw.js` と `src/frontend/push/push-resubscribe.ts` で同じ
+- 登録の API の挙動は、変えない（同じ利用者・端末は上書き。宛先が変わると、別の購読として保存する）。古い宛先は、画面が `DELETE` で解除する。解除できなかった（ブラウザが古い宛先を渡さなかった場合を含む）古い購読は、配信が失敗（HTTP 404・410）したときに、自動で無効になる
+- 通知の許可がなくなっていれば、再購読せず、印を消す。公開鍵がない・購読や登録に失敗したときは、印を残し、次に画面を開いたときに、やり直す。ただし、既存の購読の公開鍵が違い、購読が `InvalidStateError` で失敗したときは、印を消す（繰り返しても失敗する。鍵を変えたときは、運用手順 8.6 のとおり、各端末で、解除してから有効にする）
+- 印を消すのは、読んだ印と、消す直前の印が同じときだけ（処理中に、サービスワーカーが書いた新しい印を失わない）。利用者が、「通知の設定」で、有効にした・解除したときも、印を消す（解除したあとに、黙って再購読しない）
+- 印は、端末・オリジンで 1 つで、利用者に紐づかない。共有端末では、ログアウトで印を消す（ブラウザの購読は端末単位で、別の利用者への引き継ぎは、完全には防げない）
+
 ### 9.12 ユーザー管理と取り込み設定（UC-14・UC-15）
 
 #### 9.12.1 ユーザーの登録・修正・削除
@@ -1342,11 +1396,12 @@ sequenceDiagram
   else ユーザーの修正 PUT /users/ID 200
     APP->>US: update(userId, input, actor)
     US->>UR: get なければ NOT_FOUND
-    US->>US: assertKnownRole と<br>assertUserManagerRemains<br>管理できる利用者が 1 人もいなくなる<br>ロールの変更は CONFLICT 409
+    US->>US: assertKnownRole と 送られた版が<br>読んだ版と違えば CONFLICT 409
+    US->>UR: 権限のないロールへの変更なら list して<br>残る管理者を 証人 に選ぶ<br>いなければ CONFLICT 409
     alt パスワードを指定した場合
       US->>CP: reset(userId, password)
     end
-    US->>UR: save 他の利用者のパスワードを<br>再設定したら mustChangePassword true
+    US->>UR: update(記録, 読んだ版, 証人)<br>版の一致と証人の版の一致を<br>1 つの不可分な操作で確認<br>他の利用者のパスワードを<br>再設定したら mustChangePassword true
     alt パスワードを指定した場合
       US->>AS: revokeSessionsOf(userId)<br>本人が操作したときは<br>操作に使ったセッションだけ残す
     end
@@ -1355,8 +1410,9 @@ sequenceDiagram
     APP->>US: delete(userId, actor)
     US->>UR: get なければ NOT_FOUND
     US->>US: 本人なら CONFLICT 409
+    US->>UR: 管理者の削除なら list して<br>残る管理者（操作者を優先）を 証人 に選ぶ<br>いなければ CONFLICT 409
     US->>CP: remove(userId) 資格情報を先に削除
-    US->>UR: delete
+    US->>UR: remove(userId, 読んだ版, 証人)<br>条件を満たさなければ CONFLICT 409
     US->>AS: revokeSessionsOf(userId)
     US->>PS: deleteByUser(userId)
     US->>FA: list して 割り当てに含まれるハウスから<br>save で userId を外す
@@ -1367,7 +1423,8 @@ sequenceDiagram
 - パスワードは、ユーザーの記録・応答・変更履歴に含めない。ユーザーの記録と資格情報は、別々に書くため、途中で失敗しても、ログインできる状態や、残った資格情報で別のユーザーが作られる状態にならない順序で書く（作成は資格情報から、削除は資格情報から）
 - 管理者が、登録・再設定で決めたパスワードは、一時のもの。本人が、最初のログインで、新しいパスワードを決めるまで、ほかの操作は拒否される（`PASSWORD_CHANGE_REQUIRED`。ADR-0020）。自分自身のパスワードの再設定は、自分で決めたものなので、強制しない
 - パスワードを再設定すると、そのユーザーのセッションを失効する。ユーザーを削除すると、セッション・Web Push の購読・閲覧の割り当てを外す（削除後も通知が届き続けることを防ぐ）
-- ログイン中の本人は、削除できない。ユーザー管理の権限を持つ最後の利用者を、権限のないロールへ変更することもできない（画面から回復できなくなるため）
+- ログイン中の本人は、削除できない。ユーザー管理の権限を持つ最後の利用者を、権限のないロールへ変更することも、削除することもできない（画面から回復できなくなるため）
+- **同時の更新との競合（ADR-0007）**: ユーザーの記録は、更新の版（`version`。記録にない既存のユーザーは 0）を持ち、更新（`PUT /users/ID`）は、一覧で読んだ版（`PublicUser.version`）を、`UserUpdateRequest.version` に付けて送る。保存済みの版と違えば、409（「他の管理者が変更しました。読み込み直してください。」）。版を省略した更新は、サーバーが読んだ版で更新する（読んでから書くまでの間だけを守る）。**最後の管理者の保護は、「残る管理者（証人）」の版の確認を、書き込みと同じ不可分な操作（DynamoDB は `TransactWriteItems` の `ConditionCheck`。ローカルは、`await` を挟まない同期の 1 ブロック）に入れる**（2 人の管理者が、同時に互いを降格・削除しても、どちらか一方だけが成功する。件数のカウンターは持たない）。ユーザーの削除（`DELETE /users/ID`）は、サーバーが読んだ版と証人で行い、リクエストに版は付けない。ログインの記録（`lastLoginAt`）は版を変えない。変更履歴に、版は残さない
 - 本人によるパスワードの変更・ユーザー名の変更は、`user:manage` の権限を要さず、別の入口で行う（9.1。ADR-0020）
 
 #### 9.12.2 閲覧の割り当て（ハウスごと）
@@ -1472,7 +1529,7 @@ sequenceDiagram
   participant IS as IngestionSettings
   participant REP as Repositories
 
-  PG->>UP: fetchDashboard を 10 秒ごと<br>タブが表示中のみ<br>表示に戻ったときと 手動の更新でもすぐ
+  PG->>UP: fetchDashboard を 10 秒ごと<br>失敗が続くと 20・40・60 秒に延ばす 成功で戻る<br>前の要求が未完了なら重ねない<br>タブが表示中のみ<br>表示に戻ったときと 手動の更新でもすぐ
   UP->>API: request GET /dashboard に<br>equipmentId と horizon と<br>periodDays 期間を選んだときだけ
   API->>APP: Bearer と If-None-Match に前回の ETag<br>同じトークンのとき
   APP->>APP: 認証 LOGIN<br>パスワードの変更が済むまでは拒否

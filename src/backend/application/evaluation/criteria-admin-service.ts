@@ -8,7 +8,7 @@
 
 import type { ViewpointId } from '@smart-farm/shared/constants/viewpoints';
 import { omitUndefined } from '@smart-farm/shared/omit-undefined';
-import { validationError, type FieldError } from '@smart-farm/shared/errors';
+import { ConcurrencyConflictError, validationError } from '@smart-farm/shared/errors';
 import type { EvaluationWriteState, UserId } from '@smart-farm/shared/schemas/common';
 import type {
   CriteriaSaveResponse,
@@ -18,7 +18,9 @@ import type {
 } from '@smart-farm/shared/schemas/criteria';
 import type { AuditTargetType } from '@smart-farm/shared/schemas/audit';
 import { getDefaultCriteria } from '@smart-farm/shared/constants/default-criteria';
+import { findIndicatorViolations } from '@smart-farm/shared/criteria-indicators';
 import { getViewpointDefinition } from '../../domain/evaluation/viewpoints/registry.ts';
+import { createAuditRecorder } from '../audit/audit-recorder.ts';
 import type { AuditService } from '../audit/audit-service.ts';
 import { loadUserNames } from '../auth/user-display-names.ts';
 import type { ClockPort } from '../ports/clock-port.ts';
@@ -40,9 +42,14 @@ export interface CriteriaAdminService {
     viewpointId: ViewpointId,
     input: CriteriaUpdateRequest,
     actor: UserId,
+    expectedVersion?: string,
   ): Promise<CriteriaSaveResponse>;
   /** 既定値へ戻す。応答に、評価の状態を含める。 */
-  reset(viewpointId: ViewpointId, actor: UserId): Promise<CriteriaSaveResponse>;
+  reset(
+    viewpointId: ViewpointId,
+    actor: UserId,
+    expectedVersion?: string,
+  ): Promise<CriteriaSaveResponse>;
 }
 
 export interface CriteriaAdminServiceDeps {
@@ -63,40 +70,16 @@ function nextVersion(current: string): string {
   return `CUSTOM-${String(matched?.[1] === undefined ? 1 : Number(matched[1]) + 1)}`;
 }
 
-/**
- * 指標の構成は、観点の既定値と同じ（指標の追加・削除・重複はできない）。
- * ステータス（ステータスコードのカテゴリ）で判定する指標は、ここでは編集できない（FR-5.7）。
- * 保存と、影響のプレビュー（`criteria-preview-service.ts`）で、同じ検証にする。
- */
-export function indicatorViolations(
-  viewpointId: ViewpointId,
-  input: CriteriaUpdateRequest,
-): FieldError[] {
-  const expected = getDefaultCriteria(viewpointId).criteria.map((criterion) => criterion.indicator);
-  const violations: FieldError[] = [];
-  const seen = new Set<string>();
-  input.criteria.forEach((criterion, index) => {
-    if (!expected.includes(criterion.indicator)) {
-      violations.push({
-        name: `criteria.${String(index)}.indicator`,
-        message: 'この観点で編集できない指標です（ステータスコードで判定する指標を含む）。',
-      });
-    } else if (seen.has(criterion.indicator)) {
-      violations.push({
-        name: `criteria.${String(index)}.indicator`,
-        message: '同じ指標の条件が重複しています。',
-      });
-    }
-    seen.add(criterion.indicator);
-  });
-  const missing = expected.filter((indicator) => !seen.has(indicator));
-  if (violations.length === 0 && missing.length > 0) {
-    violations.push({
-      name: 'criteria',
-      message: `すべての指標の条件を指定してください（不足: ${missing.join('、')}）。`,
-    });
+/** 保存済みの版（既定値のまま、保存がないときは、undefined）。保存の条件に使う。 */
+function savedVersionOf(effective: ViewpointCriteria): string | undefined {
+  return effective.isDefault ? undefined : effective.version;
+}
+
+/** 画面が読んだ版（If-Match の確認で使った版）と、いまの版が違えば、競合（409）。 */
+function assertVersion(effective: ViewpointCriteria, expectedVersion: string | undefined): void {
+  if (expectedVersion !== undefined && expectedVersion !== effective.version) {
+    throw new ConcurrencyConflictError();
   }
-  return violations;
 }
 
 export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): CriteriaAdminService {
@@ -110,6 +93,7 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
     clock,
     logger,
   } = deps;
+  const auditLog = createAuditRecorder(audit, CRITERIA_TARGET_TYPE);
 
   /** 評価の更新（`deferred` では、しない）。失敗しても、判断基準の保存の結果には影響させない。 */
   const reevaluate = (): Promise<EvaluationWriteState> =>
@@ -140,12 +124,13 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
       return toView(await criteriaService.getEffective(viewpointId));
     },
 
-    async update(viewpointId, input, actor) {
-      const violations = indicatorViolations(viewpointId, input);
+    async update(viewpointId, input, actor, expectedVersion) {
+      const violations = findIndicatorViolations(viewpointId, input);
       if (violations.length > 0) {
         throw validationError(violations);
       }
       const before = await criteriaService.getEffective(viewpointId);
+      assertVersion(before, expectedVersion);
       const updated: ViewpointCriteria = {
         viewpointId,
         criteria: input.criteria,
@@ -154,31 +139,19 @@ export function createCriteriaAdminService(deps: CriteriaAdminServiceDeps): Crit
         updatedAt: clock.now().toISOString(),
         updatedBy: actor,
       };
-      await criteriaRepository.save(updated);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: CRITERIA_TARGET_TYPE,
-        targetId: viewpointId,
-        actor,
-        before,
-        after: updated,
-      });
+      // 読んだ版のままのときだけ保存する（同時の更新が入っていれば、409）
+      await criteriaRepository.saveIf(updated, savedVersionOf(before));
+      await auditLog.updated(viewpointId, actor, before, updated);
       const evaluationState = await reevaluate();
       return { ...(await toView(updated)), evaluation: evaluationState };
     },
 
-    async reset(viewpointId, actor) {
+    async reset(viewpointId, actor, expectedVersion) {
       const before = await criteriaService.getEffective(viewpointId);
-      await criteriaRepository.delete(viewpointId);
+      assertVersion(before, expectedVersion);
+      await criteriaRepository.deleteIf(viewpointId, savedVersionOf(before));
       const restored = getDefaultCriteria(viewpointId);
-      await audit.record({
-        operation: 'UPDATE',
-        targetType: CRITERIA_TARGET_TYPE,
-        targetId: viewpointId,
-        actor,
-        before,
-        after: restored,
-      });
+      await auditLog.updated(viewpointId, actor, before, restored);
       const evaluationState = await reevaluate();
       return { ...(await toView(restored)), evaluation: evaluationState };
     },

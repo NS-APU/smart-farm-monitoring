@@ -3,11 +3,19 @@
  * - ロボット: 時間帯（`from`〜`to`。開始を含み、終了を含まない）ごとに、ステータスコード・活動（電源なし・待機・走行・収穫・停止）・収穫の速さを決める。
  *   一日（00:00〜24:00）を、隙間なく覆う。`equipment` を指定した時間帯は、その順番の設備（1 から数える）だけに当てる（異常の発生を、1 台だけにするため）
  * - 環境センサー: 項目（温度・湿度・照度・CO2）ごとに、時刻と値の点（キーフレーム）を並べ、間は、直線で補う。値の範囲は、データ定義のとおり
+ * - 介入記録（任意）: 作業の開始・終了（シナリオの時刻）・種別・作業内容・作業人数・待ち時間・通知との紐づけを定める。終了の時刻に達した回で、記録する
+ *   （記録先が与えられたときだけ。`pnpm simulate` のコマンドは、ファイルを置くだけで、記録しない）
  * - 時刻は、**シナリオの時刻**（0 時からの分。一日を超えた値は、日の中の時刻に直す）。累積（収穫数・稼働時間など）は、日本時間の 0 時（一日の終わり）で 0 に戻す（D-26）
  * 合成データだけ。実際の機体・作物の値ではない。
  */
 
 import { z } from 'zod';
+import { MAX_INTERVENTION_WORKER_COUNT } from '@smart-farm/shared/constants/limits';
+import {
+  INTERVENTION_KINDS,
+  INTERVENTION_WORK_TYPES,
+  isWorkTypeOfKind,
+} from '@smart-farm/shared/schemas/intervention';
 
 export const DAY_MINUTES = 1440;
 
@@ -86,6 +94,40 @@ function curve(min: number, max: number) {
     );
 }
 
+/** 介入記録の定義の、対象の設備（ロボット・環境センサーの順番。1 から数える）。 */
+const InterventionEquipmentSchema = z.strictObject({
+  kind: z.enum(['robot', 'sensor']),
+  index: z.number().int().min(1).max(1000),
+});
+
+/** 介入記録の定義。作業の開始（from）・終了（to）は、シナリオの時刻。 */
+const InterventionDefinitionSchema = z
+  .strictObject({
+    equipment: InterventionEquipmentSchema,
+    from: TimeSchema,
+    to: TimeSchema,
+    kind: z.enum(INTERVENTION_KINDS),
+    workType: z.enum(INTERVENTION_WORK_TYPES),
+    workerCount: z.number().int().min(1).max(MAX_INTERVENTION_WORKER_COUNT).default(1),
+    /** 待ち時間（分）。省略は「不明」。経過時間（to − from）以下。 */
+    waitMinutes: z.number().min(0).optional(),
+    /** true なら、記録するときに、その設備の通知（1 つに決まるもの）に紐づける。通知がなければ、紐づけずに記録する。 */
+    notification: z.boolean().default(false),
+  })
+  .refine((item) => minutesOf(item.from) < minutesOf(item.to), {
+    error: '開始（from）は、終了（to）より前にしてください',
+  })
+  .refine((item) => isWorkTypeOfKind(item.kind, item.workType), {
+    error: '作業内容（workType）は、種別（kind）に合うものにしてください',
+  })
+  .refine(
+    (item) =>
+      item.waitMinutes === undefined ||
+      item.waitMinutes <= minutesOf(item.to) - minutesOf(item.from),
+    { error: '待ち時間（waitMinutes）は、経過時間（to − from）以下にしてください' },
+  );
+export type InterventionDefinition = z.infer<typeof InterventionDefinitionSchema>;
+
 const ScenarioBaseSchema = z.strictObject({
   name: z
     .string()
@@ -102,6 +144,8 @@ const ScenarioBaseSchema = z.strictObject({
     /** ppm（0〜10,000）。 */
     co2: curve(0, 10_000),
   }),
+  /** 介入記録の定義（省略は、なし）。 */
+  interventions: z.array(InterventionDefinitionSchema).max(200).optional(),
 });
 
 export const ScenarioSchema = ScenarioBaseSchema.superRefine((scenario, context) => {

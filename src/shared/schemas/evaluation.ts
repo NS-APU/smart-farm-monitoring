@@ -291,12 +291,33 @@ export const SeriesPointSchema = z.object({
 });
 export type SeriesPoint = z.infer<typeof SeriesPointSchema>;
 
+/** 設備ごとの系列の点。`isWorst` は、その区間で、ハウスの系列（`points`）に、この設備の値を採ったか。 */
+export const EquipmentSeriesPointSchema = SeriesPointSchema.extend({
+  isWorst: z.boolean(),
+});
+export type EquipmentSeriesPoint = z.infer<typeof EquipmentSeriesPointSchema>;
+
+/** ハウスを選んだときの、配下の設備 1 つの系列（設備ごとの集計）。 */
+export const EquipmentSeriesSchema = z.object({
+  equipmentId: EquipmentIdSchema,
+  equipmentName: z.string(),
+  points: z.array(EquipmentSeriesPointSchema),
+  /** この設備の、期間の値。 */
+  average: z.number().nullable(),
+  /** 期間の値で、ハウスの期間の値（`average`）に、この設備の値を採ったか。 */
+  isWorstOfPeriod: z.boolean(),
+});
+export type EquipmentSeries = z.infer<typeof EquipmentSeriesSchema>;
+
 export const SeriesMetricSchema = z.object({
   metricId: z.string(),
   isPrimary: z.boolean(),
+  /** ハウスを選んだときは、区間ごとに、最悪の設備（観点のステータスが最も悪い設備。評価と同じ）の値。設備を選んだときは、その設備の値。 */
   points: z.array(SeriesPointSchema),
-  /** 期間の平均値（値がある区間の平均）。値がある区間がなければ null。 */
+  /** 期間の値（診断と同じ算出式を、推移の期間の全体に当てた値。区間の値の平均ではない）。ハウスを選んだときは、最悪の設備の値。算出できなければ null。 */
   average: z.number().nullable(),
+  /** ハウスを選び、配下の設備が 2 つ以上のときだけ、設備ごとの系列（登録順）。それ以外は空。 */
+  equipmentSeries: z.array(EquipmentSeriesSchema),
 });
 export type SeriesMetric = z.infer<typeof SeriesMetricSchema>;
 

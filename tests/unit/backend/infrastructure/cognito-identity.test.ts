@@ -41,7 +41,6 @@ function setup(throttle?: LoginThrottlePort) {
         recorded.push(clientKey);
         return throttleOf.recordFailure(clientKey);
       },
-      reset: (clientKey) => throttleOf.reset(clientKey),
     },
   });
   return { fake, identity, users: repositories.users, clock, recorded };
@@ -116,7 +115,6 @@ describe('Cognito の実装（ログイン）', () => {
     const locked: LoginThrottlePort = {
       isLocked: () => Promise.resolve(true),
       recordFailure: () => Promise.resolve(),
-      reset: () => Promise.resolve(),
     };
     const { identity } = await seeded(locked);
 
@@ -146,7 +144,6 @@ describe('Cognito の実装（ログイン）', () => {
       throttle: {
         isLocked: () => Promise.resolve(true),
         recordFailure: () => Promise.resolve(),
-        reset: () => Promise.resolve(),
       },
       loginFailurePolicy: { limit: 3, windowMinutes: 45 },
     });
@@ -255,6 +252,19 @@ describe('Cognito の実装（トークン・更新・ログアウト）', () =>
     await expect(identity.auth.verifyAccessToken(session.accessToken)).rejects.toThrow(
       'InternalErrorException',
     );
+  });
+
+  it('トークンの検証が、Cognito の呼び出し制限に当たったら、再試行できる SERVICE_UNAVAILABLE にする', async () => {
+    const { fake, identity } = await seeded();
+    const session = await identity.auth.login(
+      { userId: USER.userId, password: USER.password },
+      'client-a',
+    );
+    fake.failNext('GetUserCommand', cognitoError('TooManyRequestsException'));
+
+    await expect(identity.auth.verifyAccessToken(session.accessToken)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 
   it('形式が不正なトークン（InvalidParameterException）は、無効として、null にする', async () => {

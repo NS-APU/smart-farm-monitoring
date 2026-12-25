@@ -20,6 +20,11 @@ export const PATHS = {
   entriesOf: (equipmentId: string, date: string) =>
     `/data-entry/list?${new URLSearchParams({ equipmentId, from: date, to: date }).toString()}`,
   observations: '/observations',
+  /** 人の介入（SC-16）。 */
+  interventions: '/interventions',
+  /** 人の介入を、通知で絞って開く（通知の行の、紐づく介入から）。 */
+  interventionsOfNotification: (notificationId: string) =>
+    `/interventions?${new URLSearchParams({ notificationId }).toString()}`,
   settingsEquipment: '/settings/equipment',
   /** 取り込み状況。分割前の取り込みの URL でもある（取り込みのログの絞り込みの条件つきは、取り込みのログへ移す）。 */
   settingsIngestion: '/settings/ingestion',
@@ -28,9 +33,9 @@ export const PATHS = {
   settingsStatusCodes: '/settings/status-codes',
   settingsUsers: '/settings/users',
   /** 観点の詳細。 */
-  viewpoint: (viewpointId: string) => `/viewpoints/${viewpointId}`,
+  viewpoint: (viewpointId: string) => `/viewpoints/${encodeURIComponent(viewpointId)}`,
   /** 判断基準の編集。 */
-  criteria: (viewpointId: string) => `/viewpoints/${viewpointId}/criteria`,
+  criteria: (viewpointId: string) => `/viewpoints/${encodeURIComponent(viewpointId)}/criteria`,
 } as const;
 
 /** ルート表で使う、パラメータつきのパターン（`:名前` がパラメータ）。 */

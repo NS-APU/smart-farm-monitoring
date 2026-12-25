@@ -333,20 +333,31 @@ describe('認証・認可（全ルート）', () => {
   const fill = (path: string) => path.replace(/:[A-Za-z]+/g, 'x');
   const protectedRoutes = ROUTE_TABLE.filter((spec) => spec.access !== 'PUBLIC');
 
-  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（GET /push-subscription。端末ごとの状態を示すため追加）・この端末へのテスト通知（POST /push-subscription/test）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）を網羅している（重複なし）', () => {
+  it('ルート一覧は、機能仕様書 4.1 の API（38件。取り込み元ごとの接続テスト POST /ingestion/{sourceId}/test は、設備ごとの接続に移して、廃止した）と、購読の状態の取得（POST /push-subscription/status。端末ごとの状態を示すため追加。購読の宛先を URL に載せないため、本文で受ける）・この端末へのテスト通知（POST /push-subscription/test）・購読に使う公開鍵の取得（GET /push-public-key。認証なし）・本人のパスワード変更・ユーザー名の編集（POST /auth/password・PUT /auth/profile）・閲覧の割り当て（GET・PUT /facility-access）・通知のメモの追記と一覧（POST・GET /notifications/{id}/memos）・ハウス別の取り込み・連携のログ（GET /ingestion/facility-logs・GET /federation/facility-logs）・連携先の設定（GET・PUT /federation/settings・POST /federation/test）・計測単位の観測値の一覧（GET /observations/measurements）・設備ごとの取り込みの設定の保存（PUT /ingestion/equipment/{equipmentId}/settings）・設備ごとの接続の保存・削除・認証情報の登録・接続テスト（PUT・DELETE /ingestion/equipment/{equipmentId}/connection・PUT .../credentials・POST .../test）・取り込み用のファイルを置く検査と置く操作（POST .../source-file/check・PUT .../source-file）・未登録のコード値の一覧（GET /status-codes/unregistered）・判断基準の影響のプレビュー（POST /viewpoints/{viewpointId}/criteria/preview）・人の介入の記録・一覧・集計・修正・削除（POST・GET /interventions・GET /interventions/summary・PUT・DELETE /interventions/{interventionId}）を網羅している（重複なし）', () => {
     const keys = ROUTE_TABLE.map(routeKey);
 
     expect(new Set(keys).size).toBe(keys.length);
-    expect(ROUTE_TABLE).toHaveLength(61);
-    expect(keys).toContain('GET /push-subscription');
+    expect(ROUTE_TABLE).toHaveLength(67);
+    expect(keys).toContain('POST /push-subscription/status');
+    expect(keys).not.toContain('GET /push-subscription');
     expect(keys).toContain('GET /status-codes/unregistered');
     expect(keys).toContain('POST /viewpoints/:viewpointId/criteria/preview');
     expect(keys).toContain('POST /push-subscription/test');
+    expect(keys).toContain('GET /push-public-key');
     expect(keys).toContain('GET /observations/measurements');
     expect(keys).toContain('POST /auth/password');
     expect(keys).toContain('PUT /auth/profile');
     expect(keys).toContain('GET /facility-access');
     expect(keys).toContain('PUT /facility-access/:facilityId');
+    for (const key of [
+      'POST /interventions',
+      'GET /interventions',
+      'GET /interventions/summary',
+      'PUT /interventions/:interventionId',
+      'DELETE /interventions/:interventionId',
+    ]) {
+      expect(keys).toContain(key);
+    }
     // 取り込み元ごとの認証情報の登録・接続テスト（共通の接続の廃止。ADR-0026）は、ない
     expect(keys).not.toContain('PUT /ingestion/:sourceId/credentials');
     expect(keys).not.toContain('POST /ingestion/:sourceId/test');
@@ -369,6 +380,7 @@ describe('認証・認可（全ルート）', () => {
     expect(ROUTE_TABLE.filter((spec) => spec.access === 'PUBLIC').map(routeKey)).toEqual([
       'POST /auth/login',
       'POST /auth/refresh',
+      'GET /push-public-key',
     ]);
   });
 
@@ -660,6 +672,15 @@ describe('通知（UC-05, UC-22）', () => {
   async function withNotifications() {
     const context = await withEquipment();
     await context.container.repositories.observations.saveMany([
+      // 「期間の評価」を正常に保つ過去の観測（「現在」の窓の外）。通知は、「現在」の 1 件と、データ活用度合いの 1 件（ADR-0033）
+      ...Array.from({ length: 10 }, (_, index) =>
+        observation({
+          equipmentId: SENSOR_ID,
+          itemKey: 'temperatureCelsius',
+          value: 20,
+          observedAt: new Date(TEST_NOW.getTime() - (48 + index) * 3_600_000).toISOString(),
+        }),
+      ),
       observation({
         equipmentId: SENSOR_ID,
         itemKey: 'temperatureCelsius',
@@ -875,7 +896,7 @@ describe('開発用 API（ローカル・テストのみ）', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバーのモックは、廃止した（ADR-0025）', async () => {
+  it('モック（農業情報基盤・Web Push）の停止・遅延を再現できる。ファイルサーバー向けのモックの経路（/dev/mocks/file-server）は、ない（404。ADR-0025）', async () => {
     const context = await withEquipment();
     const token = await context.login();
 
@@ -902,7 +923,7 @@ describe('開発用 API（ローカル・テストのみ）', () => {
       token,
       body: { mode: 'BROKEN' },
     });
-    // ファイルサーバーのモックは、廃止した（ファイルサーバーは、HTTP のテスト用サーバーで再現する）
+    // ファイルサーバー向けのモックの経路は、ない（ファイルサーバーは、HTTP のテスト用サーバーで再現する）
     const fileServer = await context.request('/dev/mocks/file-server', {
       method: 'PUT',
       token,
@@ -953,5 +974,12 @@ describe('開発用 API（ローカル・テストのみ）', () => {
     expect(demo.status).toBe(204);
     expect(afterDemo.facilities[0]?.facility.equipmentId).toBe('HOUSE-01');
     expect((await context.request('/status-codes')).status).toBe(200);
+  });
+
+  it('ルート表にないハンドラがあれば、組み立て時にエラーにする', async () => {
+    const context = await createTestContext();
+    const withoutRoute = ROUTE_TABLE.filter((spec) => routeKey(spec) !== 'GET /equipment');
+
+    expect(() => createApp(context.container, withoutRoute)).toThrow('GET /equipment');
   });
 });

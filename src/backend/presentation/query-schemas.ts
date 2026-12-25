@@ -27,7 +27,12 @@ export const NotificationFilterSchema = z.object({
   readState: ReadStateSchema.optional(),
 });
 
-/** Web Push の端末（endpoint）の指定。購読の状況の問い合わせと、解除の本文で共通。 */
+/** 通知の一覧（GET /notifications）の絞り込み: 一括既読と共通の条件に、設備（その設備の通知だけ）を足す。 */
+export const NotificationListFilterSchema = NotificationFilterSchema.extend({
+  equipmentId: EquipmentIdSchema.optional(),
+});
+
+/** Web Push の端末（endpoint）の指定。購読の状況の問い合わせ（POST /push-subscription/status）と、解除（DELETE）の本文で共通。 */
 export const EndpointOnlySchema = z.object({ endpoint: PushEndpointSchema.optional() });
 
 /** 並び順の向き（既定は新しい順）。 */

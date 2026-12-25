@@ -5,7 +5,7 @@
 ## 関連する要求
 
 - RQ-013 / FR-7.2
-- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/push.test.tsx`、`tests/integration/management-api.test.ts`、`tests/integration/repository-contract.test.ts`
+- 関連する単体・結合テスト: `tests/unit/backend/infrastructure/adapters.test.ts`、`tests/unit/frontend/push.test.tsx`、`tests/integration/management-push-subscription.test.ts`、`tests/integration/repository-contract.test.ts`
 
 ## 対応するテストファイル
 
@@ -40,7 +40,7 @@
 - 操作: 初期状態を確認し（shot）、「有効にする」を押す。続けて `page.reload`。
 - 期待結果:
   - 初期: `push-state` が「無効」を含む。`push-limitation` が 0 個。レイアウトの検査あり（shot。スクリーンショット名 `uc23-disabled`）。
-  - 押下後: `push-done` が「Web Push 通知を有効にしました。」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`GET /push-subscription`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
+  - 押下後: `push-done` が「Web Push 通知を有効にしました。」。`push-state` が「有効」を含む。「解除する」ボタンが表示される。API（`POST /push-subscription/status`）の `isSubscribed` が `true`。`Notification.permission` が `granted`（ブラウザの許可を求めた結果）。レイアウトの検査あり（shot。`uc23-enabled`）。
   - 再読み込み後: `push-state` が「有効」を含む。
 - 観点: 通常ケース（基本フロー 1。許可が未確認で許可される）。
 - データ: 購読の宛先 `https://push.example.invalid/e2e/device-1`（スタブ）。
@@ -190,7 +190,7 @@
 ### サービスワーカー（public/sw.js）: 受信した push を通知として表示し、選ぶと通知の画面を開く
 
 - 共通の前提（`beforeEach`）: `prepareApp`。設定画面を開いて「有効にする」を押し、状態が「有効」（サービスワーカーの登録を待つため）。
-- 共通の操作: アプリが登録した、実際のサービスワーカー（ブラウザ上）に、`ExtendableEvent` を発生させ、サービスワーカーの中の `registration.showNotification` と `clients.openWindow` を、呼び出しを記録する関数へ差し替えて確認する（ヘッドレスの Chromium は、サービスワーカーからの通知の表示を許可しないため）。通知を選んだ側（`notificationclick`）は、`notification.close` の呼び出しを数える。
+- 共通の操作: アプリが登録した、実際のサービスワーカー（ブラウザ上）に、`ExtendableEvent` を発生させ、サービスワーカーの中の `registration.showNotification` と `clients.openWindow` を、呼び出しを記録する関数へ差し替え、`clients.matchAll` は、開いているウィンドウがない結果に差し替えて確認する（ヘッドレスの Chromium は、サービスワーカーからの通知の表示を許可しないため）。通知を選んだ側（`notificationclick`）は、`notification.close` の呼び出しを数える。
 
 **E23-028 push を受け取ると、内容（タイトル・本文・識別子）の通知を表示する**
 
@@ -212,7 +212,7 @@
 
 **E23-030 通知を選ぶと、通知を閉じ、通知の画面（/notifications）を開く**
 
-- 検証内容: 通知を選んだとき（`notificationclick`）、通知を閉じ、通知の画面を開くこと。
+- 検証内容: 通知を選んだとき（`notificationclick`）、開いているウィンドウがなければ、通知を閉じ、通知の画面を新しく開くこと（既存のウィンドウを使う動きは、単体テストで確認する）。
 - 前提: 上の共通の前提。
 - 操作: サービスワーカーへ、`notificationclick` イベントを渡す。
 - 期待結果: `notification.close` が 1 回。`openWindow` の呼び出しが `['/notifications']`。`showNotification` の呼び出しがない。

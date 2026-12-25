@@ -1,6 +1,6 @@
 /** 一覧の絞り込み・並べ替えの入力欄（ラベルつき）と、絞り込みの枠（条件の数・クリア・折りたたみ）。条件の変更は、呼び出し側が URL のクエリに反映する。 */
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MESSAGES } from '../i18n/messages.ts';
 
 export interface FilterOption {
@@ -38,6 +38,14 @@ export function SelectFilter(props: {
   );
 }
 
+/** 文字の入力（text・search）を、条件に反映するまでの待ち時間（入力が止まってから。ミリ秒）。 */
+export const INPUT_FILTER_DEBOUNCE_MS = 400;
+
+/**
+ * 入力欄つきの絞り込み項目。文字の入力（text・search）は、入力が止まってから（`INPUT_FILTER_DEBOUNCE_MS`）
+ * `onChange` を呼ぶ。日本語の変換中（未確定）は呼ばず、確定したときに呼ぶ。入力欄を離れたときは、待たずに呼ぶ。
+ * 日付（date）は、すぐ `onChange` を呼ぶ。外から `value` が変わったとき（条件のクリア・戻る操作）は、入力欄に反映する。
+ */
 export function InputFilter(props: {
   readonly label: string;
   readonly value: string;
@@ -45,15 +53,72 @@ export function InputFilter(props: {
   readonly onChange: (value: string) => void;
 }): ReactNode {
   const id = useId();
+  const type = props.type ?? 'text';
+  const [draft, setDraft] = useState(props.value);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const composing = useRef(false);
+  // 最後に onChange へ渡した値（その値が value として戻ってきたときは、入力の続きを巻き戻さない）
+  const emitted = useRef(props.value);
+  // タイマーが呼ぶ onChange は、常に、最新のもの（呼び出し側は、その時点の URL のクエリを元に更新する）
+  const onChangeRef = useRef(props.onChange);
+  useEffect(() => {
+    onChangeRef.current = props.onChange;
+  });
+
+  const cancel = (): void => {
+    if (timer.current !== undefined) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    }
+  };
+  const emit = (value: string): void => {
+    cancel();
+    emitted.current = value;
+    onChangeRef.current(value);
+  };
+  const schedule = (value: string): void => {
+    cancel();
+    timer.current = setTimeout(() => {
+      emit(value);
+    }, INPUT_FILTER_DEBOUNCE_MS);
+  };
+
+  useEffect(() => {
+    if (props.value !== emitted.current) {
+      emitted.current = props.value;
+      cancel();
+      setDraft(props.value);
+    }
+  }, [props.value]);
+  useEffect(() => cancel, []);
+
   return (
     <div className="field">
       <label htmlFor={id}>{props.label}</label>
       <input
         id={id}
-        type={props.type ?? 'text'}
-        value={props.value}
+        type={type}
+        value={type === 'date' ? props.value : draft}
         onChange={(event) => {
-          props.onChange(event.target.value);
+          const value = event.target.value;
+          if (type === 'date') {
+            props.onChange(value);
+            return;
+          }
+          setDraft(value);
+          if (!composing.current) {
+            schedule(value);
+          }
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+          cancel();
+        }}
+        onCompositionEnd={(event) => {
+          composing.current = false;
+          if (type !== 'date') {
+            schedule(event.currentTarget.value);
+          }
         }}
       />
     </div>

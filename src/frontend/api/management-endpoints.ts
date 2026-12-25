@@ -3,6 +3,7 @@
  * パス・クエリ・応答のスキーマを1か所にまとめる。
  */
 
+import { omitUndefined } from '@smart-farm/shared/omit-undefined';
 import type { Category } from '@smart-farm/shared/constants/items';
 import type { ManualEntrySortKey, SortDirection } from '@smart-farm/shared/constants/sorting';
 import type { NotificationKind, ReadState } from '@smart-farm/shared/constants/status';
@@ -52,9 +53,16 @@ import {
   type IngestionCredentialsInput,
 } from '@smart-farm/shared/schemas/ingestion';
 import {
+  InterventionListResponseSchema,
+  InterventionSummaryResponseSchema,
+  InterventionViewSchema,
+} from '@smart-farm/shared/schemas/intervention-api';
+import type { InterventionInput } from '@smart-farm/shared/schemas/intervention';
+import {
   ManualEntryListResponseSchema,
   ManualEntrySaveResponseSchema,
   type ManualEntryInput,
+  type ManualEntrySaveOptions,
 } from '@smart-farm/shared/schemas/manual-entry';
 import {
   NotificationListResponseSchema,
@@ -64,6 +72,7 @@ import {
   ReadAllResponseSchema,
   UnreadCountResponseSchema,
   type NotificationMemoInput,
+  type PushSubscriptionRequest,
   type ReadAllRequest,
 } from '@smart-farm/shared/schemas/notification';
 import {
@@ -71,7 +80,6 @@ import {
   type StatusCodeCreateRequest,
   type StatusCodeUpdateRequest,
 } from '@smart-farm/shared/schemas/status-code';
-import type { PushSubscriptionDetails } from '../push/browser-push.ts';
 import type { ApiClient } from './client.ts';
 import { API_PATHS } from './paths.ts';
 
@@ -79,14 +87,21 @@ import { API_PATHS } from './paths.ts';
 export interface NotificationListParams {
   readonly kind?: NotificationKind;
   readonly readState?: ReadState;
+  /** その設備の通知だけ。 */
+  readonly equipmentId?: string;
   readonly limit?: number;
   readonly cursor?: string;
 }
 
-export function listNotifications(api: ApiClient, params: NotificationListParams) {
+export function listNotifications(
+  api: ApiClient,
+  params: NotificationListParams,
+  signal?: AbortSignal,
+) {
   return api.request('/notifications', {
     query: { ...params },
     schema: NotificationListResponseSchema,
+    ...omitUndefined({ signal }),
   });
 }
 
@@ -137,16 +152,20 @@ export function markAllNotificationsRead(api: ApiClient, request: ReadAllRequest
 }
 
 // Web Push（SC-15）
-/** 購読の状態。端末の購読の宛先（endpoint）を指定すれば、その端末が有効かを返す。 */
+/**
+ * 購読の状態。端末の購読の宛先（endpoint）を指定すれば、その端末が有効かを返す。
+ * 宛先は、URL（クエリ）に載せず、本文で送る（アクセスログに残さないため）。宛先がなければ、本文なし。
+ */
 export function getPushStatus(api: ApiClient, endpoint?: string) {
-  return api.request('/push-subscription', {
-    query: { endpoint },
+  return api.request('/push-subscription/status', {
+    method: 'POST',
+    ...(endpoint === undefined ? {} : { body: { endpoint } }),
     schema: PushStatusResponseSchema,
   });
 }
 
 /** 購読を登録する。暗号鍵（keys）は、サーバーが本文つきで配信するために保存する（なければ、本文なし）。 */
-export function subscribePush(api: ApiClient, subscription: PushSubscriptionDetails) {
+export function subscribePush(api: ApiClient, subscription: PushSubscriptionRequest) {
   return api.command('/push-subscription', { method: 'PUT', body: subscription });
 }
 
@@ -175,18 +194,31 @@ export interface ManualEntryListParams {
   readonly cursor?: string;
 }
 
-export function createManualEntry(api: ApiClient, input: ManualEntryInput) {
+function manualEntryBody(input: ManualEntryInput, options: ManualEntrySaveOptions) {
+  return options.confirmOldObservedAt === true ? { ...input, confirmOldObservedAt: true } : input;
+}
+
+export function createManualEntry(
+  api: ApiClient,
+  input: ManualEntryInput,
+  options: ManualEntrySaveOptions = {},
+) {
   return api.request('/manual-entries', {
     method: 'POST',
-    body: input,
+    body: manualEntryBody(input, options),
     schema: ManualEntrySaveResponseSchema,
   });
 }
 
-export function updateManualEntry(api: ApiClient, entryId: string, input: ManualEntryInput) {
+export function updateManualEntry(
+  api: ApiClient,
+  entryId: string,
+  input: ManualEntryInput,
+  options: ManualEntrySaveOptions = {},
+) {
   return api.request(API_PATHS.manualEntry(entryId), {
     method: 'PUT',
-    body: input,
+    body: manualEntryBody(input, options),
     schema: ManualEntrySaveResponseSchema,
   });
 }
@@ -202,6 +234,84 @@ export function listManualEntries(api: ApiClient, params: ManualEntryListParams)
   return api.request('/manual-entries', {
     query: { ...params },
     schema: ManualEntryListResponseSchema,
+  });
+}
+
+// 介入記録（SC-05・SC-16・SC-17）
+export interface InterventionListParams {
+  /** 設備。ハウスを指定すると、配下の設備を含む。 */
+  readonly equipmentId?: string;
+  readonly kind?: string;
+  readonly workType?: string;
+  /** `'true'`: 通知つきだけ／`'false'`: 通知なしだけ。 */
+  readonly hasNotification?: 'true' | 'false';
+  /** 開始日時の範囲（UTC の日時）。 */
+  readonly from?: string;
+  readonly to?: string;
+  /** 指定すると、その通知に紐づく記録を、すべて返す（ページ送りなし）。 */
+  readonly notificationId?: string;
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
+export function listInterventions(
+  api: ApiClient,
+  params: InterventionListParams,
+  signal?: AbortSignal,
+) {
+  return api.request('/interventions', {
+    query: { ...params },
+    schema: InterventionListResponseSchema,
+    ...omitUndefined({ signal }),
+  });
+}
+
+/** 介入の集計の条件（期間は、日。1 は直近 24 時間）。 */
+export interface InterventionSummaryParams {
+  readonly period?: number;
+  readonly equipmentId?: string;
+  readonly kind?: string;
+  readonly workType?: string;
+  readonly hasNotification?: 'true' | 'false';
+}
+
+export function getInterventionSummary(
+  api: ApiClient,
+  params: InterventionSummaryParams,
+  signal?: AbortSignal,
+) {
+  return api.request('/interventions/summary', {
+    query: { ...params },
+    schema: InterventionSummaryResponseSchema,
+    ...omitUndefined({ signal }),
+  });
+}
+
+export function createIntervention(api: ApiClient, input: InterventionInput) {
+  return api.request('/interventions', {
+    method: 'POST',
+    body: input,
+    schema: InterventionViewSchema,
+  });
+}
+
+export function updateIntervention(
+  api: ApiClient,
+  interventionId: string,
+  input: InterventionInput,
+) {
+  return api.request(API_PATHS.intervention(interventionId), {
+    method: 'PUT',
+    body: input,
+    schema: InterventionViewSchema,
+  });
+}
+
+/** 削除（論理削除）。応答は、削除済みの記録。 */
+export function deleteIntervention(api: ApiClient, interventionId: string) {
+  return api.request(API_PATHS.intervention(interventionId), {
+    method: 'DELETE',
+    schema: InterventionViewSchema,
   });
 }
 
@@ -326,7 +436,7 @@ export function getFacilityAccess(api: ApiClient) {
 }
 
 export function setFacilityAccess(api: ApiClient, facilityId: string, userIds: readonly string[]) {
-  return api.request(`/facility-access/${encodeURIComponent(facilityId)}`, {
+  return api.request(API_PATHS.facilityAccess(facilityId), {
     method: 'PUT',
     body: { userIds },
     schema: FacilityAccessEntrySchema,
@@ -354,6 +464,11 @@ export function deleteUser(api: ApiClient, userId: string) {
   return api.command(API_PATHS.user(userId), { method: 'DELETE' });
 }
 
+/** 取り込みの即時実行の待ち時間の上限（ミリ秒）。ほかの要求（既定 20 秒）より長く待つ。 */
+const INGESTION_RUN_TIMEOUT_MS = 30_000;
+/** 連携の接続テストの待ち時間の上限（ミリ秒）。 */
+const FEDERATION_TEST_TIMEOUT_MS = 15_000;
+
 // 連携先の設定（SC-11。ADR-0024）
 export function getFederationSettings(api: ApiClient) {
   return api.request('/federation/settings', { schema: FederationSettingsResponseSchema });
@@ -371,6 +486,7 @@ export function testFederation(api: ApiClient) {
   return api.request('/federation/test', {
     method: 'POST',
     schema: FederationTestResponseSchema,
+    timeoutMs: FEDERATION_TEST_TIMEOUT_MS,
   });
 }
 
@@ -460,6 +576,7 @@ export function runIngestion(api: ApiClient, sourceId: string, equipmentId?: str
   return api.request(API_PATHS.ingestionRun(sourceId), {
     method: 'POST',
     schema: IngestionRunResponseSchema,
+    timeoutMs: INGESTION_RUN_TIMEOUT_MS,
     ...(equipmentId === undefined ? {} : { body: { equipmentId } }),
   });
 }

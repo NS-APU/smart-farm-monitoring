@@ -6,11 +6,17 @@ import {
   manualCategoriesOfEquipmentType,
   type ItemDefinition,
 } from '../../../src/shared/constants/items.ts';
-import { FUTURE_TOLERANCE_MINUTES, MAX_NOTE_LENGTH } from '../../../src/shared/constants/limits.ts';
+import {
+  FUTURE_TOLERANCE_MINUTES,
+  MAX_NOTE_LENGTH,
+  OLD_OBSERVED_AT_DAYS,
+} from '../../../src/shared/constants/limits.ts';
+import { PERIOD_DAYS_OPTIONS } from '../../../src/shared/constants/status.ts';
 import {
   ManualEntryInputSchema,
   describeRange,
   findItemValueViolation,
+  isOldObservedAt,
   manualItemsOfCategory,
   validateManualEntry,
   type ManualEntryDraft,
@@ -163,6 +169,45 @@ describe('findItemValueViolation', () => {
 });
 
 describe('validateManualEntry（手動入力の検証）', () => {
+  describe('項目間の制約: 収穫成功回数は、収穫試行回数以下', () => {
+    const MESSAGE = '収穫成功回数は、収穫試行回数以下で入力してください。';
+    const harvest = (items: Record<string, unknown>) =>
+      validateManualEntry(draft({ category: 'HARVEST', items }), NOW);
+
+    it('成功回数が試行回数以下なら、エラーなし（同じ値も可）', () => {
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 95 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 100 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 0, harvestSuccessCount: 0 })).toEqual([]);
+    });
+
+    it('成功回数が試行回数より大きければ、収穫成功回数の欄にエラーを返す', () => {
+      expect(harvest({ harvestAttemptCount: 100, harvestSuccessCount: 101 })).toEqual([
+        { name: 'items.harvestSuccessCount', message: MESSAGE },
+      ]);
+    });
+
+    it('片方だけの入力は、比べない', () => {
+      expect(harvest({ harvestSuccessCount: 500 })).toEqual([]);
+      expect(harvest({ harvestAttemptCount: 0 })).toEqual([]);
+    });
+
+    it('収穫数など、他の項目とは比べない', () => {
+      expect(
+        harvest({ harvestCount: 1, harvestSuccessCount: 50, harvestAttemptCount: 60 }),
+      ).toEqual([]);
+    });
+
+    it('値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない', () => {
+      const outOfRange = harvest({ harvestAttemptCount: 1, harvestSuccessCount: 2.5 });
+      expect(outOfRange.map((error) => error.name)).toEqual(['items.harvestSuccessCount']);
+      expect(outOfRange[0]?.message).not.toBe(MESSAGE);
+      const notNumber = harvest({ harvestAttemptCount: 'abc', harvestSuccessCount: 5 });
+      expect(notNumber.map((error) => error.name)).toEqual(['items.harvestAttemptCount']);
+      const negative = harvest({ harvestAttemptCount: -1, harvestSuccessCount: 5 });
+      expect(negative.map((error) => error.name)).toEqual(['items.harvestAttemptCount']);
+    });
+  });
+
   it('正しい入力は、エラーなし', () => {
     expect(validateManualEntry(draft(), NOW)).toEqual([]);
   });
@@ -368,5 +413,84 @@ describe('対象の設備の種別ごとの、手動入力のカテゴリ', () =
       );
       expect(owners, category).toHaveLength(1);
     }
+  });
+});
+
+describe('validateManualEntry: 項目間の制約（果実損傷数 + 誤収穫数は、収穫数以下）', () => {
+  const MESSAGE = '果実損傷数と誤収穫数の合計は、収穫数以下で入力してください。';
+  const harvest = (items: Record<string, unknown>) =>
+    validateManualEntry(draft({ category: 'HARVEST', items }), NOW);
+
+  it('合計が収穫数以下なら、エラーなし（同じ値も可）', () => {
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 3, wrongHarvestCount: 2 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 6, wrongHarvestCount: 4 })).toEqual([]);
+    expect(harvest({ harvestCount: 0, damagedFruitCount: 0, wrongHarvestCount: 0 })).toEqual([]);
+  });
+
+  it('合計が収穫数より大きければ、果実損傷数の欄にエラーを返す', () => {
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 8, wrongHarvestCount: 9 })).toEqual([
+      { name: 'items.damagedFruitCount', message: MESSAGE },
+    ]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 6, wrongHarvestCount: 5 })).toEqual([
+      { name: 'items.damagedFruitCount', message: MESSAGE },
+    ]);
+  });
+
+  it('3 つの値がそろわない入力は、比べない', () => {
+    expect(harvest({ damagedFruitCount: 8, wrongHarvestCount: 9 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, damagedFruitCount: 80 })).toEqual([]);
+    expect(harvest({ harvestCount: 10, wrongHarvestCount: 80 })).toEqual([]);
+  });
+
+  it('値が不正（整数でない・負の値・数値でない）なら、項目ごとの誤りだけを返し、項目間の誤りは重ねない', () => {
+    const notInteger = harvest({ harvestCount: 10, damagedFruitCount: 2.5, wrongHarvestCount: 9 });
+    expect(names(notInteger)).toEqual(['items.damagedFruitCount']);
+    expect(notInteger[0]?.message).not.toBe(MESSAGE);
+    const notNumber = harvest({ harvestCount: 'abc', damagedFruitCount: 8, wrongHarvestCount: 9 });
+    expect(names(notNumber)).toEqual(['items.harvestCount']);
+    const negative = harvest({ harvestCount: 10, damagedFruitCount: 20, wrongHarvestCount: -1 });
+    expect(names(negative)).toEqual(['items.wrongHarvestCount']);
+  });
+
+  it('成功回数と試行回数の制約にも同時に違反すれば、両方を返す', () => {
+    expect(
+      names(
+        harvest({
+          harvestAttemptCount: 5,
+          harvestSuccessCount: 50,
+          harvestCount: 10,
+          damagedFruitCount: 8,
+          wrongHarvestCount: 9,
+        }),
+      ),
+    ).toEqual(['items.harvestSuccessCount', 'items.damagedFruitCount']);
+  });
+});
+
+describe('古い計測日時（90 日より前）の判定', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const at = (days: number, extraMs = 0) =>
+    new Date(NOW.getTime() - days * DAY_MS + extraMs).toISOString();
+
+  it('基準の日数は、評価の期間の選択肢の最大値と同じ（90 日）', () => {
+    expect(OLD_OBSERVED_AT_DAYS).toBe(Math.max(...PERIOD_DAYS_OPTIONS));
+    expect(OLD_OBSERVED_AT_DAYS).toBe(90);
+  });
+
+  it('90 日より前（1 ミリ秒でも）は古い。ちょうど 90 日・それより新しい日時は、古くない', () => {
+    expect(isOldObservedAt(at(90, -1), NOW)).toBe(true);
+    expect(isOldObservedAt(at(91), NOW)).toBe(true);
+    expect(isOldObservedAt(at(90), NOW)).toBe(false);
+    expect(isOldObservedAt(at(30), NOW)).toBe(false);
+    expect(isOldObservedAt(NOW.toISOString(), NOW)).toBe(false);
+  });
+
+  it('日時として読めない値は、古いとは判定しない（形式の検証が別に扱う）', () => {
+    expect(isOldObservedAt('invalid', NOW)).toBe(false);
+    expect(isOldObservedAt('', NOW)).toBe(false);
+  });
+
+  it('入力の検証（validateManualEntry）は、古い日時を、エラーにしない（確認のうえで保存できる）', () => {
+    expect(validateManualEntry(draft({ observedAt: at(400) }), NOW)).toEqual([]);
   });
 });

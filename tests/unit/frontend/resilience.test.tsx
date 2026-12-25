@@ -7,10 +7,21 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { toUserId } from '../../../src/shared/schemas/common.ts';
+import { toEquipmentId, toUserId } from '../../../src/shared/schemas/common.ts';
 import { App } from '../../../src/frontend/app.tsx';
 import { withBaseRoutes } from '../../support/management-frontend.ts';
-import { ApiError, createApiClient } from '../../../src/frontend/api/client.ts';
+import { ApiError, createApiClient, type ApiClient } from '../../../src/frontend/api/client.ts';
+import {
+  getDashboard,
+  getUnreadCount,
+  getViewpointDetail,
+  getViewpointSeries,
+} from '../../../src/frontend/api/endpoints.ts';
+import {
+  listNotifications,
+  runIngestion,
+  testFederation,
+} from '../../../src/frontend/api/management-endpoints.ts';
 import { AuthProvider, useAuth } from '../../../src/frontend/auth/auth-context.tsx';
 import { ErrorBoundary } from '../../../src/frontend/components/error-boundary.tsx';
 import { POLLING_INTERVAL_MS, usePolling } from '../../../src/frontend/hooks/use-polling.ts';
@@ -66,7 +77,7 @@ describe('API クライアント: タイムアウト（V-060）', () => {
     vi.useRealTimers();
   });
 
-  it('応答がなければ、指定の時間のあとに、リクエストを中止し、通信エラー（NETWORK_ERROR）にする', async () => {
+  it('応答がなければ、指定の時間のあとに、リクエストを中止し、時間切れ（TIMEOUT）にする', async () => {
     vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     const fetchFn = vi.fn(
@@ -89,11 +100,128 @@ describe('API クライアント: タイムアウト（V-060）', () => {
     });
 
     const request = api.request('/items', { schema: ItemSchema });
-    const expectation = expect(request).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    const expectation = expect(request).rejects.toMatchObject({ code: 'TIMEOUT' });
     await vi.advanceTimersByTimeAsync(5000);
 
     await expectation;
     expect(signals[0]?.aborted).toBe(true);
+  });
+
+  /** ヘッダーは届くが、本文が止まる応答（`signal` は見ない）。 */
+  function stalledBodyFetch() {
+    return vi.fn(() =>
+      Promise.resolve(
+        new Response(new ReadableStream({ start: () => undefined }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+  }
+
+  it('応答のヘッダーが届いても、本文が止まれば、指定の時間のあとに、時間切れ（TIMEOUT）にする', async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+
+    const request = api.request('/items', { schema: ItemSchema });
+    const expectation = expect(request).rejects.toMatchObject({ status: 0, code: 'TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expectation;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('エラー応答の本文が止まっても、時間切れ（TIMEOUT）にする', async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(
+        new Response(new ReadableStream({ start: () => undefined }), { status: 500 }),
+      ),
+    );
+    const api = createApiClient({
+      fetchFn,
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+
+    const expectation = expect(api.command('/items', { method: 'POST' })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expectation;
+  });
+
+  it('時間切れは、通信エラー（NETWORK_ERROR）と文言が異なる', async () => {
+    vi.useFakeTimers();
+    const timeoutApi = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 1000,
+    });
+    const networkApi = createApiClient({
+      fetchFn: vi.fn().mockRejectedValue(new TypeError('fetch failed')),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 1000,
+    });
+
+    const timeout = timeoutApi.request('/items', { schema: ItemSchema }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    const network = await networkApi
+      .request('/items', { schema: ItemSchema })
+      .catch((e: unknown) => e);
+
+    expect(await timeout).toMatchObject({ code: 'TIMEOUT' });
+    expect(network).toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(((await timeout) as ApiError).message).not.toBe((network as ApiError).message);
+  });
+
+  it('要求ごとの timeoutMs は、クライアント全体の設定より優先し、指定のない要求は、全体の設定のままにする', async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({
+      fetchFn: stalledBodyFetch(),
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+      timeoutMs: 5000,
+    });
+    let longSettled = false;
+    const long = api
+      .request('/items', { schema: ItemSchema, timeoutMs: 30_000 })
+      .catch((e: unknown) => {
+        longSettled = true;
+        return e;
+      });
+    const short = api.request('/items', { schema: ItemSchema }).catch((e: unknown) => e);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await short).toMatchObject({ code: 'TIMEOUT' });
+    expect(longSettled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await long).toMatchObject({ code: 'TIMEOUT' });
+  });
+
+  it('即時取得は 30 秒、連携の接続テストは 15 秒を、要求の待ち時間の上限として指定する', () => {
+    const timeouts: (number | undefined)[] = [];
+    const api = {
+      request: vi.fn((_path: string, options: { readonly timeoutMs?: number }) => {
+        timeouts.push(options.timeoutMs);
+        return new Promise(() => undefined);
+      }),
+    } as unknown as ApiClient;
+
+    void runIngestion(api, 'source-1');
+    void testFederation(api);
+
+    expect(timeouts).toEqual([30_000, 15_000]);
   });
 
   it('時間内に応答があれば、タイマーを解除する（中止しない）', async () => {
@@ -110,6 +238,103 @@ describe('API クライアント: タイムアウト（V-060）', () => {
 
     expect(result).toEqual({ value: 1 });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('API クライアント: 呼び出し側の中止（signal）', () => {
+  /** 中止されると、AbortError で失敗する fetch（応答は返さない）。渡された signal を記録する。 */
+  function createAbortableFetch() {
+    const signals: AbortSignal[] = [];
+    const fetchFn = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal !== undefined && signal !== null) {
+            signals.push(signal);
+            if (signal.aborted) {
+              reject(new DOMException('aborted', 'AbortError'));
+            }
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('aborted', 'AbortError'));
+            });
+          }
+        }),
+    );
+    return { fetchFn, signals };
+  }
+
+  function createClient(fetchFn: typeof fetch) {
+    return createApiClient({
+      fetchFn,
+      session: createMemorySession(WORKER_LOGIN),
+      onSessionExpired: vi.fn(),
+    });
+  }
+
+  it('呼び出し側の signal を中止すると、通信を中止し、通信エラー（NETWORK_ERROR）にする', async () => {
+    const { fetchFn, signals } = createAbortableFetch();
+    const caller = new AbortController();
+    const request = createClient(fetchFn).request('/items', {
+      schema: ItemSchema,
+      signal: caller.signal,
+    });
+    const expectation = expect(request).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+
+    caller.abort();
+
+    await expectation;
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('呼び出し側の signal が、すでに中止されていれば、そのまま中止して、通信エラー（NETWORK_ERROR）にする', async () => {
+    const { fetchFn, signals } = createAbortableFetch();
+    const caller = new AbortController();
+    caller.abort();
+
+    await expect(
+      createClient(fetchFn).request('/items', { schema: ItemSchema, signal: caller.signal }),
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('signal を渡さなければ、これまでどおり、中止されない', async () => {
+    const { fetchFn } = createFakeFetch(() => jsonResponse({ value: 1 }));
+
+    const result = await createClient(fetchFn).request('/items', { schema: ItemSchema });
+
+    expect(result).toEqual({ value: 1 });
+  });
+
+  it('頻繁に呼ぶ取得（ダッシュボード・未読件数・観点の詳細と推移・通知一覧）は、渡された signal で中止できる', async () => {
+    const { fetchFn, signals } = createAbortableFetch();
+    const api = createClient(fetchFn);
+    const caller = new AbortController();
+    const params = {
+      viewpointId: 'availability',
+      equipmentId: toEquipmentId('house-1'),
+      horizon: 'SHORT' as const,
+      periodDays: 7 as const,
+    };
+    const requests = [
+      getDashboard(
+        api,
+        { equipmentId: params.equipmentId, horizon: params.horizon },
+        caller.signal,
+      ),
+      getUnreadCount(api, caller.signal),
+      getViewpointDetail(api, params, caller.signal),
+      getViewpointSeries(api, params, caller.signal),
+      listNotifications(api, { limit: 20 }, caller.signal),
+    ].map((request) => request.catch((error: unknown) => error));
+
+    caller.abort();
+    const outcomes = await Promise.all(requests);
+
+    expect(signals).toHaveLength(5);
+    for (const outcome of outcomes) {
+      expect(outcome).toMatchObject({ code: 'NETWORK_ERROR' });
+    }
   });
 });
 
@@ -144,7 +369,8 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
     expect(result.current.error).toBeUndefined();
     expect(result.current.refreshError?.message).toBe('一時的な切断');
 
-    await advance(POLLING_INTERVAL_MS);
+    // 失敗のあとは、間隔が延びる（20 秒）
+    await advance(20_000);
 
     expect(result.current).toMatchObject({ data: '回復したデータ', refreshError: undefined });
   });
@@ -157,10 +383,11 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
     const { result } = renderHook(() => usePolling(fetcher));
     await advance(0);
 
+    // 失敗のたびに間隔が延びる（10 → 20 → 40 秒）が、3 回目の失敗でエラーにする規則は変わらない
     await advance(POLLING_INTERVAL_MS);
-    await advance(POLLING_INTERVAL_MS);
+    await advance(20_000);
     expect(result.current.data).toBe('データ');
-    await advance(POLLING_INTERVAL_MS);
+    await advance(40_000);
 
     expect(result.current.data).toBeUndefined();
     expect(result.current.error?.message).toBe('切断');
@@ -209,6 +436,252 @@ describe('定期的な取得: 一時的な失敗（V-061）と、タブの再表
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await advance(0);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('定期的な取得: 要求の重なり・応答の順序・中止', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** 呼ばれるたびに、応答を手動で返せる取得関数を作る。 */
+  function createDeferredFetcher() {
+    const resolvers: ((value: string) => void)[] = [];
+    const fetcher = vi.fn<() => Promise<string>>(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    return { fetcher, resolvers };
+  }
+
+  it('前の要求が未完了のあいだは、次の周期になっても、重ねて取得しない', async () => {
+    const { fetcher } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+
+    await advance(POLLING_INTERVAL_MS * 3);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('前の要求が未完了のあいだは、タブが表示に戻っても、重ねて取得しない', async () => {
+    const { fetcher } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(0);
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('取得関数へ signal を渡し、アンマウントで中止する', async () => {
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>(() => undefined);
+    });
+    const { unmount } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+    expect(signals[0]?.aborted).toBe(false);
+
+    unmount();
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('手動の更新（reload）で、進行中の要求を中止して、取得し直す', async () => {
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>(() => undefined);
+    });
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+
+    act(() => {
+      result.current.reload();
+    });
+    await advance(0);
+
+    expect(signals).toHaveLength(2);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
+  it('中止された要求の失敗は、画面に出さない（取得関数が変わったときも）', async () => {
+    const fetcherOf = (label: string) => (signal: AbortSignal) =>
+      new Promise<string>((resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(new Error(`${label} は中止`));
+        });
+        if (label === 'b') {
+          resolve('B');
+        }
+      });
+    const first = fetcherOf('a');
+    const second = fetcherOf('b');
+    const { result, rerender } = renderHook(({ fetcher }) => usePolling(fetcher), {
+      initialProps: { fetcher: first },
+    });
+    await advance(0);
+
+    rerender({ fetcher: second });
+    await advance(0);
+
+    expect(result.current).toMatchObject({ data: 'B', error: undefined });
+  });
+
+  it('応答が返ったあとは、次の周期で、再び取得する', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    renderHook(() => usePolling(fetcher));
+    await advance(POLLING_INTERVAL_MS);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolvers[0]?.('v0');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await advance(POLLING_INTERVAL_MS);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('応答の順序が入れ替わっても、古い要求の応答で、新しい値を上書きしない', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(POLLING_INTERVAL_MS * 2);
+
+    // 新しく発行された要求ほど先に、応答を返す
+    await act(async () => {
+      for (let index = resolvers.length - 1; index >= 0; index -= 1) {
+        resolvers[index]?.(`v${index}`);
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.data).toBe(`v${resolvers.length - 1}`);
+  });
+
+  it('手動の更新（reload）の前の要求の応答は、捨てる', async () => {
+    const { fetcher, resolvers } = createDeferredFetcher();
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+
+    act(() => {
+      result.current.reload();
+    });
+    await advance(0);
+    expect(resolvers).toHaveLength(2);
+    await act(async () => {
+      resolvers[1]?.('NEW');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      resolvers[0]?.('OLD');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.data).toBe('NEW');
+  });
+});
+
+describe('定期的な取得: 連続失敗での間隔の延長', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  it('失敗が続くと、間隔を 10 → 20 → 40 → 60 秒と延ばし、60 秒を上限にする', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // 1 回目の失敗のあと: 20 秒後
+    await advance(19_999);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    // 2 回目の失敗のあと: 40 秒後
+    await advance(39_999);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+
+    // 3 回目の失敗のあと: 60 秒後
+    await advance(59_999);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+
+    // 4 回目以降も、60 秒のまま
+    await advance(60_000);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+
+  it('成功すると、間隔を 10 秒に戻す', async () => {
+    const fetcher = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('切断'))
+      .mockRejectedValueOnce(new Error('切断'))
+      .mockResolvedValue('回復');
+    const { result } = renderHook(() => usePolling(fetcher));
+    await advance(0);
+    await advance(20_000);
+    await advance(40_000);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(result.current.data).toBe('回復');
+
+    await advance(POLLING_INTERVAL_MS);
+
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it('タブが表示に戻ったときは、延びた間隔を待たず、すぐに取得し直す', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher));
+    await advance(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(0);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('間隔を null にしたときは、失敗が続いても、自動で取得し直さない', async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('切断'));
+    renderHook(() => usePolling(fetcher, { intervalMs: null }));
+
+    await advance(10 * 60_000);
 
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
