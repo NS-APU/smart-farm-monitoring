@@ -189,6 +189,31 @@ describe('一覧・未読の件数・既読・一括既読', () => {
     expect(second.nextCursor).toBeNull();
   });
 
+  it('一覧: 設備（equipmentId）で絞ると、その設備の通知だけ。閲覧範囲・種別と組み合わせられる。範囲外の設備は、空（エラーにしない）。形式が不正なら 400', async () => {
+    const { context, tokens } = await setup();
+    const ids = await seedNotifications(context);
+
+    expect(await idsOf(await list(context, undefined, `?equipmentId=${ROBOT_ID}`))).toEqual([
+      ids.robot1,
+    ]);
+    expect(await idsOf(await list(context, tokens.house1, `?equipmentId=${ROBOT_ID}`))).toEqual([
+      ids.robot1,
+    ]);
+    expect(await idsOf(await list(context, tokens.house1, `?equipmentId=${FACILITY_ID}`))).toEqual([
+      ids.house1,
+    ]);
+    expect(await idsOf(await list(context, tokens.house1, `?equipmentId=${ROBOT_2_ID}`))).toEqual(
+      [],
+    );
+    expect(
+      await idsOf(
+        await list(context, undefined, `?equipmentId=${ROBOT_ID}&kind=INGESTION_FAILURE`),
+      ),
+    ).toEqual([]);
+    expect(await idsOf(await list(context, tokens.house1))).toEqual([ids.robot1, ids.house1]);
+    expect((await list(context, undefined, '?equipmentId=')).status).toBe(400);
+  });
+
   it('未読の件数（ヘッダーの印）: 範囲内だけ。管理者は全部。既読にすると、その利用者の範囲の分が減る。ほかの利用者は、変わらない', async () => {
     const { context, tokens } = await setup();
     const ids = await seedNotifications(context);

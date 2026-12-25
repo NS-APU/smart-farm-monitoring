@@ -1439,6 +1439,45 @@ describe.each(FACTORIES)('Repository の契約（$name）', ({ create }) => {
         expect(ids(await list())).toEqual(['n-4', 'n-3', 'n-2', 'n-1']);
       });
 
+      it('一覧: 設備を指定すると、その設備の通知だけ（設備のない通知は含めない）。種別・既読・ハウスの範囲と、組み合わせられる', async () => {
+        const { repositories } = create();
+        const robotA = toEquipmentId('ROBOT-A');
+        const robotB = toEquipmentId('ROBOT-B');
+        const add = (item: Notification) => repositories.notifications.add(item);
+        await add(notification('n-1', { facilityId: HOUSE_1, equipmentId: robotA }));
+        await add(notification('n-2', { facilityId: HOUSE_1, equipmentId: robotB }));
+        await add(notification('n-3', { facilityId: HOUSE_2, equipmentId: robotA }));
+        await add(
+          notification('n-4', {
+            kind: 'INGESTION_FAILURE',
+            equipmentId: undefined,
+            dedupKey: 'f',
+          }),
+        );
+        const list = (filter: Parameters<typeof repositories.notifications.list>[1]) =>
+          repositories.notifications.list(USER, filter, { limit: 10 });
+
+        expect(ids(await list({ equipmentId: robotA }))).toEqual(['n-3', 'n-1']);
+        expect(ids(await list({ equipmentId: robotB }))).toEqual(['n-2']);
+        expect(ids(await list({ equipmentId: robotA, facilityIds: [HOUSE_1] }))).toEqual(['n-1']);
+        expect(ids(await list({ equipmentId: robotA, kind: 'INGESTION_FAILURE' }))).toEqual([]);
+        expect(ids(await list({ equipmentId: toEquipmentId('ROBOT-C') }))).toEqual([]);
+        // ページ分割（1 件ずつ）でも、ほかの設備の通知を飛ばして、漏れなく返す
+        const first = await repositories.notifications.list(
+          USER,
+          { equipmentId: robotA },
+          { limit: 1 },
+        );
+        const second = await repositories.notifications.list(
+          USER,
+          { equipmentId: robotA },
+          { limit: 1, cursor: first.nextCursor ?? undefined },
+        );
+        expect([ids(first), ids(second), second.nextCursor]).toEqual([['n-3'], ['n-1'], null]);
+        // 設備を指定しないときは、今までどおり、すべて
+        expect(ids(await list({}))).toEqual(['n-4', 'n-3', 'n-2', 'n-1']);
+      });
+
       it('一覧: ページ分割（1 件ずつ）でも、範囲外の通知を飛ばして、範囲内の通知を、漏れなく返す', async () => {
         const notifications = await scoped();
 

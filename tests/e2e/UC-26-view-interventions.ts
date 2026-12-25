@@ -10,7 +10,7 @@
  *   事後条件    集計・一覧は、記録・修正・削除のあとに最新になる（自動では更新しない）
  *
  * このファイルの範囲: 「人の介入」画面の、集計・内訳・推移・一覧・絞り込み・権限・通知からの絞り込み・更新・画面の幅とテーマ。
- * 関連する通知の付け替え（修正ダイアログで通知を選ぶ操作）は、通知の API が設備での絞り込みを持たないため、画面に実装していない（未確認・未テスト）。
+ * 関連する通知の付け替え（修正ダイアログで、同じ設備の通知を選ぶ操作）は、環境センサーの通知（1 件）で確かめる（紐づけなし → 設備を選び直す → 同じ設備の通知を選ぶ）。
  * 閲覧範囲の外の設備が、一覧・集計に出ないことは、API の結合テストで確認し、この E2E では扱わない。
  * 値の同値分割: 期間（24 時間・7 日・30 日）、記録の件数（0・複数）、待ち時間（未入力・0・値あり）、種別（計画外・計画的）、設備（ロボット・センサー）、
  * 通知（あり・なし）、利用者（記録の権限と変更履歴の権限あり・閲覧者）、画面の幅（広い・狭い）、テーマ（ライト・ダーク）。
@@ -369,6 +369,51 @@ test.describe('代替フロー: 一覧から記録・修正・削除する（記
     await expect(metric(page, 'count')).toContainText('1 回');
     await expect(rows(page)).toHaveCount(1);
     expect(await listAll(request)).toHaveLength(1);
+  });
+});
+
+test.describe('代替フロー: 修正で、関連する通知を付け替える', () => {
+  test('通知に紐づく記録の修正で、選択肢は「紐づけなし」と同じ設備の通知。紐づけなしにして設備を選び直し、同じ設備の通知を選ぶと、その通知へ付け替わる', async ({
+    page,
+    request,
+  }) => {
+    await prepareApp(request);
+    await seedAbnormalEnvironment(request);
+    const notificationId =
+      (await listNotifications(request)).find(
+        (item) => item.kind === 'STATUS_CHANGE' && item.equipmentId === SENSOR_ID,
+      )?.notificationId ?? '';
+    expect(notificationId, '環境センサーの通知').not.toBe('');
+    await record(request, { ...R2, notificationId });
+    await alignBrowserClock(page);
+    await openAs(page, '/interventions');
+    await expect(rows(page)).toHaveCount(1);
+
+    await rows(page).first().getByRole('button', { name: '修正' }).click();
+    const dialog = dialogOf(page);
+    const notification = dialog.getByLabel('関連する通知');
+    // 選択肢: 紐づけなしと、環境センサーの通知。いまは、その通知が選ばれ、設備は固定
+    await expect(notification.locator('option')).toHaveCount(2);
+    await expect(notification.locator('option').first()).toHaveText('紐づけなし');
+    await expect(notification.locator('option').nth(1)).toContainText('環境適応性');
+    await expect(notification).toHaveValue(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+
+    // 紐づけなし → 設備を選び直せる。ほかの設備には、通知がない（選択肢は、紐づけなしだけ）
+    await notification.selectOption({ label: '紐づけなし' });
+    await dialog.getByLabel('設備').selectOption(HOUSE_ID);
+    await expect(notification.locator('option')).toHaveCount(1);
+    // 同じ設備（環境センサー）の通知を選ぶと、設備は通知の設備に固定される
+    await dialog.getByLabel('設備').selectOption(SENSOR_ID);
+    await expect(notification.locator('option')).toHaveCount(2);
+    await notification.selectOption(notificationId);
+    await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
+    await dialog.getByRole('button', { name: '保存' }).click();
+
+    await expect(dialog).toBeHidden();
+    const saved = (await listAll(request))[0];
+    expect(saved?.notificationId).toBe(notificationId);
+    expect(saved?.equipmentId).toBe(SENSOR_ID);
   });
 });
 

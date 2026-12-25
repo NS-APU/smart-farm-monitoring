@@ -403,7 +403,7 @@ test.describe('代替フロー: 記録の修正・削除（通知の行から）
     const dialog = dialogOf(page);
     await expect(dialog.getByTestId('intervention-equipment')).toBeVisible();
 
-    await dialog.getByLabel('この通知との紐づけを解除する').check();
+    await dialog.getByLabel('関連する通知').selectOption({ label: '紐づけなし' });
     // 設備を選び直せる（ハウスの下に、ロボット・センサー）
     await dialog.getByLabel('設備').selectOption(HOUSE_ID);
     await dialog.getByRole('button', { name: '保存' }).click();
