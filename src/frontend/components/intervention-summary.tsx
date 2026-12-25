@@ -87,10 +87,10 @@ export function InterventionMetricList(props: { readonly total: InterventionMetr
           },
           { label: TEXT.elapsedAverage, value: formatAverageMinutes(total.workMinutes.average) },
         ]}
-        hint={TEXT.workTimeHint(
+        hint={`${TEXT.workTimeDefinition}${TEXT.workTimeHint(
           total.workMinutes.targetCount,
           total.count - total.workMinutes.targetCount,
-        )}
+        )}`}
       />
       <Metric
         testId="intervention-metric-detection"

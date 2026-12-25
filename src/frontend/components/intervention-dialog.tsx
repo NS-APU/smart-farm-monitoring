@@ -523,6 +523,7 @@ export function InterventionForm(props: InterventionFormProps): ReactNode {
         name="waitMinutes"
         error={errors.waitMinutes}
         hint={TEXT.waitMinutesHint}
+        help={{ help: TEXT.waitMinutesHelp }}
       >
         {(control) => (
           <input

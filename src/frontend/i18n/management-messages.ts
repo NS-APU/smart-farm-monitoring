@@ -256,6 +256,8 @@ export const MANAGEMENT_MESSAGES = {
     workerCount: '作業人数（人）',
     workerCountHelp: '作業に当たった人数です（個人は特定しません）。',
     waitMinutes: '待ち時間（分）',
+    waitMinutesHelp:
+      '移動・部品待ちなど、作業をしていなかった時間（分）です。未入力は「不明」として、作業時間の集計に含めません。作業時間は「経過時間（終了日時 − 開始日時）− 待ち時間」で求めます。',
     waitMinutesHint: '任意。移動・部品待ちなどの分数です。空欄は「不明」で、0 分とは区別します。',
     note: 'メモ',
     noteHelp: '作業の内容や気づきを記録します（任意）。',
@@ -327,6 +329,7 @@ export const MANAGEMENT_MESSAGES = {
     workerHoursValue: (hours: string) => `${hours} 人時`,
     workerHoursHint: '作業人数 × 経過時間の合計です。',
     workTime: '作業時間',
+    workTimeDefinition: '作業時間は、経過時間（終了日時 − 開始日時）− 待ち時間で求めます。',
     workTimeHint: (target: number, unknown: number) =>
       unknown === 0
         ? `待ち時間が入力された ${String(target)} 件が対象です。`
